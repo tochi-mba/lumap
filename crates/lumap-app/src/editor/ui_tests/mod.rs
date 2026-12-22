@@ -366,6 +366,7 @@ mod update_tests;
 mod wall_sim_tests;
 mod web_page_tests;
 mod wifi_camera_tests;
+mod windows_back_tests;
 
 /// Renders the welcome screen and the editor on the demo project to `docs/images/`, through
 /// the same harness the UI tests use, so the README and the website show the real app. Ignored

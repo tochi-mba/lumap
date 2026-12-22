@@ -1,13 +1,16 @@
 //! "Remove unused scans..." through the real Tools menu of the Map: it lists only what nothing
 //! names, with sizes, keeps everything when asked to, moves only after its button, deletes the
 //! scans removed long ago only after the separate danger button, and refuses with a sentence
-//! when a file beside the show cannot be read.
+//! when a file beside the show cannot be read. What was moved away has a button that puts it
+//! back, at once and later, also when nothing can be removed.
 
 #![allow(clippy::unwrap_used)]
 
 use super::*;
 use crate::editor::panels::steps::map::TOOLS_MENU;
-use crate::editor::panels::unused_scans::{ALL_USED, CLOSE, DELETE_OLD, KEEP, MENU_ITEM, REMOVE};
+use crate::editor::panels::unused_scans::{
+    put_back_name, ALL_USED, CLOSE, DELETE_OLD, KEEP, MENU_ITEM, NONE_AWAY, REMOVE,
+};
 use std::path::Path;
 
 /// A scan folder at `at`, its files saying `what`.
@@ -87,8 +90,7 @@ fn the_tools_menu_lists_only_unused_scans_and_moves_them_only_when_told() {
         .join("one.png");
     assert_eq!(std::fs::read(moved).unwrap(), before);
 
-    // Now nothing is unused.
-    open_window(&mut h);
+    // Now nothing is unused, and the window says so at once.
     assert!(h.query_by_label(ALL_USED).is_some());
     click(&mut h, CLOSE);
     assert!(h.query_by_label(ALL_USED).is_none());
@@ -131,7 +133,6 @@ fn moving_leaves_old_removed_scans_and_only_the_delete_button_deletes_them() {
     );
 
     // Only the old one is left to ask about: no move button, and the danger button deletes it.
-    open_window(&mut h);
     assert!(h.query_by_label(REMOVE).is_none());
     click(&mut h, DELETE_OLD);
     assert!(!gone.exists());
@@ -177,4 +178,72 @@ fn the_window_reads_the_setlist_saved_last_as_the_command_line_does() {
         .is_some());
     click(&mut h, CLOSE);
     assert!(old.join("scan.toml").is_file());
+}
+
+#[test]
+fn a_scan_moved_away_is_put_back_from_the_same_window_at_once() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = on_map(dir.path());
+    let old = dir.path().join("gala.scan").join("left.take-old");
+    open_window(&mut h);
+    assert!(h.query_by_label(NONE_AWAY).is_some());
+    click(&mut h, REMOVE);
+    assert!(!old.exists());
+    click(&mut h, &put_back_name("left.take-old"));
+    assert!(old.join("scan.toml").is_file());
+    let status = h.state().editor.status.clone();
+    assert!(status.contains("Put left.take-old back"), "{status}");
+    // It is on the list of unused scans again, and no longer among those moved away.
+    assert!(h.query_by_label(&put_back_name("left.take-old")).is_none());
+    assert!(h.query_by_label(NONE_AWAY).is_some());
+    assert!(h.query_by_label(REMOVE).is_some());
+    click(&mut h, KEEP);
+    assert!(h.query_by_label(NONE_AWAY).is_none(), "the window stayed");
+}
+
+#[test]
+fn a_removed_scan_whose_name_is_taken_goes_back_under_the_name_on_its_button() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = on_map(dir.path());
+    let root = dir.path().join("gala.scan");
+    let hold = plant_removed(&root, "left");
+    let there = std::fs::read(root.join("left").join("scan.toml")).unwrap();
+    // The show's own file names `left`, so the old one is not offered for deleting.
+    open_window(&mut h);
+    assert!(h.query_by_label(&put_back_name("left")).is_none());
+    assert!(h
+        .query_by_label_contains("There is a scan called left now")
+        .is_some());
+    click(
+        &mut h,
+        &format!("{} as left.take-back", put_back_name("left")),
+    );
+    assert!(!hold.exists());
+    assert_eq!(
+        std::fs::read(root.join("left.take-back").join("scan.toml")).unwrap(),
+        b"removed long ago"
+    );
+    assert_eq!(
+        std::fs::read(root.join("left").join("scan.toml")).unwrap(),
+        there
+    );
+}
+
+#[test]
+fn a_scan_the_show_misses_can_be_put_back_though_nothing_can_be_removed() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = on_map(dir.path());
+    let root = dir.path().join("gala.scan");
+    let hold = plant_removed(&root, "left");
+    std::fs::remove_dir_all(root.join("left")).unwrap();
+    open_window(&mut h);
+    assert!(h.query_by_label(REMOVE).is_none());
+    click(&mut h, &put_back_name("left"));
+    assert!(root.join("left").join("scan.toml").is_file());
+    assert!(!hold.exists());
+    let status = h.state().editor.status.clone();
+    assert!(status.contains("uses it again"), "{status}");
 }

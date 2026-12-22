@@ -67,6 +67,7 @@ mod wall_sim_paint;
 mod watching;
 mod web_page_ui;
 mod window_size;
+mod windows_back_ui;
 
 pub use lumap_session::resume::{resume, Resumed};
 pub use lumap_session::{

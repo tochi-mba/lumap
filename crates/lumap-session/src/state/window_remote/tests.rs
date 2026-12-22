@@ -317,7 +317,13 @@ fn a_link_from_the_phone_waits_for_the_computers_yes_then_plays_and_closes_with_
 #[test]
 fn undo_another_show_and_lumap_closing_each_close_the_page_too() {
     let mut r = rig();
-    r.page_on_wall();
+    let id = r.page_on_wall();
+    // Kept as a page of lumap's own: its window is never looked for when the show opens again.
+    let app = match &r.e.project.source(&id).unwrap().kind {
+        lumap_core::project::SourceKind::Screen(share) => share.app.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert!(r.e.shared_here(&id, &app).unwrap().page);
     r.e.undo();
     r.until("closed by undo", |r| !r.desk.has(PAGE));
 

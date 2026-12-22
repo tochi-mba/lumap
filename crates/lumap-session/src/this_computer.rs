@@ -44,6 +44,17 @@ impl fmt::Debug for OfferedToken {
     }
 }
 
+/// A window that was shared here. Neither its title nor a page's address is kept.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SharedHere {
+    /// The program's file name, as the show has it.
+    pub app: String,
+    /// It was a web page lumap opened itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub page: bool,
+}
+
 /// What this computer keeps for one show, by its file's full path.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -75,6 +86,10 @@ pub struct ShowHere {
     /// The Home Assistant addresses that say which home it is, by target id.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub homes: BTreeMap<String, String>,
+    /// The windows a person here put on this show's wall, by source id: only these are looked
+    /// for when the show opens again.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub windows: BTreeMap<String, SharedHere>,
     /// What a newer lumap keeps here that this one does not know: written back as it was.
     #[serde(flatten)]
     pub extra: toml::Table,

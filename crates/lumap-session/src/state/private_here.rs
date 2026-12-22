@@ -18,7 +18,7 @@ pub use words::{plain_name, travels_in_clear};
 
 use super::readiness::{Check, Fix};
 use super::Editor;
-use crate::this_computer::{OfferedToken, ShowHere, ThisComputer};
+use crate::this_computer::{OfferedToken, SharedHere, ShowHere, ThisComputer};
 use lumap_control::webhook::address_of;
 use lumap_core::private_parts::keeps_address_here;
 use lumap_core::project::Project;
@@ -606,6 +606,34 @@ impl Editor {
             Some((_, list)) => list,
             None => &self.here.book.safety_sources,
         }
+    }
+
+    /// Keeps that a person here put a window of the program `app` on the wall as the source
+    /// `id`, a web page of lumap's own or not. What the lab shares is not a person's.
+    pub(super) fn remember_shared(&mut self, id: &str, app: &str, page: bool) {
+        let shared = SharedHere {
+            app: app.to_string(),
+            page,
+        };
+        let known = self.here.show().windows.get(id) == Some(&shared);
+        if known || app.is_empty() || self.window_remote.lab_hands {
+            return;
+        }
+        self.here.hurry = self.show_mode;
+        let id = id.to_string();
+        let done = self.here.change_show(|show| {
+            show.windows.insert(id, shared);
+        });
+        // Nothing is lost now: the next opening asks which window it was.
+        if let Err(why) = done {
+            log::warn!("a shared window is not remembered: {why}");
+        }
+    }
+
+    /// What is kept of the source `id`, when it is still the program that was shared here.
+    pub(super) fn shared_here(&self, id: &str, app: &str) -> Option<&SharedHere> {
+        let shared = self.here.show().windows.get(id)?;
+        (!app.is_empty() && shared.app.eq_ignore_ascii_case(app)).then_some(shared)
     }
 }
 

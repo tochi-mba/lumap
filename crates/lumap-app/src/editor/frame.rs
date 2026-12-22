@@ -316,6 +316,7 @@ impl LumapApp {
             current_output.as_deref(),
             &mut actions,
         );
+        super::windows_back_ui::strip(ui, &mut self.editor);
         let ws = self.panels.workspace;
         let active_hint = self.panels.info_hint.clone().or(post_hint);
         let banner = self.update_banner(now);

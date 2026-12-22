@@ -1079,6 +1079,7 @@ Look for takes again
 Look through it
 Look through the camera
 Looking for cameras...
+Looking for its window...
 Looking...
 Looks at
 Looks at the wall
@@ -1404,6 +1405,9 @@ Picture brightness
 Picture size
 Piece all day
 Fill
+Put back
+Put back as left.take-back
+Scans moved away
 Stretch
 Reset the point
 Piece blend

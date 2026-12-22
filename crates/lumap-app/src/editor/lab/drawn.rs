@@ -14,6 +14,9 @@ use crate::editor::helpers::scene_for;
 use crate::editor::LumapApp;
 use lumap_control::lab::{Pending, Reply};
 
+/// Stands for the title of a window in what the lab is told of the editor.
+const TITLE_KEPT: &str = "(the title of a window)";
+
 /// True when the show has a shared screen (covered or not): a projector's lab picture is then
 /// drawn with each screen replaced, never photographed from its window.
 #[must_use]
@@ -36,6 +39,13 @@ pub fn ui_picture_withheld(editor: &crate::editor::Editor) -> Option<String> {
                 .into(),
         );
     }
+    if editor.screens.back.titles().next().is_some() {
+        return Some(
+            "The editor names windows open on this computer, so its picture is not sent. Show \
+             them again or leave them off, and ask again."
+                .into(),
+        );
+    }
     let uncovered = editor.project.sources.iter().find_map(|s| match &s.kind {
         lumap_core::project::SourceKind::Screen(sc) if !editor.cover_screens.is_covered(&s.id) => {
             Some(sc.called.clone())
@@ -46,6 +56,29 @@ pub fn ui_picture_withheld(editor: &crate::editor::Editor) -> Option<String> {
         "The shared screen {uncovered} would show in the editor's picture, so it is not sent. \
          Cover the screens (Cover all) and ask again."
     ))
+}
+
+/// `tree` without the titles of windows the editor offers to show again: they are for the person
+/// at this computer only.
+#[must_use]
+pub fn without_titles(
+    editor: &crate::editor::Editor,
+    mut tree: Vec<super::plugin::Widget>,
+) -> Vec<super::plugin::Widget> {
+    let titles: Vec<&str> = editor.screens.back.titles().collect();
+    for widget in &mut tree {
+        if titles.contains(&widget.label.as_str()) {
+            widget.label = TITLE_KEPT.into();
+        }
+        if let Some(value) = widget
+            .value
+            .as_mut()
+            .filter(|v| titles.contains(&v.as_str()))
+        {
+            *value = TITLE_KEPT.into();
+        }
+    }
+    tree
 }
 
 /// Answers `pending` with projector `id`'s picture, drawn off the frame.

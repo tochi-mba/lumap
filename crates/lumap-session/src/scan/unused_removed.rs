@@ -16,7 +16,7 @@ pub const REMOVED: &str = ".lumap-removed";
 /// The marker beside each removed scan.
 pub const MARKER: &str = "removed-by-lumap.toml";
 /// No marker dated before this (2020-01-01) is believed.
-const EARLIEST: u64 = 1_577_836_800;
+pub(super) const EARLIEST: u64 = 1_577_836_800;
 
 /// A removed scan past its days, to delete for good if the person agrees.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,7 +50,7 @@ fn linked(path: &Path) -> String {
 
 /// The [`REMOVED`] folder of `root` when it is there: `None` when it is not, refused when it
 /// is a link or not a folder.
-fn removed_folder(root: &Path) -> Result<Option<PathBuf>, String> {
+pub(super) fn removed_folder(root: &Path) -> Result<Option<PathBuf>, String> {
     let removed = root.join(REMOVED);
     match removed.symlink_metadata() {
         Err(_) => Ok(None),
@@ -65,9 +65,27 @@ fn removed_folder(root: &Path) -> Result<Option<PathBuf>, String> {
     }
 }
 
-/// When lumap moved the scan held in `hold`, from its marker. `None` when there is no marker
-/// lumap wrote, or it does not read.
-fn marked_at(hold: &Path) -> Option<(u64, String)> {
+/// True when `name` can be the folder of a scan and nothing else: a projector's own or a take
+/// beside one, in one piece, with nothing in it that leads to another folder on any computer.
+/// A marker is a file anybody may have edited, so its name is held to this.
+pub(super) fn safe_name(name: &str) -> bool {
+    let plain = |c: char| !c.is_control() && !"<>:\"/\\|?*".contains(c);
+    name.chars().all(plain)
+        && !name.ends_with(['.', ' '])
+        && (folders::is_plain_name(name) || folders::take_of(name).is_some())
+}
+
+/// True when `hold` is a real folder right inside `removed`, not one a link leads to.
+pub(super) fn inside_removed(hold: &Path, removed: &Path) -> bool {
+    match (hold.canonicalize(), removed.canonicalize()) {
+        (Ok(hold), Ok(removed)) => hold.parent() == Some(removed.as_path()),
+        _ => false,
+    }
+}
+
+/// When lumap moved the scan held in `hold`, and its name, from its marker. `None` when there
+/// is no marker lumap wrote, it does not read, or its name could not be a scan's.
+pub(super) fn marked_at(hold: &Path) -> Option<(u64, String)> {
     let marker = hold.join(MARKER);
     let meta = marker.symlink_metadata().ok()?;
     if !meta.is_file() {
@@ -79,7 +97,7 @@ fn marked_at(hold: &Path) -> Option<(u64, String)> {
     }
     let at = u64::try_from(table.get("moved_at")?.as_integer()?).ok()?;
     let name = table.get("name")?.as_str()?.to_string();
-    (folders::is_plain_name(&name) || folders::take_of(&name).is_some()).then_some((at, name))
+    safe_name(&name).then_some((at, name))
 }
 
 /// True when a scan moved at `at` is past its days at `now`, and both times are believable.
@@ -93,7 +111,6 @@ pub(super) fn expired(root: &Path, names: &Names, now: u64) -> Result<Vec<Expire
     let Some(removed) = removed_folder(root)? else {
         return Ok(Vec::new());
     };
-    let real = removed.canonicalize().map_err(|e| e.to_string())?;
     let mut found = Vec::new();
     for entry in std::fs::read_dir(&removed).map_err(|e| e.to_string())? {
         let hold = entry.map_err(|e| e.to_string())?.path();
@@ -103,7 +120,7 @@ pub(super) fn expired(root: &Path, names: &Names, now: u64) -> Result<Vec<Expire
         if meta.file_type().is_symlink() || !meta.is_dir() {
             continue;
         }
-        if hold.canonicalize().ok().as_deref().and_then(Path::parent) != Some(real.as_path()) {
+        if !inside_removed(&hold, &removed) {
             continue;
         }
         let Some((at, name)) = marked_at(&hold) else {
@@ -189,6 +206,26 @@ pub(super) fn move_away(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_marker_only_names_a_scan_never_a_place() {
+        for good in ["left", "left.take-18f-2", "left.take-a (copy)"] {
+            assert!(safe_name(good), "{good:?}");
+        }
+        for odd in [
+            "",
+            "..",
+            "left.take-/../../evil",
+            "left.take-\\..\\..\\evil",
+            "left.take-a:b",
+            "left.take-a.",
+            "C:\\left",
+            "/left",
+            "walkaround.photos-1",
+        ] {
+            assert!(!safe_name(odd), "{odd:?}");
+        }
+    }
 
     #[test]
     fn only_believable_times_past_their_days_count() {

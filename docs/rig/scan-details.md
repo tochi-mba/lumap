@@ -115,8 +115,26 @@ the separate *Delete the old scans for good* button, shown only when there are s
 them, and from the command line only `--delete-old` does (`--yes` leaves them). That cannot be
 undone. lumap never deletes
 anything in that folder without its file, nor one whose date is before 2020 or ahead of the
-computer's clock, so a wrong clock keeps scans longer, never shorter. To bring one back within
-those days, move its folder back into `<show>.scan` by hand.
+computer's clock, so a wrong clock keeps scans longer, never shorter.
+
+### Put a removed scan back
+
+The same window lists every scan that was moved away, under *Scans moved away*, with its size and
+when it was removed. It stays open after *Move these scans away*, so a slip is put right at once.
+
+- **Put back** moves the scan whole into the show's scan folder, by a rename, so it needs no free
+  room on the disk. When a projector of the show names it, the show uses it again at once.
+- When a scan of that name is there now, lumap does not write over it: the button says the free name
+  it goes back under, such as *Put back as left.take-back*.
+- It works also when nothing can be removed, such as when the show names a scan that is missing: that
+  may be the very one to put back. During a show and while a scan runs, nothing is moved.
+- If part of a scan is gone, the window says so and leaves what is left where it is. A folder in there
+  that lumap does not know is left alone too.
+- A scan always goes back into the scan folder of the show it lies beside, also after the show was
+  copied to another drive. Nothing else in the small file beside it is believed.
+
+If a file of the scan is open in another program, Windows refuses the move. Nothing has changed then:
+close the program and press the button again.
 
 ## How the scan checks itself
 

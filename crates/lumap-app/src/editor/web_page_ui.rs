@@ -16,7 +16,7 @@ const ADDRESS: &str = "Web page";
 /// never cut: its end says whose it is.
 const LONGEST_NAME: usize = 32;
 
-fn short(name: &str) -> String {
+pub(super) fn short(name: &str) -> String {
     if name.chars().count() <= LONGEST_NAME {
         return name.to_string();
     }

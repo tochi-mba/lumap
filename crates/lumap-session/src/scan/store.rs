@@ -213,6 +213,13 @@ impl ScanStore {
         self.sync_done_check();
     }
 
+    /// Forgets the scans that did not load, so that the next [`ScanStore::sync`] tries them
+    /// again: a folder that was missing is there now.
+    pub fn look_again(&mut self) {
+        self.slots
+            .retain(|_, slot| !matches!(slot, Slot::Failed(_)));
+    }
+
     fn sync_done_check(&mut self) {
         let _ = self.receive();
     }

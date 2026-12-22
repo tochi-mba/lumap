@@ -891,6 +891,7 @@ impl LabCore {
                     ctx.request_repaint();
                     return Some(Wait::Tree { pending, after });
                 }
+                let tree = drawn::without_titles(&app.editor, tree);
                 pending.reply(Reply::Json(serde_json::json!({ "widgets": tree })));
                 None
             }

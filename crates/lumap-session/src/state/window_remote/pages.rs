@@ -2,6 +2,7 @@
 
 use super::{Editor, Shown, Who, WindowRemote, ERR_STOPPED};
 use crate::displays::MonitorInfo;
+use lumap_core::project::SourceKind;
 use lumap_core::web_page::PageAddress;
 use lumap_sources::live_input::screens::{ScreenRect, ScreenTarget};
 use lumap_sources::live_input::web_page::{
@@ -494,7 +495,7 @@ impl Editor {
                 self.window_remote.pages.opening = Some(o);
                 return;
             }
-            screens.set_picker_open(self.screens.picker.open);
+            screens.set_picker_open(self.lists_windows());
             self.window_remote.close_window(window);
             return self.page_failed(o, "The page's window closed again by itself.".into());
         }
@@ -512,7 +513,7 @@ impl Editor {
             &monitors,
             own.as_deref(),
         );
-        screens.set_picker_open(self.screens.picker.open);
+        screens.set_picker_open(self.lists_windows());
         match put {
             Ok(screen) => self.page_is_on(&o, screen, window),
             Err(why) => {
@@ -544,7 +545,12 @@ impl Editor {
                 .windows
                 .insert(screen.clone(), (window.hwnd, window.pid));
         }
-        w.pages.open.insert(screen, page);
+        w.pages.open.insert(screen.clone(), page);
+        let app = match self.project.source(&screen).map(|s| &s.kind) {
+            Some(SourceKind::Screen(share)) => share.app.clone(),
+            _ => String::new(),
+        };
+        self.remember_shared(&screen, &app, true);
         let text = format!("{} is on the wall.", o.page.site());
         self.status.clone_from(&text);
         if o.page.usually_protected() {

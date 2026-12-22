@@ -92,13 +92,14 @@ impl ScreenPickerState {
         self.catalog = runtime.catalog();
     }
 
-    /// Closes the picker and stops live thumbnail polling immediately.
-    pub fn close(&mut self, runtime: &ScreenRuntime) {
+    /// Closes the picker and stops live thumbnail polling immediately. The windows go on being
+    /// listed when something else is `listing` them.
+    pub fn close(&mut self, runtime: &ScreenRuntime, listing: bool) {
         self.open = false;
         self.previews.clear();
         self.error = None;
         self.hover_surface = None;
-        runtime.set_picker_open(false);
+        runtime.set_picker_open(listing);
     }
 
     /// Refreshes the catalog and throttled (2/s) preview thumbnails for `visible_targets` only.
@@ -213,6 +214,8 @@ pub struct ScreensState {
     pub monitors: Vec<MonitorInfo>,
     /// Latest OS monitor hosting the editor window, recorded by [`Editor::tick_screens`].
     pub editor_monitor: Option<String>,
+    /// The windows that were on the wall when the show was saved, offered again.
+    pub back: super::screens_back::WindowsBack,
 }
 
 /// Generates a unique plain-English screen name (e.g. `"VLC"`, `"VLC 2"`), never using a title
@@ -357,7 +360,8 @@ impl Editor {
     /// Closes the **Screen or window** picker and stops preview thumbnail capture.
     pub fn close_screen_picker(&mut self) {
         let rt = Arc::clone(self.sources.screens());
-        self.screens.picker.close(&rt);
+        let listing = self.screens.back.is_listing();
+        self.screens.picker.close(&rt, listing);
     }
 
     /// Live status and metadata for screen source `source_id`.
@@ -431,6 +435,7 @@ impl Editor {
             }
         }
 
+        self.tick_windows_back(Instant::now());
         screens.editor_display_captured()
     }
 
@@ -519,7 +524,7 @@ impl Editor {
         let share = ScreenShare {
             called: called.clone(),
             shows,
-            app,
+            app: app.clone(),
             fps: ScreenShare::DEFAULT_FPS,
             pointer: true,
         };
@@ -556,6 +561,7 @@ impl Editor {
         self.sources
             .screens()
             .attach(&new_id, target, suggested, fps, true, display, admin);
+        self.remember_shared(&new_id, &app, false);
         self.status = format!("{called} is live.");
         Ok(new_id)
     }
@@ -586,7 +592,7 @@ impl Editor {
             if let Some(src) = p.sources.iter_mut().find(|s| s.id == source_id) {
                 if let SourceKind::Screen(sc) = &mut src.kind {
                     sc.shows = shows;
-                    sc.app = app;
+                    sc.app.clone_from(&app);
                     if let Some(name) = called.map(str::trim).filter(|n| !n.is_empty()) {
                         sc.called = name.to_string();
                     }
@@ -608,6 +614,7 @@ impl Editor {
             display,
             admin,
         );
+        self.remember_shared(source_id, &app, false);
         Ok(())
     }
 

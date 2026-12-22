@@ -18,14 +18,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// A scan folder at `at`, its files saying `what`.
-fn plant(at: &Path, what: &str) {
+pub(super) fn plant(at: &Path, what: &str) {
     std::fs::create_dir_all(at.join("captures")).unwrap();
     std::fs::write(at.join("scan.toml"), what).unwrap();
     std::fs::write(at.join("captures").join("one.png"), what.repeat(100)).unwrap();
 }
 
 /// A saved show `dir/show.lumap.toml` whose projector `left` has its scan in `left`.
-fn saved(dir: &Path) -> Editor {
+pub(super) fn saved(dir: &Path) -> Editor {
     plant(&dir.join("show.scan").join("left"), "left");
     let mut project = demo_project();
     project.outputs[0].scan = Some("show.scan/left".into());
@@ -256,7 +256,7 @@ fn a_show_never_saved_a_running_scan_and_a_show_refuse() {
 
 /// Makes `link` a link to the folder `to`: a symbolic link, or on Windows a junction when
 /// links need rights the tests do not have. False when neither can be made here.
-fn link_folder(to: &Path, link: &Path) -> bool {
+pub(super) fn link_folder(to: &Path, link: &Path) -> bool {
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(to, link).is_ok()
@@ -444,7 +444,7 @@ fn what_was_moved_says_where_and_how_to_bring_it_back_and_a_folder_named_since_s
         "{said}"
     );
     assert!(
-        said.contains("back into the show's scan folder by hand"),
+        said.contains("press Put back beside it in Remove unused scans"),
         "{said}"
     );
     assert!(

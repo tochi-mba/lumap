@@ -23,7 +23,7 @@
 //! Removing moves each folder whole, by a rename on the same disk, into the scan folder's
 //! [`REMOVED`] folder beside a marker (see `unused_removed`). After [`KEPT_DAYS`] (the rule
 //! deleted rooms follow, `mappings::DELETED_DAYS`) they are listed again, to be deleted for good
-//! only when the person agrees.
+//! only when the person agrees. Until then each can be put back (see `unused_back`).
 
 use super::unused_names::{missing_in, read_folder, read_others, Names};
 use super::{folders, scan_root};
@@ -34,6 +34,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+pub use super::unused_back::{away, away_of, put_back, put_back_in, Away, Back, PutBack, Removed};
 pub use super::unused_removed::{Expired, REMOVED};
 
 /// Days a removed scan is kept in [`REMOVED`] before it is offered for deleting for good.
@@ -43,7 +44,7 @@ pub const KEPT_DAYS: u64 = crate::mappings::DELETED_DAYS;
 pub const NOT_SAVED: &str = "Save the show first: a show that was never saved has no scan \
      folder of its own, so lumap cannot tell which scans it uses.";
 /// Said during a show.
-pub const SHOW_RUNNING: &str = "Leave show mode first: scans are not removed during a show.";
+pub const SHOW_RUNNING: &str = "Leave show mode first: scans are not moved during a show.";
 /// Said while a scan runs.
 pub const SCANNING: &str =
     "Wait for the scan to finish: its new folder is not named by the show until it is taken in.";
@@ -166,9 +167,9 @@ impl Moved {
         } else {
             let bytes = self.moved.iter().map(|u| u.bytes).sum();
             format!(
-                "Moved {} ({}) to {}. To bring one back, move its folder from there back into \
-                 the show's scan folder by hand. Nothing there is deleted for {KEPT_DAYS} days, \
-                 and then only when you say so.",
+                "Moved {} ({}) to {}. To bring one back, press Put back beside it in Remove \
+                 unused scans, in the Tools menu of the Map. Nothing there is deleted for \
+                 {KEPT_DAYS} days, and then only when you say so.",
                 lumap_core::words::count(self.moved.len(), "unused scan"),
                 size_words(bytes),
                 self.removed.display()
@@ -257,7 +258,7 @@ pub fn remove(
 /// Said when a link stands where lumap would move a folder.
 pub(super) fn linked(path: &Path) -> String {
     format!(
-        "{} is a link to another folder. lumap never removes scans through a link: remove it \
+        "{} is a link to another folder. lumap never moves scans through a link: remove it \
          yourself or put the folder there.",
         path.display()
     )

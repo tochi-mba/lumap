@@ -887,6 +887,7 @@ pub mod rule_tries;
 pub mod rules;
 mod rules_watch;
 pub mod screens;
+pub mod screens_back;
 pub mod selection;
 mod session;
 pub mod shortcuts;

@@ -10,8 +10,24 @@ On Windows (with the bundled `ffmpeg` `gfxcapture` filter), the Library's **Scre
 
 - **Pick a window or display.** Choose from *Windows* or *Whole displays*. Give it a plain name in lumap (window titles never leave the picker or get written to disk or logs), and toggle *Show mouse pointer* as needed.
 - **Projector safety.** Displays hosting a lumap projector window are locked out of capture so you cannot create a mirror loop. On Windows 10 (2004 / build 19041) or newer, capturing the editor's own display automatically excludes the lumap window itself. If you drag an open projector onto a captured display, capture stops cleanly and says why.
-- **Show it, Choose again, Take off.** Screen sources start in *Waiting* on show load or Undo so nothing shares your screen unasked. Use *Show it* to start, *Choose again* if a window closed, or *Take off* to restore whatever was on the surface before.
+- **Show it, Choose again, Take off.** Screen sources start in *Waiting* on show load or Undo so nothing shares your screen unasked. Use *Show it* to start one, *Choose again* if a window closed, or *Take off* to restore whatever was on the surface before.
 - **A capture that will not start waits before it tries again.** When a capture fails to start, or a whole-display capture ends, lumap tries again after 2, 4 and then every 8 seconds, as it does for a camera, instead of on every frame.
+
+## Get a show's windows back
+
+When you open a show that had windows on the wall, one line under the top bar says so, for example *This show had 2 windows on the wall.* It names the window each one would use. Nothing is shared until you press.
+
+- **Show them again** (or **Show it again**) puts every window named there on the wall. If only some were found, the button says **Show what was found**.
+- **Choose which**: the program has several windows open, as a browser often has, or two of the show's windows were of the same program. lumap does not guess. The picker opens with that program's windows.
+- **Open it**: the window is minimised, so it has no picture. This opens it and shares nothing. After that it is offered like the others.
+- **Choose another**: the program has no window open. lumap does not start it, because it does not know what you had open in it. Start it yourself, and its window is offered on the same line.
+- **Paste its link**: it was a web page that lumap opened. lumap keeps no addresses, so paste the link again.
+- **Choose its window** or **Choose its display**: it was a whole display, or it was not shared from this show on this computer before. This is always so for a show somebody sent you: lumap does not look for its windows, and you choose each one.
+- **Leave them off** (or **Leave it off**) hides the line until you open the show again. *Show it* beside a surface's content still brings one back.
+
+lumap looks for the windows for two minutes and then rests. **Look again** starts it again. The line is not there in show mode, also when a show starts live with the computer: nothing is shared then, and the line comes when you leave show mode.
+
+To know its windows again, lumap keeps the program's name (such as `vlc.exe`) for each window you share, in `this-computer.toml` in the settings folder. It keeps no window titles and no web addresses, and none of this is in the show's file. A window you shared with an older lumap has to be chosen once more. The lab gets no picture of the editor while a title is on this line, and no title in its list of buttons and texts.
 
 ## Put a web page on a surface
 

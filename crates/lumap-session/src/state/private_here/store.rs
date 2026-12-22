@@ -66,6 +66,7 @@ impl Mine {
         show.tokens_refused
             .extend(unsaved.tokens_refused.iter().cloned());
         show.safety_answered |= unsaved.safety_answered;
+        show.windows.extend(unsaved.windows.clone());
         for (id, url) in &self.homes {
             if self.changed.contains(id) {
                 show.homes.insert(id.clone(), url.clone());
