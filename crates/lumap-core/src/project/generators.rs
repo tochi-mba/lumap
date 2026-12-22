@@ -106,6 +106,8 @@ impl GeneratorKind {
             Self::Radar => Some((BREATH, 8.0)),
             Self::Scan => Some((4.0, 8.0)),
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
+            // Thirty-two notches of two thirds of a second: one a beat.
+            Self::Unzipped => Some((64.0 / 3.0, 32.0)),
             _ => None,
         }
     }
@@ -132,6 +134,13 @@ impl GeneratorKind {
             Self::WindowLight => Some(Dial {
                 label: "Time of day, 0 follows the clock",
                 range: (0.0, 24.0),
+                default: 0.0,
+                whole: false,
+            }),
+            // Not whole: in between it blends, so a drag never cuts the picture.
+            Self::Unzipped => Some(Dial {
+                label: "Inside: 0 sky, 1 gold, 2 clear",
+                range: (0.0, 2.0),
                 default: 0.0,
                 whole: false,
             }),
@@ -164,7 +173,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -193,6 +202,7 @@ impl GeneratorKind {
         Self::SteppingFeet,
         Self::LilacChaser,
         Self::Waterfall,
+        Self::Unzipped,
         Self::Plasma,
         Self::Noise,
         Self::ColorCycle,
@@ -260,7 +270,8 @@ impl GeneratorKind {
             | Self::KineticColumn
             | Self::SteppingFeet
             | Self::LilacChaser
-            | Self::Waterfall => GeneratorCategory::Illusions,
+            | Self::Waterfall
+            | Self::Unzipped => GeneratorCategory::Illusions,
             Self::Plasma
             | Self::Noise
             | Self::ColorCycle
@@ -327,6 +338,7 @@ impl GeneratorKind {
             Self::SteppingFeet => "Stepping feet",
             Self::LilacChaser => "Lilac chaser",
             Self::Waterfall => "Waterfall drift",
+            Self::Unzipped => "Unzipped",
             Self::Plasma => "Plasma",
             Self::Noise => "Noise",
             Self::ColorCycle => "Colour cycle",

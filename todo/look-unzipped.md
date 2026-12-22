@@ -4,11 +4,10 @@ title: New look: Unzipped, a zip runs along a real edge and light pours out
 status: open
 priority: 2
 area: library
-files: [crates/lumap-vision/src/trace.rs, crates/lumap-session/src/room/light_fx.rs, crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators.rs]
+files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators.rs]
 depends: []
 added: 2026-12-15
 ---
-
 One zip, two sizes: a door first, then the longest real edge of the room.
 
 Pitch: A zip runs down the middle of the door, the two sides curl back, and there is daylight
@@ -37,24 +36,7 @@ Cost: light to medium. Cloth and teeth are baked; only the opening's edge is sha
 
 Size: medium. Wow: 5.
 
-Also asked for as "The wall unzips" (room fx), to fold in:
-
-Pitch: A zip pull as big as your hand runs up the longest real edge in the room, the teeth part
-behind it, and light from the other side pours out.
-
-The moment: It turns the real corner of the door frame without stopping. Then something inside
-pulls it shut.
-
-How it works: The path is the best long joined edge. Pairs of teeth sit on it; behind the pull
-they part up to 40 px, with a bright rim on each flap. Inside is warm light with dust in it, a
-night sky, or a pair of eyes that look out and duck. Holding a trigger pulls it, with a tick in
-the hand at every few teeth. Otherwise it opens a little on a bar, or about once a minute. The gap
-is narrow and what is inside is flat light, so it holds up from every seat. It does not need
-people. No scan: it runs up the edge of the largest mapped surface.
-
-Hard part: Teeth are fine detail. Space them 15 projector px apart and 9 wide, and double both
-where `blur_px` says the projector is soft. Fit a smooth curve to the path, or the teeth wobble
-with the pixels.
+The room-wide zip once folded in here ("The wall unzips") is its own to-do now: room-fx-the-wall-unzips.
 
 ## Added 2026-12-22 (todo review: where it lives, UI/UX, safety, done; read from the code, not run)
 
@@ -66,7 +48,7 @@ Where it lives. A look is three things. The kind: a new `GeneratorKind` in
 `crates/lumap-core/src/looks.rs` (name, tint, speed, blend, `audio_reactive`, blurb), and the
 words the search finds it by in `crates/lumap-core/src/looks/occasions.rs`. The drawing: a new
 file in `crates/lumap-sources/src/generator/` (`mod.rs` there is 924 lines, so not in it), at
-the size `native_size` gives the kind. `crates/lumap-vision/src/trace.rs` and `crates/lumap-session/src/room/light_fx.rs` in the front matter are for the room-wide zip along a real edge, not for the first change.
+the size `native_size` gives the kind.
 
 On a real bedroom wall. On a door 80 cm wide: denim-blue cloth, and teeth down the middle that are 4 % of the short side each (about 3 cm), so they read as teeth from 3 m. Behind the pull the two sides peel back in a V with a rolled, shaded edge, and inside is one flat field of sky.
 
@@ -112,10 +94,6 @@ Library, finds the look on the surface and takes it off with Undo; if it loops,
 `no_look_jumps_where_its_loop_comes_round` in `generator/wall_tests.rs` holds for it; what
 needs the real wall is a card in `tryout/`, never a claim.
 
-Split when taken.
-1. This change: the zip on one surface.
-2. "The wall unzips" from the folded-in idea (the zip runs along the longest real edge of the room, turns a corner, is pulled with a controller's trigger): a room effect under "Room FX". Add it as a to-do of its own.
-
 ## Docs & ADRs to update
 
 - User documentation pages:
@@ -127,3 +105,5 @@ Split when taken.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a4c462d426f3832a2): Written 2026-12-22, not built or run: see docs/plans/untested/look-unzipped.md

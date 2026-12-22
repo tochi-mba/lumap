@@ -424,6 +424,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Flowing indigo ripples that pause beside an amber dot to trigger an upward motion aftereffect.",
     },
     Look {
+        name: "Unzipped",
+        kind: GeneratorKind::Unzipped,
+        color: [0.36, 0.54, 0.95, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: false,
+        blurb: "A zip runs down the middle and daylight comes out. Best on a door or a tall panel.",
+    },
+    Look {
         name: "Edge chase",
         kind: GeneratorKind::EdgeChase,
         color: SIGNAL,

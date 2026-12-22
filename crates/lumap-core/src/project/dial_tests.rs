@@ -77,6 +77,7 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
     assert_eq!(
         dials,
         [
+            GeneratorKind::Unzipped,
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
             GeneratorKind::WindowLight
@@ -162,6 +163,22 @@ fn the_light_behind_a_door_spills_from_2_to_25_percent_of_its_width() {
     );
     set(&mut p, "/source/look/dial", ParamValue::Number(1.0)).unwrap();
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(1.0)));
+}
+
+#[test]
+fn the_zip_has_sky_gold_or_nothing_inside() {
+    let d = GeneratorKind::Unzipped.dial().unwrap();
+    assert_eq!(d.label, "Inside: 0 sky, 1 gold, 2 clear");
+    assert_eq!(d.value(None), 0.0);
+    assert_eq!(d.value(Some(0.5)), 1.0);
+    assert_eq!(d.value(Some(1.0)), 2.0);
+    // A file names it in snake case, and its dial is a live number.
+    let mut p = with_look("unzipped");
+    assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.0)));
+    set(&mut p, "/source/look/dial", ParamValue::Number(1.0)).unwrap();
+    assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(1.0)));
+    // It blends from one to the next, so moving it does not start the zip again.
+    assert!(!GeneratorKind::Unzipped.dial_sets_its_length());
 }
 
 #[test]

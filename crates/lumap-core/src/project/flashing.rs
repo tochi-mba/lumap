@@ -61,6 +61,9 @@ impl GeneratorKind {
             Self::Scan | Self::Wireframe => 0.6,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.
             Self::Noise => 0.4,
+            // Its opening edge brightens a place at most three times in eight seconds: stuck half
+            // way it goes over the same places again.
+            Self::Unzipped => 0.375,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,
             _ => return None,
@@ -173,6 +176,7 @@ mod tests {
         assert_eq!(GeneratorKind::Scan.fewest_beats_per_cycle(), 3.0);
         assert_eq!(GeneratorKind::Disco.fewest_beats_per_cycle(), 0.0);
         assert_eq!(GeneratorKind::Radar.fewest_beats_per_cycle(), 0.0);
+        assert_eq!(GeneratorKind::Unzipped.fewest_beats_per_cycle(), 8.0);
         for kind in GeneratorKind::ALL {
             if let Some((_, beats)) = kind.cycle() {
                 assert!(beats >= kind.fewest_beats_per_cycle(), "{kind:?}");

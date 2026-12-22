@@ -136,6 +136,8 @@ pub enum GeneratorKind {
     LilacChaser,
     /// Waterfall motion aftereffect: steady flowing bands pausing around a fixation point.
     Waterfall,
+    /// A zip in denim that runs open by itself, sticks half way, and shows flat daylight inside.
+    Unzipped,
     /// Submerged titanium-and-glass underwater corridor with turquoise god-rays.
     AbyssalHallway,
     /// Octagonal spacecraft observation airlock overlooking Earth's blue atmospheric limb.
