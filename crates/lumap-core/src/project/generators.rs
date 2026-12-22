@@ -141,6 +141,12 @@ impl GeneratorKind {
                 default: 0.6,
                 whole: false,
             }),
+            Self::WebInTheCorner => Some(Dial {
+                label: "Who spins: 0 a spider, 1 a bead of light",
+                range: (0.0, 1.0),
+                default: 0.0,
+                whole: true,
+            }),
             _ => None,
         }
     }
@@ -159,18 +165,21 @@ impl GeneratorKind {
     /// starts, and shows no Start again.
     #[must_use]
     pub fn has_beginning(self) -> bool {
-        matches!(self, Self::Blocks)
+        matches!(self, Self::Blocks | Self::WebInTheCorner)
     }
 
     /// Whether the look draws for the hour of the show (seconds since midnight, the date,
     /// sunrise and sunset) when it is told one. Without it, it draws as it always did.
     #[must_use]
     pub fn knows_the_hour(self) -> bool {
-        matches!(self, Self::SunShafts | Self::WindowLight)
+        matches!(
+            self,
+            Self::SunShafts | Self::WindowLight | Self::WebInTheCorner
+        )
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 67] = [
+    pub const ALL: [Self; 68] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -232,6 +241,7 @@ impl GeneratorKind {
         Self::HearthEmbers,
         Self::SolarNebula,
         Self::InkFlow,
+        Self::WebInTheCorner,
         Self::LissajousLaser,
         Self::LoudspeakerDoor,
         Self::CherryDrift,
@@ -298,7 +308,8 @@ impl GeneratorKind {
             | Self::Stars
             | Self::HearthEmbers
             | Self::SolarNebula
-            | Self::InkFlow => GeneratorCategory::Nature,
+            | Self::InkFlow
+            | Self::WebInTheCorner => GeneratorCategory::Nature,
             Self::Disco
             | Self::Kaleidoscope
             | Self::LissajousLaser
@@ -376,6 +387,7 @@ impl GeneratorKind {
             Self::HearthEmbers => "Hearth embers",
             Self::SolarNebula => "Solar nebula",
             Self::InkFlow => "Ink flow",
+            Self::WebInTheCorner => "Web in the corner",
             Self::LissajousLaser => "Laser lissajous",
             Self::LoudspeakerDoor => "The door is a loudspeaker",
             Self::CherryDrift => "Cherry blossoms",

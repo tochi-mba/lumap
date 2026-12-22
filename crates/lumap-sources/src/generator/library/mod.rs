@@ -5,6 +5,7 @@
 mod loudspeaker_door;
 mod mirror_ball_spots;
 mod the_lift;
+mod web_in_the_corner;
 mod wheels_that_turn;
 
 use super::canvas::Canvas;
@@ -25,6 +26,7 @@ pub(super) fn render(
         GeneratorKind::MirrorBallSpots => mirror_ball_spots::draw(t, c, color, pulse),
         GeneratorKind::TheLift => the_lift::draw(t, c, color, pulse),
         GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, None),
+        GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, None, None),
         _ => return None,
     })
 }
@@ -42,6 +44,7 @@ pub(super) fn render_dialled(
 ) -> Option<Frame> {
     Some(match kind {
         GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, dial),
+        GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, dial, None),
         _ => return None,
     })
 }
@@ -58,9 +61,17 @@ pub(super) fn render_told(
     pulse: AudioPulse,
     tuning: Tuning,
 ) -> Option<Frame> {
-    // No look here reads the hour yet: the first puts a `match kind` round this, with this
-    // line as its `_` arm.
-    tuning
-        .dial
-        .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial))
+    match kind {
+        GeneratorKind::WebInTheCorner => Some(web_in_the_corner::draw(
+            t,
+            c,
+            color,
+            pulse,
+            tuning.dial,
+            tuning.hour,
+        )),
+        _ => tuning
+            .dial
+            .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial)),
+    }
 }

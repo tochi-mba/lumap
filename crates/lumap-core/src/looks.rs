@@ -608,6 +608,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Luminous tendrils of ink unfurling and sinking slowly through black water.",
     },
     Look {
+        name: "Web in the corner",
+        kind: GeneratorKind::WebInTheCorner,
+        color: [0.75, 0.87, 1.0, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Add, audio_reactive: false,
+        blurb: "A spider walks in and spins a web across a corner, thread by thread. Set Who spins to 1 for a bead of light and no spider. Best on a sharp, dark surface with a real corner.",
+    },
+    Look {
         name: "Disco floor",
         kind: GeneratorKind::Disco,
         color: [1.0, 0.3, 0.8, 1.0],
