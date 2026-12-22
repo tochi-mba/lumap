@@ -579,13 +579,25 @@ impl Aiming {
         let mut asked = 0.0;
         for step in 0..(seconds * 15.0) as u32 {
             let at = f64::from(step) / 15.0;
-            let on = drawn.iter().rev().find(|(t, _)| *t <= at - self.delay);
-            let cam = self.picture(at, on.and_then(|(_, g)| g.as_ref()), &mut rng);
+            let on = drawn
+                .iter()
+                .rev()
+                .find(|(t, _)| *t <= at - self.delay)
+                .and_then(|(_, g)| g.as_ref());
+            let cam = self.picture(at, on, &mut rng);
             judge.push((W, H), &cam, at);
             if at - asked < 0.4 {
                 continue;
             }
             asked = at;
+            if let Some(guide) = on
+                && let Some(corners) = guide.corners
+            {
+                let hid = place::covered(&corners, &drawn_over(guide));
+                for (ever, now) in said.hid.iter_mut().zip(hid) {
+                    *ever |= now;
+                }
+            }
             let Some(guide) = judge.verdict() else {
                 continue;
             };
@@ -605,13 +617,6 @@ impl Aiming {
                 drawn.push((at, draw));
                 judge.set_overlay_active(!bare);
                 judge.redrawn(at);
-            }
-            let hid = judge
-                .last_guide
-                .corners
-                .map_or([false; SQUARES], |c| place::covered(&c, &judge.skip_mask()));
-            for (ever, now) in said.hid.iter_mut().zip(hid) {
-                *ever |= now;
             }
         }
         said

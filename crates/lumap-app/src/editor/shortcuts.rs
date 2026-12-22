@@ -196,17 +196,9 @@ impl LumapApp {
             ctx.data_mut(|d| d.insert_temp(prev_modal_key, true));
         }
         let restore_focus = |ctx: &egui::Context| {
-            // Taken out first: asking for the focus inside `data_mut` locks egui twice on one
-            // thread, and the whole app stops for good.
-            let restore_id = ctx.data_mut(|d| {
-                d.insert_temp(prev_modal_key, false);
-                let id = d.get_temp::<Option<egui::Id>>(modal_focus_key).flatten();
-                d.insert_temp(modal_focus_key, Option::<egui::Id>::None);
-                id
-            });
-            if let Some(restore_id) = restore_id {
-                ctx.memory_mut(|m| m.request_focus(restore_id));
-            }
+            // egui still blocks widgets behind the modal for this pass.
+            ctx.data_mut(|d| d.insert_temp(prev_modal_key, true));
+            ctx.request_repaint();
         };
         // An open menu or list is on top of everything else. `read_keys` took the key, so egui
         // never sees it and would leave the menu open. Only the Escape is used up: every other
