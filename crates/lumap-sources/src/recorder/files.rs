@@ -195,7 +195,8 @@ pub fn claim_angle(
 /// Turns the part file of a recording that has ended into its finished file and returns it. A
 /// part file that cannot be tidied is kept under the finished name (it still plays), or where
 /// it is when even that fails. An empty one is removed: nothing was recorded. One whose size
-/// cannot be read is left where it is.
+/// cannot be read is left where it is. No file that has the finished name already is replaced:
+/// the film then goes beside it, as `<finished name> (recovered).mp4`.
 pub fn finish(encoders: &dyn Encoders, part: &Path, done: &Path) -> Option<PathBuf> {
     match std::fs::metadata(part) {
         Ok(meta) if meta.len() > 0 => {}
@@ -209,28 +210,73 @@ pub fn finish(encoders: &dyn Encoders, part: &Path, done: &Path) -> Option<PathB
         }
     }
     match tidied(encoders, part, done) {
-        Ok(()) => {
+        Ok(film) => {
             let _ = std::fs::remove_file(part);
-            Some(done.to_path_buf())
+            Some(film)
         }
         Err(why) => {
             log::warn!("{} is kept as it was written: {why}", part.display());
-            Some(match std::fs::rename(part, done) {
-                Ok(()) => done.to_path_buf(),
-                Err(_) => part.to_path_buf(),
-            })
+            Some(renamed(part, done).unwrap_or_else(|| part.to_path_buf()))
         }
     }
 }
 
-/// Makes the ordinary video `done` of the part file `part`, and makes sure there is something
-/// in it: the part file is only given up for a film that is there.
-fn tidied(encoders: &dyn Encoders, part: &Path, done: &Path) -> Result<(), String> {
-    encoders.tidy(part, done)?;
-    if std::fs::metadata(done).map_or(0, |m| m.len()) == 0 {
-        return Err("ffmpeg wrote nothing".into());
+/// Gives the part file `part` its finished name as it is, `done` or what [`free_name`] gives
+/// instead, and returns that. `None` when it stays where it was.
+fn renamed(part: &Path, done: &Path) -> Option<PathBuf> {
+    let film = free_name(done)?;
+    // Over the empty file just made under that name, so over nobody else's.
+    if let Err(why) = std::fs::rename(part, &film) {
+        log::warn!("{} keeps its name: {why}", part.display());
+        give_back(&film);
+        return None;
     }
-    Ok(())
+    Some(film)
+}
+
+/// Makes `path`, a file to be written, empty. An error when anything has that name already, a
+/// link that leads nowhere included, so whoever writes there next writes over nobody's file.
+pub fn make_new(path: &Path) -> std::io::Result<()> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map(drop)
+}
+
+/// The name a finished film gets: `done`, or `<done> (recovered).mp4` when there is something
+/// called that already. An empty file is made under it, which holds the name. `None` when both
+/// are taken or the folder takes no file.
+fn free_name(done: &Path) -> Option<PathBuf> {
+    let mut name = done.file_stem()?.to_os_string();
+    name.push(" (recovered).mp4");
+    [done.to_path_buf(), done.with_file_name(name)]
+        .into_iter()
+        .find(|film| make_new(film).is_ok())
+}
+
+/// Takes away the empty file [`free_name`] made, when nothing was written into it.
+fn give_back(film: &Path) {
+    if std::fs::symlink_metadata(film).is_ok_and(|m| m.is_file() && m.len() == 0) {
+        let _ = std::fs::remove_file(film);
+    }
+}
+
+/// Makes the ordinary video of the part file `part`, called `done` or what [`free_name`] gives
+/// instead, and returns it once there is something in it: the part file is only given up for a
+/// film that is there.
+fn tidied(encoders: &dyn Encoders, part: &Path, done: &Path) -> Result<PathBuf, String> {
+    let film = free_name(done).ok_or("no file can be made under its finished name")?;
+    let made = encoders.tidy(part, &film).and_then(|()| {
+        if std::fs::metadata(&film).map_or(0, |m| m.len()) == 0 {
+            return Err("ffmpeg wrote nothing".to_string());
+        }
+        Ok(())
+    });
+    if made.is_err() {
+        give_back(&film);
+    }
+    made.map(|()| film)
 }
 
 /// What [`leftovers`] did with a folder.
@@ -239,7 +285,8 @@ pub struct Leftovers {
     /// How many interrupted recordings were finished.
     pub finished: usize,
     /// The names of the files called like an interrupted recording that lumap cannot tell are
-    /// its own (they have no mark: an older lumap's, or a person's). Not one was touched.
+    /// its own (an older lumap's or a person's: they have no mark, or one that was put for
+    /// another file). Not one was touched.
     pub untouched: Vec<String>,
 }
 
@@ -248,16 +295,17 @@ impl Leftovers {
     #[must_use]
     pub fn note(&self) -> Option<String> {
         let first = self.untouched.first()?;
-        let (files, are) = match self.untouched.len() {
-            1 => (first.clone(), "it looks like an unfinished recording"),
+        let (files, are, it) = match self.untouched.len() {
+            1 => (first.clone(), "it looks like an unfinished recording", "it"),
             n => (
                 format!("{first} and {}", count(n - 1, "more file")),
                 "they look like unfinished recordings",
+                "them",
             ),
         };
         Some(format!(
             "lumap left {files} in the folder alone: {are}, but lumap cannot tell that it made \
-             it. Such a film plays; take .recording out of its name to see it among the takes."
+             {it}. Such a film plays; take .recording out of its name to see it among the takes."
         ))
     }
 }
@@ -265,11 +313,12 @@ impl Leftovers {
 /// Finishes the part files that recordings left in `dir` when lumap or the computer stopped
 /// under them. Only files with lumap's mark beside them are looked at ([`super::mark`]), and of
 /// those not one that is being written (its mark is held), that was touched in the last minute,
-/// or that cannot be read. A film with sound that was never completed is removed when its
-/// silent film is there.
+/// that cannot be read, or that is not the one its mark was put for. A film with sound that was
+/// never completed is removed when its silent film is there.
 ///
 /// Everything else in the folder is a person's and stays as it is. Interrupted recordings from
-/// before there were marks are named in [`Leftovers::untouched`], for the person to settle.
+/// before there were marks, and a film put where a marked one was, are named in
+/// [`Leftovers::untouched`], for the person to settle.
 pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> Leftovers {
     let mut out = Leftovers::default();
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -282,7 +331,11 @@ pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> Leftov
         .collect();
     for name in &names {
         if let Some(file) = name.strip_suffix(MARK_SUFFIX) {
-            out.finished += usize::from(finish_marked(encoders, dir, file, now));
+            match settle_marked(encoders, dir, file, now) {
+                Marked::Finished => out.finished += 1,
+                Marked::NotOurs if is_take_part(file) => out.untouched.push(file.to_string()),
+                Marked::NotOurs | Marked::Left => {}
+            }
             continue;
         }
         let path = dir.join(name);
@@ -298,55 +351,69 @@ pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> Leftov
     out
 }
 
-/// Tidies `file` of `dir`, which has a mark beside it. True when it was an interrupted
-/// recording and is finished.
-fn finish_marked(encoders: &dyn Encoders, dir: &Path, file: &str, now: SystemTime) -> bool {
+/// What came of a file with a mark beside it.
+enum Marked {
+    /// It was an interrupted recording and is finished.
+    Finished,
+    /// It is not the file the mark was put for, or that cannot be told: not touched.
+    NotOurs,
+    /// Anything else: still being written, gone, tidied away, or not to be finished now.
+    Left,
+}
+
+/// Tidies `file` of `dir`, which has a mark beside it.
+fn settle_marked(encoders: &dyn Encoders, dir: &Path, file: &str, now: SystemTime) -> Marked {
     let part = dir.join(file);
     let film = file.strip_suffix(PART_SUFFIX);
     let sound = file.strip_suffix(SOUND_SUFFIX);
     if film.is_none() && sound.is_none() {
-        return false;
+        return Marked::Left;
     }
     // A mark just made may not be locked yet.
     if at_rest(&mark::path_for(&part), now).is_none() {
-        return false;
+        return Marked::Left;
     }
     // Held: the file is being written, however long ago the last of it reached the disk.
     let Some(mark) = FileMark::take(&part) else {
-        return false;
+        return Marked::Left;
     };
     if matches!(part.try_exists(), Ok(false)) {
         mark.settle();
-        return false;
+        return Marked::Left;
     }
     let Some(len) = at_rest(&part, now) else {
-        return false;
+        return Marked::Left;
     };
-    let mut finished = false;
+    if !mark.fits() {
+        log::info!("{} is not what its mark was put for", part.display());
+        return if len > 0 {
+            Marked::NotOurs
+        } else {
+            Marked::Left
+        };
+    }
+    let mut came = Marked::Left;
     if let Some(stem) = film {
         if len == 0 {
             let _ = std::fs::remove_file(&part);
-        } else if let Some(done) = [format!("{stem}.mp4"), format!("{stem} (recovered).mp4")]
-            .into_iter()
-            .map(|name| dir.join(name))
-            .find(|done| matches!(done.try_exists(), Ok(false)))
-        {
-            match tidied(encoders, &part, &done) {
-                Ok(()) => {
+        } else {
+            match tidied(encoders, &part, &dir.join(format!("{stem}.mp4"))) {
+                Ok(done) => {
                     log::info!("finished an interrupted recording: {}", done.display());
                     let _ = std::fs::remove_file(&part);
-                    finished = true;
+                    came = Marked::Finished;
                 }
                 Err(why) => log::warn!("cannot finish {}: {why}", part.display()),
             }
         }
     } else if let Some(stem) = sound {
-        if dir.join(format!("{stem}.mp4")).is_file() {
+        let silent = std::fs::metadata(dir.join(format!("{stem}.mp4")));
+        if silent.is_ok_and(|m| m.is_file() && m.len() > 0) {
             let _ = std::fs::remove_file(&part);
         }
     }
     mark.settle();
-    finished
+    came
 }
 
 /// The size of the file at `path` when nobody has touched it for [`LEFTOVER_AGE`]: `None` for
@@ -492,6 +559,54 @@ mod tests {
     }
 
     #[test]
+    fn a_film_put_under_the_finished_name_meanwhile_is_never_replaced() {
+        for fails in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let fake = FakeEncoders::default();
+            fake.tidy_fails(fails);
+            let (part, done) = claim(dir.path(), "Dream").unwrap();
+            std::fs::write(&part, b"video").unwrap();
+            std::fs::write(&done, b"mine").unwrap();
+            let beside = dir.path().join("Dream - take 01 (recovered).mp4");
+            assert_eq!(finish(&fake, &part, &done), Some(beside.clone()));
+            assert_eq!(std::fs::read(&done).unwrap(), b"mine");
+            assert_eq!(std::fs::read(&beside).unwrap(), b"video");
+            assert!(!part.exists());
+            // Both names taken: the film stays where it was written.
+            std::fs::write(&part, b"again").unwrap();
+            assert_eq!(finish(&fake, &part, &done), Some(part.clone()));
+            assert_eq!(std::fs::read(&part).unwrap(), b"again");
+            assert_eq!(std::fs::read(&done).unwrap(), b"mine");
+            assert_eq!(std::fs::read(&beside).unwrap(), b"video");
+        }
+    }
+
+    #[test]
+    fn a_persons_film_put_where_a_marked_one_was_is_left_alone_and_told_of() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = FakeEncoders::default();
+        let name = "Dream - take 01.recording.mp4";
+        let film = dir.path().join(name);
+        std::fs::write(&film, b"mine").unwrap();
+        drop(FileMark::put(&film).unwrap());
+        // As if the mark had been put an hour before this film was made.
+        let mark = mark::path_for(&film);
+        let text = std::fs::read_to_string(&mark).unwrap();
+        let (words, made) = text.trim_end().rsplit_once(' ').unwrap();
+        let earlier = made.parse::<u64>().unwrap() - 3_600_000;
+        std::fs::write(&mark, format!("{words} {earlier}\n")).unwrap();
+        let later = SystemTime::now() + Duration::from_mins(2);
+        let left = leftovers(&fake, dir.path(), later);
+        assert_eq!((left.finished, left.untouched), (0, vec![name.to_string()]));
+        assert_eq!(std::fs::read(&film).unwrap(), b"mine");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+        // Moved away, it leaves only a stray mark, which goes.
+        std::fs::rename(&film, dir.path().join("mine.mp4")).unwrap();
+        assert_eq!(leftovers(&fake, dir.path(), later), Leftovers::default());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
     fn interrupted_recordings_are_finished_the_next_time() {
         let dir = tempfile::tempdir().unwrap();
         let fake = FakeEncoders::default();
@@ -608,9 +723,10 @@ mod tests {
             .note()
         };
         assert_eq!(told(&[]), None);
-        assert!(told(&["a", "b", "c"])
-            .unwrap()
+        let several = told(&["a", "b", "c"]).unwrap();
+        assert!(several
             .starts_with("lumap left a and 2 more files in the folder alone: they look like"));
+        assert!(several.contains("cannot tell that it made them."));
     }
 
     #[test]

@@ -113,3 +113,78 @@ Also:
   of its name."
 - `CHANGELOG.md`, under fixes: "A new recording no longer finishes or deletes films in the
   recordings folder that lumap did not make."
+
+## Second reading
+
+Read 2026-12-22 by someone who did not write it. Read only: nothing was built or run. The design
+holds, but the walk through every remove and rename found places where a person's file could still
+be lost. They are closed below, with about 110 lines of new logic, so **a third reader should read
+`mark.rs`, and `finish`, `free_name`, `tidied` and `settle_marked` in `files.rs`, and `make_temp` in `sound.rs`, before the lane**.
+
+Changed (this supersedes the lines under "Least sure of" on the same functions):
+
+- **A stray mark beside a person's own film.** The mark now also says when its file was made (the
+  drive's creation time, `made <ms>` on its second line). `FileMark::fits` compares that with the
+  file that is there, within two seconds. One that does not fit, or cannot be told (a drive that
+  keeps no such time, a mark cut short), is not touched; it is named in the result if it is named
+  like a take. This can only make lumap touch less than before.
+- **A mark's name taken by something else.** `put` opened whatever had that name, followed links,
+  and wrote over its first bytes. A new mark is now made with `create_new`; an existing one is
+  opened only if it is a plain file, and used only if it holds lumap's own words. A link, a folder
+  or a person's file is never written to or removed. A mark that cannot be locked is removed only
+  if this call made it.
+- **`finish` and leftovers never replace a film at the finished name.** The standard library's
+  `rename` replaces the target on Windows as well as on Unix, and ffmpeg runs with `-y`. So
+  `free_name` first makes the finished file itself, empty, with `create_new`, and only that file is
+  written over. If the name is taken the film becomes `<take> (recovered).mp4`; if that is taken
+  too, the film stays under its part name with its mark. A link that leads nowhere no longer
+  passes for a free name.
+- **`lay` never writes over or removes a `.sound.tmp` it did not make.** It makes the file with
+  `create_new`, and leaves the film silent, saying why, if the name is taken. One of its own from a
+  crash (marked, not held, and fitting its mark) goes first: a beat cut (`montage.rs`, the other
+  caller of `lay`) uses the same name every time. The mark is put after the file is made, or it
+  could not say when that was.
+- A `.sound.tmp` is removed only when its silent film is not empty.
+- The sentence for several films said "made it": now "made them".
+- New tests: a film at the finished name survives both ways of finishing; a person's film beside a
+  stray mark survives and is told of; the mark tells its file from another; something else under a
+  mark's name survives; a `.sound.tmp` in the way survives.
+
+Checked and left as it was:
+
+- `File::try_lock` and `TryLockError` are in the standard library since 1.89, `Duration::from_mins`
+  and `from_hours` since 1.91; `rust-version` is 1.95. No new dependency, no `cfg`, no `unsafe`.
+  No signature used outside `recorder/` changed.
+- The lock goes with its handle: on the encoder failing to start, on a panic that unwinds, and
+  with the process under `panic = "abort"`. The handle is not inherited by ffmpeg.
+- Two handles in one process are relied on: the show's camera's writer and the other cameras'
+  tidy the same folder from their own threads. The lock belongs to the open file and not to the
+  process on all three systems; `lumap-session`'s `folders.rs` relies on the same.
+- Crashes. Between claiming and marking: an empty file is left and not told of. Between finishing
+  and removing the mark: a stray mark, taken away by the next recording. While finishing: the part
+  file is whole, and the next one makes `(recovered)`, beside a half-made film at the plain name.
+- A read-only folder: nothing can be made, so nothing is removed. A name that is not Unicode is
+  skipped.
+- The sentence is said once for each folder a recording goes into: twice only when a recording
+  moves to a second folder that has such films too. It never holds a recording up.
+- The writer's test goes through the real `Writer` and compares names and bytes, so it fails if an
+  unmarked file is touched. Ages are set with `File::set_modified` (standard library). Only the
+  voice test writes outside its own folder: one `.wav` in the shared one, on purpose, removed by
+  itself.
+- `docs/platforms.json` needs no new row: the lock and the creation time depend on the drive, not
+  on the system.
+
+Risks left:
+
+- **Two computers on one network drive** that grants locks per computer only: the minute rule is
+  then all that protects a film whose disk stalls, or whose server's clock runs a minute behind.
+- Where the drive keeps no creation time (some network drives), a crash leaves a film that is told
+  of and not finished. The new tests need that time in the temp folder (ext4, APFS and NTFS have it).
+- **Windows, to prove on the rig:** that ffmpeg's `-y` keeps the creation time of the file lumap
+  made (it should; if not, interrupted films are told of and never finished), and that closing a
+  handle that wrote to a mark does not reset the age the big test gave it (the "Night" film).
+- Not touched, outside faults 1 and 5: a card pull still replaces whatever is at
+  `<take> - <camera> card.mp4` or `.avi` and at its `.card.tmp`; `montage.rs` replaces an earlier
+  beat cut; `multicam::record_multi_angle_take` (called by its own test only) writes with `-y`.
+
+Verdict: needs a third reader, then ready for the proving lane.

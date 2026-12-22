@@ -13,7 +13,8 @@ use super::files;
 use super::mark::FileMark;
 use crate::jukebox::Heard;
 use crate::record::{plain, Clip, Encoders, Halt, HALTED};
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// A stretch of sound shorter than this is not worth a clip, in seconds.
@@ -208,18 +209,37 @@ pub fn plan(takes: &[Take], music: &Music, now: Instant) -> Vec<Work> {
         .collect()
 }
 
+/// Makes the file `temp` that a film with music is written into. One that lumap left there when
+/// it stopped under it goes first (a beat cut is made under the same name again); any other file
+/// is not written over, and not removed either.
+fn make_temp(temp: &Path) -> Result<(), String> {
+    if let Some(mark) = FileMark::take(temp).filter(FileMark::fits) {
+        let _ = std::fs::remove_file(temp);
+        mark.settle();
+    }
+    files::make_new(temp).map_err(|e| match e.kind() {
+        ErrorKind::AlreadyExists => "a file is in its way".to_string(),
+        _ => plain(&e.to_string()),
+    })
+}
+
 /// Lays the music under every film of `work`: each is written beside its film and takes its
 /// place when it is complete. Stops at the first that fails; that film and the ones after it
 /// stay silent.
 pub fn lay(encoders: &dyn Encoders, work: &[Work], halt: &Halt) -> Sound {
     for film in work {
         let temp = files::sound_temp(&film.file);
-        let mark = FileMark::put(&temp);
-        let made = if halt.raised() {
+        let ready = if halt.raised() {
             Err(HALTED.to_string())
         } else {
-            encoders.sound(&film.file, &film.clips, film.seconds, &temp, halt)
+            make_temp(&temp)
         };
+        if let Err(why) = ready {
+            log::warn!("no sound for {}: {why}", film.file.display());
+            return Sound::Failed(why);
+        }
+        let mark = FileMark::put(&temp);
+        let made = encoders.sound(&film.file, &film.clips, film.seconds, &temp, halt);
         let placed = made.and_then(|()| {
             if std::fs::metadata(&temp).map_or(0, |m| m.len()) == 0 {
                 return Err("ffmpeg wrote nothing".to_string());
@@ -247,7 +267,6 @@ mod tests {
     use super::*;
     use crate::record::{FakeEncoders, FAKE_SOUND};
     use lumap_core::soundtrack::{Soundtrack, Track};
-    use std::path::Path;
 
     /// Two songs, 10 s and 8 s, crossfading over 2 s: the second starts at 8 s.
     fn songs() -> Vec<(PathBuf, lumap_core::soundtrack::Segment)> {
@@ -513,6 +532,20 @@ mod tests {
             lay(&fake, &gone, &Halt::default()),
             Sound::Failed(_)
         ));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 4);
+        // Somebody's file has the name the film with sound is written under: it stays.
+        let theirs = files::sound_temp(&work[0].file);
+        std::fs::write(&theirs, b"theirs").unwrap();
+        assert!(matches!(
+            lay(&fake, &work, &Halt::default()),
+            Sound::Failed(_)
+        ));
+        assert_eq!(std::fs::read(&theirs).unwrap(), b"theirs");
+        assert_eq!(std::fs::read(&work[0].file).unwrap(), b"film");
+        // One lumap left there itself when it stopped is no hindrance.
+        drop(FileMark::put(&theirs).unwrap());
+        assert_eq!(lay(&fake, &work, &Halt::default()), Sound::Added);
+        assert!(std::fs::read(&work[0].file).unwrap().ends_with(FAKE_SOUND));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 4);
     }
 }
