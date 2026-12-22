@@ -77,10 +77,10 @@ Costs, before (the commit below this one) and after, in release; paste both tabl
 - *Neon subway portal*, *Kyoto rain window* and *Cathedral corridor* on a full wall and on a door-shaped surface: whole or trimmed, no dark line where the reflection starts, no hard end. On the wide wall ask whether the reflection reads as light on the wall or as a second picture; `SIDES` in `fitted.rs` is its brightness.
 - Drag a corner of a surface with a tall scene slowly through the point where it goes from trimmed to whole: the picture changes there in one step.
 - The first-light page and the welcome card draw *Astrolabe vault* and others through `render_sized`: look at both.
-- A surface with a tall scene set to *Fit: Fill* or *Whole*: it now shows the soft sides whichever is chosen (on the to-do).
+- A tall scene on a wide wall, *Transform*, *Picture shape*: *Fill* covers the wall with the middle third of the scene, *Whole picture* shows all of it with soft sides, *Stretch* pulls it, Undo brings the automatic one back.
 - Pictures to make again, looked at and committed:
   - `cargo test -p lumap-sources -- --ignored render_look_previews` writes `docs/images/looks/*.png`; of the committed ones only `edge-chase.png` (used in `README.md`) should change. It writes every look: do not commit the ones the repository does not have.
-  - `cargo test -p lumap-app -- --ignored render_doc_screenshots` (`docs/images/welcome.png`, `docs/images/steps/content.png`), only if the welcome card or a tile in view changed. `site/images` holds copies.
+  - `cargo test -p lumap-app -- --ignored render_doc_screenshots` writes many; commit only `docs/images/welcome.png` and its copy `site/images/welcome.png` (see the second reading).
   - `cargo xtask docs` for `site/docs/design/looks.html` and the search file.
 
 ## To check on the real rig
@@ -103,4 +103,116 @@ Costs, before (the commit below this one) and after, in release; paste both tabl
 ## Left on the to-do
 
 Drawing at 512 or more once the cost is measured (or on the graphics card), the glow for more looks
-one at a time, and what *Fill* and *Whole* should do on a tall scene.
+one at a time, and an *Automatic* choice in *Picture shape*.
+
+## Second reading 2026-12-22
+
+By an agent that did not write it. Read against the source; nothing was compiled or run. The
+numbers below come from a port of `glow.rs`, `fitted.rs`, the three glowing looks and the count in
+`flash_tests.rs` to Python: they say what the arithmetic does, not that the Rust does it.
+Verdict: ready for the lane, with the fixes below.
+
+**1. The glow.**
+- *Only darker pixels, never over 80.* The one write is `part.max(80 * g / (g + 1) + dither)`. The
+  first half is under 80 and the dither under half a step, so it rounds to 80 at most, and `max`
+  leaves a brighter part as it was. The port checked every part of 1,620 frames.
+- *A frame by hand.* A white square of 8 pixels on black at 128x128: 40 of 255 three pixels from
+  it, 20 at seven pixels, 0 at fifteen. The square stays 255.
+- *White.* Inside the picture it cannot add up to white. On the wall it can add: all three looks
+  come with *Brighten (add)*, so the glow is added to what lies under their surface. The brightest
+  glow seen was 56 of 255 (66 on the tiny 32x32 test picture), so it takes something already at 199
+  or more to white, and only beside a line whose own 255 does that anyway.
+- *Flash.* The rule: a place (a 64th of the picture) changes by 0.1 of full light, a quarter of the
+  places do it, more than three times a second. A place wholly at the glow's limit gives 0.080.
+  What was counted, 3 s at 30 a second, without the glow and with it:
+
+| Look, size, speed, music | Flashes a second, a quarter of the picture | In the worst place | Most the glow alone moves a place | Mean light |
+|---|---|---|---|---|
+| Laser 32x32, speed 10 (the test's own) | 3, 3 | 5, 5 | 0.017 | 0.198, 0.201 |
+| Laser 256x256, speed 10 | 0, 0 | 1, 1 | 0.006 | 0.0174, 0.0185 |
+| Laser 341x192, speed 1, beats at 195 a minute | 0, 0 | 1, 2 | 0.007 | 0.0216, 0.0229 |
+| Laser 341x192, speed 10, beats at 195 | 0, 0 | 2, 2 | 0.008 | 0.0205, 0.0218 |
+| Edge chase 256x256, speed 10 | 3, 3 | 3, 3 | 0.008 | 0.0150, 0.0152 |
+| Edge chase 341x192, speed 1 | 1, 1 | 1, 1 | 0.009 | 0.0123, 0.0125 |
+| Embers 341x192, speed 10, beats at 195 | 0, 0 | 2, 2 | 0.003 | 0.0293, 0.0295 |
+
+  So the glow does follow the sweep, by under a tenth of what counts, and moves no count of the
+  rule. Laser and Edge chase already stood **at** the limit of 3 in the test before the glow: a
+  higher `GAIN` or `MOST` has no room there.
+
+**2. The mirrored sides.** They are already the blurred dim copy that was asked about: from the
+quarter-size picture, at most 0.55 of its bytes, eased to nothing. They begin 16 pixels inside the
+art, where its border starts to fade, so there is no black line and no step up. For the eleven
+scenes with a photograph, on 16:9: the sides add 11 to 19 % to the art's light, and the wall as a
+whole gets 0.36 to 0.49 of the light it got stretched. The brightest side is 112 of 255 (Ukiyo-e).
+None of the photographs has text. People: *Neon subway portal* (astronaut), *Clockmaker workshop*
+(a woman's face), *Cathedral stained glass* (a couple), *Paper-cut forest* (two small figures). In
+the ported pictures of three of them no face can be made out in the sides; the astronaut leaves a
+dark helmet-shaped blot. Nothing to change before it is seen on a wall. The three drawn scenes
+(*Astrolabe vault*, *Cathedral corridor*, *Kyoto rain window*) were not ported.
+
+**3. A person's choice is kept (fixed here).** Fit does have a "not chosen" value: `Fit::chosen` is
+false. `shape.rs` now tells a source the choice with the shape. *Fill* and *Stretch* give the
+scene's own picture and the surface cuts or pulls it, with the *Point to keep in view* working;
+*Whole* shows all of it with soft sides, also within 1.35; without a choice it is automatic. A cue or
+a controller that moves `/surface/<id>/fit` off 0 counts as a choice. Left open:
+- The panel shows *Stretch* as picked while it is automatic (on the to-do: *Automatic*).
+- A cue that glides from 0 to *Fill* on a tall scene changes its picture once, as it starts.
+- One scene on two surfaces has one picture: the largest surface's choice decides it.
+
+**4. Cost.** The one `GpuRenderer` (`lumap-app/src/editor/mod.rs`) uploads a source once for each new
+picture (`source_view` in `gpu_draw.rs`), then makes its smaller copies. A generator gives a new
+picture every time it is polled, so yes: every frame, for every tall scene shown. At 60 a second that
+is 28 MB/s before, 89 now, 200 on a 4:1 strip, each. `slow-looks-are-said-and-eased` will see the
+drawing and the fitting (`source_ms` and `late_sources` time `FrameSource::frame`), not the upload.
+**The lane must run**, in release,
+`cargo test --release -p lumap-sources -- --ignored --nocapture generator_costs`, and refuse the
+change if *NeonSubway, fitted to a 16:9 wall* is over 8 ms, or is more than 4 ms over plain
+*NeonSubway*, or *the glow alone* is over 1 ms. 8 ms is the lead's number; 4 and 1 are mine. The
+fitting costs every tall scene about the same, so add that difference to the slowest of the fourteen
+too. On the rig: no missed pictures with one tall scene on the whole wall that had none before.
+
+**5. Goldens and pictures.**
+- Golden: `tests/golden/looks.main.png`, its Edge chase tile. No other golden.
+- Docs: `docs/images/looks/edge-chase.png`; `docs/images/welcome.png` and `site/images/welcome.png`
+  (its card draws *Astrolabe vault* at 320x180, which was stretched). No other image.
+- `render_doc_screenshots` also writes `editor.png` and pages under `steps/`. It no longer writes
+  `steps/content.png` or `map.png`, which are of an older window. Do not commit those with this.
+- `cargo xtask docs` for `site/docs/design/looks.html` and the search file.
+- For the crew drawing looks on the graphics card. The processor's picture that is shown now
+  differs from the look's own function for: `looks::render` (Edge chase), `architectural::render`
+  (Laser lissajous), `hearth::render` (Hearth embers), each with `glow::over` after it; and
+  `looks::render` for the fourteen tall scenes, drawn at the art's shape and laid in by
+  `fitted::scene`. A shader must be compared either with those functions, without the glow and the
+  sides, or do both passes itself. `size_for` now gives a tall scene a wide size.
+
+**6. As compiler and engineer.**
+- The two borrows: `Fitted::new` lends `art` to a closure that ends before the struct literal, whose
+  last field moves `art` after `reach` is worked out: sound. `Quarter::of(f, ..)` with
+  `f: &mut Frame` lends it again as `&Frame` and keeps nothing: sound.
+- Tests that loop over every look: `flash_tests` (one), `wall_tests` (the loop seam, the tall list),
+  `mod.rs` (deterministic, costs, silence, asked-for shape), `helpers_tests` (two), `glow` (two),
+  `looks`, `scenes` and `illusions` (which draw without the fitting), and `parity_all_content`.
+- **One was loosened without being touched, and is mended here.** `flash_tests::small` drew every
+  look at 32x32. With the fitting, a tall scene there is 18 pixels of scene and 14 of sides, so what
+  flashes in it filled just over half the picture it used to. It is now drawn at an eighth of its
+  own size (32x57). If it fails there, that is a true finding about the scene.
+- The changed tests in `wall_tests.rs`, `mod.rs` and `content_previews.rs` assert more than before.
+- `no_generator_costs_many_times_what_the_others_do` draws a tall scene at its own size, so it does
+  not see the fitting. Only the printed line does.
+- Each new test fails without the change. The numbers in the tests of `glow.rs` and `fitted.rs`
+  hold in the port (disc 80 by 80, reflection 108, 22 beside it).
+
+**Fixed:** the choice of Fit (`shape.rs`, `lib.rs`, `source_set.rs`, `mod.rs`, `fitted.rs`), with
+`shape::tests::a_tall_scene_fits_itself_until_somebody_chooses_how` through `SourceSet` and
+`fitted::tests::what_a_person_chose_for_the_place_is_what_they_get`; `flash_tests::small`; a long
+comment line in `scratch.rs`; the guide, the changelog and the to-do.
+
+**For the lane, first:**
+1. `cargo check -p lumap-sources --tests && cargo clippy -p lumap-sources --tests -- -D warnings`
+2. `cargo test -p lumap-sources generator:: && cargo test -p lumap-sources shape::`
+3. `cargo test -p lumap-app a_look_preview_takes_the_shape`
+
+Most likely not to compile: `shape::tell(&mut **src, ..)` and `(&mut *src, ..)` in `source_set.rs`
+(a borrow or a lint about it); the lifetimes of `shown_on` in `shape.rs`; the nested `fn drawn` and
+its array of `(Fit, (u32, u32))` in the new `shape.rs` test.

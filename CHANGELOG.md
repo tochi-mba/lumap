@@ -219,7 +219,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
-- A tall scene (*Neon subway portal*, *Abyssal hallway*, *Kyoto rain window* and eleven more) is no longer stretched on a wide wall: you see all of it in its own shape, with its soft reflection beside it, and on a door it is trimmed to fit. *Edge chase*, *Laser lissajous* and *Hearth embers* light the dark beside their lines with a faint glow. Shows you saved draw them the new way.
+- A tall scene (*Neon subway portal*, *Abyssal hallway*, *Kyoto rain window* and eleven more) is no longer stretched on a wide wall: you see all of it in its own shape, with its soft reflection beside it, and on a door it is trimmed to fit. If you choose *Fill*, *Whole picture* or *Stretch* for the surface, you get what you chose. *Edge chase*, *Laser lissajous* and *Hearth embers* light the dark beside their lines with a faint glow. Shows you saved draw them the new way.
 - Every room effect now starts in a colour of its own instead of white, and Fireflies glow, light the shelves they land on, and send a ring of light across the room now and then. Shows you saved keep their colours.
 - Double-clicking a show file while lumap is already open now opens that show in the open lumap and brings its window forward (asking about unsaved changes first); during a live show, or while lumap is waiting for you to answer a question, it opens nothing and says why.
 - Game Mode now switches on and off whole from OSC (`/game/enabled`), the phone and the lab. During a show the switch lasts only until you leave show mode and is never saved, and a cue GO never ends a game the show has on. A game message lumap can't use is refused with a short reason on the status line and on OSC feedback.

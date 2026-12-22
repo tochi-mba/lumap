@@ -29,7 +29,9 @@ use crate::{AudioPulse, Frame, FrameSource, ShowHour, SongPlace};
 pub(crate) use canvas::cover;
 use canvas::Canvas;
 use lattice::Lattice;
-use lumap_core::project::{GeneratorKind, Playback, SourceKind, STROBE_FLASHES_PER_SECOND};
+use lumap_core::project::{
+    FitMode, GeneratorKind, Playback, SourceKind, STROBE_FLASHES_PER_SECOND,
+};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
@@ -77,12 +79,18 @@ pub fn native_size(kind: GeneratorKind) -> (u32, u32) {
 /// shape of the place, for about as many pixels as its square picture has, and draws what must
 /// stay round (a dish, a moon, a heart) round in it.
 pub fn size_for(kind: GeneratorKind, aspect: Option<f64>) -> (u32, u32) {
+    size_chosen(kind, aspect, None)
+}
+
+/// [`size_for`] a place where a person chose how pictures sit on it (`None`: nobody has). Only
+/// a tall photograph asks: every other kind has the shape of its place already.
+fn size_chosen(kind: GeneratorKind, aspect: Option<f64>, chosen: Option<FitMode>) -> (u32, u32) {
     let native = native_size(kind);
     match aspect {
         Some(aspect) if native == (GENERATOR_SIZE, GENERATOR_SIZE) => {
             crate::size_at_aspect(aspect, GENERATOR_SIZE)
         }
-        Some(aspect) => fitted::size(native, aspect),
+        Some(aspect) => fitted::size(native, aspect, chosen),
         None => native,
     }
 }
@@ -266,6 +274,8 @@ pub struct GeneratorSource {
     size: (u32, u32),
     /// The shape of the place it is shown in, when that is known.
     aspect: Option<f64>,
+    /// How a person chose that pictures sit on that place, when somebody has.
+    fit: Option<FitMode>,
     /// How far the pattern has run, carried on smoothly when the speed changes.
     phase: Phase,
     /// How many beats of the song one cycle lasts, for a look that keeps its beat.
@@ -301,6 +311,7 @@ impl GeneratorSource {
             color,
             size: native_size(kind),
             aspect: None,
+            fit: None,
             phase: Phase::new(kind.safe_speed(speed)),
             beats_per_cycle: None,
             dial: None,
@@ -446,7 +457,7 @@ impl FrameSource for GeneratorSource {
             if *pattern != self.kind {
                 self.kind = *pattern;
                 self.phase.set_speed(pattern.safe_speed(self.speed));
-                self.size = size_for(*pattern, self.aspect);
+                self.size = size_chosen(*pattern, self.aspect, self.fit);
                 self.last_t = None;
             }
             self.configure(*speed, *color);
@@ -467,9 +478,12 @@ impl FrameSource for GeneratorSource {
         // Likewise: the hour moves on with the frames, and only a look that knows it reads it.
         self.hour = hour;
     }
+    fn set_shown_fit(&mut self, fit: Option<FitMode>) {
+        self.fit = fit;
+    }
     fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
         self.aspect = aspect;
-        let size = size_for(self.kind, aspect);
+        let size = size_chosen(self.kind, aspect, self.fit);
         if size == self.size {
             return false;
         }

@@ -4,9 +4,9 @@
 //! Each drawing thread keeps one spare of each kind, and two of a frame's bytes, because a
 //! scene fitted to its place (`fitted`) is drawn in one and laid into the other. A frame takes
 //! the spare (or makes one when there is none) and gives it back when it is done with it; one
-//! still held elsewhere (a worker that has not let go yet, a frame still on screen) is simply dropped, and the
-//! next frame makes a new one. What is drawn never depends on whether a buffer was reused:
-//! every buffer is cleared or wholly overwritten before it is read.
+//! still held elsewhere (a worker that has not let go yet, a frame still on screen) is simply
+//! dropped, and the next frame makes a new one. What is drawn never depends on whether a buffer
+//! was reused: every buffer is cleared or wholly overwritten before it is read.
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;

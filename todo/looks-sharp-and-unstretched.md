@@ -32,19 +32,22 @@ own (Candle, CRT phosphor, Hearts, Sky lanterns, Frost crystal). Taking a look's
 giving it the shared one is a change of its picture: one look at a time, looked at on a sheet
 (`render_look_previews`).
 
-**3. Fill and Whole on a tall scene.** The surface's *Fit* works on the picture it is given, and a
-tall scene's picture now has the surface's shape already. So someone who chose *Fill* for one sees
-the soft sides, not the scene cut to fill, and *Whole* shows soft sides, not bars. Decide which
-they should see. If it is their choice, the source has to be told the fit as it is told the shape
-(`shown_aspect` in `crates/lumap-sources/src/shape.rs`).
+**3. An Automatic choice in Fit.** A choice made for the surface is kept (the lead, 2026-12-22):
+*Fill* cuts the scene, *Whole picture* shows all of it with soft sides, *Stretch* pulls it, and only
+without a choice does the scene fit itself (`chosen_fit` in `crates/lumap-sources/src/shape.rs`).
+What is missing is on the screen: *Picture shape* shows *Stretch* as picked when nobody has picked
+anything (`Fit::chosen` is false), and once a person has pressed one of the three, only Undo takes
+the surface back. Add *Automatic* as the first choice
+(`crates/lumap-app/src/editor/panels/steps/media_fit.rs`), picked while `chosen` is false; it puts
+back `Fit::for_content`. The numbers of `/surface/<id>/fit` stay 0, 1 and 2.
 
 **Must stay true.** `no_generator_flashes_more_than_three_times_a_second_at_any_speed`,
 `no_generator_costs_many_times_what_the_others_do`, the wall tests, no large area at full white,
 names and OSC addresses as they are. An old show opens with the same look on the same surface.
 
 **Done looks like.** A test that a look on a 1920x1080 surface is drawn at 512 or more on its long
-side (or a note that the graphics card does it), the cost table, a decision on Fit with its test,
-and a sheet looked at for each look that gains the glow.
+side (or a note that the graphics card does it), the cost table, *Automatic* in Picture shape
+with a test that presses it, and a sheet looked at for each look that gains the glow.
 
 ## Docs & ADRs to update
 

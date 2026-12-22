@@ -5,12 +5,15 @@
 //! cut off, with a soft end where it was cut. Where they are not, the art is whole in the
 //! middle and the rest is filled with its own reflection, soft and dimmer, fading to black
 //! before the edge.
+//!
+//! That is what happens by itself. Someone who chose how pictures sit on the surface
+//! ([`FitMode`]) gets what they chose: see [`size`].
 
 use super::canvas::{dither, smoothstep, Canvas};
 use super::glow::Quarter;
 use super::{native_size, scratch, GENERATOR_SIZE};
 use crate::Frame;
-use lumap_core::project::GeneratorKind;
+use lumap_core::project::{FitMode, GeneratorKind};
 use std::sync::Arc;
 
 /// Shapes within this of each other are one shape: under three pixels of the art.
@@ -49,14 +52,25 @@ fn pixels(v: f64) -> u32 {
 /// as wide as it is tall: the place's shape, with the art in it at its own size. A place more
 /// than four times as long as it is wide gets one four times as long, as from
 /// [`crate::size_at_aspect`].
-pub(super) fn size(native: (u32, u32), aspect: f64) -> (u32, u32) {
-    if !aspect.is_finite() || aspect <= 0.0 {
+///
+/// `chosen` is what a person picked for that place, `None` when nobody has. For Fill and
+/// Stretch the art is given just as it is, and the surface cuts or pulls it, as it would a
+/// photo. For Whole nothing is ever cut.
+pub(super) fn size(native: (u32, u32), aspect: f64, chosen: Option<FitMode>) -> (u32, u32) {
+    if !aspect.is_finite()
+        || aspect <= 0.0
+        || matches!(chosen, Some(FitMode::Fill | FitMode::Stretch))
+    {
         return native;
     }
     let aspect = aspect.clamp(0.25, 4.0);
     let (w, h) = (f64::from(native.0), f64::from(native.1));
     let wider = aspect > w / h;
-    match (meets(w / h, aspect), wider) {
+    let how = match meets(w / h, aspect) {
+        Meets::Cut if chosen == Some(FitMode::Whole) => Meets::Whole,
+        how => how,
+    };
+    match (how, wider) {
         (Meets::Same, _) => native,
         // The art's width is kept and the picture is as tall as the place makes it.
         (Meets::Cut, true) | (Meets::Whole, false) => (native.0, pixels(w / aspect)),
@@ -65,11 +79,16 @@ pub(super) fn size(native: (u32, u32), aspect: f64) -> (u32, u32) {
 }
 
 /// The size the art itself is drawn at for a picture of canvas `c`, and whether it is whole
-/// there: the other way round from [`size`], and at a size that gave, `native` itself.
+/// there: the other way round from [`size`], and at a size that gave, `native` itself. A
+/// picture with room for all of the art at its own size is never cut: [`size`] gives one that
+/// near the art's shape only when all of it was asked for.
 fn art_size(native: (u32, u32), c: &Canvas) -> ((u32, u32), Meets) {
     let shape = f64::from(native.0) / f64::from(native.1);
     let (w, h) = (f64::from(c.w), f64::from(c.h));
-    let how = meets(shape, w / h);
+    let how = match meets(shape, w / h) {
+        Meets::Cut if c.w >= native.0 && c.h >= native.1 => Meets::Whole,
+        how => how,
+    };
     let size = match (how, w / h > shape) {
         (Meets::Same, _) => (c.w, c.h),
         (Meets::Cut, true) | (Meets::Whole, false) => (c.w, pixels(w / shape)),
@@ -254,7 +273,7 @@ mod tests {
             (f64::NAN, native),
             (0.0, native),
         ] {
-            assert_eq!(size(native, aspect), picture, "{aspect}");
+            assert_eq!(size(native, aspect, None), picture, "{aspect}");
             let c = Canvas::new(picture.0, picture.1);
             assert_eq!(art_size(native, &c).0, native, "the art for {aspect}");
         }
@@ -306,6 +325,32 @@ mod tests {
             for y in 20..i64::from(h) - 20 {
                 for x in 20..i64::from(w) - 20 {
                     assert_eq!(f.pixel(x, y), art.pixel(x + dx, y + dy), "{x},{y}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_a_person_chose_for_the_place_is_what_they_get() {
+        let native = native_size(TALL);
+        for aspect in [16.0 / 9.0, 0.7, 0.5, 0.3] {
+            // The surface itself cuts or pulls the art, and needs it as it is.
+            for chosen in [FitMode::Fill, FitMode::Stretch] {
+                assert_eq!(size(native, aspect, Some(chosen)), native, "{aspect}");
+            }
+        }
+        // Whole where it would have been cut: all of it, with soft sides.
+        assert_eq!(size(native, 0.7, Some(FitMode::Whole)), (319, 456));
+        assert_eq!(size(native, 0.5, Some(FitMode::Whole)), (256, 512));
+        assert_eq!(size(native, 16.0 / 9.0, Some(FitMode::Whole)), (811, 456));
+        let art = photograph(Canvas::new(256, 456)).unwrap();
+        for (w, h) in [(319, 456), (256, 512)] {
+            let f = scene(TALL, Canvas::new(w, h), photograph).unwrap();
+            assert!(ends_in_black(&f), "{w}x{h}");
+            let (dx, dy) = ((i64::from(w) - 256) / 2, (i64::from(h) - 456) / 2);
+            for y in 20..436 {
+                for x in 20..236 {
+                    assert_eq!(f.pixel(x + dx, y + dy), art.pixel(x, y), "{x},{y}");
                 }
             }
         }
