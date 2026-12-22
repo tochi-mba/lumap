@@ -55,3 +55,44 @@ Frame time, not measured (the target is 8 ms): `cargo run --release -p lumap-vis
 
 - Overgrowth's (`vines.rs`) f32 clock: left out on purpose.
 - Relief contours and Kintsugi still read the raw mask where a person brightens a line or melts a seam.
+
+## Second reading 2026-12-22
+
+Read, not compiled and not run. The numbers below come from the second reader's own Python model of the Rust sums, not from the Rust.
+
+Checked:
+- Every caller of what changed, in all crates, examples and tests. The only full `Drive` literals are the two in `lumap-session` and both now give `real_dt` (`f64` in `light_fx.rs`, `f32` in `nature.rs`); all others end in `..Drive::default()` or `..Drive::quiet(..)`. `steer`, `find_live`, `people` and `capacities` have no caller outside their own file and tests.
+- `settle_with`'s borrows: `raw` is a shared borrow of one field while `level` and `out` are written through `self`, which is allowed.
+- The mask is worked out once a frame per source, not per pixel per effect: a room source runs one effect, and each has one mask at its own size. One pass with a sliding sum of three columns, nothing allocated; with nobody there, one look over the raw mask. The earlier to-do asked for one mask made in `room.rs`; this is one in each effect instead.
+- `lumap-vision` stays pure: time comes in as an argument. Only the example reads a clock.
+- `vines.rs` is not touched here.
+- Flashing: a pixel of the mask needs about 0.14 s to join from empty or leave from full, so a person appearing lights their outline later than before but no more suddenly, and it can only change side less often than the camera's own mask did. The colours and brightness are unchanged. No test counts flashes, and a border pixel already near a threshold can turn faster than three times a second if the camera's mask does.
+
+The two limits the writer had not modelled, both left as they were:
+- Circling, 0.15 rad/s of room: the model gives 1.19 to 1.24 rad/s for eight seeds, at 10 s and at 30 days.
+- Contours, 8 of 255: the model gives 2 at 6 s, 12.5 s and 30 days, 3 at 62.5 s, and 90 without the change.
+- Also modelled: the lamp's hum 4 and 4; water energy 34.9 clean, 36.0 noisy, 573 read raw; plasma ratio 1.03, stillest frame 0.98.
+
+Fixed:
+- `steady_mask.rs`: the inner loop indexed `here[x]`, which clippy's `needless_range_loop` refuses.
+- `room_fx_bench.rs`: `*` and `^` mixed without brackets, which clippy's `precedence` refuses.
+- `Drive::real_step` is now `Drive::people_step`: the Tesla arcs branch adds a `real_step` that means something else (it stays slow when the effect is slow).
+- Two test comments that claimed more than is so.
+
+Not decided by reading:
+- Merging with the Tesla arcs branch (`4b165805`) conflicts in `light_kit.rs` and `room/light_fx.rs`: it adds `pace` where this adds `real_dt`. Keep both fields and both methods.
+- Relief contours, not caused by this change: where the ground is nearly flat at the foot of the relief, line 0 lights and goes out within some tens of milliseconds just before and after each wrap (every 12.5 s; up to 115 of 255 on about 130 px of the test's cone). Worth its own task if it shows on film.
+- The mask's cost in milliseconds: run the bench.
+
+To check on the real rig, as well as the above:
+- A real camera's noise is not independent from pixel to pixel: its mask is smaller than the effect's picture, so one camera pixel covers several of ours, and compression and exposure move whole patches. In the model the outline changes by 0.9 px a frame with single-pixel noise, 4.5 with 4 px patches and 9.4 with those at 15 pictures a second (raw: 258, 241, 122). So expect calmer, not still. If it still fizzes, `SETTLE` is the number to raise, at the cost of lag.
+- A finger or a thin arm at a distance: a shadow one pixel wide is dropped on purpose, and in the wave tank a pixel is a cell of the water, 2.7 px of a 640-wide picture. Check a real finger at the distance people stand.
+
+For the lane, first:
+1. `cargo clippy -p lumap-vision --all-targets --all-features -- -D warnings`
+2. `cargo clippy -p lumap-session --all-targets --all-features -- -D warnings`
+3. `cargo nextest run -p lumap-vision --all-features -E 'test(/room_fx/)'`
+4. `cargo nextest run -p lumap-session --all-features -E 'test(/room::/)'`
+5. `cargo run --release -p lumap-vision --example room_fx_bench`
+
+Most likely to fail to compile: `SteadyMask::settle_with` (borrows, and clippy on its loops); the `frame` closure in `the_outline_round_someone_standing_still_holds_steady_in_a_noisy_camera` (`portals.rs`: it borrows `out`, which is used again after its last call); `examples/room_fx_bench.rs` (clippy).

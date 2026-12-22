@@ -34,7 +34,8 @@ fn person(frame: usize) -> Gray {
     Gray::from_fn(SIZE.0, SIZE.1, |x, y| {
         let (dx, dy) = ((x as f32 - 320.0) / 60.0, (y as f32 - 200.0) / 150.0);
         let d = dx.hypot(dy);
-        let mut n = (x as u64) * 73_856_093 ^ (y as u64) * 19_349_663 ^ (frame as u64) * 83_492_791;
+        let mut n =
+            ((x as u64) * 73_856_093) ^ ((y as u64) * 19_349_663) ^ ((frame as u64) * 83_492_791);
         n ^= n >> 13;
         n = n.wrapping_mul(0x9E37_79B9_7F4A_7C15);
         let noise = ((n >> 40) & 0xFF) as f32 / 255.0 - 0.5;

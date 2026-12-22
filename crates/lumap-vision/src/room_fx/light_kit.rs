@@ -95,8 +95,9 @@ impl Drive<'_> {
         seconds(self.dt)
     }
 
-    /// Real seconds since the last frame, clamped as [`Drive::step`] is.
-    pub(crate) fn real_step(&self) -> f32 {
+    /// Real seconds since the last frame, for what follows people whatever the effect's speed;
+    /// clamped as [`Drive::step`] is.
+    pub(crate) fn people_step(&self) -> f32 {
         seconds(self.real_dt.unwrap_or(self.dt))
     }
 

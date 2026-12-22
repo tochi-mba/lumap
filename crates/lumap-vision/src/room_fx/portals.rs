@@ -273,7 +273,7 @@ impl ShadowPortals {
         let rgb = drive.rgb();
         let reach = Self::reach(w.min(h));
         let respect = drive.respect_clutter;
-        self.find_live(drive.people_at(w, h), drive.real_step());
+        self.find_live(drive.people_at(w, h), drive.people_step());
         // Where each of the plasma's four waves is, each wrapped on its own turn while the
         // clock is still an f64: an f32 clock moves in quarter seconds after a month.
         let [t0, t1, t2, t3] = PLASMA_PACE.map(|pace| turn(drive.clock() * pace));

@@ -378,9 +378,11 @@ mod tests {
             let (a, b) = (bright(&a), bright(&b));
             a.iter().zip(&b).map(|(p, q)| p.abs_diff(*q)).max().unwrap()
         };
-        // The drift wraps every 12.5 s. Across the wrap a frame changes as little as across
-        // any other 20 ms (a line moves 0.008 px): an index line that jumped to its neighbour
-        // would change both by some 70 of 255.
+        // The drift wraps every 12.5 s. Across the wrap a frame changes as little as in the
+        // middle of a climb (a line moves 0.008 px, 2 or 3 of 255 in a model of the sums): an
+        // index line that jumped to its neighbour would change both by as much as 90. (The
+        // cone's foot, nearly flat, lights and goes out quickly just before and after a wrap,
+        // as it always has; frames evenly either side of the wrap do not see that.)
         let (ordinary, wrap) = (step(6.0), step(12.5));
         assert!(ordinary <= 8, "{ordinary}");
         assert!(wrap <= 8, "a pixel changed by {wrap} across the wrap");

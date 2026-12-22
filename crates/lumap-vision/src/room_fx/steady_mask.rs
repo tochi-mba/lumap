@@ -90,7 +90,7 @@ impl SteadyMask {
             let (above, here, below) = (row(y.saturating_sub(1)), row(y), row((y + 1).min(h - 1)));
             let column = |x: usize| above[x] + here[x] + below[x];
             let (mut left, mut middle) = (column(0), column(0));
-            for x in 0..w {
+            for (x, &mark) in here.iter().enumerate() {
                 let right = column((x + 1).min(w - 1));
                 let goal = f32::from(left + middle + right) / 9.0;
                 (left, middle) = (middle, right);
@@ -102,7 +102,7 @@ impl SteadyMask {
                 }
                 let out = &mut self.out.data[i];
                 if fresh {
-                    *out = here[x] * 255;
+                    *out = mark * 255;
                 } else if *level > JOIN {
                     *out = 255;
                 } else if *level < LEAVE {
@@ -285,7 +285,8 @@ mod tests {
             steady.out, person,
             "the whole of a clean shadow, no more and no less"
         );
-        // One picture of noise among steady ones changes nothing, at the camera's pace too.
+        // One picture without them at a slow camera's pace (0.1 s) leaves the body of the
+        // shadow in; its border, which has less to fall, may go and come back.
         steady.settle(&nobody, 0.1);
         assert!(steady.on(0), "one picture without them");
         steady.settle(&person, 0.1);

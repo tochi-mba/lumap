@@ -12,8 +12,8 @@ Audit 2026-12-22 (room effects). Written, not yet built or run (docs/plans/untes
 
 ## What is left
 
-- Vines (Bioluminescent overgrowth, `vines.rs`): `time` is an f32 that adds up frame by frame, so it runs fast from about 6 days and stops from about 12. `born` and `bloom_at` are read against it, so they must change with it: keep all three in f64 and take the difference before it becomes an f32.
-- Relief contours (`topography.rs`, lines raised where someone stands) and Kintsugi (`kintsugi.rs`, a hand melts a seam) still read the camera's own mask, so their pixels along a still person's border can come and go with its noise. Found from the code, not seen on film. Give each a `SteadyMask`, followed over `drive.real_step()` (real seconds, not the effect's); `Topography::render` takes `&self` today and would have to take `&mut self`.
+- Vines (Bioluminescent overgrowth, `vines.rs`): `time` is an f32 that adds up frame by frame, so it runs fast from about 6 days and stops from about 12. `born` and `bloom_at` are read against it, so they must change with it: keep all three in f64 and take the difference before it becomes an f32. (The branch of `roomfx-overgrowth-fills-the-wall` already does this: once it is merged, only its 30-day test is left here, if it has none.)
+- Relief contours (`topography.rs`, lines raised where someone stands) and Kintsugi (`kintsugi.rs`, a hand melts a seam) still read the camera's own mask, so their pixels along a still person's border can come and go with its noise. Found from the code, not seen on film. Give each a `SteadyMask`, followed over `drive.people_step()` (real seconds, not the effect's); `Topography::render` takes `&self` today and would have to take `&mut self`.
 
 ## Done looks like
 
