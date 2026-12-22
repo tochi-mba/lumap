@@ -9,13 +9,15 @@ use lumap_sources::live_input::gamepad::GamepadButtons;
 use lumap_sources::live_input::os::{host_platform, HostPlatform};
 use serde_json::json;
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
+
+mod helper;
+pub use helper::{EarHelper, EarStarter, SystemMicStt};
 
 /// Platform filename for the separate ear helper executable.
 #[must_use]
@@ -34,158 +36,6 @@ pub fn find_ears_helper() -> Option<PathBuf> {
         .parent()
         .map(|p| p.join(ears_helper_exe_name()))
         .filter(|p| p.is_file())
-}
-
-fn pipe_ear_stream(r: impl Read + Send + 'static, tx: Sender<EarEvent>, is_err: bool) {
-    let name = if is_err {
-        "lumap-ears-stderr"
-    } else {
-        "lumap-ears-stdout"
-    };
-    let _ = std::thread::Builder::new()
-        .name(name.into())
-        .spawn(move || {
-            for line in BufReader::new(r).lines().map_while(Result::ok) {
-                let ev = if is_err {
-                    let m = line.trim().to_string();
-                    (!m.is_empty()).then_some(EarEvent::Error {
-                        message: m,
-                        recoverable: true,
-                    })
-                } else {
-                    parse_ear_line(&line)
-                };
-                if ev.is_some_and(|e| tx.send(e).is_err()) {
-                    break;
-                }
-            }
-        });
-}
-
-/// Privacy-gated background subprocess bridge (`lumap-ears` or `LUMAP_STT_CMD`).
-#[derive(Default)]
-pub struct SystemMicStt {
-    child: Option<Child>,
-    stdin: Option<ChildStdin>,
-    rx: Option<Receiver<EarEvent>>,
-    last_sent_ctrl: Option<EarControl>,
-    retry_after: Option<Instant>,
-    ptt_active: bool,
-}
-
-impl SystemMicStt {
-    fn resolve_command(models_dir: Option<&Path>) -> Option<(String, Vec<String>)> {
-        if let Ok(raw) = std::env::var("LUMAP_STT_CMD") {
-            let parts = split_command_line(&raw);
-            if let Some((prog, args)) = parts.split_first() {
-                return Some((prog.clone(), args.to_vec()));
-            }
-        }
-        let dir = models_dir.map(|d| vec!["--models-dir".into(), d.to_string_lossy().into()]);
-        Some((
-            find_ears_helper()?.to_string_lossy().into(),
-            dir.unwrap_or_default(),
-        ))
-    }
-
-    fn stop_or_reap(&mut self, force: bool) {
-        let dead = self
-            .child
-            .as_mut()
-            .is_some_and(|c| !matches!(c.try_wait(), Ok(None)));
-        if force || dead {
-            (self.stdin, self.last_sent_ctrl) = (None, None);
-            if let Some(mut c) = self.child.take() {
-                if force {
-                    let _ = c.kill();
-                }
-                let _ = c.wait();
-            }
-            if !force && dead {
-                self.retry_after = Some(Instant::now() + Duration::from_secs(3));
-            }
-        }
-    }
-
-    fn spawn_and_sync(&mut self, ctrl: &EarControl) {
-        if self.child.is_none() && self.retry_after.is_none_or(|t| Instant::now() >= t) {
-            if let Some((prog, args)) = Self::resolve_command(ctrl.models_dir.as_deref()) {
-                let mut cmd = background(&prog);
-                cmd.args(&args)
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped());
-                match cmd.spawn() {
-                    Ok(mut ch) => {
-                        let (tx, rx) = channel();
-                        if let Some(o) = ch.stdout.take() {
-                            pipe_ear_stream(o, tx.clone(), false);
-                        }
-                        if let Some(e) = ch.stderr.take() {
-                            pipe_ear_stream(e, tx, true);
-                        }
-                        self.stdin = ch.stdin.take();
-                        self.child = Some(ch);
-                        self.rx = Some(rx);
-                        self.last_sent_ctrl = None;
-                        self.retry_after = None;
-                    }
-                    Err(e) => {
-                        self.retry_after = Some(Instant::now() + Duration::from_secs(3));
-                        let (tx, rx) = channel();
-                        let message = format!("Could not start ear helper {prog:?}: {e}");
-                        let _ = tx.send(EarEvent::Error {
-                            message,
-                            recoverable: false,
-                        });
-                        self.rx = Some(rx);
-                    }
-                }
-            }
-        }
-        if self.last_sent_ctrl.as_ref() != Some(ctrl) {
-            if let Some(stdin) = &mut self.stdin {
-                let line = json!({ "type": "control", "push_to_talk": ctrl.push_to_talk, "ptt_active": ctrl.ptt_active, "deaf": ctrl.deaf, "wake_word": ctrl.wake_word }).to_string();
-                if writeln!(stdin, "{line}").is_ok() && stdin.flush().is_ok() {
-                    self.last_sent_ctrl = Some(ctrl.clone());
-                }
-            }
-        }
-    }
-}
-
-impl Drop for SystemMicStt {
-    fn drop(&mut self) {
-        self.stop_or_reap(true);
-    }
-}
-
-impl MicSttBridge for SystemMicStt {
-    fn poll_events(&mut self) -> Vec<EarEvent> {
-        self.stop_or_reap(false);
-        self.rx
-            .as_ref()
-            .map(|rx| std::iter::from_fn(|| rx.try_recv().ok()).collect())
-            .unwrap_or_default()
-    }
-    fn set_push_to_talk(&mut self, active: bool) {
-        self.ptt_active = active;
-    }
-    fn sync_control(&mut self, ctrl: &EarControl) {
-        self.ptt_active = ctrl.ptt_active;
-        self.stop_or_reap(false);
-        if ctrl.should_run {
-            self.spawn_and_sync(ctrl);
-        } else {
-            self.stop_or_reap(true);
-        }
-    }
-    fn is_running(&self) -> bool {
-        self.child.is_some()
-    }
-    fn is_available(&self) -> bool {
-        Self::resolve_command(None).is_some()
-    }
 }
 
 fn set_dl_progress(sid: u64, step: &str, progress: f32) {
@@ -849,8 +699,17 @@ impl Editor {
         } else {
             let _ = hub.bridge.poll_events();
             hub.s.reset_live(false);
+            // Off and on again begins afresh, without what went wrong before.
+            hub.s.error = None;
             (0, false)
         };
+        if let Some(line) = hub.bridge.take_fault() {
+            // One calm line in the status bar, and nothing says any more that it listens.
+            hub.s.reset_live(true);
+            hub.s.error = Some(line.clone());
+            self.status = line;
+            self.remote_dirty = true;
+        }
         self.sync_question_and_face(hub, gate, listening_now);
         hub.store_snapshot(
             self.session_id,

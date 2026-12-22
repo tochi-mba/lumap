@@ -63,6 +63,11 @@ ended and started again by itself: the card says *The voice stopped answering an
 again* for a moment, that line is skipped, and the next one is heard. A long line is given longer
 before the helper counts as stuck, so a long reply that is still being read out is never cut.
 
+The program that listens to the microphone works in the background too, so the picture and
+Blackout never wait for it. If it stops answering, lumap closes it and the status line says *The
+microphone stopped listening*. To listen again, turn **Mute microphone** on and off again, under
+**Voice input (offline)**.
+
 ## What it does by itself, and Undo tonight
 
 Whoever asks, and however they ask (typing in lumap, speaking, a phone, an outside AI or Claude

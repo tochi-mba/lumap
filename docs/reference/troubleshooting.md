@@ -369,6 +369,14 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
    - *Voice is not available locally on this browser. Type instead.* -- on-device recognition is unavailable; download the browser's local language pack or type instead.
    - *Voice could not start on this page. Type instead.* -- the browser refused to start speech recognition (retry or type instead).
 
+### The companion stopped listening
+
+1. **The status line says *The microphone stopped listening*:** the program that listens stopped
+   answering, and lumap closed it. The show goes on. Turn **Mute microphone** on and off again,
+   under **Voice input (offline)** on the AI Companion card.
+2. **It says *The microphone's helper did not close when asked*:** the microphone may still be on.
+   Restart the computer to be sure that it is off.
+
 ## Files and updates
 
 ### A show will not open

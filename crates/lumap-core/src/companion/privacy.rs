@@ -666,6 +666,10 @@ pub trait MicSttBridge: Send {
     fn sync_control(&mut self, ctrl: &EarControl) {
         self.set_push_to_talk(ctrl.ptt_active);
     }
+    /// What went wrong with the helper, in plain words, given once.
+    fn take_fault(&mut self) -> Option<String> {
+        None
+    }
     /// True while a child helper process is alive.
     fn is_running(&self) -> bool {
         false

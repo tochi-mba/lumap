@@ -13,6 +13,11 @@ use crate::editor::panels::steps::companion_thresholds::{SIMPLE, STRICTNESS, STU
 use crate::editor::panels::steps::companion_ui::WHERE_GROUP;
 use lumap_control::mcp_config::McpClient;
 use lumap_core::companion::{AvatarRig, PrivacyTier};
+use lumap_session::state::companion_mic::{EarHelper, EarStarter, SystemMicStt};
+use lumap_sources::live_input::input_inject::Ender;
+use std::sync::mpsc::{channel, Sender};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 fn enabled() -> Harness<'static, LumapApp> {
     let mut h = harness(Editor::new(demo_project(), None));
@@ -238,4 +243,58 @@ fn copied_set_up_holds_only_the_chosen_key(h: &mut Harness<'static, LumapApp>) {
         assert!(!text.contains(&companion), "{client:?}: {text}");
     }
     click(h, "Companion only");
+}
+
+/// How long the stuck microphone helper below holds whoever waits for it.
+const STUCK: Duration = Duration::from_secs(60);
+
+/// A microphone helper that never takes the line it is handed and cannot be ended.
+struct StuckEars(Sender<()>);
+
+impl EarHelper for StuckEars {
+    fn tell(&mut self, _line: &str) -> Result<(), String> {
+        let _ = self.0.send(());
+        std::thread::sleep(STUCK);
+        Err("ear helper closed".into())
+    }
+
+    fn gone(&mut self) -> bool {
+        false
+    }
+
+    fn ender(&self) -> Option<Ender> {
+        None
+    }
+}
+
+#[test]
+fn b_still_blacks_out_while_the_microphone_helper_is_stuck() {
+    let _settings = settings_guard();
+    let mut editor = Editor::new(demo_project(), None);
+    editor.project.companion.enabled = true;
+    editor.project.companion.speak_audio = false;
+    PrivacyTier::AskFirst.apply(&mut editor.project.companion);
+    let mut h = harness(editor);
+    let (handed, stuck) = channel();
+    let start: EarStarter = Arc::new(move |_tx: &Sender<_>| {
+        Ok(Box::new(StuckEars(handed.clone())) as Box<dyn EarHelper>)
+    });
+    let mic = &mut h.state_mut().live.companion_mic;
+    mic.set_bridge(Box::new(SystemMicStt::with_helper(start)));
+    settle(&mut h);
+    assert!(
+        stuck.recv_timeout(Duration::from_secs(20)).is_ok(),
+        "the app's own frame starts the helper and hands it a line"
+    );
+
+    let began = Instant::now();
+    for black in [true, false] {
+        // Talk down and up are lines more for the helper that takes none.
+        h.state_mut().live.companion_mic.set_push_to_talk(black);
+        h.key_press(Key::B);
+        settle(&mut h);
+        assert_eq!(h.state().editor.project.blackout, black);
+    }
+    drop(h);
+    assert!(began.elapsed() < STUCK / 2, "{:?}", began.elapsed());
 }
