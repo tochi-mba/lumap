@@ -337,6 +337,22 @@ fn room_kind(effect: RoomEffect) -> SourceKind {
 }
 
 #[test]
+fn a_room_effect_draws_with_nothing_plugged_in_unless_the_library_says_what_it_needs() {
+    let inputs = Inputs::default();
+    for effect in RoomEffect::ALL {
+        let mut state = State::default();
+        // Two seconds: letters and snow come in one by one from the top.
+        let drew = (0..60).any(|i| {
+            let t = f64::from(i) / 30.0;
+            let frame = render(&room_kind(effect), &inputs, &mut state, 1.0 / 30.0, t, 0);
+            frame.rgba.chunks_exact(4).any(|p| p[3] > 0)
+        });
+        let needs = lumap_core::library::Item::RoomEffect(effect).needs();
+        assert_eq!(drew, needs.is_empty(), "{effect:?} needs {needs:?}");
+    }
+}
+
+#[test]
 fn snow_and_marbles_watch_for_shadows_like_the_shadow_effects_do() {
     let inputs = Inputs {
         sim_pointer: Some(([0.5, 0.5], false)),
