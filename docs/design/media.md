@@ -64,7 +64,12 @@ the Library. Hold the pointer over the button to read which it will be.
 `Ctrl+V`, or *Paste a picture or files* in the menu, does the same with a picture or files you
 copied in another program. It takes a second or two. A pasted picture is kept as a PNG file in a
 folder named `pasted`, beside the show or, for a show that was never saved, beside lumap's
-settings. Pasting works on Windows only for now.
+settings.
+
+On Linux, lumap reads what you copied through a small free program: `wl-paste` (the package
+`wl-clipboard`) on a Wayland desktop, `xclip` (the package `xclip`) on an X11 one. When it is
+missing, lumap says which one to install. Files that are not on this computer, such as those on a
+network address, are not fetched: save them here first. Pasting has not been tried on a Mac yet.
 
 *Add frame folder…* (also in the Library's *+ Add* ▸ *Advanced*, beside *Spout receiver*) adds a
 folder of numbered pictures as a film. *Relink file…* in a content's menu points it at another
