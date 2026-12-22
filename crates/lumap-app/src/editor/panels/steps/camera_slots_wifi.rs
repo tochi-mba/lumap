@@ -2,7 +2,9 @@
 //! for `CameraKind::WifiCam` slots in `camera_slots.rs` and `camera.rs`.
 
 use crate::editor::camera::CameraHub;
+use crate::editor::panels::steps::camera_password::{self, REMEMBER};
 use crate::editor::panels::steps::camera_wifi::WifiTools;
+use crate::editor::panels::steps::smart_home_calls::is_a_person;
 use crate::editor::panels::PanelState;
 use crate::editor::web_page_ui::refuse_all_but_a_person;
 use crate::editor::Editor;
@@ -13,7 +15,8 @@ use lumap_core::project::{
 };
 use lumap_session::state::private_here::Say;
 use lumap_sources::live_input::camera::{
-    get_stream_credentials, set_stream_credentials, stream_metadata, CameraCredentials, ProbeReport,
+    get_stream_credentials, place_of, set_stream_credentials, stream_metadata, CameraCredentials,
+    ProbeReport,
 };
 use std::net::Ipv4Addr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,8 +35,16 @@ pub struct WifiSlotEdit {
     pub adapter: String,
     /// Optional username.
     pub username: String,
-    /// Session-only password (never persisted or logged).
+    /// Another password for it. The one lumap has is never put here.
     pub password: String,
+    /// What is typed here is to be remembered in this computer's own password store.
+    pub remember: bool,
+    /// Where the camera is now, for the password lumap has: it is for no other place.
+    place: Option<String>,
+    /// This computer remembers its password.
+    remembered: bool,
+    /// The password typed for it in this session.
+    held: Option<CameraCredentials>,
     /// Whether the password field is unmasked.
     pub show_password: bool,
     testing: Option<Arc<Mutex<Option<ProbeReport>>>>,
@@ -53,7 +64,7 @@ impl std::fmt::Debug for WifiSlotEdit {
 }
 
 impl WifiSlotEdit {
-    fn from_slot(slot: &CameraSlot) -> Option<Self> {
+    fn from_slot(slot: &CameraSlot, editor: &Editor) -> Option<Self> {
         let CameraKind::WifiCam {
             url,
             protocol,
@@ -65,6 +76,7 @@ impl WifiSlotEdit {
             return None;
         };
         let creds = get_stream_credentials(&slot.hub_key()).or_else(|| get_stream_credentials(url));
+        let remembered = editor.camera_password(&slot.hub_key()).remembered;
         Some(Self {
             slot_id: slot.id.clone(),
             url: redact_url(url),
@@ -74,13 +86,56 @@ impl WifiSlotEdit {
                 .clone()
                 .or_else(|| creds.as_ref().map(|c| c.username.clone()))
                 .unwrap_or_default(),
-            password: creds.map(|c| c.password).unwrap_or_default(),
+            password: String::new(),
+            remember: remembered,
+            place: place_of(url),
+            remembered,
+            held: creds.filter(|c| !c.password.is_empty()),
             show_password: false,
             testing: None,
             test_report: None,
             test_tex: None,
             test_seq: 0,
         })
+    }
+
+    /// True while the address is still where the password lumap has belongs.
+    fn same_place(&self) -> bool {
+        self.place.is_some() && place_of(self.url.trim()) == self.place
+    }
+
+    /// What goes with the camera from this session: what is typed here, or what was typed
+    /// before when the camera is still at the same place.
+    fn for_now(&self) -> Option<CameraCredentials> {
+        // One written in the address counts where the box was left empty.
+        let inline = parse_inline_creds(&self.url).filter(|c| !c.password.is_empty());
+        if self.password.is_empty() && inline.is_some() {
+            return inline;
+        }
+        let username = self.username.trim().to_string();
+        let before = self.held.as_ref().filter(|_| self.same_place());
+        let password = match before {
+            Some(held) if self.password.is_empty() => held.password.clone(),
+            _ => self.password.clone(),
+        };
+        (!username.is_empty() || !password.is_empty())
+            .then_some(CameraCredentials { username, password })
+    }
+
+    /// The camera has only what this computer remembers for it.
+    fn as_remembered(&self) -> bool {
+        let inline = parse_inline_creds(&self.url).is_some_and(|c| !c.password.is_empty());
+        let typed = inline || !self.password.is_empty() || self.held.is_some();
+        self.remembered && !typed && self.same_place()
+    }
+
+    /// What the empty password box says.
+    fn hint(&self) -> &'static str {
+        match (self.same_place(), self.remembered, self.held.is_some()) {
+            (true, true, _) => "Remembered",
+            (true, false, true) => "In use",
+            _ => "Optional",
+        }
     }
 
     /// Drops the re-test's picture, on screen and in memory: for cameras turned off in lumap.
@@ -129,18 +184,14 @@ impl WifiSlotEdit {
     /// Starts the re-test on a thread of its own: the adapter's address (`netsh` on Windows,
     /// stopped after a few seconds) and the probe (its own few seconds) never hold up a frame.
     /// Nothing starts while another re-test still runs (`running`).
-    fn start_test(&mut self, tools: WifiTools, running: &Arc<AtomicBool>) {
+    fn start_test(&mut self, tools: WifiTools, scope: u64, running: &Arc<AtomicBool>) {
         let url = self.url.trim().to_string();
         if url.is_empty() || self.testing.is_some() || running.swap(true, Ordering::SeqCst) {
             return;
         }
         let adapter = self.adapter.trim().to_string();
-        let creds = (!self.username.trim().is_empty() || !self.password.is_empty()).then(|| {
-            CameraCredentials {
-                username: self.username.trim().to_string(),
-                password: self.password.clone(),
-            }
-        });
+        let creds = self.for_now();
+        let as_remembered = self.as_remembered();
         let slot: Arc<Mutex<Option<ProbeReport>>> = Arc::default();
         let out = Arc::clone(&slot);
         let done = Arc::clone(running);
@@ -151,7 +202,11 @@ impl WifiSlotEdit {
             .name("lumap-wifi-slot-retest".into())
             .spawn(move || {
                 let bind_addr = resolve_adapter_ip(&adapter, tools.adapter_ip);
-                let report = (tools.probe)(&url, bind_addr, creds.as_ref(), &mut |_| {});
+                let report = if as_remembered {
+                    (tools.probe_remembered)(scope, &url, bind_addr)
+                } else {
+                    (tools.probe)(&url, bind_addr, creds.as_ref(), &mut |_| {})
+                };
                 if let Ok(mut g) = out.lock() {
                     *g = Some(report);
                 }
@@ -270,7 +325,7 @@ pub(super) fn edit_retest_row(
         if is_editing {
             state.cameras_ui.editing_wifi = None;
         } else {
-            state.cameras_ui.editing_wifi = WifiSlotEdit::from_slot(slot);
+            state.cameras_ui.editing_wifi = WifiSlotEdit::from_slot(slot, editor);
         }
         return;
     }
@@ -283,6 +338,7 @@ pub(super) fn edit_retest_row(
     // phone's is not.
     let allowed = editor.camera_say(&slot.hub_key()) == Some(Say::Yes);
     let tools = state.cameras_ui.wifi.tools;
+    let scope = editor.cameras.scope();
     let running = Arc::clone(&state.cameras_ui.retest_running);
     let Some(edit) = &mut state.cameras_ui.editing_wifi else {
         return;
@@ -322,24 +378,27 @@ pub(super) fn edit_retest_row(
                     .hint_text("Optional"),
             )
             .labelled_by(ulbl.id);
-            let plbl = ui.label("Password");
-            ui.add(
-                egui::TextEdit::singleline(&mut edit.password)
-                    .password(!edit.show_password)
-                    .desired_width(100.0)
-                    .hint_text("Session only"),
-            )
-            .labelled_by(plbl.id);
-            if ui
-                .add(
-                    egui::Button::new(if edit.show_password { "Hide" } else { "Show" })
-                        .min_size(egui::vec2(0.0, theme::TARGET)),
-                )
-                .clicked()
-            {
-                edit.show_password = !edit.show_password;
-            }
+            let hint = edit.hint();
+            camera_password::password_box(
+                ui,
+                &mut edit.password,
+                &mut edit.show_password,
+                ("Password", hint, "this camera's password"),
+            );
         });
+        let typed = !edit.password.is_empty();
+        camera_password::remember_tick(ui, &mut edit.remember, typed, REMEMBER);
+        let why = if !edit.same_place() && (edit.remembered || edit.held.is_some()) {
+            "The password lumap has is for the address before. Type it again for this one."
+        } else if edit.remembered {
+            "Leave the password empty to go on with the one this computer remembers. A new \
+             username needs its password typed too."
+        } else if edit.held.is_some() {
+            "Leave the password empty to go on with the one typed before."
+        } else {
+            "A password is never in the show. Unticked, lumap forgets it when it closes."
+        };
+        ui.add(egui::Label::new(RichText::new(why).weak().small()).wrap());
 
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -358,7 +417,7 @@ pub(super) fn edit_retest_row(
                 .clicked()
                 && (allowed || !refuse_all_but_a_person(ui.ctx()))
             {
-                edit.start_test(tools, &running);
+                edit.start_test(tools, scope, &running);
             }
             if theme::primary_button(ui, "Save changes").clicked() {
                 save_clicked = true;
@@ -430,7 +489,7 @@ fn apply_wifi_edit(
         protocol: edit.protocol,
         adapter,
         wakeup_url,
-        username: username.clone(),
+        username,
     };
     // Only what the person typed is a yes: not an address they left as the show had it, nor the
     // one that wakes the camera, which this sheet does not show.
@@ -442,15 +501,22 @@ fn apply_wifi_edit(
             wakeup_url: None,
             username: None,
         };
-        super::smart_home_calls::camera_typed(ctx, editor, &typed);
+        crate::editor::panels::steps::smart_home_calls::camera_typed(ctx, editor, &typed);
     }
     let next_key = next_kind.stream_key();
-    let creds = CameraCredentials {
-        username: username.unwrap_or_default(),
-        password: edit.password,
-    };
-    set_stream_credentials(&next_key, creds.clone());
-    set_stream_credentials(&clean_url, creds);
+    // Only a person's word changes what this computer remembers.
+    let person = is_a_person(ctx);
+    match edit.for_now() {
+        Some(creds) if person && !edit.password.is_empty() => {
+            editor.type_camera_password(&next_key, &slot.name, creds, edit.remember);
+        }
+        _ if edit.as_remembered() => {}
+        creds => {
+            let creds = creds.unwrap_or_default();
+            set_stream_credentials(&next_key, creds.clone());
+            set_stream_credentials(&clean_url, creds);
+        }
+    }
 
     let sid = slot.id.clone();
     editor.edit(move |p| {
@@ -462,7 +528,8 @@ fn apply_wifi_edit(
     hub.close_device(&old_key);
 }
 
-fn parse_inline_creds(raw_url: &str) -> Option<CameraCredentials> {
+/// The username and password written in an address itself.
+pub(in crate::editor) fn parse_inline_creds(raw_url: &str) -> Option<CameraCredentials> {
     let trimmed = raw_url.trim();
     let scheme_end = trimmed.find("://")?;
     let after = &trimmed[scheme_end + 3..];

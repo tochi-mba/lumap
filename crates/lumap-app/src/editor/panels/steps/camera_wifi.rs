@@ -4,7 +4,7 @@
 //!   guides adapter choice & safety confirmations, accepts WPA2 passwords (with 1-click
 //!   `12345678`), and auto-probes the camera gateway with a 1-frame live preview.
 //! - Tab 2 ("Network camera / URL"): ONVIF LAN discovery, manual RTSP/HTTP/MJPEG URL entry,
-//!   session-only credentials, IP probing, and 1-frame stream testing.
+//!   a username and password, IP probing, and 1-frame stream testing.
 
 #[path = "camera_wifi_hotspot.rs"]
 mod hotspot;
@@ -17,8 +17,8 @@ use eframe::egui::{self, Color32, RichText};
 use lumap_core::project::{redact_url, CameraKind, CameraRole, WifiCamProtocol};
 use lumap_sources::live_input::actioncam_wifi::{self as wifi, WifiAdapter, WifiNetwork};
 use lumap_sources::live_input::camera::{
-    discover_lan_cameras, probe_camera, CameraCredentials, DiscoveredLanCamera, ProbePreview,
-    ProbeReport,
+    discover_lan_cameras, probe_camera, probe_remembered, CameraCredentials, DiscoveredLanCamera,
+    ProbePreview, ProbeReport,
 };
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
@@ -59,6 +59,9 @@ pub struct WifiTools {
     pub join: fn(&str, &str, Option<&str>) -> Result<String, String>,
     /// Probes an IP/hostname or stream URL and returns a redaction-safe report.
     pub probe: CameraProbe,
+    /// Probes the address of a camera of this scope with the password this computer remembers
+    /// for it, and no other port.
+    pub probe_remembered: fn(u64, &str, Option<Ipv4Addr>) -> ProbeReport,
     /// Discovers ONVIF cameras on the local network.
     pub discover_lan: fn(Option<Ipv4Addr>) -> Result<Vec<DiscoveredLanCamera>, String>,
     /// The address of the Wi-Fi adapter with this name now (`netsh` on Windows), asked off
@@ -80,6 +83,9 @@ impl Default for WifiTools {
             join: wifi::join_network_with_password,
             probe: |target, bind_addr, creds, on_step| {
                 probe_camera(target, bind_addr, creds, on_step)
+            },
+            probe_remembered: |scope, url, bind_addr| {
+                probe_remembered(scope, url, bind_addr, |_| {})
             },
             discover_lan: discover_lan_cameras,
             adapter_ip: |name| wifi::address_of(name).ok().flatten(),
@@ -159,9 +165,11 @@ pub struct WifiUi {
     pub net_url: String,
     pub net_protocol: WifiCamProtocol,
     pub net_username: String,
-    /// Session-only password for Tab 2 stream auth (never persisted or logged).
+    /// Password for Tab 2 stream auth (never in the show, a settings file or a log).
     pub net_password: String,
     pub show_net_password: bool,
+    /// The camera's password is to be remembered in this computer's own password store.
+    pub net_remember: bool,
     pub net_adapter: Option<String>,
     pub net_name: String,
     pub net_role: CameraRole,
@@ -216,6 +224,7 @@ impl Default for WifiUi {
             net_username: String::new(),
             net_password: String::new(),
             show_net_password: false,
+            net_remember: false,
             net_adapter: None,
             net_name: String::new(),
             net_role: CameraRole::SecondView,

@@ -328,6 +328,29 @@ fn a_password_typed_for_this_session_is_sent_once_too() {
 }
 
 #[test]
+fn two_cameras_of_one_recorder_do_not_send_their_wrong_passwords_in_turn() {
+    let ((room, _drawer), cam) = (room(), Cam::locked());
+    let one = key(&cam.url(), None);
+    let two = key(&cam.url().replace("shot", "shot2"), None);
+    let other = CameraCredentials {
+        password: "made-up-and-wrong-too".into(),
+        ..made_up()
+    };
+    super::super::set_stream_credentials(&one, wrong());
+    super::super::set_stream_credentials(&two, other);
+    for device in [&one, &two, &one, &two] {
+        assert!(why(&room, device).contains(PASSWORD_REFUSED_MSG));
+    }
+    assert_eq!(cam.heard().len(), 2, "each once");
+    // The right one for the first says nothing against it, and the second still waits.
+    super::super::set_stream_credentials(&one, made_up());
+    assert!(!password_state(room.scope(), &one).refused);
+    assert!(password_state(room.scope(), &two).refused);
+    super::super::clear_stream_credentials(&one);
+    super::super::clear_stream_credentials(&two);
+}
+
+#[test]
 fn a_password_that_is_a_word_of_the_message_does_not_hide_it() {
     let ((room, _drawer), cam) = (room(), Cam::locked());
     let device = key(&cam.url(), None);

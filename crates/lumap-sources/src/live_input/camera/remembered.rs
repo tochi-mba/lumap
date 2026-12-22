@@ -15,7 +15,7 @@
 //! every few seconds. That holds for a password typed for this session as well.
 
 use super::allowed::{addresses_of, addresses_with_announced, has_a_yes_at};
-use super::netcam::{parse_target, CameraCredentials, AUTH_REQUIRED_MSG};
+use super::netcam::{get_stream_credentials, parse_target, CameraCredentials, AUTH_REQUIRED_MSG};
 use super::netcam_probe::{probe_camera_with_config, ProbeConfig, ProbeReport};
 use super::netcam_wakeup::{parse_camera_url, CameraOrigin};
 use super::{is_netcam_key, lock};
@@ -104,8 +104,8 @@ struct Keeper {
     places: BTreeSet<String>,
     /// Those read or given in this session.
     read: HashMap<String, CameraCredentials>,
-    /// What the camera at each place refused last.
-    refused: HashMap<String, CameraCredentials>,
+    /// What the cameras at each place refused: two at one recorder may have a password each.
+    refused: HashMap<String, Vec<CameraCredentials>>,
     jobs: VecDeque<Job>,
     /// A thread is at work on `jobs`: one at a time, in the order they were asked for.
     working: bool,
@@ -335,13 +335,27 @@ pub(super) fn remembered_for(scope: u64, url: &str) -> Result<Option<CameraCrede
 /// How the password of the camera `device` is now. Never waits.
 #[must_use]
 pub fn password_state(scope: u64, device: &str) -> PasswordState {
-    let Some(place) = network_target(device).and_then(|url| place_of(&url)) else {
+    let Some(url) = network_target(device) else {
         return PasswordState::default();
     };
-    with(scope, |k| PasswordState {
-        remembered: k.places.contains(&place),
-        busy: k.working,
-        refused: k.refused.contains_key(&place),
+    let Some(place) = place_of(&url) else {
+        return PasswordState::default();
+    };
+    let typed = get_stream_credentials(device)
+        .or_else(|| get_stream_credentials(&url))
+        .filter(|c| !c.password.is_empty());
+    with(scope, |k| {
+        let has = typed.as_ref().or_else(|| k.read.get(&place));
+        // A username left out was filled in from the show when it was sent.
+        let same = |no: &CameraCredentials, has: &CameraCredentials| {
+            no.password == has.password && (has.username.is_empty() || no.username == has.username)
+        };
+        let refused = k.refused.get(&place).zip(has);
+        PasswordState {
+            remembered: k.places.contains(&place),
+            busy: k.working,
+            refused: refused.is_some_and(|(all, has)| all.iter().any(|no| same(no, has))),
+        }
     })
 }
 
@@ -396,8 +410,11 @@ impl Login {
 
     /// An error when the camera refused these very words where its picture is.
     fn not_refused(&self) -> Result<(), String> {
-        let no = place_of(&self.now).and_then(|p| with(self.scope, |k| k.refused.get(&p).cloned()));
-        if no.is_some() && no == self.creds {
+        let (Some(place), Some(creds)) = (place_of(&self.now), &self.creds) else {
+            return Ok(());
+        };
+        let refused = |k: &mut Keeper| k.refused.get(&place).is_some_and(|no| no.contains(creds));
+        if with(self.scope, refused) {
             return Err(PASSWORD_REFUSED_MSG.to_string());
         }
         Ok(())
@@ -407,8 +424,8 @@ impl Login {
         self.creds.as_ref().is_some_and(|c| !c.password.is_empty())
     }
 
-    /// Takes what is remembered for where the picture is when no password is held. It was kept with its own
-    /// username, which counts more than one a show names.
+    /// Takes what is remembered for where the picture is when no password is held. It was kept
+    /// with its own username, which counts more than one a show names.
     fn recall(&mut self) -> Result<(), String> {
         if self.has_password() {
             return Ok(());
@@ -466,7 +483,10 @@ impl Login {
         with(self.scope, |k| {
             for url in [&self.named, &self.now] {
                 if let Some(place) = place_of(url) {
-                    k.refused.insert(place, creds.clone());
+                    let refused = k.refused.entry(place).or_default();
+                    if !refused.contains(creds) {
+                        refused.push(creds.clone());
+                    }
                 }
             }
         });

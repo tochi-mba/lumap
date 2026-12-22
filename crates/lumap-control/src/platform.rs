@@ -527,14 +527,7 @@ pub fn save_secret(target: &str, secret: &str) -> Result<(), String> {
             format!("--label={target}")
         };
         let mut child = std::process::Command::new("secret-tool")
-            .args([
-                "store",
-                &label,
-                "service",
-                "lumap",
-                "key",
-                target,
-            ])
+            .args(["store", &label, "service", "lumap", "key", target])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
