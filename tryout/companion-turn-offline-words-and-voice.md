@@ -6,7 +6,7 @@ priority: 1
 area: companion
 gear: [laptop-only]
 session: laptop-5min
-todos: [wire-or-remove-what-nothing-reads, companion-voice-of-its-own]
+todos: [companion-you-choose-when-it-talks, companion-voice-of-its-own]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -72,7 +72,7 @@ Takes about 10 minutes. Laptop only, with its sound on.
 
 - Not built yet: a control to choose how often it speaks by itself (*Only when I talk to it*,
   *Now and then*, *Never speaks*). The words exist; nothing on screen sets them. To-do:
-  `wire-or-remove-what-nothing-reads`.
+  `companion-you-choose-when-it-talks`.
 - The to-dos this sheet named when it was written (`companion-answers-at-once`,
   `companion-knows-the-rooms-words`, `companion-one-safe-voice`, `companion-one-box`,
   `companion-round-face-readable-words`, `companion-shh`) are not in `todo/` now. Open:
