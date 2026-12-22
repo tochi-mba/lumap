@@ -22,7 +22,6 @@ struct AimUiState {
     closed_projectors: Vec<String>,
     inline_note: Option<String>,
     saw_squares: Option<bool>,
-    last_was_got_it: bool,
 }
 
 impl Default for AimUiState {
@@ -33,7 +32,6 @@ impl Default for AimUiState {
             closed_projectors: Vec::new(),
             inline_note: None,
             saw_squares: None,
-            last_was_got_it: false,
         }
     }
 }
@@ -99,8 +97,8 @@ pub(super) fn controls(
             ui_state.saw_squares = None;
         } else {
             let ended = editor.tick_wall_aim(hub, Instant::now());
-            if ended && ui_state.last_was_got_it {
-                editor.game.pending_rumble = Some(RumblePulse::new(0.65, 0.65, 180));
+            if ended && editor.project.blackout {
+                ui_state.inline_note = Some(DARK.into());
             }
         }
     }
@@ -163,7 +161,6 @@ pub(super) fn controls(
     }
 
     if let Some(status) = editor.sightings.aim_status().cloned() {
-        ui_state.last_was_got_it = status.primary.kind == AimKind::GotIt;
         if status.change_seq != ui_state.last_seq {
             ui_state.last_seq = status.change_seq;
             if ui_state.tick_sound {
@@ -174,8 +171,6 @@ pub(super) fn controls(
             editor.game.pending_rumble = Some(RumblePulse::new(0.65, 0.65, 180));
         }
         render_aim_status(ui, editor, &status, &mut ui_state);
-    } else {
-        ui_state.last_was_got_it = false;
     }
 
     ui.data_mut(|d| d.insert_temp(aim_ui_id(), ui_state));
@@ -197,6 +192,12 @@ fn start_aim_from_card(
     }
     if editor.project.blackout {
         ui_state.inline_note = Some(DARK.into());
+        return;
+    }
+    editor.exit_tool_stage();
+    if editor.scan_pattern.is_some() {
+        ui_state.inline_note =
+            Some("The projector is busy with a scan or a check: wait for it to finish.".into());
         return;
     }
     let enabled: Vec<_> = editor
@@ -502,8 +503,8 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    #[test]
-    fn aim_it_handles_unplaced_closed_window_question_live_region_and_esc() {
+    /// The app at Rig with one camera and no projector on a display.
+    fn at_rig() -> egui_kittest::Harness<'static, crate::editor::LumapApp> {
         let name = "Aim test cam";
         let cam = Arc::new(FakeCamera::solid(name, 64, 36, [40, 40, 40, 255]));
         let mut ed = Editor::new(demo_project(), None);
@@ -520,6 +521,41 @@ mod tests {
         h.state_mut().camera = listed(CameraHub::new(cam));
         h.state_mut().panels.workspace = Workspace::Rig;
         h.run_steps(3);
+        h
+    }
+
+    #[test]
+    fn blackout_ends_aiming_and_a_busy_projector_is_left_alone_and_the_card_says_why() {
+        let mut h = at_rig();
+        h.state_mut().editor.open_outputs = vec!["left".into()];
+        h.run_steps(2);
+        click(&mut h, "Aim it");
+        assert!(h.state().editor.sightings.is_aiming());
+
+        h.state_mut().editor.toggle_blackout(1.0);
+        h.run_steps(3);
+        assert!(!h.state().editor.sightings.is_aiming());
+        assert!(h.state().editor.scan_pattern.is_none());
+        let why = "Blackout is on, so the projector cannot light the wall.";
+        assert!(h.query_by_label(why).is_some());
+        h.state_mut().editor.toggle_blackout(2.0);
+        h.run_steps(3);
+        assert!(h.query_by_label(why).is_none(), "it is light again");
+
+        let stripes = Arc::new(lumap_sources::Frame::solid(8, 8, [255, 255, 255, 255]));
+        h.state_mut().editor.scan_pattern = Some(("left".into(), Arc::clone(&stripes)));
+        click(&mut h, "Aim it");
+        assert!(!h.state().editor.sightings.is_aiming());
+        assert!(h
+            .query_by_label("The projector is busy with a scan or a check: wait for it to finish.")
+            .is_some());
+        let shown = h.state().editor.scan_pattern.as_ref().unwrap();
+        assert!(Arc::ptr_eq(&shown.1, &stripes), "the scan keeps the wall");
+    }
+
+    #[test]
+    fn aim_it_handles_unplaced_closed_window_question_live_region_and_esc() {
+        let mut h = at_rig();
 
         // Unplaced projector shows plain-English message. The camera's card stands under the
         // projectors, so its controls are scrolled to.

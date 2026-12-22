@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: camera
 files: [crates/lumap-app/src/editor/panels/steps/camera_slots.rs, crates/lumap-app/src/editor/panels/scan/place_by_light.rs]
-depends: [aim-a-camera-by-the-wall]
+depends: []
 added: 2026-12-15
 ---
 
