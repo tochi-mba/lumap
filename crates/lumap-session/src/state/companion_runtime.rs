@@ -41,6 +41,13 @@ impl Editor {
             .suppress_bubble
     }
 
+    /// Says once, on the status line, that the companion's voice no longer reaches the speakers.
+    fn say_lost_voice(&mut self) {
+        if let Some(why) = self.companion.voice.take_trouble() {
+            self.problem(why);
+        }
+    }
+
     /// Advances companion animation, camera person tracking, speech expiry, and render sync.
     pub fn tick_companion(&mut self, now_inst: Instant, now_secs: f64, seen: Option<&Seen>) {
         self.companion.turn_clock = now_secs;
@@ -85,9 +92,7 @@ impl Editor {
         );
         self.companion.voice.set_place(v_place, v_lp);
         self.companion.voice_tick = self.companion.voice.tick();
-        if let Some(why) = self.companion.voice.take_trouble() {
-            self.problem(why);
-        }
+        self.say_lost_voice();
         let duck = self.companion.voice.ducking();
         self.jukebox.set_voice_duck(duck);
         self.ambient_sound.set_voice_duck(duck);
