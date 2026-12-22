@@ -172,3 +172,74 @@ draws about 3300 pictures at 640 by 360 and may take some seconds.
 
 **For the lane.** Nothing in a file somebody else holds. Changed: `pass_it_on.rs`,
 `docs/interactive/each-game.md`, the try-out card and the to-do. `cargo xtask docs` has to run.
+
+## Second reading of the rework
+
+Read 2026-12-22 by somebody who did not write it, not built or run. **Light and people: build it and see
+its tests pass before it lands.**
+
+**Light, checked.** The picture changes in a big step when somebody starts, passes, takes it after a bang,
+restarts, or plays again, and at a bang, after it and at the winner. A press needs 0.6 s since the last
+such change. Restart is at once, but does nothing while the game waits for Launch, and starts the 0.6 s
+again. A bang comes at least 6 s after a start and stands for 2 s. So no second holds more than five of
+these changes, which is two flashes. Paused time does not count towards the 0.6 s, a slow picture counts
+as at most 0.05 s, and a press exactly at 0.6 s changes nothing in the sum. A player who joins or leaves
+draws nothing. How many play moves no place by more than 0.02, at any speed.
+
+**Fixed: one way was left.** The words name the buttons of whatever was used last, and that had no hold.
+With Restart on the keyboard and Launch on a phone, the line along the top changed on every picture: 2
+to 4 of the 64 places went up and down by 0.13 to 0.15, 15 times a second. (Leaving the steering words
+out for a phone is what made that step big enough to count.) The names now stand for 0.6 s too
+(`name_buttons`). That adds at most two changes a second, so three flashes is the most there can be.
+`passing_as_fast_as_it_goes_never_flashes` now also plays this pair, and by the sum fails without the fix.
+
+Worked out with the writer's port and a second one of the rules, worst place, flashes a second (640 by
+360, the room of the tests):
+
+| | with the fix | without |
+|---|---|---|
+| Restart on the keyboard, Launch on a phone, every picture | 0 | 15 |
+| every 2nd / every 5th | 2 / 2 | 7 / 3 |
+| Launch held, Restart at the first moment it does anything, names changed whenever they can be, 30 and 60 pictures a second | 1 | not measured |
+| 300 random games of 12 s, 30 and 60 pictures a second | 3 | not measured |
+
+A quarter of the picture never flashes, with or without the fix.
+
+**The flash test.** `worst_second` is the same count, line for line, as in `generator/flash_tests.rs`, and
+light is the same formula. Two differences, both stricter or as strict: a place is the mean of all its
+pixels, not of 16 points, and three a second is the most for any place, not for the 17th worst. Without
+the hold on presses the port gives 15, so the test would fail.
+
+**The four changed tests** are honest: nothing in them was removed or loosened. They only gained the press
+after a bang, the 0.6 s wait before playing again, and a check that a press too early does nothing.
+The bang's test now skips the pictures of `Handed`; the flash test covers those.
+
+**Also checked.** Every `match` on `Phase` is complete; casts are ones the workspace allows; the file is
+806 lines; the game is in every list of games; words are ASCII; no file of another crew is changed.
+
+**Could not confirm, or left.**
+
+- **The rule for a phone in a seat does not reach the app.** `merge_phone_seats_input` sets
+  `Held::Phone`, but `tick_builtin_game` (`lumap-session/src/state/game.rs`) overwrites it on the next line
+  with `who_holds`, which does not know the seats: a tap there counts as the keyboard. So a seated phone
+  still sees `SPACE TO START - LEFT RIGHT TO CHANGE`. Only the plain remote page counts as a phone, and its
+  Left and Right do work, so it is the one that loses the hint. This was so before this game and is wrong
+  in every game. `a_phone_is_not_told_to_steer` gives the game `Held::Phone` itself and cannot see it. The
+  mend is in `who_holds` (count `input.held == Held::Phone` as a phone), with a test through
+  `tick_builtin_game`; it changes the words of every game, so it is not done here.
+- A new game takes its first press at once. Starting the game from its tile and pressing Space in turn has
+  no hold, as with every game: 2 to 4 places of 64, as fast as two people can press.
+- The ports are not the drawing itself. Only the built test proves the numbers.
+
+**For the lane**, in this order:
+
+- `cargo nextest run -p lumap-core pass_it_on` (the flash test draws about 3600 pictures and may be slow)
+- `cargo nextest run -p lumap-core arcade`
+- `cargo nextest run -p lumap-session pass_it_on`
+- `cargo nextest run -p lumap-session every_game_starts_by_name`
+- `cargo nextest run -p lumap-app pictures_of_pass_it_on`
+- `cargo nextest run -p lumap-app every_built_in_game_has_a_tile_that_plays_it`
+- `cargo clippy -p lumap-core -p lumap-session -p lumap-app --all-targets -- -D warnings`
+- `cargo xtask docs`, then `cargo xtask check-site-docs`
+
+Verdict: ready for the lane, with doubts (light and people: the flash test must pass on a build before it lands; the words for a phone in a seat do not reach the app)

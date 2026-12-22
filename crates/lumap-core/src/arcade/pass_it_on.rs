@@ -68,6 +68,9 @@ pub struct PassItOn {
     holder: usize,
     /// How long the wall has said what it says, in seconds.
     stood: f32,
+    /// Whose buttons the words name, and for how long they have, in seconds.
+    named: Held,
+    named_for: f32,
     /// How long this round has run, and when it goes off.
     time: f32,
     length: f32,
@@ -97,6 +100,8 @@ impl PassItOn {
             holder: 0,
             // Nothing was there before it.
             stood: GRIP,
+            named: Held::Keys,
+            named_for: GRIP,
             time: 0.0,
             length: 1.0,
             tick_in: 0.0,
@@ -110,6 +115,7 @@ impl PassItOn {
 
     fn begin_again(&mut self) {
         self.table.clear();
+        self.table.held = self.named;
         if self.phase != Phase::Ready {
             self.stood = 0.0;
         }
@@ -148,6 +154,7 @@ impl PassItOn {
 
     fn play(&mut self, dt: f32, input: &ArcadeInput) {
         self.stood += dt;
+        self.name_buttons(dt);
         let pressed = input.somebody_pressed() && self.stood >= GRIP;
         match self.phase {
             Phase::Ready => {
@@ -182,6 +189,17 @@ impl PassItOn {
                 }
             }
         }
+    }
+
+    /// The words name the buttons of what was used last, but no others until those have stood
+    /// for [`GRIP`]: a phone and a keyboard used in turn cannot make them blink.
+    fn name_buttons(&mut self, dt: f32) {
+        self.named_for += dt;
+        if self.table.held != self.named && self.named_for >= GRIP {
+            self.named = self.table.held;
+            self.named_for = 0.0;
+        }
+        self.table.held = self.named;
     }
 
     /// Left and right change how many play, one at a push.
@@ -729,16 +747,23 @@ mod tests {
             restart: true,
             ..ArcadeInput::default()
         };
-        // Pressed in turn, on every step and with up to a second between them.
-        for every in [1, 2, 5, 10, 20, 30] {
+        // Pressed in turn, on every step and with up to a second between them; then by two
+        // people, Restart on the keyboard and Launch on a phone, whose buttons have other names.
+        let alone = [1, 2, 5, 10, 20, 30].map(|every| (every, Held::Keys));
+        let two = [1, 2, 5].map(|every| (every, Held::Phone));
+        for (every, other) in alone.into_iter().chain(two) {
             let mut starts = 0;
+            let mut held = Held::Keys;
             pictures.clear();
             for i in 0..3 * RATE {
-                let input = match (i % every, i / every % 2) {
-                    (0, 0) => again,
-                    (0, _) => press(),
-                    _ => ArcadeInput::default(),
-                };
+                let mut input = ArcadeInput::default();
+                if i % every == 0 {
+                    (input, held) = match i / every % 2 {
+                        0 => (again, Held::Keys),
+                        _ => (press(), other),
+                    };
+                }
+                input.held = held;
                 let waited = g.hud().waiting_launch;
                 g.step(dt, input);
                 starts += u32::from(waited && !g.hud().waiting_launch);
@@ -747,7 +772,7 @@ mod tests {
             assert!(starts > 0, "every {every} steps: it does start");
             assert_calm(
                 &pictures,
-                &format!("Restart and Launch every {every} steps"),
+                &format!("Restart and Launch ({other:?}) every {every} steps"),
             );
         }
     }
