@@ -156,6 +156,19 @@ mod tests {
         (p, sources)
     }
 
+    /// A light warms itself and gives back what this takes (`lumap_core::lamps`), so the two
+    /// must be the same rule.
+    #[test]
+    fn a_light_gives_back_exactly_what_the_evening_takes() {
+        for step in 0_u8..=10 {
+            let warmth = f32::from(step) / 10.0;
+            let (taken, given) = (amber_gain(warmth), lumap_core::lamps::evening_tint(warmth));
+            for c in 0..3 {
+                assert!((taken[c] - f64::from(given[c])).abs() < 1e-6, "{warmth}");
+            }
+        }
+    }
+
     #[test]
     fn inactive_night_mode_is_bit_identical_to_baseline() {
         let mut p = demo_project();

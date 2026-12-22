@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [looks.md, widgets.md, media.md]
 ---
 # The content library
@@ -14,16 +14,19 @@ The tile that is on has a bright edge. After any other change, a press puts it o
 Solid light tiles and alignment patterns live in two clear sections, with a `one surface` or
 `whole projector` tag on each tile:
 
-- **Light:** *White* and solid colours default to soft edges (`Soft edge`, `0` to `40 %` of the
-  shorter side, default `15 %`) and Kelvin **Warmth** (`1800` to `6500` K, default `3000` K) so
-  projected light feathers smoothly to black instead of drawing a sharp rectangle edge. **Last
+- **Light:** light with no lamp in sight. **Lamplight** is a lamp close to the wall, **Table
+  lamp** throws light up and down from a shade, **Candle glow** flickers from a candle just out of
+  sight, **Picture light** falls from above, and **Soft wash** fills the whole surface evenly.
+  Each is bright where the lamp would be, redder as it fades, and black before the surface's edge.
+  Press a tile to put it on the selected surface and press it again to take it off; a light keeps
+  its settings ([A light's settings](#a-lights-settings)). **Last
   Light** sets an evening wind-down sunset that climbs softly and runs in reverse to wake you
   ([Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light)), and **Borrow a
   Colour** samples colours from a real object or photo into a spilled-paint room flood (also
   drivable from the phone remote's *Match object* camera sampler).
   **Hidden Strip Lights** spills a soft glow out from behind one mapped shelf or picture while
   the object itself stays dark ([Room effects](room-effects.md#hidden-strip-lights)).
-  The look *Window light* (in *Looks*, *Facade*) lays light from a window that is not there
+  The look *Window light* (in *Looks*, *Facade*, and in *Light*) lays light from a window that is not there
   on a plain wall: a soft, slanted patch of four panes with leaf shadows stirring in it, as the
   sun would throw it at that hour. It is low, pink and stretched in the morning, short and
   white at midday, long and orange before sunset; after dark it is faint street light through
@@ -48,6 +51,28 @@ illusion, a pattern, the camera, content in the show) offers *Apply to selected 
 across the whole room*) and *Inspect settings...*; content from a file adds *Make unique* (a
 copy with its own settings for the selected surfaces), *Relink file...* and *Open containing
 folder*, and content nothing shows can be taken out with *Remove from show*.
+
+## A light's settings
+
+Select a surface with a light on it. The panel on the right has its settings, and each drag is one
+Undo step. With several surfaces selected, all their lights change together.
+
+- **Brightness**: how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.
+- **Warmth**: lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.
+- **Softness**: how gently it fades.
+- **Controllers match this light**: a controller in the hand glows in the light's colour and at its
+  brightness, and flickers with the candle. It goes back to its own light when the light leaves the
+  wall, and when a cue or a person sets the lamp to something else. *Match this light again* gives
+  it back. One light at a time has the controllers.
+
+Cues store the first three, and OSC and MIDI set all four: right-click a slider, or see
+[OSC addresses](../reference/osc.md#source).
+
+During the *Evening wind-down* a light warms itself and stays clear, where the rest of the picture
+is tinted amber. With *Reduce motion* on, every light holds still.
+
+A show saved with the older flat lights (*White*, *Warm amber*, *Candlelight*, *Daylight*) opens
+and looks as it did. They have these settings too.
 
 ## A look's own settings
 

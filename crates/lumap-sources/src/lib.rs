@@ -24,6 +24,7 @@ pub mod illusion;
 pub mod instep;
 pub mod jukebox;
 pub mod last_light_src;
+pub mod light_shapes;
 pub mod live_input;
 pub mod local_path;
 pub mod notice_glow;
@@ -309,6 +310,9 @@ pub trait FrameSource: Send {
     /// each Last Light source is shown on (see [`last_light_src::LastLightRoom`]). Last Light
     /// draws from it; every other source ignores it.
     fn set_last_light_room(&mut self, _room: &Arc<last_light_src::LastLightRoom>) {}
+    /// Told what the lights read of the room: the evening's warmth and reduced motion (see
+    /// [`light_shapes::LightRoom`]). A light draws from it; every other source ignores it.
+    fn set_light_room(&mut self, _room: light_shapes::LightRoom) {}
     /// How loud the computer's own sound output is (`0..=1`) as the operating system meters
     /// it, for a source that already reads that meter (the Now Playing widget) while it is
     /// being drawn; `None` for every other source and while it rests. It lets music played
@@ -524,7 +528,7 @@ pub fn open_source_with(
 }
 
 mod shape;
-pub use shape::{shown_aspect, size_at_aspect};
+pub use shape::{shown_aspect, size_at_aspect, surface_aspect};
 mod source_set;
 mod source_set_late;
 mod source_set_sync;

@@ -41,6 +41,21 @@ fn shape_of(project: &Project, surface: &Surface) -> Option<(f64, f64)> {
         .then_some((wide * tall, aspect))
 }
 
+/// How many times as wide as it is tall `surface` is (see [`shown_aspect`]).
+#[must_use]
+pub fn surface_aspect(project: &Project, surface: &Surface) -> Option<f64> {
+    shape_of(project, surface).map(|(_, aspect)| aspect)
+}
+
+/// How many times as wide as it is tall the ambient piece showing `source` is: its surface, or
+/// the part of it the piece keeps to. `None` when no piece shows it.
+pub(crate) fn piece_aspect(project: &Project, source: &str) -> Option<f64> {
+    let piece = project.ambient.pieces.iter().find(|p| p.source == source)?;
+    let whole = surface_aspect(project, project.surface(&piece.surface)?)?;
+    let part = piece.zone.map_or(1.0, |z| z.w / z.h);
+    Some(whole * part).filter(|a| a.is_finite() && *a > 0.0)
+}
+
 /// Whether `surface` takes a slanted part of its source. A source quad that is simply the whole
 /// of the source is no slant: it draws exactly what no quad does, so it has the same shape.
 fn takes_a_slanted_part(surface: &Surface) -> bool {
@@ -58,13 +73,19 @@ fn takes_a_slanted_part(surface: &Surface) -> bool {
 /// 60 % of one picture make a place wider than either of them). `None` when no surface shows
 /// it, or only surfaces that take a slanted part of it and so have no one shape to give it.
 pub fn shown_aspect(project: &Project, source: &str) -> Option<f64> {
+    largest_showing(project, source).map(|(_, aspect)| aspect)
+}
+
+/// The largest surface that shows `source`, and how many times as wide as it is tall it is: the
+/// one a picture is drawn for (see [`shown_aspect`]).
+pub(crate) fn largest_showing<'a>(project: &'a Project, source: &str) -> Option<(&'a Surface, f64)> {
     project
         .surfaces
         .iter()
         .filter(|surface| surface.source == source && !takes_a_slanted_part(surface))
-        .filter_map(|surface| shape_of(project, surface))
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, aspect)| aspect)
+        .filter_map(|surface| shape_of(project, surface).map(|shape| (surface, shape)))
+        .max_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
+        .map(|(surface, (_, aspect))| (surface, aspect))
 }
 
 #[cfg(test)]

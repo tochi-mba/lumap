@@ -90,6 +90,9 @@ impl Project {
                         return Some(val);
                     }
                 }
+                if let Some(val) = crate::lamps::light_param(self, id, rest) {
+                    return Some(val);
+                }
                 if matches!(s.kind, SourceKind::Clock { .. }) {
                     return super::clockface::clock_param(&s.kind, rest);
                 }
@@ -287,6 +290,11 @@ impl Project {
                         }
                         return Err(bad());
                     }
+                }
+                match crate::lamps::apply_light(self, id, rest, &patch.value) {
+                    Some(true) => return Ok(()),
+                    Some(false) => return Err(bad()),
+                    None => {}
                 }
                 let s = self
                     .sources

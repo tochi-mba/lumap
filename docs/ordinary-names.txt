@@ -29,6 +29,14 @@ A desk
 A film plays or is held
 A film starts again at its end
 A light you changed
+Controllers match this light
+Match this light again
+How bright a light looks
+How gently a light fades
+The controllers glow as this light does
+Softness
+Wall light
+Flat light
 A line under the flower
 A line under the timer
 A look moves with the music
@@ -1882,12 +1890,9 @@ Snooze
 Snow
 Snow on wall
 Snowfall
-Soft edge (%)
 Soft floor sliver when asleep
-Soft warm amber light with feathered border
 Soft warm light
 Soft white light
-Soft-edged warm white light (one surface)
 Soften wall alerts
 Solid
 Somebody in the room
@@ -2238,7 +2243,6 @@ Wall surface
 Wall, door and shelf
 Warm
 Warm 2700K
-Warm amber
 Warm white
 Warm wind-down on
 Washed

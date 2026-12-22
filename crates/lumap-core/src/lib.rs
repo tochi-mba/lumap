@@ -51,6 +51,7 @@ pub mod geom;
 pub mod haptics;
 pub mod illusion;
 pub mod inset;
+pub mod lamps;
 pub mod last_light;
 pub mod levels;
 pub mod light_bridge;

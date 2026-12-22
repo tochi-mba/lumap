@@ -12,7 +12,7 @@ use super::super::super::room::whole::{hidden_strip_for_surface, is_hidden_strip
 use super::super::super::state::ambient::{Content, Put};
 use super::super::super::{Editor, Selection};
 use super::super::Actions;
-use super::content::{apply_tile_to_surfaces, tile_kind, Tile, SOLID_PRESETS};
+use super::content::{apply_tile_to_surfaces, tile_kind, Tile};
 use eframe::egui::{self, RichText};
 use lumap_core::looks::LOOKS;
 use lumap_core::project::{Project, Source, SourceKind};
@@ -120,6 +120,10 @@ pub fn settings_source(editor: &Editor, tile: &Tile, projector: Option<&str>) ->
             return lumap_session::room::snow_dome::snow_dome_for_surface(&editor.project, &sid)
                 .map(|(id, _)| id);
         }
+        Tile::Light(shape) => {
+            let sid = ambient_surface(editor, projector)?;
+            return super::lights_ui::settings_of(&editor.project, *shape, &sid);
+        }
         other => {
             let sid = ambient_surface(editor, projector)?;
             let kind = tile_kind(editor, other, &sid)?;
@@ -148,11 +152,8 @@ pub(super) fn source_to_tile(project: &Project, surface_id: &str, source_id: &st
     if is_borrow_colour_source(project, source_id) {
         return Some(Tile::BorrowColour);
     }
-    if source_id == "light-white" {
-        return Some(Tile::White);
-    }
-    if let Some(i) = SOLID_PRESETS.iter().position(|p| p.0 == source_id) {
-        return Some(Tile::SolidLight(i));
+    if let Some(shape) = super::lights_ui::shape_on(project, source_id) {
+        return Some(Tile::Light(shape));
     }
     if let Some(i) = LOOKS.iter().position(|l| l.source_id() == source_id) {
         return Some(Tile::Look(i));
@@ -623,6 +624,7 @@ fn add_to_ambient(editor: &mut Editor, tile: &Tile, projector: Option<&str>) {
             None => return,
         },
         Tile::Source(id) => Content::Source(id.clone()),
+        Tile::Light(shape) => Content::Light(*shape),
         other => match tile_kind(editor, other, &surface) {
             Some(kind) => Content::Kind(kind),
             None => return,
@@ -732,7 +734,7 @@ mod tests {
             settings_source(&e, &Tile::Pattern(TestPattern::Checker), left),
             None
         );
-        assert_eq!(settings_source(&e, &Tile::White, None), None, "no surface");
+        assert_eq!(settings_source(&e, &Tile::Camera, None), None, "no surface");
     }
 
     #[test]

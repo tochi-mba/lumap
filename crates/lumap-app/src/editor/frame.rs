@@ -212,6 +212,8 @@ impl LumapApp {
         }
         self.size_the_text(ctx);
         crate::theme::appearance(ctx, self.settings.comfortable, self.settings.reduce_motion);
+        self.editor
+            .hold_lights_still(self.settings.reduce_motion);
     }
 
     /// The start page, with the windows it can open.

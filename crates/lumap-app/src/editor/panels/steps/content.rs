@@ -18,13 +18,13 @@ use super::library_menu::LibraryMenu;
 use super::{content_drop, content_widgets};
 use eframe::egui::{self, RichText};
 use lumap_core::illusion::{IllusionConfig, IllusionShape};
+use lumap_core::lamps::LightShape;
 use lumap_core::looks::LOOKS;
 use lumap_core::pet::PetConfig;
 use lumap_core::project::{
     Brush, GeneratorCategory, PaintInput, RoomEffect, Source, SourceKind, TestPattern,
 };
 use lumap_sources::last_light_src::mark_last_light_source;
-use lumap_sources::solid_soft::{SolidLightSettings, DEFAULT_SOFT_EDGE_PCT, DEFAULT_WARMTH_K};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -43,31 +43,6 @@ pub const ADVANCED: &str = "Advanced";
 /// The header of Project Media's fold holding the Spout receiver row.
 pub const SPOUT_FOLD: &str = "Video from another app (Spout)";
 
-/// Light solid presets (`name`, `blurb`, `rgba`, `warmth_k`, `soft_edge_pct`) shown alongside `White`.
-pub const SOLID_PRESETS: [(&str, &str, [f32; 4], f32, f32); 3] = [
-    (
-        "Warm amber",
-        "Soft warm amber light with feathered border",
-        [1.0, 0.78, 0.50, 1.0],
-        2400.0,
-        DEFAULT_SOFT_EDGE_PCT,
-    ),
-    (
-        "Candlelight",
-        "Deep 1800 K candlelight with wide soft edge",
-        [1.0, 0.65, 0.34, 1.0],
-        1800.0,
-        20.0,
-    ),
-    (
-        "Daylight",
-        "Clean 6500 K neutral light with feathered border",
-        [1.0, 1.0, 1.0, 1.0],
-        6500.0,
-        DEFAULT_SOFT_EDGE_PCT,
-    ),
-];
-
 /// What a tile puts on a surface or onto the Tool stage.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tile {
@@ -79,10 +54,8 @@ pub enum Tile {
     Widget(WidgetPreset),
     /// A Set up calibration test pattern.
     Pattern(TestPattern),
-    /// Plain white light (3000 K, 15 % soft edge).
-    White,
-    /// A Light solid preset (`index` into `SOLID_PRESETS`).
-    SolidLight(usize),
+    /// A light: a lamp, a candle, a wash.
+    Light(LightShape),
     /// Last Light whole-projector time-of-day scenery effect.
     LastLight,
     /// Borrow a Colour camera/phone spilled-paint flood source.
@@ -121,7 +94,7 @@ pub enum Filter {
     Creatures3d,
     /// User project media and live inputs (Camera, Spout).
     Media,
-    /// Soft-edged White, coloured solids, and Last Light.
+    /// The lights, Last Light, Borrow a Colour and Hidden Strip Lights.
     Light,
     /// Calibration test patterns opened pixel-for-pixel on the Tool stage.
     SetUp,
@@ -137,6 +110,7 @@ pub struct LibraryState {
     /// The All view shows every look category, not only the first.
     pub more_looks: bool,
     pub(super) previews: HashMap<usize, (f64, egui::TextureHandle)>,
+    pub(super) lights: HashMap<LightShape, super::lights_ui::Preview>,
     pub(super) patterns: HashMap<&'static str, egui::TextureHandle>,
     pub(super) widgets: HashMap<WidgetPreset, egui::TextureHandle>,
     pub(super) budget: usize,
@@ -193,10 +167,6 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
     Some(match tile {
         Tile::Widget(preset) => preset.source_kind(&editor.project, sid),
         Tile::Pattern(pattern) => SourceKind::TestPattern { pattern: *pattern },
-        Tile::White => SourceKind::Solid { color: [1.0; 4] },
-        Tile::SolidLight(i) => SourceKind::Solid {
-            color: SOLID_PRESETS.get(*i).map_or([1.0; 4], |p| p.2),
-        },
         Tile::LastLight => SourceKind::Solid {
             color: [1.0, 0.85, 0.65, 1.0],
         },
@@ -228,9 +198,12 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         Tile::Camera => SourceKind::Camera {
             device: String::new(),
         },
-        Tile::Look(_) | Tile::Source(_) | Tile::Screen | Tile::HiddenStrip | Tile::SnowDome => {
-            return None;
-        }
+        Tile::Look(_)
+        | Tile::Source(_)
+        | Tile::Light(_)
+        | Tile::Screen
+        | Tile::HiddenStrip
+        | Tile::SnowDome => return None,
     })
 }
 
@@ -258,8 +231,6 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
     if editor.edit_named(scope_label("Put content", surfaces), |p| {
         for (sid, kind) in pairs {
             let fixed = match tile {
-                Tile::White => Some("light-white"),
-                Tile::SolidLight(i) => SOLID_PRESETS.get(*i).map(|p| p.0),
                 Tile::LastLight => Some("last-light"),
                 Tile::BorrowColour => Some("borrow-colour"),
                 _ => None,
@@ -318,6 +289,11 @@ fn apply_existing_tile(editor: &mut Editor, tile: &Tile, surfaces: &[String]) ->
             }
             true
         }
+        Tile::Light(shape) => {
+            let label = scope_label(shape.label(), surfaces);
+            super::lights_ui::put(editor, *shape, surfaces, label);
+            true
+        }
         Tile::HiddenStrip => {
             let mut applied = false;
             for sid in surfaces {
@@ -337,23 +313,7 @@ fn apply_existing_tile(editor: &mut Editor, tile: &Tile, surfaces: &[String]) ->
 }
 
 fn apply_light_extra_for_tile(p: &mut lumap_core::Project, source_id: &str, tile: &Tile) {
-    let mut solid = |warmth_k, soft_edge_pct| {
-        SolidLightSettings::write_to_project(
-            p,
-            source_id,
-            SolidLightSettings {
-                warmth_k,
-                soft_edge_pct,
-            },
-        );
-    };
     match tile {
-        Tile::White => solid(DEFAULT_WARMTH_K, DEFAULT_SOFT_EDGE_PCT),
-        Tile::SolidLight(i) => {
-            if let Some(&(_, _, _, w, s)) = SOLID_PRESETS.get(*i) {
-                solid(w, s);
-            }
-        }
         Tile::LastLight => mark_last_light_source(p, source_id),
         Tile::BorrowColour => {
             lumap_sources::borrow_colour_src::mark_borrow_colour_source(p, source_id);

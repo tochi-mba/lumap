@@ -398,6 +398,26 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "A look with a dial of its own sets it, such as how many stars the night sky has",
         "/source/sky/dial 0.75",
     ),
+    value(
+        "/source/<id>/brightness",
+        "How bright a light looks",
+        "/source/lamplight/brightness 0.4",
+    ),
+    value(
+        "/source/<id>/warmth",
+        "How warm a light burns, in kelvin; lower is redder",
+        "/source/lamplight/warmth 2200",
+    ),
+    value(
+        "/source/<id>/softness",
+        "How gently a light fades",
+        "/source/lamplight/softness 0.7",
+    ),
+    value(
+        "/source/<id>/match_controllers",
+        "The controllers glow as this light does",
+        "/source/lamplight/match_controllers 1",
+    ),
     command(
         "/paint/<id>/clear",
         "Wipe a wall people paint on",

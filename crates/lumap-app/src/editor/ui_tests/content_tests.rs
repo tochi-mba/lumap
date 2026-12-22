@@ -47,10 +47,9 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
     click(&mut h, "Anniversary");
     assert_eq!(source_of(&h, "logo"), "look-anniversary");
     assert_eq!(source_of(&h, "wall-right"), right);
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     assert!(
-        source_of(&h, "logo").starts_with("solid")
-            || source_of(&h, "logo").starts_with("light-white"),
+        source_of(&h, "logo").starts_with("lamplight"),
         "{}",
         source_of(&h, "logo")
     );
@@ -59,12 +58,11 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
     click(&mut h, "Checker");
     assert!(h.state().editor.tool_stage_active());
     assert!(
-        source_of(&h, "logo").starts_with("solid")
-            || source_of(&h, "logo").starts_with("light-white")
+        source_of(&h, "logo").starts_with("lamplight")
     );
     click(&mut h, "Checker");
     assert!(!h.state().editor.tool_stage_active());
-    // One undo puts the look back before White.
+    // One undo puts the look back before the light.
     click(&mut h, "Undo");
     assert_eq!(source_of(&h, "logo"), "look-anniversary");
 }
@@ -75,9 +73,9 @@ fn the_second_press_of_a_tile_takes_it_off_on_one_surface_on_all_and_for_an_effe
     let show = |h: &Harness<'static, LumapApp>| h.state().editor.project.clone();
     // On every surface of the projector, as nothing is selected.
     let before = show(&h);
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     assert_ne!(show(&h), before);
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     assert_eq!(show(&h), before);
     // On one.
     h.state_mut().editor.selection = Selection::Surface {
@@ -96,11 +94,61 @@ fn the_second_press_of_a_tile_takes_it_off_on_one_surface_on_all_and_for_an_effe
     assert_eq!(show(&h), before);
     assert!(matches!(&h.state().editor.selection, Selection::Surface { id, .. } if id == "logo"));
     // After another change it is put on again, and takes nothing else away.
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     h.state_mut().editor.edit(|p| p.master = 0.5);
     settle(&mut h);
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     assert!((show(&h).master - 0.5).abs() < 1e-9);
+}
+
+/// The real way in: press the tile, find its settings beside it, drag one, undo it.
+#[test]
+fn a_lights_settings_open_with_it_and_a_drag_is_one_undo_step() {
+    use egui_kittest::kittest::NodeT as _;
+    let mut h = on_content();
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "logo".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    click(&mut h, "Candle glow");
+    let id = source_of(&h, "logo");
+    let level = |h: &Harness<'static, LumapApp>| {
+        h.state()
+            .editor
+            .get_param(&format!("/source/{id}/brightness"))
+            .and_then(|v| v.as_f64())
+            .unwrap()
+    };
+    assert!((level(&h) - 1.0).abs() < 1e-9);
+    let steps = h.state().editor.history.undo_len();
+    let find = |h: &mut Harness<'static, LumapApp>| {
+        h.get_by_role_and_label(Role::Slider, "Brightness")
+            .scroll_to_me();
+        h.run_steps(24);
+        h.get_by_role_and_label(Role::Slider, "Brightness").rect()
+    };
+    let _ = find(&mut h);
+    let r = find(&mut h);
+    drag(
+        &mut h,
+        egui::pos2(r.right() - 6.0, r.center().y),
+        egui::pos2(r.left() + r.width() * 0.3, r.center().y),
+    );
+    assert!(level(&h) < 0.6, "{}", level(&h));
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+    click(&mut h, "Undo");
+    assert!((level(&h) - 1.0).abs() < 1e-9);
+    // The controllers are asked for in the same place, and it says what is missing.
+    click(&mut h, "Controllers match this light");
+    assert!(h
+        .query_by_label("Connect a controller and it takes this light.")
+        .is_some());
+    assert!(h
+        .get_by_label("Controllers match this light")
+        .accesskit_node()
+        .toggled()
+        .is_some());
 }
 
 #[test]
@@ -120,7 +168,9 @@ fn filters_narrow_the_library() {
     assert!(h.query_by_label("Grey ramp").is_some());
     assert!(h.query_by_label("Anniversary").is_none());
     click(&mut h, "Light");
-    assert!(h.query_by_label("White").is_some());
+    assert!(h.query_by_label("Lamplight").is_some());
+    assert!(h.query_by_label("Window light").is_some());
+    assert!(h.query_by_label("Warm amber").is_none());
     assert!(h.query_by_label("Grey ramp").is_none());
     click(&mut h, "Project Media");
     assert!(h.query_by_label("In this show").is_some());
@@ -270,7 +320,7 @@ fn multi_surface_tile_apply_undoes_in_one_step() {
     };
     h.state_mut().editor.extra_selected = vec!["logo".into()];
     settle(&mut h);
-    click(&mut h, "White");
+    click(&mut h, "Lamplight");
     assert_ne!(source_of(&h, "wall-left"), orig_wall);
     assert_ne!(source_of(&h, "logo"), orig_logo);
     click(&mut h, "Undo");

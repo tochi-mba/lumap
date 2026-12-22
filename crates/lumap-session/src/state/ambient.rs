@@ -34,6 +34,8 @@ pub enum Content {
     Look(String),
     /// Something made for this piece (a clock).
     Kind(SourceKind),
+    /// A new light of its own, as the Library makes it.
+    Light(lumap_core::lamps::LightShape),
 }
 
 /// A piece to put on a surface.
@@ -687,6 +689,10 @@ impl Editor {
         // The shape of the place it is put: its surface's, or its zone's part of it.
         let shape =
             || shape_of(p, &put.surface).map(|a| zone.map_or(a, |z| a * z.w / z.h.max(1e-9)));
+        let light = match put.content {
+            Content::Light(shape) => Some(shape),
+            _ => None,
+        };
         let (source, made) = match put.content {
             Content::Source(s) => {
                 if p.source(&s).is_none() {
@@ -713,6 +719,7 @@ impl Editor {
                 (own, Some(SourceKind::NowPlaying(np)))
             }
             Content::Kind(kind) => (own, Some(kind)),
+            Content::Light(_) => (own, Some(SourceKind::Solid { color: [1.0; 4] })),
         };
         let old = p.ambient.piece(&id);
         let piece = Piece {
@@ -752,6 +759,11 @@ impl Editor {
                     id: source.clone(),
                     kind,
                 });
+                // What was here before may have been a light; what is here now says what it is.
+                lumap_core::lamps::forget_light(p, &source);
+                if let Some(shape) = light {
+                    lumap_core::lamps::LightSettings::new(shape).write(p, &source);
+                }
             }
             p.ambient.put(piece);
         });

@@ -139,6 +139,43 @@ impl Editor {
         SetKinValues { edits }
     }
 
+    /// Sets the same parameter (`rest`, as in `/source/<id>/<rest>`) of every source in `ids`,
+    /// as one undo step; a drag's steps run together until [`Editor::commit`]. False when none
+    /// of them has it, and in show mode.
+    pub fn set_source_params(&mut self, ids: &[String], rest: &str, value: &ParamValue) -> bool {
+        let mut patches = ids.iter().filter_map(|id| {
+            let address = ParamAddress::parse(&format!("/source/{id}/{rest}")).ok()?;
+            let was = self.project.get_param(&address)?;
+            let value = value.clone();
+            Some((ParamPatch { address, value }, was))
+        });
+        let Some((first, was)) = patches.next() else {
+            return false;
+        };
+        let others: Vec<ParamPatch> = patches.map(|(patch, _)| patch).collect();
+        if others.is_empty() {
+            return self.set_param(&first.address.to_string(), value.clone());
+        }
+        if self.show_mode {
+            return false;
+        }
+        let command = self.kin_command(&first, was, &others);
+        if command.edits.iter().all(|(_, was, now)| was == now) {
+            return true;
+        }
+        if let Some(feedback) = &self.feedback {
+            for patch in std::iter::once(&first).chain(&others) {
+                feedback.send(patch);
+            }
+        }
+        let label = format!("Change {rest} of {} lights", command.edits.len());
+        self.history
+            .push_named(&mut self.project, label, Box::new(command));
+        self.dirty = true;
+        self.invalidate_frame_scenes();
+        true
+    }
+
     /// Edits the kinds of the sources `ids` the same way, as one undo step, and pushes the
     /// change into the live sources without opening them again. With `commit` false the
     /// steps of a drag run together until [`Editor::commit`]. Ids the show does not have are

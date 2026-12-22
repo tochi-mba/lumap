@@ -46,6 +46,8 @@ pub(crate) struct SyncStamp {
     outputs: Vec<Output>,
     viewpoints: Vec<IllusionViewpoint>,
     location: Option<SunLocation>,
+    extra: lumap_core::lamps::ExtraTable,
+    night: Option<f32>,
 }
 
 impl SyncStamp {
@@ -57,6 +59,8 @@ impl SyncStamp {
             outputs: project.outputs.clone(),
             viewpoints: project.viewpoints.clone(),
             location: project.ambient.location,
+            extra: crate::light_shapes::drawn_from_extra(project),
+            night: crate::light_shapes::project_night(project),
         }
     }
 }
@@ -69,6 +73,7 @@ pub(crate) struct TickRequest {
     pub song_place: Option<SongPlace>,
     pub hour: Option<ShowHour>,
     pub last_light_room: Arc<crate::last_light_src::LastLightRoom>,
+    pub light_room: crate::light_shapes::LightRoom,
     pub bands: Option<crate::bands::Bands>,
     pub room_light: Option<room_light::LightAdaptation>,
     pub style_pack: Option<lumap_core::style_pack::PackStyle>,
@@ -332,6 +337,10 @@ impl ContentMirror {
                     self.min_source_epoch.insert(s.id.clone(), epoch);
                 }
                 match &s.kind {
+                    // A light keeps its last picture until the new one is drawn: a flat
+                    // rectangle in between would flash.
+                    SourceKind::Solid { .. }
+                        if crate::light_shapes::draws_a_picture(project, &s.id) => {}
                     SourceKind::Solid { color } => {
                         let col = color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
                         cache.insert(s.id.clone(), Arc::new(Frame::solid(16, 16, col)));
@@ -541,6 +550,7 @@ impl WorkerState {
             src.set_song_place(self.core.song_place);
             src.set_hour(self.core.hour);
             src.set_last_light_room(&self.core.last_light_room);
+            src.set_light_room(self.core.light_room);
             src.set_audio_bands(self.core.bands);
             if let Some(secs) = meta.as_ref().and_then(|m| m.pending_seek) {
                 src.seek(secs);
@@ -577,6 +587,12 @@ impl WorkerState {
             self.core.last_light_room = Arc::clone(&req.last_light_room);
             for src in self.core.sources.values_mut() {
                 src.set_last_light_room(&req.last_light_room);
+            }
+        }
+        if self.core.light_room != req.light_room {
+            self.core.light_room = req.light_room;
+            for src in self.core.sources.values_mut() {
+                src.set_light_room(req.light_room);
             }
         }
         let pulse_changed = self.core.pulse != req.pulse;
@@ -677,6 +693,7 @@ impl WorkerState {
                 source.set_song_place(self.core.song_place);
                 source.set_hour(self.core.hour);
                 source.set_last_light_room(&self.core.last_light_room);
+                source.set_light_room(self.core.light_room);
                 source.set_audio_bands(self.core.bands);
                 self.core.sources.insert(id, source);
                 ControlFlow::Dirty

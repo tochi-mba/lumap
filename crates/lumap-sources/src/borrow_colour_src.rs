@@ -126,6 +126,19 @@ impl BorrowColourSource {
         self.settled = false;
     }
 
+    /// Draws at another size, keeping the colours, the edge map and where the spill has got to.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        let (w, h) = (width.max(2), height.max(2));
+        if (w, h) == (self.width, self.height) {
+            return;
+        }
+        (self.width, self.height) = (w, h);
+        self.rebuild_fields();
+        // Due at once, without forgetting what time it is: a colour borrowed next still spills.
+        self.last_render_t = self.last_render_t.map(|t| t - 1.0 / FPS);
+        self.settled = false;
+    }
+
     /// Updates borrowed colours/settings at clock time `t` and restarts the spill if colours changed.
     pub fn set_config(&mut self, config: BorrowColourSourceConfig, t: f64) {
         let clean = sanitize_config(config);

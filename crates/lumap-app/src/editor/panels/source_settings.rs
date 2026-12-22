@@ -434,6 +434,7 @@ fn solid_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
         finish_drag(editor, &cr);
         colour_menu(&cr, editor, id);
     });
+    super::steps::lights_ui::card(ui, editor, id);
 }
 
 fn test_pattern_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, pattern: TestPattern) {
