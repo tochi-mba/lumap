@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::files::{Plan, Space, FLOOR, LOW};
+use super::mark::FileMark;
 use super::writer::{fitted, lock, Shared, Writer};
 use super::*;
 use crate::live_input::camera::{CameraBackend, CameraInfo, CaptureSettings, FakeCamera};
@@ -12,6 +13,7 @@ use crate::Frame;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::SystemTime;
 
 const W: u32 = 64;
 const H: u32 = 36;
@@ -507,6 +509,117 @@ fn nowhere_to_record_and_nothing_to_record_with_are_said() {
         "{why}"
     );
     assert_eq!(std::fs::read_dir(&good).unwrap().count(), 0);
+}
+
+/// Every file in `dir`, by name, with what is in it.
+fn held_in(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .map(|p| {
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            // A mark that is held cannot be read on Windows, and says nothing here.
+            let bytes = if name.ends_with(".lumap-mark") {
+                Vec::new()
+            } else {
+                std::fs::read(&p).unwrap()
+            };
+            (name, bytes)
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+/// Makes every file of `dir` two hours old.
+fn age(dir: &Path) {
+    let then = SystemTime::now() - Duration::from_hours(2);
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let file = std::fs::File::options()
+            .write(true)
+            .open(entry.unwrap().path())
+            .unwrap();
+        file.set_modified(then).unwrap();
+    }
+}
+
+#[test]
+fn a_new_recording_finishes_only_what_lumap_left_and_touches_nobody_elses_film() {
+    let dir = tempfile::tempdir().unwrap();
+    let cam = Cam::new("camera over a folder of films (record test)");
+    cam.show(room(90));
+    // lumap stops under a recording: its writer goes without finishing the film.
+    let mut crashed = Rig::new(&[dir.path()]);
+    crashed.feed(Some(&cam.stream));
+    assert!(crashed.run(0));
+    assert!(crashed.run(1000));
+    let film = vec![1; crashed.fake.frames()];
+    assert!(film.len() > 1);
+    drop(crashed);
+    let put = |name: &str| std::fs::write(dir.path().join(name), name).unwrap();
+    // A person's own films, one of them named as an older lumap named a take it was filming.
+    let own = [
+        "something.recording.mp4",
+        "something.sound.tmp",
+        "Dream - take 02.recording.mp4",
+        // Clips on their way off a camera's card, as they are named now and were before.
+        "Dream - take 03 - Side card.card.tmp",
+        "Dream - take 03 - Side card.recording.mp4",
+    ];
+    for name in own {
+        put(name);
+    }
+    // The music was being laid under a film.
+    put("Dream - take 04.mp4");
+    put("Dream - take 04.sound.tmp");
+    drop(FileMark::put(&dir.path().join("Dream - take 04.sound.tmp")).unwrap());
+    // Another lumap films here, onto a disk that has not answered for two hours.
+    let theirs = "Night - take 05.recording.mp4";
+    put(theirs);
+    let night = FileMark::put(&dir.path().join(theirs)).unwrap();
+    age(dir.path());
+
+    let mut rig = Rig::new(&[dir.path()]);
+    rig.feed(Some(&cam.stream));
+    assert!(rig.run(0));
+    let said = |name: &str| (name.to_string(), name.as_bytes().to_vec());
+    let mark = |name: &str| (format!("{name}.lumap-mark"), Vec::new());
+    let mut want: Vec<_> = own.iter().map(|name| said(name)).collect();
+    want.extend([
+        ("Dream - take 01.mp4".to_string(), film),
+        said("Dream - take 04.mp4"),
+        said(theirs),
+        mark(theirs),
+        // The recording under way.
+        ("Dream - take 05.recording.mp4".to_string(), vec![1]),
+        mark("Dream - take 05.recording.mp4"),
+    ]);
+    want.sort();
+    assert_eq!(held_in(dir.path()), want);
+
+    // It ends: its film is there and its mark is gone, and the one film that looks like an
+    // unfinished take of lumap's is told of.
+    rig.stop_at(1000);
+    assert!(!rig.run(1000));
+    let outcome = rig.outcome();
+    assert_eq!(outcome.files, vec![dir.path().join("Dream - take 05.mp4")]);
+    assert_eq!(outcome.notes.len(), 1, "{outcome:?}");
+    assert!(outcome.notes[0].contains("Dream - take 02.recording.mp4 in the folder alone"));
+    let names: Vec<String> = held_in(dir.path()).into_iter().map(|(n, _)| n).collect();
+    assert!(!names.iter().any(|n| n.starts_with("Dream - take 05.rec")));
+
+    // The other lumap is gone: the next recording finishes its film, and still nothing else.
+    drop(night);
+    let mut next = Rig::new(&[dir.path()]);
+    next.feed(Some(&cam.stream));
+    assert!(next.run(0));
+    let files = held_in(dir.path());
+    let night = ("Night - take 05.mp4".to_string(), theirs.into());
+    assert!(files.contains(&night), "{files:?}");
+    assert!(!files.iter().any(|(name, _)| name.starts_with(theirs)));
+    for name in own {
+        assert!(files.contains(&said(name)), "{name}");
+    }
 }
 
 #[test]

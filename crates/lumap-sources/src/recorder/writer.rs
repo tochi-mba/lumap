@@ -11,6 +11,7 @@
 
 use super::exposure::Burn;
 use super::files::{self, Plan, FLOOR, LOW};
+use super::mark::FileMark;
 use super::sound::{Sound, Take};
 use super::trouble::{said, Mark, Seen, Trouble, Watch};
 use crate::live_input::camera::CameraStream;
@@ -224,11 +225,21 @@ pub(super) struct Shared {
     pub killer: Mutex<Option<Killer>>,
 }
 
+/// The names a file is written and finished under.
+struct Claimed {
+    part: PathBuf,
+    done: PathBuf,
+    /// Says the part file is lumap's and is being written, until it is finished.
+    mark: Option<FileMark>,
+}
+
 /// One file being written.
 struct Roll {
     sink: Box<dyn Sink>,
     part: PathBuf,
     done: PathBuf,
+    /// See [`Claimed::mark`].
+    mark: Option<FileMark>,
     size: (u32, u32),
     /// When its first slot was due.
     t0: Instant,
@@ -487,7 +498,7 @@ impl Writer {
         while let Some(dir) = self.plan.folders.get(self.folder).cloned() {
             self.folder += 1;
             match self.open_in(&dir, &name, size) {
-                Ok((sink, part, done)) => {
+                Ok((sink, Claimed { part, done, mark })) => {
                     log::info!("recording to {}", part.display());
                     *lock(&self.shared.killer) = Some(sink.killer());
                     lock(&self.shared.report).file = Some(done.clone());
@@ -496,6 +507,7 @@ impl Writer {
                         sink,
                         part,
                         done,
+                        mark,
                         size,
                         t0: now
                             + Some(open_elapsed)
@@ -523,24 +535,34 @@ impl Writer {
     /// Starts a file in `dir`: room on its disk, interrupted recordings finished, the next
     /// take claimed, the encoder running.
     fn open_in(
-        &self,
+        &mut self,
         dir: &Path,
         name: &str,
         size: (u32, u32),
-    ) -> Result<(Box<dyn Sink>, PathBuf, PathBuf), String> {
+    ) -> Result<(Box<dyn Sink>, Claimed), String> {
         if (self.plan.space)(dir).is_some_and(|free| free < FLOOR) {
             return Err("the disk is almost full".into());
         }
-        files::leftovers(&*self.encoders, dir, SystemTime::now());
+        let left = files::leftovers(&*self.encoders, dir, SystemTime::now());
+        // Said once a take: the other cameras' films go into the same folder.
+        if self.angle.is_none() {
+            self.notes.extend(left.note());
+        }
         let claimed = match &self.angle {
             Some((camera, take)) => files::claim_angle(dir, &self.plan.show, *take, camera),
             None => files::claim(dir, name),
         };
         let (part, done) = claimed.map_err(|e| plain(&e.to_string()))?;
+        // After the claim, which made the part file: a file that was there already is never
+        // marked as lumap's.
+        let mark = FileMark::put(&part);
         match self.encoders.start(size, &self.plan.show, &part) {
-            Ok(sink) => Ok((sink, part, done)),
+            Ok(sink) => Ok((sink, Claimed { part, done, mark })),
             Err(e) => {
                 let _ = std::fs::remove_file(&part);
+                if let Some(mark) = mark {
+                    mark.settle();
+                }
                 Err(e)
             }
         }
@@ -555,7 +577,11 @@ impl Writer {
         if let Err(why) = roll.sink.finish(FINISH) {
             log::warn!("the encoder of {}: {why}", roll.part.display());
         }
-        let Some(file) = files::finish(&*self.encoders, &roll.part, &roll.done) else {
+        let file = files::finish(&*self.encoders, &roll.part, &roll.done);
+        if let Some(mark) = roll.mark {
+            mark.settle();
+        }
+        let Some(file) = file else {
             return;
         };
         let per = f64::from(FPS);

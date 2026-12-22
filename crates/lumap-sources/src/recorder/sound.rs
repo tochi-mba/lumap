@@ -10,6 +10,7 @@
 //! music belonging to a picture is the music that sounded that much earlier.
 
 use super::files;
+use super::mark::FileMark;
 use crate::jukebox::Heard;
 use crate::record::{plain, Clip, Encoders, Halt, HALTED};
 use std::path::PathBuf;
@@ -213,6 +214,7 @@ pub fn plan(takes: &[Take], music: &Music, now: Instant) -> Vec<Work> {
 pub fn lay(encoders: &dyn Encoders, work: &[Work], halt: &Halt) -> Sound {
     for film in work {
         let temp = files::sound_temp(&film.file);
+        let mark = FileMark::put(&temp);
         let made = if halt.raised() {
             Err(HALTED.to_string())
         } else {
@@ -224,8 +226,13 @@ pub fn lay(encoders: &dyn Encoders, work: &[Work], halt: &Halt) -> Sound {
             }
             std::fs::rename(&temp, &film.file).map_err(|e| plain(&e.to_string()))
         });
-        if let Err(why) = placed {
+        if placed.is_err() {
             let _ = std::fs::remove_file(&temp);
+        }
+        if let Some(mark) = mark {
+            mark.settle();
+        }
+        if let Err(why) = placed {
             log::warn!("no sound for {}: {why}", film.file.display());
             return Sound::Failed(why);
         }

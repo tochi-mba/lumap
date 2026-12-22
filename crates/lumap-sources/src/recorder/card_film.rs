@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use crate::live_input::camera::actioncam::{open_card, Card, CardFile};
-use crate::record::{Encoders, PART_SUFFIX};
+use crate::record::Encoders;
 
 use super::angles::Sync;
 use super::multicam::detect_flash_start_frame;
@@ -24,6 +24,9 @@ use super::multicam::detect_flash_start_frame;
 pub const CARD_FLASH_SECONDS: f64 = 60.0;
 /// The pictures a second the camera films onto its card at.
 const CARD_FPS: f64 = 30.0;
+/// What a clip ends in while it is copied. Not a recording's part name: half a clip copied off a
+/// card is no film to finish, and [`super::files::leftovers`] must never take it for one.
+const COPYING_SUFFIX: &str = ".card.tmp";
 
 /// Find the sync-flash start offset in seconds for an SD card clip's per-frame luma means.
 pub fn align_card_clip_by_flash(luma_means: &[f64], fps: f64) -> Option<f64> {
@@ -195,7 +198,7 @@ fn part_of(file: &Path) -> PathBuf {
         .file_stem()
         .unwrap_or(file.as_os_str())
         .to_string_lossy();
-    file.with_file_name(format!("{stem}{PART_SUFFIX}"))
+    file.with_file_name(format!("{stem}{COPYING_SUFFIX}"))
 }
 
 /// A card pull on a thread of its own.

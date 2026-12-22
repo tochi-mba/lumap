@@ -140,3 +140,20 @@ fn a_pcm_wav_decodes_to_48k_stereo_and_anything_else_is_refused_without_ffmpeg()
     assert!(decode_wav_file(&not_wav).is_err());
     assert!(decode_wav_file(&dir.path().join("missing.wav")).is_err());
 }
+
+#[test]
+fn a_player_made_for_tests_never_tidies_the_shared_temporary_folder() {
+    let shared = std::env::temp_dir();
+    let other = tempfile::Builder::new()
+        .prefix("somebody-elses-")
+        .suffix(".wav")
+        .tempfile()
+        .unwrap();
+    assert_eq!(other.path().parent(), Some(shared.as_path()));
+    // Dropping the player deletes every WAV in its folder, so the folder is checked first and
+    // a failure here never drops it.
+    let player = std::mem::ManuallyDrop::new(VoicePlayer::disabled());
+    assert_ne!(player.cache_dir, shared);
+    drop(std::mem::ManuallyDrop::into_inner(player));
+    assert!(other.path().is_file());
+}

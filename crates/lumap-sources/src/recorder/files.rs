@@ -3,9 +3,12 @@
 //! A recording is named after its show and numbered: `<show> - take 03.mp4`, in a `recordings`
 //! folder beside the show. While it is written it ends in `.recording.mp4`; that file plays
 //! however the recording ended, and is turned into the plain `.mp4` when it ends well, or the
-//! next time a recording starts in the same folder.
+//! next time a recording starts in the same folder. The folder is a person's, so only a file
+//! with lumap's own mark beside it ([`super::mark`]) is ever tidied that way.
 
+use super::mark::{self, FileMark, MARK_SUFFIX};
 use crate::record::{Encoders, PART_SUFFIX};
+use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -24,6 +27,9 @@ const LEFTOVER_AGE: Duration = Duration::from_mins(1);
 const NAME_CHARS: usize = 60;
 /// What a film ends in while the music is laid under it, beside the silent one.
 const SOUND_SUFFIX: &str = ".sound.tmp";
+/// What a clip off a camera's card is named after its camera ([`super::card_film`]). lumap up
+/// to 0.16.0 wrote one under a recording's part name, where an interrupted one is half a clip.
+const CARD_END: &str = " card";
 
 /// Where the film `file` is written with its music before it takes the silent one's place.
 pub fn sound_temp(file: &Path) -> PathBuf {
@@ -188,13 +194,21 @@ pub fn claim_angle(
 
 /// Turns the part file of a recording that has ended into its finished file and returns it. A
 /// part file that cannot be tidied is kept under the finished name (it still plays), or where
-/// it is when even that fails. An empty one is removed: nothing was recorded.
+/// it is when even that fails. An empty one is removed: nothing was recorded. One whose size
+/// cannot be read is left where it is.
 pub fn finish(encoders: &dyn Encoders, part: &Path, done: &Path) -> Option<PathBuf> {
-    if std::fs::metadata(part).map_or(0, |m| m.len()) == 0 {
-        let _ = std::fs::remove_file(part);
-        return None;
+    match std::fs::metadata(part) {
+        Ok(meta) if meta.len() > 0 => {}
+        Ok(_) => {
+            let _ = std::fs::remove_file(part);
+            return None;
+        }
+        Err(why) => {
+            log::warn!("cannot look at {}: {why}", part.display());
+            return None;
+        }
     }
-    match encoders.tidy(part, done) {
+    match tidied(encoders, part, done) {
         Ok(()) => {
             let _ = std::fs::remove_file(part);
             Some(done.to_path_buf())
@@ -209,56 +223,156 @@ pub fn finish(encoders: &dyn Encoders, part: &Path, done: &Path) -> Option<PathB
     }
 }
 
+/// Makes the ordinary video `done` of the part file `part`, and makes sure there is something
+/// in it: the part file is only given up for a film that is there.
+fn tidied(encoders: &dyn Encoders, part: &Path, done: &Path) -> Result<(), String> {
+    encoders.tidy(part, done)?;
+    if std::fs::metadata(done).map_or(0, |m| m.len()) == 0 {
+        return Err("ffmpeg wrote nothing".into());
+    }
+    Ok(())
+}
+
+/// What [`leftovers`] did with a folder.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Leftovers {
+    /// How many interrupted recordings were finished.
+    pub finished: usize,
+    /// The names of the files called like an interrupted recording that lumap cannot tell are
+    /// its own (they have no mark: an older lumap's, or a person's). Not one was touched.
+    pub untouched: Vec<String>,
+}
+
+impl Leftovers {
+    /// What the recording's result says of the files left alone; `None` when there are none.
+    #[must_use]
+    pub fn note(&self) -> Option<String> {
+        let first = self.untouched.first()?;
+        let (files, are) = match self.untouched.len() {
+            1 => (first.clone(), "it looks like an unfinished recording"),
+            n => (
+                format!("{first} and {}", count(n - 1, "more file")),
+                "they look like unfinished recordings",
+            ),
+        };
+        Some(format!(
+            "lumap left {files} in the folder alone: {are}, but lumap cannot tell that it made \
+             it. Such a film plays; take .recording out of its name to see it among the takes."
+        ))
+    }
+}
+
 /// Finishes the part files that recordings left in `dir` when lumap or the computer stopped
-/// under them. A part file touched in the last minute may be another lumap's recording and is
-/// left alone, as is one that cannot be read. Returns how many were finished. A film with sound
-/// that was never completed is removed: its silent film is there.
-pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> usize {
+/// under them. Only files with lumap's mark beside them are looked at ([`super::mark`]), and of
+/// those not one that is being written (its mark is held), that was touched in the last minute,
+/// or that cannot be read. A film with sound that was never completed is removed when its
+/// silent film is there.
+///
+/// Everything else in the folder is a person's and stays as it is. Interrupted recordings from
+/// before there were marks are named in [`Leftovers::untouched`], for the person to settle.
+pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> Leftovers {
+    let mut out = Leftovers::default();
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return 0;
+        return out;
     };
-    let mut finished = 0;
-    for entry in entries.flatten() {
-        let part = entry.path();
-        let file = entry.file_name().to_string_lossy().into_owned();
-        let half_made = file.ends_with(SOUND_SUFFIX);
-        let stem = file.strip_suffix(PART_SUFFIX);
-        if stem.is_none() && !half_made {
+    // Listed before anything is finished, since that adds and removes files.
+    let names: Vec<String> = entries
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    for name in &names {
+        if let Some(file) = name.strip_suffix(MARK_SUFFIX) {
+            out.finished += usize::from(finish_marked(encoders, dir, file, now));
             continue;
         }
-        let Ok(meta) = entry.metadata() else {
-            continue;
-        };
-        let age = meta
-            .modified()
-            .ok()
-            .and_then(|at| now.duration_since(at).ok());
-        if age.is_none_or(|age| age < LEFTOVER_AGE) {
-            continue;
-        }
-        let Some(stem) = stem else {
-            // A film with sound that was never completed.
-            let _ = std::fs::remove_file(&part);
-            continue;
-        };
-        if meta.len() == 0 {
-            let _ = std::fs::remove_file(&part);
-            continue;
-        }
-        let Some(done) = [format!("{stem}.mp4"), format!("{stem} (recovered).mp4")]
-            .into_iter()
-            .map(|name| dir.join(name))
-            .find(|done| !done.exists())
-        else {
-            continue;
-        };
-        if encoders.tidy(&part, &done).is_ok() {
-            log::info!("finished an interrupted recording: {}", done.display());
-            let _ = std::fs::remove_file(&part);
-            finished += 1;
+        let path = dir.join(name);
+        if is_take_part(name)
+            && matches!(mark::path_for(&path).try_exists(), Ok(false))
+            && at_rest(&path, now).is_some_and(|len| len > 0)
+        {
+            log::info!("{} has no mark of lumap's: left alone", path.display());
+            out.untouched.push(name.clone());
         }
     }
+    out.untouched.sort();
+    out
+}
+
+/// Tidies `file` of `dir`, which has a mark beside it. True when it was an interrupted
+/// recording and is finished.
+fn finish_marked(encoders: &dyn Encoders, dir: &Path, file: &str, now: SystemTime) -> bool {
+    let part = dir.join(file);
+    let film = file.strip_suffix(PART_SUFFIX);
+    let sound = file.strip_suffix(SOUND_SUFFIX);
+    if film.is_none() && sound.is_none() {
+        return false;
+    }
+    // A mark just made may not be locked yet.
+    if at_rest(&mark::path_for(&part), now).is_none() {
+        return false;
+    }
+    // Held: the file is being written, however long ago the last of it reached the disk.
+    let Some(mark) = FileMark::take(&part) else {
+        return false;
+    };
+    if matches!(part.try_exists(), Ok(false)) {
+        mark.settle();
+        return false;
+    }
+    let Some(len) = at_rest(&part, now) else {
+        return false;
+    };
+    let mut finished = false;
+    if let Some(stem) = film {
+        if len == 0 {
+            let _ = std::fs::remove_file(&part);
+        } else if let Some(done) = [format!("{stem}.mp4"), format!("{stem} (recovered).mp4")]
+            .into_iter()
+            .map(|name| dir.join(name))
+            .find(|done| matches!(done.try_exists(), Ok(false)))
+        {
+            match tidied(encoders, &part, &done) {
+                Ok(()) => {
+                    log::info!("finished an interrupted recording: {}", done.display());
+                    let _ = std::fs::remove_file(&part);
+                    finished = true;
+                }
+                Err(why) => log::warn!("cannot finish {}: {why}", part.display()),
+            }
+        }
+    } else if let Some(stem) = sound {
+        if dir.join(format!("{stem}.mp4")).is_file() {
+            let _ = std::fs::remove_file(&part);
+        }
+    }
+    mark.settle();
     finished
+}
+
+/// The size of the file at `path` when nobody has touched it for [`LEFTOVER_AGE`]: `None` for
+/// a newer one, a link, a folder, and whatever cannot be read. The file itself is asked, not
+/// the folder's list, which on Windows can be old while a file is being written.
+fn at_rest(path: &Path, now: SystemTime) -> Option<u64> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    let age = now.duration_since(meta.modified().ok()?).ok()?;
+    (meta.is_file() && age >= LEFTOVER_AGE).then(|| meta.len())
+}
+
+/// True for a file named the way lumap names a take while it films it, `<show> - take NN` with
+/// or without ` - <camera>`, and not for a clip off a camera's card.
+fn is_take_part(file: &str) -> bool {
+    let Some(stem) = file.strip_suffix(PART_SUFFIX) else {
+        return false;
+    };
+    // A show may have ` - take ` in its own name.
+    let sep = " - take ";
+    !stem.ends_with(CARD_END)
+        && stem.match_indices(sep).any(|(at, _)| {
+            let rest = &stem[at + sep.len()..];
+            let tail = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+            let camera = tail.strip_prefix(" - ").is_some_and(|c| !c.is_empty());
+            at > 0 && rest.len() - tail.len() >= 2 && (tail.is_empty() || camera)
+        })
 }
 
 #[cfg(test)]
@@ -386,19 +500,26 @@ mod tests {
         std::fs::write(part("Dream - take 02"), b"two").unwrap();
         std::fs::write(dir.path().join("Dream - take 02.mp4"), b"already").unwrap();
         std::fs::write(part("Dream - take 03"), b"").unwrap();
+        // Dropped like this, a mark is what a crash leaves.
+        let crashed = |file: &Path| drop(FileMark::put(file).unwrap());
+        for n in 1..=3 {
+            crashed(&part(&format!("Dream - take 0{n}")));
+        }
         std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
+        let finished = |now| leftovers(&fake, dir.path(), now).finished;
         // Just written: they may be another lumap's, recording now.
-        assert_eq!(leftovers(&fake, dir.path(), SystemTime::now()), 0);
+        assert_eq!(finished(SystemTime::now()), 0);
         assert!(part("Dream - take 01").exists());
         // Two minutes on, they are nobody's.
         let later = SystemTime::now() + Duration::from_mins(2);
-        assert_eq!(leftovers(&fake, dir.path(), later), 2);
+        assert_eq!(finished(later), 2);
         let read = |name: &str| std::fs::read(dir.path().join(name)).unwrap();
         assert_eq!(read("Dream - take 01.mp4"), b"one");
         assert_eq!(read("Dream - take 02.mp4"), b"already");
         assert_eq!(read("Dream - take 02 (recovered).mp4"), b"two");
         for n in 1..=3 {
-            assert!(!part(&format!("Dream - take 0{n}")).exists());
+            let part = part(&format!("Dream - take 0{n}"));
+            assert!(!part.exists() && !mark::path_for(&part).exists());
         }
         // A film with sound that was never completed goes, once it is nobody's; its silent
         // film stays.
@@ -406,16 +527,90 @@ mod tests {
         assert_eq!(half, dir.path().join("Dream - take 01.sound.tmp"));
         assert_eq!(sound_temp(Path::new("a.b.mp4")), Path::new("a.b.sound.tmp"));
         std::fs::write(&half, b"half").unwrap();
-        assert_eq!(leftovers(&fake, dir.path(), SystemTime::now()), 0);
+        crashed(&half);
+        assert_eq!(finished(SystemTime::now()), 0);
         assert!(half.exists());
-        assert_eq!(leftovers(&fake, dir.path(), later), 0);
+        assert_eq!(finished(later), 0);
         assert!(!half.exists() && read("Dream - take 01.mp4") == b"one");
-        // One that cannot be read is left where it is.
+        // With no silent film beside it, it may be all there is: it stays.
+        let alone = sound_temp(&dir.path().join("Dream - take 09.mp4"));
+        std::fs::write(&alone, b"half").unwrap();
+        crashed(&alone);
+        assert_eq!(finished(later), 0);
+        assert!(alone.exists());
+        // One that cannot be read is left where it is, with its mark, for the next time.
         std::fs::write(part("Dream - take 04"), b"broken").unwrap();
+        crashed(&part("Dream - take 04"));
         fake.tidy_fails(true);
-        assert_eq!(leftovers(&fake, dir.path(), later), 0);
+        assert_eq!(finished(later), 0);
         assert!(part("Dream - take 04").exists());
-        assert_eq!(leftovers(&fake, &dir.path().join("nowhere"), later), 0);
+        fake.tidy_fails(false);
+        assert_eq!(finished(later), 1);
+        assert_eq!(read("Dream - take 04.mp4"), b"broken");
+        // A mark whose file was moved away goes, once it is nobody's.
+        crashed(&part("Dream - take 05"));
+        let mark = mark::path_for(&part("Dream - take 05"));
+        assert_eq!(finished(SystemTime::now()), 0);
+        assert!(mark.exists());
+        assert_eq!(finished(later), 0);
+        assert!(!mark.exists());
+        assert_eq!(
+            leftovers(&fake, &dir.path().join("nowhere"), later),
+            Leftovers::default()
+        );
+    }
+
+    #[test]
+    fn a_film_that_is_being_written_is_not_a_leftover_however_old_it_looks() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = FakeEncoders::default();
+        let part = dir.path().join("Dream - take 01.recording.mp4");
+        std::fs::write(&part, b"film").unwrap();
+        let held = FileMark::put(&part).unwrap();
+        let hours_on = SystemTime::now() + Duration::from_hours(3);
+        assert_eq!(
+            leftovers(&fake, dir.path(), hours_on),
+            Leftovers::default(),
+            "neither finished nor told of"
+        );
+        assert_eq!(std::fs::read(&part).unwrap(), b"film");
+        assert!(!dir.path().join("Dream - take 01.mp4").exists());
+        drop(held);
+        assert_eq!(leftovers(&fake, dir.path(), hours_on).finished, 1);
+    }
+
+    #[test]
+    fn only_names_like_an_unfinished_take_are_told_of() {
+        for name in [
+            "Dream - take 03.recording.mp4",
+            "Dream - take 103 - Side cam.recording.mp4",
+            "Me - take five - take 03.recording.mp4",
+        ] {
+            assert!(is_take_part(name), "{name}");
+        }
+        for name in [
+            "something.recording.mp4",
+            "Dream - take 3.recording.mp4",
+            "Dream - take 03 (recovered).recording.mp4",
+            "Dream - take 03 - .recording.mp4",
+            " - take 03.recording.mp4",
+            "Dream - take 03 - Side card.recording.mp4",
+            "Dream - take 03.mp4",
+            "Dream - take 03.sound.tmp",
+        ] {
+            assert!(!is_take_part(name), "{name}");
+        }
+        let told = |names: &[&str]| {
+            Leftovers {
+                finished: 1,
+                untouched: names.iter().map(|n| (*n).to_string()).collect(),
+            }
+            .note()
+        };
+        assert_eq!(told(&[]), None);
+        assert!(told(&["a", "b", "c"])
+            .unwrap()
+            .starts_with("lumap left a and 2 more files in the folder alone: they look like"));
     }
 
     #[test]

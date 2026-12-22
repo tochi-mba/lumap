@@ -26,6 +26,7 @@ pub mod files;
 pub mod finish;
 #[cfg(test)]
 mod finish_tests;
+pub mod mark;
 pub mod montage;
 pub mod multicam;
 pub mod sound;
