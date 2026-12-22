@@ -2,26 +2,15 @@
 
 Written 2026-12-22 by reading. Not built, not run, no picture of it has been looked at.
 
-**It needs one arm in a file this change was not allowed to touch.** `render_tuned` in
-`crates/lumap-sources/src/generator/helpers.rs` is where a look is handed its dial and the
-date. Without the arm below the look is always the tree of 20 March: its dial and today's date
-do nothing, and `the_show_reaches_it_through_its_dial_and_its_date` fails, on purpose. Add it in
-the same merge, before the `_ =>` arm:
-
-```rust
-(GeneratorKind::DateTree, Tuning { dial, hour }) if dial.is_some() || hour.is_some() => {
-    library::date_tree::tuned(t, Canvas::new(width, height), color, pulse.clamped(), dial, hour)
-}
-```
-
-and `library` in that file's `use super::{architectural, door, library, nature, render_live, window};`.
+It is told its dial and the date by its arm in `library::render_told`
+(`crates/lumap-sources/src/generator/library/mod.rs`); `helpers.rs` is not touched.
 
 ## Files changed
 
 - `crates/lumap-sources/src/generator/library/date_tree.rs` (new): the drawing.
 - `crates/lumap-sources/src/generator/library/date_tree_tests.rs` (new): its tests.
-- `crates/lumap-sources/src/generator/library/mod.rs`: the module and its arm. It is
-  `pub(super) mod`, not `mod`, so that `helpers.rs` can reach `tuned`.
+- `crates/lumap-sources/src/generator/library/mod.rs`: the module, its arm in `render`
+  and its arm in `render_told`.
 - `crates/lumap-core/src/project/source_types.rs`: `GeneratorKind::DateTree` (`date_tree`).
 - `crates/lumap-core/src/project/generators.rs`: `ALL` (64), dial, beginning, hour, group, name.
 - `crates/lumap-core/src/looks.rs`: the look, last of the Seasonal ones.
@@ -45,11 +34,13 @@ and `label` in `generators.rs` do.
 - `a_bare_tree_in_january_has_snow_and_a_robin_on_it`
 - `the_last_night_of_the_year_meets_its_first_morning`
 - `it_runs_through_a_whole_year_and_stops_at_the_day_of_the_show`
-- `the_show_reaches_it_through_its_dial_and_its_date` (fails until the arm above is in)
+- `the_show_reaches_it_through_its_dial_and_its_date`
 - `it_grows_from_nothing_and_no_moment_of_the_year_is_a_cut`
 - `it_fits_a_door_a_shelf_and_a_square_and_stands_on_the_bottom_edge`
 - `nothing_is_pure_white_and_pale_things_are_small`
 - `no_place_brightens_more_than_three_times_a_second_at_ten_times_the_speed`
+- `its_day_dragged_from_end_to_end_in_a_second_is_no_flashing`
+- `no_snow_lies_across_the_upright_trunk_where_its_pieces_meet`
 - `at_rest_it_lives_and_the_music_stirs_it_but_a_beat_alone_does_not`
 - `the_trees_kept_are_few_and_the_same_as_new_ones`
 
@@ -111,8 +102,8 @@ and `label` in `generators.rs` do.
   clock is the show's. Only `Start again` (or its address in a cue) runs the year. The to-do says one press puts it
   on; it does not say the year then runs, and I changed nothing about it.
 - At speed 0 from the start of a show it stays at its first moment, which is an empty picture.
-- The cache is one lock over six sizes. More than six sizes at once would work the branches out
-  again every frame.
+- The cache is one lock over sixteen sizes. More than sixteen at once would work the branches
+  out again every frame.
 - Compiler: `Shoot` is not `Copy` and its fields are copied out of `shoots[next]` by pattern;
   `flat` is a closure handed `&&Limb`.
 
@@ -136,3 +127,88 @@ and `label` in `generators.rs` do.
 
 **The tree that knows the date**: a tree grows up the door, runs through a whole year in a minute
 and stops at today, with the blossom, leaves, bare twigs or snow of the day it is.
+
+## Second reading
+
+Read 2026-12-22 by an agent that did not write it. Nothing was built and no Rust was run. As well
+as reading, the drawing was copied by hand into a throwaway Python script (not in the repository) to
+get numbers and pictures. The script is a model of the code, not the code: what it says is a
+strong hint, never a test result.
+
+**Verdict: ready for the proving lane.**
+
+### Fixed in the second commit
+
+- `generator/library/mod.rs`: the tree's arm in `render_told` (dial and hour); plain `mod date_tree;`.
+  `helpers.rs` untouched. `date_tree.rs`: `tuned` is `pub(super)`.
+- `date_tree.rs`, `wood`: every piece of branch ends in a round cap, and the cap's top was lit and
+  snowed on, so in January a bright band of snow lay across the upright trunk at each joint (seen
+  in the script's pictures). Shade and snow now come only from how far across the branch a pixel is.
+  New logic, three lines; new test `no_snow_lies_across_the_upright_trunk_where_its_pieces_meet`.
+- `date_tree.rs`: sixteen sizes kept, not six (about 1 MB each, 16 MB at most).
+- `date_tree_tests.rs`: the counting of rises became `most_rises`, so that a drag of the day can be
+  counted too: `its_day_dragged_from_end_to_end_in_a_second_is_no_flashing`. Both now also ask for at
+  least one rise, so a black picture cannot pass.
+
+### The path of the dial and the date
+
+`GeneratorSource::frame` builds `Tuning { dial, hour }` (the hour only as `knows_the_hour`) ->
+`helpers::render_tuned`, where no named arm takes `DateTree`, so the arm for "a dial or an hour is
+set" -> `library::render_told` -> `date_tree::tuned`. With neither set: `render_live` ->
+`moving` -> `library::render` -> `draw`, which is `tuned(.., None, None)`. A dial at its default (0)
+and no hour is the same picture. `knows_the_hour` is read in one place in the program,
+`generator/mod.rs`; nothing else needs an arm. The dial sets no length, so `dial_sets_its_length`
+stays false for it.
+
+### The four checks
+
+1. **FLASH: passes.** The app holds speed to 10. There: sway 0.80 a second, shiver 2.07, glints
+   1.43, the hop 1.11. The writer added the sway and the shiver to 2.87; what counts is the faster of
+   them. A leaf moves by at most half its length, so a place barely changes. Falling leaves: 24
+   places in the air, each a fall in 0.7 to 1.1 s, about 27 falls a second over the whole picture, so
+   about four a second pass through a strip an eighth wide; one leaf is under a twenty-fifth of such
+   a place, far under the tenth of full light that counts. In the script, by `flash_tests.rs`'s
+   rule: 1 rise a second at worst during the run, none at rest. Single pixels do pass three: at
+   worst 2.3 % of them, 2 May with loud music, up to six; the rule counts a quarter of the picture.
+   `Start again` cuts a full tree to black: a fall, by a person's own press (or cue). The tree then
+   takes eight seconds to grow.
+   Dragging the day end to end in a second: 2 rises. There and back within one second: 4, in 2 of
+   64 places; in a second and a half, 3.
+2. **WHITE: passes.** Everything is laid over, never added; the brightest ink is 0.92 (235 of 255),
+   and that only in the glints. Asserted at 236, with the pale area under a tenth.
+3. **EASING: passes, one exception.** It grows from nothing; leaves open, let go and fall by fades;
+   a falling leaf is at nought when its place starts another; it has no loop; midnight is no step.
+   The exceptions are a person's: `Start again`, and a dial set in one step.
+4. **LOOPS: passes by reading** each test that goes over every look or kind, and the three pinned
+   lists. "snow", "football" and the other searches in `occasions_tests.rs` do not match its blurb.
+
+Nothing is copied: the tree, the robin and the snow are ovals and line pieces drawn by this code.
+There is no falling snow, only snow that lies.
+
+### Compiler
+
+- The pattern on `shoots[next]` binds only `Copy` fields: a copy, not a move. Allowed.
+- `flat(a)` with `a: &&Limb`: the closure's parameter is written `&Limb`, so the argument is coerced.
+- No function is near 100 lines.
+- Most likely to be rejected, if anything: function items and closures as `fn` pointers inside
+  tuples in an array (two tests), and `most_rises`'s types, all left to inference.
+
+### Cost
+
+Working the branches out touches about 52,000 pixels at 256 by 256 (32,000 to 40,000 on a shelf or a
+16:9 wall): a few milliseconds, guessed. Past the number of sizes kept, each source would pay that
+every frame, one after another under the one lock. One source has one size, so sixteen needs fifteen
+separate copies of this look in fifteen shapes. In April each of 400 blossoms asks an `atan2` and a
+`cos` a pixel: measure the frame time then, not only in July; `generator_costs` sees only the trunk.
+
+### Risks left
+
+- **The Library's tile is a nearly bare brown tree** once the app is a minute old: a tile is told no
+  date, so it is 20 March, before the blossom and after the snow. The to-do asks for today's
+  season there. Telling it the hour belongs to `content_previews.rs`, another crew's file.
+- In the script `a_bare_tree_in_january_has_snow_and_a_robin_on_it` found 31 snowy pixels at 96 px
+  where it needs more than 24: the thinnest margin of all. The other thresholds have room.
+- Undo after `Start again` puts the old number back, which is a new number to the source, so the
+  year runs once more. Tetris does the same; not this change's.
+- A show file edited by hand to a speed under nought draws nothing: the clock runs backwards from
+  the beginning.

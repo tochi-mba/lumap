@@ -119,6 +119,17 @@ fn a_bare_tree_in_january_has_snow_and_a_robin_on_it() {
 }
 
 #[test]
+fn no_snow_lies_across_the_upright_trunk_where_its_pieces_meet() {
+    let tree = Tree::of(&Canvas::new(256, 256));
+    let trunk = tree
+        .wood
+        .iter()
+        .filter(|w| w.cover > 0.0 && f64::from(w.grows) < TRUNK_SHARE);
+    let most = trunk.map(|w| w.snow).fold(0.0, f32::max);
+    assert!(most < 0.4, "{most}");
+}
+
+#[test]
 fn the_last_night_of_the_year_meets_its_first_morning() {
     let c = Canvas::new(128, 128);
     let at = |hour| tuned(AT_REST, c, WHITE, AudioPulse::QUIET, None, Some(hour));
@@ -240,21 +251,15 @@ fn nothing_is_pure_white_and_pale_things_are_small() {
     }
 }
 
-#[test]
-fn no_place_brightens_more_than_three_times_a_second_at_ten_times_the_speed() {
-    const RATE: usize = 30;
-    // The whole run and a while of rest, to loud music, in places an eighth of the picture
-    // across: how often each brightens by a tenth of full light in any one second.
-    let c = Canvas::new(64, 64);
+/// Pictures a second that the counts below look at.
+const RATE: usize = 30;
+
+/// The most times in any one second that a place, an eighth of the picture across, brightens by
+/// a tenth of full light, over the 64 by 64 pictures `draw` gives for 0 up to `frames`.
+fn most_rises(frames: usize, draw: impl Fn(usize) -> Frame) -> usize {
     let mut lit = vec![Vec::new(); 64];
-    for i in 0..RATE * 9 {
-        let t = i as f64 / RATE as f64;
-        let pulse = AudioPulse {
-            bass: (0.6 + 0.4 * (2.0 * t).sin()) as f32,
-            beat_hit: if i % 10 == 0 { 1.0 } else { 0.0 },
-            ..SONG
-        };
-        let f = tuned(10.0 * t, c, WHITE, pulse, held(298), None);
+    for i in 0..frames {
+        let f = draw(i);
         for (n, place) in lit.iter_mut().enumerate() {
             let (left, top) = (n % 8 * 8, n / 8 * 8);
             let mut sum = 0;
@@ -267,7 +272,8 @@ fn no_place_brightens_more_than_three_times_a_second_at_ten_times_the_speed() {
             place.push(f64::from(sum) / (64.0 * 3.0 * 255.0));
         }
     }
-    for (n, place) in lit.iter().enumerate() {
+    let mut most = 0;
+    for place in &lit {
         let (mut low, mut high, mut rising) = (place[0], place[0], false);
         let mut rises = Vec::new();
         for (i, &v) in place.iter().enumerate() {
@@ -286,8 +292,41 @@ fn no_place_brightens_more_than_three_times_a_second_at_ten_times_the_speed() {
         }
         for from in &rises {
             let near = rises.iter().filter(|i| (*from..from + RATE).contains(i));
-            assert!(near.count() <= 3, "place {n}: {rises:?}");
+            most = most.max(near.count());
         }
+    }
+    most
+}
+
+#[test]
+fn no_place_brightens_more_than_three_times_a_second_at_ten_times_the_speed() {
+    // The whole run and a while of rest, to loud music.
+    let c = Canvas::new(64, 64);
+    let most = most_rises(RATE * 9, |i| {
+        let t = i as f64 / RATE as f64;
+        let pulse = AudioPulse {
+            bass: (0.6 + 0.4 * (2.0 * t).sin()) as f32,
+            beat_hit: if i % 10 == 0 { 1.0 } else { 0.0 },
+            ..SONG
+        };
+        tuned(10.0 * t, c, WHITE, pulse, held(298), None)
+    });
+    // Once at least: it grows out of the dark, so the count sees it.
+    assert!((1..=3).contains(&most), "{most}");
+}
+
+#[test]
+fn its_day_dragged_from_end_to_end_in_a_second_is_no_flashing() {
+    // Minutes into the show, the day dragged up or down in one second, then held.
+    let c = Canvas::new(64, 64);
+    let ways: [(&str, fn(f64) -> f64); 2] = [("up", |f| f), ("down", |f| 1.0 - f)];
+    for (name, way) in ways {
+        let most = most_rises(RATE * 2, |i| {
+            let t = 300.0 + i as f64 / RATE as f64;
+            let dial = way((i as f64 / RATE as f64).min(1.0)) as f32;
+            tuned(t, c, WHITE, AudioPulse::QUIET, Some(dial), None)
+        });
+        assert!((1..=3).contains(&most), "{name}: {most}");
     }
 }
 

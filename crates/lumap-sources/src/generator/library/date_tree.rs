@@ -44,8 +44,10 @@ const TRUNK: f64 = 0.075;
 const THINNER: f64 = 0.7;
 /// How far from the sides and the top of the picture the tree stops.
 const EDGE: f64 = 0.07;
-/// How many sizes of the tree are kept: the wall's, a tile's in the Library, a few more.
-const KEPT_SIZES: usize = 6;
+/// How many sizes of the tree are kept, about a megabyte each: one for every shape of surface
+/// it is on in a full room, and a tile's in the Library. More at once than this and each would
+/// be worked out again every frame.
+const KEPT_SIZES: usize = 16;
 
 const BARK: [f64; 3] = [0.52, 0.36, 0.24];
 const SNOW: [f64; 3] = [0.76, 0.83, 0.9];
@@ -330,7 +332,11 @@ fn wood(c: &Canvas, limbs: &[Limb]) -> Vec<Wood> {
                 if here <= w.cover {
                     return;
                 }
-                let (nx, ny) = (nx / half, ny / half);
+                // Lit and snowed on by how it leans, never by its round ends: those are inside
+                // the next piece, and would show as a band across every joint.
+                let len = len2.sqrt();
+                let across = (ny * dx - nx * dy) / (len * half);
+                let (nx, ny) = (-across * dy / len, across * dx / len);
                 let grain = value_noise(x * 60.0, y * 14.0, 0.0) - 0.5;
                 *w = Wood {
                     cover: here,
@@ -508,7 +514,7 @@ pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Fra
 
 /// Draws the tree at `t` (seconds on the look's own clock) with its dial at `dial` (the day of
 /// the year; nought or `None` is today) and the hour of the show, which says what day today is.
-pub(in crate::generator) fn tuned(
+pub(super) fn tuned(
     t: f64,
     c: Canvas,
     color: [f32; 4],

@@ -2,7 +2,7 @@
 //! music's [`AudioPulse`] on a canvas of any shape. A new look adds its file, its `mod` line
 //! and its arm in [`render`] here, and nothing else in this folder's parent.
 
-pub(super) mod date_tree;
+mod date_tree;
 
 use super::canvas::Canvas;
 use super::helpers::Tuning;
@@ -51,9 +51,17 @@ pub(super) fn render_told(
     pulse: AudioPulse,
     tuning: Tuning,
 ) -> Option<Frame> {
-    // No look here reads the hour yet: the first puts a `match kind` round this, with this
-    // line as its `_` arm.
-    tuning
-        .dial
-        .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial))
+    match kind {
+        GeneratorKind::DateTree => Some(date_tree::tuned(
+            t,
+            c,
+            color,
+            pulse,
+            tuning.dial,
+            tuning.hour,
+        )),
+        _ => tuning
+            .dial
+            .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial)),
+    }
 }
