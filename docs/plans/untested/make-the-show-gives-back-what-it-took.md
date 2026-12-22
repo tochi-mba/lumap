@@ -140,3 +140,27 @@ No existing test was found that expects the wall to stay dark after a made show.
 **Most likely not to compile**: the borrows in `give_back_when_over`; the closures over
 `taken.held` and `project` in `give_back_surfaces`; the `flat_map` in `put_cues_at`.
 **Most likely to fail when run**: tests that call `run` twice, as the clock goes back to 100.
+
+## The last reading 2026-12-22
+
+Read only: nothing was compiled or run. Read: commit d5bd8c58, and `show_gives_back.rs`,
+`undo_live.rs`, the touched functions of `music.rs`, the cue runner, the show clock and the proof run.
+Changed: `tick_cues` had grown to 102 lines, over clippy's 100, so it has the usual `allow`.
+
+Faults found and not fixed, the worst first:
+
+1. Undo after the show can bring a dark value back for good. The person sets a surface to 0.4 while
+   the show holds it at 0; the show stops or ends and 0.4 stays; Undo puts back the 0 the show had
+   set, `taken` is empty by then, and Save writes it. `set_param` records what the value was at that
+   moment (`editor_ops.rs`), not the person's own.
+2. A surface deleted during the show, then Stop, then any new edit, then Undo twice: it comes back
+   dark. The new edit clears what waits aside (`bring_back_aside`, `undo_live.rs`).
+3. The rise can jump. It follows the show clock, which counts a stall of up to 2 s in full: a stall of
+   one second jumps half the way, one of two seconds all of it. Only a longer stall is left out.
+4. Stop is a jump to full, also in the middle of the rise. The lead has decided on a 2 s rise (on the
+   to-do); it is not written.
+5. Blackout wins on the wall, but the rise goes on behind it: when Blackout ends, the surfaces are at
+   full at once.
+
+Found right: a second Stop does nothing. The levels live in the editor only, never in the show's file,
+and are forgotten when given back or when a cue of the person's own takes the value.

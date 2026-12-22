@@ -540,6 +540,7 @@ impl Editor {
     /// A cue that follows on goes at the time it was due, not at the frame that noticed, so a
     /// long list never drifts from its music; and when a song turns out to be heard later than
     /// it was asked for, the cues wait for it.
+    #[allow(clippy::too_many_lines)] // one frame of the show, in order
     pub fn tick_cues(&mut self, now: f64) -> usize {
         self.poll_maker();
         if self.countdown.as_ref().is_some_and(|cd| now >= cd.ends_at) {
