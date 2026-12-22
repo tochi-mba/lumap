@@ -30,6 +30,11 @@ Written 2026-12-22. Not built, not run.
 - `a_door_that_is_the_biggest_thing_still_waits_and_another_carries_the_quiet_part`
 - `a_door_that_is_all_its_projector_has_is_lit_in_every_scene` (added by the second reader)
 - `a_made_show_leaves_clutter_dark_and_turns_off_what_was_on_it`
+- `a_word_inside_the_name_of_something_else_does_not_count` (this and the next four: the rework)
+- `what_would_dazzle_or_hide_the_way_out_is_dark_wherever_its_word_stands`
+- `a_door_that_is_the_biggest_thing_is_never_hit_brighter_than_a_main_surface`
+- `surfaces_kept_dark_take_no_place_from_those_that_are_lit`
+- `a_refusal_names_the_surfaces_that_are_kept_dark`
 
 `cargo nextest run -p lumap-session surface_parts`
 - `a_scan_fills_in_the_card_and_without_one_it_stays_unsaid`
@@ -113,3 +118,28 @@ Doubts about the design, none fixed here:
 - Keep dark surfaces still count among the seven biggest of a projector, so they can crowd out one that would be lit.
 
 Verdict: ready for the lane, with doubts (the brighter hit on a big door; names that mislead the cast)
+
+## Rework after the second reading
+
+Written on 2026-12-22, not built, not run. In `autoshow/cast.rs`, `cast_tests.rs`, line-local edits in
+`autoshow/mod.rs` (963 lines now; `keep_surfaces` and `clear` untouched) and `docs/perform/show-maker.md`.
+
+- **The hit on a big door.** The old code had no size limit: the main surface was the biggest of its projector, by the
+  box round its corners. So a surface as big as its projector's main one, or bigger, now takes the main hit (0.2) whatever its
+  part (`Canvas::big`). No surface that was hit before is hit brighter now. The looks of a scene still go by the part.
+- **Names.** The last word of a name says what the thing is, but for a side or a size after it ("door left"); from a
+  word of place on ("by", "above") a name is not read. So "light switch" and "socket by the door" stay dark, and "cable
+  car" is lit. A name with a listed thing elsewhere in it, and a clock, a radiator, a thermostat or a vent, never makes
+  the Star. "Switchback" is one word, never a switch: it can be the Star, as any name of its own can.
+- **Dark wherever the word stands:** mirror (throws the beam into eyes), cot and crib (a baby cannot turn away), exit
+  (the way out must stay easy to see). A place ("panel by the mirror") does not
+  count. These words are new; the reasons are at `NEVER_LIT`.
+- **Kept dark does not count** among a projector's seven biggest. All of them are still turned off by the scenes.
+- **The refusal** names the surfaces kept dark (four, then "and 2 more") and says what to do. It reaches the screen
+  through `Editor::problem` (the status bar) and, for a party, through the error dialog. A project with no surface keeps the old words.
+
+To check by hand: a project whose only surface is called "cables", *Make the show*: does the sentence fit the status bar?
+
+Least sure of: the word lists are still guesses. A wall called "mirror wall" or a door called "exit door" is now dark, which some will not want.
+A Star bigger than the main surface still shows the looks for smaller surfaces, at up to full level: not a hit, and
+as slow as any scene, but look at it on the wall.

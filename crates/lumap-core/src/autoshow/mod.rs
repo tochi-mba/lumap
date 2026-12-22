@@ -476,13 +476,15 @@ struct Canvas {
     main: bool,
     /// What it plays: [`SurfacePart::KeepDark`] gets no looks and the Star waits for its moment.
     part: SurfacePart,
+    /// As big as the main one or bigger: a hit is no brighter on it than on the main one.
+    big: bool,
     /// Out of the projector's focus: thin looks are swapped for broad ones.
     soft: bool,
 }
 
 /// The surfaces of the show: the biggest visible ones of each projector. The main one is its
-/// Stage; without one, the biggest that is not the Star; up to six more are accents. Those named
-/// in `soft` are out of focus.
+/// Stage; without one, the biggest that is not the Star; up to six more are accents. Those kept
+/// dark come on top of these, to be turned off. Those named in `soft` are out of focus.
 fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
     let area = |s: &Surface| {
         let pts = s.warp.points();
@@ -507,16 +509,23 @@ fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
             .filter(|s| s.output == output.id && s.visible && !is_made(&s.id))
             .collect();
         own.sort_by(|a, b| area(b).total_cmp(&area(a)));
-        own.truncate(1 + MAX_ACCENTS);
+        let mut lit = 0;
+        own.retain(|s| {
+            let dark = part(s) == SurfacePart::KeepDark;
+            lit += usize::from(!dark);
+            dark || lit <= 1 + MAX_ACCENTS
+        });
         let first = |fits: fn(SurfacePart) -> bool| own.iter().position(|s| fits(part(s)));
         let main = first(|p| p == SurfacePart::Stage)
             .or_else(|| first(|p| !matches!(p, SurfacePart::KeepDark | SurfacePart::Star)))
             .or_else(|| first(|p| p == SurfacePart::Star));
+        let main_area = main.map_or(0.0, |i| area(own[i]));
         for (i, s) in own.into_iter().enumerate() {
             out.push(Canvas {
                 surface: s.clone(),
                 main: main == Some(i),
                 part: part(s),
+                big: area(s) >= main_area,
                 soft: soft.contains(&s.id),
             });
         }
@@ -715,7 +724,7 @@ impl Stage<'_> {
             .collect();
         lit.into_iter()
             .map(|c| {
-                let level = if self.canvases[c].main {
+                let level = if self.canvases[c].big {
                     HIT_MAIN
                 } else {
                     HIT_ACCENT
@@ -783,11 +792,7 @@ fn make(
     clear(&mut draft);
     let canvases = canvases(&draft, soft);
     if canvases.iter().all(|c| c.part == SurfacePart::KeepDark) {
-        return Err(
-            "There is nothing to put a show on yet. Add a surface in Design first: after a scan, \
-             Straight screen makes one in a click."
-                .into(),
-        );
+        return Err(cast::nothing_to_light(&draft));
     }
     let silent;
     let score = match score {

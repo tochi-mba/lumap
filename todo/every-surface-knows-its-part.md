@@ -54,3 +54,5 @@ The rest is split off: `light-walks-across-the-room` (the chase, the rise, the d
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3 asked for a-show-with-a-story in depends; not added: a-show-with-a-story already depends on this to-do (through its chain), so it would be a cycle. This one comes first. It owns the seven parts (room-designs-itself now uses them).
 
 Note (2026-12-22, crew4-every-surface-knows-its-part): Written 2026-12-22, not built or run: see docs/plans/untested/every-surface-knows-its-part.md
+
+Note (2026-12-22, crew4-every-surface-knows-its-part): Reworked 2026-12-22 after the second reading, not built or run: see the last part of docs/plans/untested/every-surface-knows-its-part.md

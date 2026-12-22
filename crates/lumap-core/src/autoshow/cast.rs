@@ -26,19 +26,38 @@ const WORDS_WIDE: f64 = 1.2;
 /// With this share of it under clutter a surface is best kept dark.
 const CLUTTERED: f64 = 0.5;
 
-/// Things light should stay off.
+/// With more surfaces kept dark than this a refusal names these and counts the rest.
+const NAMED: usize = 4;
+
+/// Things light looks messy on. Like every list here but [`NEVER_LIT`], it goes by what the name
+/// says the thing *is*, its last word: a "light switch" is a switch, a "cable car" no cable.
 const DARK_WORDS: [&str; 10] = [
     "clutter", "cable", "cables", "wires", "switch", "switches", "socket", "sockets", "plug",
     "plugs",
 ];
+/// Kept dark when one of these is anywhere in the name, because here a wrong guess hurts more
+/// than a dark surface: a mirror throws the beam back into people's eyes, a baby in a cot
+/// cannot turn away from it, and the way out has to stay easy to see.
+const NEVER_LIT: [&str; 5] = ["mirror", "mirrors", "cot", "crib", "exit"];
+/// Things on a wall that nobody comes to look at: lit like any other, never the Star.
+const FITTINGS: [&str; 6] = [
+    "clock",
+    "clocks",
+    "radiator",
+    "radiators",
+    "thermostat",
+    "vent",
+];
 const DOOR_WORDS: [&str; 3] = ["door", "doors", "doorway"];
-/// With one of these it is a piece of a door, not the door.
-const DOOR_PIECES: [&str; 7] = ["frame", "handle", "knob", "edge", "panel", "top", "hinge"];
 const WALL_WORDS: [&str; 3] = ["wall", "ceiling", "backdrop"];
 const LEDGE_WORDS: [&str; 6] = ["ledge", "shelf", "edge", "beam", "mantelpiece", "skirting"];
-/// A name with one of these says where the surface is, not what: "next to the door".
+/// From one of these on, a name says where the surface is, not what: "socket by the door".
 const PLACE_WORDS: [&str; 11] = [
     "by", "near", "next", "beside", "above", "over", "under", "below", "behind", "opposite", "of",
+];
+/// After the thing's name these only tell it from another: "door left" is a door.
+const SIDE_WORDS: [&str; 9] = [
+    "left", "right", "middle", "centre", "center", "big", "small", "new", "copy",
 ];
 /// Words that name no one thing: a surface called only these is like any other.
 const PLAIN_WORDS: [&str; 44] = [
@@ -103,7 +122,7 @@ pub enum SurfacePart {
     Spark,
     /// Wide, high and sharp enough for words.
     ReadingPlace,
-    /// Clutter, a switch, or hidden: no light goes there.
+    /// Clutter, a switch, a mirror, or hidden: no light goes there.
     KeepDark,
 }
 
@@ -157,7 +176,7 @@ impl SurfacePart {
             Self::Line => "Long and thin, like a shelf or an edge.",
             Self::Spark => "A small thing: a little light is enough.",
             Self::ReadingPlace => "Wide and high enough for words.",
-            Self::KeepDark => "Hidden, or something light looks messy on. A made show skips it.",
+            Self::KeepDark => "Hidden, or something best left unlit. A made show skips it.",
         }
     }
 }
@@ -198,35 +217,48 @@ pub struct SurfaceCard {
 }
 
 impl SurfaceCard {
-    /// Its id and nicknames in lowercase words, without the names that only say where it is.
+    /// Its id and nicknames in lowercase words, each up to where it starts to say the place.
     fn names(&self) -> Vec<Vec<String>> {
         std::iter::once(&self.id)
             .chain(&self.nicknames)
-            .map(|name| words(name))
-            .filter(|name| !has(name, &PLACE_WORDS))
+            .map(|name| {
+                words(name)
+                    .into_iter()
+                    .take_while(|word| !PLACE_WORDS.contains(&word.as_str()))
+                    .collect()
+            })
             .collect()
     }
 
+    /// Whether one of its names is a name for one of these things.
     fn called(&self, any: &[&str]) -> bool {
-        self.names().iter().any(|name| has(name, any))
+        self.names()
+            .iter()
+            .any(|name| thing(name).is_some_and(|word| any.contains(&word)))
     }
 
     fn is_door(&self) -> bool {
-        self.names()
-            .iter()
-            .any(|name| has(name, &DOOR_WORDS) && !has(name, &DOOR_PIECES))
+        self.called(&DOOR_WORDS)
     }
 
-    /// Whether it has a name that is not one any surface could have.
+    /// Whether it has a name that is not one any surface could have. One with a listed thing in
+    /// it ("door handle", "clock tower poster") leaves doubt, and gives no surface the Star.
     fn is_named(&self) -> bool {
-        self.names()
-            .iter()
-            .flatten()
-            .any(|word| !PLAIN_WORDS.contains(&word.as_str()))
+        self.names().iter().any(|name| {
+            ![&DARK_WORDS[..], &FITTINGS, &DOOR_WORDS]
+                .iter()
+                .any(|things| has(name, things))
+                && name
+                    .iter()
+                    .any(|word| !PLAIN_WORDS.contains(&word.as_str()))
+        })
     }
 
     fn is_dark(&self) -> bool {
-        self.hidden || self.clutter >= CLUTTERED || self.called(&DARK_WORDS)
+        self.hidden
+            || self.clutter >= CLUTTERED
+            || self.called(&DARK_WORDS)
+            || self.names().iter().any(|name| has(name, &NEVER_LIT))
     }
 
     fn is_line(&self) -> bool {
@@ -257,6 +289,13 @@ fn words(name: &str) -> Vec<String> {
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
         .collect()
+}
+
+/// The word of a name that says what the thing is: the last, but for [`SIDE_WORDS`].
+fn thing(name: &[String]) -> Option<&str> {
+    name.iter()
+        .map(String::as_str)
+        .rfind(|word| !SIDE_WORDS.contains(word))
 }
 
 fn has(name: &[String], any: &[&str]) -> bool {
@@ -296,6 +335,27 @@ pub fn surface_cards(project: &Project) -> Vec<SurfaceCard> {
             }
         })
         .collect()
+}
+
+/// Why no show can be made in a project none of whose surfaces may be lit, in a sentence for the
+/// person who asked: there are none, or lumap keeps those there are dark.
+pub(super) fn nothing_to_light(project: &Project) -> String {
+    let cards = surface_cards(project);
+    if cards.is_empty() || !cards.iter().all(SurfaceCard::is_dark) {
+        return "There is nothing to put a show on yet. Add a surface in Design first: after a \
+                scan, Straight screen makes one in a click."
+            .into();
+    }
+    let names: Vec<&str> = cards.iter().take(NAMED).map(|c| c.id.as_str()).collect();
+    let more = match cards.len() - names.len() {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
+    format!(
+        "There is nothing to put a show on: lumap keeps every surface here dark, as it is hidden \
+         or its name says so ({}{more}), so show one, rename one or add another in Design.",
+        names.join(", ")
+    )
 }
 
 /// Casts every card, by surface id. The order of the cards does not matter.

@@ -1,6 +1,7 @@
 //! Tests of the parts surfaces play, and of a made show that goes by them.
 
-use super::super::{build, build_party, looks::HIGH, opacity, Score, Song};
+use super::super::looks::{HIGH, HIT_ACCENT, HIT_MAIN};
+use super::super::{build, build_party, opacity, Score, Song};
 use super::*;
 use crate::cues::Cue;
 use crate::params::ParamValue;
@@ -106,6 +107,42 @@ fn a_name_that_says_where_a_thing_is_does_not_make_it_that_thing() {
 }
 
 #[test]
+fn a_word_inside_the_name_of_something_else_does_not_count() {
+    let small = |name| part(&room(&[WALL, (name, PANEL.1)]), name);
+    // A thing whose name leaves doubt is lit like any other small one.
+    for name in [
+        "cable car",
+        "clock tower poster",
+        "door handle",
+        "switch box",
+    ] {
+        assert_eq!(small(name), SurfacePart::Spark, "{name}");
+    }
+    assert_eq!(small("switchback"), SurfacePart::Star, "a name of its own");
+    for name in ["clock", "kitchen clock", "radiator 2"] {
+        assert_eq!(small(name), SurfacePart::Spark, "{name}");
+    }
+    for name in [
+        "light switch",
+        "Cables 2",
+        "cables-left",
+        "socket by the door",
+    ] {
+        assert_eq!(small(name), SurfacePart::KeepDark, "{name}");
+    }
+    assert_eq!(small("garage door-left"), SurfacePart::Star);
+}
+
+#[test]
+fn what_would_dazzle_or_hide_the_way_out_is_dark_wherever_its_word_stands() {
+    let small = |name| part(&room(&[WALL, (name, PANEL.1)]), name);
+    for name in ["mirror frame", "mirror above the sink", "cot", "exit sign"] {
+        assert_eq!(small(name), SurfacePart::KeepDark, "{name}");
+    }
+    assert_eq!(small("panel by the mirror"), SurfacePart::Spark);
+}
+
+#[test]
 fn hidden_and_cluttered_surfaces_are_kept_dark() {
     let mut p = room(&[WALL, DOOR, BOX]);
     p.surfaces[1].visible = false;
@@ -193,6 +230,68 @@ fn a_door_that_is_the_biggest_thing_still_waits_and_another_carries_the_quiet_pa
     assert!(p.cues.iter().any(|c| lights(c, "door")));
 }
 
+/// The brightest any cue makes the flash on the surface `on`.
+fn brightest_hit(p: &Project, on: &str) -> f64 {
+    let address = opacity(&format!("show-{on}-flash"));
+    p.cues
+        .iter()
+        .filter_map(|c| match c.values.get(&address) {
+            Some(ParamValue::Number(level)) => Some(*level),
+            _ => None,
+        })
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn a_door_that_is_the_biggest_thing_is_never_hit_brighter_than_a_main_surface() {
+    let mut p = room(&[("door", [0.3, 0.05, 0.7, 0.95]), FRAME_1, FRAME_2, BOX]);
+    assert_eq!(part(&p, "door"), SurfacePart::Star);
+    build(&mut p, 64.0, Some(&score(false))).unwrap();
+    // The box is the main surface; the frames are smaller.
+    for (on, level) in [
+        ("door", HIT_MAIN),
+        ("box", HIT_MAIN),
+        ("frame-1", HIT_ACCENT),
+    ] {
+        let hit = brightest_hit(&p, on);
+        assert!((hit - level).abs() < 1e-9, "{on} is hit at {hit}");
+    }
+    // A door smaller than the wall is an accent, as it always was.
+    let mut p = room(&[WALL, DOOR]);
+    build(&mut p, 64.0, Some(&score(false))).unwrap();
+    assert!((brightest_hit(&p, "wall") - HIT_MAIN).abs() < 1e-9);
+    assert!((brightest_hit(&p, "door") - HIT_ACCENT).abs() < 1e-9);
+}
+
+#[test]
+fn surfaces_kept_dark_take_no_place_from_those_that_are_lit() {
+    let cables: Vec<String> = (1..=7).map(|i| format!("cables-{i}")).collect();
+    let boxes: Vec<String> = (1..=8).map(|i| format!("box-{i}")).collect();
+    let mut things = vec![WALL];
+    things.extend(cables.iter().map(|id| (id.as_str(), [0.1, 0.7, 0.3, 0.9])));
+    // Each box is a little higher than the one before.
+    things.extend(
+        boxes
+            .iter()
+            .zip([0.15, 0.155, 0.16, 0.165, 0.17, 0.175, 0.18, 0.185])
+            .map(|(id, low)| (id.as_str(), [0.1, 0.1, 0.15, low])),
+    );
+    let mut p = room(&things);
+    build(&mut p, 60.0, None).unwrap();
+    let first = &p.cues[0];
+    assert!(lights(first, "wall"));
+    let lit: Vec<&String> = boxes.iter().filter(|id| lights(first, id)).collect();
+    assert_eq!(
+        lit,
+        ["box-3", "box-4", "box-5", "box-6", "box-7", "box-8"],
+        "the six biggest that may be lit"
+    );
+    for id in &cables {
+        assert!(!lights(first, id), "{id}");
+        assert_eq!(first.values[&opacity(id)], ParamValue::Number(0.0), "{id}");
+    }
+}
+
 #[test]
 fn a_door_that_is_all_its_projector_has_is_lit_in_every_scene() {
     let mut p = demo_project();
@@ -225,4 +324,25 @@ fn a_made_show_leaves_clutter_dark_and_turns_off_what_was_on_it() {
     let before = only_cables.clone();
     assert!(build(&mut only_cables, 60.0, None).is_err());
     assert_eq!(only_cables, before);
+}
+
+#[test]
+fn a_refusal_names_the_surfaces_that_are_kept_dark() {
+    let mut p = room(&[CABLES, ("light switch", PANEL.1)]);
+    assert_eq!(
+        build(&mut p, 60.0, None).unwrap_err(),
+        "There is nothing to put a show on: lumap keeps every surface here dark, as it is hidden \
+         or its name says so (cables, light switch), so show one, rename one or add another in \
+         Design."
+    );
+    // Hidden ones are named too, and a long list is cut short.
+    let mut p = room(&[WALL, DOOR, FRAME_1, FRAME_2, BOX, SHELF]);
+    for s in &mut p.surfaces {
+        s.visible = false;
+    }
+    let why = build(&mut p, 60.0, None).unwrap_err();
+    assert!(
+        why.contains("(wall, door, frame-1, frame-2 and 2 more)"),
+        "{why}"
+    );
 }
