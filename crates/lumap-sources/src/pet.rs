@@ -26,8 +26,9 @@ pub const PET_FPS: f64 = 24.0;
 const HEIGHT_IN_R: f32 = 2.75;
 
 /// The longer and the shorter side a new pet's picture may have: a pet is as sharp as a wall of
-/// this size. Only the pet's own box is worked out, so a large picture costs little.
-const SHARP: (f64, f64) = (1920.0, 1080.0);
+/// this size. Only the pet's own box is worked out. A 1920 wide picture is sharper and costs
+/// nearly three times as much: too much at [`NEW_FPS`] until `pet_sheet time` says otherwise.
+const SHARP: (f64, f64) = (1280.0, 720.0);
 /// Pictures a second a new pet is drawn at.
 const NEW_FPS: f64 = 30.0;
 /// The shape of a picture nothing shows yet.

@@ -245,7 +245,6 @@ fn owl_limbs(
 
 fn slime(build: &PetBuild, hold: &Bearing) -> Figure {
     let mut figure = empty([1.35, 0.75]);
-
     let (ahead, up, flat) = hold.hop(1.7);
     // Its trick: it presses itself flat, then shoots up.
     let u = hold.trick_at;
