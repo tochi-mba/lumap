@@ -21,6 +21,7 @@ pub mod camera_slots;
 pub mod camera_wifi;
 mod companion_canvas;
 pub mod companion_connect;
+mod companion_memory_ui;
 pub mod companion_menu;
 pub mod companion_rig_ui;
 pub mod companion_studio;
