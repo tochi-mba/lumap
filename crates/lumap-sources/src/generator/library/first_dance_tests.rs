@@ -11,12 +11,12 @@ const KIND: GeneratorKind = GeneratorKind::FirstDance;
 const WHITE: [f32; 4] = [1.0; 4];
 /// Square, a wide wall, a door and the longest picture a look is given.
 const SHAPES: [(u32, u32); 4] = [(128, 128), (171, 96), (96, 192), (256, 64)];
-/// Pictures a second in the tests that watch the light.
+/// Pictures a second while the dial is dragged.
 const RATE: usize = 30;
 
 /// When beat `beat` is, at speed 1.
 fn at(beat: f64) -> f64 {
-    beat / FIRST_DANCE_BEATS_PER_SECOND
+    beat / BEATS_PER_SECOND
 }
 
 /// How many short sides long a shape is.
@@ -143,8 +143,13 @@ fn small_paws_run_straight_through_now_and_then_one_way_and_then_the_other() {
     assert!(from > 0.7 && to < -0.7, "and back: {from} to {to}");
     // And in the picture, in a colour no footprint has.
     let f = render_sized(KIND, at(start + 4.0), WHITE, 256, 256);
-    let copper = |p: &[u8]| p[0] > 120 && p[0] > p[1] + 60 && p[2] > p[1] / 3 && p[1] < 110;
-    assert!(f.rgba.chunks_exact(4).filter(|p| copper(p)).count() > 10);
+    let copper = |p: &&[u8]| p[0] > 50 && u32::from(p[0]) * 10 > u32::from(p[1]) * 17;
+    let seen = |f: &Frame| f.rgba.chunks_exact(4).filter(copper).count();
+    assert!(seen(&f) > 30, "{}", seen(&f));
+    assert_eq!(
+        seen(&render_sized(KIND, at(start - 4.0), WHITE, 256, 256)),
+        0
+    );
 }
 
 #[test]
@@ -154,8 +159,8 @@ fn it_is_dark_with_a_few_coloured_prints_and_never_near_white() {
             let f = render_sized(KIND, at(beat), WHITE, w, h);
             assert_eq!((f.width, f.height), (w, h));
             let top = brightest(&f);
-            assert!(top < 240, "{top} at beat {beat}, {w}x{h}");
-            assert!(top > if beat > 3.0 { 150 } else { 50 }, "{top}");
+            assert!(top < 120, "{top} at beat {beat}, {w}x{h}");
+            assert!(top > if beat > 3.0 { 90 } else { 50 }, "{top}");
             let black = |p: &&[u8]| p[..3] == [0, 0, 0];
             let dark = f.rgba.chunks_exact(4).filter(black).count();
             assert!(
@@ -164,7 +169,7 @@ fn it_is_dark_with_a_few_coloured_prints_and_never_near_white() {
             );
             // Gold is warm and silver is cool, and both are there.
             let warm = |p: &&[u8]| p[0] > p[2].saturating_add(20);
-            let cool = |p: &&[u8]| p[2] > p[0].saturating_add(8);
+            let cool = |p: &&[u8]| p[2] > p[0].saturating_add(4);
             assert!(f.rgba.chunks_exact(4).filter(warm).count() > 5, "{beat}");
             assert!(f.rgba.chunks_exact(4).filter(cool).count() > 5, "{beat}");
             for x in 0..i64::from(w) {
@@ -211,7 +216,7 @@ fn it_shows_four_dim_prints_from_the_very_first_moment() {
 
 #[test]
 fn on_a_song_each_step_is_on_a_beat_and_on_every_other_of_a_very_fast_one() {
-    let round = 1.0 / FIRST_DANCE_BEATS_PER_SECOND;
+    let round = 1.0 / BEATS_PER_SECOND;
     for (beats, bpm) in [(30.0, 120.0), (60.0, 200.0)] {
         let mut g = GeneratorSource::new(KIND, 1.0, WHITE).with_beats_per_cycle(Some(1.0));
         g.size = (96, 96);
@@ -255,37 +260,10 @@ fn light(p: &[u8]) -> f64 {
     0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2])
 }
 
-/// The most times any one pixel's light rises by a tenth of full light or more within a second
-/// of `pictures`.
-fn most_rises(pictures: impl Iterator<Item = Arc<Frame>>) -> usize {
-    let mut rises: Vec<Vec<usize>> = Vec::new();
-    // Each pixel's darkest since its last peak, or its brightest since it last rose.
-    let mut from: Vec<(f64, bool)> = Vec::new();
-    for (i, f) in pictures.enumerate() {
-        if from.is_empty() {
-            from = f.rgba.chunks_exact(4).map(|p| (light(p), false)).collect();
-            rises = vec![Vec::new(); from.len()];
-        }
-        for (k, p) in f.rgba.chunks_exact(4).enumerate() {
-            let v = light(p);
-            let (mark, risen) = from[k];
-            from[k] = if risen && mark - v >= 0.1 {
-                (v, false)
-            } else if risen {
-                (mark.max(v), true)
-            } else if v - mark >= 0.1 {
-                rises[k].push(i);
-                (v, true)
-            } else {
-                (mark.min(v), false)
-            };
-        }
-    }
-    let within = |r: &[usize], i: usize| r.iter().filter(|j| (i..i + RATE).contains(j)).count();
-    let most = rises
-        .iter()
-        .flat_map(|r| r.iter().map(move |i| within(r, *i)));
-    most.max().unwrap_or(0)
+/// The most light any one pixel of a picture gives. While this stays under a tenth of full
+/// light, no place can rise by a tenth, let alone three times in a second.
+fn most_light(f: &Frame) -> f64 {
+    f.rgba.chunks_exact(4).map(light).fold(0.0, f64::max)
 }
 
 /// The look as it comes, at `speed`, with its dial at `dial`.
@@ -301,29 +279,44 @@ fn set_to(speed: f32, dial: f32) -> SourceKind {
 }
 
 #[test]
-fn no_place_lights_up_more_than_three_times_a_second_at_any_speed_music_and_all() {
-    // Asked for speed 10 it runs at 2: three beats a second.
-    assert_eq!(KIND.safe_speed(10.0), 2.0);
+fn every_ink_on_top_of_the_others_is_under_a_tenth_of_full_light() {
+    // The brightest red, green and blue of any print, and one step more for the dither.
+    let part = |i: usize| (GOLD[i].max(SILVER[i]).max(COPPER[i]) * 255.0).ceil() as u8 + 1;
+    let together = light(&[part(0), part(1), part(2)]);
+    assert!(together < 0.1, "{together}");
+}
+
+#[test]
+fn no_place_gives_a_tenth_of_full_light_at_any_speed_whatever_the_music_does() {
+    // Nothing holds its speed: it is safe because of how it is drawn.
+    assert_eq!(KIND.flashes_per_second(10.0), None);
+    assert_eq!(
+        (KIND.safe_speed(10.0), KIND.safe_speed(-10.0)),
+        (10.0, -10.0)
+    );
     for dial in [0.0, 0.5, 1.0] {
-        // The walk's beginning, the meeting and first steps, and the paws running through.
-        for from in [0.0, 6.0, 46.0] {
-            let mut g = GeneratorSource::new(KIND, 10.0, WHITE)
-                .with_audio_reactive(true)
-                .with_dial(Some(dial), 0);
-            g.size = (64, 64);
-            let n = most_rises((0..RATE * 5).map(|i| {
-                let t = from + i as f64 / RATE as f64;
-                let phase = (t * 3.0).fract();
-                g.set_audio_pulse(AudioPulse {
-                    env: 0.9,
-                    bass: 0.7,
-                    beat_phase: phase as f32,
-                    beat_hit: (-phase * 2.4).exp() as f32,
-                });
-                g.frame(t).unwrap()
-            }));
-            assert!((1..=3).contains(&n), "{n} from {from} s, dial {dial}");
+        let mut g = GeneratorSource::new(KIND, 10.0, WHITE)
+            .with_audio_reactive(true)
+            .with_dial(Some(dial), 0);
+        g.size = (64, 64);
+        let mut most = 0.0_f64;
+        // Two minutes of the look at speed 10, the paws among them, and then back again.
+        for i in 0..180_u32 {
+            if i == 140 {
+                g.configure(-10.0, WHITE);
+            }
+            // No beat ever sounded like this: every part of it jumps from picture to picture.
+            g.set_audio_pulse(AudioPulse {
+                env: (i % 2) as f32,
+                bass: (i % 3) as f32 * 0.5,
+                beat_phase: (i % 5) as f32 * 0.2,
+                beat_hit: (i / 2 % 2) as f32,
+            });
+            let lit = most_light(&g.frame(f64::from(i) * 0.087).unwrap());
+            assert!(lit < 0.1, "{lit} in picture {i}, dial {dial}");
+            most = most.max(lit);
         }
+        assert!(most > 0.06, "and it can be seen: {most}, dial {dial}");
     }
 }
 
@@ -339,7 +332,7 @@ fn dragging_the_dance_from_end_to_end_while_it_runs_does_not_flash() {
                 .with_dial(Some(first), 0);
             g.size = (64, 64);
             let mut shown = Vec::new();
-            for i in 0..RATE * 5 {
+            for i in 0..RATE * 3 {
                 let t = 600.0 + i as f64 / RATE as f64;
                 let moved = (i.saturating_sub(RATE) as f32 / RATE as f32).min(1.0);
                 FrameSource::configure(&mut g, &set_to(speed, first + (last - first) * moved));
@@ -349,7 +342,13 @@ fn dragging_the_dance_from_end_to_end_while_it_runs_does_not_flash() {
                         bpm: 180.0,
                     }));
                 }
-                shown.push(g.frame(t).unwrap());
+                let f = g.frame(t).unwrap();
+                let lit = most_light(&f);
+                assert!(
+                    lit < 0.1,
+                    "{lit} in picture {i}, speed {speed}, song {song}"
+                );
+                shown.push(f);
             }
             if !song {
                 // By itself it waits at its beginning until the dial is still.
@@ -357,8 +356,6 @@ fn dragging_the_dance_from_end_to_end_while_it_runs_does_not_flash() {
                 assert!(shown[RATE + 1..=2 * RATE].iter().all(|f| **f == beginning));
                 assert_ne!(**shown.last().unwrap(), beginning);
             }
-            let n = most_rises(shown.into_iter());
-            assert!((1..=3).contains(&n), "{n} at speed {speed}, song {song}");
         }
     }
 }

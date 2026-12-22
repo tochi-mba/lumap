@@ -1,6 +1,6 @@
 //! How generators are grouped and named in menus.
 
-use super::{GeneratorKind, FIRST_DANCE_BEATS_PER_SECOND};
+use super::GeneratorKind;
 
 /// How generators are grouped in menus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -106,7 +106,8 @@ impl GeneratorKind {
             Self::Radar => Some((BREATH, 8.0)),
             Self::Scan => Some((4.0, 8.0)),
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
-            Self::FirstDance => Some((1.0 / FIRST_DANCE_BEATS_PER_SECOND, 1.0)),
+            // A step a beat, ninety a minute.
+            Self::FirstDance => Some((1.0 / 1.5, 1.0)),
             _ => None,
         }
     }

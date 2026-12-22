@@ -9,7 +9,6 @@ Written 2026-12-22, not built or run. The look is drawn, registered, and has its
 - `crates/lumap-sources/src/generator/library/mod.rs`: the `mod` line, an arm in `render`, and `render_dialled` as a `match`.
 - `crates/lumap-core/src/project/source_types.rs`: `GeneratorKind::FirstDance` (`first_dance` in a file).
 - `crates/lumap-core/src/project/generators.rs`: `ALL` (63 to 64), category (Romance), label, dial, `cycle`, `has_beginning`, `dial_sets_its_length`.
-- `crates/lumap-core/src/project/flashing.rs` and `project/mod.rs`: `FIRST_DANCE_BEATS_PER_SECOND` (1.5), its arm in `flashes_per_second`, one line in a test's table.
 - `crates/lumap-core/src/looks.rs`: the look, last of the Romance looks.
 - `crates/lumap-core/src/looks_tests.rs`: the count (59 to 60) and the list of looks that move with the music.
 - `crates/lumap-core/src/project/tests.rs`: the pinned length of `ALL` (63 to 64).
@@ -31,18 +30,12 @@ nothing in an older file is read differently.
 
 ### The four things about people
 
-1. **No place lights up more than three times a second.** A foot comes down once a beat (in the
-   cha-cha twice in some beats, but on different feet in different places), and a foot is back in the
-   same place at the soonest two beats later. There are 1.5 beats a second at speed 1.
-   `flashing.rs` has an arm for it, so it is drawn at speed 2 at most: three beats a second. It
-   needs that arm because the prints are the steps: at speed 10 a foot would come down in the same
-   place more than seven times a second, and no way of drawing a step on the beat avoids it. (By the measure of
-   `flash_tests.rs`, a quarter of the picture, it would hardly count.) On a song, `beats_a_cycle`
-   keeps it to three beats a second. The music's own swell is the shared `pump`, softened to under a
-   tenth because the kind's rate is over one a second. Prints on top of each other take the brighter, never the sum.
-2. **Nothing is white.** The brightest part of any ink is 0.92 (gold's red); most of the picture is true black.
+1. **No place ever gives a tenth of full light**, so nothing it does is a flash, at any speed, on
+   any song, with any dial (changed at the second reading, see the end). It has no arm in
+   `flashing.rs` and is not held at any speed.
+2. **Nothing is white.** The brightest part of any ink is 0.44 (gold's red); most of the picture is true black.
 3. **It is eased.** Prints glow up over a third of a beat and fade over four. The first picture is at
-   35 % of the light, not black, because tiles and `parity_all_content.rs` look at the first moment.
+   70 % of the light, not black, because tiles and `parity_all_content.rs` look at the first moment.
    There is no loop to come round: every movement is a sine of the beat.
    **Moving the dial** puts every foot somewhere else, so the kind is in `dial_sets_its_length`: it
    goes back to its dim beginning and waits there until the dial is still. See "Least sure of" for a song.
@@ -51,7 +44,7 @@ nothing in an older file is read differently.
      `beats_per_cycle` is `cycle`'s beats (1) because it moves with the music.
    - `project/tests.rs`: the length of `ALL`; unique labels; the Seasonal list is untouched.
    - `project/dial_tests.rs`: in the list, in `ALL`'s order; default 0 is the waltz.
-   - `project/flashing.rs`: held at speed 2, over the 1.2 the test asks; `fewest_beats_per_cycle` is 0.
+   - `project/flashing.rs`: no rate, so no hold and no warning; `fewest_beats_per_cycle` is 0.
    - `generator/mod.rs`: 1.25 s and 2.3 s are different steps; tint and alpha come from `Canvas::paint`;
      any shape; a quiet pulse has a pump of exactly 1, so silence is the plain picture.
    - `flash_tests.rs`: point 1. `wall_tests.rs`: 12 s and 20 s are ordinary beats; it is square until told.
@@ -59,11 +52,6 @@ nothing in an older file is read differently.
    - `generator/looks.rs`: counts `library/` already.
    - `parity_all_content.rs`: lit at its first moment.
    - the app's `content_tests.rs` pins the number of Romance looks: changed, see above.
-
-The drawing's sums were tried in a throwaway Python copy (not in the repository): per pixel, at
-three beats a second, at most 2 rises a second in each dance; at most 3 while the dial is dragged
-from end to end in a second on a song; 35 pixels over 4 of 255 in red at the first moment on 54 by 30; no print within
-0.08 of an edge. That checks the sums, not this code.
 
 ### Claims in the to-do that are not so
 
@@ -93,7 +81,8 @@ from end to end in a second on a song; 35 pixels over 4 of 255 in red at the fir
 - `it_shows_four_dim_prints_from_the_very_first_moment`
 - `on_a_song_each_step_is_on_a_beat_and_on_every_other_of_a_very_fast_one`
 - `start_again_goes_back_to_the_two_of_them_waiting`
-- `no_place_lights_up_more_than_three_times_a_second_at_any_speed_music_and_all`
+- `every_ink_on_top_of_the_others_is_under_a_tenth_of_full_light`
+- `no_place_gives_a_tenth_of_full_light_at_any_speed_whatever_the_music_does`
 - `dragging_the_dance_from_end_to_end_while_it_runs_does_not_flash`
 - `the_dial_chooses_the_dance`
 
@@ -136,16 +125,13 @@ floor or straight up a door.
 - **On a song, Start again and the dial do not go back to the beginning.** `GeneratorSource::frame`
   puts the phase to 0, and then `SongLock::phase` puts it where the song is. So with a song the
   walk is seen when the song starts, a look put up mid-song is already dancing, and moving the dial
-  changes the dance on the spot, which is a cut of small prints. By the Python copy a one-second
-  drag stays at 3 rises, right at the limit, and the test here asks the same of the code; somebody
-  shaking the dial quicker than that is not covered. The cure is in `generator/mod.rs`, another crew's
-  file. Tetris has the same gap for Start again.
+  changes the dance on the spot, which is a cut of small dim prints and no flash. The cure is in
+  `generator/mod.rs`: `todo/start-again-on-a-song.md`. Tetris has the same gap for Start again.
 - A song that begins again, or a look that catches a song's beat after running without one, cuts to
   where the song is, as every look held on a song does.
-- Its warning over speed 2 says it "would flash 6.0 times a second", which is a hard word for footprints.
 - `static DANCES` holds `&'static` slices of tuples of `f64`; I believe that needs nothing more.
 - Closures handed to `stamp` borrow `c` while `dots` is borrowed mutably: two different variables.
-- The tests that watch every pixel draw some 2,250 pictures of 64 by 64; not timed in a debug build.
+- The tests that watch every pixel draw 1,080 pictures of 64 by 64; not timed in a debug build.
 
 ## Left on the to-do
 
@@ -153,5 +139,58 @@ floor or straight up a door.
   look's dial has a hint, so `look_dial` in `source_settings.rs` would need a place for one.
 - Named choices in place of the numbers 1, 2, 3 on the dial, for the same reason.
 - A shoe's real size on a floor whose size is known.
-- Start again and the dial on a song (see "Least sure of").
 - The cost in a release build, renders looked at, the docs, the glossary and the changelog.
+
+## Second reading
+
+Read 2026-12-22 by an agent who did not write it. Nothing was built or run; the look's sums were
+tried in a new throwaway Python copy, kept out of the repository.
+
+**Changed:**
+
+- `first_dance.rs`: the inks are darker. Where prints cross, each part of a pixel is the brightest of
+  the prints there, so what matters is the brightest red, green and blue of gold, silver and copper
+  taken together: 0.093 of full light at the most (gold alone 0.082, silver 0.068). Before, gold
+  alone gave 0.42.
+- `flashing.rs` and `project/mod.rs` are back as they were: no arm, no "would flash 6.0 times a
+  second", no speed limit, no new public constant. The 1.5 beats a second live in the look, and
+  `on_a_song_each_step_is_on_a_beat_and_on_every_other_of_a_very_fast_one` ties them to `cycle`.
+- The start is at 70 % of the light, not 35 %: with darker inks, 35 % left about 19 pixels where
+  `parity_all_content.rs` wants more than 20. By the copy it is now about 32.
+- `first_dance_tests.rs`: the two tests that counted rises (at most 3 allowed) now ask that no pixel
+  of any picture reaches a tenth of full light. That leaves no rise to count and is stricter. The
+  first runs at speed 10, then back at -10, with a pulse whose every part jumps between pictures.
+  A new test asks it of the inks themselves. Brightness bounds follow the new inks, and the ceiling
+  went from 240 to 120. The paws' colour is told from gold by its ratio of red to green, and is
+  checked to be absent before they run. 1,080 pictures in place of 2,250.
+- New to-do: `start-again-on-a-song`.
+
+**The four checks:**
+
+1. FLASH: a flash needs a rise of a tenth of full light. Every pixel is an ink times numbers that are
+   never over 1 (`glow`, `gain`, `cover`, the halo, the vignette, the tint), and `pump` is never over 1
+   whatever the pulse. So no rise can reach a tenth: not at speed 10 (where a foot does come down in
+   one place about seven times a second), not on a beat, not on a cut. The limiter is not needed.
+2. WHITE: no part of any pixel is over 113 of 255; over 87 % of each picture tried is black.
+3. EASING: prints come up over a third of a beat and fade over four. Every movement is a sine of the
+   beat, so there is no seam; 12 s and 20 s, which `wall_tests.rs` asks about, are landings, where the
+   print is at its smooth top. Start again, a scrub and a dial moved on a song are cuts, all under a tenth.
+4. LOOPS: every test over `ALL` or `LOOKS` was read against it. The pinned counts agree: 64 kinds,
+   60 looks, 3 in Romance, the dial list, the list of looks that move with the music.
+
+**The dial stays in `dial_sets_its_length`.** Without a song a new dance starts from the walk, so it is
+16 s at speed 1 before the new dance is seen. On a song it changes on the spot. Both are safe.
+
+**Risks left:**
+
+- The look is much dimmer than it was written: about half the pixel value. Whether it still glows in a
+  lit room, and whether silver reads as silver and not blue, is for the rig. Do not brighten the inks
+  to cure it: that needs prints that land slowly in real seconds, or the arm back.
+- A show file edited by hand to a negative speed shows the two pairs waiting and never moving, since
+  the time never passes 0. The app and OSC cannot set one.
+- `looks_tests.rs` in lumap-core now counts 60 while README, the manual and the site say fifty-nine:
+  `check-docs` fails until the lane changes them.
+- A build is most likely to reject: the lifetimes of the `copper` closure given to `filter` in the paws test.
+
+**Verdict:** needs a third reader before the proving lane, because the inks and the safety argument are
+new and were written by the second reader.

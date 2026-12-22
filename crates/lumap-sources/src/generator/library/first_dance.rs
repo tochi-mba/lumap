@@ -3,9 +3,13 @@
 //! print glows up as its foot lands and fades over four beats. Now and then small paw prints
 //! run straight through.
 //!
-//! Everything is counted in beats, [`FIRST_DANCE_BEATS_PER_SECOND`] of them at speed 1, so a
-//! look held on a song's beats steps on them. Where a foot lands depends only on which beat it
-//! is, never on how the show got there.
+//! Everything is counted in beats, [`BEATS_PER_SECOND`] of them at speed 1, so a look held on a
+//! song's beats steps on them. Where a foot lands depends only on which beat it is, never on
+//! how the show got there.
+//!
+//! Set fast, a foot comes down in the same place many times a second. What makes that safe is
+//! how it is drawn: no place ever gives a tenth of full light, so whatever the speed, the dial
+//! or the music does, none of it is a flash ([`GOLD`]).
 //!
 //! The dancers are worked out with the surface's long side across, whichever way it lies, and
 //! turned a quarter for a tall one: `(along, over)` from the middle, in units of its short side.
@@ -13,10 +17,13 @@
 use super::super::canvas::{cover, smoothstep, Canvas};
 use super::super::scratch;
 use crate::{AudioPulse, Frame};
-use lumap_core::project::{GeneratorKind, FIRST_DANCE_BEATS_PER_SECOND};
+use lumap_core::project::GeneratorKind;
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
+/// How many beats there are in a second at speed 1: ninety a minute, as
+/// [`GeneratorKind::cycle`] has it.
+const BEATS_PER_SECOND: f64 = 1.5;
 /// How many beats the two walk before they dance: whole bars whether counted in threes or fours.
 const WALK: i64 = 24;
 /// How long a shoe is: a real one on a floor about two and a half metres across.
@@ -53,10 +60,13 @@ const PAW_FADE: f64 = 2.0;
 const PAW: f64 = 0.04;
 const PAW_SIDE: f64 = 0.022;
 
-/// The first dancer's prints, the second's and the paws', none of them near white.
-const GOLD: [f64; 3] = [0.92, 0.62, 0.2];
-const SILVER: [f64; 3] = [0.6, 0.72, 0.88];
-const COPPER: [f64; 3] = [0.8, 0.42, 0.24];
+/// The first dancer's prints, the second's and the paws'. Where prints cross, each part of the
+/// light is the brightest of theirs, so it is the brightest red, green and blue of all three
+/// together that stay under a tenth of full light: a rise of less than that is not a flash.
+/// Nothing below makes a print brighter than its ink. A brighter ink here is a flash at speed 10.
+const GOLD: [f64; 3] = [0.44, 0.285, 0.07];
+const SILVER: [f64; 3] = [0.27, 0.285, 0.36];
+const COPPER: [f64; 3] = [0.36, 0.19, 0.11];
 
 /// Which of the first dancer's feet a step is.
 const LEFT: f64 = -1.0;
@@ -138,9 +148,9 @@ pub(super) fn draw(
     pulse: AudioPulse,
     dial: Option<f32>,
 ) -> Frame {
-    let beat = (t * FIRST_DANCE_BEATS_PER_SECOND).max(0.0);
-    // From a third of the light, so that starting again is calm and never quite black.
-    let gain = (0.35 + 0.65 * smoothstep(0.0, 3.0, beat)) * f64::from(pulse.pump());
+    let beat = (t * BEATS_PER_SECOND).max(0.0);
+    // Starting again is a little dimmer than dancing, and never black. Never more than 1.
+    let gain = (0.7 + 0.3 * smoothstep(0.0, 3.0, beat)) * f64::from(pulse.pump());
     let wide = c.ax >= c.ay;
     let turned = |v: (f64, f64)| if wide { v } else { (-v.1, v.0) };
     let mut dots = c.dots();
