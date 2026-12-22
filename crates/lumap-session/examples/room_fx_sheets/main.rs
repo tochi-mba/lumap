@@ -269,7 +269,8 @@ fn film(asked: &Asked, stage: &Stage, effect: RoomEffect, scene: Scene) -> Resul
 #[allow(clippy::print_stdout)]
 fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("--time") {
-        return timing::run(&Stage::new());
+        timing::run(&Stage::new());
+        return Ok(());
     }
     let asked = asked()?;
     ready(&asked.folder)?;

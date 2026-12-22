@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use lumap_session::room::fields;
 use lumap_session::room_stage::Stage;
 use lumap_vision::room_fields::RoomFields;
-use lumap_vision::room_fx::fx_kit::{light_edges_near, Afterglow, Bloom, Canvas};
+use lumap_vision::room_fx::fx_kit::{light_edges_near, Afterglow, Bloom, Canvas, RoomEdges};
 use lumap_vision::room_fx::nature::Drive;
 use lumap_vision::room_fx::Fireflies;
 use lumap_vision::{Gray, Rgba};
@@ -66,7 +66,7 @@ fn discs(count: u32) -> Rgba {
 }
 
 /// Times every part.
-pub fn run(stage: &Stage) -> Result<()> {
+pub fn run(stage: &Stage) {
     let room: RoomFields = fields::compute(stage.room(), SIZE);
     let nobody = Gray::new(SIZE.0, SIZE.1);
     let drive = Drive::quiet(&room, &nobody, 0.75);
@@ -89,10 +89,11 @@ pub fn run(stage: &Stage) -> Result<()> {
         .positions()
         .filter_map(|(p, sits)| sits.then_some(p))
         .collect();
+    let edges = RoomEdges::new(&room);
     let mut warm = Afterglow::new(SIZE.0, SIZE.1);
     let light = |glow: &mut Afterglow, radius: f32, decay: f32| {
         for p in &perched {
-            light_edges_near(glow, &room, *p, GOLD, radius, decay);
+            light_edges_near(glow, &edges, *p, GOLD, radius, decay);
         }
     };
     let nothing = |_: &mut Afterglow| {};
@@ -130,7 +131,7 @@ pub fn run(stage: &Stage) -> Result<()> {
     let state = &mut (swarm, Rgba::default());
     let step = |s: &mut (Fireflies, Rgba)| s.0.step(&drive, DT);
     time("fireflies, picture", state, step, |s| {
-        s.0.render(&mut s.1, gold, &drive)
+        s.0.render(&mut s.1, gold, &drive);
     });
     time(
         "fireflies, whole frame",
@@ -141,7 +142,6 @@ pub fn run(stage: &Stage) -> Result<()> {
             s.0.render(&mut s.1, gold, &drive);
         },
     );
-    Ok(())
 }
 
 /// The largest difference of any colour between two pictures of the same size, 0 to 255, and

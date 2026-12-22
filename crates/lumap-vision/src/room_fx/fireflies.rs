@@ -12,11 +12,11 @@
 //! [`FLIES`] boids, their neighbours found through a spatial hash rebuilt every step with a
 //! counting sort into fixed buffers: nothing is allocated once it runs.
 
-use super::fx_kit::{light_edges_near, swell, Afterglow, BigMoments, Canvas};
+use super::fx_kit::{light_edges_near, swell, Afterglow, BigMoments, Bloom, Canvas, RoomEdges};
 use super::nature::{share, wrap_angle, Drive};
 use super::Lamp;
 use crate::image::Rgba;
-use crate::paint::light::{self, Bloom};
+use crate::paint::light;
 use crate::physics::rng::Rng;
 use crate::room_fields::RoomFields;
 use lumap_core::geom::Vec2;
@@ -101,6 +101,7 @@ pub struct Fireflies {
     /// Where the flash and the ring of light start from.
     centre: [f32; 2],
     moments: BigMoments,
+    edges: RoomEdges,
     glow: Afterglow,
     bloom: Bloom,
 }
@@ -210,6 +211,7 @@ impl Fireflies {
             work: 0,
             centre,
             moments: BigMoments::new(seed, RING_EVERY.0, RING_EVERY.1),
+            edges: RoomEdges::new(fields),
             glow: Afterglow::new(w, h),
             bloom: Bloom::default(),
         }
@@ -523,7 +525,7 @@ impl Fireflies {
                 let [r, g, b] = tone;
                 let lit = [r, g, b, alpha * (0.45 * own).max(0.9 * ring)];
                 let (radius, decay) = (14.0 + 20.0 * ring, 6.0 + 8.0 * ring);
-                light_edges_near(&mut self.glow, drive.fields, f.p, lit, radius, decay);
+                light_edges_near(&mut self.glow, &self.edges, f.p, lit, radius, decay);
             } else if !f.perched {
                 // A thread of light behind it as it flies.
                 let trail = light::tint(tone, alpha * (0.22 + 0.4 * flash), 0.0);
