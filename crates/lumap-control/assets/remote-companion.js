@@ -102,7 +102,7 @@ function applyDone(payload) {
     clearTimeout(entry.timer);
     pendingTaps.delete(payload.id);
     if (entry.settle) {
-      entry.settle({ ok: payload.ok !== false, error: payload.error || '' });
+      entry.settle({ ok: payload.ok !== false, error: payload.error || '', said: true });
       return;
     }
     clearTapVisual(entry.target, payload.id);
@@ -123,9 +123,10 @@ function clearPendingTaps() {
   pendingTaps.clear();
 }
 
-// Asks lumap for something and gives back what came of it, `{ok, error}`, for a panel that draws
-// its own answer. lumap takes a request first and says in a `done` event whether it did it, so
-// the reply alone proves nothing. `onWait` is called when lumap takes long.
+// Asks lumap for something and gives back what came of it, `{ok, error, said}`, for a panel that
+// draws its own answer. lumap takes a request first and says in a `done` event whether it did it,
+// so the reply alone proves nothing. `said` is true when the answer is lumap's own, not this
+// page's guess after no answer came. `onWait` is called when lumap takes long.
 async function askLumap(url, body, onWait) {
   const id = nextTapId();
   const headers = { 'content-type': 'application/json', 'x-lumap-action-id': id };
@@ -153,9 +154,9 @@ async function askLumap(url, body, onWait) {
     // No stream to answer on, or a lumap that answers at once.
     if (res.status === 202) return await outcome;
     drop();
-    if (res.ok) return { ok: true, error: '' };
+    if (res.ok) return { ok: true, error: '', said: true };
     const said = await res.json().catch(() => ({}));
-    return { ok: false, error: (said && said.error) || `error ${res.status}` };
+    return { ok: false, error: (said && said.error) || `error ${res.status}`, said: res.status > 0 };
   } catch (e) {
     drop();
     return { ok: false, error: (flight && flight.why) || 'lumap cannot be reached.' };

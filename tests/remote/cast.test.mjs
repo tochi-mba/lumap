@@ -162,6 +162,12 @@ test('mountCastPanel casts via direct pick, blocks invalid URL, and sends undo/p
   await new Promise(r => setTimeout(r, 10));
   assert.deepEqual(calls[1], ['/api/cast/pin', { cast_id: 'cast-9' }]);
 
+  const undoBtn = findById(host, 'cast-undo-btn');
+  assert.equal(undoBtn.hidden, false);
+  undoBtn.listeners.get('click').forEach(fn => fn());
+  await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual(calls[2], ['/api/cast/undo', { cast_id: 'cast-9' }], 'it names the one it sent');
+
   // Kind buttons update aria-pressed & file picker triggers uploadCastMedia
   const kindBtns = [];
   const walkKinds = el => {

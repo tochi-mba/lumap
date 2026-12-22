@@ -786,6 +786,7 @@
       wall.castHandle = globalThis.LumapCast.mountCastPanel(castSlot, {
         doc: document,
         fetchImpl: pageFetch,
+        ask: askLumap,
         getSurfaces: wallSurfaces,
         getAimSurface: () => (state.phone_pointers || []).find(p => p.active && p.aim_surface_id)?.aim_surface_id || (wallSurfaces()[0]?.id || ''),
         onToast: toast,

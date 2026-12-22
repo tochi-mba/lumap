@@ -680,7 +680,9 @@ mod tests {
                 &[Full, Room][..],
             ),
             (
-                RemoteCommand::Cast(crate::web::cast::CastRouteAction::UndoCast),
+                RemoteCommand::Cast(crate::web::cast::CastRouteAction::UndoCast {
+                    cast_id: "cast-1".into(),
+                }),
                 &[Full, Room][..],
             ),
         ];

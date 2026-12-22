@@ -94,8 +94,12 @@ pub enum CastRouteAction {
         /// Identifier of the temporary cast entry to keep.
         cast_id: String,
     },
-    /// Undo the most recent cast placement (5 s Undo toast).
-    UndoCast,
+    /// Take one cast off its wall again (*Take it off again*, offered for 5 seconds): that one
+    /// and nothing else, whatever was changed since.
+    UndoCast {
+        /// The id the door gave the cast when it was sent.
+        cast_id: String,
+    },
     /// Replace or update Surface Drop / Cast Rules.
     UpdateRules {
         /// Sanitised updated rules configuration.
@@ -164,26 +168,31 @@ pub fn handle_cast_json_route(
         }
         ("POST", "/api/cast/rules") => parse_rules_update(body, current_rules),
         ("POST", "/api/cast") => parse_cast_submit(body),
-        ("POST", "/api/cast/pin") => match serde_json::from_str::<CastIdBody>(body) {
-            Ok(b) if !b.cast_id.trim().is_empty() => (
-                reply(200, r#"{"ok":true}"#.into()),
-                Some(CastRouteAction::PinCast {
-                    cast_id: b.cast_id.trim().to_string(),
-                }),
-            ),
-            Ok(_) => (
-                reply(400, r#"{"error":"cast_id is required"}"#.into()),
-                None,
-            ),
-            Err(e) => (
-                reply(400, format!("{{\"error\":{:?}}}", e.to_string())),
-                None,
-            ),
-        },
-        ("POST", "/api/cast/undo") => (
-            reply(200, r#"{"ok":true}"#.into()),
-            Some(CastRouteAction::UndoCast),
-        ),
+        ("POST", "/api/cast/pin" | "/api/cast/undo") => {
+            match serde_json::from_str::<CastIdBody>(if body.trim().is_empty() {
+                "{}"
+            } else {
+                body
+            }) {
+                Ok(b) if !b.cast_id.trim().is_empty() => {
+                    let cast_id = b.cast_id.trim().to_string();
+                    let action = if path == "/api/cast/pin" {
+                        CastRouteAction::PinCast { cast_id }
+                    } else {
+                        CastRouteAction::UndoCast { cast_id }
+                    };
+                    (reply(200, r#"{"ok":true}"#.into()), Some(action))
+                }
+                Ok(_) => (
+                    reply(400, r#"{"error":"cast_id is required"}"#.into()),
+                    None,
+                ),
+                Err(e) => (
+                    reply(400, format!("{{\"error\":{:?}}}", e.to_string())),
+                    None,
+                ),
+            }
+        }
         _ => (reply(404, r#"{"error":"unknown cast route"}"#.into()), None),
     }
 }
@@ -598,6 +607,31 @@ mod tests {
             [super::super::RemoteCommand::Cast(CastRouteAction::CastItem { payload, .. })]
                 if std::path::Path::new(payload) == expected
         ));
+    }
+
+    #[test]
+    fn taking_a_cast_off_again_names_the_cast() {
+        let state = super::super::RemoteState::default();
+        let ask = |role: RemoteRole, body: &str| {
+            role.parse_request_from(None, "POST", "/api/cast/undo", body, &state)
+        };
+        for body in ["", "{}", r#"{"cast_id":"  "}"#] {
+            let res = ask(RemoteRole::Room, body);
+            assert_eq!(res.status, 400, "{body:?}: which one is not said");
+            assert!(res.commands.is_empty());
+        }
+        let named = ask(RemoteRole::Room, r#"{"cast_id":"cast-7"}"#);
+        assert_eq!(
+            named.commands,
+            [super::super::RemoteCommand::Cast(
+                CastRouteAction::UndoCast {
+                    cast_id: "cast-7".into()
+                }
+            )]
+        );
+        for role in [RemoteRole::Guest, RemoteRole::Show, RemoteRole::Game] {
+            assert_eq!(ask(role, r#"{"cast_id":"cast-7"}"#).status, 403, "{role:?}");
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@
 const PHOTO_UNDO_MS = 5000; // as long as lumap offers it on the computer
 const photo = {
   file: null, kind: 'image', fits: false, url: null, wall: '',
-  sending: false, flight: null, sentTo: '', undoTimer: null,
+  sending: false, flight: null, sentTo: '', castId: '', undoTimer: null,
 };
 
 const localUrls = typeof URL === 'function' && typeof URL.createObjectURL === 'function';
@@ -53,7 +53,7 @@ function drawPhoto() {
 function forgetPhoto() {
   if (photo.url) URL.revokeObjectURL(photo.url);
   if (photo.undoTimer !== null) clearTimeout(photo.undoTimer);
-  Object.assign(photo, { file: null, url: null, sending: false, sentTo: '', undoTimer: null });
+  Object.assign(photo, { file: null, url: null, sending: false, sentTo: '', castId: '', undoTimer: null });
   $('photo-view').replaceChildren();
   photoSays('');
 }
@@ -121,7 +121,7 @@ function renderPhoto() {
   setText(send, photo.sending ? `Sending to ${wallName(photo.wall)}...` : idle);
   setText($('photo-again'), done ? 'Send another' : 'Choose another');
   $('photo-again').disabled = photo.sending;
-  $('photo-undo').hidden = !done || photo.undoTimer === null;
+  $('photo-undo').hidden = !done || !photo.castId || photo.undoTimer === null;
   setText($('photo-close'), done ? 'Done' : 'Cancel');
 }
 
@@ -152,6 +152,7 @@ async function sendPhoto() {
   }
   buzz([20, 30, 20]);
   photo.sentTo = wall;
+  photo.castId = (went.data && went.data.cast_id) || '';
   photoSays(`Sent to ${wallName(wall)}. Look at the wall.`);
   photo.undoTimer = setTimeout(() => {
     photo.undoTimer = null;
@@ -162,18 +163,18 @@ async function sendPhoto() {
   focusOn($('photo-close'));
 }
 
+// Takes back the photo this sheet sent, named by the id lumap gave it, and nothing else.
 async function undoPhoto() {
-  if (photo.undoTimer === null) return;
+  if (photo.undoTimer === null || !photo.castId) return;
   clearTimeout(photo.undoTimer);
   photo.undoTimer = null;
-  const { file, sentTo } = photo;
+  const { file, sentTo, castId } = photo;
   renderPhoto();
   focusOn($('photo-close'));
-  const went = await askLumap('/api/cast/undo', {});
+  const went = await askLumap('/api/cast/undo', { cast_id: castId });
   if (photo.file !== file) return;
-  photoSays(went.ok
-    ? `Taken off ${wallName(sentTo)} again.`
-    : `It may still be up. ${went.error} Look at the wall.`, !went.ok);
+  const why = went.said ? went.error : `It may still be up. ${went.error} Look at the wall.`;
+  photoSays(went.ok ? `Taken off ${wallName(sentTo)} again.` : why, !went.ok);
 }
 
 function bindPhoto() {

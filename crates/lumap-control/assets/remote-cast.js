@@ -265,6 +265,7 @@
     let selectedSurface = null;
     let activeAbort = null;
     let lastCastId = null;
+    let undoTimer = null;
 
     container.replaceChildren();
     const card = doc.createElement('div');
@@ -397,6 +398,25 @@
       ok: false, status: 0, json: async () => ({ error: 'It was not sent: lumap did not answer.' }),
     }));
 
+    // What both buttons act on: the one just sent, by the id lumap gave it.
+    function wasSent(castId) {
+      lastCastId = castId || null;
+      undoBtn.hidden = !lastCastId;
+      pinBtn.hidden = !lastCastId;
+      if (undoTimer !== null) clearTimeout(undoTimer);
+      undoTimer = setTimeout(() => { undoBtn.hidden = true; }, UNDO_TOAST_MS);
+    }
+
+    // lumap's own word on whether it did it; without the page's `ask`, the reply is all there is.
+    const ask = deps?.ask || (async (url, body) => {
+      const res = await sendImpl(url, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      });
+      if (res.ok) return { ok: true, error: '', said: true };
+      const data = await res.json().catch(() => ({}));
+      return { ok: false, error: data.error || 'lumap did not say why.', said: res.status > 0 };
+    });
+
     async function castNow(targetSurface, flickData) {
       const surface = targetSurface || selectedSurface || getAimSurface();
       if (!surface) {
@@ -425,10 +445,7 @@
           return up;
         }
         onBuzz([20, 30, 20]);
-        lastCastId = up.data?.cast_id || null;
-        undoBtn.hidden = false;
-        pinBtn.hidden = !lastCastId;
-        setTimeout(() => { undoBtn.hidden = true; }, UNDO_TOAST_MS);
+        wasSent(up.data?.cast_id);
         statusLine.textContent = `Sent to ${nameOf(surface)}.`;
         return up;
       }
@@ -452,10 +469,7 @@
         return res;
       }
       onBuzz([20, 30, 20]);
-      lastCastId = res.data?.cast_id || null;
-      undoBtn.hidden = false;
-      pinBtn.hidden = !lastCastId;
-      setTimeout(() => { undoBtn.hidden = true; }, UNDO_TOAST_MS);
+      wasSent(res.data?.cast_id);
       statusLine.textContent = `Sent to ${nameOf(surface)}.`;
       return res;
     }
@@ -523,11 +537,14 @@
     sendBtn.addEventListener('click', () => submitCast(null, null));
     pageBtn.addEventListener('click', () => deps.openPage(input.value, selectedSurface || getAimSurface()));
     undoBtn.addEventListener('click', async () => {
+      if (!lastCastId) return;
+      const castId = lastCastId;
       undoBtn.hidden = true;
-      const res = await fetchImpl('/api/cast/undo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
-        .catch(() => null);
-      statusLine.textContent = res && res.ok !== false
-        ? 'Taken off again. Look at the wall.' : 'It may still be up: lumap did not answer. Look at the wall.';
+      const went = await ask('/api/cast/undo', { cast_id: castId });
+      if (lastCastId !== castId) return; // another one was sent meanwhile: the line is about that
+      pinBtn.hidden = went.ok || pinBtn.hidden;
+      const why = went.said ? went.error : 'It may still be up: lumap did not answer. Look at the wall.';
+      statusLine.textContent = went.ok ? 'Taken off again.' : why;
     });
     pinBtn.addEventListener('click', async () => {
       if (!lastCastId) return;
