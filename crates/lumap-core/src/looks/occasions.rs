@@ -126,6 +126,26 @@ const OCCASIONS: &[Occasion] = &[
 /// Words to offer someone whose search found nothing. Each finds several looks.
 pub const TRY: [&str; 6] = ["party", "calm", "christmas", "halloween", "kids", "sleep"];
 
+/// A day people decorate for: the word a search finds it by, what it is called, and the first
+/// and last day (month, day) of the weeks in which it is on people's minds.
+type Decorated = (&'static str, &'static str, (u32, u32), (u32, u32));
+
+const DECORATED: [Decorated; 3] = [
+    ("valentine", "Valentine's Day", (2, 1), (2, 14)),
+    ("halloween", "Halloween", (10, 10), (10, 31)),
+    ("christmas", "Christmas", (12, 1), (12, 26)),
+];
+
+/// The day people decorate for that is near on this day of the year: the word to search for, and
+/// what it is called.
+#[must_use]
+pub fn near(month: u32, day: u32) -> Option<(&'static str, &'static str)> {
+    DECORATED
+        .iter()
+        .find(|(_, _, from, to)| (*from..=*to).contains(&(month, day)))
+        .map(|(word, name, _, _)| (*word, *name))
+}
+
 /// Words that say nothing about what is wanted.
 const PLAIN: &[&str] = &[
     "a",

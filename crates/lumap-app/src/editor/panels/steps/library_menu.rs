@@ -375,6 +375,7 @@ impl LibraryMenu {
                 "On now ({status}). Press again for what was there before."
             ));
         }
+        super::tile_needs::mark(ui, r, editor, tile);
         r.context_menu(|ui| {
             if let Some(pick) = self.items(ui, editor, tile) {
                 self.picked = Some((tile.clone(), pick));

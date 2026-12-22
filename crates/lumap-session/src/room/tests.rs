@@ -351,6 +351,20 @@ fn snow_and_marbles_watch_for_shadows_like_the_shadow_effects_do() {
 }
 
 #[test]
+fn without_a_camera_only_the_shadow_effects_leave_the_wall_dark() {
+    let inputs = Inputs::default();
+    for effect in RoomEffect::ALL.into_iter().filter(|e| e.needs_camera()) {
+        let mut state = State::default();
+        let lit = (0..90).any(|i| {
+            let t = f64::from(i) / 30.0;
+            let frame = render(&room_kind(effect), &inputs, &mut state, 1.0 / 30.0, t, 0);
+            frame.rgba.chunks_exact(4).any(|p| p[3] > 0)
+        });
+        assert_eq!(lit, !effect.lights_only_shadows(), "{effect:?}");
+    }
+}
+
+#[test]
 fn physics_effects_run_on_the_scan_s_solids_and_feel_a_shadow() {
     let mut scan = crate::scan::leaning_scan("left");
     let mut edges = Gray::new(scan.map.proj_w, scan.map.proj_h);

@@ -284,7 +284,8 @@ pub fn slow_here(sources: &lumap_sources::SourceSet) -> Option<(String, String)>
 }
 
 /// [`slow_here`] for these looks and the milliseconds a picture of each takes, slowest first.
-fn slow_words(slow: &[(&str, f32)]) -> Option<(String, String)> {
+#[must_use]
+pub fn slow_words(slow: &[(&str, f32)]) -> Option<(String, String)> {
     let (first, _) = slow.first()?;
     let words = match slow.len() {
         1 => format!("{first} is slow here"),

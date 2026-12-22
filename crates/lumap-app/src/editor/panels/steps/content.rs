@@ -138,6 +138,8 @@ pub struct LibraryState {
     pub search: String,
     /// The All view shows every look by category, not only the best twelve.
     pub more_looks: bool,
+    /// The day it is, counted from 1 January 1970, for a test; `None` reads the clock.
+    pub today: Option<i64>,
     pub(super) previews: HashMap<usize, (f64, egui::TextureHandle)>,
     pub(super) patterns: HashMap<&'static str, egui::TextureHandle>,
     pub(super) widgets: HashMap<WidgetPreset, egui::TextureHandle>,

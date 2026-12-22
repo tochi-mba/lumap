@@ -348,6 +348,13 @@ impl RoomEffect {
         )
     }
 
+    /// Whether all it draws is in people's shadows, so that without a camera the wall stays dark.
+    /// The other effects that watch the camera go on without one and take no notice of people.
+    #[must_use]
+    pub const fn lights_only_shadows(self) -> bool {
+        matches!(self, Self::ShadowFill | Self::ShadowMonsters)
+    }
+
     /// Whether the live camera adds to it without being needed: it runs from the scan alone,
     /// with no camera plugged in, and answers to people in the room once a show turns its
     /// camera reaction on. None of the first seven: each either needs the camera or never

@@ -673,7 +673,7 @@ const BACKDROP_KEEPS: Duration = Duration::from_secs(1);
 /// Whether `effect` lays a backlight under what it draws, so that a wall the rest of the show
 /// leaves dark has light for a shadow to stand in.
 fn backlit(effect: RoomEffect) -> bool {
-    matches!(effect, RoomEffect::ShadowFill | RoomEffect::ShadowMonsters)
+    effect.lights_only_shadows()
 }
 
 /// The live room and paint sources the app has attached, by source id.

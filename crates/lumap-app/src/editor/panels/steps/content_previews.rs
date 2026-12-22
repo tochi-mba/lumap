@@ -129,15 +129,6 @@ pub fn tile_response(
 /// Draws the fallback dark-themed icon preview when a tile has no uploaded bitmap texture yet.
 pub fn draw_fallback_preview(painter: &egui::Painter, img: Rect, tile: &Tile) {
     match tile {
-        Tile::White => {
-            painter.rect_filled(img, 4.0, crate::theme::TEXT);
-            painter.rect_stroke(
-                img,
-                4.0,
-                Stroke::new(1.0, crate::theme::LINE),
-                egui::StrokeKind::Inside,
-            );
-        }
         Tile::Room(effect) => draw_room_effect(painter, img, *effect),
         Tile::Paint(input) => draw_paint_input(painter, img, *input),
         Tile::Camera => draw_camera_preview(painter, img),

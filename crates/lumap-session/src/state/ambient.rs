@@ -887,7 +887,7 @@ impl Editor {
     }
 }
 
-pub use super::ambient_atmosphere::{AmbientPreset, Season, When};
+pub use super::ambient_atmosphere::{month_of_day, AmbientPreset, Season, When};
 pub use super::ambient_presets::shape_of;
 
 #[cfg(test)]

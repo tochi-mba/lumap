@@ -55,6 +55,20 @@ fn occasions_and_moods_find_looks_that_suit_them() {
 }
 
 #[test]
+fn a_day_people_decorate_for_is_near_in_its_weeks_and_its_word_finds_looks() {
+    let word = |month, day| near(month, day).map(|(word, _)| word);
+    assert_eq!(word(12, 22), Some("christmas"));
+    assert_eq!(word(12, 27), None);
+    assert_eq!(word(11, 30), None);
+    assert_eq!(word(10, 31), Some("halloween"));
+    assert_eq!(word(2, 14), Some("valentine"));
+    assert_eq!(word(7, 1), None);
+    for (word, name, _, _) in DECORATED {
+        assert!(found(word).len() >= 3, "{name} has something to show");
+    }
+}
+
+#[test]
 fn a_search_with_no_honest_match_finds_nothing() {
     for query in ["zzznomatchzz", "football", "dentist", "disco zzznomatchzz"] {
         assert_eq!(found(query), Vec::<&str>::new(), "{query}");

@@ -106,6 +106,8 @@ pub mod sync_mode_ui;
 pub mod test_shot;
 mod text_places_ui;
 mod tile_drop;
+mod tile_needs;
+mod tile_pictures;
 pub mod try_hand;
 pub mod turn;
 pub mod turns;

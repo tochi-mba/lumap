@@ -281,7 +281,7 @@ fn render_light_tiles(
             "White",
             "Soft-edged warm white light (one surface)",
             TAG_ONE_SURFACE,
-            |_| None,
+            |ctx| Some(super::tile_pictures::light(ctx, &Tile::White)),
         );
     }
     for (i, (name, blurb, ..)) in presets {
@@ -294,7 +294,7 @@ fn render_light_tiles(
             name,
             &format!("{blurb} ({TAG_ONE_SURFACE})"),
             TAG_ONE_SURFACE,
-            |_| None,
+            |ctx| Some(super::tile_pictures::light(ctx, &Tile::SolidLight(*i))),
         );
     }
     if show_last_light {
@@ -333,7 +333,7 @@ fn render_light_tiles(
             "Hidden Strip Lights",
             "Soft glow spills out from behind a mapped shelf or picture (one surface)",
             TAG_ONE_SURFACE,
-            |_| None,
+            |ctx| Some(super::tile_pictures::light(ctx, &Tile::HiddenStrip)),
         );
     }
 }

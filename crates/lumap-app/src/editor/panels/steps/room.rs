@@ -771,15 +771,14 @@ pub fn library_section(
                 }
                 menu.attach(ui, &r, editor, &Tile::Room(e), e.label());
             }
-            let gyro_ok = editor.has_gyro_pad();
             for (input, name) in paint_fx {
-                let disabled = input == PaintInput::Controller && !gyro_ok;
-                let r = if disabled {
+                let why_not = super::tile_needs::why_not(editor, &Tile::Paint(input));
+                let r = if let Some(why) = why_not {
                     ui.add_enabled_ui(false, |ui| {
                         tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None).0
                     })
                     .inner
-                    .on_disabled_hover_text(NO_GYRO_REASON)
+                    .on_disabled_hover_text(why)
                 } else {
                     let (r, _) =
                         tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);

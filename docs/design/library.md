@@ -27,6 +27,25 @@ The *All* view opens on the best dozen looks; *Show every look* unfolds the rest
 takes a name, or what the evening is for: *party*, *calm*, *christmas*, *kids*
 ([Find a look for an occasion](looks.md#find-a-look-for-an-occasion)).
 
+From 1 to 26 December a button above the looks says **Ideas for Christmas**: one press
+searches for what suits it. Halloween has one from 10 October, Valentine's Day from 1 February.
+
+## What a tile needs
+
+A few words in the corner of a tile's picture say when something is missing or slow. Point at the
+tile for the whole reason.
+
+- *needs a camera*: it shows nothing without one, and lumap has none it can use. The words go when
+  you plug one in or turn it on again.
+- *no camera*: it runs all the same, but takes no notice of people. *Snow that settles* is one.
+- *no hand tracking*: this lumap cannot follow hands. *Paint with light* works without.
+- *needs a gyro*: connect a PlayStation controller, or another one with a gyro. Until then the tile
+  is grey.
+- *needs music*: *Now playing* and *Audio scope* move with what is playing.
+- *slow here*: it is on the wall now and draws fewer than 24 pictures a second on this computer. The
+  words go when it keeps up, or when you take it off
+  ([When something fails](../perform/when-something-fails.md)).
+
 ## Light and Set up
 
 Solid light tiles and alignment patterns live in two clear sections, with a `one surface` or

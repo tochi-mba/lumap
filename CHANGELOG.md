@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A Library tile says what it needs before you press it: a camera, a controller with a gyro, hand tracking or music, and *slow here* while its look is too heavy for your computer. The light tiles show their light, and near Christmas, Halloween and Valentine's Day one button finds what suits it.
 - **Who sees what**, on the Camera card in Rig: a small map of each scanned projector shows which part every camera sees, and says in words where no camera looks.
 - The last page of **Light up my wall** says how to see your show again tomorrow, the pill in the top bar says *Wall: on* or *Wall: off*, *Scan my room* on an empty show asks for a projector first, *Go to Rig* on a camera error goes to the camera, and *Start fresh instead* is remembered.
 - A look that is too heavy for your computer is named: the status bar and the show screen say *Aurora is slow here* instead of *Smooth*, and films and cameras keep moving beside it.

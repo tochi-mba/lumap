@@ -6,8 +6,8 @@ use super::content::{
     is_on, press_tile, LibraryState, Tile, WidgetPreset, PATTERNS, SOLID_PRESETS,
 };
 use super::content_drop::own_content;
-use super::room::NO_GYRO_REASON;
 use super::screens_picker::{SCREEN_TILE_KEYWORDS, SCREEN_TILE_NAME};
+use super::tile_needs::why_not;
 use crate::editor::canvas::CanvasState;
 use crate::editor::Editor;
 use lumap_core::illusion::IllusionShape;
@@ -62,13 +62,12 @@ pub(super) fn name_of(t: &Tile) -> String {
 pub(in crate::editor) fn everything(editor: &Editor, show_made: bool, query: &str) -> Vec<Listed> {
     let mut all = Vec::new();
     let mut add = |tile: Tile, sort, about: String| {
-        let no_gyro = tile == Tile::Paint(PaintInput::Controller) && !editor.has_gyro_pad();
         all.push(Listed {
             name: name_of(&tile),
+            why_not: why_not(editor, &tile),
             tile,
             sort,
             about,
-            why_not: no_gyro.then_some(NO_GYRO_REASON),
         });
     };
     for (i, look) in LOOKS.iter().enumerate() {

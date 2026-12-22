@@ -6,10 +6,13 @@ use super::content_drop;
 use super::content_previews::look_preview;
 use super::library_menu::LibraryMenu;
 use crate::editor::panels::PanelState;
+use crate::editor::state::ambient::month_of_day;
 use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::looks::{occasions, BEST, LOOKS};
 use lumap_core::project::GeneratorCategory;
+use lumap_session::versions::words::day_of;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What the search box takes, on hover.
 pub(super) const SEARCH_HINT: &str =
@@ -36,6 +39,9 @@ pub(super) fn section(
         .collect();
     if cats.is_empty() {
         return (false, None, false);
+    }
+    if query.is_empty() {
+        season(ui, state);
     }
     let total: usize = cats.iter().map(|(_, v)| v.len()).sum();
     crate::theme::section_header(ui, &format!("Looks ({total})"));
@@ -65,6 +71,33 @@ pub(super) fn section(
         );
     }
     (true, clicked, anim)
+}
+
+/// In the weeks of a day people decorate for, a button that searches for what suits it: the same
+/// search as typing the word.
+fn season(ui: &mut egui::Ui, state: &mut PanelState) {
+    let days = state.library.today.unwrap_or_else(|| {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        let offset = lumap_sources::live_input::localtime::utc_offset();
+        day_of(since.map_or(0, |d| d.as_secs()), offset)
+    });
+    let month = month_of_day(days);
+    let day = (0..31)
+        .take_while(|back| month_of_day(days - back) == month)
+        .count();
+    let Some((word, name)) = occasions::near(month, day as u32) else {
+        return;
+    };
+    ui.add_space(4.0);
+    if ui
+        .button(format!("Ideas for {name}"))
+        .on_hover_text(format!(
+            "Shows the looks and room effects that suit it, like a search for \"{word}\""
+        ))
+        .clicked()
+    {
+        state.library.search = word.into();
+    }
 }
 
 /// One group of looks under its title, folded away by a click on it. Returns whether a moving
