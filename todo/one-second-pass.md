@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/doubt.rs, crates/lumap-vision/src/closeup/mod.rs, crates/lumap-session/src/scan/session.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-session/src/scan/detail.rs]
-depends: [honest-error-on-every-reading]
+depends: [one-sided-stripe-pair-gets-its-true-exposure]
 added: 2026-12-15
 ---
 The only door for extra photos: every other stage hands in wishes here (clipped places, coarse

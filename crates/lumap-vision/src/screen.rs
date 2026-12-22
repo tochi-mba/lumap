@@ -10,8 +10,10 @@
 //! in front of it).
 
 use crate::correspondence::Correspondence;
-use crate::homography::{self, RansacSettings};
+use crate::homography::{self, PairTrust, RansacSettings};
 use crate::lens::LensDistortion;
+use crate::reading_error;
+use crate::Rgba;
 use lumap_core::geom::{Homography, Vec2};
 
 /// A screen that looks upright and rectangular from where the camera stands.
@@ -89,6 +91,10 @@ impl Wall {
     }
 }
 
+/// One reading of a cell: where the camera saw it, the projector pixel it read, how far to
+/// trust it, and its place among its cell's readings (the smallest stands for the cell).
+type CellReading = (Vec2, Vec2, PairTrust, f64);
+
 /// Finds the wall: the plane most of the scan lies on. One projective map from camera to
 /// projector pixels fits a flat wall, and nothing standing in front of it.
 pub fn wall(corr: &Correspondence) -> Option<Wall> {
@@ -96,10 +102,9 @@ pub fn wall(corr: &Correspondence) -> Option<Wall> {
 }
 
 fn classify_wall_cells(
-    readings: &[Vec<(Vec2, Vec2, u8)>],
+    readings: &[Vec<CellReading>],
     map: &Homography,
     lens: Option<LensDistortion>,
-    tolerance: f64,
     gw: usize,
     gh: usize,
 ) -> (Vec<Cell>, Vec<Option<f32>>) {
@@ -112,14 +117,10 @@ fn classify_wall_cells(
         }
         let mut away: Vec<f64> = Vec::with_capacity(r.len());
         let mut on = 0usize;
-        for &(c, p, b) in r {
-            let err = map.map(straight(c)).map_or(1e6, |q| q.distance(p)).min(1e6);
-            let tol = if b > 0 {
-                tolerance.max(Correspondence::band_tolerance(b))
-            } else {
-                tolerance
-            };
-            if err <= tol {
+        for &(c, p, trust, _) in r {
+            let seen = map.map(straight(c));
+            let err = seen.map_or(1e6, |q| q.distance(p)).min(1e6);
+            if seen.is_some_and(|q| trust.holds(q, p)) {
                 on += 1;
             }
             away.push(err);
@@ -141,11 +142,25 @@ fn classify_wall_cells(
 /// before the plane is fitted and judged, so the far corners of a wide-angle camera's wall are
 /// not taken for something standing off it.
 pub fn wall_with_lens(corr: &Correspondence, lens: Option<&LensDistortion>) -> Option<Wall> {
+    wall_with_errors(corr, lens, None)
+}
+
+/// [`wall_with_lens`] with every reading weighed by its own error, across and down, instead of
+/// by its band: `errors` is the scan's `cam2proj-error.png` (see [`crate::reading_error`]). A
+/// scan without one (`None`, or an empty picture) gives exactly the wall [`wall_with_lens`]
+/// does.
+pub fn wall_with_errors(
+    corr: &Correspondence,
+    lens: Option<&LensDistortion>,
+    errors: Option<&Rgba>,
+) -> Option<Wall> {
+    let errors = errors.filter(|e| (e.width, e.height) == (corr.cam_w, corr.cam_h));
     let lens = lens.filter(|l| !l.is_identity()).copied();
     if corr.cam_w == 0 || corr.cam_h == 0 {
         return None;
     }
     let clean = corr.clean();
+    let tolerance = f64::from(clean.proj_w.max(clean.proj_h)) * ON_WALL;
     let step = (clean.cam_w / GRID).max(1);
     let (gw, gh) = (
         clean.cam_w.div_ceil(step) as usize,
@@ -157,68 +172,59 @@ pub fn wall_with_lens(corr: &Correspondence, lens: Option<&LensDistortion>) -> O
         step / 2,
         (step * 5 / 6).min(step.saturating_sub(1)),
     ];
-    let mut readings: Vec<Vec<(Vec2, Vec2, u8)>> = vec![Vec::new(); gw * gh];
+    let mut readings: Vec<Vec<CellReading>> = vec![Vec::new(); gw * gh];
     for gy in 0..gh {
         for gx in 0..gw {
             for oy in offsets {
                 for ox in offsets {
                     let x = (gx as u32 * step + ox).min(clean.cam_w - 1);
                     let y = (gy as u32 * step + oy).min(clean.cam_h - 1);
-                    if let Some(p) = clean.get(x, y) {
-                        let b = clean.band(y as usize * clean.cam_w as usize + x as usize);
-                        readings[gy * gw + gx].push((
-                            Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5),
-                            p,
-                            b,
-                        ));
+                    let i = y as usize * clean.cam_w as usize + x as usize;
+                    if let (Some(p), Some(trust)) = (
+                        clean.get(x, y),
+                        reading_error::trust_at(errors, &clean, i, tolerance),
+                    ) {
+                        let rank = if errors.is_some() {
+                            1.0 / trust.both().max(1e-12)
+                        } else {
+                            f64::from(clean.band(i))
+                        };
+                        let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+                        readings[gy * gw + gx].push((c, p, trust, rank));
                     }
                 }
             }
         }
     }
-    let middles: Vec<(Vec2, Vec2, u8)> = readings
+    let middles: Vec<CellReading> = readings
         .iter()
         .filter_map(|r| {
             let mid = r.len() / 2;
             r.iter()
                 .enumerate()
-                .min_by_key(|(idx, (_, _, b))| (*b, idx.abs_diff(mid)))
+                .min_by(|(i, a), (j, b)| {
+                    (a.3.total_cmp(&b.3)).then(i.abs_diff(mid).cmp(&j.abs_diff(mid)))
+                })
                 .map(|(_, &item)| item)
         })
         .collect();
     if middles.len() < MIN_SAMPLES {
         return None;
     }
-    let tolerance = f64::from(clean.proj_w.max(clean.proj_h)) * ON_WALL;
     let every = middles.len().div_ceil(SEARCH_SAMPLES);
-    let search_items: Vec<(Vec2, Vec2, u8)> = middles.iter().step_by(every).copied().collect();
-    let search: Vec<(Vec2, Vec2)> = search_items.iter().map(|&(c, p, _)| (c, p)).collect();
-    let weights: Vec<f64> = search_items
+    let straight = |c: Vec2| lens.map_or(c, |l| l.undistort(c));
+    let (search, trust): (Vec<(Vec2, Vec2)>, Vec<PairTrust>) = middles
         .iter()
-        .map(|&(_, _, b)| Correspondence::band_weight(b))
-        .collect();
-    let tolerances: Vec<f64> = search_items
-        .iter()
-        .map(|&(_, _, b)| {
-            if b > 0 {
-                tolerance.max(Correspondence::band_tolerance(b))
-            } else {
-                tolerance
-            }
-        })
-        .collect();
+        .step_by(every)
+        .map(|&(c, p, trust, _)| ((straight(c), p), trust))
+        .unzip();
     let settings = RansacSettings {
         threshold: tolerance,
         iterations: 400,
         seed: 7,
     };
-    let (map, _) = match &lens {
-        Some(l) => {
-            homography::ransac_undistorted_weighted(&search, &weights, &tolerances, l, &settings)?
-        }
-        None => homography::ransac_weighted(&search, &weights, &tolerances, &settings)?,
-    };
-    let (cells, off) = classify_wall_cells(&readings, &map, lens, tolerance, gw, gh);
+    let (map, _) = homography::ransac_trusted(&search, &trust, &settings)?;
+    let (cells, off) = classify_wall_cells(&readings, &map, lens, gw, gh);
     Some(Wall {
         map,
         lens,
