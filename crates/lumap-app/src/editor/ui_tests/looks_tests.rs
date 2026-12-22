@@ -235,6 +235,30 @@ fn somebodys_in_there_lights_round_the_chosen_door_and_one_undo_takes_it_away() 
     assert_eq!(p.surfaces, before.surfaces);
 }
 
+#[test]
+fn hand_in_the_door_goes_on_the_chosen_surface_and_one_undo_takes_it_away() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Hand in the door");
+    let p = &h.state().editor.project;
+    let door = p.surface("wall-left").unwrap();
+    assert_eq!(door.source, "look-hand-in-the-door");
+    assert_eq!(door.blend_mode, BlendMode::Normal);
+    assert!(matches!(
+        p.source("look-hand-in-the-door").unwrap().kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::HandInTheDoor,
+            audio_reactive: false,
+            ..
+        }
+    ));
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}
+
 /// The demo show with `wall-left` a door-sized surface whose bottom is `bottom` down the
 /// picture.
 fn door_demo(bottom: f64) -> lumap_core::project::Project {

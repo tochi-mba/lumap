@@ -196,6 +196,8 @@ const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 const SIGNAL: [f32; 4] = [0.84, 1.0, 0.25, 1.0];
 /// The warm yellow of a lamp in the next room.
 const LAMP: [f32; 4] = [1.0, 0.78, 0.46, 1.0];
+/// The warm neutral of unbleached cloth.
+const CLOTH: [f32; 4] = [1.0, 0.86, 0.7, 1.0];
 
 /// Every built-in look, grouped by category in menu order.
 pub const LOOKS: &[Look] = &[
@@ -454,6 +456,14 @@ pub const LOOKS: &[Look] = &[
         speed: 1.0,
         blend: BlendMode::Screen, audio_reactive: true,
         blurb: "Warm light leaking out all round a closed door, and feet going past under it. With music, a party. Put it on a door's surface.",
+    },
+    Look {
+        name: "Hand in the door",
+        kind: GeneratorKind::HandInTheDoor,
+        color: CLOTH,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: false,
+        blurb: "The door goes soft like cloth and a hand presses out from the other side. For a flat door or a tall panel.",
     },
     Look {
         name: "Breathing bricks",

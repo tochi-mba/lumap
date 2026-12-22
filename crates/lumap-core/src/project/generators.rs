@@ -106,6 +106,8 @@ impl GeneratorKind {
             Self::Radar => Some((BREATH, 8.0)),
             Self::Scan => Some((4.0, 8.0)),
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
+            // A press every round, its fullest moment an eighth of the way: on beat 8 of 64.
+            Self::HandInTheDoor => Some((30.0, 64.0)),
             _ => None,
         }
     }
@@ -164,7 +166,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -203,6 +205,7 @@ impl GeneratorKind {
         Self::Outline,
         Self::Scan,
         Self::SomebodysInThere,
+        Self::HandInTheDoor,
         Self::Bricks,
         Self::Windows,
         Self::Blocks,
@@ -267,9 +270,11 @@ impl GeneratorKind {
             | Self::Strobe
             | Self::Radar
             | Self::GridPulse => GeneratorCategory::Classic,
-            Self::EdgeChase | Self::Outline | Self::Scan | Self::SomebodysInThere => {
-                GeneratorCategory::Edges
-            }
+            Self::EdgeChase
+            | Self::Outline
+            | Self::Scan
+            | Self::SomebodysInThere
+            | Self::HandInTheDoor => GeneratorCategory::Edges,
             Self::Bricks
             | Self::Windows
             | Self::Blocks
@@ -353,6 +358,7 @@ impl GeneratorKind {
             Self::SunShafts => "Sun shafts",
             Self::WindowLight => "Window light",
             Self::SomebodysInThere => "Somebody's in there",
+            Self::HandInTheDoor => "Hand in the door",
             Self::CrtPhosphor => "CRT phosphor",
             Self::KineticMoire => "Kinetic moire",
             Self::HearthEmbers => "Hearth embers",

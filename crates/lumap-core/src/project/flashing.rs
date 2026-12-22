@@ -61,6 +61,10 @@ impl GeneratorKind {
             Self::Scan | Self::Wireframe => 0.6,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.
             Self::Noise => 0.4,
+            // A press lasts a fifth of its thirty-second round, and a place dips and comes back
+            // at most twice in it. Never over the limit by speed; it keeps a round held to a
+            // song (`cycle`) from being asked for in less than nine beats.
+            Self::HandInTheDoor => 0.3,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,
             _ => return None,
