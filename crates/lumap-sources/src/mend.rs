@@ -365,6 +365,15 @@ impl FrameSource for Mending {
         Some(self.trouble.as_ref().map_or(why, |t| t.why.as_str()))
     }
 
+    /// In trouble there is no picture to speak of.
+    fn picture_note(&self) -> Option<&str> {
+        if self.failed() {
+            None
+        } else {
+            self.source.picture_note()
+        }
+    }
+
     fn seek(&mut self, seconds: f64) -> Option<f64> {
         let at = self.source.seek(seconds);
         if let Some(again) = self.trouble.as_mut().and_then(|t| t.again.as_mut()) {

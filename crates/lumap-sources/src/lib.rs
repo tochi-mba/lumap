@@ -353,6 +353,11 @@ pub trait FrameSource: Send {
     fn buffer_error(&self) -> Option<&str> {
         None
     }
+    /// How the picture differs from the file, in words for a person, while it is shown (an HDR
+    /// film brought down to what a projector can show). `None` when there is nothing to say.
+    fn picture_note(&self) -> Option<&str> {
+        None
+    }
     /// Moves the playhead to `seconds` (kept inside the file) and returns where it went; the
     /// picture there follows within a frame or two, paused or not. `None` for a source that
     /// cannot seek.

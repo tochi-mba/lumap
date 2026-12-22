@@ -558,6 +558,53 @@ fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settin
     assert!(h.state().panels.settings_open);
 }
 
+/// An HDR film's settings say in words that lumap brought it down for the projector.
+#[test]
+fn an_hdr_films_settings_say_how_it_is_shown() {
+    use lumap_core::project::{Playback, Source, SourceKind};
+    let tools = lumap_sources::video::Tools::from_env();
+    if !tools.available() {
+        assert!(
+            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
+            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
+        );
+        eprintln!("skipping: ffmpeg not available");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let film = dir.path().join("hdr.mkv");
+    let made = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i"])
+        .arg("color=gray:size=64x36:rate=10:duration=0.3,format=yuv420p10le")
+        .args(["-c:v", "ffv1", "-color_trc", "smpte2084"])
+        .args(["-color_primaries", "bt2020", "-colorspace", "bt2020nc"])
+        .arg(&film)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let mut h = on_content();
+    let editor = &mut h.state_mut().editor;
+    editor.project.sources.push(Source {
+        id: "clip".into(),
+        kind: SourceKind::Video {
+            path: film.to_string_lossy().into_owned(),
+            playback: Playback::default(),
+        },
+    });
+    editor.reload_sources();
+    editor.selection = Selection::Source("clip".into());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while h.state().editor.sources.picture_note("clip").is_none() {
+        assert!(std::time::Instant::now() < deadline, "nothing was said");
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    settle(&mut h);
+    let said = h.state().editor.sources.picture_note("clip").unwrap();
+    assert!(said.starts_with("HDR film"), "{said}");
+    assert!(h.query_by_label(&said).is_some(), "{said:?} is on screen");
+}
+
 #[test]
 fn a_look_that_moves_with_the_music_says_so_on_its_tile_and_a_still_one_does_not() {
     use crate::editor::panels::steps::content::MOVES_WITH_MUSIC;

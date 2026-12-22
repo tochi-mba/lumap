@@ -11,6 +11,7 @@ pub(super) struct SourceMeta {
     outside_peak: Option<f32>,
     buffering: bool,
     err: Option<String>,
+    note: Option<String>,
 }
 
 impl SourceMeta {
@@ -23,6 +24,7 @@ impl SourceMeta {
             outside_peak: src.outside_peak(),
             buffering: src.is_buffering(),
             err: src.buffer_error().map(ToString::to_string),
+            note: src.picture_note().map(ToString::to_string),
         }
     }
 
@@ -49,10 +51,24 @@ impl SourceMeta {
         if let Some(err) = &self.err {
             state.error_map.insert(id.to_string(), err.clone());
         }
+        if let Some(note) = &self.note {
+            state.note_map.insert(id.to_string(), note.clone());
+        }
     }
 }
 
 impl super::ContentMirror {
+    pub(crate) fn forget_source(&mut self, id: &str) {
+        self.state.known_ids.remove(id);
+        self.state.live_ids.remove(id);
+        self.state.behind_map.remove(id);
+        self.state.standby_map.remove(id);
+        self.state.playhead_map.remove(id);
+        self.state.buffering_ids.remove(id);
+        self.state.error_map.remove(id);
+        self.state.note_map.remove(id);
+    }
+
     /// Jobs handed to the workers and not done yet.
     pub(crate) fn in_flight(&self) -> usize {
         self.shared

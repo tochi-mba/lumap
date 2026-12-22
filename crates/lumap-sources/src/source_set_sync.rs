@@ -47,6 +47,20 @@ impl SourceSet {
         }
     }
 
+    /// How the picture of source `id` differs from its file, in words for the person at the
+    /// computer (see [`crate::FrameSource::picture_note`]).
+    #[must_use]
+    pub fn picture_note(&self, id: &str) -> Option<String> {
+        if let Some(c) = &self.content {
+            c.state.note_map.get(id).cloned()
+        } else {
+            self.core
+                .sources
+                .get(id)
+                .and_then(|s| s.picture_note().map(ToString::to_string))
+        }
+    }
+
     /// Among `ids`, returns those currently buffering (sorted for deterministic UI messages).
     #[must_use]
     pub fn buffering_among(&self, ids: &[String]) -> Vec<String> {

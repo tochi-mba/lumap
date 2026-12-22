@@ -190,7 +190,7 @@ impl Clip {
         Ok(Self::with_delays(frames, &delays))
     }
 
-    /// Loads every PNG/JPEG in a folder, sorted by name, at a constant rate (up to [`MAX_FRAMES`]).
+    /// Loads every PNG/JPEG in a folder, in the order of the numbers in their names, at a constant rate (up to [`MAX_FRAMES`]).
     pub fn load_folder(dir: &Path, fps: f64) -> Result<Self, SourceError> {
         let mut files = scan_folder(dir)?;
         if files.len() > MAX_FRAMES {
@@ -227,6 +227,37 @@ fn sanitize_fps(fps: f64) -> f64 {
     }
 }
 
+/// A piece of a file's name: a number, by how many digits it has and then what they are, or
+/// what stands between two.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum NamePiece {
+    Number(usize, String),
+    Text(String),
+}
+
+/// What a folder's frames are put in order by: their names, with the numbers in them counted
+/// and not spelled, so that 2 comes before 10 when nobody wrote 02.
+fn by_number(path: &Path) -> Vec<NamePiece> {
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    let mut rest: &str = &name;
+    let mut pieces = Vec::new();
+    while let Some(first) = rest.chars().next() {
+        let digits = first.is_ascii_digit();
+        let end = rest
+            .find(|c: char| c.is_ascii_digit() != digits)
+            .unwrap_or(rest.len());
+        let (piece, after) = rest.split_at(end);
+        pieces.push(if digits {
+            let number = piece.trim_start_matches('0');
+            NamePiece::Number(number.len(), number.to_string())
+        } else {
+            NamePiece::Text(piece.to_string())
+        });
+        rest = after;
+    }
+    pieces
+}
+
 fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| SourceError::Image(dir.to_path_buf(), e.to_string()))?
@@ -241,7 +272,7 @@ fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
             })
         })
         .collect();
-    files.sort();
+    files.sort_by_cached_key(|p| (by_number(p), p.clone()));
     if files.is_empty() {
         return Err(SourceError::Image(
             dir.to_path_buf(),

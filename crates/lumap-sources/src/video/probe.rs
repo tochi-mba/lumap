@@ -17,7 +17,8 @@ pub const MAX_PIXELS: u64 = 1920 * 1080;
 /// or stalled subprocess cannot hang content opening forever.
 pub const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-static TONEMAP_CACHE: OnceLock<Mutex<HashMap<PathBuf, bool>>> = OnceLock::new();
+/// What each `ffmpeg` was asked it can do, and its answer.
+static CAN_DO: OnceLock<Mutex<HashMap<(PathBuf, &'static str), bool>>> = OnceLock::new();
 
 /// Where the ffmpeg binaries are.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,42 +111,40 @@ impl Tools {
     /// True when this `ffmpeg` build includes both `zscale` and `tonemap` for HDR-to-SDR
     /// tone-mapping. Cached per `ffmpeg` path.
     pub fn supports_tonemap(&self) -> bool {
-        let cache = TONEMAP_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        self.can_do("-filters", "zscale") && self.can_do("-filters", "tonemap")
+    }
+
+    /// True when this `ffmpeg` build includes the decoder `name`. Cached per `ffmpeg` path.
+    pub fn has_decoder(&self, name: &'static str) -> bool {
+        self.can_do("-decoders", name)
+    }
+
+    /// True when `ffmpeg <list>` names `name`; asked once per `ffmpeg` path.
+    fn can_do(&self, list: &'static str, name: &'static str) -> bool {
+        let cache = CAN_DO.get_or_init(|| Mutex::new(HashMap::new()));
+        let key = (self.ffmpeg.clone(), name);
         if let Ok(guard) = cache.lock() {
-            if let Some(&supported) = guard.get(&self.ffmpeg) {
-                return supported;
+            if let Some(&can) = guard.get(&key) {
+                return can;
             }
         }
         let mut cmd = crate::live_input::background(&self.ffmpeg);
-        cmd.args(["-hide_banner", "-filters"]).stdin(Stdio::null());
-        let supported = run_with_timeout(&mut cmd, PROBE_TIMEOUT, Path::new(""), &self.ffmpeg)
-            .is_ok_and(|out| {
-                out.status.success()
-                    && filters_include_tonemap(&String::from_utf8_lossy(&out.stdout))
-            });
+        cmd.args(["-hide_banner", list]).stdin(Stdio::null());
+        let can = run_with_timeout(&mut cmd, PROBE_TIMEOUT, Path::new(""), &self.ffmpeg).is_ok_and(
+            |out| out.status.success() && list_names(&String::from_utf8_lossy(&out.stdout), name),
+        );
         if let Ok(mut guard) = cache.lock() {
-            guard.insert(self.ffmpeg.clone(), supported);
+            guard.insert(key, can);
         }
-        supported
+        can
     }
 }
 
-pub(crate) fn filters_include_tonemap(filter_list: &str) -> bool {
-    let mut has_zscale = false;
-    let mut has_tonemap = false;
-    for line in filter_list.lines() {
-        let mut cols = line.split_whitespace();
-        let _flags = cols.next();
-        match cols.next() {
-            Some("zscale") => has_zscale = true,
-            Some("tonemap") => has_tonemap = true,
-            _ => {}
-        }
-        if has_zscale && has_tonemap {
-            return true;
-        }
-    }
-    false
+/// True when `list`, what `ffmpeg -filters` or `-decoders` prints (flags, then the name, on each
+/// line), has `name`.
+pub(crate) fn list_names(list: &str, name: &str) -> bool {
+    list.lines()
+        .any(|line| line.split_whitespace().nth(1) == Some(name))
 }
 
 /// `ffprobe` next to a given `ffmpeg` path, or the bare name when ffmpeg is a bare name.
@@ -215,6 +214,12 @@ pub struct VideoInfo {
     /// How wide one of its pixels is over how tall, as `(across, down)`, turned with the
     /// picture. `(1, 1)` for nearly every film; a widescreen DVD has `(64, 45)`.
     pub pixel_shape: (u32, u32),
+    /// The colour matrix (as `scale` names it) to read the film with when it does not say its
+    /// own and ffmpeg would guess another than a player does. `None` leaves it to ffmpeg.
+    pub unsaid_matrix: Option<&'static str>,
+    /// The decoder that gives the film's see-through parts, which ffmpeg's own drops. `None`
+    /// for a film without any, or whose usual decoder keeps them.
+    pub clear_decoder: Option<&'static str>,
 }
 
 impl VideoInfo {
@@ -232,6 +237,8 @@ impl VideoInfo {
             rotation: 0,
             hdr: None,
             pixel_shape: (1, 1),
+            unsaid_matrix: None,
+            clear_decoder: None,
         }
     }
 
@@ -270,6 +277,8 @@ impl VideoInfo {
             rotation: 0,
             hdr: None,
             pixel_shape: (1, 1),
+            unsaid_matrix: None,
+            clear_decoder: None,
         })
     }
 
@@ -331,6 +340,8 @@ impl VideoInfo {
             rotation,
             hdr,
             pixel_shape,
+            unsaid_matrix: extract_unsaid_matrix(stream, (raw_w, raw_h), hdr.is_some()),
+            clear_decoder: extract_clear_decoder(stream),
         })
     }
 
@@ -489,6 +500,43 @@ fn extract_hdr(stream: &serde_json::Value) -> Option<ColorInfo> {
     })
 }
 
+/// The matrix of a film that does not say it, by the size it is stored in. ffmpeg reads every
+/// such film as BT.601; players do so only up to the size of a DVD (720 by 576).
+fn extract_unsaid_matrix(
+    stream: &serde_json::Value,
+    (width, height): (u32, u32),
+    hdr: bool,
+) -> Option<&'static str> {
+    let said = stream
+        .get("color_space")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|s| !matches!(s.trim(), "" | "unknown" | "unspecified" | "reserved"));
+    if said {
+        None
+    } else if hdr {
+        Some("bt2020")
+    } else {
+        (width >= 1280 || height > 576).then_some("bt709")
+    }
+}
+
+/// `VP8` and `VP9` keep the see-through parts beside the picture (`alpha_mode` says so), where
+/// only the libvpx decoders look; `pix_fmt` does not tell.
+fn extract_clear_decoder(stream: &serde_json::Value) -> Option<&'static str> {
+    let tags = stream.get("tags")?;
+    let clear = ["alpha_mode", "ALPHA_MODE"]
+        .iter()
+        .any(|key| tags.get(key).and_then(serde_json::Value::as_str) == Some("1"));
+    if !clear {
+        return None;
+    }
+    match stream.get("codec_name")?.as_str()? {
+        "vp8" => Some("libvpx"),
+        "vp9" => Some("libvpx-vp9"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn parse_rate(s: &str) -> Option<f64> {
     parse_rate_fraction(s).map(|(_, _, v)| v)
@@ -638,7 +686,7 @@ pub fn probe_with_timeout(
         "-select_streams",
         "v:0",
         "-show_entries",
-        "stream=width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate:format=duration",
+        "stream=codec_name,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate,alpha_mode,ALPHA_MODE:format=duration",
         "-of",
         "json",
     ])

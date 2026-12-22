@@ -221,6 +221,25 @@ fn oversized_frames_are_scaled_down() {
     assert_eq!(fit_width(Frame::solid(10, 10, [0; 4])).width, 10);
 }
 
+/// Frames numbered without noughts in front play in the order they were made.
+#[test]
+fn frames_play_in_the_order_of_their_numbers() {
+    let dir = tempfile::tempdir().unwrap();
+    for i in [1u8, 2, 9, 10, 11, 100] {
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([i, 0, 0, 255]))
+            .save(dir.path().join(format!("shot 3 ({i}).png")))
+            .unwrap();
+    }
+    let mut s = SequenceSource::open(dir.path(), 10.0, Playback::default()).unwrap();
+    let played: Vec<u8> = (0..6)
+        .map(|n| s.frame(f64::from(n) * 0.1 + 0.01).unwrap().pixel(0, 0)[0])
+        .collect();
+    assert_eq!(played, [1, 2, 9, 10, 11, 100]);
+    let clip = Clip::load_folder(dir.path(), 10.0).unwrap();
+    let loaded: Vec<u8> = clip.frames.iter().map(|f| f.pixel(0, 0)[0]).collect();
+    assert_eq!(loaded, played);
+}
+
 #[test]
 fn parallel_folder_load_preserves_frame_order_and_errors() {
     let dir = tempfile::tempdir().unwrap();

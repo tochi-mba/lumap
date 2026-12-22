@@ -70,20 +70,39 @@ fn recycle_video_frame(free: &Arc<Mutex<Vec<Vec<u8>>>>, frame: Arc<Frame>, expec
     }
 }
 
+/// The light (in nits) of white paper in an HDR film, which is shown close to the projector's
+/// white: the reference white of ITU-R BT.2408, which players use too.
+const HDR_WHITE: u32 = 203;
+/// The brightest light of an HDR film that is kept apart from white, over [`HDR_WHITE`]: 1000
+/// nits, what phones film for. Named, because ffmpeg would take it from what the film says and
+/// darken the whole picture for one that says 4000.
+const HDR_PEAK: &str = "4.926";
+/// What the person is told of an HDR film that is shown as well as a projector can.
+pub const HDR_MAPPED: &str =
+    "HDR film: its brightest parts are brought down to what a projector can show";
+/// And of one whose ffmpeg cannot do that.
+pub const HDR_PALE: &str = "HDR film: colours may look pale";
+/// What the person is told of a film with see-through parts that this ffmpeg cannot read.
+pub const CLEAR_LOST: &str =
+    "The see-through parts of this film show as solid: this ffmpeg cannot read them";
+
 fn build_filter_chain(tools: &Tools, info: &VideoInfo, size: (u32, u32)) -> String {
     let fps = info.fps_filter();
     let (w, h) = size;
     if let Some(hdr) = info.hdr {
         if tools.supports_tonemap() {
             return format!(
-                "{fps},zscale=w={w}:h={h}:tin={}:min={}:pin={}:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=rgba",
+                "{fps},zscale=w={w}:h={h}:tin={}:min={}:pin={}:t=linear:p=bt709:npl={HDR_WHITE},format=gbrpf32le,tonemap=tonemap=mobius:param=0.5:desat=0:peak={HDR_PEAK},zscale=t=bt709:m=bt709:r=pc,format=rgba",
                 hdr.transfer.as_str(),
                 hdr.matrix,
                 hdr.primaries
             );
         }
     }
-    format!("{fps},scale={w}:{h}")
+    match info.unsaid_matrix {
+        Some(matrix) => format!("{fps},scale={w}:{h}:in_color_matrix={matrix}"),
+        None => format!("{fps},scale={w}:{h}"),
+    }
 }
 
 impl Decoder {
@@ -108,6 +127,9 @@ impl Decoder {
         }
         if let Some(at) = seek_seconds(first, info.fps) {
             command.args(["-ss", &format!("{at:.6}")]);
+        }
+        if let Some(decoder) = info.clear_decoder.filter(|&d| tools.has_decoder(d)) {
+            command.args(["-c:v", decoder]);
         }
         let mut child = command
             .arg("-i")
@@ -261,8 +283,8 @@ pub struct VideoSource {
     retired: Vec<Arc<Frame>>,
     /// Set when the decoder could not be (re)started; shown to the user.
     pub error: Option<String>,
-    /// Non-fatal note for the user (e.g. HDR film when the ffmpeg build lacks tone-mapping).
-    warning: Option<String>,
+    /// What the person is told of how the film is shown (see [`FrameSource::picture_note`]).
+    note: Option<&'static str>,
 }
 
 impl VideoSource {
@@ -270,7 +292,7 @@ impl VideoSource {
     pub fn open(tools: Tools, path: &Path, playback: Playback) -> Result<Self, SourceError> {
         let info = probe(&tools, path)?;
         let size = info.decoded_size();
-        let warning = check_hdr_warning(&tools, path, &info);
+        let note = note_on(&tools, path, &info);
         let mut v = Self {
             tools,
             path: path.to_path_buf(),
@@ -289,7 +311,7 @@ impl VideoSource {
             free_bufs: Arc::new(Mutex::new(Vec::new())),
             retired: Vec::new(),
             error: None,
-            warning,
+            note,
         };
         v.restart();
         Ok(v)
@@ -309,9 +331,15 @@ impl VideoSource {
                 let probed = probe(&probe_tools, &probe_path);
                 // An HDR film asks this ffmpeg whether it can tone-map (`ffmpeg -filters`, up to
                 // its time limit) here, once per ffmpeg, so the answer is known before the
-                // frame loop reads it in `poll_probe` and when the decoder starts.
-                if probed.as_ref().is_ok_and(|info| info.hdr.is_some()) {
-                    probe_tools.supports_tonemap();
+                // frame loop reads it in `poll_probe` and when the decoder starts. A film with
+                // see-through parts asks for its decoder the same way.
+                if let Ok(info) = &probed {
+                    if info.hdr.is_some() {
+                        probe_tools.supports_tonemap();
+                    }
+                    if let Some(decoder) = info.clear_decoder {
+                        probe_tools.has_decoder(decoder);
+                    }
                 }
                 let _ = tx.send(probed);
             })
@@ -339,7 +367,7 @@ impl VideoSource {
             free_bufs: Arc::new(Mutex::new(Vec::new())),
             retired: Vec::new(),
             error: None,
-            warning: None,
+            note: None,
         }
     }
 
@@ -362,7 +390,7 @@ impl VideoSource {
             free_bufs: Arc::new(Mutex::new(Vec::new())),
             retired: Vec::new(),
             error: Some(msg),
-            warning: None,
+            note: None,
         }
     }
 
@@ -392,7 +420,7 @@ impl VideoSource {
             free_bufs: Arc::new(Mutex::new(Vec::new())),
             retired: Vec::new(),
             error: None,
-            warning: None,
+            note: None,
         }
     }
 
@@ -400,12 +428,6 @@ impl VideoSource {
     #[must_use]
     pub fn is_probing(&self) -> bool {
         matches!(self.probe, ProbeState::Pending { .. })
-    }
-
-    /// Non-fatal playback warning, e.g. `"HDR film: colours may look pale"`.
-    #[must_use]
-    pub fn warning(&self) -> Option<&str> {
-        self.warning.as_deref()
     }
 
     /// Stream information.
@@ -456,7 +478,7 @@ impl VideoSource {
             Ok(info) => {
                 self.info = info;
                 self.size = info.decoded_size();
-                self.warning = check_hdr_warning(&self.tools, &self.path, &info);
+                self.note = note_on(&self.tools, &self.path, &info);
                 self.probe = ProbeState::Ready;
                 if let Some(secs) = seek_req {
                     self.seek(secs);
@@ -582,13 +604,21 @@ impl VideoSource {
     }
 }
 
-fn check_hdr_warning(tools: &Tools, path: &Path, info: &VideoInfo) -> Option<String> {
-    if info.hdr.is_some() && !tools.supports_tonemap() {
-        log::warn!("{}: HDR film: colours may look pale", path.display());
-        Some("HDR film: colours may look pale".into())
+/// What the person is told of how a film is shown; what this ffmpeg cannot do is also logged,
+/// once each time the film is opened.
+fn note_on(tools: &Tools, path: &Path, info: &VideoInfo) -> Option<&'static str> {
+    let lacking = if info.hdr.is_some() {
+        if tools.supports_tonemap() {
+            return Some(HDR_MAPPED);
+        }
+        HDR_PALE
+    } else if info.clear_decoder.is_some_and(|d| !tools.has_decoder(d)) {
+        CLEAR_LOST
     } else {
-        None
-    }
+        return None;
+    };
+    log::warn!("{}: {lacking}", path.display());
+    Some(lacking)
 }
 
 impl FrameSource for VideoSource {
@@ -747,6 +777,10 @@ impl FrameSource for VideoSource {
                     .is_some_and(|d| !d.ended && d.index < target)
             }
         }
+    }
+
+    fn picture_note(&self) -> Option<&str> {
+        self.note
     }
 
     fn buffer_error(&self) -> Option<&str> {

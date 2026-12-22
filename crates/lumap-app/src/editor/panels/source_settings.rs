@@ -154,6 +154,9 @@ pub(in crate::editor::panels) fn source_settings(
         SourceKind::Video { path, .. } | SourceKind::Image { path } => {
             ui.separator();
             file_row(ui, id, path, actions);
+            if let Some(note) = editor.sources.picture_note(id) {
+                ui.label(RichText::new(note).weak().small());
+            }
             if matches!(kind, SourceKind::Video { .. }) && !state.ffmpeg_ok {
                 ui.horizontal_wrapped(|ui| {
                     ui.colored_label(crate::theme::LIVE, NO_FFMPEG);

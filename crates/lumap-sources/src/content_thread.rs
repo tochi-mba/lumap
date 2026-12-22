@@ -99,6 +99,7 @@ pub(crate) struct MirrorState {
     pub late_sources: Vec<String>,
     pub buffering_ids: HashSet<String>,
     pub error_map: HashMap<String, String>,
+    pub note_map: HashMap<String, String>,
 }
 
 pub(crate) struct ContentSnapshot {
@@ -260,16 +261,6 @@ impl ContentMirror {
     pub(crate) fn bump_epoch(&mut self) -> u64 {
         self.local_epoch += 1;
         self.local_epoch
-    }
-
-    pub(crate) fn forget_source(&mut self, id: &str) {
-        self.state.known_ids.remove(id);
-        self.state.live_ids.remove(id);
-        self.state.behind_map.remove(id);
-        self.state.standby_map.remove(id);
-        self.state.playhead_map.remove(id);
-        self.state.buffering_ids.remove(id);
-        self.state.error_map.remove(id);
     }
 
     pub(crate) fn prepare_reload(

@@ -631,11 +631,11 @@ fn json_probe_extracts_rotation_exact_fps_and_hdr() {
     assert_eq!((info3.width, info3.height), (640, 360));
     assert_eq!(info3.rotation, 180);
 
-    assert!(probe::filters_include_tonemap(
-        " .S tonemap   V->V   Tonemap\n .S zscale   V->V   Zscale\n"
-    ));
-    assert!(!probe::filters_include_tonemap(
-        " .. tonemap_opencl V->V Tonemap\n"
+    let both = " .S tonemap   V->V   Tonemap\n .S zscale   V->V   Zscale\n";
+    assert!(probe::list_names(both, "zscale") && probe::list_names(both, "tonemap"));
+    assert!(!probe::list_names(
+        " .. tonemap_opencl V->V Tonemap\n",
+        "tonemap"
     ));
 }
 
@@ -962,18 +962,20 @@ fn an_hdr_film_asks_about_tone_mapping_off_the_frame_loop() {
     let mut v = VideoSource::open_background(tools, &film, Playback::default());
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut slowest = Duration::ZERO;
-    while v.warning().is_none() && Instant::now() < deadline {
+    while v.picture_note().is_none() && Instant::now() < deadline {
         let started = Instant::now();
         v.frame(0.0);
         slowest = slowest.max(started.elapsed());
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(v.warning(), Some("HDR film: colours may look pale"));
+    assert_eq!(v.picture_note(), Some("HDR film: colours may look pale"));
     assert!(
         slowest < Duration::from_secs(1),
         "a poll waited {slowest:?} for ffmpeg -filters"
     );
 }
 
+#[path = "colour_tests.rs"]
+mod colour;
 #[path = "stopped_tests.rs"]
 mod stopped;

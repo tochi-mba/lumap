@@ -144,6 +144,14 @@ it there), and then the `PATH`.
 
 See [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from).
 
+### A film's settings say something about its picture
+
+| It says | What it means |
+|---|---|
+| *HDR film: its brightest parts are brought down to what a projector can show* | Nothing is wrong. The colours are right, and only the brightest parts are eased down |
+| *HDR film: colours may look pale* | The ffmpeg lumap uses cannot bring HDR down. Clear the **ffmpeg path** in **Settings > Video** to use the one that comes with lumap, or save the film without HDR |
+| *The see-through parts of this film show as solid: this ffmpeg cannot read them* | The same: use the ffmpeg that comes with lumap |
+
 ### No sound
 
 Songs and ambient sounds need `ffplay`, which comes with ffmpeg. The go-live check says *The
