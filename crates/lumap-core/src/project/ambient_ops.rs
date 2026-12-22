@@ -194,21 +194,23 @@ impl Project {
     }
 
     /// The sources of the pieces drawn at `hour`. While one part of the day crosses into the next
-    /// ([`Self::day_part_crossing`]) the pieces that are coming count too, so what they show moves
-    /// from the moment it can be seen.
+    /// ([`Self::day_part_crossing`]) they are the pieces that go and the pieces that come, as
+    /// [`Self::with_ambient_look`] draws them, so what they show moves for as long as it can be
+    /// seen. A source two pieces show is there twice.
     #[must_use]
     pub fn ambient_sources_at(
         &self,
         hour: Option<f64>,
         today: Option<crate::sun::SunTimes>,
     ) -> Vec<&str> {
-        let coming = hour
-            .and_then(|h| self.day_part_crossing(h, today))
-            .map(|(_, to_hour, _)| to_hour);
-        let mut pieces = self.ambient_pieces_at_with_sun(hour, today);
-        if coming.is_some() {
-            pieces.extend(self.ambient_pieces_at_with_sun(coming, today));
-        }
+        let pieces = match hour.and_then(|h| self.day_part_crossing(h, today)) {
+            Some((from_hour, to_hour, _)) => {
+                let mut both = self.ambient_pieces_at_with_sun(Some(from_hour), today);
+                both.extend(self.ambient_pieces_at_with_sun(Some(to_hour), today));
+                both
+            }
+            None => self.ambient_pieces_at_with_sun(hour, today),
+        };
         pieces
             .into_iter()
             .map(|(piece, _)| piece.source.as_str())
@@ -710,5 +712,32 @@ mod crossing_tests {
         // At 0 minutes they swap at once, and nothing is drawn before its hour.
         p.ambient.part_cross_minutes = 0.0;
         assert_eq!(p.ambient_sources_at(Some(19.95), None), ["grid"]);
+    }
+
+    #[test]
+    fn every_piece_a_crossfade_draws_has_its_source_wanted() {
+        let mut p = demo_project();
+        let surf = p.surfaces[0].id.clone();
+        // Its own hours end inside the crossfade, and it is drawn until the crossfade is over.
+        let mut late = Piece::new("late-look", &surf, "grid");
+        late.hours = Some(crate::project::Hours {
+            from: 18.0,
+            until: 19.95,
+        });
+        let mut eve = Piece::new("eve-look", &surf, "bars");
+        eve.hours = Some(day_part("evening").unwrap().hours);
+        p.ambient.pieces = vec![late, eve];
+        p.ambient.part_cross_minutes = 6.0;
+        for minute in 50..62 {
+            let hour = Some(19.0 + f64::from(minute) / 60.0);
+            let wall = p.with_ambient_look(&Look::SCENE, hour, None, &PresenceOutput::default());
+            let drawn: Vec<&str> = wall
+                .surfaces
+                .iter()
+                .filter(|s| s.id.starts_with("ambient-piece-"))
+                .map(|s| s.source.as_str())
+                .collect();
+            assert_eq!(p.ambient_sources_at(hour, None), drawn, "19:{minute}");
+        }
     }
 }
