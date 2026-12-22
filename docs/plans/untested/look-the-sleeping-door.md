@@ -31,8 +31,8 @@ No schema bump: `SCHEMA_VERSION` guards the shape of old files, and no old file 
    apart, at four shapes and three tints (Python). So no two frames make a flash, next to each other or
    not: a song that cuts in and out, a dial dragged end to end, a clock put on. A tint only takes
    parts away, and each colour's parts are all at least `DARK`'s, so it narrows the gap. Below the size of a flash,
-   the breath swells twice a second at speed 10, and the brows nod once a beat, which can be a
-   little over three a second in a very fast song (by at most the 0.090 above, on the edge of a brow).
+   the breath swells twice a second at speed 10, and the brows sink and rise with it while the door is awake
+   (the writer had them nod on the beat: see "Second reading").
 2. **Never white.** At most 149 of 255 in any part with a white tint; about 0.13 of full light.
 3. **Eased.** Lids, blinks, peeks, brows and breath are smooth in the time and in the pulse, and the breath
    comes round where it began. Two things a look cannot ease are under "Claims" below. The look has no
@@ -65,6 +65,7 @@ No schema bump: `SCHEMA_VERSION` guards the shape of old files, and no old file 
 - `the_shape_picks_the_face_and_the_face_fits_it`
 - `it_breathes_every_five_seconds_and_a_wide_one_snores`
 - `no_pixel_can_flash_whatever_the_music_the_dial_and_the_clock_do`
+- `no_mix_of_its_colours_can_flash_under_any_tint`
 - `it_is_warm_lit_to_its_edges_and_never_near_white`
 - `the_dial_starts_where_the_look_does`
 
@@ -140,3 +141,56 @@ Claims in the to-do that were found false or could not hold:
   (`music_toggle` in `source_settings.rs`), and is only true with the dial at 0.
 - Lids that sag shut when the song stops, once the pulse a look is given is smoothed, silence included.
 - The whole-wall half is its own to-do now, `look-the-sleeper`.
+
+## Second reading
+
+Read 2026-12-22 by somebody who did not write it. Nothing was built or run but a new Python copy of the
+formulas, kept outside the repository, `rustfmt` and `todo.py check`.
+
+**Fixed**
+
+- `library/sleeping_door.rs`, `mood`: the brows nodded once a beat, over three times a second in a song
+  past 180 beats a minute. They now sink and rise with the breath while the door is awake: once in five
+  seconds, twice a second at speed 10. This departs from the to-do ("the beat nods the brows"): under a
+  tenth of light, but a twitching face at eye height. The beat now moves nothing.
+- `sleeping_door_tests.rs`: that the beat's phase and hit change nothing on an awake door; the limit
+  on a brow's step halved (0.16 to 0.08); a new test, `no_mix_of_its_colours_can_flash_under_any_tint`.
+- The words above and in the file's head that said otherwise.
+
+**The four checks**
+
+1. **Flash: holds by construction, for every tint.** All that is drawn is a mix of six colours (wood, wood
+   less `DEEPEST`, cream, iris, brow, dark). Light curves upwards with a colour's parts, so a mix gives at most what
+   the brightest of the six gives; every part of each is at least `DARK`'s, so none gives less than `DARK`.
+   With a white tint that is 0.133 less 0.044, 0.089. A tint is held to 0..1 (`Ink::of`), and any tint
+   makes the gap smaller. The dither of a pixel never changes, so bytes add at most one step to each part:
+   0.0905 at worst over 1331 tints. The new test asserts this. The writer's test does assert each pixel's
+   largest less its smallest, over five pulses, seven moments, three dials and three tints; my copy with random
+   bass, dial and time found 0.0895 at most. The lids' snap is inside it.
+   It is true of the look's own picture, which is what `flash_tests.rs` measures. An output with brightness,
+   contrast or gain above 1, or gamma, and an Add blend over another picture, widen it past a tenth, as they do for
+   every look; then only the lids could still move faster than three times a second, and only as the pulse does.
+2. **White:** 146 of 255 is the most in any part; asserted under 150.
+3. **Easing:** breath, brows, peeks and blinks are smooth and come round. The lids are as smooth as `bass`.
+4. **Loops:** each looping test was read against it. `parity_all_content` counts a pixel with any part above 4 of 255
+   as lit and wants more than 20: every pixel here has at least 68 of red. No test counts the looks of
+   a category. The pinned 64 kinds, 60 looks, four dials and thirteen dancing looks agree with the lists.
+
+**Also checked:** the dial at 0 multiplies the peek by nothing, and is tested over twelve turns. `render_dialled` has the
+form the brief gives. `find_map` hands out `&Eye` from the closure's own `Vec`: sound. `flat_map(|p| &p[..3])`
+is sound too, as `&[u8]` is `IntoIterator` over `&u8`. `most` and `widest` return owned values. The look uses no camera and
+nothing from lumap-vision; it draws a face, and never a person's.
+
+**Risks left**
+
+- `PulseFollower::hear` gives `QUIET` in every frame under 0.01 of full level, and the bar's level again in the next one that
+  is not. A sparse song with true silence between its beats would snap the lids shut and open on each beat. It is not a
+  flash, but it is not a sleepy eye either, and only the pulse can cure it: `pulse-silence-eases`.
+  Until then, try such a song before this look is shown at night.
+- With a pure red tint the lids' colours differ by enough red light to count under the separate rule for saturated red, which
+  `flash_tests.rs` does not measure for any look. It would need that same snapping, and the eyes to fill a
+  quarter of the view.
+- Cost and how it looks on a wall: not known.
+- What a build is most likely to reject: nothing certain; the UI test's finding of the slider by its label.
+
+Verdict: ready for the proving lane.

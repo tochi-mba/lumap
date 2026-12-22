@@ -58,6 +58,14 @@ fn the_lids_are_shut_in_silence_and_open_at_full_bass() {
         assert_eq!(mood(1.0, AudioPulse::QUIET, light).open, [0.0, 0.0]);
         assert_eq!(mood(1.0, music(1.0, 0.0), light).open, [1.0, 1.0]);
     }
+    // Nor does the beat move the face once it is awake: a fast song would make it twitch.
+    for phase in [0.25, 0.5, 0.99] {
+        let off = AudioPulse {
+            beat_hit: 0.0,
+            ..music(1.0, phase)
+        };
+        assert_eq!(mood(1.0, off, 0.5), mood(1.0, music(1.0, 0.0), 0.5));
+    }
     // A drum or the beat's hit alone wakes nobody: both jump within one frame.
     let drum = AudioPulse {
         env: 1.0,
@@ -91,7 +99,7 @@ fn nothing_on_the_face_steps_from_one_frame_to_the_next() {
         far(a.open[0], b.open[0]) < 0.09
             && far(a.open[1], b.open[1]) < 0.09
             && far(a.wake, b.wake) < 0.08
-            && far(a.nod, b.nod) < 0.16
+            && far(a.nod, b.nod) < 0.08
             && far(a.breath, b.breath) < 0.02
     };
     let mut last = mood(0.0, AudioPulse::QUIET, 1.0);
@@ -233,6 +241,32 @@ fn no_pixel_can_flash_whatever_the_music_the_dial_and_the_clock_do() {
             let widest = least.iter().zip(&most).map(|(a, b)| b - a);
             let widest = widest.fold(0.0, f64::max);
             assert!(widest < 0.097, "{widest} at {w}x{h}, {color:?}");
+        }
+    }
+}
+
+#[test]
+fn no_mix_of_its_colours_can_flash_under_any_tint() {
+    // Everything drawn is a mix of these six. The light a colour gives curves upwards with its
+    // parts, so no mix gives more than the brightest of them; and no part of any is under
+    // `DARK`'s, so none gives less than that. Hence for every tint, whatever is drawn where.
+    let shaded = WOOD.map(|part| part * (1.0 - DEEPEST));
+    let palette = [WOOD, shaded, CREAM, IRIS, BROW];
+    for colour in palette {
+        assert!(colour.iter().zip(&DARK).all(|(a, b)| a >= b), "{colour:?}");
+    }
+    // One pixel of a colour, tinted and turned into bytes: every part a byte up when `up`, as
+    // far as rounding and the dither can move two pictures of one pixel apart.
+    let light = |colour: [f64; 3], tint: [f64; 3], up: u8| {
+        let part = |i: usize| (colour[i] * tint[i] * 255.0).floor() as u8 + up;
+        lights(&Frame::solid(1, 1, [part(0), part(1), part(2), 255]))[0]
+    };
+    for i in 0..11 * 11 * 11 {
+        let tint = [i % 11, i / 11 % 11, i / 121].map(|n| f64::from(n) / 10.0);
+        let least = light(DARK, tint, 0);
+        for colour in palette {
+            let apart = light(colour, tint, 1) - least;
+            assert!(apart < 0.097, "{apart}: {colour:?} under {tint:?}");
         }
     }
 }

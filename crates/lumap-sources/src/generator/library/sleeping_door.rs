@@ -8,6 +8,8 @@
 //! than a tenth of full light apart, and what counts as a flash starts at a tenth. So no pixel
 //! can flash, whatever the music, the dial, the speed or a jump of the clock does to the lids,
 //! and nothing here has to remember the frame before. It keeps the door dim on purpose.
+//! A tint only narrows that; an output turned up past neutral widens it, as it does for every
+//! look.
 
 use super::super::canvas::{cover, off_line, smoothstep, Canvas};
 use super::super::hash;
@@ -134,12 +136,14 @@ fn mood(t: f64, pulse: AudioPulse, light: f64) -> Mood {
 
     let since = t.rem_euclid(BLINK_EVERY);
     let blink = smoothstep(10.0, 10.35, since) * smoothstep(10.8, 10.45, since);
+    let breath = 0.5 - 0.5 * (TAU * t / BREATH).cos();
     Mood {
         open: open.map(|o| o * (1.0 - blink)),
         wake,
-        // Down and up again within the beat, so it goes round from one beat to the next.
-        nod: wake * (0.5 - 0.5 * (TAU * f64::from(pulse.beat_phase)).cos()),
-        breath: 0.5 - 0.5 * (TAU * t / BREATH).cos(),
+        // With the breath, not the beat: a fast song would twitch a face at eye height more
+        // than three times a second.
+        nod: wake * breath,
+        breath,
     }
 }
 
