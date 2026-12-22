@@ -235,24 +235,6 @@ fn fine_tuning(ui: &mut egui::Ui, editor: &mut Editor) {
             }
             ui.end_row();
 
-            let lbl = ui.label("Stay before switching");
-            let mut dwell = cfg.dwell_ms;
-            let r = ui
-                .add(egui::DragValue::new(&mut dwell).range(0..=5000).speed(25.0).suffix(" ms"))
-                .labelled_by(lbl.id)
-                .on_hover_text(
-                    "Wait this long inside a new spot before moving the screen, so quick glances \
-                     or walking past do not pull it away.",
-                );
-            if r.changed() {
-                editor.edit_followers_live(false, |c| c.dwell_ms = dwell);
-            }
-            finish_drag(editor, &r);
-            if r.drag_stopped() || r.lost_focus() {
-                editor.keep_room_ambient();
-            }
-            ui.end_row();
-
             let lbl = ui.label("Switch margin");
             let mut hyst_pct = cfg.hysteresis * 100.0;
             let r = ui

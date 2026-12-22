@@ -1,6 +1,16 @@
 use super::*;
 use lumap_core::project::demo_project;
 
+/// The camera sees somebody move at `at`, which is where a follower takes its place from.
+fn seen_at(e: &mut Editor, at: [f64; 2], now: f64) {
+    let cfg = lumap_core::presence::PresenceConfig {
+        enabled: true,
+        ..Default::default()
+    };
+    e.ambient.tick_presence(now, 0.5, Some(at), &cfg);
+    e.tick_followers(now);
+}
+
 #[test]
 fn zone_presets_crossfade_smoothly_without_restarting_sources() {
     let mut e = Editor::new(demo_project(), None);
@@ -53,7 +63,7 @@ fn zone_presets_crossfade_smoothly_without_restarting_sources() {
 
     // Leave zone -> returns to follow-me mode and moves cleanly to left when position moves left.
     e.leave_follower_zone(2.0);
-    e.feed_follower_position(Some([0.1, 0.5]), 2.0);
+    seen_at(&mut e, [0.1, 0.5], 2.0);
     e.tick_followers(2.2);
     assert_eq!(e.follower_surface_weights(&id).len(), 2);
     e.tick_followers(2.5);
@@ -84,7 +94,7 @@ fn pin_here_locks_follower_across_zone_transitions_until_unpinned() {
 
     // Moving into kitchen zone or changing position does not move pinned follower.
     e.enter_follower_zone("kitchen", 2.0);
-    e.feed_follower_position(Some([0.9, 0.5]), 2.1);
+    seen_at(&mut e, [0.9, 0.5], 2.1);
     e.tick_followers(3.0);
     assert_eq!(
         e.follower_current_surface(&id).as_deref(),
@@ -101,37 +111,28 @@ fn pin_here_locks_follower_across_zone_transitions_until_unpinned() {
 }
 
 #[test]
-fn dwell_prevents_jitter_on_brief_zone_glance() {
-    let mut e = Editor::new(demo_project(), None);
-    e.project.camera.zones.push(lumap_core::project::Zone {
-        id: "desk".into(),
-        points: vec![
-            Vec2::new(0.0, 0.0),
-            Vec2::new(0.4, 0.0),
-            Vec2::new(0.4, 1.0),
-            Vec2::new(0.0, 1.0),
-        ],
-        sensitivity: 1.0,
-    });
-    let id = e.add_follower_slot("Primary", "grid");
-    e.edit_followers("Set dwell", |cfg| cfg.dwell_ms = 500);
-    e.apply_zone_preset(ZonePreset::Desk, "wall-right", Vec::new());
+fn a_wait_saved_in_an_older_show_does_not_hold_a_follower_back() {
+    for wait in [0, 5000] {
+        let mut show = demo_project();
+        show.followers.dwell_ms = wait;
+        let mut e = Editor::new(show, None);
+        let id = e.add_follower_slot("Primary", "grid");
+        seen_at(&mut e, [0.1, 0.5], 1.0);
+        assert_eq!(
+            e.follower_current_surface(&id).as_deref(),
+            Some("wall-left")
+        );
 
-    // Brief glance into desk zone for 200 ms does not trigger zone snap.
-    e.feed_follower_position(Some([0.2, 0.5]), 1.0);
-    e.feed_follower_position(Some([0.2, 0.5]), 1.2);
-    assert_eq!(e.follower_active_zone(), None);
-    assert_eq!(
-        e.follower_current_surface(&id).as_deref(),
-        Some("wall-left")
-    );
-
-    // Sustained dwell >= 500 ms snaps into desk zone.
-    e.feed_follower_position(Some([0.2, 0.5]), 1.6);
-    assert_eq!(e.follower_active_zone().as_deref(), Some("desk"));
-    e.tick_followers(2.1);
-    assert_eq!(
-        e.follower_current_surface(&id).as_deref(),
-        Some("wall-right")
-    );
+        // It sets off at once, whatever the file says, and is there when the crossfade is over.
+        seen_at(&mut e, [0.75, 0.5], 2.0);
+        e.tick_followers(2.2);
+        assert_eq!(e.follower_surface_weights(&id).len(), 2, "wait {wait}");
+        e.tick_followers(2.5);
+        assert_eq!(
+            e.follower_surface_weights(&id),
+            vec![("wall-right".to_string(), 1.0)],
+            "wait {wait}"
+        );
+        assert_eq!(e.project.followers.dwell_ms, wait, "the file keeps it");
+    }
 }

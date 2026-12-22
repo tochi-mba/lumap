@@ -76,9 +76,9 @@ you cross the beam.
 
 ## Where this stands
 
-- *Stay before switching* under *Follower fine tuning* is shown, and nothing reads it. Do not
-  judge it: it is being removed (to-do `ambient-followers-lose-the-dead-wait`), and a wait comes
-  back with `pick-the-wall-you-are-looking-at`.
+- *Stay before switching* under *Follower fine tuning* did nothing and is gone (to-do
+  `ambient-followers-lose-the-dead-wait`). A wait comes back with
+  `pick-the-wall-you-are-looking-at`.
 - This sheet used to say the settings are kept in `ambient-room.toml`; check only that they
   come back after a restart.
 - The to-dos this sheet named when it was written (`follower-slots-and-zone-overrides`,

@@ -284,6 +284,16 @@ mod focus_tests {
         Editor::new(p, None)
     }
 
+    /// The camera sees somebody move at `at`, which is where a follower takes its place from.
+    fn seen_at(e: &mut Editor, at: [f64; 2], now: f64) {
+        let cfg = lumap_core::presence::PresenceConfig {
+            enabled: true,
+            ..Default::default()
+        };
+        e.ambient.tick_presence(now, 0.5, Some(at), &cfg);
+        e.tick_followers(now);
+    }
+
     #[test]
     fn focus_freezes_non_pinned_followers_and_resumes_cleanly_on_exit() {
         let mut e = two_wall_editor();
@@ -291,14 +301,14 @@ mod focus_tests {
         let slot_id = e.add_follower_slot("Primary", &src);
         let pinned_id = e.add_follower_slot("Pinned", &src);
         assert!(e.pin_follower_slot(&pinned_id, Some("left")));
-        e.feed_follower_position(Some([0.15, 0.5]), 1.0);
+        seen_at(&mut e, [0.15, 0.5], 1.0);
         assert_eq!(
             e.follower_current_surface(&slot_id).as_deref(),
             Some("left")
         );
         assert!(e.set_focus_enabled(true));
         assert!(e.focus_should_freeze_followers());
-        e.feed_follower_position(Some([0.85, 0.5]), 2.0);
+        seen_at(&mut e, [0.85, 0.5], 2.0);
         assert_eq!(
             e.follower_current_surface(&slot_id).as_deref(),
             Some("left")

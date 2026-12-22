@@ -9,7 +9,8 @@ pub const MIN_TRANSITION_MS: u32 = 300;
 pub const DEFAULT_TRANSITION_MS: u32 = 400;
 /// Maximum recommended crossfade duration when a follower switches surfaces (ms).
 pub const MAX_TRANSITION_MS: u32 = 500;
-/// Default steady dwell time before switching camera zones (ms).
+/// The wait a show file holds when it names none (ms). Nothing waits by it: see
+/// [`FollowerConfig::dwell_ms`].
 pub const DEFAULT_DWELL_MS: u32 = 500;
 /// Default distance hysteresis margin before a follower switches walls (`0.0..=0.5`).
 pub const DEFAULT_HYSTERESIS: f32 = 0.15;
@@ -75,7 +76,8 @@ pub struct FollowerConfig {
         skip_serializing_if = "is_default_transition"
     )]
     pub transition_ms: u32,
-    /// Steady dwell time in milliseconds before zone-driven switching triggers.
+    /// A wait in milliseconds before switching, which older shows may hold. Nothing reads it and no
+    /// control sets it; it is kept so that those shows open, and save, without a word about it.
     #[serde(default = "default_dwell_ms", skip_serializing_if = "is_default_dwell")]
     pub dwell_ms: u32,
     /// Hysteresis margin (`0.0..=0.5`) keeping a follower on its current wall until another is clearly closer.

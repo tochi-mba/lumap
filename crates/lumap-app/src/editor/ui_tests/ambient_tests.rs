@@ -1,6 +1,6 @@
 use super::*;
 use lumap_core::ambient::Phase;
-use lumap_core::project::SourceKind;
+use lumap_core::project::{parts_lost, Project, SourceKind};
 
 #[test]
 fn the_ambient_card_adds_pieces_shows_them_and_works_while_live() {
@@ -516,4 +516,32 @@ fn presence_is_switched_on_from_the_card_and_resume_auto_ends_a_manual_override(
         h.state().editor.room_mode(),
         crate::editor::state::ambient_studio::RoomMode::Auto
     );
+}
+
+#[test]
+fn follower_fine_tuning_has_no_wait_that_does_nothing_and_an_old_show_opens_without_a_word() {
+    let _settings = settings_guard();
+    let text = demo_project().to_toml().unwrap()
+        + "\n[followers]\ntransition_ms = 450\ndwell_ms = 2000\nhysteresis = 0.25\n\n\
+           [[followers.slots]]\nid = \"primary\"\nname = \"Main screen\"\nsource = \"grid\"\n";
+    let (show, repaired) = Project::from_toml_repaired(&text).unwrap();
+    assert_eq!(repaired, Vec::<String>::new());
+    assert_eq!(parts_lost(&text), None, "saving it asks nothing");
+    assert_eq!(show.validate(), demo_project().validate());
+
+    let mut h = harness(Editor::new(show, None));
+    workspace(&mut h, "Ambient");
+    h.get_by_label("Follower fine tuning").scroll_to_me();
+    settle(&mut h);
+    // Not by the pointer, as for the presence card: the cards above it change height.
+    h.get_by_label("Follower fine tuning").click_accesskit();
+    h.run_steps(20);
+    assert!(h.query_by_label("Stay before switching").is_none());
+    // The others are there, in their order and with what the file says.
+    let speed = h.get_by_label("Crossfade speed").rect();
+    let margin = h.get_by_label("Switch margin").rect();
+    assert!(speed.min.y < margin.min.y, "{speed:?} {margin:?}");
+    let followers = &h.state().editor.project.followers;
+    assert_eq!(followers.transition_ms, 450);
+    assert_eq!(followers.hysteresis, 0.25);
 }

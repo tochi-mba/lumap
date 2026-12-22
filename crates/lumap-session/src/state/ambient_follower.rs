@@ -3,7 +3,6 @@
 use super::Editor;
 use lumap_core::companion::COMPANION_SOURCE_ID;
 use lumap_core::follower::{FollowerConfig, FollowerSlot, ZoneOverride, ZonePreset};
-use lumap_core::geom::Vec2;
 use lumap_core::params::ParamValue;
 use lumap_core::project::Project;
 use lumap_core::undo::Command;
@@ -112,8 +111,6 @@ impl SurfaceFade {
 #[derive(Debug, Clone, Default)]
 struct FollowerRuntime {
     active_zone: Option<String>,
-    pending_zone: Option<(Option<String>, f64)>,
-    focus_pos: Option<[f64; 2]>,
     slots: HashMap<String, SlotTransition>,
     activated_surfaces: HashMap<String, SurfaceFade>,
 }
@@ -170,32 +167,6 @@ impl Command<Project> for SetFollowers {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
-}
-
-fn point_in_polygon(pt: [f64; 2], poly: &[Vec2]) -> bool {
-    if poly.len() < 3 {
-        return false;
-    }
-    let (px, py) = (pt[0], pt[1]);
-    let mut inside = false;
-    let mut j = poly.len() - 1;
-    for (i, vi) in poly.iter().enumerate() {
-        let vj = poly[j];
-        let crosses = (vi.y > py) != (vj.y > py);
-        if crosses {
-            let denom = vj.y - vi.y;
-            let x_hit = if denom.abs() < 1e-12 {
-                vi.x
-            } else {
-                (vj.x - vi.x) * (py - vi.y) / denom + vi.x
-            };
-            if px < x_hit {
-                inside = !inside;
-            }
-        }
-        j = i;
-    }
-    inside
 }
 
 fn warp_center(warp: &WarpKind) -> [f64; 2] {
@@ -530,7 +501,7 @@ impl Editor {
                         &self.project,
                         slot,
                         rt.active_zone.as_deref(),
-                        rt.focus_pos.or_else(|| self.ambient.presence_pos()),
+                        self.ambient.presence_pos(),
                         None,
                         self.project.followers.hysteresis,
                     )
@@ -555,7 +526,7 @@ impl Editor {
                 &self.project,
                 slot,
                 rt.active_zone.as_deref(),
-                rt.focus_pos.or_else(|| self.ambient.presence_pos()),
+                self.ambient.presence_pos(),
                 None,
                 self.project.followers.hysteresis,
             )
@@ -599,45 +570,7 @@ impl Editor {
     pub fn set_follower_zone(&mut self, zone_id: Option<&str>, now: f64) {
         let next = zone_id.map(str::to_string);
         with_runtime_mut(self.session_id, |rt| {
-            rt.active_zone.clone_from(&next);
-            rt.pending_zone = None;
-        });
-        let _ = self.tick_followers(now);
-    }
-
-    /// Feeds normalized room/camera coordinates `[x, y]` for follow-me routing and dwell-filtered zone entry.
-    pub fn feed_follower_position(&mut self, pos: Option<[f64; 2]>, now: f64) {
-        let hit_zone = pos.and_then(|pt| {
-            self.project
-                .camera
-                .zones
-                .iter()
-                .find(|z| point_in_polygon(pt, &z.points))
-                .map(|z| z.id.clone())
-        });
-        let dwell_s = f64::from(self.project.followers.dwell_ms.min(10_000)) / 1000.0;
-        with_runtime_mut(self.session_id, |rt| {
-            rt.focus_pos = pos;
-            if hit_zone == rt.active_zone {
-                rt.pending_zone = None;
-                return;
-            }
-            if dwell_s <= 1e-6 {
-                rt.active_zone = hit_zone;
-                rt.pending_zone = None;
-                return;
-            }
-            match &rt.pending_zone {
-                Some((cand, since)) if *cand == hit_zone => {
-                    if now - *since >= dwell_s {
-                        rt.active_zone = hit_zone;
-                        rt.pending_zone = None;
-                    }
-                }
-                _ => {
-                    rt.pending_zone = Some((hit_zone, now));
-                }
-            }
+            rt.active_zone = next;
         });
         let _ = self.tick_followers(now);
     }
@@ -655,7 +588,6 @@ impl Editor {
 
         let moved = with_runtime_mut(self.session_id, |rt| {
             let mut changed = false;
-            let focus = rt.focus_pos.or(presence_pos);
             let active_zone = rt.active_zone.clone();
 
             for slot in &clean.slots {
@@ -664,7 +596,7 @@ impl Editor {
                     project,
                     slot,
                     active_zone.as_deref(),
-                    focus,
+                    presence_pos,
                     entry.current.as_deref(),
                     clean.hysteresis,
                 );
