@@ -27,7 +27,7 @@ edges glow on the real wall for a few seconds.
 | --- | --- |
 | One projector, with a webcam | About a minute |
 | One projector, with a phone | About a minute and a half |
-| Setting the camera first | About 20 seconds for each projector |
+| Setting the camera first | Up to about a minute with each projector |
 | A careful scan | Two or three times as long |
 | Close-up checks at the end | Four minutes at most |
 

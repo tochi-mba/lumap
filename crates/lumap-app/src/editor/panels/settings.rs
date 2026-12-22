@@ -1,6 +1,7 @@
 //! The Settings window (Menu ▸ Settings): how lumap itself behaves, kept apart from the show.
 
 use super::{Actions, PanelState};
+use crate::editor::scan::{how_long, session::longest_to_set_camera};
 use crate::settings::Settings;
 use crate::update::flow::{Mode, Stage};
 use crate::update::offer::Version;
@@ -239,11 +240,13 @@ fn settings_body(
     let mut set = settings.set_camera_for_scan;
     if ui
         .checkbox(&mut set, SET_CAMERA)
-        .on_hover_text(
+        .on_hover_text(format!(
             "Before the stripes, lumap finds the focus and exposure that suit the wall and holds \
-             them, which takes about 15 seconds. The camera gets its own settings back when the \
-             scan ends. This works with webcams on Windows; other cameras choose for themselves.",
-        )
+             them, which takes up to {} with each projector. The camera gets its own settings \
+             back when the scan ends. This works with webcams on Windows; other cameras choose \
+             for themselves.",
+            how_long::words(longest_to_set_camera())
+        ))
         .changed()
     {
         actions.set_camera_for_scan = Some(set);

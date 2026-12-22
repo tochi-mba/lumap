@@ -620,3 +620,12 @@ fn a_camera_that_was_moved_is_set_once_more_from_its_own_settings() {
     rig.scan = None;
     assert!(eventually(|| rig.back()));
 }
+
+#[test]
+fn the_guide_says_the_longest_that_setting_the_camera_takes() {
+    let longest = super::super::how_long::words(longest_to_set_camera());
+    assert_eq!(longest, "about a minute");
+    let row = format!("| Setting the camera first | Up to {longest} with each projector |");
+    let guide = include_str!("../../../../docs/rig/scan.md");
+    assert!(guide.contains(&row), "docs/rig/scan.md does not say: {row}");
+}

@@ -649,6 +649,7 @@ mod adopt;
 pub use adopt::viewpoints_left;
 #[path = "camera_set.rs"]
 mod camera_set;
+pub use camera_set::longest_to_set_camera;
 #[path = "careful.rs"]
 pub mod careful;
 #[path = "checks.rs"]
