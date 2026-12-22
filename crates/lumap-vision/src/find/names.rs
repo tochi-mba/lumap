@@ -25,26 +25,14 @@ pub(super) fn give(out: &mut [Suggestion], w: f64, h: f64) {
 }
 
 /// What a four-sided shape is, where the shapes in it leave little doubt: a tall one with two or
-/// more panels one above the other is a door, one with another evenly inside it is a frame.
+/// more panels one above the other is a door. One shape evenly inside another is not called a
+/// frame: on real scans that was as often two edges of one thing.
 fn thing(all: &[Suggestion], i: usize) -> Option<&'static str> {
     if is_door(all, i) {
         return Some("Door");
     }
     let in_a_door = (0..all.len()).any(|d| is_panel_of(&all[i], &all[d]) && is_door(all, d));
-    if in_a_door {
-        return Some("Door panel");
-    }
-    let outer = &all[i];
-    let framed = all.iter().any(|inner| {
-        let (lo, hi) = bounds(&outer.points);
-        let off = middle(&inner.points) - middle(&outer.points);
-        both_quads(inner, outer)
-            && part_inside(&inner.points, &outer.points) > 0.97
-            && (0.45..0.9).contains(&share(&inner.points, &outer.points))
-            && off.x.abs() < 0.05 * (hi.x - lo.x)
-            && off.y.abs() < 0.05 * (hi.y - lo.y)
-    });
-    framed.then_some("Frame")
+    in_a_door.then_some("Door panel")
 }
 
 fn both_quads(a: &Suggestion, b: &Suggestion) -> bool {

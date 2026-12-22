@@ -238,8 +238,8 @@ Narrow strips come last. The first six are the ones to look at; the rest are les
 scan always gives the same list.
 
 **Names.** A tall shape with two panels or more, one above the other, is a *Door*, and what is set
-into it is a *Door panel*. One with another shape evenly inside it is a *Frame*. Everything else is
-named by its shape and place, because a wrong name is worse than a plain one.
+into it is a *Door panel*. Everything else is named by its shape and place, because a wrong name
+is worse than a plain one.
 
 **What it can get wrong.** A strip of plain wall between two things can look like a surface of its
 own. A thing with the colour of the wall behind it, or half hidden, may be missed: outline it with

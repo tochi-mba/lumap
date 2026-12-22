@@ -292,7 +292,7 @@ fn shares_of_outlines_are_what_they_have_in_common() {
 }
 
 #[test]
-fn a_door_is_named_for_its_panels_and_a_frame_for_what_it_holds() {
+fn a_door_is_named_for_its_panels_and_nothing_else_is_guessed() {
     let quad = |b: [Vec2; 4]| Suggestion {
         kind: SuggestionKind::Quad,
         points: b.to_vec(),
@@ -311,6 +311,6 @@ fn a_door_is_named_for_its_panels_and_a_frame_for_what_it_holds() {
     assert_eq!(said[0], "Door, left");
     assert!(said[1].starts_with("Door panel"), "{said:?}");
     assert!(said[2].starts_with("Door panel"), "{said:?}");
-    assert!(said[3].starts_with("Frame"), "{said:?}");
+    assert!(said[3].starts_with("Panel"), "{said:?}");
     assert!(said[4].starts_with("Panel"), "{said:?}");
 }
