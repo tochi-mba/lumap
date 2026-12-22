@@ -777,6 +777,24 @@ fn editor_ops_mutate_project_and_viewpoints() {
     assert_eq!(run(&mut app, &lock)["ok"], json!(true));
     assert!(app.editor.is_locked(&copy_id));
 
+    // Locked, its shape stays, and the answer says so.
+    let locked = app.editor.project.clone();
+    let corners = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]];
+    for edit in [
+        json!({"do": "align", "surface": copy_id, "op": "flip_h"}),
+        json!({"do": "curve", "surface": copy_id, "curved": true}),
+        json!({"do": "mask", "surface": copy_id, "action": "add"}),
+        json!({"do": "set_corners", "surface": copy_id, "corners": corners}),
+        json!({"do": "param", "address": format!("/surface/{copy_id}/corner/0/x"), "value": 0.4}),
+        json!({"do": "delete", "surface": copy_id}),
+    ] {
+        let reply = run(&mut app, &serde_json::from_value(edit.clone()).unwrap());
+        assert_eq!(reply["ok"], json!(false), "{edit}: {reply}");
+        assert!(reply.to_string().contains("is locked"), "{edit}: {reply}");
+        assert_eq!(app.editor.project, locked, "{edit}");
+    }
+    app.editor.set_locked(&copy_id, false);
+
     let curve: Action =
         serde_json::from_value(json!({"do": "curve", "surface": copy_id, "curved": true})).unwrap();
     assert_eq!(run(&mut app, &curve)["ok"], json!(true));

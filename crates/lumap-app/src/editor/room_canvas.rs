@@ -227,6 +227,16 @@ pub fn surface_at_in_view(
     seen_from: &super::panels::steps::map_views::SeenFrom,
     c: Vec2,
 ) -> Option<String> {
+    topmost_in_view(editor, seen_from, c, |_| true)
+}
+
+/// As [`surface_at_in_view`], of the surfaces that `counts` says yes to.
+fn topmost_in_view(
+    editor: &Editor,
+    seen_from: &super::panels::steps::map_views::SeenFrom,
+    c: Vec2,
+    counts: impl Fn(&lumap_core::project::Surface) -> bool,
+) -> Option<String> {
     let mut best: Option<(i32, String)> = None;
     for o in &editor.project.outputs {
         let Some(scan) = editor.scans.get(&o.id) else {
@@ -249,6 +259,7 @@ pub fn surface_at_in_view(
         );
         for s in editor.project.surfaces_for_output(&o.id) {
             if s.visible
+                && counts(s)
                 && super::handles::contains(&s.warp, n)
                 && best.as_ref().is_none_or(|b| s.z >= b.0)
             {
@@ -541,12 +552,18 @@ pub fn show(
                 f64::from((pos.x - rect.min.x) / rect.width()),
                 f64::from((pos.y - rect.min.y) / rect.height()),
             );
-            match surface_at_in_view(editor, &active_view, c) {
+            // As on the projector's canvas, a click goes through a locked surface.
+            match topmost_in_view(editor, &active_view, c, |s| !s.locked) {
                 Some(id) => {
                     editor.selection = Selection::Surface { id, mask: None };
                     editor.extra_selected.clear();
                 }
-                None => editor.selection = Selection::None,
+                None => {
+                    editor.selection = Selection::None;
+                    if let Some(id) = surface_at_in_view(editor, &active_view, c) {
+                        editor.status = super::handles::locked_click_words(&id);
+                    }
+                }
             }
         }
     }

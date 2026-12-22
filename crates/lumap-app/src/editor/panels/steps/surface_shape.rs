@@ -3,8 +3,9 @@
 //! laid across several surfaces.
 
 use super::super::super::Editor;
-use super::super::missing::{self, Step, Want};
+use super::super::missing::{self, waiting, Step, Want};
 use super::super::PanelState;
+use super::map_actions::LOCKED;
 use eframe::egui::{self, RichText};
 use lumap_core::project::Surface;
 use lumap_core::warp::{BezierMesh, WarpKind};
@@ -61,10 +62,10 @@ pub(super) fn shape_section(
     let has_scan = editor.scans.get(&surface.output).is_some();
     match &surface.warp {
         WarpKind::Quad(_) => four_corners(ui, editor, state, id, surface, has_scan),
-        WarpKind::Bezier(b) => curved(ui, editor, state, id, b),
+        WarpKind::Bezier(b) => curved(ui, editor, state, id, b, surface.locked),
     }
-    if ui
-        .button("Fill the whole picture")
+    let fill = egui::Button::new("Fill the whole picture");
+    if waiting(ui, !surface.locked, fill, LOCKED)
         .on_hover_text("Its corners go to the corners of the projector. Undo puts them back")
         .clicked()
     {
@@ -92,7 +93,8 @@ fn room_view_note(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Su
             .weak()
             .small(),
         );
-        if ui.small_button("Convert to Quad").clicked() {
+        let convert = egui::Button::new("Convert to Quad").small();
+        if waiting(ui, !surface.locked, convert, LOCKED).clicked() {
             editor.convert_room_view_surface_to_quad(id);
         }
     });
@@ -153,8 +155,8 @@ fn four_corners(
         ui.label(RichText::new(guess.words()).small());
     }
     ui.horizontal_wrapped(|ui| {
-        let make = ui
-            .button("Bend it")
+        let bend = egui::Button::new("Bend it");
+        let make = waiting(ui, !surface.locked, bend, LOCKED)
             .on_hover_text(
                 "Bend the surface onto a curved object. The two numbers beside this button \
                  are the curve's grid: patches across and patches down.",
@@ -187,12 +189,12 @@ fn fit_to_scan(
     let chosen = editor.selected_surfaces();
     if chosen.len() > 1 {
         let label = format!("{FIT_MENU} ({})", chosen.len());
-        if let Some(fit) = fit_menu(ui, editor, &label, any_scanned(editor, &chosen)) {
+        if let Some(fit) = fit_menu(ui, editor, &label, any_scanned(editor, &chosen), false) {
             fit_all(ui, editor, &chosen, fit);
         }
         return;
     }
-    let fit = fit_menu(ui, editor, FIT_MENU, has_scan);
+    let fit = fit_menu(ui, editor, FIT_MENU, has_scan, editor.is_locked(id));
     if !has_scan {
         fit_needs_scan(ui, editor, &[id.to_string()], "fit this surface to it");
     }
@@ -228,14 +230,22 @@ fn fit_to_scan(
 
 /// The menu under `label`, greyed out with the reason while it can do nothing. Gives back what
 /// was picked.
-fn fit_menu(ui: &mut egui::Ui, editor: &Editor, label: &str, has_scan: bool) -> Option<Fit> {
+fn fit_menu(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    label: &str,
+    has_scan: bool,
+    locked: bool,
+) -> Option<Fit> {
     let why = if editor.show_mode {
         FIT_NOT_LIVE
+    } else if locked {
+        LOCKED
     } else {
         FIT_NEEDS_SCAN
     };
     let mut picked = None;
-    ui.add_enabled_ui(has_scan && !editor.show_mode, |ui| {
+    ui.add_enabled_ui(has_scan && !editor.show_mode && !locked, |ui| {
         ui.menu_button(label, |ui| {
             for (fit, label, hint) in FIT_ITEMS {
                 if ui.button(label).on_hover_text(hint).clicked() {
@@ -299,7 +309,7 @@ fn fit_all(ui: &egui::Ui, editor: &mut Editor, chosen: &[String], fit: Fit) {
 /// On the card of the `chosen` surfaces: the menu that fits all of them.
 pub(super) fn fit_all_menu(ui: &mut egui::Ui, editor: &mut Editor, chosen: &[String]) {
     let scanned = any_scanned(editor, chosen);
-    if let Some(fit) = fit_menu(ui, editor, FIT_ALL_MENU, scanned) {
+    if let Some(fit) = fit_menu(ui, editor, FIT_ALL_MENU, scanned, false) {
         fit_all(ui, editor, chosen, fit);
     }
     if !scanned {
@@ -324,6 +334,7 @@ fn curved(
     state: &mut PanelState,
     id: &str,
     b: &BezierMesh,
+    locked: bool,
 ) {
     ui.label(
         RichText::new(format!(
@@ -338,22 +349,36 @@ fn curved(
         mesh_stepper(ui, state);
         let differs = (state.mesh_cols, state.mesh_rows) != (b.cols, b.rows);
         if ui
-            .add_enabled(differs, egui::Button::new("Apply patches").small())
+            .add_enabled(
+                differs && !locked,
+                egui::Button::new("Apply patches").small(),
+            )
             .on_hover_text("Redraw the curve with this many patches, keeping its shape")
-            .on_disabled_hover_text("The curve already has this many patches.")
+            .on_disabled_hover_text(if locked {
+                LOCKED
+            } else {
+                "The curve already has this many patches."
+            })
             .clicked()
         {
             apply_patches(editor, id, b, state.mesh_cols, state.mesh_rows);
         }
     });
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Flatten the curve").clicked() {
+        if waiting(ui, !locked, egui::Button::new("Flatten the curve"), LOCKED).clicked() {
             if let Ok(flat) = WarpKind::Quad(b.outer_quad()).to_bezier(b.cols, b.rows) {
                 editor.set_warp(id, WarpKind::Bezier(flat));
                 editor.commit();
             }
         }
-        if ui.button("Back to four corners").clicked() {
+        if waiting(
+            ui,
+            !locked,
+            egui::Button::new("Back to four corners"),
+            LOCKED,
+        )
+        .clicked()
+        {
             editor.set_warp(id, WarpKind::Quad(b.outer_quad()));
             editor.commit();
         }

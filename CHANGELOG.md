@@ -239,6 +239,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A locked surface now stays as it is: Fill the whole picture, Align, the Precise numbers, cut-outs, the arrow keys and Delete leave it alone and say *"wall-left is locked. Press L to unlock it."* Its card shows a padlock and **Unlock this surface**, and clicks and drags on the canvas go through it to what is under it. Its content, opacity, level and cues still change.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".

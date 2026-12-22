@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [surfaces.md, canvas.md]
 ---
 # Align, lock and order
@@ -8,11 +8,28 @@ Line surfaces up, lock the finished ones and choose which is on top.
 
 - **Align** menu: flip horizontal/vertical, rotate 90°, centre, match the
   source's aspect.
-- **Lock** (`L`) hides the handles so a finished surface cannot be nudged by accident.
+- **Lock** (`L`) keeps a finished surface as it is (see [Locked surfaces](#locked-surfaces)).
   **Duplicate** (Ctrl+D), **Up**, **Down**, **Front** and **Back** under *Layer order* change draw order, rename in the inspector,
   the *...* on a row of the tree, or a right-click there or on the canvas, for the same actions. The bar beside a selected
   surface has *Lock*, *Duplicate* and *More* (flip, rotate, fill the whole picture, bring to
   front, send to back). *Bend it* and *Delete* are in the surface's inspector.
+
+## Locked surfaces
+
+A lock holds a surface's shape, its place on the projector and its cut-outs. A padlock and the word
+*locked* mark it in the Surfaces list, and its card in the inspector says so too.
+
+- It has no handles, and what would change its shape is greyed out: *Fill the whole picture*, *Align*,
+  *Bend it*, *Fit to scan*, the *Precise* numbers, *+ cut-out* and *Delete*. An arrow key or `Delete`
+  says "wall-left is locked. Press L to unlock it."
+- On the canvas, clicks, drags and the selection box go through it to what is under it. To choose it,
+  press its name in the Surfaces list. A right-click on the canvas still finds it, to unlock it.
+- With several surfaces chosen, *Align all*, *Delete selected* and the arrow keys change the others
+  and say which stayed.
+- What it shows can still change: its content, crop, opacity, level and layer order. Cues play on it as
+  before.
+- Deleting its projector takes it along, a new scan moves it with the wall, and a corner sent by OSC,
+  MIDI or the phone still moves it.
 
 ## Several at once
 

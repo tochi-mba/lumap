@@ -817,6 +817,7 @@ pub mod lamp_glow;
 pub mod lamp_placing;
 pub mod lamps;
 pub mod live_checks;
+mod locks;
 pub mod master_fade;
 pub mod media_fit;
 mod music;

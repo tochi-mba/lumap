@@ -340,6 +340,15 @@ impl Editor {
         let Some(before) = self.project.get_param(&addr) else {
             return false;
         };
+        if let (Some("surface"), Some(id), Some("corner")) = (addr.seg(0), addr.seg(1), addr.seg(2))
+        {
+            if let Some(why) = self.locked_refusal(id) {
+                self.status.clone_from(&why);
+                // For the command bus's reply (`refusal_for`).
+                self.game.dev.said_no = Some((address.to_string(), why));
+                return false;
+            }
+        }
         // A hand on the Master fader stops a timed Master fade where it is.
         if address == "/show/master" {
             self.cancel_master_fade();
@@ -383,9 +392,9 @@ impl Editor {
             .and_then(|a| self.project.get_param(&a))
     }
 
-    /// Replaces a surface's warp through the history.
+    /// Replaces a surface's warp through the history. A locked surface keeps its own.
     pub fn set_warp(&mut self, surface: &str, warp: WarpKind) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_locked(surface) {
             return false;
         }
         let Some(before) = self.project.surface(surface).map(|s| s.warp.clone()) else {
@@ -495,9 +504,9 @@ impl Editor {
         true
     }
 
-    /// Replaces a surface's masks through the history.
+    /// Replaces a surface's masks through the history. A locked surface keeps its own.
     pub fn set_masks(&mut self, surface: &str, masks: Vec<Mask>) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_locked(surface) {
             return false;
         }
         let Some(before) = self.project.surface(surface).map(|s| s.masks.clone()) else {

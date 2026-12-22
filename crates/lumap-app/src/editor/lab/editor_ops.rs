@@ -20,6 +20,16 @@ pub(crate) fn run(
     now: Instant,
 ) -> Result<Option<Value>, String> {
     let e = &mut app.editor;
+    let shape_of = match action {
+        Action::Delete { surface, .. } => surface.as_deref(),
+        Action::Align { surface, .. }
+        | Action::Curve { surface, .. }
+        | Action::Mask { surface, .. } => Some(surface.as_str()),
+        _ => None,
+    };
+    if let Some(why) = shape_of.and_then(|id| e.locked_refusal(id)) {
+        return Err(why);
+    }
     match action {
         Action::Delete {
             surface,
@@ -62,7 +72,11 @@ pub(crate) fn run(
             if matches!(e.selection, Selection::None) && e.extra_selected.is_empty() {
                 return Err("Nothing is selected to delete (pass surface, cue, or source).".into());
             }
+            let locked = e.selected_surfaces().iter().any(|id| e.is_locked(id));
             e.delete_selection();
+            if locked {
+                return Err(e.status.clone());
+            }
             Ok(Some(json!({ "deleted": "selection" })))
         }
         Action::Duplicate { surface, cue } => {

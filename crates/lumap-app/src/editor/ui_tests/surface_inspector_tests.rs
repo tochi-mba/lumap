@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::*;
-use crate::editor::panels::steps::map_actions::{MORE_MENU, NO_PINS, NO_PINS_HINT};
+use crate::editor::panels::steps::map_actions::{LOCKED, MORE_MENU, NO_PINS, NO_PINS_HINT};
 use crate::editor::panels::steps::surface_masks::ADD_POINT_TIP;
 use crate::editor::panels::steps::surface_shape::{FIT_ALL_MENU, FIT_MENU};
 use crate::editor::panels::steps::surface_values::{percent_text, LEVEL_HINT, OPACITY_HINT};
@@ -308,6 +308,55 @@ fn the_curve_grid_is_set_beside_make_it_curved_and_not_under_precise() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn a_locked_surfaces_card_says_so_and_greys_out_what_changes_its_shape() {
+    const CARD: &str = "Locked. Its shape, its place and its cut-outs stay as they are.";
+    let greyed = |h: &Harness<'static, LumapApp>, label: &str| {
+        h.get_by_label(label).accesskit_node().is_disabled()
+    };
+    let shape = ["Fill the whole picture", "Bend it", "Delete wall-left"];
+    let mut h = on_transform();
+    click(&mut h, "Precise");
+    assert!(h.query_by_label(CARD).is_none());
+    for label in shape {
+        assert!(!greyed(&h, label), "{label}");
+    }
+    let before = surface_warp(&h, "wall-left");
+    h.state_mut().editor.set_locked("wall-left", true);
+    settle(&mut h);
+    assert!(h.query_by_label(CARD).is_some());
+    for label in shape {
+        assert!(greyed(&h, label), "{label}");
+        click(&mut h, label);
+    }
+    let field = h.get_by_role_and_label(Role::SpinButton, "Top left X");
+    assert!(field.accesskit_node().is_disabled());
+    assert_eq!(surface_warp(&h, "wall-left"), before);
+    assert!(!h
+        .get_by_role_and_label(Role::Slider, "Opacity")
+        .accesskit_node()
+        .is_disabled());
+
+    // The reason comes up under the pointer.
+    h.get_by_label("Bend it").scroll_to_me();
+    h.run_steps(26);
+    h.get_by_label("Bend it").hover();
+    h.run_steps(6);
+    assert!(h.query_all_by_label(LOCKED).count() >= 1);
+
+    click(&mut h, "Align");
+    for item in ["Flip horizontal", "Flip vertical", "Centre"] {
+        assert!(greyed(&h, item), "{item}");
+    }
+    click(&mut h, "Align");
+
+    click(&mut h, "Unlock this surface, to change its shape");
+    assert!(!h.state().editor.is_locked("wall-left"));
+    assert!(h.query_by_label(CARD).is_none());
+    click(&mut h, "Fill the whole picture");
+    assert_eq!(surface_warp(&h, "wall-left"), WarpKind::default());
 }
 
 #[test]

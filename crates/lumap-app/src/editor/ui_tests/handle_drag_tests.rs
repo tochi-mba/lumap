@@ -177,6 +177,93 @@ fn a_locked_surface_has_no_side_to_drag() {
     assert_eq!(points(&h), before);
 }
 
+/// `wall-left` over most of the picture, and in front of it a locked surface as large as the
+/// picture, with nothing to undo.
+fn under_a_locked_one() -> (Harness<'static, LumapApp>, Mapping, String) {
+    let (mut h, map) = fitting(quad(0.2, 0.2, 0.7, 0.7), false);
+    let editor = &mut h.state_mut().editor;
+    let top = editor.add_surface("left").unwrap();
+    editor.set_locked(&top, true);
+    editor.selection = Selection::None;
+    editor.history.clear();
+    settle(&mut h);
+    (h, map, top)
+}
+
+fn chosen(h: &Harness<'static, LumapApp>) -> Vec<String> {
+    h.state().editor.selected_surfaces()
+}
+
+#[test]
+fn a_surface_under_a_locked_one_is_dragged_through_it() {
+    let _settings = settings_guard();
+    let (mut h, map, top) = under_a_locked_one();
+    // Also while the locked one is the chosen one, as after it was picked in the list.
+    for locked_chosen in [false, true] {
+        if locked_chosen {
+            h.state_mut().editor.select_surface(&top, false);
+            settle(&mut h);
+        }
+        let (before, lid) = (points(&h), surface_warp(&h, &top));
+        let steps = h.state().editor.history.undo_len();
+        let from = map.to_screen(Vec2::new(0.45, 0.45));
+        let by = egui::vec2(24.0, 16.0);
+        drag(&mut h, from, from + by);
+        let want = before[0] + (map.to_norm(from + by) - map.to_norm(from));
+        let got = points(&h)[0];
+        assert!(got.distance(want) < 1e-4, "{got:?} is not {want:?}");
+        assert_eq!(surface_warp(&h, &top), lid);
+        assert_eq!(chosen(&h), ["wall-left"]);
+        assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+    }
+}
+
+#[test]
+fn a_click_goes_through_a_locked_surface_and_says_so_where_nothing_is_under_it() {
+    let _settings = settings_guard();
+    let (mut h, map, top) = under_a_locked_one();
+    click_at(&mut h, map.to_screen(Vec2::new(0.45, 0.45)));
+    assert_eq!(chosen(&h), ["wall-left"]);
+    click_at(&mut h, map.to_screen(Vec2::new(0.9, 0.45)));
+    assert!(chosen(&h).is_empty());
+    assert_eq!(
+        h.state().editor.status,
+        format!("{top} is locked, so clicks go through it. Right-click it to unlock it.")
+    );
+}
+
+#[test]
+fn a_selection_box_leaves_locked_surfaces_out() {
+    let _settings = settings_guard();
+    let (mut h, map, _top) = under_a_locked_one();
+    let from = map.to_screen(Vec2::new(0.1, 0.1));
+    drag(&mut h, from, map.to_screen(Vec2::new(0.8, 0.8)));
+    assert_eq!(chosen(&h), ["wall-left"]);
+}
+
+#[test]
+fn the_arrow_keys_and_a_drag_leave_a_chosen_locked_surface_and_say_why() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.25, 0.25, 0.6, 0.7), false);
+    h.state_mut().editor.set_locked("wall-left", true);
+    let steps = h.state().editor.history.undo_len();
+    let before = points(&h);
+    let inside = map.to_screen(Vec2::new(0.4, 0.4));
+    h.hover_at(inside);
+    settle(&mut h);
+    let said = "wall-left is locked. Press L to unlock it.";
+    h.state_mut().editor.status.clear();
+    h.key_press(Key::ArrowRight);
+    settle(&mut h);
+    assert_eq!(h.state().editor.status, said);
+    h.state_mut().editor.status.clear();
+    drag(&mut h, inside, inside + egui::vec2(30.0, 0.0));
+    assert_eq!(h.state().editor.status, said);
+    assert_eq!(chosen(&h), ["wall-left"], "L still finds it");
+    assert_eq!(points(&h), before);
+    assert_eq!(h.state().editor.history.undo_len(), steps);
+}
+
 #[test]
 fn dragging_another_surface_leaves_the_chosen_one_alone() {
     let _settings = settings_guard();
