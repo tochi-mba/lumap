@@ -130,6 +130,11 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 .on_hover_text(tip);
                 ui.separator();
             }
+            if let Some((words, why)) = crate::editor::pace::slow_here(&editor.sources) {
+                ui.label(RichText::new(words).color(crate::theme::WARNING))
+                    .on_hover_text(why);
+                ui.separator();
+            }
             if crate::editor::trouble_marks::status(ui, editor) {
                 ui.separator();
             }

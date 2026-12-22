@@ -330,9 +330,10 @@ fn status(
             .filter_map(|id| editor.project.output(id))
             .filter(|o| !super::super::outputs::waiting_for_monitor(o, monitors))
             .count();
-        // "Smooth", or how many pictures the projectors missed and what is heavy; the numbers
-        // are on hover.
+        // "Smooth", the look that is slow, or how many pictures the projectors missed and what
+        // is heavy; the numbers are on hover.
         let now = Instant::now();
+        let slow = crate::editor::pace::slow_here(&editor.sources);
         let fps_line = format!(
             "{} · {} · {}",
             lumap_core::words::count(windows, "projector window"),
@@ -344,14 +345,18 @@ fn status(
         );
         let fps_color = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
             crate::theme::LIVE
-        } else if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
+        } else if slow.is_some() || (fps > 0.0 && fps < crate::editor::pace::WARN_FPS) {
             crate::theme::SIGNAL
         } else {
             crate::theme::MUTED
         };
+        let mut numbers = crate::editor::flight::numbers(pace, now);
+        if let Some((_, why)) = slow {
+            numbers = format!("{why}\n{numbers}");
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(fps_line).color(fps_color).small())
-                .on_hover_text(crate::editor::flight::numbers(pace, now));
+                .on_hover_text(numbers);
             crate::editor::trouble_marks::status(ui, editor);
             ui.label(
                 RichText::new("Escape twice unlocks the editor")

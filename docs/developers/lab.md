@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [mcp.md, logs.md, ../reference/cli.md]
 ---
 # The lab
@@ -398,7 +398,7 @@ it, and `{"do": "clear_show"}` takes a made show out again.
 `missed` in `/lab/state` counts the pictures the projectors did not get (a late picture leaves
 the last one on the wall): `last_minute`, `show` (since show mode began), `longest_gap_ms`, and
 `projectors`, each with its own three counts. The show screen says *Smooth* when the last minute
-missed none. [The logs](logs.md#missed-pictures) says how they are counted.
+missed none and no look is slow by itself. [The logs](logs.md#missed-pictures) says how they are counted.
 
 `busy` in `/lab/state` becomes `true` if the show stays below 20 fps for several seconds while live, and `pace` says where the frames of the last two seconds went, in milliseconds a
 frame: `frame_ms` from one frame to the next, lumap's own work by part (`show_ms`, `camera_ms`,

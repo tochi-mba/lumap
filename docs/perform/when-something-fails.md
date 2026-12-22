@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [../reference/troubleshooting.md, ../ambient/after-a-restart.md]
 ---
 # When something fails in a show
@@ -44,5 +44,8 @@ Autosaves go next to the project; on the next open lumap offers to recover one.
 - **Live frame rate & busy warning.** The status bar shows the live frame rate and slowest frame
   part (turning warning colour under 30 fps; hovering shows per-part milliseconds and the
   heaviest sources). The show-mode screen says *Smooth*, or how many pictures the projectors
-  missed in the last minute and what is heavy; hover it for the numbers. If a live show stays below 20 fps for several seconds,
+  missed in the last minute and what is heavy; hover it for the numbers. A look that gives fewer
+  than 24 pictures a second for about a second is named in both places, for example `Aurora is slow
+  here`. It slows only itself: films, cameras and the other looks keep moving. Hover it for how
+  many pictures a second it reaches, and put a lighter look in its place if it stutters. If a live show stays below 20 fps for several seconds,
   the screen and go-live check warn `"The computer is busy: playing at N fps"`.

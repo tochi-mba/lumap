@@ -6,12 +6,17 @@
 
 use crate::live_input::camera::CameraBackend;
 use crate::source_set::{camera_shown, SourceCore};
+#[path = "content_thread_lanes.rs"]
+mod lanes;
 #[path = "content_thread_meta.rs"]
 mod meta;
+#[path = "content_thread_slow.rs"]
+mod slow;
 use crate::{
     ambient_post, room_light, AudioPulse, Frame, FrameSource, ShowHour, SongPlace, SourceError,
     Standby,
 };
+use lanes::Lanes;
 use lumap_core::illusion::IllusionViewpoint;
 use lumap_core::last_light::LastLightConfig;
 use lumap_core::project::{Output, Project, Source, SourceKind, Surface};
@@ -96,7 +101,7 @@ pub(crate) struct MirrorState {
     pub standby_map: HashMap<String, Standby>,
     pub playhead_map: HashMap<String, (f64, Option<f64>)>,
     pub outside_peak_val: Option<f32>,
-    pub late_sources: Vec<String>,
+    pub slow_looks: Vec<String>,
     pub buffering_ids: HashSet<String>,
     pub error_map: HashMap<String, String>,
 }
@@ -180,11 +185,6 @@ struct Inbox {
     done_q: VecDeque<WorkerResult>,
 }
 
-struct JobQueue {
-    jobs: VecDeque<Box<dyn FnOnce() + Send>>,
-    shutdown: bool,
-}
-
 struct Shared {
     inbox: Mutex<Inbox>,
     wake: Condvar,
@@ -192,8 +192,7 @@ struct Shared {
     errors: Mutex<Vec<SourceError>>,
     in_flight_count: AtomicUsize,
     unread_snapshot: AtomicBool,
-    job_q: Mutex<JobQueue>,
-    job_wake: Condvar,
+    lanes: Lanes,
 }
 
 /// App-side mirror + handle to the `lumap-content` background thread.
@@ -226,19 +225,8 @@ impl ContentMirror {
             errors: Mutex::new(Vec::new()),
             in_flight_count: AtomicUsize::new(0),
             unread_snapshot: AtomicBool::new(false),
-            job_q: Mutex::new(JobQueue {
-                jobs: VecDeque::new(),
-                shutdown: false,
-            }),
-            job_wake: Condvar::new(),
+            lanes: Lanes::start(),
         });
-        let cores = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
-        for i in 0..cores.clamp(2, 4) {
-            let s = Arc::clone(&shared);
-            let _ = std::thread::Builder::new()
-                .name(format!("lumap-content-w-{i}"))
-                .spawn(move || run_sub_worker(&s));
-        }
         let s = Arc::clone(&shared);
         let handle = std::thread::Builder::new()
             .name("lumap-content".into())
@@ -268,6 +256,7 @@ impl ContentMirror {
         self.state.behind_map.remove(id);
         self.state.standby_map.remove(id);
         self.state.playhead_map.remove(id);
+        self.state.slow_looks.retain(|slow| slow != id);
         self.state.buffering_ids.remove(id);
         self.state.error_map.remove(id);
     }
@@ -460,22 +449,15 @@ impl ContentMirror {
             reply: Arc::clone(&reply),
         });
         let extracted = wait_reply(&reply);
-        self.shutdown_sub_workers();
+        self.shared.lanes.shut();
         let _ = handle.join();
         extracted
-    }
-
-    fn shutdown_sub_workers(&self) {
-        let mut q = lock_unpoison(&self.shared.job_q);
-        q.shutdown = true;
-        q.jobs.clear();
-        self.shared.job_wake.notify_all();
     }
 }
 
 impl Drop for ContentMirror {
     fn drop(&mut self) {
-        self.shutdown_sub_workers();
+        self.shared.lanes.shut();
         if let Some(handle) = self.handle.take() {
             self.send_cmd(ContentCmd::Shutdown);
             let _ = handle.join();
@@ -491,24 +473,6 @@ fn wait_reply<T>(reply: &(Mutex<Option<T>>, Condvar)) -> Option<T> {
     g.take()
 }
 
-fn run_sub_worker(shared: &Shared) {
-    loop {
-        let job = {
-            let mut q = lock_unpoison(&shared.job_q);
-            while q.jobs.is_empty() && !q.shutdown {
-                q = wait_unpoison(&shared.job_wake, q);
-            }
-            if q.shutdown {
-                return;
-            }
-            q.jobs.pop_front()
-        };
-        if let Some(job) = job {
-            job();
-        }
-    }
-}
-
 struct WorkerState {
     core: SourceCore,
     cache: HashMap<String, Arc<Frame>>,
@@ -517,7 +481,7 @@ struct WorkerState {
     last_project: Option<Box<Project>>,
     batch_seq: u64,
     next_job_id: u64,
-    late_sources: Vec<String>,
+    slow: slow::Slowness,
 }
 
 impl WorkerState {
@@ -530,7 +494,7 @@ impl WorkerState {
             last_project: None,
             batch_seq: 0,
             next_job_id: 0,
-            late_sources: Vec::new(),
+            slow: slow::Slowness::default(),
         }
     }
 
@@ -577,6 +541,7 @@ impl WorkerState {
             self.core.sources.insert(res.id.clone(), src);
             self.core.post_memo.insert(res.id.clone(), res.memo);
             if let Some(f) = res.frame {
+                self.slow.drew(&res.id, res.elapsed_ms);
                 self.core
                     .source_ms
                     .entry(res.id.clone())
@@ -651,7 +616,7 @@ impl WorkerState {
 
     fn snapshot(&self) -> ContentSnapshot {
         let mut state = MirrorState {
-            late_sources: self.late_sources.clone(),
+            slow_looks: self.slow.slow(),
             ..MirrorState::default()
         };
         for (id, src) in &self.core.sources {
@@ -689,6 +654,7 @@ impl WorkerState {
                 self.cache.remove(&id);
                 self.core.cameras.remove(&id);
                 self.core.source_ms.remove(&id);
+                self.slow.forget(&id);
                 self.core.post_memo.remove(&id);
                 source.set_room_light(self.core.room_light);
                 source.set_audio_pulse(self.core.pulse);
@@ -707,6 +673,7 @@ impl WorkerState {
                 self.core.cameras.remove(&id);
                 self.core.opened_kinds.remove(&id);
                 self.core.source_ms.remove(&id);
+                self.slow.forget(&id);
                 self.core.post_memo.remove(&id);
                 ControlFlow::Dirty
             }
@@ -849,11 +816,13 @@ impl WorkerState {
             };
             if !src.is_live() && !src.rests() && self.cache.contains_key(&id) {
                 self.core.source_ms.remove(&id);
+                self.slow.forget(&id);
                 continue;
             }
             if src.rests() && self.cache.contains_key(&id) && !shown_flag {
                 src.rest(self.core.time);
                 self.core.source_ms.remove(&id);
+                self.slow.forget(&id);
                 continue;
             }
             self.next_job_id += 1;
@@ -885,36 +854,33 @@ impl WorkerState {
 
         let room_light = self.core.room_light;
         let time = self.core.time;
-        if !to_draw.is_empty() {
-            let mut q = lock_unpoison(&shared.job_q);
-            for (job_id, id, mut src, mut memo, pack, kind) in to_draw {
-                let shared_w = Arc::clone(shared);
-                q.jobs.push_back(Box::new(move || {
-                    let started = Instant::now();
-                    let frame = src.frame(time).map(|f| {
-                        ambient_post::post_process(
-                            kind.as_ref(),
-                            f,
-                            pack.as_ref(),
-                            room_light,
-                            time,
-                            &mut memo,
-                        )
-                    });
-                    let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
-                    let mut inbox = lock_unpoison(&shared_w.inbox);
-                    inbox.done_q.push_back(WorkerResult {
-                        job_id,
-                        id,
-                        src,
-                        memo,
-                        frame,
-                        elapsed_ms,
-                    });
-                    shared_w.wake.notify_all();
-                }));
-            }
-            shared.job_wake.notify_all();
+        for (job_id, id, mut src, mut memo, pack, kind) in to_draw {
+            let shared_w = Arc::clone(shared);
+            let lane = shared.lanes.of(kind.as_ref());
+            lane.give(Box::new(move || {
+                let started = Instant::now();
+                let frame = src.frame(time).map(|f| {
+                    ambient_post::post_process(
+                        kind.as_ref(),
+                        f,
+                        pack.as_ref(),
+                        room_light,
+                        time,
+                        &mut memo,
+                    )
+                });
+                let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
+                let mut inbox = lock_unpoison(&shared_w.inbox);
+                inbox.done_q.push_back(WorkerResult {
+                    job_id,
+                    id,
+                    src,
+                    memo,
+                    frame,
+                    elapsed_ms,
+                });
+                shared_w.wake.notify_all();
+            }));
         }
 
         let deadline = Instant::now() + BATCH_COALESCE;
@@ -949,13 +915,6 @@ impl WorkerState {
             self.drain_done(done, shared);
         }
 
-        self.late_sources = self
-            .in_flight
-            .values()
-            .filter(|m| m.batch == batch && !m.pending_remove)
-            .map(|m| m.id.clone())
-            .collect();
-        self.late_sources.sort();
         self.publish(shared);
     }
 }
