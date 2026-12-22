@@ -6,6 +6,7 @@
 //! several. Everything that draws or lists lamps (the wall, the simulator, the lab, the cards)
 //! asks [`Editor::room_lamps`], so a lamp has one name, one colour and one place everywhere.
 
+use super::lamp_placing::Stands;
 use super::pad_book::known_by_itself;
 use super::pad_live::Light;
 use super::pads::PadView;
@@ -46,8 +47,13 @@ pub struct RoomLamp {
     pub name: String,
     /// Whether it is switched on and connected.
     pub here: bool,
-    /// Where it stands, once it was located or placed by hand.
+    /// The place the show keeps for it, once it was located or placed by hand.
     pub place: Option<ControllerLocation>,
+    /// What is known of where it stands.
+    pub stands: Stands,
+    /// Where it is taken to stand now, for everything drawn round it: its place, or where its
+    /// controller points while it has none.
+    pub at: Option<ControllerLocation>,
     /// What its light bar shows.
     pub rgb: [u8; 3],
 }
@@ -74,13 +80,18 @@ impl Editor {
         if game.has_lamps() {
             return game
                 .active_lamps()
-                .map(|(number, lamp)| RoomLamp {
-                    id: lamp.id.clone(),
-                    number,
-                    name: self.pad_name(&lamp.id),
-                    here: pads.find(&lamp.id).is_some(),
-                    place: lamp.location.clone(),
-                    rgb: self.lamp_rgb(lamp),
+                .map(|(number, lamp)| {
+                    let (stands, at) = self.lamp_stands(&lamp.id, lamp.location.as_ref());
+                    RoomLamp {
+                        id: lamp.id.clone(),
+                        number,
+                        name: self.pad_name(&lamp.id),
+                        here: pads.find(&lamp.id).is_some(),
+                        place: lamp.location.clone(),
+                        stands,
+                        at,
+                        rgb: self.lamp_rgb(lamp),
+                    }
                 })
                 .collect();
         }
@@ -88,12 +99,16 @@ impl Editor {
         if pad.is_none() && game.controller_location.is_none() {
             return Vec::new();
         }
+        let id = pad.map(|p| p.id.clone()).unwrap_or_default();
+        let (stands, at) = self.lamp_stands(&id, game.controller_location.as_ref());
         vec![RoomLamp {
-            id: pad.map(|p| p.id.clone()).unwrap_or_default(),
+            id,
             number: 1,
             name: pad.map_or_else(|| "Controller".into(), |p| p.label.clone()),
             here: pad.is_some(),
             place: game.controller_location.clone(),
+            stands,
+            at,
             rgb: self.game.active_lightbar,
         }]
     }
@@ -211,6 +226,15 @@ impl Editor {
             Some(id) if id == pad.id => return ([255, 255, 255], 14, 14),
             Some(_) => return DARK,
             None => {}
+        }
+        // The lamp being placed shows whose turn it is, in the colour of its ring.
+        let placing = self.game.pads.placing.as_ref().map(|p| p.id.as_str());
+        if let Some(id) = placing.filter(|id| self.light_link(id).is_some()) {
+            return if id == pad.id {
+                (self.placing_rgb(id), 0, 0)
+            } else {
+                DARK
+            };
         }
         if !self.lights_the_room(pad) {
             if pad.role == ControllerRole::Player1 && self.game.lamp_owner == "Game" {
@@ -345,19 +369,38 @@ impl Editor {
 
     /// Puts the lamp `id` at `place` (found by the camera, or by hand), in one undoable edit.
     pub fn place_lamp(&mut self, id: &str, place: ControllerLocation) -> bool {
+        let left = self.place_left(id).filter(|left| *left != place);
         let done = self.edit_named("Place a lamp", |p| p.game.set_place(id, Some(place)));
-        if let Some(live) = self.game.pads.live.get_mut(id) {
-            live.settle();
+        if done {
+            self.settle_lamp(id, left);
         }
         done
     }
 
-    /// Forgets where the lamp `id` stands.
-    pub fn unplace_lamp(&mut self, id: &str) -> bool {
+    /// The place the lamp `id` was moved from, if it was.
+    fn place_left(&self, id: &str) -> Option<ControllerLocation> {
+        let moved = self.lamp_moved(id);
+        let place = self.project.game.place_of(id);
+        moved.then(|| place.cloned()).flatten()
+    }
+
+    /// The lamp `id` stands where the show says from now on, and no longer at `left`, which
+    /// Undo may bring back.
+    fn settle_lamp(&mut self, id: &str, left: Option<ControllerLocation>) {
         if let Some(live) = self.game.pads.live.get_mut(id) {
             live.settle();
+            live.left = left;
         }
-        self.edit_named("Take a lamp off the wall", |p| p.game.set_place(id, None))
+    }
+
+    /// Forgets where the lamp `id` stands.
+    pub fn unplace_lamp(&mut self, id: &str) -> bool {
+        let left = self.place_left(id);
+        let done = self.edit_named("Clear a lamp's place", |p| p.game.set_place(id, None));
+        if done {
+            self.settle_lamp(id, left);
+        }
+        done
     }
 
     /// Forgets everything the show and this computer keep about a controller that is not here.
@@ -478,11 +521,15 @@ impl Editor {
         roles.iter().any(|b| b.id == id)
     }
 
-    /// Whether the lamp `id` was moved since it was located. Never for one with no place.
+    /// Whether the lamp `id` was moved from the place the show keeps for it. Never for one with
+    /// no place.
     #[must_use]
     pub fn lamp_moved(&self, id: &str) -> bool {
-        self.project.game.place_of(id).is_some()
-            && self.game.pads.live.get(id).is_some_and(|l| l.moved)
+        let place = self.project.game.place_of(id);
+        let live = self.game.pads.live.get(id);
+        place
+            .zip(live)
+            .is_some_and(|(place, live)| live.moved || live.left.as_ref() == Some(place))
     }
 
     /// How far the trigger of the lamp `id` is pulled now, `0..=1`. Something leaning on a

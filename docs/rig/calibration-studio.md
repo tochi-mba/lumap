@@ -11,8 +11,8 @@ One window for scanning and for the checks you run after a scan.
 **What it is.** One window for scanning and for the checks you run after a scan. It has two
 tabs: *Quick Scan* and *Check & fine-tune*.
 
-**Where.** Rig, the *Camera* card: *Check & fine-tune...* beside *Scan the room*, or
-right-click the card and choose *Open the Calibration Studio*. Before any projector is scanned it
+**Where.** At the top of Rig: *Check & fine-tune...* beside *Scan the room*, or
+right-click the *Camera* card and choose *Open the Calibration Studio*. Before any projector is scanned it
 opens on *Quick Scan*; after, on the checklist.
 
 On *Quick Scan*, *Start Quick Scan* comes first: one click runs the same scan as *Scan the room*.

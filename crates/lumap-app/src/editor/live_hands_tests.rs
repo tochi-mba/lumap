@@ -226,3 +226,132 @@ fn a_sign_held_when_hands_are_switched_off_is_let_go() {
     app.camera_events(&Seen::default());
     assert!(app.live.previous.iter().all(|e| e.value == 0.0));
 }
+
+/// An app that can follow hands, with "Try your hands" open and what that makes of the frame.
+fn trying(mut app: LumapApp) -> LumapApp {
+    app.panels.try_hand.pretend_models();
+    app.panels.try_hand.open = true;
+    app.live.hands.wall_matters = true;
+    app.editor.hands.trying = app.only_trying();
+    assert!(app.editor.hands.trying);
+    app
+}
+
+/// The hand in the picture `i` of thirty a second, and what is told of it.
+fn look(app: &mut LumapApp, camera: &str, i: u32, at: Vec2) -> HandSight {
+    let now = Instant::now();
+    let doing = (Some(Shape::Fist), at, if i < 6 { 0.49 } else { 1.0 });
+    let seen = Seen {
+        at: Some(now),
+        changed: Some(now),
+        ..report(camera, 10.0 + f64::from(i) / 30.0, doing, Gesture::Fist)
+    };
+    app.hand_cursor(&seen);
+    app.panels.seen = Some(seen);
+    app.tell_of_the_hand(now);
+    app.panels.try_hand.news.as_ref().unwrap().sight.clone()
+}
+
+#[test]
+fn a_hand_is_told_of_by_where_the_scan_can_place_it() {
+    let camera = "Wall camera (where is it test)";
+    // Each starts anew: a line stands for a second.
+    let fresh = |scan_by: Option<&str>| match scan_by {
+        Some(by) => trying(by_a_corner(by).0),
+        None => trying(crate::editor::ui_tests::app(Editor::new(
+            demo_project(),
+            None,
+        ))),
+    };
+    assert_eq!(look(&mut fresh(None), camera, 0, START), HandSight::NoMap);
+    let other = Some("Another camera (where is it test)");
+    assert_eq!(look(&mut fresh(other), camera, 0, START), HandSight::NoMap);
+    let mut here = fresh(Some(camera));
+    assert_eq!(look(&mut here, camera, 0, START), HandSight::Seen);
+    let corner = Vec2::new(4.0, 4.0);
+    let off = look(&mut fresh(Some(camera)), camera, 0, corner);
+    assert_eq!(off, HandSight::OffTheWall);
+    // Signs need no place on the wall.
+    let mut signs = fresh(None);
+    signs.live.hands.wall_matters = false;
+    assert_eq!(look(&mut signs, camera, 0, START), HandSight::Seen);
+}
+
+#[test]
+fn a_sign_fills_up_and_is_ticked_while_the_window_is_open() {
+    let camera = "Wall camera (tick test)";
+    let mut app = trying(by_a_corner(camera).0);
+    look(&mut app, camera, 0, START);
+    look(&mut app, camera, 3, START);
+    let sign = |app: &LumapApp| app.panels.try_hand.news.as_ref().unwrap().sign.unwrap();
+    assert!(sign(&app).hold > 0.4 && !sign(&app).counts());
+    assert!(!app.panels.try_hand.signs.was_read(Gesture::Fist));
+    look(&mut app, camera, 6, START);
+    assert!(sign(&app).counts());
+    assert!(app.panels.try_hand.signs.was_read(Gesture::Fist));
+    app.panels.try_hand.open = false;
+    look(&mut app, camera, 7, START);
+    assert!(!app.panels.try_hand.signs.was_read(Gesture::Fist));
+}
+
+#[test]
+fn hands_that_are_only_tried_change_nothing_in_the_show() {
+    let camera = "Wall camera (nothing changes test)";
+    let (app, id) = by_a_corner(camera);
+    let mut app = trying(app);
+    let (before, steps) = (corner(&app, &id), app.editor.history.undo_len());
+    for i in 0..20 {
+        let at = START + Vec2::new(f64::from(i), 0.0);
+        let doing = (Some(Shape::Pinch), at, 1.0);
+        pinch(&mut app, camera, 1.0 + f64::from(i) / 30.0, doing);
+    }
+    assert_eq!(corner(&app, &id), before);
+    assert_eq!(app.editor.history.undo_len(), steps);
+    // The room, the menus and the games hear of no hand; the ring still shows it to whoever
+    // tries.
+    assert!(app.editor.hand_cursor.is_empty());
+    assert_eq!(
+        app.editor.hand_ring("left").map(|(_, down)| down),
+        Some(true)
+    );
+
+    // A blackout tied to a fist stays off.
+    app.editor.project.camera.map.learn(
+        CamKey::Gesture {
+            gesture: Gesture::Fist,
+        },
+        "/show/blackout",
+        lumap_core::midimap::MidiMode::Switch,
+    );
+    let closed = report(camera, 3.0, (Some(Shape::Fist), START, 1.0), Gesture::Fist);
+    app.camera_events(&closed);
+    assert!(!app.editor.project.blackout);
+    assert!(app.for_the_show(&closed).hands.is_empty());
+
+    // Nor does it come on as the window closes with the fist still held: only the next one is
+    // meant.
+    app.panels.seen = Some(closed.clone());
+    app.panels.try_hand.open = false;
+    app.editor.hands.trying = app.only_trying();
+    app.camera_events(&closed);
+    assert!(!app.editor.project.blackout);
+    app.panels.seen = Some(report(
+        camera,
+        4.0,
+        (Some(Shape::Open), START, 0.0),
+        Gesture::Fist,
+    ));
+    app.editor.hands.trying = app.only_trying();
+    assert!(!app.editor.hands.trying);
+    app.camera_events(&closed);
+    assert!(app.editor.project.blackout);
+}
+
+#[test]
+fn a_fist_wipes_nothing_while_hands_are_only_tried() {
+    let mut app = trying(painted("paint-tried-fist"));
+    for i in 0..30 {
+        fist(&mut app, f64::from(i) * 0.1, true);
+    }
+    assert!(!app.editor.can_bring_paint_back());
+}

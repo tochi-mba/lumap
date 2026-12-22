@@ -516,6 +516,7 @@ fn player_one_starts_in_front_of_a_located_controller() {
         stage_pos: [0.97, 0.8],
         surface_id: None,
         confidence: 0.9,
+        by_hand: false,
     });
     let game = LightChase::from_stage_kit(&room);
     assert!((game.home_x() - 0.9).abs() < 1e-6);

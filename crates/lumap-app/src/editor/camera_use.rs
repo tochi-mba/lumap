@@ -146,6 +146,7 @@ impl LumapApp {
             (soon && !filming, User::RecordingSoon),
             (looked_at, User::Preview),
             (shown_the_room, User::CompanionView),
+            (self.editor.borrow.up(), User::Borrow),
             (
                 self.panels.lab.active && self.panels.lab.is_working(now),
                 User::Program,

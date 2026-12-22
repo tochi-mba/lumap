@@ -345,6 +345,7 @@ impl LumapApp {
     pub(crate) fn run_scan_action(&mut self, actions: &panels::Actions, now: Instant) {
         self.run_sees_actions(actions, now);
         self.run_spot_test(actions.spot_test, now);
+        self.run_tape_action(actions, now);
         if actions.scan_reveal {
             self.start_reveal(now);
         }
@@ -394,6 +395,10 @@ impl LumapApp {
                 self.live.beacon_dark_hold = self.panels.scan_sheet;
             }
         }
+        if actions.place_lamps && self.editor.start_placing_all() {
+            // The canvas is where the ring is.
+            (self.panels.scan_sheet, self.panels.home) = (false, false);
+        }
         if let Some(id) = &actions.locate_lamp {
             self.editor.exit_tool_stage();
             if self.optical_scan_active() || self.live.put_back.busy() {
@@ -428,6 +433,7 @@ impl LumapApp {
 
     /// Starts finding the controllers `lamps` by their light bars, one after another.
     fn start_locating(&mut self, lamps: Vec<String>, now: Instant) {
+        self.editor.stop_placing();
         self.live.beacon_dark_hold = false;
         self.live.beacon = Some(scan::beacon::BeaconScan::start(lamps, now));
     }
@@ -703,6 +709,7 @@ mod tests {
             stage_pos: [0.6, 0.5],
             surface_id: None,
             confidence: 0.95,
+            by_hand: false,
         });
 
         // 1. Projector scan active -> forces controller completely dark even in Manual lamp mode.

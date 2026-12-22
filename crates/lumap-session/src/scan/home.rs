@@ -101,11 +101,19 @@ fn name_in(full: &Path, base: &Path) -> String {
 
 /// Copies the folder `from` to `to`, whole or not at all, in place of one that is there. `to`
 /// must lie strictly inside `within`, and `from` must not be `to` or inside it.
+///
+/// Every copy lumap makes of a scan is made here (Save As, a saved or exported room, a room
+/// loaded into a show), and none takes the photos kept with the scan along: they show
+/// somebody's room, and were kept for this computer (see `scan::tape`).
 pub(crate) fn copy_folder(from: &Path, to: &Path, within: &Path) -> std::io::Result<()> {
     fn copy_into(from: &Path, to: &Path) -> std::io::Result<()> {
+        let is_scan = from.join("scan.toml").is_file();
         std::fs::create_dir_all(to)?;
         for entry in std::fs::read_dir(from)? {
             let entry = entry?;
+            if is_scan && entry.file_name() == super::tape::FOLDER {
+                continue;
+            }
             let target = to.join(entry.file_name());
             if entry.file_type()?.is_dir() {
                 copy_into(&entry.path(), &target)?;

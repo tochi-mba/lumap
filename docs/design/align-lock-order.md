@@ -17,7 +17,9 @@ Line surfaces up, lock the finished ones and choose which is on top.
 ## Several at once
 
 Select several surfaces with `Shift` and a click. *Align all* in the inspector then flips, turns, centres or fits
-every one of them in one step.
+every one of them in one step. *Fit all to scan* beside it lines them all up with what the scan saw
+(the ways are those of [*Fit to scan*](whole-room.md#map-with-the-wall)). It says how many moved, how
+many fitted already, and which could not be fitted and why. One Undo takes all of it back.
 
 A **group** keeps surfaces together in the Surfaces list, so you can lock or hide them as one:
 

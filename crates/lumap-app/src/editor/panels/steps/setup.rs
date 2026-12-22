@@ -48,7 +48,7 @@ pub fn placement_label(output: &Output, monitors: &[MonitorInfo]) -> String {
     }
 }
 
-/// The left panel in Setup: one card per projector.
+/// The left panel in Setup: the scan of the room, one card per projector, and the camera's.
 pub fn projector_list(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -64,6 +64,7 @@ pub fn projector_list(
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
+                super::camera::scan_card(ui, editor, camera, state, actions);
                 ui.horizontal_wrapped(|ui| {
                     ui.heading("Projectors");
                     crate::theme::keycap(ui, &editor.project.outputs.len().to_string());

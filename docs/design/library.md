@@ -23,8 +23,7 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
   projected light feathers smoothly to black instead of drawing a sharp rectangle edge. **Last
   Light** is a sunset to fall asleep by, which stays dark until morning or until the time you ask
   ([Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light)), and **Borrow a
-  Colour** samples colours from a real object or photo into a spilled-paint room flood (also
-  drivable from the phone remote's *Match object* camera sampler).
+  Colour** takes the colour of a thing you hold up to the wall (see below).
   **Hidden Strip Lights** spills a soft glow out from behind one mapped shelf or picture while
   the object itself stays dark ([Room effects](room-effects.md#hidden-strip-lights)).
   The look *Window light* (in *Looks*, *Facade*) lays light from a window that is not there
@@ -42,6 +41,34 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
 - **Set up:** *Grid*, *Colour bars*, *Checker*, and *Grey ramp* go up on one projector, pixel for
   pixel, over your show (the **Tool stage**). Nothing in the show changes and there is nothing to
   undo. If the projector's window was closed it opens for the pattern and closes again after.
+
+### Borrow a Colour
+
+1. Press the tile. It goes on the selected surface, or on the largest one, and a ring of white
+   light comes up on it. Keep the ring empty for a few seconds: lumap looks at the bare wall in it.
+2. Hold something with a colour in the ring, flat against the wall and still: a scarf, an apple,
+   a book. The rim fills in its colour.
+3. When the rim is full, the colour runs out of the ring over the surface and settles into a soft
+   pool of light. On a scanned wall it runs along the real edges; without a scan it spreads evenly.
+
+The card in the library says what the ring sees, and what to do:
+
+- A hand, and things that are grey, white or in shadow, are not taken by themselves. *Take it as it
+  is* takes them. Black is never taken, as no light can show it.
+- *Borrow again* puts another colour in place of a wrong one. *Undo* takes the last one back.
+- *Boost (%)* is how strong the colour is, and *Keeps* is how many colours the wall holds: it drifts
+  through them, one at a time. *Colour seam* is where the two newest meet.
+- *Where the ring waits* is the side of the wall, or a surface. On a scanned wall the ring moves a
+  little, to a bare spot.
+
+Without a camera the ring does not stay up. Use *Match object* on the phone, or choose a colour
+beside *Pick a colour* and press *Use this colour*. While a show runs nothing is borrowed, and the
+colours on the wall stay as they are. The ring goes away by itself when nobody uses it for a minute
+and a half, and when a scan or a blackout needs the wall.
+
+The colour is measured against the bare wall in the same white light, which takes out most of the
+room's light and of the camera's own tint. In a very bright room, or with a camera that changes its
+colours by itself, it can still be a little off.
   - **Take it off:** press `Esc` in lumap or in the projector's window, press the tile again, or
     press *Take it off* beside the line about the wall (*On the wall: Grid, on projector left.*).
     That line is above the canvas in every workspace, and on the start page while a pattern is up.

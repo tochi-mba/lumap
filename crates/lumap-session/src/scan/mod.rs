@@ -30,6 +30,8 @@ mod store;
 pub mod surface;
 pub mod sync;
 pub mod takes;
+pub mod tape;
+mod tape_writer;
 pub mod text_bands;
 pub mod times;
 pub mod unused;
@@ -43,6 +45,7 @@ pub use store::room_model_io::{load_room_model, save_room_model};
 pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble, TURNED};
 pub use light::ScanLight;
 pub use session::careful::Care;
+pub use session::how_long;
 pub use session::story::{Pair, RepeatReason, Stage, SuspectPair, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, Purpose, ScanSession, CAMERA_MOVED};
 

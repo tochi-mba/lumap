@@ -153,9 +153,13 @@ impl LumapApp {
             || self.editor.reveal.is_some();
         // A running game is played from any page, Design and Home too.
         let playing = cfg.enabled || self.editor.builtin_game_active();
+        // A lamp is pointed at its place from any page, and an effect follows where one points.
+        let placing = self.editor.game.pads.placing.is_some();
         let want = self.live.keep_awake
-            && (!self.panels.home || playing || lamp_active || optical_or_reveal)
+            && (!self.panels.home || playing || lamp_active || optical_or_reveal || placing)
             && (playing
+                || placing
+                || super::panels::steps::room::plays_round_lamps(&self.editor)
                 || matches!(
                     self.panels.workspace,
                     Workspace::Rig

@@ -1,10 +1,10 @@
-//! *Scan the room*, first on the camera card: the button, what it does and what it needs, and
-//! which camera it looks through.
+//! *Scan the room*, on a card of its own at the top of Rig: the button, what it does and what it
+//! needs, how long it takes, and which camera it looks through and why.
 
-use super::super::super::scan::Kind;
+use super::super::super::scan::{how_long, Kind};
 use super::super::super::Editor;
 use super::super::dialogs::help_topics::{card_help_button, CardHelp};
-use super::super::scan::{StudioTab, CAREFULLY};
+use super::super::scan::{tape_ui, StudioTab, CAREFULLY};
 use super::super::{Actions, PanelState};
 use super::camera::CHECK_AND_FINE_TUNE;
 use eframe::egui::{self, RichText};
@@ -77,9 +77,11 @@ pub(super) fn section(
         ui.colored_label(crate::theme::LIVE, missing);
     }
     let about = if scanned == 0 {
-        "Each projector shows stripes for about 20 seconds while the camera watches. Then lumap \
-         knows exactly where every projector lands."
-            .to_string()
+        format!(
+            "Each projector shows stripes while the camera watches: {time}. Then lumap knows \
+             exactly where every projector lands.",
+            time = time_each(editor, cameras.device)
+        )
     } else {
         format!(
             "{scanned} of {projectors} scanned. Scan again after moving anything: your surfaces \
@@ -91,7 +93,7 @@ pub(super) fn section(
     if !placed && total > 0 {
         ui.label(
             RichText::new(
-                "Tip: select a projector above and pick its Display so the camera can see its \
+                "Tip: select a projector below and pick its Display so the camera can see its \
                  stripes.",
             )
             .weak()
@@ -104,7 +106,17 @@ pub(super) fn section(
              washes out. Two or three times as long. A bright room is scanned carefully by \
              itself.",
         );
-    largest(ui, editor, cameras);
+    which_camera(ui, editor, cameras, state.sees.compares);
+    tape_ui::choice(ui, editor, state);
+    tape_ui::kept(ui, editor, None, state, actions);
+}
+
+/// How long a scan of one projector takes with the camera opened by `device`, in words.
+pub(crate) fn time_each(editor: &Editor, device: &str) -> String {
+    let outputs = &editor.project.outputs;
+    let largest = outputs.iter().map(|o| (o.width, o.height));
+    let size = largest.max_by_key(|(w, h)| u64::from(*w) * u64::from(*h));
+    how_long::say(size.unwrap_or((1920, 1080)), editor.seen_delay(device))
 }
 
 /// The way into the Calibration Studio.
@@ -125,22 +137,33 @@ fn checks_button(ui: &mut egui::Ui, scanned: bool, actions: &mut Actions) {
     }
 }
 
-/// With several cameras: which of them sees the projector's light largest, once they have been
-/// checked, and a way to take that one.
-fn largest(ui: &mut egui::Ui, editor: &mut Editor, cameras: &Cameras<'_>) {
+/// With several cameras: which one the scan looks through, and why. `compares` says that a scan
+/// asks them first while nobody has chosen one.
+fn which_camera(ui: &mut egui::Ui, editor: &mut Editor, cameras: &Cameras<'_>, compares: bool) {
     let setup = &editor.project.camera;
+    let wall = |key: &String| !key.is_empty() && setup.looks_at(key) == LooksAt::Wall;
+    let listed = cameras.names.iter().filter(|name| wall(name)).count();
+    let chosen = !setup.main_camera().is_empty();
     let mut keys: Vec<String> = cameras.names.to_vec();
     if !cameras.names.iter().any(|name| name == cameras.device) {
         keys.push(cameras.device.to_string());
     }
-    keys.retain(|key| !key.is_empty() && setup.looks_at(key) == LooksAt::Wall);
+    keys.retain(wall);
+    let line = |ui: &mut egui::Ui, said: String| {
+        ui.add(egui::Label::new(RichText::new(said).weak().small()).wrap());
+    };
     let Some(best) = editor.widest_camera(&keys) else {
+        if !chosen && listed > 1 {
+            line(ui, not_chosen(listed, cameras.device, compares));
+        }
         return;
     };
     if best == cameras.device {
-        let said = "Of your cameras, this one sees the projector's light largest, so the scan \
-                    uses it. You can choose another below.";
-        ui.add(egui::Label::new(RichText::new(said).weak().small()).wrap());
+        let said = format!(
+            "The scan uses {best}: of your cameras it sees the projector's light largest. You \
+             can choose another below."
+        );
+        line(ui, said);
         return;
     }
     if !cameras.names.contains(&best) {
@@ -157,5 +180,20 @@ fn largest(ui: &mut egui::Ui, editor: &mut Editor, cameras: &Cameras<'_>) {
         .clicked()
     {
         editor.edit(move |p| p.camera.choose_main_camera(best));
+    }
+}
+
+/// What a scan does while there are `n` cameras and nobody has chosen one.
+fn not_chosen(n: usize, first: &str, compares: bool) -> String {
+    if compares {
+        format!(
+            "You have {n} cameras and have not chosen one. The scan starts by looking through \
+             each, and uses the one that sees the projector's light largest."
+        )
+    } else {
+        format!(
+            "You have {n} cameras and have not chosen one, so the scan uses {first}, the first \
+             in the list. You can choose another below."
+        )
     }
 }

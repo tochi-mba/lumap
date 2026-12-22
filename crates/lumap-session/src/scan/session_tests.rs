@@ -401,6 +401,19 @@ pub(super) fn run_scan_with(
     source: impl Fn(usize) -> usize + Send + Sync + 'static,
     grow_after: usize,
     dir: &std::path::Path,
+    between: impl FnMut(&ScanSession, &mut Editor),
+) -> (ScanSession, Editor) {
+    run_scan_as(name, before, source, grow_after, dir, |s| s, between)
+}
+
+/// [`run_scan_with`], with `prepare` having the session before its first tick.
+pub(super) fn run_scan_as(
+    name: &str,
+    before: u8,
+    source: impl Fn(usize) -> usize + Send + Sync + 'static,
+    grow_after: usize,
+    dir: &std::path::Path,
+    prepare: impl FnOnce(ScanSession) -> ScanSession,
     mut between: impl FnMut(&ScanSession, &mut Editor),
 ) -> (ScanSession, Editor) {
     let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::new(Mutex::new(Vec::new()));
@@ -462,7 +475,8 @@ pub(super) fn run_scan_with(
     // every run photographs the same frames.
     assert!(eventually(|| hub.ensure(name, start).is_some()));
     let root = editor.scan_root();
-    let mut session = ScanSession::start(Kind::Full, &editor, &["p".into()], name, root, start);
+    let session = ScanSession::start(Kind::Full, &editor, &["p".into()], name, root, start);
+    let mut session = prepare(session);
     let mut now = start;
     for _ in 0..40_000 {
         shown

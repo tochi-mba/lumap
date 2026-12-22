@@ -44,6 +44,8 @@ impl LumapApp {
             && self.editor.scan_pattern.is_none()
             // A put-back asked for has the wall next: its dots are not photographed under white.
             && !self.live.put_back.busy()
+            // A ring somebody holds a thing in is read by its light.
+            && !self.editor.borrow.up()
             // Its full white would light whoever the dimming keeps out of the light.
             && self.editor.beams.is_empty()
             && self.camera_device().is_some()

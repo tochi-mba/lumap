@@ -775,8 +775,7 @@ pub(super) fn paint_camera_preview_with_stale_age(
     ui: &mut egui::Ui,
     texture: &egui::TextureHandle,
     stale_secs: Option<u64>,
-    desk_seen: Option<&lumap_session::vision::Seen>,
-    wiping: Option<f64>,
+    hands: Option<(&lumap_session::vision::Seen, &super::hand_marks::Marks<'_>)>,
 ) {
     let size = texture.size_vec2();
     let width = ui.available_width().min(300.0);
@@ -810,7 +809,7 @@ pub(super) fn paint_camera_preview_with_stale_age(
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Image, true, "Drawing webcam preview")
     });
-    if let Some(seen) = desk_seen {
-        super::try_hand::paint_hands(&ui.painter_at(rect), rect, seen, true, wiping);
+    if let Some((seen, marks)) = hands {
+        super::hand_marks::paint_hands(&ui.painter_at(rect), rect, seen, marks);
     }
 }

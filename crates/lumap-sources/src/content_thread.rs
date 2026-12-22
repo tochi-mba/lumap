@@ -6,7 +6,6 @@
 
 use crate::live_input::camera::CameraBackend;
 use crate::source_set::{camera_shown, SourceCore};
-
 #[path = "content_thread_meta.rs"]
 mod meta;
 use crate::{
@@ -49,6 +48,7 @@ pub(crate) struct SyncStamp {
     location: Option<SunLocation>,
     /// Which sources are a Last Light, and its settings: both kept beside the show's own fields.
     last_light: Option<(Vec<bool>, LastLightConfig)>,
+    borrow: [Option<serde_json::Value>; 2],
 }
 
 impl SyncStamp {
@@ -61,6 +61,7 @@ impl SyncStamp {
             viewpoints: project.viewpoints.clone(),
             location: project.ambient.location,
             last_light: last_light_of(project),
+            borrow: crate::borrow_colour_src::stamp(project),
         }
     }
 }

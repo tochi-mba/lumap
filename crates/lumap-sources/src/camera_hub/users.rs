@@ -34,6 +34,8 @@ pub enum User {
     Zones,
     /// A hand moves corners on the wall.
     Corners,
+    /// Borrow a Colour looks at what is held in its ring.
+    Borrow,
     /// A game is played with it.
     Game,
     /// The companion follows somebody.
@@ -66,6 +68,7 @@ impl User {
             Self::Beam => "Keeping the projector's light out of people's eyes.",
             Self::Zones => "Watching your zones and gestures.",
             Self::Corners => "Following a hand, to move corners.",
+            Self::Borrow => "Looking at what you hold in the ring, for Borrow a Colour.",
             Self::Game => "Following a hand or a light, for the game.",
             Self::Companion => "Following you, for the companion.",
             Self::CompanionView => "Showing the room to the companion.",

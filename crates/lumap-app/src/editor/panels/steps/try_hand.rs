@@ -1,63 +1,42 @@
-//! "Try your hand": the one place that shows what lumap sees of a hand. It has three doors, all
-//! under its name: beside paint that is drawn by hand, beside Hands above the canvas, and on the
-//! Camera card where signs are tied to things. Each has a mark with the state in a few words.
+//! "Try your hands": the one place that shows what lumap sees of a hand and which signs it
+//! reads. Nothing in the show changes while it is open. It has a door, under its name, wherever
+//! hands are turned on or a sign is given something to do: beside paint that is drawn by hand,
+//! beside Hands above the canvas, on the Camera card, and beside the sign of an automation. All
+//! but the last have a mark with the state in a few words.
 
 use super::super::super::Editor;
 use super::super::PanelState;
+use super::hand_marks::{paint_hands, sign_tile, Marks};
 use crate::theme::PillTone;
-use eframe::egui::{self, RichText, Stroke};
+use eframe::egui::{self, RichText};
 use lumap_core::cammap::{CamKey, Gesture};
 use lumap_core::project::LooksAt;
-use lumap_session::hand_point::{meant, reading};
-use lumap_session::hand_sight::{late_words, HandSight};
+use lumap_session::hand_sight::HandSight;
+use lumap_session::hand_watch::{HandNumbers, SignNow, SignWatch};
 use lumap_session::vision::Seen;
 use lumap_sources::Frame;
-use lumap_vision::gestures::pinch_point;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The name of the window and of every button that opens it.
-pub const TRY_HAND: &str = "Try your hand";
+pub const TRY_HAND: &str = "Try your hands";
 /// The switch that says whether hands are followed at all.
 pub const FOLLOW: &str = "Follow hands";
 /// The button that undoes the last wipe.
 pub const BRING_BACK: &str = "Bring the paint back";
+/// The switch that keeps the ring round a hand on the wall in a live show.
+pub const RING_LIVE: &str = "Show the ring in a live show";
+/// The button that closes the window.
+pub const DONE: &str = "Done";
 
 /// How long an answer about the hand models is kept: it is read from the disk.
 const MODELS_KEPT: Duration = Duration::from_secs(2);
 
-/// The lines between the 21 points of a hand, joint to joint.
-const BONES: [[usize; 2]; 21] = [
-    [0, 1],
-    [1, 2],
-    [2, 3],
-    [3, 4],
-    [0, 5],
-    [5, 6],
-    [6, 7],
-    [7, 8],
-    [5, 9],
-    [9, 10],
-    [10, 11],
-    [11, 12],
-    [9, 13],
-    [13, 14],
-    [14, 15],
-    [15, 16],
-    [13, 17],
-    [17, 18],
-    [18, 19],
-    [19, 20],
-    [0, 17],
-];
-
 /// What the app knows of the hand in this frame.
 #[derive(Clone)]
 pub struct HandNews {
-    /// Whether it is seen, and why not.
+    /// Whether it is seen, and why not: the line that is told, which stands for a while.
     pub sight: HandSight,
-    /// How many seconds late the camera is, when that is enough to notice.
-    pub late: Option<f64>,
     /// Something follows hands now, so there is a state to tell.
     pub wanted: bool,
     /// The camera's last report.
@@ -66,6 +45,8 @@ pub struct HandNews {
     pub mirrored: bool,
     /// Its newest picture, while the window is open.
     pub frame: Option<Arc<Frame>>,
+    /// The sign the hand makes.
+    pub sign: Option<SignNow>,
 }
 
 /// The window's state.
@@ -75,6 +56,10 @@ pub struct TryHand {
     pub open: bool,
     /// What the app knows, made anew in every frame.
     pub news: Option<HandNews>,
+    /// The number of each followed hand.
+    pub numbers: HandNumbers,
+    /// The sign the hand makes, and the ones that were read since the window opened.
+    pub signs: SignWatch,
     /// What a test says the camera sees.
     #[cfg(test)]
     pub pretend: Option<HandNews>,
@@ -98,6 +83,27 @@ impl TryHand {
         self.models = Some((now, why.clone()));
         why
     }
+
+    /// As if the hand models were installed: tests run without them.
+    #[cfg(test)]
+    pub fn pretend_models(&mut self) {
+        self.models = Some((Instant::now() + Duration::from_hours(1), None));
+    }
+
+    /// What to write beside the hands of the report `seen`. The sign, and the fist that wipes,
+    /// are told of the camera whose hand is followed for them, and of no other.
+    pub fn marks(&self, seen: &Seen, mirrored: bool, wiping: Option<f64>) -> Marks<'_> {
+        let same = self.news.as_ref().filter(|n| {
+            let told = n.seen.as_ref().map(|s| &s.camera);
+            told == Some(&seen.camera)
+        });
+        Marks {
+            mirrored,
+            wiping: wiping.filter(|_| same.is_some()),
+            numbers: &self.numbers,
+            sign: same.and_then(|n| n.sign),
+        }
+    }
 }
 
 /// The button that opens the window, with a mark beside it that says whether the hand is seen.
@@ -118,6 +124,21 @@ pub fn door(ui: &mut egui::Ui, state: &mut PanelState) {
     }
 }
 
+fn asked_id() -> egui::Id {
+    egui::Id::unique("lumap-try-your-hands-asked")
+}
+
+/// The same button where nothing of the panels' state is at hand.
+pub fn small_door(ui: &mut egui::Ui) {
+    if ui
+        .small_button(TRY_HAND)
+        .on_hover_text("See whether lumap reads your sign, without starting anything")
+        .clicked()
+    {
+        ui.data_mut(|d| d.insert_temp(asked_id(), true));
+    }
+}
+
 fn tone(sight: &HandSight) -> PillTone {
     match sight {
         HandSight::Seen => PillTone::Signal,
@@ -130,14 +151,13 @@ fn tone(sight: &HandSight) -> PillTone {
 pub fn for_signs(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
     ui.horizontal_wrapped(|ui| door(ui, state));
     let news = state.try_hand.news.as_ref();
-    if let Some(HandSight::Missing(why)) = news.map(|n| &n.sight) {
-        let words = HandSight::Missing(why.clone()).words();
-        ui.colored_label(crate::theme::LIVE, words);
-        ui.label(
-            RichText::new("Zones work without them. Installing lumap again puts them back.")
-                .weak()
-                .small(),
-        );
+    if let Some(news) = news {
+        if matches!(news.sight, HandSight::Missing(_)) {
+            ui.colored_label(crate::theme::LIVE, news.sight.words());
+            ui.label(RichText::new("Zones work without them.").weak().small());
+        } else if news.wanted && news.sight != HandSight::Seen {
+            ui.label(RichText::new(news.sight.words()).weak().small());
+        }
     }
     let camera = &editor.project.camera;
     let swipes = camera.map.mappings.iter().any(|m| {
@@ -162,48 +182,107 @@ pub fn for_signs(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
     }
 }
 
-/// The window, while it is open. A live show closes it (see `LumapApp::tell_of_the_hand`).
+/// The window, while it is open. A live show closes it (see `LumapApp::tell_of_the_hand`), and so
+/// does Escape.
 pub fn window(ctx: &egui::Context, editor: &mut Editor, state: &mut PanelState) {
+    let asked = ctx.data_mut(|d| d.remove_temp::<bool>(asked_id()));
+    state.try_hand.open |= asked.is_some();
+    if editor.show_mode {
+        state.try_hand.open = false;
+    }
     if !state.try_hand.open {
         return;
     }
     let mut open = true;
+    let mut done = false;
     let room = ctx.content_rect();
     let width = (room.width() - 48.0).clamp(240.0, 480.0);
     egui::Window::new(TRY_HAND)
         .open(&mut open)
         .default_width(width)
         .max_width(width)
-        .max_height((room.height() - 64.0).max(160.0))
         .resizable(false)
         .collapsible(false)
-        .vscroll(true)
-        .show(ctx, |ui| contents(ui, editor, &mut state.try_hand));
-    state.try_hand.open = open;
+        .show(ctx, |ui| {
+            // Only what is above the switches scrolls: the way out is always on the screen.
+            egui::ScrollArea::vertical()
+                .max_height((room.height() - 220.0).max(120.0))
+                .auto_shrink([false, true])
+                .show(ui, |ui| contents(ui, editor, &mut state.try_hand));
+            done = switches(ui, editor);
+        });
+    state.try_hand.open = open && !done;
     // It follows the hand, so it keeps up with the camera.
     ctx.request_repaint_after(Duration::from_millis(33));
 }
 
-fn contents(ui: &mut egui::Ui, editor: &mut Editor, hand: &mut TryHand) {
+fn contents(ui: &mut egui::Ui, editor: &Editor, hand: &mut TryHand) {
+    let nothing = if editor.cam_learn.is_some() {
+        "Nothing in the show changes while this is open. Camera learn waits until you close it."
+    } else {
+        "Nothing in the show changes while this is open."
+    };
+    ui.label(RichText::new(nothing).weak().small());
     let news = hand.news.clone();
-    let wiping = editor.hands.wiping;
-    picture(ui, hand, news.as_ref(), wiping);
+    if let Some(news) = news.as_ref() {
+        if matches!(news.sight, HandSight::Missing(_)) {
+            what_is_missing(ui, editor, &news.sight);
+            return;
+        }
+    }
+    picture(ui, hand, news.as_ref());
     // Room for the longest of them, so that nothing below jumps while the hand comes and goes.
     ui.vertical(|ui| {
-        ui.set_min_height(84.0);
+        ui.set_min_height(66.0);
         let Some(news) = &news else {
             return;
         };
-        let words = RichText::new(news.sight.words()).family(crate::theme::strong_family());
-        ui.label(words);
-        if news.sight == HandSight::Seen {
-            let sign = sign_words(news, wiping.is_some());
-            ui.label(sign);
-        }
-        if let Some(seconds) = news.late {
-            ui.label(RichText::new(late_words(seconds)).weak());
+        told(ui, &news.sight);
+        if news.sight.good() > 0 {
+            ui.label(sign_words(news.sign));
         }
     });
+    let read = hand.signs.how_many();
+    crate::theme::section_header(ui, "Signs");
+    ui.horizontal_wrapped(|ui| {
+        for gesture in Gesture::ALL {
+            let now = news.as_ref().and_then(|n| n.sign);
+            sign_tile(ui, gesture, hand.signs.was_read(gesture), now);
+        }
+    });
+    let all = Gesture::ALL.len();
+    let words = if read == all {
+        "lumap read every sign.".to_string()
+    } else {
+        format!("{read} of {all} signs read. Hold each one for a moment.")
+    };
+    ui.label(RichText::new(words).weak().small());
+}
+
+/// The line about the hand, read aloud when it changes.
+fn told(ui: &mut egui::Ui, sight: &HandSight) {
+    let words = RichText::new(sight.words()).family(crate::theme::strong_family());
+    let line = ui.label(words);
+    line.ctx.accesskit_node_builder(line.id, |node| {
+        node.set_live(egui::accesskit::Live::Polite);
+    });
+}
+
+/// Without the hand files there is nothing to try: what is missing, and where to get it.
+fn what_is_missing(ui: &mut egui::Ui, editor: &Editor, sight: &HandSight) {
+    told(ui, sight);
+    super::super::dialogs::help_topics::external_url_button(
+        ui,
+        "Get the lumap installer",
+        crate::update::offer::RELEASES_PAGE,
+        editor.show_mode,
+        !editor.open_outputs.is_empty(),
+    );
+}
+
+/// What can be switched here. True when the window is done with.
+fn switches(ui: &mut egui::Ui, editor: &mut Editor) -> bool {
+    ui.separator();
     ui.horizontal_wrapped(|ui| {
         let mut follow = !editor.hands.off;
         crate::theme::toggle(ui, &mut follow, FOLLOW).on_hover_text(
@@ -211,6 +290,20 @@ fn contents(ui: &mut egui::Ui, editor: &mut Editor, hand: &mut TryHand) {
              start lumap anew",
         );
         editor.hands.off = !follow;
+        let mut ring = editor.project.camera.hand_ring_live;
+        let ring_switch = crate::theme::toggle(ui, &mut ring, RING_LIVE).on_hover_text(
+            "The ring that marks your hand on the wall. Off, you see it while you make the show \
+             and the audience never does",
+        );
+        if ring_switch.changed() {
+            editor.edit_named(RING_LIVE, |p| p.camera.hand_ring_live = ring);
+        }
+    });
+    let mut done = false;
+    ui.horizontal_wrapped(|ui| {
+        done = crate::theme::primary_button(ui, DONE)
+            .on_hover_text("Closes this. Escape does the same")
+            .clicked();
         if editor.can_bring_paint_back()
             && ui
                 .button(BRING_BACK)
@@ -220,42 +313,25 @@ fn contents(ui: &mut egui::Ui, editor: &mut Editor, hand: &mut TryHand) {
             editor.bring_paint_back();
         }
     });
-    ui.label(
-        RichText::new(
-            "Pinch to draw or to hold a corner. Hold any other sign for a moment. Keep a fist \
-             closed for a second to wipe the paint.",
-        )
-        .weak()
-        .small(),
-    );
+    done
 }
 
 /// Which sign the hand makes, in words.
-fn sign_words(news: &HandNews, wiping: bool) -> String {
-    if wiping {
-        return "Keep your fist closed to wipe the paint. Open it to stop.".into();
+fn sign_words(sign: Option<SignNow>) -> String {
+    match sign {
+        None => "It makes no sign now.".into(),
+        Some(sign) if sign.counts() => format!("Your sign: {}.", sign.gesture.label()),
+        Some(sign) => format!("{}: hold it a moment longer.", sign.gesture.label()),
     }
-    let readings = news
-        .seen
-        .as_ref()
-        .map(|s| meant(&s.gestures, news.mirrored));
-    let readings = readings.unwrap_or_default();
-    Gesture::ALL
-        .into_iter()
-        .find(|g| reading(&readings, *g) >= 0.5)
-        .map_or_else(
-            || "It makes no sign now.".to_string(),
-            |g| format!("Your sign: {}.", g.label()),
-        )
 }
 
 /// The camera's picture with the hand's points on it.
-fn picture(ui: &mut egui::Ui, hand: &mut TryHand, news: Option<&HandNews>, wiping: Option<f64>) {
+fn picture(ui: &mut egui::Ui, hand: &mut TryHand, news: Option<&HandNews>) {
     let frame = news.and_then(|n| n.frame.as_ref());
     let shape = frame.map_or(9.0 / 16.0, |f| f.height as f32 / f.width.max(1) as f32);
     let width = ui.available_width();
     // A phone held upright sends a tall picture: it is made to fit.
-    let height = (width * shape).min(300.0);
+    let height = (width * shape).min(240.0);
     let size = egui::vec2((height / shape).min(width), height);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
     response.widget_info(|| {
@@ -300,51 +376,8 @@ fn picture(ui: &mut egui::Ui, hand: &mut TryHand, news: Option<&HandNews>, wipin
         egui::Color32::WHITE,
     );
     if let Some(seen) = &news.seen {
-        paint_hands(&ui.painter_at(rect), rect, seen, news.mirrored, wiping);
-    }
-}
-
-/// Draws the 21 points of every hand `seen` over the camera's picture at `rect`. One the last
-/// picture missed is faint, and `wiping` (`0..=1`) closes a ring round the hand that wipes.
-pub fn paint_hands(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    seen: &Seen,
-    mirrored: bool,
-    wiping: Option<f64>,
-) {
-    let (w, h) = (f64::from(seen.size.0.max(1)), f64::from(seen.size.1.max(1)));
-    let place = |p: lumap_core::geom::Vec2| {
-        let x = (p.x / w) as f32;
-        let x = if mirrored { 1.0 - x } else { x };
-        egui::pos2(
-            rect.min.x + x * rect.width(),
-            rect.min.y + (p.y / h) as f32 * rect.height(),
-        )
-    };
-    for (i, hand) in seen.hands.iter().enumerate() {
-        let colour = if hand.carried {
-            crate::theme::SIGNAL.gamma_multiply(0.4)
-        } else {
-            crate::theme::SIGNAL
-        };
-        let points = hand.landmarks.map(place);
-        for [a, b] in BONES {
-            painter.line_segment([points[a], points[b]], Stroke::new(1.5, colour));
-        }
-        for p in points {
-            painter.circle_filled(p, 2.5, colour);
-        }
-        let tip = place(pinch_point(hand));
-        // The first hand is the one that draws and makes signs.
-        if i == 0 {
-            painter.circle_stroke(tip, 8.0, Stroke::new(2.0, egui::Color32::WHITE));
-            if reading(&seen.gestures, Gesture::Pinch) >= 0.5 {
-                painter.circle_filled(tip, 5.0, colour);
-            }
-            if let Some(share) = wiping {
-                crate::editor::outputs_paint::closing_ring(painter, tip, 15.0, share);
-            }
-        }
+        // No fist wipes anything here.
+        let marks = hand.marks(seen, news.mirrored, None);
+        paint_hands(&ui.painter_at(rect), rect, seen, &marks);
     }
 }

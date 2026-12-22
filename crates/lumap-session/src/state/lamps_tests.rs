@@ -70,6 +70,7 @@ fn place(x: f64) -> ControllerLocation {
         stage_pos: [x, 0.5],
         surface_id: None,
         confidence: 1.0,
+        by_hand: false,
     }
 }
 
@@ -341,14 +342,24 @@ fn a_moved_lamp_says_so_until_it_is_placed_again() {
     lying.state.motion = true;
     lying.state.accel = [0.0, 1.0, 0.0];
     e.place_lamp(&id(1), place(0.5));
-    e.set_pads_at(&[sony(0), lying], start);
+    // It is watched once it has lain still, and has to lie another way up for a while: one
+    // reading can be a jolt.
+    let hold = |e: &mut Editor, pad: ControllerDevice, from: u64| {
+        for ms in (from..from + 5000).step_by(20) {
+            e.set_pads_at(&[sony(0), pad], start + Duration::from_millis(ms));
+        }
+    };
+    hold(&mut e, lying, 0);
     assert!(!e.lamp_moved(&id(1)));
     let mut tipped = lying;
     tipped.state.accel = [1.0, 0.0, 0.0];
-    e.set_pads_at(&[sony(0), tipped], start + Duration::from_secs(1));
+    hold(&mut e, tipped, 5000);
     assert!(e.lamp_moved(&id(1)));
     e.place_lamp(&id(1), place(0.6));
     assert!(!e.lamp_moved(&id(1)));
+    // Undo brings back the place it was moved from, so it was moved from it again.
+    assert!(e.undo());
+    assert!(e.lamp_moved(&id(1)));
 }
 
 #[test]

@@ -92,6 +92,7 @@ impl ScanSession {
             self.tally = sync::Tally::default();
             self.story.reset();
             self.preview = None;
+            self.tape_round(&id, (w, h));
         }
         let seen = stream.frames_seen();
         if seen == self.last_seen {
@@ -219,7 +220,7 @@ impl ScanSession {
         if self.collected.len() < self.frames_per_pattern() {
             return;
         }
-        let Some(photo) = camera::median(&self.collected) else {
+        let Some(photo) = camera::median(&self.collected).map(Arc::new) else {
             return;
         };
         let aux_wb =
@@ -228,7 +229,7 @@ impl ScanSession {
             self.lead_sure = false;
             let lively = lumap_vision::feed::liveliness(photo.width, photo.height, &photo.data);
             self.white_lively = lively >= 2.0 * lumap_vision::feed::BLANK;
-            self.white_color = Some(photo.clone());
+            self.white_color = Some((*photo).clone());
         }
         let debug = !aux_wb && std::env::var_os("LUMAP_SCAN_DEBUG").is_some();
         let captures = debug.then(|| crate::scan::folders::folder_of(&self.root, &id));
@@ -255,6 +256,7 @@ impl ScanSession {
             let (dx, dy) = self.story.verify.camera_shift;
             gray = super::verify::shift_back(&gray, dx, dy);
         }
+        self.tape_photo(pattern, &photo, now);
         if let Some(step) = self.story.verify.closing_wb {
             if step == 0 {
                 self.story.verify.closing_black = Some(gray);
@@ -317,6 +319,7 @@ impl ScanSession {
         if let Some(d) = &mut self.decoder {
             d.add(self.frame, &gray);
         }
+        self.tape_read(pattern);
         if !self.extras.done(self.frame) {
             // Held up until every extra camera has photographed this pattern too.
             self.held = Some((pattern, gray));
@@ -615,6 +618,7 @@ impl ScanSession {
         self.visibility_retries = 0;
         self.lead_sure = false;
         self.dimming.next_projector();
+        self.tape_gone();
         self.code = None;
         self.decoder = None;
         self.shown = false;

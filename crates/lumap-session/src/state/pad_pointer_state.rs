@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 /// Analog trigger threshold (`0..=255`) above which the aiming trigger counts as held down.
-const TRIGGER_THRESHOLD: u8 = 64;
+const TRIGGER_THRESHOLD: u8 = super::super::lamp_placing::PULLED;
 /// Maximum frame gap (seconds) integrated into pointer motion; longer pauses reset the clock.
 const MAX_FRAME_DT_SECS: f64 = 1.0;
 /// Maximum normalised distance to grab a surface corner with the controller pointer.
@@ -217,9 +217,9 @@ fn stereo_delta(
 }
 
 impl Editor {
-    fn pointer_target_scan(&self) -> Option<std::sync::Arc<ScanData>> {
-        let target_proj = self
-            .project
+    /// The projector the pointers paint on, else the first that was scanned.
+    pub(in crate::state) fn pointer_target(&self) -> Option<String> {
+        self.project
             .sources
             .iter()
             .find_map(|s| match &s.kind {
@@ -236,8 +236,11 @@ impl Editor {
                     .into_iter()
                     .next()
                     .map(|s| s.projector.clone())
-            });
-        target_proj.and_then(|p| self.scans.get(&p))
+            })
+    }
+
+    fn pointer_target_scan(&self) -> Option<std::sync::Arc<ScanData>> {
+        self.scans.get(&self.pointed_projector()?)
     }
 
     /// Updates every connected controller's gyro pointer state at `now`. Called every frame from
@@ -262,7 +265,11 @@ impl Editor {
             .pads
             .iter()
             .enumerate()
-            .map(|(idx, p)| (idx, p.id.clone(), p.label.clone(), p.role.player(), p.state))
+            .map(|(idx, p)| {
+                let places = self.trigger_places(&p.id);
+                let seat = p.role.player();
+                (idx, p.id.clone(), p.label.clone(), seat, p.state, places)
+            })
             .collect();
 
         let hub = &mut self.game.pads.motion.pointers;
@@ -271,7 +278,7 @@ impl Editor {
             entry.trigger_down = false;
         }
         let degrees = hub.degrees_across_wall;
-        for (idx, id, label, seat_opt, state) in pads_snapshot {
+        for (idx, id, label, seat_opt, state, (placing, taken)) in pads_snapshot {
             let player_index = seat_opt.map_or(idx, |s| usize::from(s.saturating_sub(1)));
             let seat = u8::try_from(player_index.saturating_add(1)).unwrap_or(u8::MAX);
             let rgb = player_rgb(seat);
@@ -313,13 +320,15 @@ impl Editor {
             let trigger_down = state.lt.max(state.rt) >= TRIGGER_THRESHOLD;
             let center_pressed =
                 state.buttons.has(GamepadButtons::L3) || state.buttons.has(GamepadButtons::R3);
-            entry.trigger_down = trigger_down;
+            // One being placed points without its trigger, and the pull that puts it there
+            // paints and grabs nothing.
+            entry.trigger_down = trigger_down && !taken;
             entry.pointer.step_mapped(
                 PadSample {
                     dt,
                     gyro: state.gyro,
                     accel: state.accel,
-                    trigger_down,
+                    trigger_down: trigger_down || placing,
                     center_pressed,
                 },
                 |p, d| metric.delta(p, d),

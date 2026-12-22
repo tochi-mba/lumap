@@ -244,10 +244,10 @@ fn render_light_group(
     if matches!(state.library.filter, Filter::All | Filter::Light) {
         super::roomview::hidden_strip_controls(ui, editor);
         super::last_light_ui::last_light_controls(ui, editor);
+        super::borrow_colour_ui::borrow_colour_controls(ui, editor);
     }
     if state.library.filter == Filter::Light {
         super::roomview::solid_light_controls(ui, editor);
-        super::borrow_colour_ui::borrow_colour_controls(ui, editor);
     }
     (true, clicked)
 }
@@ -309,9 +309,9 @@ fn render_light_tiles(
             clicked,
             Tile::BorrowColour,
             "Borrow a Colour",
-            "Hold a colourful object in the waiting ring or Phone Remote to flood the room (one surface)",
+            &super::borrow_colour_ui::tile_hint(editor),
             TAG_ONE_SURFACE,
-            |_| None,
+            |ctx| Some((super::borrow_colour_ui::tile_picture(ctx).id(), (96, 54))),
         );
     }
     if show_strip {

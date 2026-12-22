@@ -267,7 +267,8 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
         egui::Color32::WHITE,
     );
     if let Some(seen) = &state.seen {
-        super::try_hand::paint_hands(&ui.painter_at(rect), rect, seen, false, None);
+        let marks = state.try_hand.marks(seen, false, editor.hands.wiping);
+        super::hand_marks::paint_hands(&ui.painter_at(rect), rect, seen, &marks);
     }
     let to_screen = |p: Vec2| egui::pos2(rect.min.x + p.x as f32 * w, rect.min.y + p.y as f32 * h);
     let to_norm = |p: egui::Pos2| {

@@ -91,13 +91,28 @@ plays or a scan is going. While the ambient scene is on the wall, it waits for
 
 Four more draw light on the room's shape from the scan alone,
 no camera needed: *Relief contours* (contour lines over whatever stands off the wall, lit by a
-lamp that drifts, or by the controller once it is located), *Tesla arcs* (lightning between the
+lamp that drifts, or by a controller standing in the room), *Tesla arcs* (lightning between the
 room's corners, ledge ends and peaks, reaching for the controller, which feels a light tap when
 one strikes it), *Kintsugi* (waves of molten gold along the room's edges and depth steps, from
 the controller or one anchor after another; a trigger starts a new wave) and *Shadow portals*
 (the rims of the projector's cast shadows burn and shed embers; with none, the depth steps or
 edges stand in). Each moves with the music, keeps off keep-dark clutter, and, with *Live camera
 reaction* on, answers to people's shadows too.
+
+## Effects that play round a controller
+
+*Relief contours*, *Tesla arcs*, *Kintsugi*, *Cascade and pool*, *Bioluminescent overgrowth*,
+*Room wave tank* and *Perching fireflies* play round a game controller that stands in the room. They
+run without one too.
+
+- **Give it a place.** While no controller has one, the effect's settings show *Place a controller*.
+  Press it, point the controller at the spot where it will stand and pull the trigger. With no
+  controller connected, or one that cannot point, click the spot on the canvas.
+- **Or just point.** A controller with no place is followed: hold its trigger, and the effect comes to
+  where you point until you let go.
+
+A place the camera found always wins over pointing. See
+[Controllers as lamps](../ambient/controller-lamps.md) for all of it.
 
 ## Settings and the physics effects
 
@@ -122,7 +137,7 @@ and die in its blind spots, only the crests lit; *Perching fireflies* (`fireflie
 the tops of the ledges and in the corners, the darker the wall the better, and come to flash
 together. For all four, *intensity* sets how much there is and how bright, the beat (by
 `audio_react`) sends a surge of foam, a bloom of flowers, a wave or tighter flashing, a
-controller located on the projector is a fountain, a sun the vines lean toward, a humming
+controller with a place on the projector is a fountain, a sun the vines lean toward, a humming
 subwoofer or a lantern half the fireflies circle (the Practice wall's light pointer stands
 in for it), and with `camera_react` on people's shadows and hands deflect the water, shed
 pollen from the vines, push waves and scatter the fireflies. With `respect_clutter` on

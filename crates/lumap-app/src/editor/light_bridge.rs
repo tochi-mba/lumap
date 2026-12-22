@@ -25,7 +25,7 @@ pub fn active_for_output(editor: &Editor, output_id: &str) -> Vec<(LightBridgeSt
     let lamps: Vec<[f32; 2]> = editor
         .room_lamps()
         .iter()
-        .filter_map(|l| l.place.as_ref())
+        .filter_map(|l| l.at.as_ref())
         .filter(|at| at.projector.as_deref() == Some(output_id))
         .filter_map(|at| at.projector_pos)
         .map(|[x, y]| [x as f32, y as f32])

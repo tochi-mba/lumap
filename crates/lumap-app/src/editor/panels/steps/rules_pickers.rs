@@ -236,6 +236,7 @@ pub fn gesture_picker(ui: &mut egui::Ui, rule_id: &str, gesture: &mut String) {
         })
         .response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Hand gesture"));
+    super::try_hand::small_door(ui);
 }
 
 pub fn weekday_picker(ui: &mut egui::Ui, rule_id: &str, weekday: &mut Option<String>) {

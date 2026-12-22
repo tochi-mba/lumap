@@ -269,7 +269,7 @@ pub fn linked_lamps(editor: &Editor) -> Option<String> {
         return None;
     }
     let lamps = editor.room_lamps();
-    let reached = |l: &&RoomLamp| l.here && BridgeReadiness::of(true, l.place.as_ref()).is_ready();
+    let reached = |l: &&RoomLamp| l.here && BridgeReadiness::of(true, l.at.as_ref()).is_ready();
     let (linked, others): (Vec<&RoomLamp>, Vec<&RoomLamp>) = lamps.iter().partition(reached);
     let names = |lamps: &[&RoomLamp]| -> String {
         listed(&lamps.iter().map(|l| l.name.as_str()).collect::<Vec<_>>())
@@ -318,8 +318,8 @@ fn bridge_rows(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
              steady ambient shade."
             .to_string(),
         BridgeReadiness::NotLocated | BridgeReadiness::ControllerOff => "Locate the controller \
-             with the camera so projector light can enter and leave it. Until then the lamp \
-             glows the steady ambient shade."
+             with the camera, or place it yourself, so projector light can enter and leave it. \
+             Until then the lamp glows the steady ambient shade."
             .to_string(),
     });
     ui.label(RichText::new(note).weak().small());

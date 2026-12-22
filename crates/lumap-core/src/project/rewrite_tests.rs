@@ -142,6 +142,7 @@ fn rich_cross_referenced_project() -> Project {
         stage_pos: [0.5, 0.5],
         surface_id: Some("wall-left".into()),
         confidence: 0.9,
+        by_hand: false,
     });
     p.game.lamp_mut("mac:01").location = p.game.controller_location.clone();
 

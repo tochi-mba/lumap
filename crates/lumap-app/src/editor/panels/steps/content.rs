@@ -19,6 +19,7 @@ use lumap_core::looks::LOOKS;
 use lumap_core::pet::PetConfig;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, Source, SourceKind, TestPattern};
 use lumap_session::state::tool_stage::ToolKind;
+use lumap_sources::borrow_colour_src::{is_borrow_colour_source, mark_borrow_colour_source};
 use lumap_sources::last_light_src::mark_last_light_source;
 use lumap_sources::solid_soft::{SolidLightSettings, DEFAULT_SOFT_EDGE_PCT, DEFAULT_WARMTH_K};
 use std::collections::HashMap;
@@ -198,7 +199,8 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         Tile::BorrowColour => SourceKind::Solid {
             color: lumap_core::borrow_colour::read_borrow_colour_state(&editor.project)
                 .primary_rgba()
-                .unwrap_or([0.95, 0.88, 0.12, 1.0]),
+                // Dark until something is borrowed: the ring is seen best on a dark wall.
+                .unwrap_or([0.0, 0.0, 0.0, 1.0]),
         },
         Tile::Room(effect) => super::room::effect_kind(&projector()?, *effect),
         Tile::Paint(input) => SourceKind::Paint {
@@ -239,6 +241,14 @@ fn scope_label(what: &str, surfaces: &[String]) -> String {
 
 /// Puts `tile` onto every surface in `surfaces` inside a single undo step.
 pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[String]) {
+    if *tile == Tile::BorrowColour {
+        return super::borrow_colour_ui::put_on(editor, surfaces);
+    }
+    apply_to_all(editor, tile, surfaces);
+}
+
+/// [`apply_tile_to_surfaces`] for a tile that goes on each of them.
+pub(super) fn apply_to_all(editor: &mut Editor, tile: &Tile, surfaces: &[String]) {
     if surfaces.is_empty() || apply_existing_tile(editor, tile, surfaces) {
         return;
     }
@@ -262,7 +272,10 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
             let existing_id = p
                 .sources
                 .iter()
-                .find(|s| s.kind == kind && fixed.is_none_or(|st| s.id == st))
+                .find(|s| match tile {
+                    Tile::BorrowColour => is_borrow_colour_source(p, &s.id),
+                    _ => s.kind == kind && fixed.is_none_or(|st| s.id == st),
+                })
                 .map(|s| s.id.clone());
             let source_id = existing_id.unwrap_or_else(|| {
                 let fresh = p.fresh_id(fixed.unwrap_or_else(|| kind.label()));
@@ -347,7 +360,7 @@ fn apply_light_extra_for_tile(p: &mut lumap_core::Project, source_id: &str, tile
         }
         Tile::LastLight => mark_last_light_source(p, source_id),
         Tile::BorrowColour => {
-            lumap_sources::borrow_colour_src::mark_borrow_colour_source(p, source_id);
+            mark_borrow_colour_source(p, source_id);
             lumap_core::borrow_colour::write_borrow_colour_state(
                 p,
                 &lumap_core::borrow_colour::read_borrow_colour_state(p),

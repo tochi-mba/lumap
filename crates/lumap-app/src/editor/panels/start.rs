@@ -409,8 +409,8 @@ fn set_up_my_room(
             }
             needs(
                 ui,
-                "2. Needs a projector and a camera. The projector shows stripes for about 20 \
-                 seconds while the camera learns the room.",
+                "2. Needs a projector and a camera. The projector shows stripes for a \
+                 minute or two while the camera learns the room.",
             );
             ui.end_row();
             if ui.add(wide("Snow on wall")).clicked() {

@@ -174,6 +174,9 @@ pub struct LastLightRoom {
     /// The scan each Last Light source is drawn over, by source id, in the source's own
     /// `[0, 1]^2`; a source missing here draws on a plain wall.
     pub scans: HashMap<String, Arc<LastLightScan>>,
+    /// What each Borrow a Colour is told, by source id. It has the same way from the editor to
+    /// the thread that draws as the rest of this.
+    pub borrow: HashMap<String, crate::borrow_colour_src::BorrowTold>,
 }
 
 impl SourceSet {

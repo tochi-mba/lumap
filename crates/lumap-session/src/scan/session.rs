@@ -162,7 +162,8 @@ type WorkerResult = Result<Finished, String>;
 
 /// A worker's answer.
 enum Finished {
-    Scan(Box<ScanData>),
+    /// A new scan, and whether too little was read to say where the projector's light ends.
+    Scan(Box<ScanData>, bool),
     /// A drift check, with what the extra cameras read of the projector (its coarse stripes).
     Drift(DriftReport, super::multicam::AuxViews),
 }
@@ -261,6 +262,8 @@ pub struct ScanSession {
     dimming: dimming::Dimming,
     /// The camera's focus and exposure, held for the scan.
     camera_set: camera_set::CameraSet,
+    /// The photos, when they are kept.
+    taping: taping::Taping,
     workers: Vec<Receiver<WorkerResult>>,
     purpose: Purpose,
     scans: Vec<ScanData>,
@@ -365,6 +368,7 @@ impl ScanSession {
             story: story::Story::default(),
             dimming: dimming::Dimming::default(),
             camera_set: camera_set::CameraSet::default(),
+            taping: taping::Taping::default(),
             workers: Vec::new(),
             purpose: Purpose::Room,
             scans: Vec::new(),
@@ -588,8 +592,10 @@ impl ScanSession {
     }
 
     /// Removes the folders this scan's new scans were written in that were not put in place
-    /// of a projector's own (a scan put in place is no longer there).
-    fn discard_staged(&self) {
+    /// of a projector's own (a scan put in place is no longer there), and the photos being
+    /// kept.
+    fn discard_staged(&mut self) {
+        self.tape_gone();
         for staged in &self.staged {
             if let Err(e) = super::folders::remove_inside(staged, &self.root) {
                 log::warn!(
@@ -616,6 +622,10 @@ impl ScanSession {
 
     fn restore(&mut self, editor: &mut Editor) {
         self.camera_set.give_back();
+        if self.rereading() {
+            // It lit no wall and opened no window: whatever is up is somebody else's.
+            return;
+        }
         editor.scan_pattern = None;
         editor.open_outputs.clone_from(&self.restore_open);
     }
@@ -641,10 +651,15 @@ mod checks;
 mod compare;
 #[path = "dimming.rs"]
 mod dimming;
+#[path = "how_long.rs"]
+pub mod how_long;
 #[path = "session_tick.rs"]
 mod session_tick;
 #[path = "story.rs"]
 pub mod story;
+#[path = "taping.rs"]
+mod taping;
+pub use taping::{Keeping, SHOW_RUNNING as REREAD_IN_SHOW};
 #[path = "verify.rs"]
 mod verify;
 #[path = "workers.rs"]

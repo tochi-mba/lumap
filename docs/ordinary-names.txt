@@ -238,7 +238,8 @@ Blurred
 Blurred area (box shown)
 Blurry
 Boost (%)
-Both lamps located
+Borrow again
+Borrowed so far
 Bottom
 Bottom left
 Bottom right
@@ -521,6 +522,7 @@ Delete for good
 Delete keyframe
 Delete room shortcut
 Delete selected
+Delete the photos
 Delete the room
 Delete this projector
 Delete this rule
@@ -751,7 +753,6 @@ For game developers
 Forget
 Forget centre
 Forget it
-Forget its place
 Forget this control
 Forget token
 FR
@@ -781,6 +782,7 @@ Game surface
 Gap
 Gap (px)
 Gap (s)
+Get the lumap installer
 Getting the camera ready
 Give its seat away
 Glow
@@ -909,7 +911,6 @@ It costs
 It looks at the wall now
 It looks elsewhere on purpose
 It stays there
-It was moved since it was located
 Its brightness
 Its contrast
 Its lamp
@@ -942,6 +943,7 @@ Keep the camera open
 Keep the scene off
 Keep the song's beat
 Keep them
+Keep this scan's photos
 Keep-out zone
 Keeping lumap current
 Keeps
@@ -1261,7 +1263,6 @@ Not heard yet
 Not here now
 Not listening
 Not live: the picture is frozen
-Not located yet
 Not made yet
 Not now
 Not put back
@@ -1385,6 +1386,7 @@ Phone pointers
 Photo opacity
 Photo spot
 Photographed
+Pick a colour
 Pick a new face...
 Pick a thing in the photo
 Pick no piece
@@ -1397,6 +1399,8 @@ Piece all day
 Fill
 Put back
 Put back as left.take-back
+Read this scan again
+Reading the scan again
 Scans moved away
 Stretch
 Reset the point
@@ -1415,7 +1419,6 @@ Pin virtual controller here
 Pinch hold delay
 Pinned here
 Pitch Dark
-Place it by hand
 Place on free displays
 Placement
 Placement reminder (optional)
@@ -1854,6 +1857,8 @@ Show the focus blur
 Show the laptop battery
 Show the network name
 Show the phone battery
+Show the ring
+Show the ring in a live show
 Show the room
 Show the room's edges
 Show the start page when lumap opens
@@ -1875,6 +1880,7 @@ Side by side
 Sides
 Sides of the light
 Signal
+Signs
 Silent
 Simple
 Simple thresholds
@@ -2030,6 +2036,7 @@ Switch margin
 Switch to Projector view
 Sync with scene
 SYSTEM
+Take it as it is
 Take it away
 Take it off
 Take it off the room
@@ -2041,6 +2048,7 @@ Take photo from here
 Take that look
 Take the pattern down
 Take them away again
+Take the ring down
 Take this layer off
 Take this song off
 Takes (min)
@@ -2160,7 +2168,7 @@ Try it for real
 Try it: send
 Try snow
 Try trace
-Try your hand
+Try your hands
 Tuesday
 Tuned
 Turn into a window
@@ -2228,6 +2236,7 @@ Use the new words
 Use these
 Use these notes
 Use this one
+Use this colour
 Use what is on the wall
 Use whole scanned wall
 Value
@@ -2628,3 +2637,17 @@ Big moment of
 Big moment with this cue
 Big moments
 Every effect on the wall
+
+# Putting a controller in its place in the room: each says what it does or how it is
+Clear place
+Following where you point
+Found by the camera
+Moved: place it again
+Not placed yet
+Place a controller
+Place it
+Place the controller
+Place the lamp
+Place the lamps
+Placed by you
+Recentre

@@ -24,7 +24,7 @@ use crate::camera::keep::{Answer, Keeper};
 use lumap_sources::live_input::camera::{CameraStream, Control, ControlKind};
 use lumap_vision::framing::{self, Framing};
 use search::{ExposureWalk, FocusWalk, Focused, GainWalk, Lit, Wall, DIMMEST};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -97,9 +97,21 @@ pub(super) struct CameraSet {
     mains: Option<(i32, i32)>,
     /// The wall's white was brighter or dimmer at the end than at the start all the same.
     changed: bool,
+    /// What the camera was set to when the search was done, for the photos that are kept.
+    now: Vec<Control>,
 }
 
 impl CameraSet {
+    /// What the camera is set to, by the name of each setting, and the settings it chooses by
+    /// itself. Nothing when lumap did not get to set it.
+    pub(super) fn values(&self) -> (BTreeMap<String, i32>, Vec<String>) {
+        let key = |c: &Control| c.kind.key().to_string();
+        (
+            self.now.iter().map(|c| (key(c), c.value)).collect(),
+            self.now.iter().filter(|c| c.auto).map(key).collect(),
+        )
+    }
+
     /// Hands the camera its own values back. Any number of times.
     pub(super) fn give_back(&mut self) {
         self.run = None;
@@ -135,6 +147,7 @@ impl CameraSet {
     /// before the first photo.
     pub(super) fn lent(&mut self) {
         self.held.clear();
+        self.now.clear();
         self.give_back();
     }
 
@@ -143,6 +156,7 @@ impl CameraSet {
         self.unset = Some(why);
         self.over = true;
         self.held.clear();
+        self.now.clear();
         self.give_back();
     }
 }
@@ -270,6 +284,8 @@ struct Run {
     changes: VecDeque<Change>,
     /// What the camera has, as it last said.
     has: Vec<Control>,
+    /// The same with every change made since.
+    now: Vec<Control>,
     /// What it had before lumap changed anything.
     had: Vec<Control>,
     held: Vec<ControlKind>,
@@ -304,6 +320,7 @@ impl Run {
             change: None,
             changes: VecDeque::new(),
             has: Vec::new(),
+            now: Vec::new(),
             had: Vec::new(),
             held: Vec::new(),
             left: Vec::new(),
@@ -461,6 +478,7 @@ impl Run {
                 Unset::Silent
             });
         };
+        self.now.clone_from(&has);
         self.has = has;
         match self.step {
             Step::Autofocus => return self.walk_focus(now),
@@ -483,6 +501,10 @@ impl Run {
     fn made(&mut self, (kind, value, auto): Change, answer: Answer, now: Instant) -> Status {
         let step = self.by_hand(kind).map_or(1, |c| c.step.max(1));
         let is = answer.ok().and_then(|list| list.first().copied());
+        if let Some(is) = is {
+            self.now.retain(|c| c.kind != is.kind);
+            self.now.push(is);
+        }
         let made = is.is_some_and(|c| {
             c.auto == auto && (auto || c.value.abs_diff(value) < step.unsigned_abs())
         });
@@ -839,6 +861,7 @@ impl ScanSession {
             }
             Status::Done => {
                 set.held = std::mem::take(&mut run.held);
+                set.now = std::mem::take(&mut run.now);
                 if run.stiff {
                     // Nothing was compared: the lens could not be moved.
                     run.left.retain(|k| *k != ControlKind::Focus);

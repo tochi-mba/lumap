@@ -486,7 +486,9 @@ fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {
                     }
                 }
             });
+            super::surface_shape::fit_all_menu(ui, editor, &selected);
         });
+        super::surface_shape::fit_report(ui, editor, &selected);
     });
     ui.add_space(4.0);
 }

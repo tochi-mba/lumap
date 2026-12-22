@@ -6,13 +6,16 @@ related: [scan-daylight.md, calibration-studio.md, alignment.md, ../design/picki
 
 Let the camera find the wall, the doors and the boxes your projectors light.
 
-**Scan the room** (Rig ▸ *Camera*) is the first button on the camera card. Under it, pick the
-camera and *Look through it* to aim it so every projector's picture is inside the frame, then press
-*Scan the room*. With several cameras and none picked, lumap asks each of them what it sees and
-uses the one whose picture the projector's light fills the most of. It says which, and you can pick
-another on the card. Each projector in turn
-shows white, black and stripe patterns while the others stay black: one to three minutes each,
-longer with a camera that runs behind.
+**Scan the room** is the first button in Rig, on a card above the projectors. On the *Camera* card,
+under the projectors, pick the camera and *Look through it* to aim it so every projector's picture
+is inside the frame, then press *Scan the room*. With several cameras and none chosen, lumap says
+so on the card, looks through each of them before the scan and uses the one that sees the
+projector's light largest. It says which and why, and you can choose another. A camera you chose is
+never changed, and a network camera that only the show names is not opened to compare. Each
+projector in turn shows white, black and stripe patterns while the others stay black. The photos of
+one projector take about a minute with a webcam and about a minute and a half with a phone, whose
+picture runs further behind. Setting the camera first, and photos that have to be taken again, come
+on top; a careful scan takes two or three times as long.
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
 one exposure before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`, `direct.png`,
@@ -34,8 +37,8 @@ Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on i
 (before any scan, on Quick Scan): *Check projector drift*, *Check
 alignment of all surfaces*, *Did it move?*, *Check glare* and *Sharpen unsure spots*, each with a line on
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
-results, the controller card, the Light Bridge): *Located*, *Not located yet* or *Controller
-off*, and one *Locate controller* button. With lamps in the room the row is about all of them, and
+results, the controller card, the Light Bridge): *Located*, *Placed by you*, *Not placed yet* or
+*Controller off*, with a *Locate controller* and a *Place the controller* button. With lamps in the room the row is about all of them, and
 the button looks for one after another: see [Controllers](controllers.md#locate-controller). Making your
 own Unity or Godot game for the room: see [The game kit](../developers/game-kit.md).
 *Check alignment* runs a two-second check per projector. A scan started before the camera is
@@ -222,6 +225,27 @@ At the end of a scan, lumap checks whether one extra photo from another spot is 
 
 *Good enough* puts the advice away. The scan is kept whatever you choose.
 
+## Keep a scan's photos
+
+Tick **Keep this scan's photos** under *Scan carefully* before you scan, and lumap keeps every photo
+the scan takes. A later version of lumap that reads scans better can then read this one again,
+without the projector or the camera.
+
+They are photos of your room. They stay on this computer, in the show's own scan folder, usually
+30 to 150 MB for each projector. lumap leaves them out when you save the show under another name
+or export the room. The choice is off each time lumap starts.
+
+Once photos are kept, the camera card and the scan's result show how many there are and how big they
+are, with two buttons:
+
+- **Read this scan again** makes a new scan from them, with nothing on the wall. You see what it would
+  move before anything changes, as after any scan, and Undo brings the old scan back.
+- **Delete the photos** deletes every photo kept of that projector, from earlier scans too. The scans
+  stay. This cannot be undone.
+
+If the disk is full or too slow, lumap gives the photos up, says so in the result, and the scan goes on.
+More in [How a scan works](scan-details.md#photos-kept-with-a-scan).
+
 ## Put the scan right
 
 The result says where it could not read the wall, as numbered spots. Point at one to see what to do.
@@ -267,7 +291,8 @@ photos, replays saved edits when compatible, and notes `"remade from the photos"
 
 ## Wall directions for squaring
 
-When you choose *Fit to scan ▸ Square to the object* or *Make level* on a four-corner surface,
+When you choose *Fit to scan ▸ Square to the object* or *Make level* on a four-corner surface (or
+*Fit all to scan* with several chosen),
 lumap reads the room's upright edges from the full-size photo (straightened for lens bend) to find
 one vertical *up* direction for the room, then finds each face's horizontal *level* direction from at
 least three non-upright edges on that face (or edges totaling at least a quarter of its width)

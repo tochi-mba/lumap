@@ -310,10 +310,19 @@ fn a_few_scattered_readings_do_not_darken_the_picture() {
             }
         },
     );
-    assert_eq!(
-        Reach::from_decoded(&mask, (640, 360)),
-        Reach::whole(640, 360)
-    );
+    let reach = Reach::from_decoded(&mask, (640, 360));
+    assert_eq!(reach, Reach::whole(640, 360));
+    assert!(reach.whole, "too little to say where the light ends");
+}
+
+#[test]
+fn a_reach_says_when_too_little_was_read_to_find_the_end_of_the_light() {
+    // A solid block of the picture's height by `wide` pixels.
+    let block = |wide: u32| Gray::from_fn(640, 360, |x, _| if x < wide { 255 } else { 0 });
+    let whole = |wide| Reach::from_decoded(&block(wide), (640, 360)).whole;
+    assert!(whole(16), "2.5 % of the picture");
+    assert!(!whole(64), "10 % of it");
+    assert!(!whole(640));
 }
 
 #[test]

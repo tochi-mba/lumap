@@ -3,11 +3,12 @@
 //! a checkerboard can go on it in the same step, which shows at a glance whether it is square.
 
 use super::Editor;
+use crate::scan::ScanData;
 
 pub mod picture;
 pub mod pins;
 use lumap_core::geom::Vec2;
-use lumap_core::project::{Source, SourceKind, TestPattern};
+use lumap_core::project::{Source, SourceKind, Surface, TestPattern};
 use lumap_core::warp::{Quad, WarpKind};
 
 /// The checkerboard source "with a checkerboard" puts on a squared surface.
@@ -35,6 +36,53 @@ pub enum SquareMode {
     AsSeen,
 }
 
+/// Less of a surface than this on one flat face means it spans more than one.
+pub(crate) const ONE_FACE: f64 = 0.6;
+
+/// Where squaring puts a surface.
+pub(crate) struct Squared {
+    /// The new corners, 0 to 1 in the projector's picture.
+    pub(crate) corners: [Vec2; 4],
+    /// How far the farthest corner goes, in projector pixels.
+    pub(crate) moved: f64,
+    /// The share of the surface on one flat face, 0 to 1.
+    pub(crate) flat: f64,
+    /// Squared on the wall itself, not only in the camera's view.
+    pub(crate) on_wall: bool,
+}
+
+/// Works out where `mode` puts the corners of a four-corner `surface` from its projector's
+/// `scan`, and changes nothing. `None` when the camera saw too little of it, or it is a curve.
+pub(crate) fn squared(scan: &ScanData, surface: &Surface, mode: SquareMode) -> Option<Squared> {
+    let WarpKind::Quad(q) = &surface.warp else {
+        return None;
+    };
+    let (w, h) = (f64::from(scan.corr.proj_w), f64::from(scan.corr.proj_h));
+    let px = q.corners.map(|p| Vec2::new(p.x * w, p.y * h));
+    let on_wall = match mode {
+        SquareMode::OnWall => crate::scan::surface::square_surface_on_wall(scan, surface),
+        SquareMode::AsSeen => None,
+    };
+    let (found, on_wall) = if let Some(found) = on_wall {
+        (found, true)
+    } else {
+        let lens = scan.lens();
+        let found = lumap_vision::square::square_with_lens(&scan.map, px, lens.as_ref())?;
+        (found, false)
+    };
+    let moved = px
+        .iter()
+        .zip(&found.corners)
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0, f64::max);
+    Some(Squared {
+        corners: found.corners.map(|p| Vec2::new(p.x / w, p.y / h)),
+        moved,
+        flat: found.flat,
+        on_wall,
+    })
+}
+
 /// Squares surface `id` to the face it lies on, from its projector's scan, and with `checker`
 /// shows a checkerboard on it. Uses wall-plane squaring when the face's edges give its direction,
 /// falling back to the camera's view. One undo step.
@@ -54,43 +102,22 @@ pub fn square_surface_with_mode(
         .surface(id)
         .cloned()
         .ok_or_else(|| format!("No surface {id}."))?;
-    let WarpKind::Quad(q) = &surface.warp else {
+    if !matches!(surface.warp, WarpKind::Quad(_)) {
         return Err("Squaring works on a four-corner surface.".into());
-    };
+    }
     let scan = editor
         .scans
         .get(&surface.output)
         .ok_or_else(|| format!("{} has no scan: scan the room first.", surface.output))?;
-    let (w, h) = (f64::from(scan.corr.proj_w), f64::from(scan.corr.proj_h));
-    let px = q.corners.map(|p| Vec2::new(p.x * w, p.y * h));
-    let lens = scan.lens();
-    let (squared, on_wall) = match mode {
-        SquareMode::OnWall => {
-            if let Some(s) = crate::scan::surface::square_surface_on_wall(&scan, &surface) {
-                (s, true)
-            } else {
-                let s = lumap_vision::square::square_with_lens(&scan.map, px, lens.as_ref())
-                    .ok_or(
-                        "The camera saw too little of this surface to square it: move a corner \
-                         onto the object, or scan it closer.",
-                    )?;
-                (s, false)
-            }
-        }
-        SquareMode::AsSeen => {
-            let s = lumap_vision::square::square_with_lens(&scan.map, px, lens.as_ref()).ok_or(
-                "The camera saw too little of this surface to square it: move a corner onto \
-                     the object, or scan it closer.",
-            )?;
-            (s, false)
-        }
-    };
-    let moved = px
-        .iter()
-        .zip(&squared.corners)
-        .map(|(a, b)| a.distance(*b))
-        .fold(0.0, f64::max);
-    let corners = squared.corners.map(|p| Vec2::new(p.x / w, p.y / h));
+    let Squared {
+        corners,
+        moved,
+        flat,
+        on_wall,
+    } = squared(&scan, &surface, mode).ok_or(
+        "The camera saw too little of this surface to square it: move a corner onto the \
+         object, or scan it closer.",
+    )?;
     let id = id.to_string();
     editor.edit(move |p| {
         if checker && p.source(CHECKER).is_none() {
@@ -112,7 +139,7 @@ pub fn square_surface_with_mode(
     if checker {
         editor.reload_sources();
     }
-    editor.status = if squared.flat < 0.6 {
+    editor.status = if flat < ONE_FACE {
         "Squared, but this surface spans more than one face: square each face on its own.".into()
     } else if on_wall {
         format!("Squared to the object on the wall (corners moved up to {moved:.0} px).")
@@ -122,7 +149,7 @@ pub fn square_surface_with_mode(
     Ok(Done {
         corners: corners.map(|p| [p.x, p.y]),
         moved: (moved * 10.0).round() / 10.0,
-        flat: (squared.flat * 100.0).round() / 100.0,
+        flat: (flat * 100.0).round() / 100.0,
     })
 }
 

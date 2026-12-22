@@ -8,6 +8,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- *Scan the room* is now at the top of Rig. It tells you how long it really takes, which camera it uses and why, and **Fit all to scan** lines up several surfaces in one step.
+- A scan can keep its photos (off unless you tick it), so a later lumap can read the same scan again without the projector. They stay on your computer, are left out of exports and *Save As*, and can be deleted with one press. When a scan reads too little to tell where the projector's light ends, the result now says so and what helps.
+- lumap shows on the camera's picture that it sees your hand, which sign it makes and what to do when it does not, and *Try your hands* lets you practise without changing the show. The ring that follows a hand stays off the wall in a live show unless you turn it on.
+- Point a controller at the spot where it will stand and pull the trigger to place it, with no camera. One that has no place follows where you point.
+- *Borrow a Colour* now puts a ring of light on the wall: hold something colourful in it, and its colour floods the wall along the room's edges and settles into a soft pool.
 - Drag a photo or film from a folder onto a surface and it is on that surface, which lights up first. Several files can take turns or go one on each surface, Ctrl+V pastes a copied picture, and *Add media…* goes on the selected surface.
 - Looks keep the colour, speed and music you set, *Reset this look* brings back their own, no look is drawn faster than three flashes a second, and the Library opens on the best twelve and finds looks by occasion.
 - On Windows, a scan sets the webcam's focus, exposure, gain and white balance before the first photo, only where that makes a better picture than the camera's own, and puts the camera's own settings back afterwards, also after a crash.
@@ -18,7 +23,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - *Remove unused scans* lists the scans you moved away, and **Put back** returns one whole, never over another scan.
 - From the phone remote you can paste a link, such as a YouTube film, to put it on a surface, then tap, scroll, type and use big play and volume buttons on a live picture of it, once somebody at the computer says yes.
 - Hand tracking follows a hand once it has found it: it is found further away, keeps drawing when missed for a moment, and nobody else's hand takes over; the torch no longer jumps to a glint or a lamp.
-- Hands draw steadily and signs count only when held; a fist held for a second wipes the paint and Undo brings it back, corners no longer jump, the hand ring stays off the wall in a live show unless somebody paints by hand, and *Try your hand* shows whether lumap sees you and what to do.
+- Hands draw steadily and signs count only when held; a fist held for a second wipes the paint and Undo brings it back, corners no longer jump, the hand ring stays off the wall in a live show unless somebody paints by hand, and *Try your hands* shows whether lumap sees you and what to do.
 - Advice about where to put the camera is now measured with the projector's light, says where to stand next and what that brings, and *Scan the room* is the first button on the camera card.
 - Open a web page on a surface from a link, also from a phone, and work a shared window from a paired phone after a yes at the computer.
 - Places offered for a clock or text now each lie on one real thing in your room, say why they read well, and go there in one click; when nothing fits, lumap says why.

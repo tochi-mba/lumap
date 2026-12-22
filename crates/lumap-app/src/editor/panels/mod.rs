@@ -96,6 +96,8 @@ pub struct Actions {
     pub scan: Option<(crate::editor::scan::Kind, Option<String>)>,
     /// That scan is careful (slower, for daylight), whatever the checkbox says.
     pub scan_careful: bool,
+    /// Read a scan's kept photos again, or delete them.
+    pub tape: Option<scan::tape_ui::Ask>,
     /// Stop the running scan.
     pub scan_cancel: bool,
     /// Close the scan sheet.
@@ -166,6 +168,8 @@ pub struct Actions {
     pub locate_controller: Option<bool>,
     /// Locate one lamp alone, by the controller's id.
     pub locate_lamp: Option<String>,
+    /// Put the lamps in their places by hand, one after another.
+    pub place_lamps: bool,
     /// Pick an audio file for this ambient piece id.
     pub ambient_sound_pick: Option<String>,
     /// Pick an optional JSON track file for this ambient piece id.
@@ -440,6 +444,8 @@ pub struct PanelState {
     pub scan_sheet: bool,
     /// Scans are careful (slower, for daylight) whatever the room.
     pub scan_careful: bool,
+    /// Whether the next scan keeps its photos, and what is kept.
+    pub tapes: scan::tape_ui::Tapes,
     /// Automatically locate a connected controller's lightbar when a room scan finishes.
     pub locate_after_scan: bool,
     /// Setup's camera card shows the live picture.
@@ -589,7 +595,7 @@ pub struct PanelState {
     pub live_close_dont_ask: bool,
     /// State of the "It looks wrong" diagnostic helper window.
     pub looks_wrong: looks_wrong::LooksWrongState,
-    /// The "Try your hand" window, and what the camera sees of a hand.
+    /// The "Try your hands" window, and what the camera sees of a hand.
     pub try_hand: steps::try_hand::TryHand,
 }
 
@@ -654,6 +660,7 @@ impl Default for PanelState {
             library: steps::content::LibraryState::default(),
             scan_sheet: false,
             scan_careful: false,
+            tapes: scan::tape_ui::Tapes::default(),
             locate_after_scan: true,
             camera_preview: false,
             camera_tex: None,

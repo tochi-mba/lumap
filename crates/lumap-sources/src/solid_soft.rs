@@ -5,9 +5,7 @@
 //! short side, default `15` %) so White and coloured lights feather smoothly to `#000000` before
 //! reaching the surface or projector border.
 
-use crate::borrow_colour_src::{
-    is_borrow_colour_source, BorrowColourSource, BorrowColourSourceConfig,
-};
+use crate::borrow_colour_src::{is_borrow_colour_source, BorrowColourSource};
 use crate::last_light_src::{is_last_light_source, LastLightSource};
 use crate::{Frame, FrameSource};
 use lumap_core::project::{Project, SourceKind};
@@ -338,13 +336,11 @@ impl FrameSource for SoftSolidSource {
         }
         self.last_light = None;
         if is_borrow_colour_source(project, &self.source_id) {
-            let (w, h) = match self.aspect {
-                Some(a) if a.is_finite() && a > 0.0 => crate::size_at_aspect(a, LIGHT_BASE_SIZE),
-                _ => (LIGHT_BASE_SIZE, LIGHT_BASE_SIZE),
-            };
-            let bc = self.borrow_colour.get_or_insert_with(|| {
-                BorrowColourSource::new(w, h, BorrowColourSourceConfig::default())
-            });
+            let (id, aspect) = (&self.source_id, self.aspect);
+            let bc = self
+                .borrow_colour
+                .get_or_insert_with(|| BorrowColourSource::new(id.clone(), aspect));
+            bc.take_room(&self.room);
             bc.configure_project(project);
             return;
         }
@@ -373,6 +369,9 @@ impl FrameSource for SoftSolidSource {
         if let Some(ll) = &mut self.last_light {
             ll.take_room(room, &self.source_id);
         }
+        if let Some(bc) = &mut self.borrow_colour {
+            bc.take_room(room);
+        }
     }
 
     fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
@@ -383,17 +382,8 @@ impl FrameSource for SoftSolidSource {
         if let Some(ll) = &mut self.last_light {
             return ll.set_shown_aspect(aspect);
         }
-        if self.borrow_colour.is_some() {
-            let (w, h) = match aspect {
-                Some(a) if a.is_finite() && a > 0.0 => crate::size_at_aspect(a, LIGHT_BASE_SIZE),
-                _ => (LIGHT_BASE_SIZE, LIGHT_BASE_SIZE),
-            };
-            self.borrow_colour = Some(BorrowColourSource::new(
-                w,
-                h,
-                BorrowColourSourceConfig::default(),
-            ));
-            return true;
+        if let Some(bc) = &mut self.borrow_colour {
+            return bc.set_shown_aspect(aspect);
         }
         if !self.has_light {
             return false;

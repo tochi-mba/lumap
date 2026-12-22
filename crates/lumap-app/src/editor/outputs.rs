@@ -375,11 +375,7 @@ pub fn show_output_windows(
         } else {
             Vec::new()
         };
-        let shows = scene.as_ref().map_or(!editor.show_mode, |s| {
-            let seen = s.draws.iter().filter(|d| d.opacity > 0.0);
-            editor.hand_ring_on(seen.map(|d| d.source_id.as_str()))
-        });
-        let hand = editor.hand_cursor.get(&id).copied().filter(|_| shows);
+        let hand = editor.hand_ring(&id);
         let wiping = editor.hands.wiping;
         let vp_tag = if spec.fullscreen && !was_embedded {
             "lumap-output-fs"
@@ -470,6 +466,7 @@ pub fn show_output_windows(
                 }
             }
             if !blackout && scan.is_none() && !beacon_running && revealed.is_none() {
+                super::lamp_marks::ring_on_wall(ui, editor, rect, &id, now);
                 for (bridge, mix) in super::light_bridge::active_for_output(editor, &id) {
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));

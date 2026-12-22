@@ -31,10 +31,39 @@ pub enum HandSight {
     Dark,
     /// There is no hand in the picture.
     NoHand,
-    /// There is one, too small to read well.
-    Far,
+    /// There is one, too small to read well: how long its palm is in the picture and how long it
+    /// has to be, in pixels.
+    Far {
+        /// How long its palm is.
+        palm: u32,
+        /// How long it has to be.
+        needs: u32,
+    },
+    /// The hand is followed, but no scan says where on the wall this camera sees it.
+    NoMap,
+    /// It is followed, and the camera has moved since the scan.
+    Moved,
+    /// It is followed, where the scan knows no place on the wall.
+    OffTheWall,
+    /// It is followed, and the camera is this many tenths of a second late.
+    Late(u32),
     /// The hand is followed.
     Seen,
+}
+
+/// What is known of where on the wall a hand is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnTheWall {
+    /// It has a place there.
+    Placed,
+    /// No scan was made with this camera.
+    NoMap,
+    /// The camera has moved since the scan.
+    Moved,
+    /// It is outside of what the scan saw.
+    Outside,
+    /// Nobody asks: hands only make signs, and those need no place.
+    NotAsked,
 }
 
 impl HandSight {
@@ -54,11 +83,49 @@ impl HandSight {
                 Self::NoHand
             };
         };
-        let across = f64::from(seen.size.0.max(seen.size.1));
-        if palm_size(hand).is_some_and(|palm| palm < FAR * across) {
-            Self::Far
-        } else {
-            Self::Seen
+        let needs = FAR * f64::from(seen.size.0.max(seen.size.1));
+        match palm_size(hand) {
+            Some(palm) if palm < needs => Self::Far {
+                // Rounded apart, so that it never says a hand of 16 has to be 16.
+                palm: palm.floor() as u32,
+                needs: needs.ceil() as u32,
+            },
+            _ => Self::Seen,
+        }
+    }
+
+    /// The same, with what else keeps a hand that is seen well from doing what is wanted: where
+    /// it is on the wall, and a camera that is `late` by some seconds.
+    #[must_use]
+    pub fn and(self, wall: OnTheWall, late: Option<f64>) -> Self {
+        if self != Self::Seen {
+            return self;
+        }
+        match wall {
+            OnTheWall::NoMap => Self::NoMap,
+            OnTheWall::Moved => Self::Moved,
+            OnTheWall::Outside => Self::OffTheWall,
+            OnTheWall::Placed | OnTheWall::NotAsked => {
+                late.map_or(Self::Seen, |s| Self::Late((s * 10.0).round() as u32))
+            }
+        }
+    }
+
+    /// How good the news is: 0 when there is no hand to follow, 1 when there is one and
+    /// something is in its way, 2 when all is well.
+    #[must_use]
+    pub const fn good(&self) -> u8 {
+        match self {
+            Self::Off
+            | Self::Missing(_)
+            | Self::NoCamera
+            | Self::Busy
+            | Self::Starting
+            | Self::Stopped
+            | Self::Dark
+            | Self::NoHand => 0,
+            Self::Far { .. } | Self::NoMap | Self::Moved | Self::OffTheWall | Self::Late(_) => 1,
+            Self::Seen => 2,
         }
     }
 
@@ -80,9 +147,24 @@ impl HandSight {
             Self::NoHand => "No hand seen. Hold one hand up, open, where the camera can see it. \
                              If it is up already, come closer."
                 .into(),
-            Self::Far => "Your hand is small in the picture, so signs may be missed. Come closer \
-                          to the camera."
+            Self::Far { palm, needs } => format!(
+                "Come closer to the camera. Your palm is {palm} pixels long in its picture, and \
+                 lumap needs {needs} to read your fingers."
+            ),
+            Self::NoMap => "lumap sees your hand, and signs work. To draw on the wall or move a \
+                            corner with it, scan the room with this camera first, in Rig."
                 .into(),
+            Self::Moved => "lumap sees your hand, but the camera has moved since the scan, so its \
+                            place on the wall is not known. Put the camera back, or scan again."
+                .into(),
+            Self::OffTheWall => "lumap sees your hand, but not in front of the picture on the \
+                                 wall. Move it there: the scan knows no other place."
+                .into(),
+            Self::Late(tenths) => format!(
+                "lumap sees your hand, but the camera is {:.1} seconds late, and so is all your \
+                 hand does. Move slowly, or use a webcam on a cable.",
+                f64::from(*tenths) / 10.0
+            ),
             Self::Seen => "lumap sees your hand.".into(),
         }
     }
@@ -99,7 +181,11 @@ impl HandSight {
             Self::Stopped => "Camera stopped",
             Self::Dark => "Too dark",
             Self::NoHand => "No hand seen",
-            Self::Far => "Come closer",
+            Self::Far { .. } => "Come closer",
+            Self::NoMap => "Hand seen, no scan yet",
+            Self::Moved => "Hand seen, camera moved",
+            Self::OffTheWall => "Hand is off the picture",
+            Self::Late(_) => "Hand seen, camera is late",
             Self::Seen => "Hand seen",
         }
     }
@@ -109,15 +195,6 @@ impl HandSight {
 #[must_use]
 pub fn late(seen: &Seen) -> Option<f64> {
     delay(seen).filter(|d| *d > LATE)
-}
-
-/// What to say about a camera that is `seconds` late.
-#[must_use]
-pub fn late_words(seconds: f64) -> String {
-    format!(
-        "The camera is {seconds:.1} seconds late, so what you do shows that much later. Move \
-         slowly. A webcam on a cable is quicker."
-    )
 }
 
 #[cfg(test)]

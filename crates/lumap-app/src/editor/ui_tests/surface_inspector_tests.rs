@@ -8,7 +8,7 @@
 use super::*;
 use crate::editor::panels::steps::map_actions::{MORE_MENU, NO_PINS, NO_PINS_HINT};
 use crate::editor::panels::steps::surface_masks::ADD_POINT_TIP;
-use crate::editor::panels::steps::surface_shape::FIT_MENU;
+use crate::editor::panels::steps::surface_shape::{FIT_ALL_MENU, FIT_MENU};
 use crate::editor::panels::steps::surface_values::{percent_text, LEVEL_HINT, OPACITY_HINT};
 use egui_kittest::kittest::NodeT;
 use lumap_core::project::Crop;
@@ -177,6 +177,62 @@ fn fit_to_scan_is_one_menu_that_waits_for_a_scan() {
     // One undo step, like the button it replaces.
     assert!(h.state_mut().editor.undo());
     assert_eq!(surface_warp(&h, "wall-left"), before);
+}
+
+#[test]
+fn several_chosen_surfaces_are_fitted_at_once_and_one_undo_takes_it_back() {
+    let mut h = on_map();
+    let plain = |from: f64| {
+        let to = 1.0 - from;
+        WarpKind::Quad(Quad {
+            corners: [(from, from), (to, from), (to, to), (from, to)].map(|(x, y)| Vec2::new(x, y)),
+        })
+    };
+    // Two plain rectangles on the scanned projector, and one on a projector without a scan.
+    let editor = &mut h.state_mut().editor;
+    editor.project.surface_mut("logo").unwrap().output = "left".into();
+    editor.project.surface_mut("logo").unwrap().locked = false;
+    editor.project.surface_mut("wall-left").unwrap().warp = plain(0.3);
+    editor.project.surface_mut("logo").unwrap().warp = plain(0.35);
+    editor.select_surface("wall-left", false);
+    editor.select_surface("logo", true);
+    editor.select_surface("wall-right", true);
+    settle(&mut h);
+    let greyed = |h: &Harness<'static, LumapApp>, label: &str| {
+        h.get_by_label(label).accesskit_node().is_disabled()
+    };
+    assert!(greyed(&h, FIT_ALL_MENU), "nothing is scanned yet");
+    scan_left(&mut h);
+    assert!(!greyed(&h, FIT_ALL_MENU));
+
+    let all = ["wall-left", "logo", "wall-right"];
+    let before = all.map(|id| surface_warp(&h, id));
+    let steps = undo_len(&h);
+    click(&mut h, FIT_ALL_MENU);
+    click(&mut h, "Square as I see it");
+    let after = all.map(|id| surface_warp(&h, id));
+    assert_ne!(after[0], before[0]);
+    assert_ne!(after[1], before[1]);
+    assert_eq!(after[2], before[2], "no scan to fit it to");
+    assert_eq!(undo_len(&h), steps + 1);
+    let said = "Moved 2 surfaces. Could not fit 1: wall-right (its projector has no scan). One \
+                Undo takes all of it back.";
+    assert_eq!(h.state().editor.status, said);
+    // On the card too, where it stays when the status line moves on.
+    h.state_mut().editor.status.clear();
+    settle(&mut h);
+    assert!(h.query_by_label(said).is_some(), "the card says it");
+
+    assert!(h.state_mut().editor.undo());
+    settle(&mut h);
+    assert_eq!(all.map(|id| surface_warp(&h, id)), before);
+    h.state_mut().editor.status.clear();
+    settle(&mut h);
+    assert!(h.query_by_label(said).is_none(), "old news after the undo");
+
+    // The menu in Shape says how many it fits.
+    click(&mut h, "Transform");
+    assert!(h.query_by_label(&format!("{FIT_MENU} (3)")).is_some());
 }
 
 #[test]

@@ -523,7 +523,8 @@ pub fn view_switcher(
 }
 
 /// Draws view-specific hatching for aux-only areas (in Main view) and interactive Quad/Bezier
-/// handles mapped into the whole-room view. Returns `true` if a handle was interacted.
+/// handles mapped into the whole-room view, and names the surfaces the view cannot place.
+/// Returns `true` if a handle was interacted.
 pub fn draw_seen_from_overlay(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -548,6 +549,7 @@ pub fn draw_seen_from_overlay(
         }
     }
     let mut interacted = false;
+    let mut unplaced: Vec<String> = Vec::new();
     for (out_id, scan) in scans {
         let unlocked_surfaces: Vec<(String, WarpKind)> = editor
             .project
@@ -557,11 +559,56 @@ pub fn draw_seen_from_overlay(
             .map(|s| (s.id.clone(), s.warp.clone()))
             .collect();
         for (sid, warp) in unlocked_surfaces {
-            interacted |=
+            let (used, all_placed) =
                 draw_surface_view_handles(ui, &painter, rect, editor, canvas, scan, &sid, &warp);
+            interacted |= used;
+            if !all_placed {
+                unplaced.push(sid);
+            }
         }
     }
+    if !unplaced.is_empty() {
+        say_unplaced(ui, clip, &unplaced);
+    }
     interacted
+}
+
+/// Surfaces named one by one in the note below, before the rest are only counted.
+const NAMED: usize = 3;
+
+/// What the canvas says of surfaces whose corners it has no place for in this view.
+#[must_use]
+pub fn unplaced_words(surfaces: &[String]) -> String {
+    let mut names = surfaces[..surfaces.len().min(NAMED)].join(", ");
+    if surfaces.len() > NAMED {
+        names = format!("{names} and {} more", surfaces.len() - NAMED);
+    }
+    format!(
+        "Corners missing here: {names}. The scan read too little of the wall from this place to \
+         say where they are. Choose Projector under View to move them."
+    )
+}
+
+/// Says at the foot of the canvas which surfaces have corners it cannot show, and where to move
+/// them. In a child of its own, so nothing else on the canvas moves.
+fn say_unplaced(ui: &mut egui::Ui, clip: Rect, surfaces: &[String]) {
+    let room = clip.shrink(8.0);
+    let mut note = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("lumap-unplaced-surfaces")
+            .max_rect(room)
+            .layout(egui::Layout::bottom_up(egui::Align::Min)),
+    );
+    egui::Frame::new()
+        .fill(crate::theme::RAISED)
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::same(6))
+        .show(&mut note, |ui| {
+            let words = egui::RichText::new(unplaced_words(surfaces))
+                .small()
+                .color(crate::theme::WARNING);
+            ui.add(egui::Label::new(words).wrap().selectable(false));
+        });
 }
 
 fn draw_aux_hatch(
@@ -613,6 +660,8 @@ struct ViewGrab {
     sheet: Option<Homography>,
 }
 
+/// Draws the handles of one surface and takes drags of them. Gives back whether one was used,
+/// and whether every one has a place in this view.
 #[allow(clippy::too_many_arguments)]
 fn draw_surface_view_handles(
     ui: &mut egui::Ui,
@@ -623,7 +672,7 @@ fn draw_surface_view_handles(
     scan: &ScanData,
     sid: &str,
     warp: &WarpKind,
-) -> bool {
+) -> (bool, bool) {
     let bez_w = match warp {
         WarpKind::Bezier(b) => Some(b.width()),
         WarpKind::Quad(_) => None,
@@ -641,11 +690,12 @@ fn draw_surface_view_handles(
     let sheet = (gaps || ui.input(|i| i.pointer.any_down()))
         .then(|| flat_sheet(scan, &canvas.seen_from, &editor.project.viewpoints, warp))
         .flatten();
-    let mut interacted = false;
+    let (mut interacted, mut all_placed) = (false, true);
     for (idx, (p, read)) in seen.into_iter().enumerate() {
         let guessed = read.is_none();
         let from_sheet = || sheet.as_ref().and_then(|s| through_sheet(s, p, false));
         let Some(vn) = read.or_else(from_sheet) else {
+            all_placed = false;
             continue;
         };
         let at = Pos2::new(
@@ -704,7 +754,7 @@ fn draw_surface_view_handles(
             interacted = true;
         }
     }
-    interacted
+    (interacted, all_placed)
 }
 
 /// Moves the held handle as far as the pointer has gone, and shows the place in the magnifier.

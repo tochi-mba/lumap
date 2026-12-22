@@ -650,6 +650,7 @@ fn the_camera_card_has_one_way_into_the_checks_and_one_locate_row() {
             stage_pos: [0.25, 0.5],
             surface_id: None,
             confidence: 0.9,
+            by_hand: false,
         });
     settle(&mut h);
     assert!(h.query_by_label(Status::Located.label()).is_some());

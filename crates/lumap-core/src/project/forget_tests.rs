@@ -278,6 +278,7 @@ fn every_place() -> Project {
         stage_pos: [0.5, 0.5],
         surface_id: Some(WALL.into()),
         confidence: 0.9,
+        by_hand: false,
     });
 
     p.groups = vec![

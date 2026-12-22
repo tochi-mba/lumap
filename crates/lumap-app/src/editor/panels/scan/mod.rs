@@ -17,6 +17,7 @@ pub mod relief_view;
 mod spots;
 mod stage;
 pub mod studio;
+pub mod tape_ui;
 pub mod walkaround_ui;
 pub use walkaround_ui::WalkDepth;
 
@@ -184,6 +185,14 @@ fn sheet_body(
             }
         }
         Phase::Done => done::show(ui, editor, session, skipped, max_h, state, actions),
+        // Nothing to do with the camera, and trying again would light the wall.
+        Phase::Failed(why) if session.rereading() => {
+            ui.label(RichText::new(why).color(crate::theme::LIVE));
+            ui.label("The show keeps the scan it had.");
+            if ui.button("Close").clicked() {
+                actions.scan_close = true;
+            }
+        }
         Phase::Failed(why) => {
             let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
             let in_use = hub
@@ -272,6 +281,7 @@ fn extra_cameras(ui: &mut egui::Ui, session: &ScanSession) {
 /// The title, which projector is up (and how the others stand), and the time left.
 fn header(ui: &mut egui::Ui, session: &ScanSession, progress: &Progress) {
     let title = match session.kind {
+        Kind::Full if session.rereading() => "Reading the scan again",
         Kind::Full => "Scanning the room",
         Kind::Drift => "Checking alignment",
         Kind::Realign => "Re-aligning",

@@ -3643,7 +3643,7 @@ Used on: [The content library](../design/library.md), [Phone remote](../interact
 
 ### Borrow a Colour
 
-Samples colour from an object or photo and spills it across your room's walls as a flowing ambient fill.
+Light that takes its colour from a thing you hold in a ring on the wall, or from a photo or a colour you pick.
 
 Also: Borrow a Colour settings.
 

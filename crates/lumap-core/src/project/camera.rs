@@ -30,6 +30,10 @@ pub struct CameraSetup {
     pub views: Vec<CameraSlot>,
     /// Regions of the camera view that report motion or presence.
     pub zones: Vec<Zone>,
+    /// The ring that follows a hand on the wall shows during a live show too. Off, it is only
+    /// there while the show is made, and no audience sees it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hand_ring_live: bool,
     /// What zones and gestures drive.
     #[serde(flatten)]
     pub map: CamMap,
@@ -44,6 +48,7 @@ impl CameraSetup {
             && self.looks_at.is_none()
             && self.views.is_empty()
             && self.zones.is_empty()
+            && !self.hand_ring_live
             && self.map.mappings.is_empty()
     }
 
@@ -772,6 +777,7 @@ mod tests {
                 mirror: false,
                 crop: Some([388, 0, 893, 720]),
             },
+            hand_ring_live: true,
             ..CameraSetup::default()
         };
         setup
@@ -793,6 +799,7 @@ mod tests {
     fn old_shows_load_and_roles_resolve_cleanly() {
         let old: CameraSetup = toml::from_str("device = \"Phone\"\n").unwrap();
         assert!(old.views.is_empty());
+        assert!(!old.hand_ring_live, "no audience sees it unasked");
         assert_eq!(old.camera_for(CameraRole::Main).as_deref(), Some("Phone"));
         assert_eq!(old.camera_for(CameraRole::SecondView), None);
         assert_eq!(old.all_slots().len(), 1);

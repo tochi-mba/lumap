@@ -44,6 +44,8 @@ pub struct SeesNow {
     pub progress: f32,
     /// A scan waits for it.
     pub before_scan: bool,
+    /// How many cameras are compared, to find the one for the scan; 0 when one was chosen.
+    pub compared: usize,
 }
 
 /// Why a scan has not started.
@@ -77,6 +79,10 @@ pub struct SeesUi {
     pub now: Option<SeesNow>,
     /// What is asked before a scan.
     pub ask: Option<SeesAsk>,
+    /// How many cameras were compared when none of them saw the projectors; 0 otherwise.
+    pub none_of: usize,
+    /// A scan compares the cameras first while nobody has chosen one.
+    pub compares: bool,
 }
 
 /// The pill's tone.
@@ -199,7 +205,7 @@ pub fn window(ctx: &egui::Context, state: &PanelState, actions: &mut Actions) {
             if let Some(now) = &state.sees.now {
                 running(ui, now, actions);
             } else if let Some(ask) = &state.sees.ask {
-                asking(ui, ask, actions);
+                asking(ui, ask, state.sees.none_of, actions);
             }
         });
 }
@@ -211,6 +217,13 @@ fn running(ui: &mut egui::Ui, now: &SeesNow, actions: &mut Actions) {
         "Large squares swap on {}. lumap looks for them in the camera's picture.",
         projectors_named(std::slice::from_ref(&now.projector))
     ));
+    if now.compared > 1 {
+        ui.label(format!(
+            "It looks through your {} cameras at once. The one that sees the light largest is used \
+             for the scan.",
+            now.compared
+        ));
+    }
     ui.add(egui::ProgressBar::new(now.progress).desired_height(8.0));
     if now.after > 0 {
         let s = if now.after == 1 { "" } else { "s" };
@@ -231,7 +244,7 @@ fn running(ui: &mut egui::Ui, now: &SeesNow, actions: &mut Actions) {
     });
 }
 
-fn asking(ui: &mut egui::Ui, ask: &SeesAsk, actions: &mut Actions) {
+fn asking(ui: &mut egui::Ui, ask: &SeesAsk, none_of: usize, actions: &mut Actions) {
     let mut answer = |ui: &mut egui::Ui, text: &str, means: SeesAnswer| {
         if ui.button(text).clicked() {
             actions.sees_answer = Some(means);
@@ -239,13 +252,16 @@ fn asking(ui: &mut egui::Ui, ask: &SeesAsk, actions: &mut Actions) {
     };
     match ask {
         SeesAsk::Unseen(projectors) => {
+            let named = projectors_named(projectors);
+            let unseen = if none_of > 1 {
+                format!("None of your {none_of} cameras sees {named}.")
+            } else {
+                format!("The camera does not see {named}.")
+            };
             ui.label(
-                RichText::new(format!(
-                    "The camera does not see {}.",
-                    projectors_named(projectors)
-                ))
-                .family(theme::strong_family())
-                .color(theme::LIVE),
+                RichText::new(unseen)
+                    .family(theme::strong_family())
+                    .color(theme::LIVE),
             );
             ui.label(
                 "Turn the camera to the wall where the projector shines. If the wall showed no \

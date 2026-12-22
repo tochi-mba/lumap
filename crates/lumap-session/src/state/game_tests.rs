@@ -203,6 +203,7 @@ fn the_built_in_game_is_drawn_in_the_shape_of_what_it_is_shown_on() {
         stage_pos: [0.9, 0.5],
         surface_id: None,
         confidence: 0.95,
+        by_hand: false,
     });
     e.start_builtin_game();
     let frame = Arc::clone(e.sources.frame(GAME_SOURCE_ID).unwrap());

@@ -49,6 +49,7 @@ mod record;
 pub(crate) mod room_canvas;
 mod rule_feeds;
 pub(crate) mod scan;
+mod scan_tapes;
 mod sees;
 mod setlist;
 mod shortcuts;

@@ -10,6 +10,7 @@ use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 
 pub mod moment;
 mod tuning;
+pub use tuning::plays_round_lamps;
 
 /// Picks the projector to use for a room/paint effect: `preferred` if valid, else the first
 /// projector that has a ready scan, else the first projector in the show.
@@ -638,12 +639,12 @@ fn drawing_camera(
         return;
     };
     let desk_seen = state.desk_seen.as_ref().or(state.seen.as_ref());
+    let marks = desk_seen.map(|s| state.try_hand.marks(s, true, editor.hands.wiping));
     super::content_features::paint_camera_preview_with_stale_age(
         ui,
         texture,
         stale_secs,
-        desk_seen,
-        editor.hands.wiping,
+        desk_seen.zip(marks.as_ref()),
     );
 }
 

@@ -38,6 +38,13 @@ impl ScanData {
         self.reach_of(&sight, size)
     }
 
+    /// Whether the cameras read so little of the projector's picture that where its light ends
+    /// cannot be told ([`lumap_vision::reach::READ_SHARE`]).
+    #[must_use]
+    pub fn light_end_unknown(&self) -> bool {
+        self.reach_at((self.map.proj_w, self.map.proj_h)).whole
+    }
+
     /// The reach of the wall camera alone at `size`. The scan's edges, steps and shadows all
     /// come from its photo, so they end where it stopped reading, whatever another camera saw.
     pub(crate) fn wall_reach_at(&self, size: (u32, u32)) -> Reach {

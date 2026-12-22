@@ -307,8 +307,8 @@ fn paint_overlays(
         let here = lamps.iter().map(|(lamp, at)| (spot(*at), lamp));
         lamp_marks::marks(ui, painter, &here.collect::<Vec<_>>());
     }
-    if let Some((_, name)) = lamp_marks::placing(editor) {
-        lamp_marks::banner(painter, view_rect, &lamp_marks::placing_hint(&name));
+    if let Some(hint) = editor.placing_hint() {
+        lamp_marks::banner(painter, view_rect, &hint);
     }
     if cfg.mode == WallSimModeSetting::SplitWipeCompare {
         paint_split_labels(painter, view_rect, state.split_x, state.split_vertical);
@@ -635,7 +635,7 @@ fn blank_cache() -> CachedStaticScan {
     }
 }
 
-/// Every lamp with a place in `view`, and where that is (0 to 1).
+/// Every lamp that stands in `view`, and where that is (0 to 1).
 fn lamps_in_view(
     editor: &Editor,
     view: &WallSimView,
@@ -645,7 +645,7 @@ fn lamps_in_view(
         .room_lamps()
         .into_iter()
         .filter_map(|lamp| {
-            let at = place_in_view(editor, view, cached, lamp.place.as_ref()?)?;
+            let at = place_in_view(editor, view, cached, lamp.at.as_ref()?)?;
             Some((lamp, at))
         })
         .collect()

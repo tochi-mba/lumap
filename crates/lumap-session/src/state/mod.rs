@@ -239,8 +239,7 @@ pub struct Editor {
     pub open_outputs: Vec<String>,
     /// Time of the last Escape press in show mode (double-tap exits).
     pub escape_armed: Option<Instant>,
-    /// The last change a controller made (OSC, MIDI, the phone, or a fader of a live show),
-    /// as `address = value`, for display.
+    /// The last change a controller or a live fader made, as `address = value`, for display.
     pub last_patch: Option<String>,
     /// An autosave newer than the project, offered for recovery.
     pub recovery: Option<PathBuf>,
@@ -265,6 +264,8 @@ pub struct Editor {
     pub share_assistant_media: bool,
     /// Which cameras see which projectors, as far as it was checked.
     pub sightings: crate::sighting::Sightings,
+    /// The ring of Borrow a Colour, and what its walls were told.
+    pub borrow: crate::borrow_ring::Borrow,
     /// Outputs flash their id and colour until this instant.
     pub identify_until: Option<Instant>,
     /// Additional surfaces selected with Shift-click (the primary is in `selection`).
@@ -604,6 +605,7 @@ impl Editor {
             camera_dot: false,
             share_assistant_media: false,
             sightings: crate::sighting::Sightings::default(),
+            borrow: crate::borrow_ring::Borrow::default(),
             identify_until: None,
             extra_selected: Vec::new(),
             pending: None,
@@ -863,6 +865,7 @@ pub mod groups;
 pub mod hands;
 pub mod keep;
 pub mod lamp_glow;
+pub mod lamp_placing;
 pub mod lamps;
 pub mod live_checks;
 pub mod master_fade;

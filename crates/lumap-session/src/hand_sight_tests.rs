@@ -25,7 +25,12 @@ fn every_state_of_the_camera_is_told_apart() {
     assert_eq!(sight(&Seen::default()), HandSight::Starting);
     assert_eq!(sight(&report(now, None)), HandSight::NoHand);
     // A fortieth of the picture's 640 pixels is 16.
-    assert_eq!(sight(&report(now, Some(15.0))), HandSight::Far);
+    let far = HandSight::Far {
+        palm: 15,
+        needs: 16,
+    };
+    assert_eq!(sight(&report(now, Some(15.5))), far);
+    assert!(far.words().contains("15 pixels") && far.words().contains("needs 16"));
     assert_eq!(sight(&report(now, Some(17.0))), HandSight::Seen);
     let mut dark = report(now, None);
     dark.cannot_see = true;
@@ -50,7 +55,26 @@ fn a_camera_is_late_from_four_tenths_of_a_second() {
     };
     assert_eq!(behind(300), None);
     assert!((behind(1500).unwrap() - 1.5).abs() < 1e-9);
-    assert!(late_words(1.5).starts_with("The camera is 1.5 seconds late"));
+    let told = HandSight::Seen.and(OnTheWall::Placed, behind(1540));
+    assert_eq!(told, HandSight::Late(15));
+    assert!(told.words().contains("the camera is 1.5 seconds late"));
+}
+
+#[test]
+fn a_seen_hand_is_told_of_with_what_is_most_in_its_way() {
+    let and = |wall| HandSight::Seen.and(wall, Some(0.8));
+    assert_eq!(and(OnTheWall::NoMap), HandSight::NoMap);
+    assert_eq!(and(OnTheWall::Moved), HandSight::Moved);
+    assert_eq!(and(OnTheWall::Outside), HandSight::OffTheWall);
+    assert_eq!(and(OnTheWall::Placed), HandSight::Late(8));
+    assert_eq!(and(OnTheWall::NotAsked), HandSight::Late(8));
+    assert_eq!(
+        HandSight::Seen.and(OnTheWall::Placed, None),
+        HandSight::Seen
+    );
+    // No hand is no hand, wherever it would be.
+    let none = HandSight::NoHand.and(OnTheWall::NoMap, Some(0.8));
+    assert_eq!(none, HandSight::NoHand);
 }
 
 #[test]
@@ -61,7 +85,11 @@ fn every_state_that_can_be_mended_says_how() {
         (HandSight::Stopped, "check the cable"),
         (HandSight::Dark, "Turn on a light"),
         (HandSight::NoHand, "Hold one hand up"),
-        (HandSight::Far, "Come closer"),
+        (HandSight::Far { palm: 9, needs: 16 }, "Come closer"),
+        (HandSight::NoMap, "scan the room"),
+        (HandSight::Moved, "scan again"),
+        (HandSight::OffTheWall, "Move it there"),
+        (HandSight::Late(12), "Move slowly"),
     ] {
         assert!(sight.words().contains(what_to_do), "{sight:?}");
         assert!(!sight.short().is_empty());

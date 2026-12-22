@@ -1,13 +1,17 @@
-//! "Try your hand" through the real UI: its three doors, what it says in each state, the switch
-//! that stops following hands, and the button that brings wiped paint back.
+//! "Try your hands" through the real UI: its doors, what it says in each state, the signs it
+//! ticks, the ways out, the switch that stops following hands, the button that brings wiped paint
+//! back, and the ring on a projector's own window in a live show.
 
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use crate::editor::panels::steps::try_hand::{HandNews, BRING_BACK, FOLLOW, TRY_HAND};
+use crate::editor::panels::steps::try_hand::{
+    HandNews, BRING_BACK, DONE, FOLLOW, RING_LIVE, TRY_HAND,
+};
 use lumap_core::cammap::Gesture;
 use lumap_core::project::{Brush, PaintInput, SourceKind};
 use lumap_session::hand_sight::HandSight;
+use lumap_session::hand_watch::SignNow;
 use lumap_session::vision::Seen;
 use lumap_vision::fake_hand::{hand, Held};
 use lumap_vision::gestures::GestureReading;
@@ -15,7 +19,7 @@ use lumap_vision::gestures::GestureReading;
 fn news(sight: HandSight) -> HandNews {
     HandNews {
         sight,
-        late: None,
+        sign: None,
         wanted: true,
         seen: None,
         mirrored: false,
@@ -37,6 +41,7 @@ fn through_the_door(h: &mut Harness<'static, LumapApp>) {
         .click_accesskit();
     settle(h);
     assert!(h.state().panels.try_hand.open);
+    assert!(h.state().editor.hands.trying, "nothing in the show changes");
     assert!(h.query_by_label(FOLLOW).is_some(), "the window is there");
     h.state_mut().panels.try_hand.open = false;
     settle(h);
@@ -102,23 +107,37 @@ fn the_window_says_what_is_so_and_what_to_do() {
         HandSight::Stopped,
         HandSight::Dark,
         HandSight::NoHand,
-        HandSight::Far,
+        HandSight::Far {
+            palm: 11,
+            needs: 16,
+        },
+        HandSight::NoMap,
+        HandSight::Moved,
+        HandSight::OffTheWall,
+        HandSight::Late(15),
         HandSight::Seen,
     ] {
         let words = sight.words();
         show(&mut h, news(sight));
         assert!(h.query_by_label(&words).is_some(), "{words}");
     }
-    let mut late = news(HandSight::Seen);
-    late.late = Some(1.5);
-    show(&mut h, late);
-    assert!(h
-        .query_by_label_contains("The camera is 1.5 seconds late")
-        .is_some());
 }
 
 #[test]
-fn the_window_names_the_sign_and_says_when_a_fist_is_about_to_wipe() {
+fn without_the_hand_files_it_offers_the_way_to_get_them_and_no_signs() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.try_hand.open = true;
+    show(&mut h, news(HandSight::Missing("They are gone.".into())));
+    let get = "Get the lumap installer";
+    assert!(h.query_by_role_and_label(Role::Button, get).is_some());
+    assert!(h.query_by_label_contains("Fist: Not read yet.").is_none());
+    show(&mut h, news(HandSight::NoHand));
+    assert!(h.query_by_role_and_label(Role::Button, get).is_none());
+    assert!(h.query_by_label_contains("Fist: Not read yet.").is_some());
+}
+
+#[test]
+fn the_window_names_the_sign_and_says_when_it_has_to_be_held_longer() {
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().panels.try_hand.open = true;
     let mut seen = news(HandSight::Seen);
@@ -136,11 +155,181 @@ fn the_window_names_the_sign_and_says_when_a_fist_is_about_to_wipe() {
         size: (64, 36),
         ..Seen::default()
     });
-    show(&mut h, seen);
-    let sign = format!("Your sign: {}.", Gesture::Fist.label());
-    assert!(h.query_by_label(&sign).is_some());
+    let mut making = |hold| {
+        seen.sign = Some(SignNow {
+            gesture: Gesture::Fist,
+            hold,
+        });
+        show(&mut h, seen.clone());
+        let holds = h.query_by_label("Fist: hold it a moment longer.").is_some();
+        (holds, h.query_by_label("Your sign: Fist.").is_some())
+    };
+    assert_eq!(making(0.5), (true, false));
+    assert_eq!(making(1.0), (false, true));
     show(&mut h, news(HandSight::Seen));
     assert!(h.query_by_label("It makes no sign now.").is_some());
+}
+
+#[test]
+fn a_sign_that_was_read_is_ticked() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.try_hand.open = true;
+    show(&mut h, news(HandSight::Seen));
+    assert!(h.query_by_label_contains("0 of 7 signs read").is_some());
+    for g in Gesture::ALL {
+        let tile = format!("{}: Not read yet.", g.label());
+        assert!(h.query_by_label_contains(&tile).is_some(), "{tile}");
+    }
+    let made = [GestureReading {
+        gesture: Gesture::ThumbsUp,
+        value: 1.0,
+    }];
+    let now = std::time::Instant::now();
+    let signs = &mut h.state_mut().panels.try_hand.signs;
+    signs.take(&made, true, 1.0, now);
+    settle(&mut h);
+    assert!(h.query_by_label_contains("Thumbs up: Read.").is_some());
+    assert!(h.query_by_label_contains("1 of 7 signs read").is_some());
+}
+
+#[test]
+fn done_and_escape_leave_and_take_nothing_else_with_them() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    let chosen = Selection::Output("left".into());
+    h.state_mut().editor.selection = chosen.clone();
+    h.state_mut().panels.try_hand.open = true;
+    settle(&mut h);
+    assert!(h.state().editor.hands.trying);
+    click(&mut h, DONE);
+    assert!(!h.state().panels.try_hand.open);
+    assert!(!h.state().editor.hands.trying);
+    h.state_mut().panels.try_hand.open = true;
+    settle(&mut h);
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.try_hand.open);
+    assert_eq!(h.state().editor.selection, chosen, "one thing at a time");
+}
+
+#[test]
+fn it_fits_a_small_window() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.set_size(egui::vec2(800.0, 500.0));
+    h.state_mut().panels.try_hand.open = true;
+    show(&mut h, news(HandSight::NoHand));
+    let done = h.get_by_role_and_label(Role::Button, DONE).rect();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 500.0));
+    assert!(screen.contains_rect(done), "{done:?}");
+    click(&mut h, DONE);
+    assert!(!h.state().panels.try_hand.open);
+}
+
+#[test]
+fn an_automation_that_waits_for_a_sign_has_the_door_too() {
+    use crate::editor::panels::steps::{rules_ui, try_hand};
+    use crate::editor::panels::{Actions, PanelState};
+    let mut rule = lumap_core::rules::Rule::preset("notification_rumble").unwrap();
+    rule.trigger = lumap_core::rules::RuleTrigger::HandGesture {
+        gesture: "fist".into(),
+    };
+    let change = format!("Change: {}", rule.name);
+    let mut editor = Editor::new(demo_project(), None);
+    editor.add_rule(rule);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(900.0, 1600.0))
+        .build_ui_state(
+            |ui, (editor, state, actions): &mut (Editor, PanelState, Actions)| {
+                egui::ScrollArea::vertical()
+                    .show(ui, |ui| rules_ui::card(ui, editor, state, actions));
+                try_hand::window(ui.ctx(), editor, state);
+            },
+            (editor, PanelState::default(), Actions::default()),
+        );
+    crate::theme::apply(&h.ctx);
+    h.run_steps(3);
+    h.get_by_label(&change).click_accesskit();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, TRY_HAND)
+        .click_accesskit();
+    h.run_steps(3);
+    assert!(h.state().1.try_hand.open);
+}
+
+/// How many rings the window of projector `left` draws.
+fn rings_on_the_wall(editor: &mut Editor) -> usize {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    fn rings(shape: &egui::Shape) -> usize {
+        match shape {
+            egui::Shape::Circle(c) => {
+                usize::from(c.stroke.width > 0.0 && c.stroke.color == crate::theme::SIGNAL)
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().map(rings).sum(),
+            _ => 0,
+        }
+    }
+    let drawn = Rc::new(Cell::new(None));
+    let count = Rc::clone(&drawn);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    ctx.set_embed_viewports(false);
+    egui::Context::set_immediate_viewport_renderer(move |ctx, mut viewport| {
+        let id = viewport.ids.this;
+        let mut raw = egui::RawInput {
+            viewport_id: id,
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 720.0),
+            )),
+            ..egui::RawInput::default()
+        };
+        let info = egui::ViewportInfo {
+            parent: Some(viewport.ids.parent),
+            native_pixels_per_point: Some(1.0),
+            ..egui::ViewportInfo::default()
+        };
+        raw.viewports.insert(id, info);
+        let mut out = ctx.run_ui(raw, |ui| (viewport.viewport_ui_cb)(ui));
+        out.textures_delta.clear();
+        count.set(Some(out.shapes.iter().map(|s| rings(&s.shape)).sum()));
+    });
+    editor.open_outputs = vec!["left".into()];
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::editor::outputs::show_output_windows(
+            ui.ctx(),
+            editor,
+            &monitors(),
+            wgpu::TextureFormat::Rgba8Unorm,
+            &mut std::collections::HashMap::new(),
+            false,
+            0,
+        );
+    });
+    out.textures_delta.clear();
+    drawn.get().unwrap()
+}
+
+#[test]
+fn a_projector_in_a_live_show_has_the_ring_only_when_it_was_asked_for() {
+    let mut e = Editor::new(demo_project(), None);
+    e.hand_cursor
+        .insert("left".into(), (Vec2::new(0.5, 0.5), false));
+    assert_eq!(rings_on_the_wall(&mut e), 1, "while the show is made");
+    e.show_mode = true;
+    assert_eq!(rings_on_the_wall(&mut e), 0, "in front of people");
+    e.project.camera.hand_ring_live = true;
+    assert_eq!(rings_on_the_wall(&mut e), 1, "asked for");
+}
+
+#[test]
+fn the_switch_for_the_ring_is_kept_with_the_show_and_can_be_undone() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.try_hand.open = true;
+    settle(&mut h);
+    click(&mut h, RING_LIVE);
+    assert!(h.state().editor.project.camera.hand_ring_live);
+    assert!(h.state_mut().editor.undo());
+    assert!(!h.state().editor.project.camera.hand_ring_live);
 }
 
 #[test]

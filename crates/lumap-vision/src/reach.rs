@@ -103,6 +103,9 @@ pub struct Reach {
     pub margin: f32,
     /// How much light a room effect keeps at each pixel, 0 to 1.
     pub fade: Field,
+    /// Too little was read ([`READ_SHARE`]) to say where the light ends, so this is the whole
+    /// frame: effects may show the picture's own edge.
+    pub whole: bool,
 }
 
 /// Which of `map`'s projector pixels the camera read (255) and which it did not (0): a pixel
@@ -582,6 +585,7 @@ impl Reach {
             band,
             margin,
             fade,
+            whole: shape.is_none(),
         }
     }
 

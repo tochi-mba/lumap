@@ -120,6 +120,10 @@ pub fn settings_source(editor: &Editor, tile: &Tile, projector: Option<&str>) ->
             return lumap_session::room::snow_dome::snow_dome_for_surface(&editor.project, &sid)
                 .map(|(id, _)| id);
         }
+        Tile::BorrowColour => {
+            let mut all = editor.project.sources.iter().map(|s| s.id.clone());
+            return all.find(|id| is_borrow_colour_source(&editor.project, id));
+        }
         other => {
             let sid = ambient_surface(editor, projector)?;
             let kind = tile_kind(editor, other, &sid)?;

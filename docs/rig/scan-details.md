@@ -136,6 +136,48 @@ when it was removed. It stays open after *Move these scans away*, so a slip is p
 If a file of the scan is open in another program, Windows refuses the move. Nothing has changed then:
 close the program and press the button again.
 
+## Photos kept with a scan
+
+With *Keep this scan's photos* ticked, a scan writes each photo as it takes it, without losing any
+detail, into a folder `tape` inside the projector's scan folder. A file beside them, `tape.toml`,
+says of each photo what the projector showed, which round it belongs to (a scan starts over when
+lumap turns its light down or the camera moves), how bright the projector was, how far the camera
+had moved and what the camera was set to. Photos a scan took again and did not use are kept as well.
+A drift check, a close-up and a walkaround spot keep none, and with several cameras only the photos
+of the main one are kept.
+
+*Read this scan again* gives the same readings, bit for bit, in the same version of lumap. If the
+camera was nudged or turned since, and lumap moved the scan along, the new reading is moved the same
+way. What other cameras saw is taken over from the scan the show has; close-up readings are not, so
+sharpen the unsure spots again afterwards. The new scan has the photos too. They take no more room
+where the disk can give one file two names.
+
+It is greyed, with the reason, when:
+
+- a show runs (deleting is greyed then too);
+- lumap was closed or the computer went off while the photos were being written, so they stop part-way;
+- some photos are missing or damaged, or a newer lumap kept them.
+
+lumap also refuses, and says why, while another scan runs, when the projector has another size now, and
+when the camera was turned so that the photos do not show all it sees.
+
+**Where the photos go.** Photos of a show that was never saved move into its scan folder with the first
+save. *Save As* leaves them with the old show and says so. An exported or saved room, and a show a room
+is loaded into, never have them. If you copy the show and its `.scan` folder yourself, the photos in it
+are copied too: delete them first when the copy is for somebody else. *Remove unused scans...* counts
+them in a scan's size and moves them with it; *Delete the photos* finds them there as well. Stopping a
+scan, or keeping the old one when it asks, deletes the new photos.
+
+**Room on the disk.** lumap starts keeping photos only with 500 MB free. It never waits for the disk
+during a scan: when the disk refuses or falls behind, the photos are given up and the result says so.
+
+## When the end of the light cannot be found
+
+Room effects fade out before the place where the projector's light ends. When the camera read less than
+5 % of the projector's picture, lumap cannot tell where that is and uses the whole picture, so effects
+may show its edge. The result then says so. Darken the room or face the wall more squarely, then scan
+again.
+
 ## How the scan checks itself
 
 When a scan ends, lumap looks over what it read before it says

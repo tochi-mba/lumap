@@ -370,12 +370,15 @@ impl LumapApp {
             self.panels.golive = true;
         }
         if k.escape {
+            if std::mem::take(&mut self.panels.try_hand.open) {
+                return;
+            }
             if self.editor.sightings.is_aiming() {
                 self.editor.stop_wall_aim();
                 return;
             }
             // Placing a lamp by hand is given up before a tool is put down or a game ended.
-            if self.editor.game.pads.placing.take().is_some() {
+            if self.editor.stop_placing() {
                 return;
             }
             if self.canvas.tool != super::canvas::Tool::Edit {

@@ -6,16 +6,18 @@
 use super::panels::steps::camera_light::unasked;
 use super::panels::steps::try_hand::HandNews;
 use super::{Editor, LumapApp};
-use lumap_core::cammap::{CamEvent, CamKey, Gesture, Held, SIGN_HOLD};
+use lumap_core::cammap::{CamEvent, CamKey, Gesture, Held, PRESS_AT, SIGN_HOLD};
 use lumap_core::geom::Vec2;
 use lumap_core::project::{CameraRole, LooksAt, PaintInput, SourceKind};
 use lumap_core::warp::WarpKind;
 use lumap_session::hand_point::{meant, picture_time, reading, Followed, HandPointer, Pen};
-use lumap_session::hand_sight::{late, HandSight};
+use lumap_session::hand_sight::{late, HandSight, OnTheWall};
+use lumap_session::hand_watch::{SignNow, SteadyLine};
 use lumap_session::vision::{Seen, Vision};
 use lumap_vision::pointer::main_hand;
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// How near a corner a pinch takes hold of it, across the projector's picture.
 const GRAB: f64 = 0.04;
@@ -40,6 +42,11 @@ pub(super) struct HandsAtWork {
     since: Option<Instant>,
     /// Something follows hands in this frame.
     pub(super) wanted: bool,
+    /// Where on the wall a hand is matters to what follows it, or to somebody who only tries
+    /// their hands. A sign needs no place.
+    pub(super) wall_matters: bool,
+    /// The line that is told of the hand.
+    line: SteadyLine,
 }
 
 impl HandsAtWork {
@@ -82,9 +89,35 @@ struct Fist {
 }
 
 impl LumapApp {
+    /// Whether somebody only tries their hands now, so that the show hears nothing of them. A
+    /// sign that is still made when the window closes was not meant for the show either: it
+    /// goes on until that sign is let go.
+    pub(super) fn only_trying(&self) -> bool {
+        let open = self.panels.try_hand.open && !self.editor.show_mode;
+        let reports = [&self.panels.seen, &self.panels.desk_seen];
+        let makes_one = reports
+            .into_iter()
+            .flatten()
+            .any(|seen| seen.gestures.iter().any(|g| g.value >= PRESS_AT));
+        open || (self.editor.hands.trying && makes_one)
+    }
+
+    /// The report `seen` as the show hears it: without the hands somebody only tries.
+    pub(super) fn for_the_show<'a>(&self, seen: &'a Seen) -> Cow<'a, Seen> {
+        if !self.editor.hands.trying {
+            return Cow::Borrowed(seen);
+        }
+        let mut seen = seen.clone();
+        seen.hands.clear();
+        seen.gestures.clear();
+        Cow::Owned(seen)
+    }
+
     /// The signs of the hand at the wall's camera, as the person who makes them means them. A
     /// pinch counts once it is held, as every other sign does; the pen alone hears it sooner.
     pub(super) fn signs(&mut self, seen: &Seen, now: Instant) -> Vec<CamEvent> {
+        let heard = self.for_the_show(seen);
+        let seen = &*heard;
         let faces_person = faces_person(&self.editor);
         let picture = self.live.hands.picture(seen, now);
         let shown = main_hand(&seen.hands).is_some_and(|h| !h.carried);
@@ -117,6 +150,7 @@ impl LumapApp {
     /// Where the hand points on each scanned projector, and grabbing corners with a pinch.
     pub(super) fn hand_cursor(&mut self, seen: &Seen) {
         self.editor.hand_cursor.clear();
+        self.editor.hands.tried.clear();
         if !self.allow_hand_cursor(seen) {
             self.release_grab_of(&seen.camera);
             return;
@@ -128,27 +162,37 @@ impl LumapApp {
             self.release_grab_of(&seen.camera);
             return;
         };
-        // A camera the show keeps for drawing is the whole wall, mirrored: somebody said so.
-        let draws = !seen.camera.is_empty()
-            && self
-                .editor
-                .project
-                .camera
-                .camera_for(CameraRole::Drawing)
-                .and_then(|d| self.camera.resolve(&d))
-                .is_some_and(|d| d == seen.camera);
+        let draws = self.draws_with(&seen.camera);
         let mut on: Vec<(String, Vec2)> = Vec::new();
         for scan in self.editor.scans.ready() {
             if let Some(n) = super::room::map_hand_to_projector(&scan, seen, hand.at, draws) {
                 on.push((scan.projector.clone(), n));
             }
         }
+        let trying = self.editor.hands.trying;
+        let rings = if trying {
+            &mut self.editor.hands.tried
+        } else {
+            &mut self.editor.hand_cursor
+        };
         for (projector, n) in &on {
-            self.editor
-                .hand_cursor
-                .insert(projector.clone(), (*n, hand.pen != Pen::Up));
+            rings.insert(projector.clone(), (*n, hand.pen != Pen::Up));
         }
-        self.move_corner(&seen.camera, hand, &on);
+        if trying {
+            self.release_grab_of(&seen.camera);
+        } else {
+            self.move_corner(&seen.camera, hand, &on);
+        }
+    }
+
+    /// Whether the show keeps `camera` for drawing: its picture is the whole wall, mirrored,
+    /// because somebody said so.
+    fn draws_with(&mut self, camera: &str) -> bool {
+        let drawing = self.editor.project.camera.camera_for(CameraRole::Drawing);
+        !camera.is_empty()
+            && drawing
+                .and_then(|d| self.camera.resolve(&d))
+                .is_some_and(|d| d == camera)
     }
 
     /// A pinch near a corner that is held takes hold of it, and the corner goes where the hand
@@ -254,35 +298,101 @@ impl LumapApp {
         } else {
             self.panels.seen.clone()
         };
-        let sight = if self.editor.hands.off {
-            HandSight::Off
-        } else if let Some(why) = self.panels.try_hand.missing(now) {
-            HandSight::Missing(why)
-        } else if let Some(seen) = &seen {
-            HandSight::of(seen, now, behind)
-        } else if self.optical_scan_active() || self.live.camera_busy {
-            HandSight::Busy
-        } else {
-            let camera = self.camera_device();
-            if camera.is_none_or(|d| unasked(&self.camera, &d)) {
-                HandSight::NoCamera
-            } else {
-                HandSight::Starting
-            }
-        };
+        let sight = self.sight_of_the_hand(seen.as_ref(), behind, now);
+        let wall = self.on_the_wall(seen.as_ref(), at_desk);
+        let lag = seen.as_ref().and_then(late);
+        let mirrored = at_desk || faces_person(&self.editor);
+        let sign = self.sign_now(seen.as_ref().filter(|_| sight.good() > 0), mirrored, now);
+        self.number_the_hands();
+        if !self.panels.try_hand.open {
+            self.panels.try_hand.signs.start_again();
+        }
         let looking = device.filter(|_| self.panels.try_hand.open);
         self.panels.try_hand.news = Some(HandNews {
-            late: seen.as_ref().and_then(late),
+            sight: self.live.hands.line.tell(sight.and(wall, lag), now),
             wanted: self.live.hands.wanted,
-            mirrored: at_desk || faces_person(&self.editor),
+            mirrored,
             frame: looking.and_then(|d| self.camera.latest(&d, now)),
-            sight,
             seen,
+            sign,
         });
         #[cfg(test)]
         if let Some(pretend) = self.panels.try_hand.pretend.clone() {
             self.panels.try_hand.news = Some(pretend);
         }
+    }
+
+    /// Whether the hand is seen in the report `seen` of a camera that is `behind`, and why not.
+    fn sight_of_the_hand(
+        &mut self,
+        seen: Option<&Seen>,
+        behind: Duration,
+        now: Instant,
+    ) -> HandSight {
+        if self.editor.hands.off {
+            return HandSight::Off;
+        }
+        if let Some(why) = self.panels.try_hand.missing(now) {
+            return HandSight::Missing(why);
+        }
+        if let Some(seen) = seen {
+            return HandSight::of(seen, now, behind);
+        }
+        if self.optical_scan_active() || self.live.camera_busy {
+            return HandSight::Busy;
+        }
+        let camera = self.camera_device();
+        if camera.is_none_or(|d| unasked(&self.camera, &d)) {
+            HandSight::NoCamera
+        } else {
+            HandSight::Starting
+        }
+    }
+
+    /// What is known of where on the wall the hand of the report `seen` is. A camera at a desk
+    /// needs no scan: its picture is the whole wall.
+    fn on_the_wall(&mut self, seen: Option<&Seen>, at_desk: bool) -> OnTheWall {
+        let Some(seen) = seen.filter(|_| self.live.hands.wall_matters) else {
+            return OnTheWall::NotAsked;
+        };
+        let placed = !self.editor.hand_cursor.is_empty() || !self.editor.hands.tried.is_empty();
+        if placed || at_desk || self.draws_with(&seen.camera) {
+            return OnTheWall::Placed;
+        }
+        if self.live.moved.untrusted(&seen.camera) {
+            return OnTheWall::Moved;
+        }
+        let scans = &self.editor.scans;
+        if scans.ready().iter().any(|s| s.eye(&seen.camera).is_some()) {
+            return OnTheWall::Outside;
+        }
+        let outputs = &self.editor.project.outputs;
+        if outputs.iter().any(|o| scans.loading(&o.id)) {
+            // It may be about to say.
+            return OnTheWall::NotAsked;
+        }
+        OnTheWall::NoMap
+    }
+
+    /// The sign the hand in `seen` makes, as the person means it. Without a hand every sign is
+    /// over.
+    fn sign_now(&mut self, seen: Option<&Seen>, mirrored: bool, now: Instant) -> Option<SignNow> {
+        let Some(seen) = seen else {
+            return self.panels.try_hand.signs.take(&[], false, 0.0, now);
+        };
+        let picture = self.live.hands.picture(seen, now);
+        let shown = main_hand(&seen.hands).is_some_and(|h| !h.carried);
+        let readings = meant(&seen.gestures, mirrored);
+        let signs = &mut self.panels.try_hand.signs;
+        signs.take(&readings, shown, picture, now)
+    }
+
+    /// Keeps the numbers the hands have on the screen.
+    fn number_the_hands(&mut self) {
+        let reports = [&self.panels.seen, &self.panels.desk_seen];
+        let hands = reports.into_iter().flatten().flat_map(|seen| &seen.hands);
+        let tracks: Vec<u32> = hands.map(|h| h.track).collect();
+        self.panels.try_hand.numbers.keep(&tracks);
     }
 
     /// Watches the hand that paints for a fist: at the desk's camera when there is one, else at
@@ -298,6 +408,8 @@ impl LumapApp {
     /// A fist held for [`WIPE_AFTER`] wipes what was painted by hand, once. Meanwhile the ring
     /// round the hand closes, so a fist somebody makes without thinking can still be opened.
     pub(super) fn hold_fist(&mut self, seen: &Seen, now: Instant) {
+        let heard = self.for_the_show(seen);
+        let seen = &*heard;
         let painted = self.editor.cam_learn.is_none()
             && self.editor.project.sources.iter().any(|s| {
                 matches!(

@@ -88,11 +88,13 @@ fn quick_scan_idle(
         }
     });
     ui.checkbox(&mut state.scan_careful, CAREFULLY);
+    super::tape_ui::choice(ui, editor, state);
+    super::tape_ui::kept(ui, editor, None, state, actions);
     let ready_count = editor.scans.ready().len();
     ui.label(
         RichText::new(if ready_count == 0 {
-            "Quick Scan takes about 20 to 30 seconds for each projector and learns your room."
-                .to_string()
+            let time = super::super::steps::camera::time_each(editor, &device);
+            format!("Quick Scan learns your room. For each projector it takes {time}.")
         } else {
             format!(
                 "{scans} ready. Start a fresh Quick Scan, or open \

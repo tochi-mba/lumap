@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [sticks-and-rumble.md, ../ambient/controller-lamps.md, ../interactive/players.md, ../interactive/game-mode.md]
 ---
 # Controllers
@@ -98,13 +98,15 @@ scan. With several lamps, see [Controllers as lamps](../ambient/controller-lamps
 
 **What can go wrong.** The button is greyed out until the controller is on, and while a show runs.
 When the camera did not see its light, the card says so: turn the light bar toward the camera and
-locate it again, or use *Place it by hand*. If the light stays blue, set DS4Windows' Lightbar Mode
-to Passthru. An Xbox controller has no light to look for and is always placed by hand. Locating also
+locate it again, or press *Place it*. If the light stays blue, set DS4Windows' Lightbar Mode
+to Passthru. An Xbox controller has no light to look for, so you always place it yourself. Locating also
 stops when no camera is set up or the camera gives no picture.
 
-**By hand.** Press *Place it by hand* and click the canvas where the controller stands, or *Stop
-placing* to leave it. When a lamp is taken away for good, *Forget its place* under *More* makes lumap
-forget where it stood; undo brings it back.
+**Without a camera.** Press *Place it* on a lamp's card (*Place the controller* with no lamp chosen,
+*Place the lamps* with more), point the controller at the spot where it will stand and pull its
+trigger. One that cannot point is dragged there on the canvas. *Stop placing* leaves it.
+*Clear place*, under *More* and in the card's right-click menu, makes lumap forget where it stood; undo
+brings it back. See [Point it at its place](../ambient/controller-lamps.md#point-it-at-its-place).
 
 ## Point at a wall (motion pointer & grab)
 

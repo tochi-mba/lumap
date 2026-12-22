@@ -497,17 +497,21 @@ const HAND_MODELS: [&str; 2] = [
     "handpose_estimation_mediapipe_2023feb.onnx",
 ];
 
-/// Why this lumap cannot follow hands, in words for the person at the screen, or `None` when
-/// it can: it was built without hand tracking, or the models are not in `models` (the folder
-/// [`models_dir`] finds).
+/// Why this lumap cannot follow hands and how to get what it lacks, in words for the person at
+/// the screen, or `None` when it can: it was built without hand tracking, or the models are not
+/// in `models` (the folder [`models_dir`] finds).
 pub fn hands_missing(models: Option<&std::path::Path>) -> Option<String> {
     if !cfg!(feature = "hands") {
-        return Some("This build of lumap has no hand tracking.".into());
+        return Some(
+            "This build of lumap has no hand tracking. The lumap that its installer puts on a \
+             computer has it."
+                .into(),
+        );
     }
     let Some(dir) = models else {
         return Some(
-            "The hand tracking models are not installed. lumap looks for a models folder \
-             beside itself, or where LUMAP_MODELS points."
+            "The hand tracking models are not installed. Install lumap again to get them. It \
+             looks for a models folder beside itself, or where LUMAP_MODELS points."
                 .into(),
         );
     };
@@ -516,7 +520,7 @@ pub fn hands_missing(models: Option<&std::path::Path>) -> Option<String> {
         .find(|name| !dir.join(name).is_file())
         .map(|name| {
             format!(
-                "The hand tracking model {name} is missing from {}.",
+                "The hand tracking model {name} is missing from {}. Install lumap again to get it.",
                 dir.display()
             )
         })

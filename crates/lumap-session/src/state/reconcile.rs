@@ -195,6 +195,8 @@ impl Editor {
         } else {
             self.sources.sync(&self.project);
         }
+        // With the new colours, not a frame after them: a borrowed one runs in, taken or undone.
+        self.tell_last_light();
 
         let view_changed = prev.camera.view != self.project.camera.view;
         let crop_changed = prev.camera.view.crop != self.project.camera.view.crop;

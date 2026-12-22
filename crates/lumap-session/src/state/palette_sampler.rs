@@ -3,16 +3,17 @@
 //! history, plus smooth RGB interpolation helpers so room colours glide instead of snapping.
 
 use super::Editor;
+use lumap_core::borrow_colour::{
+    read_borrow_colour_state, write_borrow_colour_state, BorrowOrigin, BorrowedSwatch,
+};
 use lumap_core::haptics::{AmbientLampMode, LampMode, LightbarConfig};
 use lumap_core::project::{Project, Source, SourceKind, OWN_SOURCE};
 use lumap_core::undo::Command;
 use std::any::Any;
 use std::collections::HashSet;
 
-const BORROW_COLOUR_EXTRA_KEY: &str = "borrow_colour";
 const PALETTE_COALESCE_KEY: &str = "room-palette-sampler";
 const DEFAULT_PALETTE_GLIDE_SECS: f32 = 0.45;
-const MAX_KEPT_SWATCHES: usize = 5;
 
 /// Decoded 3-colour phone camera palette payload passed into [`Editor::apply_room_palette`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,6 +160,7 @@ impl Editor {
     /// `Project::extra["borrow_colour"]`.
     pub fn apply_room_palette(&mut self, input: &RoomPaletteApply) -> PaletteApplyResult {
         if self.show_mode && !self.wall_can_be_borrowed() {
+            self.ring_said(crate::borrow_ring::SHOW_ON.into());
             return PaletteApplyResult::default();
         }
         let mut staged = self.project.clone();
@@ -174,7 +176,7 @@ impl Editor {
             result.ambient_sources_updated = update_ambient_sources(&mut staged, input.shadow);
         }
         if input.apply_lamp || input.apply_edge || input.apply_ambient {
-            result.swatch_recorded = record_palette_swatch(&mut staged.extra, input);
+            result.swatch_recorded = record_palette_swatch(&mut staged, input);
         }
 
         let changed = staged.game.lightbar != self.project.game.lightbar
@@ -210,6 +212,9 @@ impl Editor {
             self.keep_ambient_live();
         }
         self.keep_room_ambient();
+        if result.swatch_recorded {
+            self.phone_borrowed(rgb_to_f32(input.primary));
+        }
         result
     }
 }
@@ -301,68 +306,14 @@ fn rgb_to_f32(rgb: [u8; 3]) -> [f32; 3] {
     ]
 }
 
-fn hex_str(rgb: [u8; 3]) -> String {
-    format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])
-}
-
-fn make_swatch_table(rgb: [u8; 3]) -> toml::Table {
-    let f = rgb_to_f32(rgb);
-    let mut t = toml::Table::new();
-    t.insert(
-        "rgb".into(),
-        toml::Value::Array(vec![
-            toml::Value::Float(f64::from(f[0])),
-            toml::Value::Float(f64::from(f[1])),
-            toml::Value::Float(f64::from(f[2])),
-        ]),
-    );
-    t.insert("hex".into(), toml::Value::String(hex_str(rgb)));
-    t.insert("name".into(), toml::Value::String("palette".into()));
-    t.insert("origin".into(), toml::Value::String("phone_palette".into()));
-    t
-}
-
-fn record_palette_swatch(extra: &mut toml::Table, input: &RoomPaletteApply) -> bool {
-    let mut root = extra
-        .get(BORROW_COLOUR_EXTRA_KEY)
-        .and_then(toml::Value::as_table)
-        .cloned()
-        .unwrap_or_default();
-    let keeps = root
-        .get("keeps")
-        .and_then(toml::Value::as_integer)
-        .map_or(2_usize, |k| k.clamp(1, MAX_KEPT_SWATCHES as i64) as usize);
-
-    let primary_tbl = make_swatch_table(input.primary);
-    let secondary_tbl = make_swatch_table(input.accent);
-    let primary_hex = hex_str(input.primary);
-
-    let mut history: Vec<toml::Value> = root
-        .get("history")
-        .and_then(toml::Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    history.retain(|item| {
-        item.get("hex")
-            .and_then(toml::Value::as_str)
-            .is_none_or(|h| h != primary_hex)
-    });
-    history.insert(0, toml::Value::Table(primary_tbl.clone()));
-    history.truncate(keeps);
-
-    root.entry("ring")
-        .or_insert_with(|| toml::Value::String("right".into()));
-    root.entry("boost_pct")
-        .or_insert_with(|| toml::Value::Float(50.0));
-    root.entry("keeps")
-        .or_insert_with(|| toml::Value::Integer(keeps as i64));
-    root.entry("seam")
-        .or_insert_with(|| toml::Value::Float(0.5));
-    root.insert("primary".into(), toml::Value::Table(primary_tbl));
-    root.insert("secondary".into(), toml::Value::Table(secondary_tbl));
-    root.insert("history".into(), toml::Value::Array(history));
-
-    extra.insert(BORROW_COLOUR_EXTRA_KEY.into(), toml::Value::Table(root));
+/// Keeps the palette as borrowed colours: the strongest at the ring, the accent across from it.
+fn record_palette_swatch(staged: &mut Project, input: &RoomPaletteApply) -> bool {
+    let mut state = read_borrow_colour_state(staged);
+    let main = state.record_borrow(rgb_to_f32(input.primary), BorrowOrigin::PhonePalette);
+    let accent = BorrowedSwatch::new(rgb_to_f32(input.accent), BorrowOrigin::PhonePalette);
+    state.secondary = Some(accent).filter(|s| s.hex != main.hex);
+    write_borrow_colour_state(staged, &state);
+    crate::borrow_ring::own_colour(staged, main.rgb);
     true
 }
 
@@ -370,6 +321,7 @@ fn record_palette_swatch(extra: &mut toml::Table, input: &RoomPaletteApply) -> b
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use lumap_core::borrow_colour::BORROW_COLOUR_EXTRA_KEY;
     use lumap_core::geom::Vec2;
     use lumap_core::project::{demo_project, EdgeLook, Piece};
 

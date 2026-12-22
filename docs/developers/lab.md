@@ -283,8 +283,8 @@ action list.
   projector and surface. With no body it is every lamp that is switched on (with no lamp chosen,
   the one controller); `{"pad": "Shelf"}` is one, by its name, its id or its number as a lamp. It
   returns `{"ok": true, "location": ..., "lamps": [...]}`: `location` is the place of the first
-  lamp that has one, and `lamps` has every lamp with its `number`, `id`, `name`, `here` and
-  `location`. Places are kept in the show (`[[game.lamps]]`, or `[game].controller_location`
+  lamp that has one, and `lamps` has every lamp with its `number`, `id`, `name`, `here`,
+  `location` and `stands` (what its card says of the place). Places are kept in the show (`[[game.lamps]]`, or `[game].controller_location`
   with no lamp chosen) and in `stage.json`. `GET /lab/state` has `game.controllers` (every
   controller with its name, role and battery) and `game.lamps`.
 - `POST /lab/preview` takes `{"projector": "<id>", "png": "<base64 PNG>", "seconds": 1.2}`,

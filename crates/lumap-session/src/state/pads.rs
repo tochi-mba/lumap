@@ -100,8 +100,10 @@ pub struct PadRoster {
     /// Pads known only by their place at first (`slot:0`) whose own address was read later, by
     /// that place.
     same_as: BTreeMap<String, String>,
-    /// The lamp being put in its place by hand: the next click on the wall is its place.
-    pub placing: Option<String>,
+    /// The lamp being put in its place by hand (see [`super::lamp_placing`]).
+    pub placing: Option<super::lamp_placing::Placing>,
+    /// The one that was put there last, for as long as its ring shows.
+    pub(super) just_placed: Option<super::lamp_placing::JustPlaced>,
     /// Lamps that were here since the app started and went away.
     pub(super) away: BTreeSet<String>,
     /// The show has lamps, here or not.
@@ -405,6 +407,7 @@ impl Editor {
         }
         self.watch_drift(now);
         self.watch_shake(now);
+        self.step_placing(now);
         player
     }
 
@@ -554,7 +557,7 @@ impl Editor {
             }
             (ControllerRole::RoomLamp, _) if self.light_link(id).is_none() => {
                 // No light a camera could look for.
-                format!("{name} is a lamp now. Stand it in the room, then place it by hand.")
+                format!("{name} is a lamp now. Stand it in the room, then press Place it.")
             }
             (ControllerRole::RoomLamp, _) => {
                 format!("{name} is a lamp now. Stand it in the room, then press Locate.")

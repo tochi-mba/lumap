@@ -11,7 +11,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::project::{Project, Surface};
 use lumap_core::warp::WarpKind;
 use lumap_sources::Frame;
-use lumap_vision::correspondence::Correspondence;
+use lumap_vision::correspondence::{pixel_near, Correspondence};
 use lumap_vision::spots::{locate_beacon, BeaconHit};
 use lumap_vision::Rgba;
 use std::collections::VecDeque;
@@ -171,7 +171,7 @@ impl BeaconScan {
                     }
                     return Step::Next(Err(format!(
                         "lumap has no light on {} to look for: an Xbox controller has none, and \
-                         another app may be holding a PlayStation one. Place it by hand.",
+                         another app may be holding a PlayStation one. Press Place it.",
                         name_of(editor, &self.id)
                     )));
                 }
@@ -210,7 +210,7 @@ impl BeaconScan {
                 if waited > LOOK_FOR + lag {
                     return Step::Next(Err(format!(
                         "The camera did not see {}'s light. Turn its light bar toward the camera \
-                         and locate it again, or place it by hand. If it stays blue, set \
+                         and locate it again, or press Place it. If it stays blue, set \
                          DS4Windows' Lightbar Mode to Passthru.",
                         name_of(editor, &self.id)
                     )));
@@ -369,8 +369,11 @@ fn waiting_for_camera(scan: &BeaconScan, editor: &mut Editor, now: Instant) -> S
 }
 
 /// Re-maps an already recorded controller location against newly completed projector `scans`.
-/// Returns `Some(updated)` if a projector mapping was added or changed.
+/// Returns `Some(updated)` if a projector mapping was added or changed. One put by hand on a
+/// projector's picture stays on that spot of it when the camera never saw it there, or does not
+/// see it now.
 #[must_use]
+#[allow(clippy::float_cmp)] // Copied or not: the very same numbers.
 pub fn remap_location(
     project: &Project,
     scans: &[std::sync::Arc<ScanData>],
@@ -384,7 +387,20 @@ pub fn remap_location(
         camera_px: [0, 0],
         confidence: loc.confidence,
     };
-    let updated = map_hit_to_location(project, scans, hit);
+    let updated = ControllerLocation {
+        by_hand: loc.by_hand,
+        ..map_hit_to_location(project, scans, hit)
+    };
+    let picked = loc.projector.as_deref().zip(loc.projector_pos);
+    let updated = match picked.filter(|_| loc.by_hand) {
+        // With no scan its place in the camera's picture was only copied from the projector's.
+        Some((projector, [x, y])) if updated.projector.is_none() || loc.camera_pos == [x, y] => {
+            let at = Vec2::new(x, y);
+            let scan = scans.iter().find(|s| s.projector == projector)?;
+            place_by_hand(project, projector, at, seen_by_camera(scan, at))
+        }
+        _ => updated,
+    };
     (updated.projector.is_some() && updated != *loc).then_some(updated)
 }
 
@@ -409,7 +425,8 @@ pub fn forget_lost(before: Option<&Project>, after: &mut Project) {
                 .and_then(|p| p.output(id))
                 .is_some_and(|o| o.scan.is_some());
             let now = outputs.iter().find(|o| o.id == id);
-            now.is_none_or(|o| had_scan && o.scan.is_none())
+            // One put by hand was put on the projector's picture, which needs no scan.
+            now.is_none_or(|o| !loc.by_hand && had_scan && o.scan.is_none())
         })
     };
     let found = game.controller_location.as_ref();
@@ -437,19 +454,24 @@ pub fn describe_location(loc: &ControllerLocation) -> String {
 /// Where the lamp called `name` is, in words.
 #[must_use]
 pub fn describe_place(name: &str, loc: &ControllerLocation) -> String {
+    let how = if loc.by_hand {
+        "placed by hand"
+    } else {
+        "located"
+    };
     match (&loc.projector, &loc.surface_id) {
         (Some(proj), Some(surf)) => format!(
-            "{name} located on {surf} (projector {proj}: {:.0}%, {:.0}%)",
+            "{name} {how} on {surf} (projector {proj}: {:.0}%, {:.0}%)",
             loc.stage_pos[0] * 100.0,
             loc.stage_pos[1] * 100.0
         ),
         (Some(proj), None) => format!(
-            "{name} located in projector {proj}'s light ({:.0}%, {:.0}%)",
+            "{name} {how} in projector {proj}'s light ({:.0}%, {:.0}%)",
             loc.stage_pos[0] * 100.0,
             loc.stage_pos[1] * 100.0
         ),
         (None, _) => format!(
-            "{name} located in camera view ({:.0}%, {:.0}%)",
+            "{name} {how} in camera view ({:.0}%, {:.0}%)",
             loc.camera_pos[0] * 100.0,
             loc.camera_pos[1] * 100.0
         ),
@@ -480,6 +502,7 @@ pub fn map_hit_to_location(
                 stage_pos,
                 surface_id,
                 confidence: hit.confidence,
+                by_hand: false,
             };
         }
     }
@@ -490,6 +513,7 @@ pub fn map_hit_to_location(
         stage_pos: [hit.camera_pos.x, hit.camera_pos.y],
         surface_id: None,
         confidence: hit.confidence,
+        by_hand: false,
     }
 }
 
@@ -510,7 +534,23 @@ pub fn place_by_hand(
         stage_pos: stage_point_for_output(project, output, at),
         surface_id: surface_containing(project, output, Vec2::new(at[0], at[1])),
         confidence: 1.0,
+        by_hand: true,
     }
+}
+
+/// Where the main camera of `scan` sees the point `at` (0 to 1) of its projector's picture, 0
+/// to 1 across and down the camera's; `None` where it read nothing.
+#[must_use]
+pub fn seen_by_camera(scan: &ScanData, at: Vec2) -> Option<Vec2> {
+    let corr = &scan.corr;
+    let (w, h) = (corr.proj_w.max(1), corr.proj_h.max(1));
+    let px = Vec2::new(at.x * f64::from(w), at.y * f64::from(h));
+    let (x, y) = pixel_near(px, w, h);
+    let seen = scan.map.reading(x, y)?;
+    Some(Vec2::new(
+        (seen.x / f64::from(corr.cam_w.max(1))).clamp(0.0, 1.0),
+        (seen.y / f64::from(corr.cam_h.max(1))).clamp(0.0, 1.0),
+    ))
 }
 
 fn frame_to_rgba(f: &Frame) -> Rgba {

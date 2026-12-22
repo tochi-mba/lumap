@@ -3,7 +3,10 @@
 
 use super::super::super::Editor;
 use super::super::draft_field;
-use super::pad_card::{lamp_button, named_button, place_button, show_runs};
+use super::pad_card::{
+    clear_label, clear_place, lamp_button, named_button, offers_place, place_button, show_runs,
+    CLEAR_PLACE,
+};
 use super::pads_ui::SHOW_RUNS;
 use crate::theme::{LINE, MUTED, SIGNAL};
 use eframe::egui::{self, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Vec2};
@@ -253,13 +256,14 @@ fn lamp_settings(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
         editor.game_settings(|g| g.lamp_mut(id).rumble = buzz);
     }
     ui.horizontal_wrapped(|ui| {
-        place_button(ui, editor, pad);
-        let forget = format!("Forget where {} stands", pad.label);
+        if !offers_place(editor, id) {
+            place_button(ui, editor, id, &pad.label);
+        }
+        let clear = clear_label(&pad.label);
         if lamp.location.is_some()
-            && named_button(ui, show_runs(editor), "Forget its place", &forget).clicked()
+            && named_button(ui, show_runs(editor), CLEAR_PLACE, &clear).clicked()
         {
-            editor.unplace_lamp(id);
-            editor.status = format!("{} has no place now. Undo brings it back.", pad.label);
+            clear_place(editor, id, &pad.label);
         }
     });
     if let Some(number) = editor.project.game.lamp_number(id) {

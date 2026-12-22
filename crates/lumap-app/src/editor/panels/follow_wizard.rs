@@ -25,7 +25,7 @@ pub fn overlay(ctx: &egui::Context, state: &mut PanelState, actions: &mut Action
 
 /// Asks about a light that no longer lands as it was scanned, which lumap cannot put right.
 /// What *Scan again* does.
-pub(crate) const LIGHT_SCAN: &str = "Scan again: about half a minute of patterns on the wall, \
+pub(crate) const LIGHT_SCAN: &str = "Scan again: a minute or two of patterns on the wall, \
      longer in daylight. Your pieces then fit the room as it is now.";
 /// What *It stays there* does.
 pub(crate) const LIGHT_STAYS: &str = "It stays there: nothing moves, and lumap stops asking until \
@@ -90,7 +90,7 @@ fn redesign_wizard_dialog(
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
             ui.label(format!(
-                "Projector `{}` moved {:.0} px. Suggested new face placements:",
+                "Projector `{}` moved {:.0} px. New places for what was on it:",
                 alert.projector, alert.px
             ));
             ui.add_space(6.0);
@@ -101,7 +101,7 @@ fn redesign_wizard_dialog(
                 .show(ui, |ui| {
                     if alert.proposals.is_empty() {
                         ui.label(
-                            RichText::new("No candidate wall faces were found yet - hand off to lab to re-scan and redesign.")
+                            RichText::new("The last scan found no surface to move to. Scan the room again in Rig, then choose new places.")
                                 .weak()
                                 .small(),
                         );

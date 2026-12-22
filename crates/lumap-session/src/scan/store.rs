@@ -393,6 +393,9 @@ impl ScanStore {
                 .insert(scan.projector.clone(), Slot::Loading(scan.folder.clone()));
             std::thread::spawn(move || {
                 let result = scan.shifted(dx, dy);
+                if result.is_ok() {
+                    super::tape::note_moved(&scan.folder, (dx, dy), scan.stats.view);
+                }
                 let _ = tx.send((scan.projector.clone(), scan.folder.clone(), result));
             });
         }

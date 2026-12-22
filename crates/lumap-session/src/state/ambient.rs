@@ -248,9 +248,9 @@ impl Editor {
     }
 
     /// True while something covers the wall and gives it back: a scan's stripes, a check's
-    /// white, a pattern, the reveal after a scan.
+    /// white, a pattern, the reveal after a scan, the ring of Borrow a Colour.
     pub(super) fn wall_is_borrowed(&self) -> bool {
-        self.scan_pattern.is_some() || self.reveal.is_some()
+        self.scan_pattern.is_some() || self.reveal.is_some() || self.borrow.up()
     }
 
     /// The cues, the music, any background-loaded scans, and then the ambient scene, moved to `now`.

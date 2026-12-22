@@ -371,6 +371,7 @@ fn hidden_strip_fields_ui(
 
 /// Settings card for soft-edged warm solid lights (White, Warm amber, Candlelight, Daylight).
 pub(super) fn solid_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
+    use lumap_sources::borrow_colour_src::is_borrow_colour_source;
     use lumap_sources::last_light_src::is_last_light_source;
     use lumap_sources::solid_soft::{
         SolidLightSettings, MAX_SOFT_EDGE_PCT, MAX_WARMTH_K, MIN_SOFT_EDGE_PCT, MIN_WARMTH_K,
@@ -382,6 +383,7 @@ pub(super) fn solid_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
             .map(|s| s.source.clone())
             .filter(|src_id| {
                 !is_last_light_source(&editor.project, src_id)
+                    && !is_borrow_colour_source(&editor.project, src_id)
                     && !super::super::super::room::whole::is_hidden_strip_source(
                         &editor.project,
                         src_id,

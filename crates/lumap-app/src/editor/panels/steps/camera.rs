@@ -1,5 +1,6 @@
-//! The camera in Setup: pick it, look through it to aim it, and start a scan of the room (the
-//! scan itself plays in the scan sheet, `panels::scan`).
+//! The camera in Setup: the scan of the room, first on the page (the scan itself plays in the
+//! scan sheet, `panels::scan`), and under the projectors the camera's own card: pick it, and look
+//! through it to aim it.
 
 use super::super::super::camera::CameraHub;
 use super::super::super::Editor;
@@ -19,12 +20,50 @@ pub const CHECK_AND_FINE_TUNE: &str = "Check & fine-tune...";
 pub const MORE: &str = "More for this camera";
 
 pub(crate) use super::camera_aim::paint_aim_overlay;
-pub(crate) use super::camera_scan::why_not;
+pub(crate) use super::camera_scan::{time_each, why_not};
 
 pub use super::camera_slots::CamerasUiState;
 
 /// How often the preview texture refreshes.
 pub(super) const PREVIEW_EVERY: f64 = 0.1;
+
+/// The camera the show uses: the one that was chosen, or the first one there is.
+fn in_use(editor: &Editor, names: &[String]) -> String {
+    let chosen = editor.project.camera.main_camera();
+    if chosen.is_empty() {
+        names.first().cloned().unwrap_or_default()
+    } else {
+        chosen
+    }
+}
+
+/// *Scan the room* on a card of its own at the top of the page: it is what most people come
+/// here for, and under the projectors a small window hid it.
+pub fn scan_card(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
+    let device = in_use(editor, &names);
+    let cameras = camera_scan::Cameras {
+        names: &names,
+        device: &device,
+        looking: hub.looking(),
+    };
+    egui::Frame::new()
+        .fill(crate::theme::PANEL)
+        .stroke(Stroke::new(1.0, crate::theme::LINE))
+        .corner_radius(egui::CornerRadius::same(10))
+        .inner_margin(egui::Margin::same(10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            camera_scan::section(ui, editor, &cameras, state, actions);
+        });
+    ui.add_space(6.0);
+}
 
 /// The Camera card at the bottom of Setup's projector list, with its right-click menu (an
 /// extra camera's row has its own).
@@ -46,7 +85,6 @@ pub fn card(
     super::rig_menus::camera_card(&menu, editor, hub, state, actions);
 }
 
-#[allow(clippy::too_many_lines)]
 fn card_body(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -64,19 +102,7 @@ fn card_body(
     );
     let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
     let chosen = editor.project.camera.main_camera();
-    let device = if chosen.is_empty() {
-        names.first().cloned().unwrap_or_default()
-    } else {
-        chosen.clone()
-    };
-    // First of all: it is what most people come here for.
-    let cameras = camera_scan::Cameras {
-        names: &names,
-        device: &device,
-        looking: hub.looking(),
-    };
-    camera_scan::section(ui, editor, &cameras, state, actions);
-    ui.add_space(6.0);
+    let device = in_use(editor, &names);
     phone_camera::section(ui, editor, hub, &mut state.cameras_ui.phone_guide, &names);
     if names.is_empty() && hub.looking() {
         // The cameras are listed on a thread of their own: the list is a few frames away.
@@ -89,70 +115,10 @@ fn card_body(
         ui.label(RichText::new(trouble).weak().small());
     }
     if names.is_empty() && chosen.is_empty() {
-        ui.label(
-            RichText::new(
-                "No camera found. A webcam that sees the wall lets lumap scan the room, find \
-                 surfaces and react to people.",
-            )
-            .weak()
-            .small(),
-        );
-        if ui.button("Look for cameras again").clicked() {
-            hub.refresh();
-        }
-        super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, &names);
-        if !state.scan_sheet {
-            super::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Rig");
-        }
-        super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
+        none_found(ui, editor, hub, state, actions, &names);
         return;
     }
-    let shown = if chosen.is_empty() {
-        format!("{} (first camera)", names[0])
-    } else {
-        editor.project.camera.main_camera_name()
-    };
-    ui.horizontal_wrapped(|ui| {
-        // The box gets what the label leaves: a long camera name would otherwise take the whole
-        // row and leave the label a letter's width.
-        let font = egui::TextStyle::Body.resolve(ui.style());
-        let label_w = ui
-            .painter()
-            .layout_no_wrap("Camera".into(), font, crate::theme::TEXT)
-            .size()
-            .x;
-        let gap = ui.spacing().item_spacing.x;
-        let width = (ui.available_width() - label_w - gap).clamp(90.0, 175.0);
-        let combo = ui
-            .allocate_ui(egui::vec2(width, ui.spacing().interact_size.y), |ui| {
-                egui::ComboBox::from_id_salt("lumap-main-camera")
-                    .width(width)
-                    .truncate()
-                    .selected_text(shown)
-                    .show_ui(ui, |ui| {
-                        if names.is_empty() {
-                            ui.label(RichText::new("No USB/system cameras found").weak().small());
-                        }
-                        for n in &names {
-                            if ui.selectable_label(*n == chosen, n).clicked() {
-                                let n = n.clone();
-                                editor.edit(move |p| p.camera.choose_main_camera(n));
-                            }
-                        }
-                    })
-                    .response
-            })
-            .inner;
-        let label = ui.add(egui::Label::new("Camera").extend());
-        combo.labelled_by(label.id);
-        if ui
-            .small_button("Refresh")
-            .on_hover_text("Look for cameras again")
-            .clicked()
-        {
-            hub.refresh();
-        }
-    });
+    picker(ui, editor, hub, &names, &chosen);
     if hub.looking() {
         looking(ui);
     }
@@ -196,6 +162,89 @@ fn card_body(
     }
     super::super::scan::place_by_light::row(ui, editor, hub, state, actions);
     super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
+}
+
+/// The card while there is no camera at all: what one is for, and the ways to get one.
+fn none_found(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    names: &[String],
+) {
+    ui.label(
+        RichText::new(
+            "No camera found. A webcam that sees the wall lets lumap scan the room, find \
+             surfaces and react to people.",
+        )
+        .weak()
+        .small(),
+    );
+    if ui.button("Look for cameras again").clicked() {
+        hub.refresh();
+    }
+    super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, names);
+    if !state.scan_sheet {
+        super::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Rig");
+    }
+    super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
+}
+
+/// The list the show's camera is picked from, and *Refresh*.
+fn picker(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
+    names: &[String],
+    chosen: &str,
+) {
+    let shown = if chosen.is_empty() {
+        format!("{} (first camera)", names[0])
+    } else {
+        editor.project.camera.main_camera_name()
+    };
+    ui.horizontal_wrapped(|ui| {
+        // The box gets what the label leaves: a long camera name would otherwise take the whole
+        // row and leave the label a letter's width.
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let label_w = ui
+            .painter()
+            .layout_no_wrap("Camera".into(), font, crate::theme::TEXT)
+            .size()
+            .x;
+        let gap = ui.spacing().item_spacing.x;
+        let width = (ui.available_width() - label_w - gap).clamp(90.0, 175.0);
+        let combo = ui
+            .allocate_ui(egui::vec2(width, ui.spacing().interact_size.y), |ui| {
+                egui::ComboBox::from_id_salt("lumap-main-camera")
+                    .width(width)
+                    .truncate()
+                    .selected_text(shown)
+                    .show_ui(ui, |ui| {
+                        if names.is_empty() {
+                            ui.label(RichText::new("No USB/system cameras found").weak().small());
+                        }
+                        for n in names {
+                            if ui.selectable_label(n == chosen, n).clicked() {
+                                let n = n.clone();
+                                editor.edit(move |p| p.camera.choose_main_camera(n));
+                            }
+                        }
+                    })
+                    .response
+            })
+            .inner;
+        let label = ui.add(egui::Label::new("Camera").extend());
+        combo.labelled_by(label.id);
+        if ui
+            .small_button("Refresh")
+            .on_hover_text("Look for cameras again")
+            .clicked()
+        {
+            hub.refresh();
+        }
+    });
 }
 
 /// The controls few people need, folded away. The fold stands open while one of them is on.

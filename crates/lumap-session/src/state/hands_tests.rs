@@ -83,17 +83,28 @@ fn a_fist_wipes_only_what_hands_painted() {
 }
 
 #[test]
-fn a_live_show_has_the_ring_only_where_somebody_paints_by_hand() {
+fn a_live_show_has_the_ring_only_when_somebody_asked_for_it() {
+    // Paint drawn by hand is no such wish: the paint itself shows where the hand is.
     let mut e = painted("paint-ring", PaintInput::Hand);
-    let plain = e.project.sources[0].id.clone();
-    let ring = |e: &Editor, shown: &[&str]| e.hand_ring_on(shown.iter().copied());
-    assert!(ring(&e, &[&plain]));
+    let at = (Vec2::new(0.25, 0.5), true);
+    e.hand_cursor.insert("left".into(), at);
+    assert_eq!(e.hand_ring("left"), Some(at));
+    assert_eq!(e.hand_ring("right"), None);
     e.show_mode = true;
-    assert!(!ring(&e, &[&plain]));
-    assert!(!ring(&e, &[]));
-    assert!(ring(&e, &[&plain, "paint-ring"]));
-    if let SourceKind::Paint { input, .. } = &mut e.project.sources.last_mut().unwrap().kind {
-        *input = PaintInput::Light;
-    }
-    assert!(!ring(&e, &[&plain, "paint-ring"]));
+    assert_eq!(e.hand_ring("left"), None);
+    e.project.camera.hand_ring_live = true;
+    assert_eq!(e.hand_ring("left"), Some(at));
+}
+
+#[test]
+fn a_hand_that_is_only_tried_has_its_ring_and_moves_nothing() {
+    let mut e = painted("paint-tried", PaintInput::Hand);
+    e.hands.trying = true;
+    e.hands
+        .tried
+        .insert("left".into(), (Vec2::new(0.5, 0.5), false));
+    assert!(e.hand_ring("left").is_some());
+    assert!(e.hand_cursor.is_empty());
+    e.hands.trying = false;
+    assert_eq!(e.hand_ring("left"), None);
 }

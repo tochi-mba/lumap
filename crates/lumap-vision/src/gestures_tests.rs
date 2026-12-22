@@ -30,7 +30,13 @@ fn holding(held: Held) -> GestureClassifier {
 
 #[test]
 fn the_fake_hand_is_as_large_as_it_says() {
-    for held in [Held::Open, Held::Fist, Held::Pinch] {
+    for held in [
+        Held::Open,
+        Held::Fist,
+        Held::Pinch,
+        Held::ThumbsUp,
+        Held::Point,
+    ] {
         let made = hand(held, HERE, 40.0, 1);
         assert!((palm_size(&made).unwrap() - 40.0).abs() < 1e-9);
         assert!(pinch_point(&made).distance(HERE) < 1e-9);

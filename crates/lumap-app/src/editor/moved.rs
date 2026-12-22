@@ -197,6 +197,11 @@ impl Watch {
         self.nudge.lost_proof(camera)
     }
 
+    /// True while what `camera` sees is not to be placed on the wall: it has moved.
+    pub(super) fn untrusted(&self, camera: &str) -> bool {
+        self.nudge.untrusted(camera)
+    }
+
     /// Latest backup camera `Seen` report when a backup camera took over.
     #[must_use]
     pub fn backup_seen(&self) -> Option<super::vision::Seen> {
@@ -296,7 +301,7 @@ impl LumapApp {
     /// Checks whether `seen`'s camera is still trusted to place hands on the wall; if not,
     /// hands over to a backup camera when available.
     pub(super) fn allow_hand_cursor(&mut self, seen: &super::vision::Seen) -> bool {
-        if seen.camera.is_empty() || !self.live.moved.nudge.untrusted(&seen.camera) {
+        if seen.camera.is_empty() || !self.live.moved.untrusted(&seen.camera) {
             return true;
         }
         if let Some(backup) = self

@@ -580,6 +580,7 @@ fn every_room_source_is_handed_the_room_s_live_signals() {
         stage_pos: [0.1, 0.4],
         surface_id: None,
         confidence: 0.9,
+        by_hand: false,
     });
     editor.game.active_lightbar = [255, 0, 51];
     let mut runtime = Runtime::default();
@@ -624,6 +625,49 @@ fn every_room_source_is_handed_the_room_s_live_signals() {
     let lamps = handed(&runtime, "snow").signals.lamps;
     let seen: Vec<(u8, [f32; 3])> = lamps.iter().map(|l| (l.number, l.rgb)).collect();
     assert_eq!(seen, [(0, [1.0, 0.0, 0.2]), (2, [0.0, 1.0, 0.0])]);
+}
+
+/// The fireflies come to a lamp nobody placed, where its controller points while its trigger is
+/// held, and to its place once it has one.
+#[test]
+fn an_effect_that_plays_round_lamps_follows_one_with_no_place_where_it_points() {
+    use lumap_sources::live_input::gamepad::{ControllerDevice, ControllerKey, GamepadState};
+    let mut editor = show_with(&[("flies", RoomEffect::Fireflies)]);
+    let mut pad = ControllerDevice {
+        key: ControllerKey::Mac([1, 0, 0, 0, 0, 1]),
+        slot: 0,
+        rumble_slot: None,
+        light: None,
+        state: GamepadState {
+            connected: true,
+            motion: true,
+            accel: [0.0, 1.0, 0.0],
+            ..GamepadState::default()
+        },
+    };
+    let role = lumap_core::haptics::ControllerRole::RoomLamp;
+    editor.project.game.set_pad_role(&pad.id(), role, None);
+    let mut runtime = Runtime::default();
+    let start = Instant::now();
+    let mut lamps = |editor: &mut crate::Editor, pad: ControllerDevice, from: u64| {
+        for ms in (from..from + 250).step_by(10) {
+            editor.set_pads_at(&[pad], start + Duration::from_millis(ms));
+        }
+        runtime.sync(editor, None);
+        handed(&runtime, "flies").signals.lamps
+    };
+    assert!(lamps(&mut editor, pad, 0).is_empty(), "it has no place");
+    pad.state.rt = 255;
+    pad.state.gyro = [0.0, -24.0, 0.0];
+    let following = lamps(&mut editor, pad, 250);
+    assert_eq!(following.len(), 1);
+    assert!((following[0].pos[0] - 0.7).abs() < 0.03);
+    // A place wins, however hard the trigger is pulled.
+    let mut place = editor.place_on("left", lumap_core::geom::Vec2::new(0.2, 0.5));
+    place.by_hand = false;
+    assert!(editor.place_lamp(&pad.id(), place));
+    let placed = lamps(&mut editor, pad, 500);
+    assert!((placed[0].pos[0] - 0.2).abs() < 1e-6);
 }
 
 #[test]

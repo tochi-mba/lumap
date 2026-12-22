@@ -254,6 +254,7 @@ fn a_lamp_found_before_is_placed_anew_in_the_same_step() {
         stage_pos: [0.5, 0.5],
         surface_id: None,
         confidence: 1.0,
+        by_hand: false,
     });
     let before = editor.project.clone();
     session.compared_for_test(&editor);

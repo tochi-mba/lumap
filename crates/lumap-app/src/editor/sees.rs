@@ -8,6 +8,7 @@ use lumap_core::project::{CameraSlot, LooksAt};
 use lumap_session::sighting::{Check, Sees};
 use lumap_sources::camera_hub::CameraStatus;
 use lumap_sources::live_input::camera::actioncam::{self, Life};
+use lumap_sources::live_input::camera::is_netcam_key;
 use std::time::Instant;
 
 /// A scan that waits for the cameras to be checked.
@@ -24,6 +25,8 @@ pub struct Waiting {
 pub struct Sight {
     check: Option<Check>,
     then: Option<Waiting>,
+    /// How many cameras the check compares because nobody has chosen one; 0 otherwise.
+    compared: usize,
 }
 
 impl Sight {
@@ -37,12 +40,14 @@ impl LumapApp {
     /// The cameras that should see the wall and can be asked: the main one and the extra ones a
     /// scan uses. While nobody has chosen a camera, every one there is: the one that sees the
     /// light largest becomes the show's. An action camera that has not been asked for its one
-    /// picture is left alone.
+    /// picture is left alone, and so is a network camera the show names while the cameras are
+    /// only being compared: it could not be picked, and somebody else may have written the show.
     fn cameras_to_ask(&mut self) -> Vec<String> {
         let main = self.camera_device();
         let setup = &self.editor.project.camera;
         let extra = setup.view_cameras().into_iter().map(CameraSlot::hub_key);
-        let others: Vec<String> = if main.is_some() && setup.main_camera().is_empty() {
+        let choosing = main.is_some() && setup.main_camera().is_empty();
+        let others: Vec<String> = if choosing {
             let listed = self.camera.devices().iter();
             listed.map(|d| d.name.clone()).collect()
         } else {
@@ -50,9 +55,10 @@ impl LumapApp {
         };
         let mut keys: Vec<String> = Vec::new();
         for key in main.into_iter().chain(extra).chain(others) {
-            let unasked = key.starts_with("actioncam://")
-                && self.camera.status_for(&key) == CameraStatus::Off
-                && actioncam::life(&key) != Life::Running;
+            let off = self.camera.status_for(&key) == CameraStatus::Off;
+            let one_picture =
+                key.starts_with("actioncam://") && actioncam::life(&key) != Life::Running;
+            let unasked = off && (one_picture || (choosing && is_netcam_key(&key)));
             let wall = setup.looks_at(&key) == LooksAt::Wall;
             if wall && !unasked && !self.camera.is_lent(&key) && !keys.contains(&key) {
                 keys.push(key);
@@ -105,6 +111,7 @@ impl LumapApp {
     fn start_check(&mut self, cameras: Vec<String>, projectors: &[String]) {
         self.panels.sees.ask = None;
         self.editor.exit_tool_stage();
+        self.live.sight.compared = self.to_pick_from(&cameras).len();
         self.live.sight.check = Some(Check::start(&self.editor, cameras, projectors));
     }
 
@@ -143,6 +150,13 @@ impl LumapApp {
                 let asked = |id: &String| self.editor.sees(key, id) != Sees::NotChecked;
                 projectors.iter().all(asked)
             });
+        if compared {
+            // Asked one by one before, on their cards.
+            if let Some(said) = self.pick_camera(&cameras) {
+                self.editor.status = said;
+            }
+        }
+        let main = self.camera_device().unwrap_or(main);
         let proved = |id: &String| self.editor.sees(&main, id) == Sees::All;
         if cameras.is_empty() || (compared && projectors.iter().all(proved)) {
             return false;
@@ -186,16 +200,31 @@ impl LumapApp {
         }
     }
 
+    /// Of the cameras `asked`, those one of which becomes the show's: none once somebody has
+    /// chosen, and never an extra camera, which has a place of its own.
+    fn to_pick_from(&mut self, asked: &[String]) -> Vec<String> {
+        let setup = &self.editor.project.camera;
+        if !setup.main_camera().is_empty() {
+            return Vec::new();
+        }
+        let extra: Vec<String> = setup
+            .view_cameras()
+            .into_iter()
+            .map(CameraSlot::hub_key)
+            .collect();
+        let listed = self.camera.devices();
+        asked
+            .iter()
+            .filter(|key| !extra.contains(key) && listed.iter().any(|d| d.name == **key))
+            .cloned()
+            .collect()
+    }
+
     /// Makes the camera the projector's light is largest in the show's, when several were asked
     /// and nobody has chosen one. Says which and why.
     fn pick_camera(&mut self, asked: &[String]) -> Option<String> {
-        if !self.editor.project.camera.main_camera().is_empty() {
-            return None;
-        }
-        let best = self.editor.widest_camera(asked)?;
-        if !self.camera.devices().iter().any(|d| d.name == best) {
-            return None;
-        }
+        let from = self.to_pick_from(asked);
+        let best = self.editor.widest_camera(&from)?;
         let said = format!(
             "The scan uses {best}: the projector's light is largest in its picture. You can \
              choose another camera in Rig."
@@ -273,6 +302,7 @@ impl LumapApp {
     /// Goes on with the check, and between checks notices a camera that was moved.
     pub(crate) fn tick_sight(&mut self, now: Instant) {
         self.tick_spot_test(now);
+        self.panels.sees.compares = self.settings.prove_camera;
         let root = self.editor.scan_root();
         self.editor.sightings.sync(&root);
         let Some(mut check) = self.live.sight.check.take() else {
@@ -286,6 +316,7 @@ impl LumapApp {
                 after,
                 progress: check.progress(now),
                 before_scan: self.live.sight.then.is_some(),
+                compared: self.live.sight.compared,
             });
             self.live.sight.check = Some(check);
             return;
@@ -320,6 +351,9 @@ impl LumapApp {
                 self.editor.status = said;
             }
         } else {
+            let mut answers = check.found().iter().map(|(_, _, said)| said.answer);
+            let none = answers.all(|a| a == lumap_vision::sighting::Answer::No);
+            self.panels.sees.none_of = if none { self.live.sight.compared } else { 0 };
             self.panels.sees.ask = Some(SeesAsk::Unseen(unseen));
         }
     }

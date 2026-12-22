@@ -122,6 +122,9 @@ pub(super) fn show(
             .small(),
         );
     }
+    if let Some(id) = &chosen {
+        super::tape_ui::kept(ui, editor, Some(id), state, actions);
+    }
     ui.add_space(6.0);
     controller_beacon_banner(ui, editor, state, actions);
     action_buttons(ui, editor, &scanned, chosen, next_look.offers, actions);

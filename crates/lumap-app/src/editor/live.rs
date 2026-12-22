@@ -15,6 +15,8 @@ use lumap_sources::live_input::camera::actioncam;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+#[path = "borrow_ring.rs"]
+mod borrow_ring;
 #[path = "lent_cameras.rs"]
 mod lent_cameras;
 
@@ -168,6 +170,8 @@ pub struct LiveState {
     pub(crate) follow_run: Option<super::lab::placed::Run>,
     /// *Put it back*: asked for, under way, and the last repair (`put_back.rs`).
     pub(crate) put_back: super::put_back::PutBack,
+    /// True once the projector's window was opened for Borrow a Colour's ring that is up.
+    pub(crate) borrow_window: bool,
     /// Dockable Claude assistant sidecar bridge state.
     pub(crate) assistant: super::assistant::AssistantState,
     /// Writes what the Co-Pilot spent today to the settings file, off the frame.
@@ -400,6 +404,7 @@ impl LumapApp {
         self.scan = Some(
             ScanSession::start(kind, &self.editor, &ids, &device, root, now)
                 .carefully(careful)
+                .keeping_photos(self.panels.tapes.keep)
                 .behind(self.editor.seen_delay(&device))
                 .set_the_camera(self.own_camera_settings()),
         );
@@ -428,6 +433,7 @@ impl LumapApp {
             self.end_reveal();
         }
         let mut landed = false;
+        let rereading = self.scan.as_ref().is_some_and(ScanSession::rereading);
         let Some(session) = &mut self.scan else {
             return;
         };
@@ -539,6 +545,13 @@ impl LumapApp {
                     {
                         session.problems().join(" ")
                     }
+                    Kind::Full if session.rereading() => format!(
+                        "Read {} again from its photos. {}",
+                        session.projectors().next().unwrap_or_default(),
+                        session.told()
+                    )
+                    .trim_end()
+                    .to_string(),
                     Kind::Full => format!(
                         "Scanned {projectors}. {told}",
                         projectors = count(adopted, "projector"),
@@ -576,6 +589,11 @@ impl LumapApp {
         });
         if self.live.lab_scan {
             self.panels.scan_sheet = false;
+        }
+        self.panels.tapes.forget();
+        if rereading {
+            // Nothing was on the wall, so nothing goes on it now: no close-ups and no reveal.
+            return;
         }
         if landed {
             self.reset_placed_check();
@@ -685,6 +703,18 @@ impl LumapApp {
         panels::steps::sees::window(ctx, &self.panels, actions);
     }
 
+    /// Before anything looks through a camera: its pictures come out upright, with the exposure
+    /// that was chosen.
+    fn set_up_cameras(&mut self) {
+        let setup = &self.editor.project.camera;
+        self.camera.show_view(&setup.device, setup.view);
+        for slot in &setup.views {
+            if let CameraKind::ActionCam { exposure, .. } = slot.kind {
+                actioncam::want_exposure(&slot.hub_key(), exposure);
+            }
+        }
+    }
+
     /// The camera features' part of a frame: the lab, scans, the vision worker, live room
     /// content, and the camera picture panels asked for.
     pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
@@ -698,14 +728,7 @@ impl LumapApp {
                 &self.editor.project.camera.views,
             );
         }
-        // Before anything looks through the camera: its pictures come out upright.
-        let setup = &self.editor.project.camera;
-        self.camera.show_view(&setup.device, setup.view);
-        for slot in &setup.views {
-            if let CameraKind::ActionCam { exposure, .. } = slot.kind {
-                actioncam::want_exposure(&slot.hub_key(), exposure);
-            }
-        }
+        self.set_up_cameras();
         self.tick_lab(ctx, now);
         self.tick_scan(now);
         self.tick_sight(now);
@@ -715,6 +738,7 @@ impl LumapApp {
         self.tick_follow(now);
         self.tick_put_back(now);
         let cam_dev = self.camera_device();
+        self.tick_borrow(ctx, cam_dev.as_deref(), now);
         let beacon_done = scan::beacon::tick(
             &mut self.live.beacon,
             &mut self.editor,
@@ -748,8 +772,10 @@ impl LumapApp {
         self.tell_of_the_hand(now);
         let now_secs = self.editor.sources.time();
         let comp_seen = self.panels.seen.as_ref().or(self.panels.desk_seen.as_ref());
+        let comp_seen = comp_seen.map(|seen| self.for_the_show(seen));
         let was_dimmed = self.editor.companion.face_dimmed;
-        self.editor.tick_companion(now, now_secs, comp_seen);
+        self.editor
+            .tick_companion(now, now_secs, comp_seen.as_deref());
         if self.editor.companion.face_dimmed != was_dimmed {
             self.editor.invalidate_frame_scenes();
         }

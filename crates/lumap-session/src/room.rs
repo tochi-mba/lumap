@@ -823,10 +823,10 @@ impl Runtime {
             let desk = editor.project.camera.camera_for(CameraRole::Drawing);
             let own_camera =
                 by_hand && desk.is_some_and(|d| scan.as_ref().is_none_or(|s| s.stats.camera != d));
-            let watched = if by_hand && self.desk.is_some() {
-                self.desk.clone()
-            } else {
-                vision.cloned()
+            let watched = match &self.desk {
+                _ if by_hand && editor.hands.trying => None,
+                Some(desk) if by_hand => Some(Arc::clone(desk)),
+                _ => vision.cloned(),
             };
             let sim_pointer = self
                 .sim_pointer

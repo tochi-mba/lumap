@@ -604,7 +604,7 @@ impl Editor {
     pub fn light_bridge_readiness(&self) -> lumap_core::game::BridgeReadiness {
         use lumap_core::game::BridgeReadiness as BR;
         let lamps = self.room_lamps();
-        let each = || lamps.iter().map(|l| BR::of(l.here, l.place.as_ref()));
+        let each = || lamps.iter().map(|l| BR::of(l.here, l.at.as_ref()));
         each()
             .find(BR::is_ready)
             .or_else(|| each().find(|r| *r == BR::OutsideBeam))

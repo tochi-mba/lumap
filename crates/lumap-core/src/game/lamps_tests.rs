@@ -12,6 +12,7 @@ fn place(x: f64) -> ControllerLocation {
         stage_pos: [x, 0.5],
         surface_id: Some("wall-left".into()),
         confidence: 0.9,
+        by_hand: false,
     }
 }
 
@@ -260,4 +261,21 @@ fn stage_json_lists_every_lamp_beside_the_first() {
     json.as_object_mut().unwrap().remove("lamps");
     let old: StageKit = serde_json::from_value(json).unwrap();
     assert!(old.lamps.is_empty() && old.controller.located);
+}
+
+#[test]
+fn a_place_says_whether_a_person_gave_it_and_an_older_show_was_found_by_the_camera() {
+    let old = "camera_pos = [0.5, 0.5]\nprojector = \"left\"\nprojector_pos = [0.2, 0.3]\n\
+               stage_pos = [0.1, 0.3]\nconfidence = 0.9\n";
+    let read: ControllerLocation = toml::from_str(old).unwrap();
+    assert!(!read.by_hand);
+    let written = toml::to_string(&read).unwrap();
+    assert!(!written.contains("by_hand"), "an older lumap reads it");
+    let by_hand = ControllerLocation {
+        by_hand: true,
+        ..read
+    };
+    let written = toml::to_string(&by_hand).unwrap();
+    let again: ControllerLocation = toml::from_str(&written).unwrap();
+    assert_eq!(again, by_hand);
 }

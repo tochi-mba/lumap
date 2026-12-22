@@ -9,6 +9,7 @@
 use super::{sync, Editor, Gray, Instant, Kind, Rgba, ScanSession};
 use lumap_vision::doubt::{CLIPPED_DIMMER, CLIPPED_LEVEL};
 use lumap_vision::framing::{Framing, BURNT_SHARE};
+use lumap_vision::graycode::PatternFrame;
 
 /// The projector's full light.
 const FULL: u8 = 255;
@@ -220,6 +221,8 @@ impl ScanSession {
                 d.add(0, &gray);
                 d.add(1, &black);
             }
+            self.tape_read(PatternFrame::White);
+            self.tape_read(PatternFrame::Black);
             self.black_gray = Some(black);
         } else {
             self.story.verify.retaking_wb = None;
@@ -238,16 +241,22 @@ impl ScanSession {
         let Some(advice) = self.framing.as_ref().and_then(Framing::far) else {
             return;
         };
+        self.note_of(id, advice);
+    }
+
+    /// Keeps something to say about projector `id`'s scan once it is done, with its name when
+    /// there are several.
+    pub(super) fn note_of(&mut self, id: &str, note: String) {
         self.dimming.notes.push(if self.projectors.len() > 1 {
-            format!("{id}: {advice}")
+            format!("{id}: {note}")
         } else {
-            advice
+            note
         });
     }
 }
 
 /// A colour photo moved back by how far the camera moved, like the grey ones.
-fn shifted_back(photo: &Rgba, dx: f64, dy: f64) -> Rgba {
+pub(super) fn shifted_back(photo: &Rgba, dx: f64, dy: f64) -> Rgba {
     let channel = |c: usize| {
         let plane = Gray {
             width: photo.width,

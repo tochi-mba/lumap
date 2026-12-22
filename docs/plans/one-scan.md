@@ -108,11 +108,17 @@ Several studies found the same thing from different sides. Each is built once:
   things, the saved baseline CI compares with, and the full-size nightly run. What it does not draw is listed at the
   top of `scan_bench/mod.rs`: a change to one of those cannot be judged by it.
 
+- **A scan can be read again** (`scan/tape.rs`, `tape_writer.rs`, `taping.rs`): with *Keep this scan's photos* ticked,
+  every photo goes on the disk on a thread of its own with its pattern, round, projector light, camera shift and
+  camera settings; `ScanSession::read_again` puts them through the same `workers::read` as a scan, so the same lumap
+  gives the same readings bit for bit and a changed one can be compared on a real room. Not kept: the frames a
+  photo is the median of, and what extra cameras saw.
+
 ## Build order
 
 1. **Repairs that need no new method:** `scan-planes-fitted-properly`, `scan-finder-first-aid`, `scan-check-first-aid`,
    `cut-outs-sharp-as-the-projector`, `walkaround-stops-the-harm`.
-2. **Yardsticks:** `scan-tape`, the first third of `scan-bench`.
+2. **Yardsticks:** `scan-tape` (built), the first third of `scan-bench`.
 3. **Better readings:** `one-exposure-for-all-photos`, `direct-light-decides`, `read-the-greys`, `hold-the-picture-still`,
    `honest-error-on-every-reading`, `check-each-pair-and-shoot-again`, `scan-shot-list`.
 4. **Faces:** `depth-for-every-reading`, `planes-that-count-themselves`, `planes-with-three-numbers`,

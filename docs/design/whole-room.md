@@ -36,11 +36,12 @@ then *Use these* makes a surface on each of the others. *Tools ▸ Pick Surface*
 it, then *Make a surface* or *Cut it out of* the selected surface. The strip of the tool in use,
 the found areas and the *How sharp it will look* pill are stacked in the canvas's top-left corner,
 so none covers another. *Hands* appears beside *Edit on the wall* while that is on: pinch near a
-corner on the wall to grab it, and [*Try your hand*](../interactive/hands.md) shows whether the camera sees you. A quad surface's inspector also offers the *Fit to scan* menu:
+corner on the wall to grab it, and [*Try your hands*](../interactive/hands.md) shows whether the camera sees you. A quad surface's inspector also offers the *Fit to scan* menu:
 *Snap to edges* (pulls each side onto the strongest edge in the white scan photo), *Make level*
 (squares a tilted rectangle to real horizontal and vertical on the scanned wall), *Square to
 the object* (a rectangle on the wall itself from its straight edges, also as *Square, with a
 checkerboard* so you can see on the wall that its squares come out square), and *Square as I see
-it* (a rectangle in the camera's view, for surfaces meant to look square from the sofa). The inspector warns whenever an
+it* (a rectangle in the camera's view, for surfaces meant to look square from the sofa). With several
+surfaces chosen, *Fit all to scan* does it to all of them in one step. The inspector warns whenever an
 unreached shadow sits right beside one of the surface's edges
 (`/lab/scan/<id>/unreached.png`).

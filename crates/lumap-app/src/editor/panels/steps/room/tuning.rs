@@ -7,10 +7,23 @@
 use super::{drag_kin, edit_kin};
 use crate::editor::panels::midi_learn_button;
 use crate::editor::panels::param_menu::{param_menu, plain};
+use crate::editor::panels::steps::locate_ui::PLACE_HELP;
 use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
+use lumap_session::state::lamp_placing::Stands;
+
+/// Under an effect that plays round controllers with a place.
+const PLAYS_ROUND_THEM: &str = "Plays round the controllers standing in the room.";
+/// Under one while no controller has a place.
+const NONE_PLACED: &str = "This effect plays round a controller standing in the room, and \
+     none has a place yet. Hold a controller's trigger and it follows where you point, or \
+     give it a place.";
+/// Under one while a controller is pointed at the wall.
+const FOLLOWS: &str = "Following where you point. Give the controller a place and it stays there.";
+/// Gives the controllers a place, from the effect that needs one.
+const PLACE_FOR_EFFECT: &str = "Place a controller";
 
 /// Whether `effect` reads its tuning: one that answers to sound, the controller or the camera
 /// as an extra. The first seven draw the same whatever it says, so they do not show it.
@@ -153,11 +166,42 @@ pub(super) fn controls(
         );
     }
     if effect.uses_controller() {
-        ui.label(
-            RichText::new("Follows the game controller once it is located in the room.")
-                .weak()
-                .small(),
-        );
+        lamps_row(ui, editor);
+    }
+}
+
+/// Whether a room effect of the show plays round the controllers standing in the room.
+#[must_use]
+pub fn plays_round_lamps(editor: &Editor) -> bool {
+    editor
+        .project
+        .sources
+        .iter()
+        .any(|s| matches!(s.kind, SourceKind::Room { effect, .. } if effect.uses_controller()))
+}
+
+/// What the effect plays round: the controllers standing in the room, or, while none has a
+/// place, the button that gives them one.
+fn lamps_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    if crate::editor::panels::steps::pads_ui::placing_row(ui, editor) {
+        return;
+    }
+    let lamps = editor.room_lamps();
+    if lamps.iter().any(|l| !l.stands.needs_a_place()) {
+        ui.label(RichText::new(PLAYS_ROUND_THEM).weak().small());
+        return;
+    }
+    let following = lamps.iter().any(|l| l.stands == Stands::Following);
+    let words = if following { FOLLOWS } else { NONE_PLACED };
+    ui.label(RichText::new(words).small());
+    let blocked = editor.placing_blocked();
+    if ui
+        .add_enabled(blocked.is_none(), egui::Button::new(PLACE_FOR_EFFECT))
+        .on_hover_text(PLACE_HELP)
+        .on_disabled_hover_text(blocked.unwrap_or_default())
+        .clicked()
+    {
+        editor.start_placing_all();
     }
 }
 

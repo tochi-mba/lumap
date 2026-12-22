@@ -68,7 +68,8 @@ impl Runtime {
             let (pulse, held) = trigger.now(secs);
             out.trigger_pulse = out.trigger_pulse.max(pulse);
             out.trigger_held = out.trigger_held.max(held);
-            let Some(place) = lamp.place else {
+            // Its place, or where its controller points while it has none.
+            let Some(place) = lamp.at else {
                 continue;
             };
             let standing = Lamp {

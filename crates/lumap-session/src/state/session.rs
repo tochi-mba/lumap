@@ -126,6 +126,9 @@ impl Editor {
         }
         let moved = self.path.as_deref() != Some(path);
         let before = self.base_dir();
+        // After the file is written: a save that fails leaves the photos where they were.
+        let folder = super::folder_of(Some(path));
+        let photos_stay = crate::scan::tape::follow_save(&self.project, &before, &project, &folder);
         if moved {
             if self.path.is_some() {
                 self.homes.before.push(self.base_dir());
@@ -174,6 +177,8 @@ impl Editor {
             let what = left_behind.join(", ");
             log::warn!("not brought beside the show: {what}");
             self.status = format!("saved {}. Still in its old place: {what}", path.display());
+        } else if photos_stay {
+            self.status = format!("saved {}. {}", path.display(), crate::scan::tape::STAY);
         }
         if !here_kept {
             self.status = format!(
@@ -376,6 +381,7 @@ impl Editor {
             None
         };
         self.show_mode = true;
+        let placing = self.stop_placing();
         // A test pattern left up (a Set up tool, the lab's ShowPattern) would cover the show on
         // its projector: the show takes the wall back. A real scan stops itself on show mode.
         self.exit_tool_stage();
@@ -404,6 +410,10 @@ impl Editor {
             Some(ended) => format!("{}. {ended}", said.trim_end_matches('.')),
             None => said,
         };
+        if placing {
+            let said = self.status.trim_end_matches('.');
+            self.status = format!("{said}. Placing the lamp has stopped.");
+        }
     }
 
     /// Leaves show mode.

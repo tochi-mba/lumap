@@ -32,9 +32,12 @@ pub fn label(state: &PanelState) -> Option<String> {
 const fn place(user: User) -> Option<Workspace> {
     match user {
         User::Scan | User::Studio | User::Preview | User::Kept | User::Beam => Some(Workspace::Rig),
-        User::Content | User::PaintLight | User::PaintHand | User::Shadows | User::Corners => {
-            Some(Workspace::Design)
-        }
+        User::Content
+        | User::PaintLight
+        | User::PaintHand
+        | User::Shadows
+        | User::Corners
+        | User::Borrow => Some(Workspace::Design),
         User::Presence => Some(Workspace::Ambient),
         User::Zones | User::Game | User::Companion | User::CompanionView => {
             Some(Workspace::Interactive)

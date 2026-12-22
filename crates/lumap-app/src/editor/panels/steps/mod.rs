@@ -44,6 +44,7 @@ pub mod game;
 pub mod game_dev_ui;
 pub mod game_kit;
 pub mod gamepad_ui;
+pub mod hand_marks;
 pub mod haptic_studio;
 pub mod lamp_menu;
 pub mod lamp_ui;

@@ -411,6 +411,7 @@ fn chips(ui: &mut egui::Ui, session: &ScanSession) {
             crate::theme::pill_tone(ui, "light turned down", crate::theme::PillTone::Neutral)
                 .on_hover_text(DIMMED);
         }
+        super::tape_ui::pill(ui, session);
         if reshot > 0 {
             crate::theme::pill_tone(
                 ui,

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [controller-lamps.md, ../rig/controllers.md, atmospheres.md]
 ---
 # The room lamp
@@ -50,6 +50,8 @@ PlayStation 4 have one), a [scan](../rig/scan.md) of the room, and an
 1. Stand the controller where a projector shines on it and the camera sees its light.
 2. In the Ambient workspace, open **Room Lamp** and choose *Light Bridge*.
 3. Press *Locate controller*. Its light turns white for about a second while the camera finds it.
+   With no camera, press *Place the controller* and point it at the spot where it stands (see
+   [Point it at its place](controller-lamps.md#point-it-at-its-place)).
 
 You should see the two steps in the panel read *Controller OK* and *In the beam*, and the first ball
 of light on the wall. If the first step says *Turn the controller on*, lumap sees no controller. If

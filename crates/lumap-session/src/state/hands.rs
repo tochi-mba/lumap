@@ -3,7 +3,9 @@
 
 use super::Editor;
 use crate::room;
+use lumap_core::geom::Vec2;
 use lumap_core::project::{PaintInput, SourceKind};
+use std::collections::HashMap;
 
 /// The hands' part of the [`Editor`].
 #[derive(Debug, Clone, Default)]
@@ -11,6 +13,12 @@ pub struct Hands {
     /// True while the person has switched following hands off. It is on again with the next
     /// start: a switch set once and forgotten would look like a fault.
     pub off: bool,
+    /// Somebody tries their hands in "Try your hands": they are followed and shown, and nothing
+    /// in the show hears of them.
+    pub trying: bool,
+    /// Where the hand that is tried is on each projector, and whether it pinches: what
+    /// [`Editor::hand_cursor`] is for a hand that does something.
+    pub tried: HashMap<String, (Vec2, bool)>,
     /// How far a closed fist has come towards wiping the paint, `0..=1`, while it is held.
     pub wiping: Option<f64>,
     /// The last wipe, while it can be undone.
@@ -115,17 +123,20 @@ impl Editor {
         }
     }
 
-    /// Whether the ring that follows a hand shows on a projector whose picture is made of
-    /// `sources`. While a show is live only where somebody paints by hand: there the ring is the
-    /// tip of their brush. Everywhere else it is a tool, and the audience sees none. A game
-    /// draws its own pointer.
-    pub fn hand_ring_on<'a>(&self, mut sources: impl Iterator<Item = &'a str>) -> bool {
-        !self.show_mode
-            || sources.any(|id| {
-                self.project
-                    .source(id)
-                    .is_some_and(|s| painted_by_hand(&s.kind))
-            })
+    /// The ring that marks a hand on `projector`: where it is, across and down from 0 to 1, and
+    /// whether thumb and finger are together. `None` when none is to be drawn: in a live show
+    /// always, unless somebody asked for it there. A game draws its own pointer.
+    #[must_use]
+    pub fn hand_ring(&self, projector: &str) -> Option<(Vec2, bool)> {
+        if self.show_mode && !self.project.camera.hand_ring_live {
+            return None;
+        }
+        let rings = if self.hands.trying {
+            &self.hands.tried
+        } else {
+            &self.hand_cursor
+        };
+        rings.get(projector).copied()
     }
 }
 

@@ -7,9 +7,16 @@ use crate::scan::multicam::MultiCamCapture;
 use crate::scan::times::How;
 use crate::scan::ScanData;
 use crate::state::Editor;
-use lumap_vision::graycode::DecodeSettings;
-use lumap_vision::realign;
+use lumap_vision::graycode::{DecodeSettings, Decoder};
+use lumap_vision::{realign, Rgba};
 use std::sync::mpsc::channel;
+use std::sync::Arc;
+
+/// Said when a scan read too little to tell where the projector's light ends
+/// ([`lumap_vision::reach::READ_SHARE`]).
+const LIGHT_END: &str = "The camera read too little to tell where the projector's light ends, so \
+     effects may show the edge of its picture. Darken the room or face the wall more squarely, \
+     then scan again.";
 
 impl ScanSession {
     /// Sends the finished projector's photos to a worker.
@@ -22,13 +29,19 @@ impl ScanSession {
         let folder = match self.folder_for(&decoder, id) {
             Ok(folder) => folder,
             Err(why) => {
+                self.tape_gone();
                 let _ = tx.send(Err(why));
                 return;
             }
         };
         let kind = self.kind;
         let spot = matches!(self.purpose, Purpose::Spot(_));
-        let staged = (!spot && kind != Kind::Drift).then(|| self.write_beside(&folder));
+        let (taken, staged) = match self.tape_taken() {
+            // Its photos are in the folder already.
+            Some((taken, staged)) => (Some(taken), Some(staged)),
+            None if spot || kind == Kind::Drift => (None, None),
+            None => (None, Some(self.write_beside(&folder))),
+        };
         let folder = staged.clone().unwrap_or(folder);
         let leave = staged.map(|staged| (staged, self.root.clone()));
         let careful = !spot && self.careful && kind != Kind::Drift;
@@ -40,81 +53,39 @@ impl ScanSession {
         let old = editor.scans.get(&id);
         let multicam = self.multicam.take();
         std::thread::spawn(move || {
-            let settings = if careful {
-                lumap_vision::careful::settings()
-            } else {
-                DecodeSettings::default()
-            };
-            let mut scan = decoder.finish(&settings);
-            // The readings each error was measured for: laying over an earlier scan and the
-            // median filter replace some, whose errors then fall back to their bands.
-            let decoded = scan.correspondence.proj.clone();
             let result = match (kind, old) {
-                (Kind::Drift, Some(old)) => Ok(finish_drift(id, &old, &scan, multicam)),
+                (Kind::Drift, Some(old)) => {
+                    let scan = decoder.finish(&DecodeSettings::default());
+                    Ok(finish_drift(id, &old, &scan, multicam))
+                }
                 (Kind::Drift, None) => Err(format!("{id} has no scan to compare with.")),
                 (Kind::Full | Kind::Realign, old) => {
-                    // A re-align is for a projector that moved: its old readings are wrong now.
-                    let merged = careful
-                        && kind == Kind::Full
-                        && old.is_some_and(|old| super::careful::lay_over(&old, &mut scan, &id));
-                    if scan.stats.valid_fraction < 0.02 {
-                        Err(format!(
-                            "The camera could not see {id}'s stripes. Point it at the wall where \
-                             {id} shines, and check the camera is in focus."
-                        ))
-                    } else {
-                        if scan.exposure.fallback {
-                            log::warn!(
-                                target: "lumap::scan",
-                                "{id}: anchor {:.1}% < 1% and sum-rule spread {:.1}% > 10%; \
-                                 falling back to balanced-pair exposure gains",
-                                scan.exposure.anchor_fraction * 100.0,
-                                scan.exposure.spread * 100.0
-                            );
+                    let scan = read(Reading {
+                        id,
+                        folder,
+                        camera,
+                        decoder,
+                        color: &color,
+                        careful,
+                        // A re-align is for a projector that moved: its old readings are wrong
+                        // now.
+                        earlier: old.filter(|_| careful && kind == Kind::Full),
+                    });
+                    match (scan, taken) {
+                        (Ok(mut data), taken) => {
+                            data.views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
+                            // On the disk, or given up, before the folder may be moved.
+                            if let Some(taken) = taken {
+                                taken.keep(data.stats.merged);
+                            }
+                            save_whole(&data, &color, spot).map(|()| landed(data))
                         }
-                        let [g_w, g_b] = [
-                            scan.exposure.gains.first().copied().unwrap_or(1.0),
-                            scan.exposure.gains.get(1).copied().unwrap_or(1.0),
-                        ];
-                        // Areas where bounced light flipped wide stripes are named too, so the
-                        // person learns why a glowing place was left unread.
-                        let troubles = lumap_vision::trouble::troubles_with_glow(
-                            &scan.raw_white,
-                            &scan.raw_black,
-                            &scan.unread,
-                            g_w,
-                            g_b,
-                            &scan.glow.data,
-                        );
-                        let mut data = ScanData::build(
-                            &id,
-                            folder,
-                            &camera,
-                            scan.correspondence,
-                            scan.white,
-                            scan.black,
-                            &color,
-                            &scan.stats,
-                        );
-                        data.stats.troubles = troubles.iter().map(Into::into).collect();
-                        data.stats.careful = careful;
-                        data.stats.merged = merged;
-                        data.stats.gains = scan.exposure.gains;
-                        data.set_sharp(scan.sharp);
-                        // Direct light decides what the projector reaches: a shadow that only
-                        // glows with bounced light is not reached. Saved with the scan.
-                        // So is how far off each reading may be (`cam2proj-error.png`).
-                        let light = crate::scan::ScanLight {
-                            direct: scan.direct,
-                            glow: scan.glow,
-                            error: scan.error,
-                        };
-                        data.set_light(light.forget_moved(&decoded, &data.corr.proj));
-                        data.views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
-                        for t in &data.stats.troubles {
-                            log::warn!("{id}'s scan: {}", t.text);
+                        (Err(why), taken) => {
+                            if let Some(taken) = taken {
+                                taken.discard();
+                            }
+                            Err(why)
                         }
-                        save_whole(&data, &color, spot).map(|()| Finished::Scan(Box::new(data)))
                     }
                 }
             };
@@ -125,7 +96,7 @@ impl ScanSession {
     /// The folder beside projector folder `home` where its new room scan is written whole: it
     /// takes `home`'s place only when it is taken into the show (`adopt`), so until then the
     /// scan the show has stays. Half-written ones left from before are cleared first.
-    fn write_beside(&mut self, home: &std::path::Path) -> std::path::PathBuf {
+    pub(super) fn write_beside(&mut self, home: &std::path::Path) -> std::path::PathBuf {
         crate::scan::folders::clear_staging(home, &self.root);
         let staged = crate::scan::folders::staging(home);
         self.staged.push(staged.clone());
@@ -133,11 +104,7 @@ impl ScanSession {
     }
 
     /// Where projector `id`'s decoded scan goes, or why it cannot be decoded.
-    fn folder_for(
-        &self,
-        decoder: &lumap_vision::graycode::Decoder,
-        id: &str,
-    ) -> Result<std::path::PathBuf, String> {
+    fn folder_for(&self, decoder: &Decoder, id: &str) -> Result<std::path::PathBuf, String> {
         // A photo of another size was left out, or one never came: the stripes cannot be read.
         if !decoder.is_complete() {
             return Err(format!(
@@ -158,7 +125,12 @@ impl ScanSession {
         let mut pending = Vec::new();
         for rx in std::mem::take(&mut self.workers) {
             match rx.try_recv() {
-                Ok(Ok(Finished::Scan(d))) => self.scans.push(*d),
+                Ok(Ok(Finished::Scan(d, unknown))) => {
+                    if unknown {
+                        self.note_of(&d.projector, LIGHT_END.into());
+                    }
+                    self.scans.push(*d);
+                }
                 Ok(Ok(Finished::Drift(r, views))) => {
                     if !views.is_empty() {
                         editor
@@ -177,6 +149,7 @@ impl ScanSession {
         self.workers = pending;
         if self.workers.is_empty() {
             self.note_lags(editor);
+            self.note_lost_photos();
             // One projector the camera cannot see does not cost the others their scans.
             if self.kind == Kind::Full
                 && self.scans.is_empty()
@@ -203,9 +176,105 @@ impl ScanSession {
     }
 }
 
+/// The answer of a thread that read a scan.
+pub(super) fn landed(data: ScanData) -> Finished {
+    let unknown = data.light_end_unknown();
+    Finished::Scan(Box::new(data), unknown)
+}
+
+/// What one projector's scan is read from.
+pub(super) struct Reading<'a> {
+    pub id: String,
+    /// The folder its files are written to afterwards.
+    pub folder: std::path::PathBuf,
+    pub camera: String,
+    /// Every pattern's photo.
+    pub decoder: Decoder,
+    /// The white photo in colour.
+    pub color: &'a Rgba,
+    pub careful: bool,
+    /// The scan a careful one is laid over.
+    pub earlier: Option<Arc<ScanData>>,
+}
+
+/// Reads a projector's photos: where each of the camera's pixels lands, what is wrong with the
+/// picture, and what is on the wall. The same photos give the same scan.
+pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
+    let Reading { id, careful, .. } = job;
+    let settings = if careful {
+        lumap_vision::careful::settings()
+    } else {
+        DecodeSettings::default()
+    };
+    let mut scan = job.decoder.finish(&settings);
+    // The readings each error was measured for: laying over an earlier scan and the median
+    // filter replace some, whose errors then fall back to their bands.
+    let decoded = scan.correspondence.proj.clone();
+    let merged = job
+        .earlier
+        .is_some_and(|earlier| super::careful::lay_over(&earlier, &mut scan, &id));
+    if scan.stats.valid_fraction < 0.02 {
+        return Err(format!(
+            "The camera could not see {id}'s stripes. Point it at the wall where {id} shines, and \
+             check the camera is in focus."
+        ));
+    }
+    if scan.exposure.fallback {
+        log::warn!(
+            target: "lumap::scan",
+            "{id}: anchor {:.1}% < 1% and sum-rule spread {:.1}% > 10%; falling back to \
+             balanced-pair exposure gains",
+            scan.exposure.anchor_fraction * 100.0,
+            scan.exposure.spread * 100.0
+        );
+    }
+    let [g_w, g_b] = [
+        scan.exposure.gains.first().copied().unwrap_or(1.0),
+        scan.exposure.gains.get(1).copied().unwrap_or(1.0),
+    ];
+    // Areas where bounced light flipped wide stripes are named too, so the person learns why a
+    // glowing place was left unread.
+    let troubles = lumap_vision::trouble::troubles_with_glow(
+        &scan.raw_white,
+        &scan.raw_black,
+        &scan.unread,
+        g_w,
+        g_b,
+        &scan.glow.data,
+    );
+    let mut data = ScanData::build(
+        &id,
+        job.folder,
+        &job.camera,
+        scan.correspondence,
+        scan.white,
+        scan.black,
+        job.color,
+        &scan.stats,
+    );
+    data.stats.troubles = troubles.iter().map(Into::into).collect();
+    data.stats.careful = careful;
+    data.stats.merged = merged;
+    data.stats.gains = scan.exposure.gains;
+    data.set_sharp(scan.sharp);
+    // Direct light decides what the projector reaches: a shadow that only glows with bounced
+    // light is not reached. Saved with the scan. So is how far off each reading may be
+    // (`cam2proj-error.png`).
+    let light = crate::scan::ScanLight {
+        direct: scan.direct,
+        glow: scan.glow,
+        error: scan.error,
+    };
+    data.set_light(light.forget_moved(&decoded, &data.corr.proj));
+    for t in &data.stats.troubles {
+        log::warn!("{id}'s scan: {}", t.text);
+    }
+    Ok(data)
+}
+
 /// Gives a worker's answer to its scan. Nobody waits for a scan that failed, was stopped or
 /// was put away: the folder it was written in (`staged`, inside the root) goes too.
-fn hand_back(
+pub(super) fn hand_back(
     tx: &std::sync::mpsc::Sender<super::WorkerResult>,
     result: super::WorkerResult,
     staged: Option<(std::path::PathBuf, std::path::PathBuf)>,
@@ -220,7 +289,7 @@ fn hand_back(
 
 /// Writes a new scan's files into its own folder and makes sure they are on the disk. A
 /// spot's map is not written.
-fn save_whole(data: &ScanData, color: &lumap_vision::Rgba, spot: bool) -> Result<(), String> {
+pub(super) fn save_whole(data: &ScanData, color: &Rgba, spot: bool) -> Result<(), String> {
     if spot {
         return Ok(());
     }
