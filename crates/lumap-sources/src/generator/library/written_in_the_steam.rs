@@ -361,8 +361,10 @@ pub(super) fn draw(
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::super::super::helpers::{render_tuned, Tuning};
-    use super::super::super::{render_live, render_sized};
+    use super::super::super::{render_live, render_sized, GeneratorSource};
     use super::*;
+    use crate::FrameSource;
+    use lumap_core::project::SourceKind;
 
     const KIND: GeneratorKind = GeneratorKind::WrittenInTheSteam;
     const WHITE: [f32; 4] = [1.0; 4];
@@ -551,6 +553,27 @@ mod tests {
         assert_eq!(set(4.0, 100.0), at(100.0, 128, 128), "where it starts");
         let light = [1.0, 4.0, 15.0].map(|minutes| sum(&set(minutes, 55.0)));
         assert!(light[0] > light[1] && light[1] > light[2], "{light:?}");
+    }
+
+    #[test]
+    fn moving_the_dial_starts_it_again_from_plain_mist() {
+        let mut g = GeneratorSource::new(KIND, 1.0, WHITE);
+        assert_eq!(*g.frame(100.0).unwrap(), at(100.0, 256, 256));
+        let dialled = SourceKind::Generator {
+            pattern: KIND,
+            speed: 1.0,
+            color: WHITE,
+            audio_reactive: false,
+            beats_per_cycle: None,
+            dial: Some(1.0),
+            restart_token: 0,
+        };
+        FrameSource::configure(&mut g, &dialled);
+        let plain = at(0.0, 256, 256);
+        assert_eq!(*g.frame(100.0).unwrap(), plain);
+        // Told the same again, as it is every frame of a show, it runs on.
+        FrameSource::configure(&mut g, &dialled);
+        assert_ne!(*g.frame(110.0).unwrap(), plain);
     }
 
     #[test]

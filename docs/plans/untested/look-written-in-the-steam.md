@@ -6,10 +6,9 @@ a heart, a smile and a flower, which is what the to-do asks for "with no text se
 ## Files changed
 
 - `crates/lumap-sources/src/generator/library/written_in_the_steam.rs` (new): the drawing and its tests.
-- `crates/lumap-sources/src/generator/library/mod.rs`: the `mod` line (`pub(super)`, so `helpers.rs` can reach it) and one arm.
-- `crates/lumap-sources/src/generator/helpers.rs`: one arm in `render_tuned` for the dial, and its `use`.
+- `crates/lumap-sources/src/generator/library/mod.rs`: the `mod` line, an arm in `render` and one in `render_dialled`.
 - `crates/lumap-core/src/project/source_types.rs`: `GeneratorKind::WrittenInTheSteam` (`written_in_the_steam` in a file).
-- `crates/lumap-core/src/project/generators.rs`: `ALL` (64), `dial`, `category` (Romance), `label`.
+- `crates/lumap-core/src/project/generators.rs`: `ALL` (64), `dial`, `dial_sets_its_length`, `category` (Romance), `label`.
 - `crates/lumap-core/src/looks.rs`: one `Look`, last of the Romance group.
 - `crates/lumap-core/src/looks/occasions.rs`: found by "valentine", "love", "romantic", "date".
 - Pinned lists and counts: `crates/lumap-core/src/looks_tests.rs` (60 looks), `crates/lumap-core/src/project/tests.rs` (64 kinds), `crates/lumap-core/src/project/dial_tests.rs` (who has a dial), `crates/lumap-app/src/editor/ui_tests/content_tests.rs` ("Romance (3)").
@@ -30,6 +29,7 @@ show that uses the look, as with every look added before it.
 - `no_point_brightens_more_than_three_times_a_second_at_full_speed`
 - `the_mist_creeps_back_and_it_starts_again_without_a_jump`
 - `the_dial_is_the_minutes_the_mist_takes_to_come_back`
+- `moving_the_dial_starts_it_again_from_plain_mist`
 - `music_fills_the_bead_and_a_beat_alone_changes_nothing`
 - `it_draws_the_same_picture_twice_and_fits_any_shape` (determinism and size)
 
@@ -38,7 +38,7 @@ show that uses the look, as with every look added before it.
 Existing tests this look meets, and why it should pass them:
 
 - `flash_tests.rs`, `no_generator_flashes_more_than_three_times_a_second_at_any_speed`: the mist is
-  at most 0.34 as brightness, 0.095 of full light as that test counts light, and lines go down from
+  at most 0.32 as brightness, 0.084 of full light as that test counts light, and lines go down from
   there to black. A flash there needs a swing of 0.1. Only the beads are brighter, and they are far
   smaller than one of its 64 places, of which a quarter would have to flash.
 - `wall_tests.rs`, `no_look_jumps_where_its_loop_comes_round` (12 s, 20 s): the finger moves on
@@ -76,16 +76,15 @@ Existing tests this look meets, and why it should pass them:
   of the stroke-order test held. The Rust was not run; the copy may differ from it.
 - "Rise" is measured as a tenth of full brightness (26 of 255) up from the last low. Smaller
   wobbles are not counted.
-- The still mist is kept in one `TimedLayer`, which holds one size. Two surfaces of different
-  shape, or a wall and its Library tile, work it out again on every frame: two noise lookups a
-  pixel, on one thread. Not measured. At 960x540 that may pass 8 ms.
+- The still mist is kept for eight sizes, each size always in the same place. Two sizes that
+  share a place work it out again on every frame: two noise lookups a pixel, on one thread.
+  Not measured.
 - `Canvas::dots` holds three values a pixel and this look uses two of them, to reuse the buffer.
-- Turning the dial after the first few minutes moves the look to another point of its cycle, so
-  the drawing can jump while the slider is dragged. It is never a flash (the mist is under a tenth
-  of full light) but it is not eased. Easing it would need the look to remember something.
+- Moving the dial starts it again from plain mist (`GeneratorKind::dial_sets_its_length`), so
+  what was drawn goes at once, not eased. It is a person's own act and never a flash (the mist is
+  under a tenth of full light).
 - At Speed 0 to 4 in the app the writing takes 21 s down to 5 s; over OSC it can go to 10.
-- Lines a compiler or clippy might stop at: `pub(in crate::generator) fn draw` reached through
-  `pub(super) mod`; the closures in `draw` that borrow `pane`; `a.1 .1` in `drop_from`.
+- Lines a compiler or clippy might stop at: the closures in `draw` that borrow `pane`; `a.1 .1` in `drop_from`.
 - The offline helper that picks looks by the words of their blurb now has one more blurb with
   "mirror", "window" and "door" in it. Its scoring was read; its tests were not.
 
@@ -107,3 +106,41 @@ letters on the beat, the try-out card, the preview still, and the measured cost.
 
 **Written in the steam**: a finger nobody has draws a heart, a smile and a flower on fogged glass,
 drops run down from the lines, and after a few minutes the mist has covered them and it starts again.
+
+## Second reading
+
+Read 2026-12-22 by someone who did not write it; nothing built or run. Every name, signature and
+visibility in the diff was opened, the exhaustive matches over `GeneratorKind` (`category`,
+`label`), every pinned count and list, and the bodies of the tests that go over every look.
+
+Changed:
+
+- The dial goes through `library::render_dialled`; `helpers.rs` is the base's, untouched. `draw`
+  is `pub(super)` and the `mod` line is plain.
+- `MIST` tops out at 0.32, not 0.34: 82 of 255 is 0.084 of full light, about 15 % under the 0.1
+  that counts as a flash (it was 0.095, 5 % under). `the_mist_is_low_...` asserts the sum.
+- `STILL` is eight `TimedLayer`s picked by the size, so surfaces of different shapes and a Library
+  tile seldom make each other work the mist out again. New logic, one line.
+- `dial_sets_its_length` names this look: a moved dial starts it again from plain mist instead of
+  cutting to an unrelated moment. New test for it.
+
+The four checks:
+
+1. FLASH: the mist and the lines swing by at most 0.084 of full light, under what counts. Only the
+   beads pass it. A Python copy of the geometry, with random mist, at speed 10 (the most the app
+   takes) under swelling bass, at 64x64, 256x256, 341x192 and 181x362: no pixel rose by 26 of 255
+   more than twice in any second, and at most 0.2 % of the picture was over the mist. The flash
+   test needs a quarter of the picture. A beat alone changes nothing.
+2. WHITE: `BRIGHTEST` caps every pixel at 0.75, the mist at 0.32; both are asserted.
+3. EASING: lines grow, beads fade in and out, the mist closes over about 200 s at the default.
+   At the loop's end the lines are covered and both sides are plain mist; the last drop's shine is
+   gone at 34.2 s, before `BACK` (36). Only a moved dial cuts, to plain mist.
+4. LOOPS: the counts agree (60 looks, 64 kinds, dial list in `ALL`'s order, "Romance (3)"); the
+   look is in Romance, animates between 1.25 s and 2.3 s, keeps tint and alpha, and is a still
+   mist at 24x24 bright enough for the parity test. `occasions_tests.rs` holds: the blurb has none
+   of the words its exact searches use.
+
+Most likely to be rejected by a build: `[const { TimedLayer::new() }; SIZES]` in a `static`, and
+clippy over the closures in `draw`.
+
+Verdict: ready for the proving lane.
