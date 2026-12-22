@@ -30,6 +30,6 @@ Secrets: a reviewer who did not write it reads the change. No password in a mess
 
 - `docs/rig/action-camera.md`: the row `Connected ... to ...` under "If it does not work", and "The Wi-Fi password".
 - `docs/reference/troubleshooting.md`: point 6 of the Wi-Fi camera entry.
-- `CHANGELOG.md` and `docs/reference/whats-new/0-17.md`.
+- `CHANGELOG.md` and `docs/reference/whats-new/0-16.md` (under 0.16.1).
 - A try-out card in `tryout/`.
 - ADR: none expected; `docs/adr/0002-wifi-camera-ui-rename-and-guided-setup.md` has the decision.

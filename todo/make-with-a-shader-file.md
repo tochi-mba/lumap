@@ -24,3 +24,5 @@ What is left, in this order: (1) nothing may draw a checked shader before made-t
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D7 decided: a shader goes through the one output limiter of made-things-stay-safe and cannot lift it; added to depends.
 
 Note (2026-12-22, worktree-agent-a49a763b217775c15): Written 2026-12-22, not built or run (the check only, nothing drawn): see docs/plans/untested/make-with-a-shader-file.md
+
+Note (2026-12-22, crew3): From a second reading: check lets a shader use discard, and such a pixel keeps what was under it. So the limit on flashes has to judge the finished picture, never what the shader returned. The limiter of made-things-stay-safe does judge the finished picture, but through a small copy drawn by the CPU renderer, which cannot run a person's shader: when step (1) draws one, its pixels have to be in what the limiter reads. Test it with a shader that discards every other tenth of a second over a white surface.

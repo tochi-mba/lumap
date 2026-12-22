@@ -2,7 +2,7 @@
 id: camera-password-off-the-command-line
 title: A camera's password is not on ffmpeg's command line
 status: open
-priority: 2
+priority: 1
 area: security
 files: [crates/lumap-sources/src/live_input/camera/remembered.rs]
 depends: []

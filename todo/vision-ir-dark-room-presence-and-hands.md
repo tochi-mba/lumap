@@ -88,7 +88,7 @@ Split when taken:
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-ir-vision-dark-room-tracking.md -- document monochrome IR normalization, Day/Night switch spike suppression, and IR-pass filter projector immunity.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` (under 0.16.1) -- add a concise user-facing entry.
   - Update dark-room `tryout/` cards (`dark-room-presence-and-kinect-bridge.md` / `wifi-camera-bodycam-zc-m11.md`).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 

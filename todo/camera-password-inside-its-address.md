@@ -2,7 +2,7 @@
 id: camera-password-inside-its-address
 title: A camera's password written inside its address stays out of the show
 status: open
-priority: 2
+priority: 1
 area: security
 files: [crates/lumap-core/src/project/camera_slot.rs, crates/lumap-app/src/editor/panels/steps/camera_wifi_netcam.rs]
 depends: []
@@ -23,5 +23,5 @@ Secrets and the show file: built, tested and read by a second reviewer before it
 ## Docs & ADRs to update
 
 - `docs/rig/action-camera.md`: "The password of a network camera".
-- `CHANGELOG.md` under Security, and `docs/reference/whats-new/0-17.md`.
+- `CHANGELOG.md` under Security, and `docs/reference/whats-new/0-16.md` (under 0.16.1).
 - ADR: only if the show file's format changes.
