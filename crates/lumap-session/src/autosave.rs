@@ -61,13 +61,15 @@ pub fn write(project: &Project, auto: &Path, by: &str) -> Result<(), ProjectErro
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let tmp = dir.join(format!(".{name}.tmp-{by}"));
-    {
-        let mut f = std::fs::File::create(&tmp)?;
+    // This process is in the name too: a live show writes into another lumap's autosave under
+    // that one's id (`save_keeping_mark`), and the two must never write one temporary file.
+    let tmp = dir.join(format!(".{name}.tmp-{}-{by}", std::process::id()));
+    let written = std::fs::File::create(&tmp).and_then(|mut f| {
         f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-    }
-    if let Err(e) = std::fs::rename(&tmp, auto) {
+        f.sync_all()
+    });
+    if let Err(e) = written.and_then(|()| std::fs::rename(&tmp, auto)) {
+        // Half a file on a full disk goes too: it would only take room.
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());
     }
@@ -75,11 +77,12 @@ pub fn write(project: &Project, auto: &Path, by: &str) -> Result<(), ProjectErro
 }
 
 /// Writes `project` over `file` keeping the mark the file had: an autosave stays the work of
-/// the editor that wrote it; a show's own file (no mark) is saved as any show is.
+/// the editor that wrote it; a show's own file (no mark) is saved as any show is, but without
+/// waiting for one another program holds, as this is called while a show runs.
 pub fn save_keeping_mark(project: &Project, file: &Path) -> Result<(), ProjectError> {
     match written_by(file) {
         Some(by) => write(project, file, &by),
-        None => project.save(file),
+        None => project.save_at_once(file),
     }
 }
 
@@ -105,14 +108,63 @@ const ASIDE_MAX: u32 = 20;
 /// file the newer one without the edits nobody saved. An autosave with nothing of its own is
 /// deleted, so nobody is asked about it. With none beside the file, the first autosave set aside
 /// when another show was saved over it ([`replaced_path`]) is offered, by the same rule, and
-/// then the first set aside because another editor saved this file ([`other_path`]).
+/// then the first set aside because another editor saved this file ([`other_path`]). One kept in
+/// lumap's own folder because the show's folder could not be written ([`fallback_path`]) is
+/// offered like the one beside the file, and before it when it was written later.
 pub fn recoverable(project: &Path) -> Option<PathBuf> {
-    offered(project, autosave_path(project)).or_else(|| {
+    let beside = offered(project, autosave_path(project));
+    let own_folder = fallback_path(project).and_then(|kept| offered(project, kept));
+    newer(beside, own_folder).or_else(|| {
         (1..=ASIDE_MAX)
             .map(|n| replaced_path(project, n))
             .chain((1..=ASIDE_MAX).map(|n| other_path(project, n)))
             .find_map(|aside| offered(project, aside))
     })
+}
+
+/// The one of two autosaves on offer that was written last: the one in lumap's own folder was
+/// written because the one beside the show no longer could be, so it holds the later work.
+fn newer(beside: Option<PathBuf>, own_folder: Option<PathBuf>) -> Option<PathBuf> {
+    let written = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    match (beside, own_folder) {
+        (Some(b), Some(o)) if written(&o) >= written(&b) => Some(o),
+        (beside, own_folder) => beside.or(own_folder),
+    }
+}
+
+/// The folder in lumap's own folder where a show's safety copy is kept while the folder of the
+/// show cannot be written.
+const FALLBACK_DIR: &str = "safety-copies";
+
+/// Where the autosave of `project` is kept when it cannot be written beside the show: in
+/// lumap's own folder, under the file's name and a number made from where the file is, so two
+/// shows of one name in two folders never share one. `None` when lumap has no folder.
+pub fn fallback_path(project: &Path) -> Option<PathBuf> {
+    fallback_path_from(crate::settings::settings_path(), project)
+}
+
+/// The two places this show's autosave is written to: beside it, and in lumap's own folder.
+pub fn written_places(project: &Path) -> impl Iterator<Item = PathBuf> {
+    std::iter::once(autosave_path(project)).chain(fallback_path(project))
+}
+
+/// [`fallback_path`] beside the settings file `settings`.
+pub fn fallback_path_from(settings: Option<PathBuf>, project: &Path) -> Option<PathBuf> {
+    let whole = std::path::absolute(project).unwrap_or_else(|_| project.to_path_buf());
+    // FNV-1a: the same number in every build of lumap, which the standard hasher does not
+    // promise.
+    let place = whole
+        .to_string_lossy()
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
+    let name = project.file_name()?.to_string_lossy();
+    Some(
+        settings?
+            .with_file_name(FALLBACK_DIR)
+            .join(format!("{name}.{place:016x}.autosave")),
+    )
 }
 
 /// `auto` when it is a file holding another show than `project` does; one with nothing of its
@@ -263,7 +315,7 @@ pub fn with_autosaves(shows: Vec<PathBuf>) -> Vec<PathBuf> {
     let kept: Vec<PathBuf> = shows
         .iter()
         .flat_map(|show| {
-            std::iter::once(autosave_path(show))
+            written_places(show)
                 .chain((1..=ASIDE_MAX).map(|n| replaced_path(show, n)))
                 .chain(other_paths(show))
         })
@@ -314,11 +366,42 @@ pub fn recoverable_draft() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
+/// The first wait after an autosave fails.
+pub const FIRST_RETRY: Duration = Duration::from_secs(5);
+
+/// The longest wait between tries of an autosave that keeps failing.
+pub const LONGEST_RETRY: Duration = Duration::from_mins(5);
+
+/// How long to wait before trying again what keeps failing: [`FIRST_RETRY`], then twice as long
+/// each time, [`LONGEST_RETRY`] at most.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Backoff {
+    wait: Option<Duration>,
+}
+
+impl Backoff {
+    /// Another failure: the wait before the next try.
+    pub fn step(&mut self) -> Duration {
+        let wait = self
+            .wait
+            .map_or(FIRST_RETRY, |w| (w * 2).min(LONGEST_RETRY));
+        self.wait = Some(wait);
+        wait
+    }
+
+    /// The wait now in force; `None` when nothing has failed.
+    pub fn wait(&self) -> Option<Duration> {
+        self.wait
+    }
+}
+
 /// Timer that says when the next autosave is due.
 #[derive(Debug, Clone)]
 pub struct Autosave {
     interval: Duration,
     last: Instant,
+    /// The waits between tries while no autosave can be written anywhere.
+    failing: Backoff,
 }
 
 impl Autosave {
@@ -327,22 +410,42 @@ impl Autosave {
         Self {
             interval,
             last: Instant::now(),
+            failing: Backoff::default(),
         }
+    }
+
+    /// The time between two tries: the interval, or the wait after a failure.
+    fn pause(&self) -> Duration {
+        self.failing.wait().unwrap_or(self.interval)
     }
 
     /// True when an autosave should happen now. Only dirty projects are ever due.
     pub fn due(&self, dirty: bool, now: Instant) -> bool {
-        dirty && now.duration_since(self.last) >= self.interval
+        dirty && now.saturating_duration_since(self.last) >= self.pause()
     }
 
     /// Time left until the next autosave, zero when already due.
     pub fn due_in(&self, now: Instant) -> Duration {
-        self.interval.saturating_sub(now.duration_since(self.last))
+        self.pause()
+            .saturating_sub(now.saturating_duration_since(self.last))
     }
 
     /// Records that a save (auto or manual) happened at `now`.
     pub fn mark_saved(&mut self, now: Instant) {
         self.last = now;
+        self.failing = Backoff::default();
+    }
+
+    /// Records that an autosave failed at `now`, so the next is not tried on the next frame but
+    /// after a wait that doubles from [`FIRST_RETRY`] to [`LONGEST_RETRY`]. Returns that wait.
+    pub fn mark_failed(&mut self, now: Instant) -> Duration {
+        self.last = now;
+        self.failing.step()
+    }
+
+    /// True while the last autosave failed and nothing has been saved since.
+    pub fn failing(&self) -> bool {
+        self.failing.wait().is_some()
     }
 }
 
@@ -423,6 +526,79 @@ mod tests {
         a.mark_saved(start + Duration::from_secs(11));
         assert!(!a.due(true, start + Duration::from_secs(15)));
         assert!(a.due(true, start + Duration::from_secs(22)));
+    }
+
+    #[test]
+    fn a_failing_autosave_waits_longer_each_time() {
+        let start = Instant::now();
+        let mut a = Autosave::new(Duration::from_secs(10));
+        let mut now = start;
+        let mut waits = Vec::new();
+        for _ in 0..9 {
+            let wait = a.mark_failed(now);
+            assert!(a.failing());
+            assert!(!a.due(true, now + wait.saturating_sub(Duration::from_millis(1))));
+            assert_eq!(a.due_in(now), wait);
+            now += wait;
+            assert!(a.due(true, now));
+            waits.push(wait.as_secs());
+        }
+        assert_eq!(waits, [5, 10, 20, 40, 80, 160, 300, 300, 300]);
+        // One that works puts the usual interval back.
+        a.mark_saved(now);
+        assert!(!a.failing());
+        assert!(!a.due(true, now + Duration::from_secs(9)));
+        assert!(a.due(true, now + Duration::from_secs(10)));
+        assert_eq!(a.mark_failed(now), FIRST_RETRY, "and starts over");
+    }
+
+    #[test]
+    fn the_copy_in_lumaps_own_folder_has_a_name_of_its_own() {
+        let settings = Some(PathBuf::from("/config/lumap/settings.toml"));
+        let a =
+            fallback_path_from(settings.clone(), Path::new("/shows/a/show.lumap.toml")).unwrap();
+        let b =
+            fallback_path_from(settings.clone(), Path::new("/shows/b/show.lumap.toml")).unwrap();
+        assert_ne!(a, b, "two shows of one name");
+        assert_eq!(a.parent(), Some(Path::new("/config/lumap/safety-copies")));
+        let name = a.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with("show.lumap.toml."), "{name}");
+        assert!(name.ends_with(".autosave"), "{name}");
+        assert_eq!(
+            fallback_path_from(settings, Path::new("/shows/a/show.lumap.toml")),
+            Some(a),
+            "the same every time"
+        );
+        assert_eq!(fallback_path_from(None, Path::new("/shows/a.toml")), None);
+    }
+
+    #[test]
+    fn recovery_finds_the_copy_in_lumaps_own_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("show.lumap.toml");
+        demo_project().save(&project).unwrap();
+        let kept = fallback_path(&project).unwrap();
+        let mut edited = demo_project();
+        edited.master = 0.3;
+        write(&edited, &kept, "one").unwrap();
+        assert_eq!(recoverable(&project), Some(kept.clone()));
+        // With an older one beside the show too, the later work is the one offered.
+        let beside = autosave_path(&project);
+        edited.master = 0.6;
+        write(&edited, &beside, "one").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&beside)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        assert_eq!(recoverable(&project), Some(kept.clone()));
+        assert!(with_autosaves(vec![project.clone()]).contains(&kept));
+        // One that holds what the file holds goes without a question.
+        write(&demo_project(), &kept, "one").unwrap();
+        remove(&beside);
+        assert_eq!(recoverable(&project), None);
+        assert!(!kept.exists());
     }
 
     #[test]

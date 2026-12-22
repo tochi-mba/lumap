@@ -13,9 +13,10 @@
 
 use super::Editor;
 use lumap_core::params::ParamPatch;
-use lumap_core::project::{Project, OWN_SOURCE};
+use lumap_core::project::{Project, ProjectError, OWN_SOURCE};
 use lumap_core::words::count;
 use std::path::Path;
+use std::time::Instant;
 
 /// Seconds after the last change before it is written: a fader being moved writes once.
 pub const SETTLE_SECONDS: f64 = 2.0;
@@ -40,6 +41,28 @@ impl Kept {
     #[must_use]
     pub fn waiting(&self) -> bool {
         !self.patches.is_empty() || self.ambient || self.rules
+    }
+
+    /// Nothing waits any more.
+    pub(super) fn clear(&mut self) {
+        self.patches.clear();
+        (self.ambient, self.rules) = (false, false);
+        self.last = None;
+    }
+
+    /// Puts what waits into `show`; the ambient scene and the rules are taken from `from`.
+    fn put_in(&self, show: &mut Project, from: &Project) {
+        for patch in &self.patches {
+            if let Err(e) = show.apply_patch(patch) {
+                log::warn!("not kept in the show: {e}");
+            }
+        }
+        if self.ambient {
+            keep_ambient(show, from);
+        }
+        if self.rules {
+            show.rules.clone_from(&from.rules);
+        }
     }
 }
 
@@ -99,8 +122,9 @@ impl Editor {
 
     /// Writes the kept output settings into the show file once they have settled for
     /// [`SETTLE_SECONDS`] (at once with `now = f64::INFINITY`). Only those values change in the
-    /// file: an edit made before going live and not saved stays unsaved. Returns true when it
-    /// wrote.
+    /// file: an edit made before going live and not saved stays unsaved. Once the show's folder
+    /// has failed it is not tried again before the show ends: the changes wait, and are kept in
+    /// lumap's own folder meanwhile. Returns true when it wrote the show file.
     pub fn write_kept(&mut self, now: f64) -> bool {
         // A consent change not kept yet is tried again here, on every frame (at most every
         // few seconds), until it is; on closing and leaving show mode once more in full.
@@ -109,81 +133,62 @@ impl Editor {
         } else {
             self.keep_consents();
         }
+        let ending = now.is_infinite();
         let settled = self
             .kept
             .last
             .is_some_and(|last| now - last >= SETTLE_SECONDS);
-        if !settled {
+        // At the end also what waited for it, because the show's folder failed during the show.
+        if !settled && !(ending && self.kept.waiting()) {
             return false;
         }
-        if let Some(path) = self.path.clone() {
-            // Both files are read and written again below: what either still holds that belongs
-            // to this computer is on its disk first, or they stay as they are for now.
-            self.take_in_file(&path);
-            self.take_in_file(&crate::autosave::autosave_path(&path));
-            if !self.settle_private().safe {
-                self.kept.last = Some(self.sources.time());
-                self.status = format!(
-                    "what was changed live was not saved: {}",
-                    super::private_here::NOT_SAFE_YET
-                );
-                log::warn!("{}", self.status);
-                return false;
-            }
+        let Some(path) = self.path.clone() else {
+            self.kept.clear();
+            return false;
+        };
+        if !ending && self.waits_for_the_show_to_end(&crate::autosave::autosave_path(&path)) {
+            self.kept.last = None;
+            self.keep_live_in_own_folder(&path);
+            return false;
+        }
+        // Both files are read and written again below: what either still holds that belongs to
+        // this computer is on its disk first, or they stay as they are for now.
+        self.take_in_file(&path);
+        for auto in crate::autosave::written_places(&path) {
+            self.take_in_file(&auto);
+        }
+        if !self.settle_private().safe {
+            self.kept.last = Some(self.sources.time());
+            // At the end the show's file is without them so far: closing asks.
+            self.dirty |= ending;
+            self.live_not_saved(super::private_here::NOT_SAFE_YET);
+            return false;
         }
         if self.kept_out_of_newer_file() {
-            self.kept.patches.clear();
-            (self.kept.ambient, self.kept.rules) = (false, false);
-            self.kept.last = None;
+            self.kept.clear();
             return false;
         }
-        let patches = std::mem::take(&mut self.kept.patches);
-        let ambient = std::mem::take(&mut self.kept.ambient);
-        let rules = std::mem::take(&mut self.kept.rules);
-        self.kept.last = None;
-        let Some(path) = self.path.clone() else {
-            return false;
-        };
-        let put_into = |file: &Path| {
-            Project::load(file).and_then(|mut show| {
-                show.take_private();
-                for patch in &patches {
-                    if let Err(e) = show.apply_patch(patch) {
-                        log::warn!("not kept in the show: {e}");
-                    }
-                }
-                if ambient {
-                    keep_ambient(&mut show, &self.project);
-                }
-                if rules {
-                    show.rules.clone_from(&self.project.rules);
-                }
-                // An autosave stays the work of the editor that wrote it.
-                crate::autosave::save_keeping_mark(&show, file).map(|()| show)
-            })
-        };
-        let written = put_into(&path);
-        // Edits nobody has saved wait in the autosave: bringing them back must not turn the
-        // projector back to how it was before the show.
-        let auto = crate::autosave::autosave_path(&path);
-        if auto.is_file() && !self.is_opened_autosave(&auto) {
-            if let Err(e) = put_into(&auto) {
-                log::warn!("what was changed live is not in the autosave: {e}");
-            }
-        }
-        match written {
+        match self.put_live_into(&path) {
             Ok(show) => {
+                self.put_live_into_autosaves(&path);
                 log::info!(
                     "kept {settings}{}{} changed live in {}",
-                    if ambient {
+                    if self.kept.ambient {
                         " and the ambient scene"
                     } else {
                         ""
                     },
-                    if rules { " and the rules" } else { "" },
+                    if self.kept.rules {
+                        " and the rules"
+                    } else {
+                        ""
+                    },
                     path.display(),
-                    settings = count(patches.len(), "projector setting")
+                    settings = count(self.kept.patches.len(), "projector setting")
                 );
+                self.kept.clear();
+                // The folder can be written: any notice about it is over.
+                self.safety = None;
                 if show == self.project {
                     self.dirty = false;
                     self.drop_autosave();
@@ -191,10 +196,95 @@ impl Editor {
                 true
             }
             Err(e) => {
-                self.status = format!("what was changed live was not saved: {e}");
-                log::warn!("{}", self.status);
+                let folder_failed = matches!(e, ProjectError::Io(_));
+                if folder_failed {
+                    // The folder is left alone from here until the show ends, its autosave too:
+                    // the changes wait, and are in lumap's own folder meanwhile.
+                    let beside = crate::autosave::autosave_path(&path);
+                    self.safety_copy_failed(&beside, e.to_string(), Instant::now());
+                    self.kept.last = None;
+                    self.keep_live_in_own_folder(&path);
+                } else {
+                    self.put_live_into_autosaves(&path);
+                }
+                if ending || !folder_failed {
+                    // The show's file is without them: closing asks, and the autosave goes on.
+                    self.kept.clear();
+                    self.dirty = true;
+                }
+                self.live_not_saved(&e.to_string());
                 false
             }
+        }
+    }
+
+    /// Says that what was changed live is not in the show's file, and `why`.
+    fn live_not_saved(&mut self, why: &str) {
+        self.status = format!("what was changed live was not saved: {why}");
+        log::warn!("{}", self.status);
+    }
+
+    /// Puts what was changed live into the show in `file`. An autosave stays the work of the
+    /// editor that wrote it.
+    fn put_live_into(&self, file: &Path) -> Result<Project, ProjectError> {
+        let mut show = Project::load(file)?;
+        show.take_private();
+        self.kept.put_in(&mut show, &self.project);
+        crate::autosave::save_keeping_mark(&show, file)?;
+        Ok(show)
+    }
+
+    /// Puts what was changed live into the autosaves of the show at `path` too: bringing back
+    /// edits nobody has saved must not turn the projector back to how it was before the show. The
+    /// one opened in place of a show that does not open stays as it was, wherever it is.
+    fn put_live_into_autosaves(&mut self, path: &Path) {
+        for auto in crate::autosave::written_places(path).filter(|a| a.is_file()) {
+            if self.is_opened_autosave(&auto) {
+                continue;
+            }
+            let adopted = self.autosave_adopted.as_ref();
+            let brought_back =
+                adopted.is_some_and(|(a, _)| *a == auto) && self.wrote_autosave(&auto);
+            match self.put_live_into(&auto) {
+                // Still the work this editor brought back, now with what was changed live.
+                Ok(_) if brought_back => {
+                    let holds = std::fs::read_to_string(&auto).ok();
+                    self.autosave_adopted = Some((auto, holds));
+                }
+                Ok(_) => {}
+                Err(e) => log::warn!("what was changed live is not in the autosave: {e}"),
+            }
+        }
+    }
+
+    /// While the show's folder is left alone until the show ends: puts what was changed live into
+    /// the safety copy in lumap's own folder, with one write, and none when `autosave_now` has
+    /// put it there already. The show's folder is not touched.
+    fn keep_live_in_own_folder(&mut self, path: &Path) {
+        if !self.settle_private().safe {
+            self.live_not_saved(super::private_here::NOT_SAFE_YET);
+            return;
+        }
+        let open = self.for_the_file(&self.project);
+        // Only the copy that is this editor's latest: one left from before a later copy beside the
+        // show lacks what that one holds, and would be offered in its place as the newer.
+        let held = crate::autosave::fallback_path(path)
+            .filter(|kept| self.autosaved.as_ref() == Some(kept) && self.wrote_autosave(kept))
+            .and_then(|kept| Project::load(&kept).ok());
+        let show = if let Some(held) = &held {
+            let mut show = held.clone();
+            self.kept.put_in(&mut show, &open);
+            show
+        } else {
+            open
+        };
+        if held.as_ref() == Some(&show) {
+            return;
+        }
+        let beside = crate::autosave::autosave_path(path);
+        match self.write_safety_copy(&show, &beside, Instant::now()) {
+            Ok(written) => self.autosaved = Some(written),
+            Err(e) => self.live_not_saved(&e),
         }
     }
 

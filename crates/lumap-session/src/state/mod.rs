@@ -197,8 +197,8 @@ pub struct Editor {
     pub autosaved: Option<PathBuf>,
     /// The id this editor marks its autosaves with (see `autosave::writer_id`).
     pub autosave_id: String,
-    /// The autosave this editor brought back, with the mark it had then: its own to delete
-    /// once saved, unless another editor has written over it since.
+    /// The autosave this editor brought back, with all it held then: its own to delete once
+    /// saved, unless anybody has written over it since.
     pub autosave_adopted: Option<(PathBuf, Option<String>)>,
     /// The autosave opened in place of a show whose file does not open, where it is now, with
     /// what it held: never written over, and deleted once the show is saved.
@@ -209,6 +209,8 @@ pub struct Editor {
     /// True while this editor's autosave waits because another window's is in its place and
     /// could not be set aside (said once on the status line).
     pub autosave_held: bool,
+    /// Set while the autosave cannot be written beside the show (`safety_copy.rs`).
+    pub safety: Option<safety_copy::Trouble>,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
@@ -555,6 +557,7 @@ impl Editor {
             recovery: None,
             autosaved: None,
             autosave_id: autosave::writer_id(),
+            safety: None,
             autosave_adopted: None,
             autosave_opened: None,
             file_did_not_open: false,
@@ -862,6 +865,7 @@ mod rule_steps;
 pub mod rule_tries;
 pub mod rules;
 mod rules_watch;
+pub mod safety_copy;
 pub mod screens;
 pub mod screens_back;
 pub mod selection;

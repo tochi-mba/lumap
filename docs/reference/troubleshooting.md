@@ -423,6 +423,20 @@ beside the show as `<name>.autosave`; a show that was never saved has its own in
 folder. lumap only asks after it ended with edits nobody saved or gave up: *Quit without saving*
 deletes the autosave.
 
+When the folder of the show cannot be written (it is read-only, the disk is full, or a network
+folder went away) lumap says once that it cannot save a safety copy next to your show, and keeps
+the autosave in its own folder instead (`safety-copies` beside the settings). It is offered the
+same way when you open the show again. Use **Save As** and choose another folder to keep the
+show. lumap tries the show's folder again by itself, within seconds at first and then after longer
+and longer waits, up to every 5 minutes, and when it works the status line says *Safety copy
+saved*. During a show it leaves that folder alone until the show ends, so the picture never waits for
+it more than once; what you change live is in the safety copy and goes into the show's file then.
+
+If **Save** says the file is in use by another program, a sync tool such as OneDrive or an
+antivirus was holding it: lumap has already tried three times over about a second (once during a
+show, so the picture never waits for it). Wait a moment and press Save again, or save somewhere
+else.
+
 Saving a show over another show's file with **Save As** never deletes that file's autosave,
 which may be the only copy of edits another window had not saved. It is set aside as
 `<name>.replaced.autosave` and offered the next time that file is opened, saying that

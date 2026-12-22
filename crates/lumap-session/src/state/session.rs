@@ -140,7 +140,9 @@ impl Editor {
         self.drop_opened_autosave();
         // Copies of this editor's work set aside beside the file it had are saved here now.
         if let Some(old) = self.path.as_deref().filter(|old| *old != path) {
-            self.drop_own_asides(old);
+            for own in self.own_copies(old) {
+                autosave::remove(&own);
+            }
         }
         let moved = self.path.as_deref() != Some(path);
         let before = self.base_dir();
@@ -187,6 +189,11 @@ impl Editor {
         }
         // A draft that is not this show's may be the only copy of another: it stays.
         self.drop_autosave();
+        // Saved, so the folder is one that can be written: any notice about it is over.
+        self.safety = None;
+        // What was changed live is in the file with the rest. Left waiting, it would be written
+        // over what is changed and saved after this, when the show ends.
+        self.kept.clear();
         self.dirty = false;
         self.autosave.mark_saved(Instant::now());
         self.status = format!("saved {}", path.display());
@@ -220,21 +227,23 @@ impl Editor {
     }
 
     /// True when the autosave `auto` is this editor's: marked with its id, or the one it brought
-    /// back, still with the mark it had then (an older lumap's has none). One another window or
-    /// lumap wrote, or wrote over since, is not.
+    /// back, still holding exactly what it held then. One another window or lumap wrote, or wrote
+    /// over since, is not: the lumap that wrote the one brought back may still be running, and
+    /// what it writes later, there or in the other place, is newer work of its own.
     pub fn wrote_autosave(&self, auto: &Path) -> bool {
-        let by = autosave::written_by(auto);
-        by.as_deref() == Some(self.autosave_id.as_str())
+        autosave::written_by(auto).as_deref() == Some(self.autosave_id.as_str())
             || self
                 .autosave_adopted
                 .as_ref()
-                .is_some_and(|(adopted, mark)| adopted == auto && *mark == by)
+                .is_some_and(|(adopted, held)| {
+                    adopted == auto && held.is_some() && *held == std::fs::read_to_string(auto).ok()
+                })
     }
 
     /// Takes the autosaves holding this editor's edits, to give them up: the one it keeps them
     /// in (`None` when it has none, or when another window or lumap has written over it since,
-    /// as that is their work) and the copies of its work another editor's save set aside. None
-    /// of them is deleted while the show's own file does not open: they may be all there is of it.
+    /// as that is their work) and every other copy of its work (see [`Self::own_copies`]). None of
+    /// them is deleted while the show's own file does not open: they may be all there is of it.
     pub fn give_up_autosaves(&mut self) -> GivenUp {
         let autosaved = self.autosaved.take().filter(|a| self.wrote_autosave(a));
         if self
@@ -247,7 +256,7 @@ impl Editor {
                 autosaved,
             };
         }
-        let asides = self.path.as_deref().map(|p| self.own_asides(p));
+        let asides = self.path.as_deref().map(|p| self.own_copies(p));
         let files = autosaved
             .iter()
             .cloned()
@@ -262,6 +271,16 @@ impl Editor {
     fn own_asides(&self, path: &Path) -> Vec<PathBuf> {
         autosave::other_paths(path)
             .filter(|aside| aside.is_file() && self.wrote_autosave(aside))
+            .collect()
+    }
+
+    /// Every copy of this editor's work kept for `path`: beside it, in lumap's own folder and
+    /// set aside. One on offer is not among them. An older one beside the show stays there when
+    /// the folder stops taking files, so the last one written is not always the only one.
+    fn own_copies(&self, path: &Path) -> Vec<PathBuf> {
+        autosave::written_places(path)
+            .filter(|a| self.recovery.as_ref() != Some(a) && a.is_file() && self.wrote_autosave(a))
+            .chain(self.own_asides(path))
             .collect()
     }
 
@@ -293,7 +312,12 @@ impl Editor {
     /// wrote is set aside first (`autosave::keep_aside`), as it may be the only copy of that
     /// window's work. False when it is still there, so nothing is written over it; that is
     /// said once on the status line (never during a show), and the next save keeps the edits.
-    pub(super) fn make_way_for_autosave(&mut self, auto: &Path) -> bool {
+    /// True as well when the folder would not let it be moved, or is not to be tried yet:
+    /// `write_safety_copy` never writes over it either, and keeps the edits in lumap's own folder.
+    pub(super) fn make_way_for_autosave(&mut self, auto: &Path, now: Instant) -> bool {
+        if self.waits_to_retry(auto, now) {
+            return true;
+        }
         let Some(path) = self.path.clone() else {
             return true;
         };
@@ -305,7 +329,9 @@ impl Editor {
                 self.autosave_opened = held.map(|((_, text), aside)| (aside, text));
             }
         }
-        let clear = !auto.is_file() || self.wrote_autosave(auto);
+        let clear = !auto.is_file()
+            || self.wrote_autosave(auto)
+            || autosave::other_paths(&path).any(|free| !free.exists());
         if !clear && !self.autosave_held {
             let held = if opened { OPENED_HELD } else { AUTOSAVE_HELD };
             log::warn!("{held} {}", auto.display());
@@ -325,24 +351,17 @@ impl Editor {
     /// Writes the autosave file if one is due. Returns true when it wrote.
     pub fn maybe_autosave(&mut self, now: Instant) -> bool {
         self.say_versions();
-        // Nor while a rule is tried: what is only tried is not brought back as the show.
-        let tried = self.rules.tried.is_some();
-        if self.show_mode || self.trying().is_some() || tried || !self.autosave.due(self.dirty, now)
-        {
+        self.say_safety();
+        if self.no_autosave_now() || !self.autosave.due(self.dirty, now) {
             return false;
         }
-        match self.write_autosave(now) {
-            Ok(wrote) => wrote,
-            Err(e) => {
-                log::warn!(
-                    event = lumap_core::flight::AUTOSAVE_FAILED,
-                    why = e.as_str();
-                    "autosave failed: {e}"
-                );
-                self.problem(format!("autosave failed: {e}"));
-                false
-            }
-        }
+        self.autosave_or_wait(now)
+    }
+
+    /// True during a show and while a look or a rule is tried: what is only tried is not
+    /// brought back as the show.
+    pub(super) fn no_autosave_now(&self) -> bool {
+        self.show_mode || self.trying().is_some() || self.rules.tried.is_some()
     }
 
     /// Puts edits nobody saved into the autosave before this show is replaced without a
@@ -371,15 +390,22 @@ impl Editor {
             draft
         };
         // One still on offer is somebody's unsaved work until they have said what to do with it.
-        if self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto) {
+        if self.recovery.as_ref() == Some(&auto) {
+            return Ok(false);
+        }
+        if !self.make_way_for_autosave(&auto, now) {
+            // Nor is moving it out of the way tried again on the next frame.
+            self.autosave.mark_failed(now);
             return Ok(false);
         }
         if !self.settle_private().safe {
             return Err(super::private_here::NOT_SAFE_YET.into());
         }
-        autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id)
-            .map_err(|e| e.to_string())?;
-        if let Some(path) = &self.path {
+        // Beside the show, or in lumap's own folder while the show's cannot be written.
+        let file = self.for_the_file(&self.project);
+        let beside = auto;
+        let auto = self.write_safety_copy(&file, &beside, now)?;
+        if let Some(path) = self.path.as_ref().filter(|_| auto == beside) {
             self.drop_own_asides(path);
         }
         log::info!(
@@ -387,10 +413,13 @@ impl Editor {
             draft = self.path.is_none();
             "the show was saved by itself"
         );
-        // A set-aside autosave that was brought back lives on in this one now.
+        // One that was brought back from where it was set aside, or from lumap's own folder,
+        // lives on in this one now.
         if let Some(before) = self.autosaved.replace(auto) {
             let aside = self.path.as_deref().is_some_and(|p| {
-                autosave::is_replaced(p, &before) || autosave::is_other(p, &before)
+                autosave::is_replaced(p, &before)
+                    || autosave::is_other(p, &before)
+                    || autosave::fallback_path(p).as_ref() == Some(&before)
             });
             if aside && self.autosaved.as_ref() != Some(&before) && self.wrote_autosave(&before) {
                 autosave::remove(&before);
@@ -593,6 +622,8 @@ impl Editor {
         let Some(auto) = self.recovery.take() else {
             return false;
         };
+        // Read before it is opened: one written over in between then counts as not this editor's.
+        let held = std::fs::read_to_string(&auto).ok();
         match Project::load(&auto) {
             Ok(mut p) => {
                 // A draft is a show's file like any other: it turns on only what this computer
@@ -613,7 +644,7 @@ impl Editor {
                 self.reconcile_after_project_change(&prev);
                 self.reload_sources();
                 // Still the only copy until it is saved, and this editor's from now on.
-                self.autosave_adopted = Some((auto.clone(), autosave::written_by(&auto)));
+                self.autosave_adopted = Some((auto.clone(), held));
                 self.autosaved = Some(auto);
                 self.status = RECOVERED.into();
                 for more in off.into_iter().chain(self.here_opening()) {
@@ -633,11 +664,8 @@ impl Editor {
     /// autosaves then never go over it: it is set aside first ([`Self::make_way_for_autosave`]).
     pub fn hold_opened_autosave(&mut self) {
         self.autosaved = None;
-        let adopted = self.autosave_adopted.take();
-        self.autosave_opened = adopted.map(|(at, _)| {
-            let text = std::fs::read_to_string(&at).ok();
-            (at, text)
-        });
+        // With what it held when it was brought back: written over since, it is newer work.
+        self.autosave_opened = self.autosave_adopted.take();
         self.file_did_not_open = true;
     }
 
@@ -683,8 +711,10 @@ impl Editor {
                 }
             }
         }
-        if let Some(path) = self.path.clone() {
-            self.drop_own_asides(&path);
+        if let Some(path) = self.path.as_deref() {
+            for own in self.own_copies(path) {
+                autosave::remove(&own);
+            }
         }
         self.autosave_adopted = None;
     }
