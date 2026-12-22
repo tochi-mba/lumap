@@ -164,6 +164,9 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// A lift: two metal halves that part on somewhere else every time, a needle swinging over
+    /// a half-moon of lamps above them. On a wide surface, a goods lift.
+    TheLift,
 }
 
 /// Built-in test patterns.
