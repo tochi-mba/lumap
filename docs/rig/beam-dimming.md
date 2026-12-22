@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [several-cameras.md, scan.md, ../ambient/presence.md, ../perform/when-something-fails.md]
 ---
 # When somebody stands in the beam
@@ -13,14 +13,14 @@ lumap does about it depends on the cameras you have.
 
 - **No camera.** Nothing. The show plays on, and nothing can tell that anybody is there.
 - **One camera**, the one on the **Camera** card. The projector's light is not turned off. With
-  *Wake on camera motion* ticked, moving about keeps the ambient scene bright (or wakes it), which
+  **Wake on camera motion** ticked, moving about keeps the ambient scene bright (or wakes it), which
   is more light, not less. A room effect that plays with shadows may draw in or round somebody's
   shadow on the wall; that is decoration, and the light on the person stays.
-- **A second camera** whose role is *Second view*. It can watch the beam, as below.
+- **A second camera** whose role is **Second view**. It can watch the beam, as below.
 
 ## Turn it on
 
-1. Add the second camera in Rig and give it the role *Second view* ([Several
+1. Add the second camera in Rig and give it the role **Second view** ([Several
    cameras](several-cameras.md)).
 2. Scan the room. The projector must have been scanned together with that camera.
 3. On that camera's card, tick *Eye-safe beam dimming with* that camera.
@@ -48,4 +48,4 @@ This is a comfort and not a safety device: do not look into the lens.
 - It does not cover what the camera cannot see, or a projector that was never scanned with it.
 - It has been tested with made-up pictures only, not yet with people in a real room.
 
-*Blackout* stops all of the projector's light at once, with any cameras or none.
+**Blackout** stops all of the projector's light at once, with any cameras or none.
