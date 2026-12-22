@@ -64,6 +64,7 @@ different on the wall. *Dismiss* puts the card away.
 | The card says | What it means |
 |---|---|
 | "plays without its sound" | lumap plays a film's picture only. *Add the film's sound to the show's music* puts it at the end of the show's [music](../perform/music.md). It plays when the music plays, not each time the film shows |
+| "looks cut off, so the film ends too soon" | A copy or a download stopped before the file was whole. Copy it again: see [A film that ends too soon](#a-film-that-ends-too-soon) |
 | "is shown at 1080p" | A film larger than full HD (1920 by 1080) is made smaller while it plays |
 
 A film lumap cannot play is not added, and the surface keeps what it showed. That is a kind of
@@ -151,6 +152,21 @@ camera, so it has what the wall had.
 lumap looks for the file again by itself, every few seconds, and shows it when it is back: a
 drive that is plugged in again, a copy that has finished, a file you put right. A film that had
 played goes on from where it stopped. A file that has not changed is tried again once a minute.
+
+### A film that ends too soon
+
+When a copy or a download stops halfway, the film plays up to there. Then it goes back to its
+start, or keeps its last picture if it does not loop, as if it were over. The wall says nothing.
+Its row in the Library and its settings say it, with a caution sign:
+
+- "The file of this film looks cut off, so the film ends too soon. Copy it again." lumap reads
+  this in the file of an MP4, MOV, MKV or WebM film as soon as it plays.
+- "This film ends at 1:12 of 3:40: the file looks cut off. Copy it again." You read this once a
+  film that does not loop has played to where it breaks off.
+
+Copy the whole file over the broken one and press **Restart** in the film's settings, or use
+**Relink file...** to pick another copy. A film that loops and is of another kind (AVI, for
+example) starts over without a word.
 
 `lumap render` draws the same as the wall and prints a warning for each file it could not open.
 

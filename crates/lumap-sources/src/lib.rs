@@ -353,6 +353,11 @@ pub trait FrameSource: Send {
     fn buffer_error(&self) -> Option<&str> {
         None
     }
+    /// What to tell the person at the computer of a film that plays and whose file was cut off,
+    /// so that it ends too soon. It is no failure: what there is of it is shown.
+    fn cut_short(&self) -> Option<&str> {
+        None
+    }
     /// Moves the playhead to `seconds` (kept inside the file) and returns where it went; the
     /// picture there follows within a frame or two, paused or not. `None` for a source that
     /// cannot seek.

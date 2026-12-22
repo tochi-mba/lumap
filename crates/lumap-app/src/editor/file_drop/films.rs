@@ -1,5 +1,5 @@
 //! Films on their way to the wall: each is looked at first, on a thread, so lumap says what is
-//! lost (its sound, a part of its size) as it goes up, and one it cannot read never takes the
+//! lost (its sound, a part of its size, its end) as it goes up, and one it cannot read never takes the
 //! place of a picture that works.
 
 use super::super::panels::file_sheet::{self, FilmPress};
@@ -66,7 +66,7 @@ fn is_film(path: &Path) -> bool {
     matches!(source_kind_for(path), Some(SourceKind::Video { .. }))
 }
 
-/// What the film called `name` loses, in a sentence; `None` when nothing.
+/// What the film called `name` loses, in a sentence or two; `None` when nothing.
 fn loses(name: &str, checked: Checked) -> Option<String> {
     let sound = matches!(checked, Checked::Plays { sound: true, .. });
     let smaller = checked.smaller().map(|((w, h), own)| {
@@ -80,12 +80,17 @@ fn loses(name: &str, checked: Checked) -> Option<String> {
             own.0, own.1
         )
     });
-    match (sound, smaller) {
+    let changed = match (sound, smaller) {
         (true, Some(smaller)) => Some(format!("\"{name}\" plays without its sound and {smaller}.")),
         (true, None) => Some(format!("\"{name}\" plays without its sound.")),
         (false, Some(smaller)) => Some(format!("\"{name}\" {smaller}.")),
         (false, None) => None,
-    }
+    };
+    let cut = matches!(checked, Checked::Plays { cut_off: true, .. }).then(|| {
+        format!("The file of \"{name}\" looks cut off, so the film ends too soon. Copy it again.")
+    });
+    let all: Vec<String> = cut.into_iter().chain(changed).collect();
+    (!all.is_empty()).then(|| all.join(" "))
 }
 
 impl LumapApp {
@@ -245,7 +250,12 @@ mod tests {
 
     #[test]
     fn what_a_film_loses_is_one_sentence() {
-        let plays = |sound, own, shown| Checked::Plays { sound, own, shown };
+        let plays = |sound, own, shown| Checked::Plays {
+            sound,
+            own,
+            shown,
+            cut_off: false,
+        };
         let hd = (1920, 1080);
         assert_eq!(loses("a.mp4", plays(false, hd, hd)), None);
         assert_eq!(
@@ -264,5 +274,17 @@ mod tests {
             )
         );
         assert_eq!(loses("a.mp4", Checked::Unknown), None);
+        let cut = |sound| Checked::Plays {
+            sound,
+            own: hd,
+            shown: hd,
+            cut_off: true,
+        };
+        let says = "The file of \"a.mp4\" looks cut off, so the film ends too soon. Copy it again.";
+        assert_eq!(loses("a.mp4", cut(false)).as_deref(), Some(says));
+        assert_eq!(
+            loses("a.mp4", cut(true)),
+            Some(format!("{says} \"a.mp4\" plays without its sound."))
+        );
     }
 }

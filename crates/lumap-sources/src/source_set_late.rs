@@ -109,6 +109,18 @@ impl SourceSet {
         })
     }
 
+    /// What to tell of film `id` whose file was cut off, so that it ends too soon (see
+    /// [`FrameSource::cut_short`]). It is shown as far as it goes, so it is not in trouble.
+    #[must_use]
+    pub fn cut_short(&self, id: &str) -> Option<String> {
+        if let Some(c) = &self.content {
+            c.state.cut_short_map.get(id).cloned()
+        } else {
+            let source = self.core.sources.get(id)?;
+            source.cut_short().map(ToString::to_string)
+        }
+    }
+
     /// Makes the photos and picture sequences opened from now on wait for `hold` on their
     /// threads before they decode (a test holds one there to see the show open without it).
     pub fn hold_pictures(&mut self, hold: Hold) {

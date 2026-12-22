@@ -10,18 +10,23 @@ added: 2026-12-22
 ---
 Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, nothing was run.
 
-**What is true today.** `video/mod.rs` says "the film stopped in the middle" only when the decoder ended with a failure. A file that was cut off (a copy that stopped, a download that broke) can make ffmpeg end cleanly. `films-say-what-they-lost` is about importing only.
+The first part is written (docs/plans/untested/films-cut-short-say-so.md): a film that ends clearly before its own
+length says where, when it does not loop; an MP4, MOV, MKV or WebM file that is shorter than it says is told apart
+when it is dropped and when it plays, looping or not. Said on the card, in the Library row and in the inspector.
 
-**What a person meets.** The film jumps back to its start or holds its last picture long before it should, and lumap says nothing.
-
-**Done looks like.** An end that comes clearly before the length ffprobe gave (choose a margin that a normal file never reaches, and test it) counts as cut short, unless a trim or a cue ended it. A test makes a short film with ffmpeg, cuts the file, plays it through the real decoder and finds the sentence; whole films of several kinds stay silent.
-
-**UI/UX.** The film's row in Design says "This film ends at 1:12 of 3:40: the file looks cut off. Copy it again." with an icon. In a live show the wall keeps the last picture or loops as set, and shows no words. The phone shows the same line where it shows other trouble. Signal and live are the only colours (D8); say trouble with words and an icon.
-
-**Owner decision.** none of D1 to D14 binds it.
+Left:
+- A looping film of another kind (AVI, FLV, WMV, MPEG-TS), or one whose file has its full size and an empty rest, starts
+  over without a word: `-stream_loop` hides the end from lumap. Knowing it needs another run of ffprobe or ffmpeg (for
+  example its last packets), so it is built and tested, never written first.
+- A cut film whose file gives no length for its pictures and is none of those four kinds stays silent, as the length of
+  the whole file may be that of a longer sound. MPEG-TS and a recording in pieces give the length that is left.
+- The phone does not say it, nor does the check before going live (`preflight_files`): lumap-control's web was another
+  crew's when this was written, and neither has a line for content that plays with a fault.
 
 ## Docs & ADRs to update
 
 - `docs/design/media.md`, `docs/reference/troubleshooting.md`.
 - `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5) if a person would notice.
 - ADR: none expected unless the change alters a file format or a protocol.
+
+Note (2026-12-22, worktree-agent-a77eb0bf1edd96317): Written 2026-12-22, not built or run: see docs/plans/untested/films-cut-short-say-so.md

@@ -1,5 +1,6 @@
 //! What a film loses on the wall, asked before it goes there: its sound is never played, a
-//! picture larger than full HD is shrunk, and some films cannot be read at all.
+//! picture larger than full HD is shrunk, a file that was cut off ends too soon, and some films
+//! cannot be read at all.
 //!
 //! `ffprobe` alone does not know the last one: it tells the size of a film whose pictures this
 //! ffmpeg has no decoder for. So one picture is really decoded.
@@ -20,6 +21,8 @@ pub enum Checked {
         own: (u32, u32),
         /// The width and height lumap shows it at.
         shown: (u32, u32),
+        /// Its file ends before its last picture: a copy or a download that stopped.
+        cut_off: bool,
     },
     /// ffmpeg runs and gets no picture out of it.
     Unreadable,
@@ -53,6 +56,7 @@ pub fn look_at(tools: &Tools, path: &Path) -> Checked {
             sound: crate::audio::feed::probe_audio_channels(tools, path).is_some(),
             own: (info.width, info.height),
             shown: info.decoded_size(),
+            cut_off: super::whole::cut_off(path),
         }),
     }
 }
@@ -114,7 +118,8 @@ mod tests {
             Checked::Plays {
                 sound: true,
                 own: (64, 36),
-                shown: (64, 36)
+                shown: (64, 36),
+                cut_off: false,
             }
         );
         assert_eq!(found.smaller(), None);
@@ -124,6 +129,29 @@ mod tests {
         let found = look_at(&tools, &large);
         assert!(matches!(found, Checked::Plays { sound: false, .. }));
         assert_eq!(found.smaller(), Some(((1920, 1080), (3840, 2160))));
+    }
+
+    /// What ffmpeg and ffprobe say of it is what they say of the whole film.
+    #[test]
+    fn a_film_whose_file_was_cut_off_is_found_before_it_plays() {
+        let Some(tools) = tools() else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let made = dir.path().join("made.mov");
+        film(&tools, &made, "64x36", false);
+        // Its length goes to the front of the file, so what is left still plays.
+        let clip = dir.path().join("clip.mov");
+        let status = std::process::Command::new(&tools.ffmpeg)
+            .args(["-v", "error", "-y", "-i"])
+            .arg(&made)
+            .args(["-c", "copy", "-movflags", "+faststart"])
+            .arg(&clip)
+            .status();
+        assert!(status.unwrap().success());
+        let cut = |found: Checked| matches!(found, Checked::Plays { cut_off: true, .. });
+        assert!(!cut(look_at(&tools, &clip)));
+        let bytes = std::fs::read(&clip).unwrap();
+        std::fs::write(&clip, &bytes[..bytes.len() - 200]).unwrap();
+        assert!(cut(look_at(&tools, &clip)));
     }
 
     /// The film whose size ffprobe tells and whose pictures nothing can decode.
@@ -161,6 +189,7 @@ mod tests {
             sound: false,
             own,
             shown,
+            cut_off: false,
         };
         assert_eq!(plays((1921, 1081), (1920, 1080)).smaller(), None);
         assert!(plays((2560, 1440), (1920, 1080)).smaller().is_some());

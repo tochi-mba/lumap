@@ -460,6 +460,8 @@ pub(super) fn render_media_section(
                 let thumbs = &mut state.thumbs;
                 let hint = if let Some(trouble) = &trouble {
                     format!("{desc} · {}", trouble.said())
+                } else if let Some(cut) = editor.sources.cut_short(id) {
+                    format!("{desc} · {cut}")
                 } else {
                     media_hint(desc, *live)
                 };
@@ -522,8 +524,8 @@ fn visible_media_frame(editor: &Editor, id: &str) -> Option<Arc<lumap_sources::F
     }
 }
 
-/// A row for each piece of content that cannot be shown, or whose file is gone: which, why, and
-/// the way to point it at the file again.
+/// A row for each piece of content that cannot be shown, whose file is gone, or whose film ends
+/// too soon: which, why, and the way to point it at the file again.
 fn missing_media(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -534,7 +536,9 @@ fn missing_media(
     let now = ui.input(|input| input.time);
     for (id, live, _) in media {
         let trouble = editor.trouble_with(id);
-        if trouble.is_none() && (*live || editor.sources.frame(id).is_some()) {
+        let cut = editor.sources.cut_short(id);
+        let shows = *live || editor.sources.frame(id).is_some();
+        if trouble.is_none() && cut.is_none() && shows {
             continue;
         }
         let file = editor.project.source(id).and_then(|s| s.kind.path());
@@ -553,10 +557,11 @@ fn missing_media(
                 }
             }
         });
-        let said = match &trouble {
+        let said = match (&trouble, &cut) {
             _ if missing => format!("{id}: file missing"),
-            Some(trouble) => format!("{id}: {}", trouble.why),
-            None => continue,
+            (Some(trouble), _) => format!("{id}: {}", trouble.why),
+            (None, Some(cut)) => format!("{id}: {cut}"),
+            (None, None) => continue,
         };
         let more: Vec<String> = [
             path.map(|p| p.display().to_string()),
@@ -567,6 +572,7 @@ fn missing_media(
         .collect();
         ui.push_id(id, |ui| {
             ui.horizontal_wrapped(|ui| {
+                warning_sign(ui);
                 ui.label(RichText::new(said).color(crate::theme::WARNING))
                     .on_hover_text(more.join("\n"));
                 if file.is_some() {
@@ -583,6 +589,13 @@ fn missing_media(
             });
         });
     }
+}
+
+/// The caution sign before words that say what is wrong with content.
+pub(in crate::editor::panels) fn warning_sign(ui: &mut egui::Ui) {
+    use crate::theme::icons::{paint_icon, Icon};
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+    paint_icon(ui.painter(), rect, Icon::Warning, crate::theme::WARNING);
 }
 
 /// Outline the targets in the editor layer only.

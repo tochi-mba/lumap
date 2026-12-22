@@ -363,6 +363,58 @@ fn a_4k_film_says_it_is_shown_at_1080p_until_it_is_put_away_or_undone() {
     assert_eq!(shown_on(&h, "logo"), "big");
 }
 
+/// The card says it as the film goes up, and its row in the Library for as long as it is so.
+/// The film plays, so nothing calls it a picture that is missing.
+#[test]
+fn a_film_whose_file_was_cut_off_says_so_on_the_card_and_in_the_library() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let Some(made) = film(dir.path(), "made.mov", "64x36", false) else {
+        return;
+    };
+    // Its length goes to the front of the file, so what is left still plays.
+    let clip = dir.path().join("clip.mov");
+    let tools = lumap_sources::video::Tools::from_env();
+    let status = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-y", "-i"])
+        .arg(&made)
+        .args(["-c", "copy", "-movflags", "+faststart"])
+        .arg(&clip)
+        .status();
+    assert!(status.unwrap().success());
+    let bytes = std::fs::read(&clip).unwrap();
+    std::fs::write(&clip, &bytes[..bytes.len() * 6 / 10]).unwrap();
+
+    let (mut h, map) = on_the_right();
+    h.hover_at(map.to_screen(surface_warp(&h, "logo").centre()));
+    let_go(&mut h, &[clip]);
+    wait(&mut h, "the film", |h| shown_on(h, "logo") == "clip");
+    settle(&mut h);
+    let says = "The file of \"clip.mov\" looks cut off, so the film ends too soon. Copy it again.";
+    assert!(h.query_by_label(says).is_some());
+    click(&mut h, DISMISS_FILM);
+    assert!(h.query_by_label(says).is_none());
+
+    design_library(&mut h);
+    wait(&mut h, "its row", |h| {
+        h.state().editor.sources.cut_short("clip").is_some()
+    });
+    settle(&mut h);
+    let row =
+        "clip: The file of this film looks cut off, so the film ends too soon. Copy it again.";
+    assert!(h.query_by_label(row).is_some());
+    assert!(h.query_by_label("Relink file of clip").is_some());
+    assert!(h.query_by_label("No picture: clip").is_none());
+
+    h.state_mut().editor.selection = Selection::Source("clip".into());
+    settle(&mut h);
+    assert!(h
+        .query_by_label(
+            "The file of this film looks cut off, so the film ends too soon. Copy it again."
+        )
+        .is_some());
+}
+
 #[test]
 fn a_film_lumap_cannot_read_never_takes_the_place_of_what_a_surface_shows() {
     let _settings = settings_guard();

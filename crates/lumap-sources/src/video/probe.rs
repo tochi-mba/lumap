@@ -208,6 +208,9 @@ pub struct VideoInfo {
     pub fps_den: u32,
     /// Duration in seconds, when known.
     pub duration: Option<f64>,
+    /// True when `duration` is the length of the pictures themselves. Some kinds of file only
+    /// say how long the whole file is, and its sound may go on after the last picture.
+    pub own_duration: bool,
     /// Clockwise display rotation in degrees (`0`, `90`, `180`, or `270`).
     pub rotation: i32,
     /// HDR metadata when the video uses PQ or HLG transfer.
@@ -229,6 +232,7 @@ impl VideoInfo {
             fps_num,
             fps_den,
             duration,
+            own_duration: true,
             rotation: 0,
             hdr: None,
             pixel_shape: (1, 1),
@@ -267,6 +271,7 @@ impl VideoInfo {
             fps_num,
             fps_den,
             duration,
+            own_duration: true,
             rotation: 0,
             hdr: None,
             pixel_shape: (1, 1),
@@ -319,7 +324,7 @@ impl VideoInfo {
         } else {
             (across, down)
         };
-        let duration = extract_duration(&root, stream, fps);
+        let (duration, own_duration) = extract_duration(&root, stream, fps);
         let hdr = extract_hdr(stream);
         Ok(Self {
             width,
@@ -328,6 +333,7 @@ impl VideoInfo {
             fps_num,
             fps_den,
             duration,
+            own_duration,
             rotation,
             hdr,
             pixel_shape,
@@ -434,7 +440,12 @@ fn extract_pixel_shape(stream: &serde_json::Value) -> (u32, u32) {
         .unwrap_or((1, 1))
 }
 
-fn extract_duration(root: &serde_json::Value, stream: &serde_json::Value, fps: f64) -> Option<f64> {
+/// The film's length, and whether it is that of its pictures (see [`VideoInfo::own_duration`]).
+fn extract_duration(
+    root: &serde_json::Value,
+    stream: &serde_json::Value,
+    fps: f64,
+) -> (Option<f64>, bool) {
     let parse_pos = |v: Option<&serde_json::Value>| {
         v.and_then(|val| {
             val.as_f64()
@@ -452,7 +463,8 @@ fn extract_duration(root: &serde_json::Value, stream: &serde_json::Value, fps: f
         .filter(|&n| n > 0 && fps > 0.0)
         .map(|n| n as f64 / fps);
     let format_dur = parse_pos(root.get("format").and_then(|f| f.get("duration")));
-    stream_dur.or(nb_frames_dur).or(format_dur)
+    let own = stream_dur.or(nb_frames_dur);
+    (own.or(format_dur), own.is_some())
 }
 
 fn extract_hdr(stream: &serde_json::Value) -> Option<ColorInfo> {

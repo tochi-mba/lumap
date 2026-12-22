@@ -326,6 +326,11 @@ fn source_inspector(
     }
     if let Some(trouble) = &trouble {
         ui.label(RichText::new(trouble.said()).color(crate::theme::WARNING));
+    } else if let Some(cut) = editor.sources.cut_short(id) {
+        ui.horizontal_wrapped(|ui| {
+            super::steps::content_drop::warning_sign(ui);
+            ui.label(RichText::new(cut).color(crate::theme::WARNING));
+        });
     }
     super::source_settings::source_settings(ui, editor, id, camera, state, actions, &source.kind);
     if lumap_session::room::whole::is_hidden_strip_source(&editor.project, id) {

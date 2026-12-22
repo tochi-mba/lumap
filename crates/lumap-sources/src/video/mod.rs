@@ -8,6 +8,7 @@
 
 pub mod check;
 pub mod probe;
+mod whole;
 
 pub use probe::{
     probe, probe_with_timeout, sibling, ColorInfo, HdrTransfer, Origin, Tools, VideoInfo,
@@ -21,6 +22,7 @@ use lumap_core::project::Playback;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 
@@ -30,6 +32,16 @@ pub const QUEUE_DEPTH: usize = 6;
 /// it, waiting on the pictures nobody takes, so a surface that blinks off and on goes on at once.
 pub const LET_GO: f64 = 2.0;
 
+/// What a person is told of a film whose file is not whole, before it has shown where it ends.
+const CUT_OFF: &str =
+    "The file of this film looks cut off, so the film ends too soon. Copy it again.";
+
+/// How long before its length a film may end and still be whole, in seconds: a second, or a
+/// hundredth of a long film. Whole films end within a picture or two of their length.
+fn may_miss(length: f64) -> f64 {
+    (length / 100.0).max(1.0)
+}
+
 struct Decoder {
     child: Option<Child>,
     frames: Receiver<Frame>,
@@ -38,6 +50,8 @@ struct Decoder {
     index: i64,
     /// The film's frame it starts at.
     first: i64,
+    /// The file was cut off; known by the time the first picture arrives.
+    cut_off: Arc<AtomicBool>,
 }
 
 /// Where ffmpeg is asked to seek so that the first picture it delivers is frame `first` of a
@@ -133,9 +147,13 @@ impl Decoder {
         let (tx, rx) = sync_channel(QUEUE_DEPTH);
         let (w, h) = size;
         let free = Arc::clone(free_bufs);
+        let cut_off = Arc::new(AtomicBool::new(false));
+        let (file, cut) = (path.to_path_buf(), Arc::clone(&cut_off));
         std::thread::Builder::new()
             .name("lumap-video".into())
             .spawn(move || {
+                // While ffmpeg starts, so it holds up no picture.
+                cut.store(whole::cut_off(&file), Ordering::Relaxed);
                 let bytes = (w as usize) * (h as usize) * 4;
                 loop {
                     let mut buf = take_video_buf(&free, bytes);
@@ -161,6 +179,7 @@ impl Decoder {
             ended: false,
             index: first - 1,
             first,
+            cut_off,
         })
     }
 
@@ -172,6 +191,7 @@ impl Decoder {
             ended: false,
             index: first - 1,
             first,
+            cut_off: Arc::default(),
         }
     }
 
@@ -180,14 +200,30 @@ impl Decoder {
         self.index >= self.first
     }
 
-    /// True when its ffmpeg has ended and says it could not do its work, which one that came
-    /// to the end of the film does not.
-    fn broke(&mut self) -> bool {
-        self.ended
-            && self
-                .child
-                .as_mut()
-                .is_some_and(|c| matches!(c.try_wait(), Ok(Some(status)) if !status.success()))
+    /// How its ffmpeg ended, once it has: false when it says it could not do its work. One
+    /// that came to the end of the film, or of what there is of its file, says it could.
+    fn ended_well(&mut self) -> Option<bool> {
+        let status = self.child.as_mut()?.try_wait().ok()??;
+        Some(status.success())
+    }
+
+    /// Says where the film ended when its ffmpeg came to the end of the file without a fault
+    /// and well before the length `info` gives. Silent when no picture came, as after a move
+    /// past the last one there is: where that ended is not where the film does.
+    fn ended_early(&mut self, info: &VideoInfo) -> Option<String> {
+        use lumap_core::soundtrack::clock;
+        let length = info.duration?;
+        let at = (self.index + 1) as f64 / info.fps;
+        // The length of the whole file may be that of a longer sound.
+        let sure = info.own_duration || self.cut_off.load(Ordering::Relaxed);
+        let early = self.delivering() && sure && at < length - may_miss(length);
+        (early && self.ended_well() == Some(true)).then(|| {
+            format!(
+                "This film ends at {} of {}: the file looks cut off. Copy it again.",
+                clock(at),
+                clock(length)
+            )
+        })
     }
 
     /// Next decoded frame without blocking; `None` at end of stream or when none is ready.
@@ -264,6 +300,8 @@ pub struct VideoSource {
     pub error: Option<String>,
     /// Non-fatal note for the user (e.g. HDR film when the ffmpeg build lacks tone-mapping).
     warning: Option<String>,
+    /// Says that its file was cut off, once that is known.
+    cut_short: Option<String>,
 }
 
 impl VideoSource {
@@ -291,6 +329,7 @@ impl VideoSource {
             retired: Vec::new(),
             error: None,
             warning,
+            cut_short: None,
         };
         v.restart();
         Ok(v)
@@ -341,6 +380,7 @@ impl VideoSource {
             retired: Vec::new(),
             error: None,
             warning: None,
+            cut_short: None,
         }
     }
 
@@ -364,6 +404,7 @@ impl VideoSource {
             retired: Vec::new(),
             error: Some(msg),
             warning: None,
+            cut_short: None,
         }
     }
 
@@ -394,6 +435,7 @@ impl VideoSource {
             retired: Vec::new(),
             error: None,
             warning: None,
+            cut_short: None,
         }
     }
 
@@ -628,6 +670,9 @@ impl FrameSource for VideoSource {
             if d.delivering() {
                 if let Some(from) = self.started.take() {
                     self.instep.started_in(t - from);
+                    // Asked at each start, so *Restart* finds a file that was copied again.
+                    let cut = d.cut_off.load(Ordering::Relaxed);
+                    self.cut_short = cut.then(|| CUT_OFF.to_string());
                 }
                 if !d.ended {
                     let behind = (target - self.shown_index.unwrap_or(d.index)).max(0) as f64
@@ -650,8 +695,10 @@ impl FrameSource for VideoSource {
                     if self.error.is_none() && early {
                         if !d.delivering() && self.current.is_none() {
                             self.error = Some("decoder ended without delivering a frame".into());
-                        } else if d.broke() {
+                        } else if d.ended_well() == Some(false) {
                             self.error = Some("the film stopped in the middle".into());
+                        } else if let Some(said) = d.ended_early(&self.info) {
+                            self.cut_short = Some(said);
                         }
                     }
                     self.stream_pos = (d.index.max(0) as f64) / self.info.fps;
@@ -755,6 +802,10 @@ impl FrameSource for VideoSource {
             ProbeState::Failed(msg) => Some(msg.as_str()),
             _ => self.error.as_deref(),
         }
+    }
+
+    fn cut_short(&self) -> Option<&str> {
+        self.cut_short.as_deref()
     }
 
     fn set_playback(&mut self, playback: &Playback) {

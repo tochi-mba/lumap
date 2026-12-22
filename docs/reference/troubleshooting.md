@@ -144,6 +144,15 @@ it there), and then the `PATH`.
 
 See [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from).
 
+### A film stops or starts over too soon
+
+If its row in the Library says that the file *looks cut off*, a copy or a download stopped halfway.
+
+1. Copy the film again over the broken file.
+2. Press **Restart** in the film's settings.
+
+See [A film that ends too soon](../design/media.md#a-film-that-ends-too-soon).
+
 ### No sound
 
 Songs and ambient sounds need `ffplay`, which comes with ffmpeg. The go-live check says *The

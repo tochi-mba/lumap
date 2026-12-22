@@ -104,6 +104,7 @@ pub(crate) struct MirrorState {
     pub slow_looks: Vec<String>,
     pub buffering_ids: HashSet<String>,
     pub error_map: HashMap<String, String>,
+    pub cut_short_map: HashMap<String, String>,
 }
 
 pub(crate) struct ContentSnapshot {
@@ -259,6 +260,7 @@ impl ContentMirror {
         self.state.slow_looks.retain(|slow| slow != id);
         self.state.buffering_ids.remove(id);
         self.state.error_map.remove(id);
+        self.state.cut_short_map.remove(id);
     }
 
     pub(crate) fn prepare_reload(

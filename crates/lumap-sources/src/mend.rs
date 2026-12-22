@@ -365,6 +365,15 @@ impl FrameSource for Mending {
         Some(self.trouble.as_ref().map_or(why, |t| t.why.as_str()))
     }
 
+    /// Not in trouble, where it is not shown at all and why is said instead.
+    fn cut_short(&self) -> Option<&str> {
+        if self.failed() {
+            None
+        } else {
+            self.source.cut_short()
+        }
+    }
+
     fn seek(&mut self, seconds: f64) -> Option<f64> {
         let at = self.source.seek(seconds);
         if let Some(again) = self.trouble.as_mut().and_then(|t| t.again.as_mut()) {

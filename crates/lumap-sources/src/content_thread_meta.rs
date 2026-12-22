@@ -11,6 +11,7 @@ pub(super) struct SourceMeta {
     outside_peak: Option<f32>,
     buffering: bool,
     err: Option<String>,
+    cut_short: Option<String>,
 }
 
 impl SourceMeta {
@@ -23,6 +24,7 @@ impl SourceMeta {
             outside_peak: src.outside_peak(),
             buffering: src.is_buffering(),
             err: src.buffer_error().map(ToString::to_string),
+            cut_short: src.cut_short().map(ToString::to_string),
         }
     }
 
@@ -48,6 +50,9 @@ impl SourceMeta {
         }
         if let Some(err) = &self.err {
             state.error_map.insert(id.to_string(), err.clone());
+        }
+        if let Some(said) = &self.cut_short {
+            state.cut_short_map.insert(id.to_string(), said.clone());
         }
     }
 }
