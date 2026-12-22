@@ -4,11 +4,10 @@ title: Hold that shape: the wall shows an outline and you fill it with your shad
 status: open
 priority: 2
 area: game
-files: [crates/lumap-vision/src/shadow.rs, crates/lumap-core/src/arcade/games.rs, crates/lumap-sources/src/widget/words.rs, crates/lumap-session/src/room/shadows.rs, crates/lumap-session/src/state/room_games.rs]
+files: [crates/lumap-vision/src/shadow_moment.rs, crates/lumap-core/src/arcade/games.rs, crates/lumap-core/src/arcade/words.rs, crates/lumap-session/src/room/shadows.rs, crates/lumap-session/src/state/room_games.rs]
 depends: []
 added: 2026-12-15
 ---
-
 The plan: Hold that shape.
 
 **What:** a game for bodies. The wall shows an outline, the music counts 3, 2, 1, and you make
@@ -57,10 +56,26 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 
 **Done looks like, besides the test above:** a UI test finds the tile by name, sees it greyed with its reason when there is no camera, and plays a round with a fake shadow through the Game card; the guide (docs/interactive/each-game.md, docs/interactive/room-games.md) has the game; CHANGELOG.md has a line.
 
-**Split when taken:**
-1. The last two seconds of shadows with their times, and the score of a shadow against an outline (pure, tested at delays 0, 0.3 and 1.5 s).
-2. The game, its tile, the words and five outlines, for one player.
-3. Two players, the group shape, and the other fifteen outlines.
+**What is left, in order** (rewritten 2026-12-22 from reading the code, nothing run):
+1. Written, not built: `lumap-vision/src/shadow_moment.rs`. `ShadowMemory` keeps the last two
+   seconds of shadow masks by when each picture was taken and answers `at(moment)` with not yet,
+   missed, or the shadow; `fit(shadow, shape)` gives filled, spilled and a score of 0 to 100. Its
+   test plays delays of 0, 0.3 and 1.5 s. Nothing calls it yet, so no person can reach the game.
+2. The light and the wiring. **Built and reviewed before it lands, never written first**: it puts
+   light on people. Look first at the pool that is there (`shadowplay::pool`, 0.3 bright, black at
+   every edge); a brighter one, up to the 70 % above, is a new light on people. Then:
+   - `Runtime::shadow_watchers` and `watches_shadows` (crates/lumap-session/src/room.rs) know only
+     room effects, so the camera looks for no shadows while a game runs: the game has to ask.
+   - `shadows::from_camera` (room/shadows.rs) already carries a mask to the wall. Push each new one
+     with `Seen::taken_secs`, the worker's clock; the count's moment is an `Instant`, so set the two
+     against each other with `Seen::taken`. `clear()` the memory on stop and when the camera stops.
+3. The game (`arcade/pose.rs`), its tile, its words (`arcade/words.rs`; `widget/words.rs` is the
+   text widget and has no part in this) and five outlines, for one player. `ArcadeInput` carries no
+   picture, so `RoomGame` needs a way to ask for a moment and be given the answer. The outlines go
+   through `Distance::polygon_mask`. A new `GameKind` also goes into `GameKind::ALL`, which the
+   phone, the palette and the lab list, so add it only when step 2 is in: before that the tile
+   would start a game that cannot be played.
+4. Two players, the group shape, and the other fifteen outlines.
 
 ## Docs & ADRs to update
 
@@ -75,3 +90,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, w4/game-hold-that-shape): Written 2026-12-22, not built or run: see docs/plans/untested/game-hold-that-shape.md
