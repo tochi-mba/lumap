@@ -383,7 +383,7 @@ A full scan then checks its unsure places close up (<a href="../rig/scan-details
 settings (<code>level</code>, <code>low</code>, <code>surround</code>, <code>finest</code>, <code>frames</code>, <code>settle_ms</code>, <code>min_diff</code>) and what it
 changed (<code>read</code>, <code>improved</code>, <code>filled</code>, <code>flagged</code>, <code>moved</code>), or its <code>error</code> (<code>too bright here to read</code> where the projector brightens the box by under 3 grey levels).</li>
 <li><code>{&quot;do&quot;: &quot;scan_closer&quot;, &quot;surface&quot;: &quot;box&quot;}</code> checks one surface close up, as its inspector's
-<em><a class="term" data-term="close-up" href="../rig/scan-details.html#how-the-scan-checks-itself">Scan closer</a></em> does; <code>{&quot;do&quot;: &quot;scan_closer&quot;, &quot;box&quot;: [x0, y0, x1, y1]}</code> (projector pixels, with
+<em>Look closer</em> does; <code>{&quot;do&quot;: &quot;scan_closer&quot;, &quot;box&quot;: [x0, y0, x1, y1]}</code> (projector pixels, with
 <code>&quot;projector&quot;</code>, else the first scanned one) checks a box. The action list waits for it and
 answers the same <code>closeups</code> record. Refused during a show.</li>
 <li><code>closeup</code>, <code>projector_check</code> and <code>outline_check</code> work while live as long as no show is
@@ -391,7 +391,7 @@ running: a room that idles in its ambient scene is always live, and the scene st
 the check's pictures and comes back afterwards. During a show they refuse, and
 <code>projector_check</code> also refuses while the wall is blacked out.</li>
 <li><code>POST /lab/closeup</code> with <code>{&quot;projector&quot;: &quot;wall&quot;, &quot;box&quot;: [x, y, w, h]}</code> (projector
-pixels) scans that box again close-up and reads it into the room scan: grey everywhere
+pixels) scans that box again <a class="term" data-term="close-up" href="../rig/scan-details.html#how-the-scan-checks-itself">close-up</a> and reads it into the room scan: grey everywhere
 else so a phone's exposure holds still, stripes lit for what the object reads under that
 grey (or <code>&quot;level&quot;</code> and <code>&quot;low&quot;</code>), 4 pixel stripes at the finest (<code>&quot;finest&quot;: 2</code>). The
 answer says how many camera pixels read and to what band width. About a minute.
@@ -516,7 +516,7 @@ client with <code>--help</code> for its commands.</p>
 <tr><td><code>room_edge</code></td><td>the library's &quot;Light on the room's edges&quot;: a row's switch and its look, &quot;All on&quot;, &quot;All off&quot;</td></tr>
 <tr><td><code>align_check</code></td><td>&quot;Check alignment of all surfaces&quot;; a surface inspector's &quot;Check alignment&quot;; the sheet's &quot;Apply corrections&quot;</td></tr>
 <tr><td><code>scan_closer</code></td><td>a surface's &quot;Scan closer&quot;; the sheet's &quot;Skip the close-up checks&quot;</td></tr>
-<tr><td><code>balance_levels</code>, <code>across_room</code>, <code>share_picture</code>, <code>own_picture</code>, <code>follow_camera</code></td><td>Map's &quot;Tools&quot; ▸ &quot;Even out bright and pale&quot;; the surface menu; the status bar's &quot;Re-align&quot;</td></tr>
+<tr><td><code>balance_levels</code>, <code>across_room</code>, <code>share_picture</code>, <code>own_picture</code>, <code>follow_camera</code></td><td>Map's &quot;Tools&quot; ▸ &quot;<a class="term" data-term="even-out-bright-and-pale" href="../design/picking-surfaces.html">Even out bright and pale</a>&quot;; the surface menu; the status bar's &quot;Re-align&quot;</td></tr>
 <tr><td><code>apply_look</code>, <code>seek</code>, <code>param</code></td><td>&quot;Apply look&quot;; the content's &quot;Position&quot;; any slider or toggle with an address</td></tr>
 <tr><td><code>store_cue</code>, <code>go</code>, <code>stop_show</code>, <code>add_songs</code>, <code>make_show</code>, <code>clear_show</code></td><td>Show: &quot;Keep this look as a new cue&quot;, &quot;GO&quot;, &quot;<a class="term" data-term="stop-all" href="../perform/cues.html">Stop all</a>&quot;, &quot;Add songs&quot;, &quot;Make the show&quot;, &quot;Remove made show&quot;</td></tr>
 <tr><td><code>identify</code>, <code>overlay</code>, <code>show_pattern</code>, <code>open_window</code>, <code>close_window</code></td><td>&quot;<a class="term" data-term="flash-the-names" href="../rig/projectors.html">Identify</a>&quot;; a projector's Calibration (&quot;Match the greys&quot;); its &quot;Test pattern&quot; picker; &quot;Open window&quot; / &quot;Close window&quot;</td></tr>
