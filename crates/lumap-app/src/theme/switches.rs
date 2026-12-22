@@ -109,7 +109,8 @@ impl Widget for Switch {
                 .stroke(Stroke::new(1.0, line))
                 .min_size(egui::vec2(0.0, TARGET)),
         );
-        if r.hovered() || r.has_focus() {
+        // The keyboard is shown by the ring every widget has (`focus.rs`).
+        if r.hovered() {
             ui.painter().rect_stroke(
                 r.rect,
                 4.0,

@@ -69,8 +69,20 @@ pub struct HandleState {
     pub(super) drag: Option<drag::Drag>,
     /// What was dragged this frame, for the magnifier to take.
     pub held: Option<lens::Held>,
-    /// No button or field had the keyboard when this view was last drawn.
-    pub(super) keys_free: bool,
+    /// Who had the keyboard when this view was last drawn.
+    pub(super) keyboard: Keyboard,
+}
+
+/// Who has the keyboard, for the Tab key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Keyboard {
+    /// A button or a field beside this view.
+    #[default]
+    Elsewhere,
+    /// Nothing.
+    Free,
+    /// This view itself: the canvas, reached with Tab. An output window never says so.
+    Here,
 }
 
 /// Maps normalised output space onto a screen rectangle.
@@ -506,7 +518,11 @@ pub fn interact(
         flush_expired_nudge(editor, state, std::time::Instant::now());
         None
     };
-    state.keys_free = !ui.ctx().egui_wants_keyboard_input();
+    state.keyboard = if ui.ctx().egui_wants_keyboard_input() {
+        Keyboard::Elsewhere
+    } else {
+        Keyboard::Free
+    };
     readout
 }
 
@@ -572,8 +588,9 @@ fn handle_click(
 }
 
 /// The Tab key goes round `stops`, the corners and then the sides, and Shift goes back. The key
-/// is this view's while a handle is chosen or the pointer is over it and nothing else has the
-/// keyboard. Escape lets go of the surface, and the key goes back to the window's buttons.
+/// is this view's while it has the keyboard itself, or while a handle is chosen or the pointer is
+/// over it and nothing else has the keyboard. Escape lets go of the surface, and the key goes back
+/// to the window's buttons.
 fn tab_to_next(
     ui: &egui::Ui,
     editor: &Editor,
@@ -582,13 +599,22 @@ fn tab_to_next(
     stops: &[(Handle, Vec2)],
     shift: bool,
 ) {
-    let busy = ui.ctx().egui_wants_keyboard_input() && !state.keys_free;
+    let busy = ui.ctx().egui_wants_keyboard_input() && state.keyboard == Keyboard::Elsewhere;
     if busy || editor.show_mode || state.dragging || stops.is_empty() {
         return;
     }
-    let here = state.active.is_some() || response.contains_pointer();
+    let focused = state.keyboard == Keyboard::Here;
+    let here = focused || state.active.is_some() || response.contains_pointer();
     if !here {
         return;
+    }
+    if focused {
+        // The next Tab chooses a handle, instead of going on to the next button.
+        let ours = egui::EventFilter {
+            tab: true,
+            ..Default::default()
+        };
+        ui.memory_mut(|m| m.set_focus_lock_filter(response.id, ours));
     }
     let pressed = ui.input_mut(|i| {
         i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)

@@ -8,6 +8,7 @@
 //! lost projectors. [`visuals`] returns the egui visuals, [`fonts`] the font definitions, and
 //! [`icon`] draws the window icon into an RGBA buffer.
 
+pub(crate) mod focus;
 pub mod icons;
 pub mod primitives;
 mod switches;
@@ -371,6 +372,7 @@ pub fn apply(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
     ctx.add_glyph_rasterizer(clipboard_rasterizer());
     ctx.set_visuals(visuals());
+    ctx.add_plugin(focus::Focus);
     ctx.all_styles_mut(|style| {
         style.spacing.item_spacing = egui::vec2(8.0, TOKENS.item_gap);
         style.spacing.button_padding = egui::vec2(10.0, 4.0);

@@ -11,6 +11,12 @@ pub const MIN_ZOOM: f32 = 0.25;
 /// Zoom limits.
 pub const MAX_ZOOM: f32 = 16.0;
 
+/// What a screen reader calls the canvas.
+pub const NAME: &str = "Canvas";
+/// How it is used without a mouse, read out after its name.
+pub const HOW_BY_KEYBOARD: &str = "With a surface selected, Tab moves between its handles and \
+                                   the arrows move the chosen one. Escape lets go.";
+
 /// Which view fills the central canvas area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CanvasView {
@@ -424,6 +430,20 @@ pub fn show(
 
     // The whole available area takes input so zoom and pan work outside the output too.
     let response = ui.allocate_rect(avail, Sense::click_and_drag());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, NAME));
+    ui.ctx()
+        .accesskit_node_builder(response.id, |node| node.set_description(HOW_BY_KEYBOARD));
+    if response.gained_focus() {
+        // The Tab that brought the keyboard here has done its work: the ring stands round the
+        // canvas for a frame before the next one can choose a handle.
+        ui.ctx().request_repaint();
+    } else if response.has_focus() {
+        state.handles.keyboard = handles::Keyboard::Here;
+        // Tab goes on to the next button, unless `handles` finds handles for it.
+        ui.memory_mut(|m| m.set_focus_lock_filter(response.id, egui::EventFilter::default()));
+    } else if state.handles.keyboard == handles::Keyboard::Here {
+        state.handles.keyboard = handles::Keyboard::Elsewhere;
+    }
     let painter = ui.painter_at(avail);
     painter.rect_filled(rect, 0.0, Color32::BLACK);
     let scan = editor.scans.get(&output_id);

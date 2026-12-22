@@ -25,6 +25,10 @@ pub const UPDATE: &str = "Save what is on now into this cue";
 pub const MOVE_UP: &str = "Move up";
 /// Moves it down.
 pub const MOVE_DOWN: &str = "Move down";
+/// Why the first cue does not move up.
+const FIRST: &str = "It is the first cue already.";
+/// Why the last one does not move down.
+const LAST: &str = "It is the last cue already.";
 /// Deletes the cue, as "Delete cue" does.
 pub const DELETE: &str = "Delete this cue";
 /// Stores the live look as the first cue, as "Keep this look as a new cue" does.
@@ -45,7 +49,52 @@ pub fn fade_item(seconds: f64) -> String {
     }
 }
 
-/// Right-click on a cue card's title.
+/// Moves cue `i` one place up or down, as one undo step, and says so. A list that runs itself
+/// has said at what time the cue plays now, which is kept.
+fn shift(editor: &mut Editor, i: usize, up: bool) -> bool {
+    let Some(name) = editor
+        .project
+        .cues
+        .get(i)
+        .map(|c| super::show::title(c).to_string())
+    else {
+        return false;
+    };
+    editor.status.clear();
+    let moved = editor.move_cue(i, if up { -1 } else { 1 });
+    if !moved {
+        editor.status = if up { FIRST } else { LAST }.into();
+    } else if !editor.status.starts_with("Moved ") {
+        editor.status = format!("Moved {name} {}", if up { "up" } else { "down" });
+    }
+    moved
+}
+
+/// Alt+Up and Alt+Down on `name`, the title of cue `i`, while it has the keyboard: the way to
+/// reorder without dragging. The keyboard goes with the cue, so the keys can be pressed again.
+pub fn move_keys(ui: &egui::Ui, editor: &mut Editor, name: &egui::Response, i: usize) {
+    let follow = egui::Id::unique("cue-moved-by-key");
+    if ui.data(|d| d.get_temp::<usize>(follow)) == Some(i) {
+        ui.data_mut(|d| d.remove::<usize>(follow));
+        name.request_focus();
+    }
+    if !name.has_focus() {
+        return;
+    }
+    let (up, down) = ui.input_mut(|input| {
+        (
+            input.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp),
+            input.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown),
+        )
+    });
+    if (up || down) && shift(editor, i, up) {
+        if let Some(landed) = editor.selected_cue {
+            ui.data_mut(|d| d.insert_temp(follow, landed));
+        }
+    }
+}
+
+/// The menu of a cue: a right-click on its title, or "..." on its card.
 pub fn cue(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
     let Some(fade) = editor.project.cues.get(i).map(|c| c.fade_seconds) else {
         ui.label("This cue is gone.");
@@ -122,18 +171,18 @@ pub fn cue(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
     let last = editor.project.cues.len().saturating_sub(1);
     if ui
         .add_enabled(i > 0, egui::Button::new(MOVE_UP))
-        .on_disabled_hover_text("It is the first cue already.")
+        .on_disabled_hover_text(FIRST)
         .clicked()
     {
-        editor.move_cue(i, -1);
+        shift(editor, i, true);
         ui.close();
     }
     if ui
         .add_enabled(i < last, egui::Button::new(MOVE_DOWN))
-        .on_disabled_hover_text("It is the last cue already.")
+        .on_disabled_hover_text(LAST)
         .clicked()
     {
-        editor.move_cue(i, 1);
+        shift(editor, i, false);
         ui.close();
     }
     ui.separator();

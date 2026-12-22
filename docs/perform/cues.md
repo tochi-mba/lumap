@@ -13,7 +13,8 @@ output levels, blend widths, transport) plus a fade time.
   one, with the name and fade typed above it (in [a list that runs itself](self-running-list.md),
   where the show is). Cues are cards: click one to select it, then
   rename it (its id, used by OSC, stays), change its fade, **Save what is on now into this cue** with the live look (point at it for what would change),
-  or delete it. Drag a card by its six dots to reorder; right-click for GO, update, move and
+  or delete it. Drag a card by its six dots to reorder, or press `Alt+Up` or `Alt+Down` while
+  its name has the keyboard; right-click, or press *...* on the card, for GO, update, move and
   delete, and for **Big moment with this cue**: the room effects on the wall do their
   [big moment](../design/room-effects.md#big-moment-now) once the cue has faded in.
 - **GO** (`Space`, the big GO on the bar across the top of Perform, a cue's own GO button,

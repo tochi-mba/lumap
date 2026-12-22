@@ -15,6 +15,10 @@ label in the corner names what is drawn over the picture. *AI zones* there are t
 Companion](../interactive/companion.md) keeps out of; *Toggle AI dead zones overlay* in the command
 palette shows and hides them.
 
+**With the keyboard**: select a surface in the list, then press `Tab` until the ring is round the
+canvas. The next `Tab` chooses the first corner, and each one after it the next corner or side; the
+arrow keys move it. `Escape` lets go, and `Tab` goes to the buttons again.
+
 **Edit on the wall**: while not in show mode, output windows draw the same handles as the
 canvas and accept the same drags and keys, so you can calibrate while looking at the
 surface. *Edit on the wall* in Design's toolbar turns it off. The cursor hides after two seconds
