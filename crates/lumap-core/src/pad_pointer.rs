@@ -85,6 +85,9 @@ pub struct PadSpot {
     pub trigger_down: bool,
     /// Canonical player RGB colour from `crate::arcade::players`.
     pub rgb: [u8; 3],
+    /// [`PadPointer::recentred`] of its pointer: a change means the spot was put there, not
+    /// moved there, so nothing is drawn on the way.
+    pub recentred: u32,
 }
 
 impl PadSpot {
@@ -97,6 +100,7 @@ impl PadSpot {
             pos,
             trigger_down,
             rgb: player_rgb(seat),
+            recentred: 0,
         }
     }
 }
@@ -114,6 +118,8 @@ pub struct PadPointer {
     pub still_secs: f64,
     /// True once at least one 2 s still calibration completed.
     pub calibrated: bool,
+    /// How many times the spot was put back in the middle.
+    pub recentred: u32,
     bias_sum: [f64; 3],
     bias_secs: f64,
     last_accel: Option<[f64; 3]>,
@@ -128,6 +134,7 @@ impl Default for PadPointer {
             bias: [0.0; 3],
             still_secs: 0.0,
             calibrated: false,
+            recentred: 0,
             bias_sum: [0.0; 3],
             bias_secs: 0.0,
             last_accel: None,
@@ -159,6 +166,7 @@ impl PadPointer {
     /// Re-centres the spot to `[0.5, 0.5]`.
     pub fn recenter(&mut self) {
         self.pos = [0.5, 0.5];
+        self.recentred = self.recentred.wrapping_add(1);
     }
 
     /// Current calm calibration status.
@@ -363,7 +371,10 @@ impl PadPointerBank {
             .or_insert_with(|| PadPointer::with_degrees(degrees));
         ptr.set_degrees_across_wall(degrees);
         let pos = ptr.step(sample);
-        PadSpot::for_pad(pad_index, pos, sample.trigger_down)
+        PadSpot {
+            recentred: ptr.recentred,
+            ..PadSpot::for_pad(pad_index, pos, sample.trigger_down)
+        }
     }
 
     /// Pointer state for `pad_index`, if seen.

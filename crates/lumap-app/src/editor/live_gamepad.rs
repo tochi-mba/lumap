@@ -160,6 +160,7 @@ impl LumapApp {
             && (playing
                 || placing
                 || panels::steps::room::plays_round_lamps(&self.editor)
+                || self.editor.paints_with_controller()
                 || matches!(
                     self.panels.workspace,
                     Workspace::Rig

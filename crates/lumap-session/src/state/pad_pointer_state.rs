@@ -64,6 +64,8 @@ pub struct PadPointerView {
     pub rgb: [u8; 3],
     /// Normalised `[x, y]` pointer coordinates on the wall (`0..=1`).
     pub pos: [f64; 2],
+    /// How many times it was put back in the middle ([`PadPointer::recentred`]).
+    pub recentred: u32,
     /// True while the aiming trigger is held down.
     pub trigger_down: bool,
     /// True when the controller reports gyro motion.
@@ -347,6 +349,29 @@ impl Editor {
             .any(|p| p.state.connected && p.state.motion)
     }
 
+    /// True when the show has paint that is drawn with a controller.
+    #[must_use]
+    pub fn paints_with_controller(&self) -> bool {
+        self.project.sources.iter().any(|s| {
+            matches!(
+                s.kind,
+                SourceKind::Paint {
+                    input: PaintInput::Controller,
+                    ..
+                }
+            )
+        })
+    }
+
+    /// Every controller here that can point aims at the middle of the picture now. A stick
+    /// pressed in does the same for its own controller only.
+    pub fn recentre_controllers(&mut self) {
+        let entries = self.game.pads.motion.pointers.entries.values_mut();
+        for entry in entries.filter(|e| e.here && e.motion) {
+            entry.pointer.recenter();
+        }
+    }
+
     /// Current sensitivity (`10.0..=90.0` degrees of turn across the wall, default `30.0`).
     #[must_use]
     pub fn pad_pointer_degrees(&self) -> f64 {
@@ -411,6 +436,7 @@ impl Editor {
                 player_index: e.player_index,
                 rgb: e.rgb,
                 pos: e.pointer.pos,
+                recentred: e.pointer.recentred,
                 trigger_down: e.trigger_down,
                 motion: e.motion,
                 calibrated: e.pointer.calibrated,
@@ -433,6 +459,7 @@ impl Editor {
                 pos: v.pos,
                 trigger_down: v.trigger_down,
                 rgb: v.rgb,
+                recentred: v.recentred,
             })
             .collect()
     }
@@ -557,6 +584,8 @@ pub(crate) fn first_pen(spots: &[PadSpot], size: (u32, u32)) -> Option<Vec2> {
 #[derive(Debug, Default)]
 pub(crate) struct PadPaintCanvases {
     canvases: BTreeMap<usize, paint::Canvas>,
+    /// [`PadSpot::recentred`] of each controller when it was last drawn.
+    recentred: BTreeMap<usize, u32>,
     cleared: u64,
     brought_back: u64,
     scratch: Rgba,
@@ -656,6 +685,11 @@ impl PadPaintCanvases {
                     (spot.pos[1] * f64::from(h)).clamp(0.0, f64::from(h.saturating_sub(1))),
                 )
             });
+            let was = self.recentred.insert(spot.pad_index, spot.recentred);
+            if was.is_some_and(|n| n != spot.recentred) {
+                // Put back in the middle: the line ends where it was, and a new one starts.
+                canvas.pen(None, t);
+            }
             canvas.pen(pen, t);
         }
         for canvas in self.canvases.values() {
@@ -807,6 +841,88 @@ mod tests {
         );
         assert_eq!([c0[0], c0[1], c0[2]], PLAYER_COLOURS[0]);
         assert_eq!([c1[0], c1[1], c1[2]], PLAYER_COLOURS[1]);
+    }
+
+    #[test]
+    fn a_recentred_aim_starts_a_new_line_in_the_middle_and_draws_none_on_the_way() {
+        let stick = |mut pad: ControllerDevice| {
+            pad.state.buttons = GamepadButtons(GamepadButtons::R3);
+            pad
+        };
+        let kind = SourceKind::Paint {
+            projector: "left".into(),
+            input: PaintInput::Controller,
+            brush: Brush::Ink,
+            color: [1.0; 4],
+            size: 24.0,
+            fade_seconds: 0.0,
+        };
+        for by_button in [false, true] {
+            let mut editor = Editor::new(demo_project(), None);
+            let mut state = State::default();
+            let mut now = Instant::now();
+            let mut t = 0.0;
+            let mut read = |editor: &mut Editor, pad: ControllerDevice| {
+                now += Duration::from_millis(20);
+                editor.set_pads_at(&[pad], now);
+            };
+            let mut draw = |editor: &Editor| {
+                t += 0.02;
+                let inputs = Inputs {
+                    pad_spots: editor.pad_paint_spots("left"),
+                    ..Inputs::default()
+                };
+                render(&kind, &inputs, &mut state, 0.02, t, 0)
+            };
+            read(&mut editor, gyro_pad(1, [0.0; 3], 0));
+            // Right, then down, with the trigger held: a hand's width off the middle, near
+            // enough that a jump back would be joined up with a line.
+            for gyro in [[0.0, -30.0, 0.0], [-30.0, 0.0, 0.0]] {
+                for _ in 0..5 {
+                    read(&mut editor, gyro_pad(1, gyro, 255));
+                    draw(&editor);
+                }
+            }
+            let [x, y] = editor.controller_pointers()[0].pos;
+            assert!((x - 0.6).abs() < 0.01 && (y - 0.6).abs() < 0.01, "{x} {y}");
+            // Still held. The frame of the press itself is never drawn: paint has a thread of
+            // its own and may miss it.
+            if by_button {
+                editor.recentre_controllers();
+            } else {
+                read(&mut editor, stick(gyro_pad(1, [0.0; 3], 255)));
+            }
+            read(&mut editor, gyro_pad(1, [0.0; 3], 255));
+            assert_eq!(editor.controller_pointers()[0].pos, [0.5, 0.5]);
+            draw(&editor);
+            for _ in 0..5 {
+                read(&mut editor, gyro_pad(1, [0.0, 30.0, 0.0], 255));
+                draw(&editor);
+            }
+            let frame = draw(&editor);
+            let alpha =
+                |x: f64, y: f64| rgba_at(&frame, (x * 640.0) as usize, (y * 360.0) as usize)[3];
+            assert!(alpha(0.55, 0.5) > 200, "the first line is there");
+            assert_eq!(alpha(0.55, 0.55), 0, "no line back to the middle");
+            assert!(alpha(0.45, 0.5) > 200, "the next one starts in the middle");
+        }
+    }
+
+    #[test]
+    fn a_show_paints_with_a_controller_only_when_its_paint_says_so() {
+        let mut editor = Editor::new(demo_project(), None);
+        let paint = |input| SourceKind::Paint {
+            projector: "left".into(),
+            input,
+            brush: Brush::Ink,
+            color: [1.0; 4],
+            size: 24.0,
+            fade_seconds: 0.0,
+        };
+        editor.add_source(paint(PaintInput::Light));
+        assert!(!editor.paints_with_controller());
+        editor.add_source(paint(PaintInput::Controller));
+        assert!(editor.paints_with_controller());
     }
 
     #[test]

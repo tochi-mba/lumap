@@ -29,6 +29,9 @@ of the beam and do not look into the projector's lens.
    still on a table...*, then *Calibrated*.
 2. Point the controller at the wall and hold its trigger. *See:* a line of paint where you
    point. Change the brush (*Neon*, *Ink*, *Sparkle*, *Rainbow*) and *Degrees across wall*.
+   Draw a little off the middle, keep the trigger held, point at the middle of the picture and
+   press a stick in. *See:* the next line starts in the middle, with none drawn on the way. Do
+   the same with *Recentre* on the laptop.
 3. Open **Ambient**. Turn on **Grab & move in the room**. Open *Grab & snap options* and tick
    *Controller gyro pointer* and *Controller stick / buttons*.
 4. Point at the clock, hold the trigger, move to another wall and let go. *See:* the clock
@@ -73,10 +76,8 @@ of the beam and do not look into the projector's lens.
 
 ## Where this stands
 
-- Not built yet: a button to put the controller's aim back to the middle while painting, and
-  the brush styles *Soft brush* and *Crisp pen*. The guide (Controllers, *Point at a wall*)
-  names both; the app has neither. *Recentre* exists only while placing a lamp. To-do:
-  `paint-recentre-the-controller`.
+- *Recentre* while painting is written, not built or run yet, and the wall shows no mark in the
+  middle when it is pressed. To-do: `paint-recentre-the-controller`.
 - Pointing a controller at the place where it will stand as a lamp has its own sheet:
   `point-a-controller-at-its-place`.
 - The to-dos this sheet named when it was written (`point-with-the-controller`,

@@ -113,10 +113,11 @@ brings it back. See [Point it at its place](../ambient/controller-lamps.md#point
 PlayStation DualSense and DualShock 4 motion sensors let you aim straight across walls like a laser
 pointer with zero camera needed:
 
-- **Point & Paint.** Under Design's Paint controls, switch input from *Camera* to **Controller**
-  (selecting a pad seat) and hold the left trigger to paint across mapped walls; press **Reset
-  center** / **Center aim** while pointing at the center of your wall to zero drift, and pick *Soft
-  brush* or *Crisp pen* style.
+- **Point & Paint.** In the paint's controls in Design, set *Draw with* to *Controller (hold
+  trigger to draw)*. Hold either trigger to draw and let go to rest. When the brush is off your aim,
+  point at the middle of the picture and press *Recentre*, or press one of the sticks in: the brush
+  is in the middle now, and no line is drawn on the way. The button does it for every controller, a
+  stick only for its own. *Brush* chooses how the line looks.
 - **Game Mode pointers.** When Game Mode OSC is running, aimed controllers stream normalized
   coordinates, trigger state, and player colour to Unity/external games on `/lumap/stage/pointer/<n>`
   (and fall back onto `/lumap/point/0` when seat 0 pulls the trigger with no camera light spot).

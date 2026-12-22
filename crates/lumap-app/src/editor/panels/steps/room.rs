@@ -411,7 +411,9 @@ pub fn controls(
                          closed for a second to clear."
                     }
                     PaintInput::Controller => {
-                        "Hold trigger to aim · Release to rest · Click stick to centre"
+                        "Hold a trigger to draw and let go to rest. If the brush is off your aim, \
+                         point at the middle of the picture and press Recentre, or press a \
+                         stick in."
                     }
                 })
                 .weak()
@@ -503,6 +505,13 @@ fn controller_paint_controls(ui: &mut egui::Ui, editor: &mut Editor) {
             ui.label(RichText::new("Set it down to steady it").weak().small());
         }
     });
+    if ui
+        .button(super::pads_ui::RECENTRE)
+        .on_hover_text("Puts every controller's aim in the middle. A stick moves only its own.")
+        .clicked()
+    {
+        editor.recentre_controllers();
+    }
 }
 
 /// Under camera content whose camera is not sending pictures: that it is starting, or why it is

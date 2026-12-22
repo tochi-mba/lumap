@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- While you paint with a controller, **Recentre** on the paint's controls puts a drifted brush back in the middle, as pressing a stick in does, and neither draws a line on the way there any more. A show with controller paint now also reads the controllers in Design.
 - **Who sees what**, on the Camera card in Rig: a small map of each scanned projector shows which part every camera sees, and says in words where no camera looks.
 - The last page of **Light up my wall** says how to see your show again tomorrow, the pill in the top bar says *Wall: on* or *Wall: off*, *Scan my room* on an empty show asks for a projector first, *Go to Rig* on a camera error goes to the camera, and *Start fresh instead* is remembered.
 - A look that is too heavy for your computer is named: the status bar and the show screen say *Aurora is slow here* instead of *Smooth*, and films and cameras keep moving beside it.

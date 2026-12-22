@@ -3,6 +3,7 @@
 
 use super::*;
 use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
+use lumap_sources::live_input::gamepad::ControllerDevice;
 
 fn room(effect: RoomEffect) -> SourceKind {
     SourceKind::Room {
@@ -311,4 +312,75 @@ fn a_live_show_has_the_big_moments_and_the_key() {
     settle(&mut h);
     assert!(h.state().editor.moments.asked_at(&arcs).is_some());
     assert!(h.state().editor.show_mode);
+}
+
+#[test]
+fn recentre_on_the_paint_panel_and_a_stick_put_a_controllers_aim_in_the_middle() {
+    use crate::editor::panels::steps::pads_ui::RECENTRE;
+    use lumap_core::project::{Brush, PaintInput};
+    use lumap_sources::live_input::gamepad::GamepadButtons;
+    use std::time::{Duration, Instant};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.set_size(egui::vec2(1400.0, 1800.0));
+    design_library(&mut h);
+    let mut pad = super::pad_cards_tests::sony(0);
+    pad.state.motion = true;
+    pad.state.accel = [0.0, 1.0, 0.0];
+    let mut now = Instant::now();
+    let mut read = |h: &mut Harness<'static, LumapApp>, pad: &ControllerDevice| {
+        for _ in 0..10 {
+            now += Duration::from_millis(10);
+            let pads = std::slice::from_ref(pad);
+            h.state_mut().editor.set_pads_at(pads, now);
+        }
+        settle(h);
+    };
+    let aim = |h: &Harness<'static, LumapApp>| h.state().editor.controller_pointers()[0].pos;
+    read(&mut h, &pad);
+    let paint = h.state_mut().editor.add_source(SourceKind::Paint {
+        projector: "left".into(),
+        input: PaintInput::Controller,
+        brush: Brush::default(),
+        color: [0.5; 4],
+        size: 8.0,
+        fade_seconds: 0.0,
+    });
+    h.state_mut().editor.selection = Selection::Source(paint.clone());
+    settle(&mut h);
+    set_test_preview(&mut h, &paint);
+    let hint = "point at the middle of the picture and press Recentre, or press a stick in";
+    assert!(h.query_by_label_contains(hint).is_some());
+
+    // The trigger held, a turn to the right: the aim is off.
+    let steps = h.state().editor.history.undo_len();
+    let drifted = |pad: &mut ControllerDevice| {
+        pad.state.rt = 255;
+        pad.state.gyro = [0.0, -30.0, 0.0];
+    };
+    drifted(&mut pad);
+    read(&mut h, &pad);
+    assert!((aim(&h)[0] - 0.6).abs() < 0.01, "{:?}", aim(&h));
+    pad.state.rt = 0;
+    pad.state.gyro = [0.0; 3];
+    read(&mut h, &pad);
+    click(&mut h, RECENTRE);
+    assert_eq!(aim(&h), [0.5, 0.5]);
+    assert_eq!(
+        h.state().editor.history.undo_len(),
+        steps,
+        "nothing to undo"
+    );
+
+    // The same from the controller, either stick, with the trigger still held.
+    for stick in [GamepadButtons::L3, GamepadButtons::R3] {
+        drifted(&mut pad);
+        read(&mut h, &pad);
+        assert!(aim(&h)[0] > 0.55);
+        pad.state.gyro = [0.0; 3];
+        pad.state.buttons = GamepadButtons(stick);
+        read(&mut h, &pad);
+        assert_eq!(aim(&h), [0.5, 0.5]);
+        pad.state.buttons = GamepadButtons::default();
+    }
 }

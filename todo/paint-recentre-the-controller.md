@@ -4,24 +4,28 @@ title: While painting with a controller, one press puts the aim back in the midd
 status: open
 priority: 3
 area: rig
-files: [crates/lumap-app/src/editor/panels/steps/pads_ui.rs, crates/lumap-session/src/state/lamp_placing.rs, docs/rig/controllers.md]
+files: [crates/lumap-app/src/editor/live_gamepad.rs, crates/lumap-session/src/state/pad_pointer_state.rs, docs/rig/controllers.md]
 depends: []
 added: 2026-12-22
 ---
-Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, nothing was run.
+Split out of a grab-bag to-do on 2026-12-22. Its first part is written (2026-12-22), not built or run: *Recentre* on the paint's controls, no line on the way to the middle, the hint, the guide.
 
-**What is true today.** *Recentre* exists only while a lamp is placed with a controller (`steps/pads_ui.rs`, `state/lamp_placing.rs`). `docs/rig/controllers.md` promises *Reset center* and *Center aim* while painting, and a *Soft brush* or *Crisp pen*. `docs-dead-labels-and-the-list-that-excuses-them` takes dead words out of the guide; it does not build them.
+**What was not so.** The controller already had its button: a stick pressed in (`L3` or `R3`) put the aim in the middle, while painting too, and nothing else built in uses either. With the trigger held it drew a line there, unless the jump was over a quarter of the picture's diagonal. There are four brushes (*Neon*, *Ink*, *Sparkle*, *Rainbow*), so *Soft brush* and *Crisp pen* were words only, and are gone from the guide.
 
-**What a person meets.** The gyro drifts, the brush is a hand's width off the aim, and nothing brings it back but putting the controller down.
+**What is left.**
 
-**Done looks like.** A button on the paint panel and one on the controller put the aim in the middle of the wall while painting, without drawing a line there. A test drives painting with a fake pad, drifts it, presses the button and sees the next stroke start in the middle. Soft brush and crisp pen are built as two brushes or their words go.
+- The wall shows the pointer in the middle for a moment, and no words. It is drawn on the projector, so it is built, tested and reviewed first, never written first; decide whether it shows in a live show.
+- *Controller* in *Draw with* stays greyed out in Design until a controller was read once on another page (Rig, Ambient, Interactive or Perform): `sync_gamepad` in `live_gamepad.rs` reads none in Design before the show has controller paint. Read from the code, not tried.
+- A lamp or a show remote with no seat is numbered by its place in the list (`update_pad_pointers`), so it can share a number, and so a canvas, with a player. The one at rest then lifts the other's pen on every frame, and the line would come out as dots. Read from the code, not tried.
 
-**UI/UX.** *Recentre*, the same word as for lamps, with that accessible name, beside the choice *Controller*; the hint says which button does it ("or press <button>"). The wall shows the pointer in the middle for a moment and no words. The phone does not change. Signal and live are the only colours (D8); say trouble with words and an icon.
+**Done looks like.** Each of the three with a test that fails without it, the first two through the app.
 
-**Owner decision.** none of D1 to D14 binds it.
+**UI/UX.** No words on the wall. The phone does not change. Signal and live are the only colours (D8).
 
 ## Docs & ADRs to update
 
-- `docs/rig/controllers.md`, `docs/terms.json`, the card controller-gyro-radial-menu-and-grab.
-- `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5) if a person would notice.
-- ADR: none expected unless the change alters a file format or a protocol.
+- `docs/rig/controllers.md` and the card controller-gyro-radial-menu-and-grab, if the mark on the wall is built. The site's docs are still to be made again from the guide (`cargo xtask docs`).
+- `CHANGELOG.md` and the 0.16.1 notes (`docs/reference/whats-new/0-16.md`, D5).
+- ADR: none expected.
+
+Note (2026-12-22, worktree-agent-a3172c48ce25008b8): Written 2026-12-22, not built or run: see docs/plans/untested/paint-recentre-the-controller.md
