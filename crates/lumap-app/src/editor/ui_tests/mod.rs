@@ -326,6 +326,7 @@ mod map_tests;
 mod map_toolbar_tests;
 mod mask_pin_menu_tests;
 mod media_fit_tests;
+mod midi_touch_tests;
 mod missing_step_tests;
 mod missing_tick_tests;
 mod multicam_map_tests;

@@ -56,7 +56,7 @@ pub fn midi_row(ui: &mut egui::Ui, editor: &mut Editor, index: usize) {
         editor.handle_midi_event(
             MidiEvent {
                 key: m.key,
-                value: 127,
+                value: m.key.top(),
             },
             now,
         );

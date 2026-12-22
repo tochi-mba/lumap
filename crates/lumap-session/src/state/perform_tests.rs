@@ -20,7 +20,7 @@ fn patch(a: &str, v: ParamValue) -> ParamPatch {
     }
 }
 
-fn cc(controller: u8, value: u8) -> MidiEvent {
+fn cc(controller: u8, value: u16) -> MidiEvent {
     MidiEvent {
         key: MidiKey::Cc {
             channel: 0,
@@ -249,7 +249,8 @@ fn a_live_show_keeps_its_mapping_and_says_why_nothing_was_learned() {
     assert!(!e.forget_midi(0));
     assert!(!e.set_midi_range(0, 0.0, 0.5));
     assert_eq!(e.project.midi.mappings.len(), 1);
-    // The control that is mapped still plays.
+    // The control that is mapped still plays, once it has met the value it stood away from.
+    e.handle_midi_event(cc(7, 127), 0.0);
     e.handle_midi_event(cc(7, 0), 0.0);
     assert!(e.project.master.abs() < 1e-9);
     e.handle_midi_event(cc(7, 127), 0.0);
@@ -276,6 +277,8 @@ fn the_last_control_change_is_kept_in_plain_words() {
         "/show/master",
         MidiMode::Fader,
     );
+    // It passes the value on its way down, or it would move nothing.
+    e.handle_midi_event(cc(7, 127), 0.0);
     e.handle_midi_event(cc(7, 0), 0.0);
     assert_eq!(e.last_patch.as_deref(), Some("/show/master = 0.00"));
     assert_eq!(e.last_midi.map(|m| m.value), Some(0));

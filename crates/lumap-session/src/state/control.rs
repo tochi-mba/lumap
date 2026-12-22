@@ -312,6 +312,8 @@ impl Editor {
         old.end_room_audio();
         self.remote = old.remote.take();
         self.midi = old.midi.take();
+        self.midi_touch = std::mem::take(&mut old.midi_touch);
+        self.midi_touch.new_show();
         self.feedback = old.feedback.take();
         self.feedback_aim = std::mem::take(&mut old.feedback_aim);
         // Counted since lumap started, not since this show was opened.

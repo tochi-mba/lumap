@@ -229,6 +229,8 @@ pub struct Editor {
     pub midi: Option<MidiListener>,
     /// Address (and mode) waiting for the next MIDI message to map it.
     pub midi_learn: Option<(String, MidiMode)>,
+    /// Where the controller's faders stand, so that touching one makes nothing jump.
+    midi_touch: lumap_core::midimap::touch::Touch,
     /// Last MIDI message seen, for display.
     pub last_midi: Option<MidiEvent>,
     /// OSC feedback destination.
@@ -564,6 +566,7 @@ impl Editor {
             selected_cue: None,
             midi: None,
             midi_learn: None,
+            midi_touch: lumap_core::midimap::touch::Touch::default(),
             last_midi: None,
             feedback: None,
             feedback_aim: osc_feedback::Aim::default(),
@@ -800,7 +803,7 @@ pub mod companion_view;
 pub mod content_trouble;
 pub mod control;
 mod control_batch7;
-mod control_midi;
+pub mod control_midi;
 mod control_room_ext;
 pub mod copilot_card;
 pub mod crowd;

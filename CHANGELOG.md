@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Touching a fader on a MIDI controller no longer makes the wall jump: it waits until it meets the value, and its row says which way to move it. Endless knobs and faders that send pitch bend work, `Escape` stops learning, and a new control can no longer be tied to the recording.
 - *Send changes to* can no longer be lumap's own OSC port on this computer, however it is written, so lumap cannot talk to itself in a loop; the card says why as you type. Another app on the same computer still works.
 - OSC messages can no longer start a recording through the camera: start one on this computer, with a MIDI button or on the phone remote. `/record/stop` still works.
 - An OSC blackout runs first and is never lost behind a flood of fader values; GO, Back and stop do not wait either, and a stop or pause drops every GO still waiting. A message lumap refuses is said on the status line and answered on `/lumap/error`, and the OSC page lists 33 addresses it had left out.

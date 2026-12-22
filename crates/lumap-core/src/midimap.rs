@@ -7,6 +7,8 @@ use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::project::Project;
 use serde::{Deserialize, Serialize};
 
+pub mod touch;
+
 /// Which message a mapping listens to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -25,6 +27,22 @@ pub enum MidiKey {
         /// Note number.
         note: u8,
     },
+    /// Pitch bend, which some desks send from their faders: 14 bits instead of 7.
+    Bend {
+        /// Channel 0–15.
+        channel: u8,
+    },
+}
+
+impl MidiKey {
+    /// The value it sends all the way up.
+    #[must_use]
+    pub fn top(self) -> u16 {
+        match self {
+            Self::Bend { .. } => 0x3FFF,
+            Self::Cc { .. } | Self::Note { .. } => 127,
+        }
+    }
 }
 
 /// A decoded MIDI message that mappings care about.
@@ -32,8 +50,17 @@ pub enum MidiKey {
 pub struct MidiEvent {
     /// What arrived.
     pub key: MidiKey,
-    /// Controller value or note velocity, 0–127 (`0` for note off).
-    pub value: u8,
+    /// Controller value or note velocity, 0 to [`MidiKey::top`] (`0` for note off).
+    pub value: u16,
+}
+
+impl MidiEvent {
+    /// Whether it is a press: a note struck, or a control past its middle.
+    #[must_use]
+    pub fn pressed(&self) -> bool {
+        self.value > self.key.top() / 2
+            || (matches!(self.key, MidiKey::Note { .. }) && self.value > 0)
+    }
 }
 
 /// Decodes a MIDI message (one message per call; running status not supported).
@@ -46,14 +73,19 @@ pub fn parse(bytes: &[u8]) -> Option<MidiEvent> {
                 channel,
                 controller: *rest.first()? & 0x7F,
             },
-            value: *rest.get(1)? & 0x7F,
+            value: u16::from(*rest.get(1)? & 0x7F),
         }),
         0x90 => Some(MidiEvent {
             key: MidiKey::Note {
                 channel,
                 note: *rest.first()? & 0x7F,
             },
-            value: *rest.get(1)? & 0x7F,
+            value: u16::from(*rest.get(1)? & 0x7F),
+        }),
+        // The low seven bits come first.
+        0xE0 => Some(MidiEvent {
+            key: MidiKey::Bend { channel },
+            value: u16::from(*rest.first()? & 0x7F) | (u16::from(*rest.get(1)? & 0x7F) << 7),
         }),
         0x80 => Some(MidiEvent {
             key: MidiKey::Note {
@@ -79,6 +111,28 @@ pub enum MidiMode {
     Switch,
 }
 
+/// How a mapped fader or knob ([`MidiMode::Fader`]) takes hold of its value. Nothing else has
+/// a use for it: a pad's press is meant at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Follow {
+    /// Does nothing until it has reached the value, so touching it makes nothing jump.
+    #[default]
+    Meet,
+    /// The value goes to where the fader stands as soon as it moves.
+    Jump,
+    /// A knob that turns without end and says "one up" or "one down".
+    Turn,
+}
+
+impl Follow {
+    /// Whether it is what a file that says nothing means.
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde hands over a reference
+    fn is_usual(&self) -> bool {
+        *self == Self::Meet
+    }
+}
+
 /// One mapping.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MidiMapping {
@@ -95,6 +149,33 @@ pub struct MidiMapping {
     /// Fader range end.
     #[serde(default = "one")]
     pub max: f64,
+    /// How a fader takes hold of its value.
+    #[serde(default, skip_serializing_if = "Follow::is_usual")]
+    pub follow: Follow,
+}
+
+impl MidiMapping {
+    /// What `event` sets, taken as it comes. `None` when it is another control's, a button let
+    /// go, or its address cannot be read.
+    fn patch(&self, event: &MidiEvent) -> Option<ParamPatch> {
+        if self.key != event.key {
+            return None;
+        }
+        let address = ParamAddress::parse(&self.address).ok()?;
+        let pressed = event.pressed();
+        let value = match self.mode {
+            MidiMode::Fader => ParamValue::Number(self.value_at(event.value)),
+            MidiMode::Button if !pressed => return None,
+            MidiMode::Button => ParamValue::Bool(true),
+            MidiMode::Switch => ParamValue::Bool(pressed),
+        };
+        Some(ParamPatch { address, value })
+    }
+
+    /// The value the fader gives standing at `at`.
+    fn value_at(&self, at: u16) -> f64 {
+        self.min + (self.max - self.min) * f64::from(at) / f64::from(self.key.top())
+    }
 }
 
 fn one() -> f64 {
@@ -138,7 +219,17 @@ impl MidiMap {
             mode,
             min,
             max,
+            follow: Follow::default(),
         });
+    }
+
+    /// Sets how the fader of the mapping at `index` takes hold of its value. False when there
+    /// is no such mapping.
+    pub fn set_follow(&mut self, index: usize, follow: Follow) -> bool {
+        self.mappings
+            .get_mut(index)
+            .map(|m| m.follow = follow)
+            .is_some()
     }
 
     /// Removes every mapping for an address.
@@ -168,29 +259,12 @@ impl MidiMap {
         }
     }
 
-    /// Patches for an event. Buttons produce nothing on release.
+    /// Patches for an event, each value as it comes. Buttons produce nothing on release. What
+    /// a controller is allowed to move is [`touch::Touch::patches`].
     pub fn translate(&self, event: &MidiEvent) -> Vec<ParamPatch> {
         self.mappings
             .iter()
-            .filter(|m| m.key == event.key)
-            .filter_map(|m| {
-                let address = ParamAddress::parse(&m.address).ok()?;
-                let pressed = event.value >= 64
-                    || (matches!(event.key, MidiKey::Note { .. }) && event.value > 0);
-                let value = match m.mode {
-                    MidiMode::Fader => {
-                        ParamValue::Number(m.min + (m.max - m.min) * f64::from(event.value) / 127.0)
-                    }
-                    MidiMode::Button => {
-                        if !pressed {
-                            return None;
-                        }
-                        ParamValue::Bool(true)
-                    }
-                    MidiMode::Switch => ParamValue::Bool(pressed),
-                };
-                Some(ParamPatch { address, value })
-            })
+            .filter_map(|m| m.patch(event))
             .collect()
     }
 }
@@ -223,8 +297,9 @@ impl LearnPreset {
 }
 
 /// The addresses a controller is usually learned for, most used first: the show's own (master,
-/// blackout, GO, stop, music, ambient, record), then one GO per cue, the opacity of every
-/// surface and the brightness of every projector of `project`.
+/// blackout, GO, stop, music, ambient), then one GO per cue, the opacity of every surface and the
+/// brightness of every projector of `project`. Never a recording: a person starts that on this
+/// computer or on their own phone.
 pub fn learn_presets(project: &Project) -> Vec<LearnPreset> {
     use MidiMode::{Button, Fader, Switch};
     let mut out = vec![
@@ -236,7 +311,6 @@ pub fn learn_presets(project: &Project) -> Vec<LearnPreset> {
         LearnPreset::new("Ambient brightness", "/ambient/level", Fader),
         LearnPreset::new("Ambient sound level", "/ambient/sound_level", Fader),
         LearnPreset::new("Ambient on or away", "/ambient/toggle", Button),
-        LearnPreset::new("Record on or off", "/record/toggle", Button),
         LearnPreset::new("Big moment now", "/show/moment", Button),
     ];
     for cue in &project.cues {
@@ -310,6 +384,12 @@ mod tests {
             127,
             "data bytes are masked"
         );
+        let bend = parse(&[0xE2, 0x7F, 0x7F]).unwrap();
+        assert_eq!(bend.key, MidiKey::Bend { channel: 2 });
+        assert_eq!(bend.value, 16_383, "all the way up");
+        assert_eq!(parse(&[0xE2, 0, 64]).unwrap().value, 8192, "the middle");
+        assert_eq!(parse(&[0xE2, 1, 0]).unwrap().value, 1, "the low bits first");
+        assert_eq!(parse(&[0xE2, 1]), None, "truncated");
         assert_eq!(parse(&[0xF8]), None, "clock is ignored");
         assert_eq!(parse(&[0xB0, 7]), None, "truncated");
         assert_eq!(parse(&[]), None);
@@ -421,6 +501,41 @@ mod tests {
         assert_eq!((minimal.min, minimal.max), (0.0, 1.0));
     }
 
+    #[test]
+    fn a_fader_that_sends_pitch_bend_runs_over_its_whole_range() {
+        let mut map = MidiMap::default();
+        let key = MidiKey::Bend { channel: 0 };
+        map.learn_ranged(key, "/show/master", MidiMode::Fader, 0.0, 2.0);
+        let at = |value| map.translate(&MidiEvent { key, value })[0].value.clone();
+        assert_eq!(at(0), ParamValue::Number(0.0));
+        assert_eq!(at(16_383), ParamValue::Number(2.0));
+        assert_ne!(at(8000), at(8001), "finer than the 128 steps of a knob");
+        let other = MidiKey::Bend { channel: 1 };
+        assert!(map
+            .translate(&MidiEvent {
+                key: other,
+                value: 9
+            })
+            .is_empty());
+    }
+
+    #[test]
+    fn how_a_fader_takes_hold_is_kept_and_an_old_file_says_nothing() {
+        let mut map = MidiMap::default();
+        map.learn(cc(1), "/show/master", MidiMode::Fader);
+        map.learn(
+            MidiKey::Bend { channel: 3 },
+            "/music/volume",
+            MidiMode::Fader,
+        );
+        assert!(!toml::to_string(&map).unwrap().contains("follow"));
+        assert!(map.set_follow(0, Follow::Turn));
+        assert!(map.set_follow(1, Follow::Jump));
+        assert!(!map.set_follow(2, Follow::Jump));
+        let back: MidiMap = toml::from_str(&toml::to_string(&map).unwrap()).unwrap();
+        assert_eq!(back, map);
+    }
+
     fn cc(controller: u8) -> MidiKey {
         MidiKey::Cc {
             channel: 0,
@@ -513,6 +628,8 @@ mod tests {
         for o in &project.outputs {
             assert!(find(&format!("/output/{}/brightness", o.id)).is_some());
         }
+        // A recording is a person's to start: no controller is offered it.
+        assert!(!presets.iter().any(|p| p.address.starts_with("/record/")));
         // Every preset is an address that parses, and no label is there twice.
         for p in &presets {
             assert!(ParamAddress::parse(&p.address).is_ok(), "{}", p.address);

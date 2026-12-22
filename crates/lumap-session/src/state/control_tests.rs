@@ -145,7 +145,7 @@ fn midi_learn_and_translation() {
     e.arm_midi_learn("/show/master", MidiMode::Fader);
     assert_eq!(
         e.status,
-        "Move a slider or press a button on your controller: it will do Master."
+        "Move a knob or slider on your controller: it will move Master. Escape stops waiting."
     );
     let ev = MidiEvent {
         key: MidiKey::Cc {

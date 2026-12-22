@@ -58,6 +58,7 @@ impl LumapApp {
         self.attach_input_wakes(ctx);
         self.poll_osc_and_game_dev(ctx, now);
         self.editor.poll_midi(clock);
+        panels::steps::midi::escape_stops_waiting(ctx, &mut self.editor);
         self.part("the companion's microphone and the phone remote");
         self.editor.poll_companion_mic(&mut self.live.companion_mic);
         let live_ro = !self.editor.wall_can_be_borrowed();
