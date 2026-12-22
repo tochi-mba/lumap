@@ -789,6 +789,7 @@ pub fn bridge_stdio_to_remote_with_profile<R: BufRead, W: Write>(
             trimmed,
             effective_token.as_deref(),
             Duration::from_secs(10),
+            crate::http_client::MAX_PICTURE_BYTES,
         )
         .and_then(|resp| {
             let body = resp.body.trim().to_string();

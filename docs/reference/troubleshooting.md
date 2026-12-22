@@ -434,7 +434,9 @@ not open: see [A picture or film does not show](#a-picture-or-film-does-not-show
 ### An update will not install
 
 Updates never install during a show or with a projector window open (*Close projector windows
-and leave show mode to check for updates.*). If a download fails it is offered again
+and leave show mode to check for updates.*). When one is ready and only a projector window is in
+the way, the status bar says *lumap 0.14.0 is ready. Close the projector window to install it.*
+If a download fails it is offered again
 (*Download of lumap 0.14.0 failed (...); try again from the status bar.*). Otherwise download
 the installer from the [releases page](https://github.com/tochi-mba/lumap/releases/latest) and
 run it.

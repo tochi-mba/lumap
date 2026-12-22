@@ -117,6 +117,24 @@ fn a_ready_update_offers_install_and_a_download_shows_progress_text() {
 }
 
 #[test]
+fn a_ready_update_says_to_close_the_projector_window_while_one_is_open() {
+    const WAITS: &str = "lumap 0.9.0 is ready. Close the projector window to install it.";
+    let _settings = settings_guard();
+    let _dir = config_dir();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().settings.update.pending = Some(pending(Stage::Ready));
+    h.state_mut().editor.open_outputs.push("left".into());
+    settle(&mut h);
+    h.get_by_label(WAITS);
+    assert!(h.query_by_label("Install and restart").is_none());
+
+    h.state_mut().editor.open_outputs.clear();
+    settle(&mut h);
+    assert!(h.query_by_label(WAITS).is_none());
+    h.get_by_label("Install and restart");
+}
+
+#[test]
 fn the_update_mode_is_chosen_in_the_show_inspector_and_saved() {
     let _settings = settings_guard();
     let dir = config_dir();
@@ -192,8 +210,8 @@ fn install_and_restart_waits_for_the_projector_and_the_show_and_says_why() {
     h.state_mut().panels.settings_open = true;
     settle(&mut h);
 
-    // With a projector window open the status bar offers nothing; the settings grey the
-    // button out and say why when the pointer rests on it.
+    // With a projector window open the status bar has no button; the settings grey theirs
+    // out and say why when the pointer rests on it.
     assert_eq!(h.query_all_by_label("Install and restart").count(), 1);
     h.get_by_label("Install and restart").scroll_to_me();
     h.run_steps(20);

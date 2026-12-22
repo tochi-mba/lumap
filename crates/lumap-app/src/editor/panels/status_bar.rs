@@ -372,7 +372,7 @@ pub fn update_banner(
                 ("Skip", Request::Skip),
             ],
         ),
-        Banner::Downloading(t) => (t, &[]),
+        Banner::Downloading(t) | Banner::Waiting(t) => (t, &[]),
         Banner::Ready(t) => (
             t,
             &[

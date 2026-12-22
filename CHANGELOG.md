@@ -239,6 +239,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- When an update is ready while a projector window is open, the status bar now says so and what to close, instead of nothing.
+- An outside AI that asks for a large view of the wall through lumap's MCP bridge now gets it, instead of an error that lumap is unreachable.
 - lumap's log names a file without the folders it is in, so a log you paste into a bug report no longer has your account's name from a path.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.

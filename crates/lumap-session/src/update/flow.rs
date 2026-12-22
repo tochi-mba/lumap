@@ -338,13 +338,18 @@ pub enum Banner {
     Downloading(String),
     /// Ready; Install and restart, Later, Skip.
     Ready(String),
+    /// Ready, but a projector window is open; nothing to click.
+    Waiting(String),
 }
 
-/// The banner for the state, quiet during a show, on a projector, or while "Later" holds. A
-/// ready update is not offered while installing is refused (the idle room's projector stays
-/// open), so the banner never shows a button that cannot work.
+/// The banner for the state, quiet during a show, on a projector, or while "Later" holds. An
+/// update that is ready while only a projector window stands in its way is said in words
+/// (a room whose projector is always open would never hear of it), so the banner never shows a
+/// button that cannot work.
 pub fn banner(settings: &UpdateSettings, moment: Moment, now_unix: u64) -> Banner {
-    if !moment.allows_fetching() {
+    let ready = matches!(&settings.pending, Some(p) if p.stage == Stage::Ready);
+    let only_projector = ready && moment.outputs_open && !moment.show_mode;
+    if !moment.allows_fetching() && !only_projector {
         return Banner::None;
     }
     if settings.quiet_until.is_some_and(|until| now_unix < until) {
@@ -367,6 +372,10 @@ pub fn banner(settings: &UpdateSettings, moment: Moment, now_unix: u64) -> Banne
                 Stage::Downloading => {
                     Banner::Downloading(format!("Downloading lumap {}{size}", p.version))
                 }
+                Stage::Ready if only_projector => Banner::Waiting(format!(
+                    "lumap {} is ready. Close the projector window to install it.",
+                    p.version
+                )),
                 Stage::Ready if install_refusal(moment).is_some() => Banner::None,
                 Stage::Ready => Banner::Ready(format!("lumap {} is ready", p.version)),
                 Stage::Installing => Banner::None,
@@ -445,7 +454,8 @@ mod tests {
             Some(INSTALL_WAITS_FOR_SHOW)
         );
 
-        // A ready update is not offered in the banner while installing is refused.
+        // While installing is refused the banner has no button: it says what to close when
+        // that is a projector window, and nothing at all during a show.
         let mut s = UpdateSettings::default();
         after_check(&mut s, Some(&offer("0.4.0")));
         assert_eq!(
@@ -453,8 +463,24 @@ mod tests {
             Banner::Downloading("Downloading lumap 0.4.0 (52 MB)".into())
         );
         download_succeeded(&mut s);
-        assert_eq!(banner(&s, idle, 0), Banner::None);
-        assert_eq!(banner(&s, show, 0), Banner::None);
+        let waiting = Banner::Waiting(
+            "lumap 0.4.0 is ready. Close the projector window to install it.".into(),
+        );
+        assert_eq!(banner(&s, idle, 0), waiting);
+        assert_eq!(banner(&s, projector, 0), waiting);
+        for on_air in [
+            show,
+            Moment {
+                room_idle: true,
+                outputs_open: true,
+                ..show
+            },
+        ] {
+            assert_eq!(banner(&s, on_air, 0), Banner::None);
+        }
+        let mut later = s.clone();
+        remind_later(&mut later, 0);
+        assert_eq!(banner(&later, projector, 1), Banner::None);
         assert_eq!(
             banner(&s, calm(), 0),
             Banner::Ready("lumap 0.4.0 is ready".into())
