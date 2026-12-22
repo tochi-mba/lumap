@@ -4,7 +4,7 @@ title: An engine that says hello gets the layout again
 status: open
 priority: 3
 area: game
-files: [crates/lumap-session/src/stage_kit/mod.rs]
+files: [crates/lumap-app/src/editor/live_camera_osc.rs, crates/lumap-session/src/state/game_osc.rs]
 depends: []
 added: 2026-12-22
 ---
@@ -35,6 +35,47 @@ from code, "What lumap sends to a game") say that hello is answered with the lay
 `CHANGELOG.md` line.
 
 Size: one change.
+
+## Read before taking (2026-12-22): not written, the text above is wrong in places
+
+Read from the code, not run. No code was written.
+
+What is false above:
+
+- The hello goes the other way. lumap sends `/lumap/hello` to the game once a second
+  (`tell_game` in `state/game_osc.rs`); the kit's scripts answer each one with `/game/hello`.
+  lumap has no handler for a `/lumap/hello` that comes in.
+- `stage_kit/` only writes files. `/lumap/stage/layout` is sent by `emit_layout_if_changed` in
+  `crates/lumap-app/src/editor/live_camera_osc.rs`, called from `stream_game_vision_impl`, and
+  only while Game Mode and `stream_vision` are on.
+- That message is not where the surfaces are. It is 11 numbers (`stage_layout_osc_args` in
+  `lumap-core/src/game/spatial_audio.rs`): how many surfaces, canvas size, playable bounds, door,
+  ledges, more than one surface, speaker channels. Corners are only in `stage.json`.
+- No script in the Unity, Godot or TouchDesigner starters reads `/lumap/stage/layout`. The Unity
+  and Godot ones read `stage.json` when they start and again when the file changes, so a restarted
+  game has the wrong places only when that file is old (*Auto-sync stage.json* off).
+- "To that engine" and "an address that is not allowed" do not exist. `OscServer` throws the
+  sender's address away before a message reaches the editor, and lumap sends to one address, the
+  show's `osc_host` and `osc_port`. Answering a sender would change who lumap talks to.
+
+What is true: `/lumap/stage/layout` goes out once per change over UDP, so a game of one's own that
+listens for it and starts later misses it. A changed `osc_host` or `osc_port` does not send it
+again either (`last_layout_sig` is not cleared).
+
+Why not "answer each `/game/hello`": it comes every second from every running game, so it does not
+mean "I just started", and it is a message from the network that would make lumap send.
+
+Suggested instead: send the layout again beside lumap's own `/lumap/hello`, once a second, to the
+address already allowed (`game_messages_may_go`). Nothing that comes in sets it off, so nobody can
+make lumap send more, and a restart or a new address is right within a second. It needs the two
+files in `files:` above. To decide first: whether a layout of 11 numbers is worth it before a kit
+script reads it, or whether sending the corners (a new message) is what is really wanted.
+
+Tests that would prove it: with a made-up game on a UDP socket, the same layout comes again after
+a second with nothing changed; many `/game/hello` in one second bring no more than one; with Game
+Mode off, or an address nobody said yes to, nothing is sent. Docs: `docs/developers/game-kit.md`
+says when it is sent, and `/lumap/stage/layout` is missing from `docs/reference/osc.md` (made from
+`panels/steps/osc_addresses.rs`).
 
 ## Docs & ADRs to update
 
