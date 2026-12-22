@@ -845,6 +845,10 @@ fn media_dialog_accepts_video_when_ffmpeg_exists() {
     workspace(&mut h, "Perform");
     assert_eq!(h.state().panels.ffmpeg_ok, tools.available());
     if !tools.available() {
+        assert!(
+            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
+            "LUMAP_REQUIRE_FFMPEG is set but ffmpeg does not run"
+        );
         eprintln!("skipping video part: no ffmpeg");
         return;
     }

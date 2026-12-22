@@ -316,7 +316,8 @@ fn a_film_with_sound_says_it_is_silent_and_one_press_puts_the_sound_in_the_music
     h.hover_at(map.to_screen(surface_warp(&h, "logo").centre()));
     let_go(&mut h, &[clip]);
     wait(&mut h, "the film", |h| shown_on(h, "logo") == "clip");
-    // In the very frame that puts it up, before a picture of it was decoded.
+    // egui measures a new card in its first frame and draws it from the next.
+    settle(&mut h);
     let says = "\"clip.mov\" plays without its sound.";
     assert!(h.query_by_label(says).is_some());
     assert!(h.state().editor.project.soundtrack.is_empty());
@@ -346,6 +347,7 @@ fn a_4k_film_says_it_is_shown_at_1080p_until_it_is_put_away_or_undone() {
     h.hover_at(logo);
     let_go(&mut h, std::slice::from_ref(&clip));
     wait(&mut h, "the film", |h| shown_on(h, "logo") == "big");
+    settle(&mut h);
     assert!(h.query_by_label(says).is_some());
     assert!(h.query_by_label(ADD_SOUND).is_none(), "it has no sound");
     assert!(h.state_mut().editor.undo());
@@ -355,6 +357,7 @@ fn a_4k_film_says_it_is_shown_at_1080p_until_it_is_put_away_or_undone() {
     h.hover_at(logo);
     let_go(&mut h, &[clip]);
     wait(&mut h, "the film again", |h| shown_on(h, "logo") == "big");
+    settle(&mut h);
     click(&mut h, DISMISS_FILM);
     assert!(h.query_by_label(says).is_none());
     assert_eq!(shown_on(&h, "logo"), "big");

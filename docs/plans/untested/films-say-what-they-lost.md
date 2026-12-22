@@ -46,3 +46,38 @@ picture from ffmpeg, a 3840x2160 film and a film with sound give a picture, a te
 ## Left on the to-do
 
 Convert, in step, Relink, and the old words for films already in a show.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. Read against the source, not built. ffmpeg and ffprobe were run by hand with
+the options `check.rs` gives them: a good film gives 1024 bytes, one with its kind overwritten and a text file give none.
+
+Checked:
+- Starting ffmpeg: `live_input::background`, `ONLY_FILES` before `-i`, `check_file`, `as_argument`, no shell, stdin closed,
+  and `run_with_timeout`, which kills and reaps after 5 s. A path cannot be an option or an address.
+- Threads: all of it on `lumap-film-check`. The frame only uses `try_recv`, and gives up after 8 s; the thread then ends at
+  its next send. ffmpeg missing or hung is `Unknown`, and the film goes up as before.
+- The sound: `add_songs`, then `put_in_songs`, `edit_soundtrack` and `edit`: one undo step, refused in a live show.
+- Names, types, borrows, visibility, line counts and rustfmt (edition 2021, the workspace's). Nothing found that would not
+  compile.
+
+Fixed:
+- `drop_tests.rs`: two tests looked for the card in the frame that puts the film up. egui 0.37 draws a new `Area` invisible in
+  its first frame, and what is invisible has no accessibility node, so both would have failed. They settle first.
+- `media_dialog_accepts_video_when_ffmpeg_exists` passed without ffmpeg even with `LUMAP_REQUIRE_FFMPEG=1`. It fails now.
+
+About that test: it never asserted that a film goes up unchecked, it only relied on it arriving at once. Waiting is needed
+and right, and every assertion it had is kept; "pinned the fault" above says too much.
+
+Doubts:
+- `file_drop/films.rs` `look_at_films`: with `Place::Selected` (Add media, paste) the selection is read when the look ends,
+  up to 8 s later. Select another surface meanwhile and the film goes there. It used to be read at once.
+- `panels/file_sheet.rs` `film_card`: `lab_progress.rs` draws its card at the same place (108 points up), so they can overlap.
+- No test runs the app with ffmpeg missing or hung. `look_at` is tested with it missing, `run_with_timeout` with a hung one.
+- `docs/design/media.md` changed: `cargo xtask docs` must run, or `check-site-docs` fails.
+
+Must be built before it lands: yes, all of it. README.md puts "anything that runs or fetches a program" in the class that is
+never written first, and `check.rs` starts ffmpeg on a file a person dropped. Build it and run its tests with
+`LUMAP_REQUIRE_FFMPEG=1` before merging.
+
+Verdict: ready to build.
