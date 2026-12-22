@@ -291,6 +291,13 @@ pub trait FrameSource: Send {
     fn set_shown_aspect(&mut self, _aspect: Option<f64>) -> bool {
         false
     }
+    /// Told the place it is shown in: its shape and how many projector pixels it is worth (see
+    /// [`shown_place`]). A widget or clock draws its picture at that shape and as sharp; any
+    /// other source hears its shape alone, through
+    /// [`set_shown_aspect`](Self::set_shown_aspect). True when that changes the picture.
+    fn set_shown_place(&mut self, place: Option<ShownPlace>) -> bool {
+        self.set_shown_aspect(place.map(|p| p.aspect))
+    }
     /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
     /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
     fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}
@@ -524,7 +531,7 @@ pub fn open_source_with(
 }
 
 mod shape;
-pub use shape::{shown_aspect, size_at_aspect};
+pub use shape::{shown_aspect, shown_place, size_at_aspect, stretched_on, ShownPlace};
 mod source_set;
 mod source_set_late;
 mod source_set_sync;

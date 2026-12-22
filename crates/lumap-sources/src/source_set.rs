@@ -222,7 +222,7 @@ impl SourceCore {
     fn insert_configured(&mut self, id: &str, mut src: Box<dyn FrameSource>, project: &Project) {
         src.set_room_light(self.room_light);
         src.set_last_light_room(&self.last_light_room);
-        src.set_shown_aspect(crate::shown_aspect(project, id));
+        src.set_shown_place(crate::shown_place(project, id));
         self.sources.insert(id.to_string(), src);
     }
 
@@ -266,8 +266,11 @@ impl SourceCore {
         src.configure_project(project);
         if matches!(
             s.kind,
-            SourceKind::Generator { .. } | SourceKind::TestPattern { .. }
-        ) && src.set_shown_aspect(crate::shown_aspect(project, id))
+            SourceKind::Generator { .. }
+                | SourceKind::TestPattern { .. }
+                | SourceKind::Clock { .. }
+                | SourceKind::Widget(_)
+        ) && src.set_shown_place(crate::shown_place(project, id))
             && !src.is_live()
         {
             if let Some(frame) = src.frame(time) {
