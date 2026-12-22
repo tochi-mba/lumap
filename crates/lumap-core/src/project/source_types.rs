@@ -95,6 +95,9 @@ pub enum GeneratorKind {
     InkFlow,
     /// Laser ribbons tracing turning three-dimensional Lissajous figures over a fan of rays.
     LissajousLaser,
+    /// A velvet theatre curtain with gold fringe that draws aside for a minute in every three,
+    /// its middle clear so what is beneath shows.
+    TheatreCurtain,
     /// Cherry blossom petals tumbling across the picture.
     CherryDrift,
     /// Sky lanterns rising at three depths, their flames flickering.

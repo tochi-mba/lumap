@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
-
 Pitch: Heavy red velvet hangs over the door, and somebody behind it is looking for the gap.
 
 The moment: Press play and the curtain sweeps open on whatever you put beneath it. Stop, and it
@@ -71,3 +70,7 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a397a69a76b282683): Written 2026-12-22, not built or run: see docs/plans/untested/look-theatre-curtain.md
+
+Note (2026-12-22, worktree-agent-a397a69a76b282683): Left after that change: the music opening it (AudioPulse::bass jumps in one frame, so it needs an eased level that something remembers, or the curtain cuts and can flash), the dial 'How far it opens' (generator/helpers.rs), the spotlight and shoes at its far end, the tile shown half open (steps/content_previews.rs), frame time, docs.
