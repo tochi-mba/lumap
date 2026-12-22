@@ -79,7 +79,8 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         [
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
-            GeneratorKind::WindowLight
+            GeneratorKind::WindowLight,
+            GeneratorKind::AdventDoor
         ]
     );
     for kind in dials {
@@ -122,6 +123,28 @@ fn the_window_light_holds_an_hour_or_follows_the_clock() {
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.0)));
     set(&mut p, "/source/look/dial", ParamValue::Number(0.75)).unwrap();
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.75)));
+}
+
+#[test]
+fn the_advent_door_has_a_warm_lamp_a_beginning_and_the_date() {
+    let kind_of = GeneratorKind::AdventDoor;
+    let d = kind_of.dial().unwrap();
+    assert_eq!(d.label, "Lamp warmth");
+    assert_eq!(d.value(None), d.value(Some(0.7)));
+    assert_eq!((d.value(Some(0.0)), d.value(Some(1.0))), (0.0, 1.0));
+    assert!(kind_of.has_beginning() && kind_of.knows_the_hour());
+    // The lamp's colour is no length of time: moving it never starts the look again.
+    assert!(!kind_of.dial_sets_its_length());
+    // A file names it in snake case, as every look.
+    let p = with_look("advent_door");
+    assert!(matches!(
+        kind(&p),
+        SourceKind::Generator {
+            pattern: GeneratorKind::AdventDoor,
+            dial: None,
+            ..
+        }
+    ));
 }
 
 #[test]

@@ -642,6 +642,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "A six-fold frost crystal growing its branches and melting back. For winter, on a window or a round surface.",
     },
     Look {
+        name: "Advent door",
+        kind: GeneratorKind::AdventDoor,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: false,
+        blurb: "Twenty-four shutters, and one more open every day. For a door or a wide cupboard front.",
+    },
+    Look {
         name: "Plasma",
         kind: GeneratorKind::Plasma,
         color: [0.5, 0.8, 1.0, 1.0],

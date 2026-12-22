@@ -299,3 +299,25 @@ fn a_door_with_no_wall_in_the_picture_is_refused_in_plain_words() {
     assert_eq!(state.editor.project.surfaces, before.surfaces);
     assert_eq!(state.editor.status, lumap_core::behind_door::sides::NOWHERE);
 }
+
+#[test]
+fn the_advent_door_goes_on_a_surface_and_its_settings_show_the_lamp_and_start_again() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Advent door");
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, "look-advent-door");
+    assert_eq!(
+        p.source("look-advent-door").unwrap().kind,
+        find("Advent door").unwrap().source_kind()
+    );
+    h.state_mut().editor.selection = Selection::Source("look-advent-door".into());
+    settle(&mut h);
+    assert!(h.query_all_by_label("Lamp warmth").next().is_some());
+    assert!(h.query_all_by_label("Start again").next().is_some());
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}

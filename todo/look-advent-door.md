@@ -75,3 +75,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U14: Christmas is in five to-dos (christmas-in-the-room, looks-for-the-big-days, look-advent-door, look-tree-that-knows-the-date and a line of library-says-what-a-tile-needs-and-costs). Say here which surfaces this one owns; the tree is planned twice, as a room effect and as a look.
+
+Note (2026-12-22, worktree-agent-a15aff12870a1902a): Written 2026-12-22, not built or run: see docs/plans/untested/look-advent-door.md

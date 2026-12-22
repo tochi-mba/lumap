@@ -164,6 +164,9 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// Twenty-four painted shutters, one more of them open on a small lit scene every day of
+    /// December. For a door or a cupboard front.
+    AdventDoor,
 }
 
 /// Built-in test patterns.
