@@ -533,17 +533,14 @@ impl Editor {
     /// Takes the music down while M has muted the show and brings it back after: over a short
     /// ramp when the player can do that to a song that plays (the music runs on, so it comes
     /// back where the show is). A player that cannot is stopped. The companion stops talking,
-    /// unless a safety alert has it speak.
+    /// but for a safety alert's own words.
     fn sync_music_mute(&mut self) {
         self.end_show_mute();
         let muted = self.show_is_muted();
         if !self.jukebox.set_muted(muted) {
             self.jukebox.stop();
         }
-        let alert = self.safety_alert_is_spoken();
-        if muted && !alert && self.companion.voice.is_speaking() {
-            self.companion.voice.stop();
-        }
+        self.keep_the_voice_to_the_mute();
     }
 
     /// Plays the music from its beginning, without the cues, to hear it (and stops it when it

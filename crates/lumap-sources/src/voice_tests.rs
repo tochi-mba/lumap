@@ -140,3 +140,37 @@ fn a_pcm_wav_decodes_to_48k_stereo_and_anything_else_is_refused_without_ffmpeg()
     assert!(decode_wav_file(&not_wav).is_err());
     assert!(decode_wav_file(&dir.path().join("missing.wav")).is_err());
 }
+
+#[test]
+fn keeping_only_alerts_cuts_any_other_line_and_a_joined_piece_is_no_alert() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = Arc::new(Mutex::new(FakeSpeakerLog::default()));
+    let out = Arc::new(FakeOut::new(0.0));
+    let mut player = VoicePlayer::new(
+        Box::new(FakeSpeaker::new(dir.path().to_path_buf(), Arc::clone(&log))),
+        out.clone(),
+        dir.path().to_path_buf(),
+    );
+    let line = |text: &str, stream, alert| SpokenLine {
+        text: text.into(),
+        stream,
+        alert,
+    };
+    // Still being made: cut before it ever sounds.
+    player.say("Never heard.");
+    player.keep_only_alerts();
+    assert!(!player.is_speaking());
+    assert!(!player.tick().speaking);
+    assert!(out.started().is_empty());
+
+    player.give(line("Smoke in the kitchen.", false, true));
+    player.keep_only_alerts();
+    assert!(player.tick().speaking);
+    assert_eq!(out.started().len(), 1);
+    player.give(line("Go outside", true, true));
+    player.give(line("and here is a chat.", true, false));
+    player.keep_only_alerts();
+    out.set_now(0.6);
+    assert!(!player.tick().speaking, "the joined line was dropped");
+    assert_eq!(out.started().len(), 1);
+}

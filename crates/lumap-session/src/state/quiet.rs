@@ -49,8 +49,6 @@ pub(crate) struct QuietRuntime {
     through: bool,
     /// What fires rules now is a safety alert: M does not silence what its rules sound.
     safety: bool,
-    /// The companion is saying what a safety alert's rule told it to.
-    alert_spoken: bool,
     /// Show-clock seconds until which the scene's banners and glows are at full light.
     notices_through: Option<f64>,
     /// When the toast that is let through started.
@@ -474,10 +472,6 @@ impl Editor {
         };
         let through = names.iter().any(|n| self.is_let_through(n));
         self.rules.quiet.through = through;
-        // The rules of a safety alert are done: what they gave the companion to say is said.
-        if self.rules.quiet.safety && self.companion.voice.is_speaking() {
-            self.rules.quiet.alert_spoken = true;
-        }
         let focus = self.focus_config();
         self.rules.quiet.safety = names.iter().any(|n| focus.is_safety_source(n));
         if through && self.night_status().asleep {
@@ -487,17 +481,10 @@ impl Editor {
     }
 
     /// Whether the rules of a safety alert are being carried out: the live show's mute does not
-    /// silence the sounds they start.
+    /// silence the sounds they start, and what they have the companion say is the alert's own
+    /// words ([`Editor::speak_line`]).
     pub(super) fn safety_alert_acts(&self) -> bool {
         self.rules.quiet.safety
-    }
-
-    /// Whether the companion is saying what a safety alert's rule told it to, which the live
-    /// show's mute lets it finish. Asked every frame, which is how it is forgotten once said.
-    pub(super) fn safety_alert_is_spoken(&mut self) -> bool {
-        let speaking = self.companion.voice.is_speaking();
-        self.rules.quiet.alert_spoken &= speaking;
-        self.rules.quiet.alert_spoken
     }
 
     /// Whether what `name` sends is never held: a safety alert source, or the one thing the

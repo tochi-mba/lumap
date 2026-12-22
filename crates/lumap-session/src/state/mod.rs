@@ -866,6 +866,7 @@ mod smart_home_state;
 pub mod soundboard;
 mod source_group;
 pub mod spatial_menu;
+pub mod spoken;
 pub mod stage;
 mod steps;
 use steps::SetSourceKind;

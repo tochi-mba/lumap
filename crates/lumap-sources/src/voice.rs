@@ -149,6 +149,17 @@ pub struct VoiceTick {
     pub elapsed_secs: Option<f64>,
 }
 
+/// One line for the companion's voice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpokenLine {
+    /// The words.
+    pub text: String,
+    /// A piece of a streamed answer: it joins a streamed piece that waits.
+    pub stream: bool,
+    /// A safety alert's own words, which [`VoicePlayer::keep_only_alerts`] leaves alone.
+    pub alert: bool,
+}
+
 /// Single-voice queued companion audio player backed by [`Speaker`] + [`AudioOut`].
 ///
 /// Enforces at most one speaking utterance and one waiting utterance; newer non-streaming answers
@@ -164,9 +175,10 @@ pub struct VoicePlayer {
     /// Read and start each line on a thread of its own (see `clip.rs`).
     aside: bool,
     read: ClipReader,
-    current: Option<Clip>,
-    synthesizing: Option<(u64, String, bool)>,
-    waiting: Option<(String, bool)>,
+    /// What sounds now, and whether it is a safety alert's own words.
+    current: Option<(Clip, bool)>,
+    synthesizing: Option<(u64, SpokenLine)>,
+    waiting: Option<SpokenLine>,
     place: Place,
     lowpass_hz: f64,
     restarted_once: bool,
@@ -263,7 +275,7 @@ impl VoicePlayer {
         let clamped = place.clamped();
         self.place = clamped;
         self.lowpass_hz = lp;
-        if let Some(active) = &mut self.current {
+        if let Some((active, _)) = &mut self.current {
             if let Some(voice) = active.voice_mut() {
                 let _ = voice.set_place(clamped);
                 let _ = voice.set_lowpass_hz(lp);
@@ -315,38 +327,57 @@ impl VoicePlayer {
     /// Queues `text` to speak. Empty text stops speech immediately; a newer call replaces the
     /// waiting slot without interrupting or overlapping the currently playing voice.
     pub fn say(&mut self, text: &str) {
+        self.give(SpokenLine {
+            text: text.to_string(),
+            stream: false,
+            alert: false,
+        });
+    }
+
+    /// Queues `line`, as [`Self::say`] does. Sequential streamed pieces accumulate in the
+    /// waiting slot so multi-sentence replies play smoothly end-to-end; an empty one does nothing.
+    pub fn give(&mut self, line: SpokenLine) {
         if !self.enabled {
             return;
         }
-        let clean = text.trim();
-        if clean.is_empty() {
-            self.stop();
+        let text = line.text.trim().to_string();
+        if text.is_empty() {
+            if !line.stream {
+                self.stop();
+            }
             return;
         }
+        let line = SpokenLine { text, ..line };
         if self.current.is_none() && self.synthesizing.is_none() {
-            self.dispatch(clean.to_string(), false);
+            self.dispatch(line);
+            return;
+        }
+        if let Some(waiting) = self.waiting.as_mut().filter(|w| w.stream && line.stream) {
+            waiting.text.push(' ');
+            waiting.text.push_str(&line.text);
+            // Joined to anything else, it is no longer the alert's own words.
+            waiting.alert &= line.alert;
         } else {
-            self.waiting = Some((clean.to_string(), false));
+            self.waiting = Some(line);
         }
     }
 
-    /// Queues a streamed sentence fragment. Sequential streaming fragments accumulate in the
-    /// waiting slot so multi-sentence replies play smoothly end-to-end.
-    pub fn say_stream(&mut self, text: &str) {
-        if !self.enabled {
-            return;
+    /// Drops every line that is not a safety alert's own words: the one that waits, and the one
+    /// being made or said, which is cut at once. An alert's stays, and is said next.
+    pub fn keep_only_alerts(&mut self) {
+        if self.waiting.as_ref().is_some_and(|line| !line.alert) {
+            self.waiting = None;
         }
-        let clean = text.trim();
-        if clean.is_empty() {
-            return;
-        }
-        if self.current.is_none() && self.synthesizing.is_none() {
-            self.dispatch(clean.to_string(), true);
-        } else if let Some((existing, true)) = &mut self.waiting {
-            existing.push(' ');
-            existing.push_str(clean);
-        } else {
-            self.waiting = Some((clean.to_string(), true));
+        let other_sounds = self.current.as_ref().is_some_and(|(_, alert)| !alert);
+        let other_made = self
+            .synthesizing
+            .as_ref()
+            .is_some_and(|(_, line)| !line.alert);
+        // Never both: a line is made only while nothing sounds.
+        if other_sounds || other_made {
+            self.current = None;
+            self.synthesizing = None;
+            self.speaker.stop();
         }
     }
 
@@ -376,17 +407,17 @@ impl VoicePlayer {
         self.broken.as_deref()
     }
 
-    fn dispatch(&mut self, text: String, is_stream: bool) {
+    fn dispatch(&mut self, line: SpokenLine) {
         self.next_id = self.next_id.saturating_add(1);
         let id = self.next_id;
-        if self.speaker.say(id, &text).is_err()
-            && (!self.try_restart_speaker() || self.speaker.say(id, &text).is_err())
+        if self.speaker.say(id, &line.text).is_err()
+            && (!self.try_restart_speaker() || self.speaker.say(id, &line.text).is_err())
         {
             self.broken = Some(VOICE_NOT_WORKING.into());
             self.synthesizing = None;
             return;
         }
-        self.synthesizing = Some((id, text, is_stream));
+        self.synthesizing = Some((id, line));
     }
 
     /// Advances playback, polls WAV synthesis, restarts once on failure, and returns mouth openness.
@@ -406,10 +437,10 @@ impl VoicePlayer {
             self.synthesizing = None;
         }
         for item in self.speaker.poll_ready() {
-            let Some((_, text, is_stream)) = self
+            let Some((_, line)) = self
                 .synthesizing
                 .as_ref()
-                .filter(|(id, _, _)| *id == item.id)
+                .filter(|(id, _)| *id == item.id)
                 .cloned()
             else {
                 if let Ok(path) = item.result {
@@ -419,22 +450,22 @@ impl VoicePlayer {
             };
             self.synthesizing = None;
             match item.result {
-                Ok(wav_path) => self.start_wav(wav_path),
+                Ok(wav_path) => self.start_wav(wav_path, line.alert),
                 // The line a stuck helper was ended on is late: skipped, and the next one plays
                 // through the fresh helper, without using up the one restart.
                 Err(why) if why == LINE_ENDED => {}
-                Err(_) if self.try_restart_speaker() => self.dispatch(text, is_stream),
+                Err(_) if self.try_restart_speaker() => self.dispatch(line),
                 Err(_) => {}
             }
         }
         finished_any |= self.settle_current();
         if self.current.is_none() && self.synthesizing.is_none() {
-            if let Some((next_text, is_stream)) = self.waiting.take() {
-                self.dispatch(next_text, is_stream);
+            if let Some(next) = self.waiting.take() {
+                self.dispatch(next);
             }
         }
         let speaking = self.is_speaking();
-        let mouth = self.current.as_ref().and_then(Clip::mouth);
+        let mouth = self.current.as_ref().and_then(|(clip, _)| clip.mouth());
         VoiceTick {
             finished: finished_any && !speaking,
             speaking,
@@ -447,7 +478,7 @@ impl VoicePlayer {
     /// Looks at the line being said without waiting for it. True when it ended this frame
     /// (played out, skipped as late, or could not be read or played).
     fn settle_current(&mut self) -> bool {
-        let Some(clip) = self.current.as_mut() else {
+        let Some((clip, _)) = self.current.as_mut() else {
             return false;
         };
         match clip.poll(self.place, self.lowpass_hz) {
@@ -468,14 +499,14 @@ impl VoicePlayer {
 
     /// Hands the line's WAV to a [`Clip`]: read and started here, or on its own thread when
     /// the player starts lines aside.
-    fn start_wav(&mut self, wav_path: PathBuf) {
+    fn start_wav(&mut self, wav_path: PathBuf, alert: bool) {
         let out = self.routed_out.as_ref().map_or(&self.out, |(_, o)| o);
         let job = ClipJob {
             path: wav_path,
             out: Arc::clone(out),
             read: Arc::clone(&self.read),
         };
-        self.current = Some(Clip::start(job, self.aside));
+        self.current = Some((Clip::start(job, self.aside), alert));
     }
 }
 

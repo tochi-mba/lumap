@@ -120,7 +120,7 @@ pub struct CompanionRuntime {
     /// The *Tell the companion* box: its draft, who answers, what waits for the Co-Pilot.
     pub tell: super::companion_tell::CompanionTell,
     /// Single safe speech player + 20 ms mouth-openness follower.
-    pub voice: VoicePlayer,
+    pub voice: super::spoken::CompanionVoice,
     /// Latest per-frame voice state (mouth openness, playback progress, completion).
     pub voice_tick: VoiceTick,
 }
@@ -180,7 +180,7 @@ impl Default for CompanionRuntime {
             zones_json_cache: None,
             events_json_cache: None,
             tell: super::companion_tell::CompanionTell::default(),
-            voice,
+            voice: voice.into(),
             voice_tick: VoiceTick::default(),
         }
     }
@@ -323,7 +323,7 @@ impl Editor {
             && !self.project.blackout
             && !self.companion_voice_silenced(self.companion.turn_clock)
         {
-            self.companion.voice.say_stream(text);
+            self.speak_line(text, true);
         }
     }
 
@@ -334,7 +334,7 @@ impl Editor {
             && !self.project.blackout
             && !self.companion_voice_silenced(self.companion.turn_clock)
         {
-            self.companion.voice.say(text);
+            self.speak_line(text, false);
         }
     }
 
@@ -784,7 +784,8 @@ impl Editor {
                 } else {
                     let voice = speak.unwrap_or(self.project.companion.speak_audio)
                         && !self.project.blackout
-                        && !self.companion_voice_silenced(now_secs);
+                        && !self.companion_voice_silenced(now_secs)
+                        && self.speak_line(&trimmed, false);
                     self.companion.speech = Some(SpeechBubble {
                         text: trimmed.clone(),
                         speaking: voice,
@@ -809,9 +810,6 @@ impl Editor {
                             self.companion.turn.start_speaking();
                             self.companion.mood = CompanionMood::Speaking;
                         }
-                    }
-                    if voice {
-                        self.companion.voice.say(&trimmed);
                     }
                     if self.keep_personal_on_phone() {
                         let speaker = self.project.companion.name.clone();

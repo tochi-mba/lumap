@@ -38,8 +38,9 @@ the companion's voice. `M` again brings the sound back. *Mute sound* on the safe
 The mute is not saved in the show and ends with it. If a song was playing under it, that song stops when
 you leave the show, so the room stays silent until you GO a cue or press *Play music*. A film taken
 while the sound is muted still gets the show's music: `M` is for the room, the film is of the show. What a rule has the companion say for a
-safety alert is still heard. **Blackout** makes the wall dark and leaves the
-music playing; *Stop all* silences it. `R` records the show, also while a game runs: it does not
+[safety alert](../ambient/notifications.md#safety-alerts-and-private-notifications) is still heard, and
+any other line it is given under the mute is dropped, not said later. **Blackout** makes the wall dark
+and leaves the music playing; *Stop all* silences it. `R` records the show, also while a game runs: it does not
 restart the game during a show.
 
 If a film, a picture or a Spout sender stops while the show is live, the wall does not say it: the

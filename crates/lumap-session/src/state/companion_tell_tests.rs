@@ -233,7 +233,8 @@ fn turn_returns_to_idle_after_success_failure_and_stop_with_no_early_filler() {
         Box::new(FakeSpeaker::new(dir.path().to_path_buf(), Arc::clone(&log))),
         Arc::new(out.clone()),
         dir.path().to_path_buf(),
-    );
+    )
+    .into();
     let base_t = Instant::now();
 
     assert_eq!(

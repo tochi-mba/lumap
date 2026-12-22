@@ -9,6 +9,9 @@ use lumap_core::cast_rules::CastKind;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{demo_project, Piece, Source};
 use lumap_core::rules::{Notification, Rule, RuleAction};
+use lumap_sources::audio::player::FakeOut;
+use lumap_sources::voice::{FakeSpeaker, FakeSpeakerLog, VoicePlayer};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// A room whose wall is `grey` all over, with a rule that does `actions` for any notification.
@@ -453,45 +456,182 @@ fn the_light_comes_back_slowly_in_the_morning_and_at_once_by_hand() {
     assert_eq!(e.light_allowed(RoomKind::Cast, false), 1.0);
 }
 
-#[test]
-fn the_shows_mute_silences_the_companion_but_never_a_safety_alert() {
-    use lumap_sources::audio::player::FakeOut;
-    use lumap_sources::voice::{FakeSpeaker, VoicePlayer};
-    use std::sync::Arc;
+/// What the bell's rule has the companion say, whoever rang.
+const BELL_SAYS: &str = "Something came";
 
-    let say = RuleAction::Param {
-        address: "/companion/say".into(),
-        value: ParamValue::Text("Something came".into()),
-    };
-    let mut e = bedroom(0.0, vec![say]);
-    let computer = tempfile::tempdir().unwrap();
-    e.use_this_computer_in(computer.path());
-    e.edit_focus("Mark safety", |c| {
-        c.safety_sources = vec!["Smoke alarm".into()];
-    });
-    e.fixed_clock_secs = Some(12.0 * 3600.0);
-    e.project.companion.enabled = true;
-    e.project.companion.speak_audio = true;
-    e.companion.voice = VoicePlayer::new(
-        Box::new(FakeSpeaker::new(
+/// A live show whose companion speaks into a fake sound output, by day.
+struct SpokenShow {
+    e: Editor,
+    out: FakeOut,
+    log: Arc<Mutex<FakeSpeakerLog>>,
+    began: Instant,
+    at: f64,
+    _computer: tempfile::TempDir,
+}
+
+impl SpokenShow {
+    fn new() -> Self {
+        let say = RuleAction::Param {
+            address: "/companion/say".into(),
+            value: ParamValue::Text(BELL_SAYS.into()),
+        };
+        let mut e = bedroom(0.0, vec![say]);
+        let computer = tempfile::tempdir().unwrap();
+        e.use_this_computer_in(computer.path());
+        e.edit_focus("Mark safety", |c| {
+            c.safety_sources = vec!["Smoke alarm".into()];
+        });
+        e.fixed_clock_secs = Some(12.0 * 3600.0);
+        e.project.companion.enabled = true;
+        e.project.companion.speak_audio = true;
+        let out = FakeOut::new(0.0);
+        let log = Arc::new(Mutex::new(FakeSpeakerLog::default()));
+        e.companion.voice = VoicePlayer::new(
+            Box::new(FakeSpeaker::new(
+                computer.path().to_path_buf(),
+                Arc::clone(&log),
+            )),
+            Arc::new(out.clone()),
             computer.path().to_path_buf(),
-            Arc::default(),
-        )),
-        Arc::new(FakeOut::new(0.0)),
-        computer.path().to_path_buf(),
-    );
-    e.show_mode = true;
-    e.toggle_show_mute();
-    assert!(e.show_is_muted());
-    let mut now = 1.0;
-    for (topic, speaks) in [("Mail", false), ("Smoke alarm", true), ("Chat", false)] {
-        now += 1.0;
-        e.dispatch_notification(Notification::new(topic, "x", ""), now);
-        assert!(e.companion.voice.is_speaking(), "{topic}: its rule spoke");
-        e.tick_cues(now);
-        e.tick_cues(now + 0.1);
-        assert_eq!(e.companion.voice.is_speaking(), speaks, "{topic}");
-        e.companion.voice.stop();
-        e.tick_cues(now + 0.2);
+        )
+        .into();
+        e.show_mode = true;
+        assert!(!e.companion_voice_silenced(0.0), "nothing but M is tested");
+        Self {
+            e,
+            out,
+            log,
+            began: Instant::now(),
+            at: 1.0,
+            _computer: computer,
+        }
     }
+
+    /// A program's `/companion/say`.
+    fn chat(&mut self, text: &str) {
+        let text = ParamValue::Text(text.into());
+        assert!(self.e.companion_osc_control(&["say"], &text));
+    }
+
+    /// A notification from `source`, whose rule speaks.
+    fn rings(&mut self, source: &str) {
+        let notice = Notification::new(source, source, "");
+        assert_eq!(self.e.dispatch_notification(notice, self.at), 1, "{source}");
+    }
+
+    /// One frame, a fifth of a second on. A sentence lasts half a second.
+    fn frame(&mut self) {
+        self.at += 0.2;
+        self.out.set_now(self.at);
+        self.e.tick_cues(self.at);
+        let now = self.began + Duration::from_secs_f64(self.at);
+        self.e.tick_companion(now, self.at, None);
+    }
+
+    fn frames(&mut self, count: usize) {
+        for _ in 0..count {
+            self.frame();
+        }
+    }
+
+    /// The sentences that reached the sound output, in order.
+    fn heard(&self) -> Vec<String> {
+        let made = self.log.lock().unwrap().spoken.clone();
+        let words = |path: &std::path::Path| {
+            let id = path.file_stem()?.to_str()?.strip_prefix("fake-voice-")?;
+            let id: u64 = id.parse().ok()?;
+            let line = made.iter().find(|(made_id, _)| *made_id == id)?;
+            Some(line.1.clone())
+        };
+        let started = self.out.started();
+        started.iter().map(|s| words(&s.path).unwrap()).collect()
+    }
+}
+
+#[test]
+fn under_the_shows_mute_only_a_safety_alerts_own_words_reach_the_speakers() {
+    let mut s = SpokenShow::new();
+    s.e.toggle_show_mute();
+    // Asked for just before the alert, in the same frame.
+    s.chat("Just before");
+    let bubble = s.e.companion.speech.as_ref();
+    assert!(bubble.is_some_and(|b| !b.speaking), "written, not said");
+    s.rings("Smoke alarm");
+    s.frame();
+    assert_eq!(s.heard(), [BELL_SAYS]);
+    // A program that keeps a line waiting while the alert is said, by every way to the voice.
+    for _ in 0..2 {
+        assert!(s.e.companion.voice.is_speaking());
+        s.chat("Just after");
+        s.e.speak_companion_fragment("A piece of an answer");
+        s.e.speak_companion_filler("One moment");
+        s.frame();
+    }
+    s.frames(8);
+    assert_eq!(s.heard(), [BELL_SAYS]);
+    assert!(!s.e.companion.voice.is_speaking());
+    // The same rule and the same words, from a source nobody marked.
+    s.rings("Mail");
+    s.frames(4);
+    assert_eq!(s.heard(), [BELL_SAYS]);
+}
+
+#[test]
+fn pressing_mute_cuts_what_is_said_and_keeps_the_alert_that_waits() {
+    let mut s = SpokenShow::new();
+    s.chat("Talking");
+    s.frame();
+    s.rings("Smoke alarm");
+    assert_eq!((s.heard().len(), s.out.stopped()), (1, 0));
+    s.e.toggle_show_mute();
+    assert_eq!(s.out.stopped(), 1, "cut by the press, not a frame later");
+    s.frames(8);
+    assert_eq!(s.heard(), ["Talking", BELL_SAYS]);
+}
+
+#[test]
+fn pressing_mute_drops_the_line_that_waits_behind_an_alert_and_lets_the_alert_finish() {
+    let mut s = SpokenShow::new();
+    s.rings("Smoke alarm");
+    s.frame();
+    s.chat("Waiting");
+    s.e.toggle_show_mute();
+    assert_eq!(s.out.stopped(), 0, "the alert is not cut");
+    assert!(s.e.companion.voice.is_speaking());
+    s.frames(8);
+    assert_eq!(s.heard(), [BELL_SAYS]);
+}
+
+#[test]
+fn what_was_asked_for_under_the_mute_is_not_said_when_it_is_lifted() {
+    let mut s = SpokenShow::new();
+    s.e.toggle_show_mute();
+    s.rings("Smoke alarm");
+    s.frame();
+    s.chat("Asked under the mute");
+    s.e.toggle_show_mute();
+    s.frames(8);
+    assert_eq!(s.heard(), [BELL_SAYS]);
+    s.chat("Asked after it");
+    s.frames(8);
+    assert_eq!(s.heard(), [BELL_SAYS, "Asked after it"]);
+}
+
+#[test]
+fn with_the_sound_on_the_companion_says_one_line_after_the_other_as_before() {
+    let mut s = SpokenShow::new();
+    s.chat("One");
+    s.frame();
+    s.rings("Smoke alarm");
+    s.frames(4);
+    s.chat("Two");
+    s.e.speak_companion_fragment("A piece");
+    s.e.speak_companion_fragment("and its end");
+    s.frames(12);
+    let want = ["One", BELL_SAYS, "A piece and its end"];
+    assert_eq!(
+        s.heard(),
+        want,
+        "a newer line takes the place of one that waits"
+    );
 }

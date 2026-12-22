@@ -350,3 +350,109 @@ Nothing found that would not compile. The merged text of `shortcuts.rs` above is
 without `mut`, the second with it, and both `Popup` calls are in egui 0.37.0. The tests of both commits can
 fail. `the_shows_mute_silences_the_companion_but_never_a_safety_alert` goes in through
 `dispatch_notification` but sees only `is_speaking()`: no line reaches its `FakeOut`.
+
+## The mend after the last reading 2026-12-22
+
+Written by reading. Nothing was built and no test was run; only `rustfmt` and `todo.py check` were.
+The fault was as the last reading says: each line it names was read again first. Where this section and
+an older one above disagree, this one is right (`safety_alert_is_spoken` and `alert_spoken` are gone).
+
+### What changed
+
+- `crates/lumap-session/src/state/spoken.rs` (new): `CompanionVoice` keeps the player private, and
+  `Editor::speak_line` (77) is the one door to it. `keep_the_voice_to_the_mute` (96) takes back what was
+  given before `M`.
+- `crates/lumap-sources/src/voice.rs`: `SpokenLine` (154) carries `alert` with the words, through the wait,
+  the making, a second try and the sound; `give` (339) replaces `say_stream`; `keep_only_alerts` (367) cuts
+  the rest.
+- `state/companion.rs` 326, 337 and 788: the three callers. A refused `Say` still writes its bubble,
+  which is not marked as spoken.
+- `state/music.rs` 543: `sync_music_mute` calls `keep_the_voice_to_the_mute`. It runs inside
+  `toggle_show_mute`, so the cut is in the frame of the press, and in every `tick_cues`.
+- `state/quiet.rs`: `alert_spoken` and `safety_alert_is_spoken` deleted.
+- The changelog, `docs/perform/go-live.md`, three new to-dos and the body of
+  `a-safety-alert-is-heard-in-quiet-hours`.
+
+### The one place the mute is asked
+
+`Editor::speak_line`. `player` is a private field of `CompanionVoice`, which has no way to say a line, so a
+caller in any other file that passes the door by does not compile. The mark is not an argument:
+`speak_line` reads `safety_alert_acts()`, true only between the two `note_what_comes` of
+`dispatch_rule_event`, for a notification or an incoming call from a listed source. A refused line is
+dropped, and the log says so once a mute, without the words.
+
+The base had no log line for refused speech. The nearest is `refused {address}: {why}` in
+`game_switch.rs`; the new line has its form and its level (debug).
+
+### Every caller, and how it arrives
+
+| Who asks | By | Then |
+|---|---|---|
+| `/companion/say` from OSC, MIDI or a rule | `companion_osc_control` | `Say` |
+| A program or a phone, `/api/companion/say` | `lumap-control/src/web/companion.rs` | `Say` |
+| MCP | `lumap-control/src/mcp.rs` | `Say` |
+| The lab | `editor/lab/act.rs` | `Say` |
+| The speech bubble box | `panels/steps/companion_ui.rs` | `Say` |
+| The Co-Pilot's whole answer, and why a hand-over failed | `editor/copilot.rs` | `Say` |
+| The companion's own replies, "say ..." | `companion_tell.rs` (two) | `Say` |
+| Speaking first | `notify.rs`, `companion_speak_first` | `Say` |
+| The Co-Pilot's answer as it streams, and its tail | `editor/copilot.rs` (two) | `speak_companion_fragment` |
+| "One moment" while it thinks | `companion_runtime.rs` | `speak_companion_filler` |
+
+`Say` and the two functions call `speak_line`; nothing else does. No game speaks. The other calls on
+`companion.voice` stop it, place it, tick it, warm it up or look at it.
+
+### Tests, and why each fails without the mend
+
+In `quiet_tests.rs`. They go in through `dispatch_notification` and `/companion/say`, tick the companion,
+and compare the sentences that reached the `FakeOut`. No test calls `voice.stop()`. On `c9a14df5`:
+
+- `under_the_shows_mute_only_a_safety_alerts_own_words_reach_the_speakers` (a, b): fails. "Just before" is
+  given to the voice and sounds first, and what is asked after the alert waits and is said. That the
+  alert is heard at all (a) held there too.
+- `pressing_mute_cuts_what_is_said_and_keeps_the_alert_that_waits` (c): fails. The voice is marked, so the
+  press cuts nothing.
+- `pressing_mute_drops_the_line_that_waits_behind_an_alert_and_lets_the_alert_finish` (c): fails.
+  "Waiting" is said after the alert.
+- `what_was_asked_for_under_the_mute_is_not_said_when_it_is_lifted` (d): fails. The line waited behind the
+  alert and is said.
+- `with_the_sound_on_the_companion_says_one_line_after_the_other_as_before` (e): **passes there too**. It is
+  a guard on the queue, which was rewritten.
+
+`keeping_only_alerts_cuts_any_other_line_and_a_joined_piece_is_no_alert` in `voice_tests.rs` needs the new
+functions. `the_shows_mute_silences_the_companion_but_never_a_safety_alert` is replaced by the first.
+
+### For the lane
+
+```
+cargo check -p lumap-sources -p lumap-session -p lumap-app --all-features --all-targets
+cargo nextest run -p lumap-sources --no-fail-fast -E 'test(/voice|companion/)'
+cargo nextest run -p lumap-session --no-fail-fast -E 'test(/quiet|companion|music_transport|notify/)'
+cargo xtask docs
+```
+
+and then the commands of the second reading, unchanged.
+
+### Least sure of
+
+1. **The timing in the tests**: five frames of 0.2 s to a sentence of 0.5 s, and `tick_companion` with no
+   other gate shut. `SpokenShow::new` asserts that no gate is, so a failure there is the test's set-up.
+2. **An alert can still be lost, by ways that were there before.** An empty `/companion/say` stops the
+   voice, an alert's line too, under `M` as without it: a program can cut an alert short but not be heard.
+   With the sound on, the one waiting place goes to the newest line, so chat can take an alert's.
+3. **A sound that is not speech.** `dark_or_muted` still lets a sound past `M` while an alert's rules run,
+   such as a rule's `/game/sound/place`. That is the second reading's choice, it was not asked about, and
+   D3 with the one exception for words would have it silent. The lead should say.
+
+Who may set off an alert at all is the to-do `a-safety-source-proves-who-it-is`: until then a program that
+sends under a listed name has the owner's rule speak under `M`. It chooses when, not the rule's words.
+
+### For the last reader
+
+- `state/spoken.rs`, whole (103 lines): is there a way to `player` but `speak_line`?
+- `voice.rs`: `give` 339 to 363, `keep_only_alerts` 367 to 382, `dispatch` 410 to 421, and in `tick` the
+  loop over `poll_ready` and the `waiting.take()`: does the mark go with the line at each step?
+- `state/quiet.rs`: `note_what_comes` 465 and `safety_alert_acts` 486; `state/rules.rs`,
+  `dispatch_rule_event`: does anything leave between the two marks?
+- `state/companion.rs` 785 to 795: `speak_line` is now called before the bubble is made.
+- `state/quiet_tests.rs` from 459 to the end.
