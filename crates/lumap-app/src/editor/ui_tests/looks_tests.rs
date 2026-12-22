@@ -299,3 +299,31 @@ fn a_door_with_no_wall_in_the_picture_is_refused_in_plain_words() {
     assert_eq!(state.editor.project.surfaces, before.surfaces);
     assert_eq!(state.editor.status, lumap_core::behind_door::sides::NOWHERE);
 }
+
+#[test]
+fn the_sleeping_door_goes_on_the_chosen_surface_with_its_dial_and_one_undo_takes_it_away() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "The sleeping door");
+    let p = &h.state().editor.project;
+    let left = p.surface("wall-left").unwrap();
+    assert_eq!(left.source, "look-the-sleeping-door");
+    assert_eq!(left.blend_mode, BlendMode::Normal);
+    assert!(matches!(
+        p.source("look-the-sleeping-door").unwrap().kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::SleepingDoor,
+            audio_reactive: true,
+            ..
+        }
+    ));
+    // Its own setting is among the look's, under its own name.
+    h.state_mut().editor.selection = Selection::Source("look-the-sleeping-door".into());
+    settle(&mut h);
+    assert!(h.query_all_by_label("How lightly it sleeps").count() > 0);
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}

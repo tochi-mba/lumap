@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/scan/data.rs, crates/lumap-core/src/looks.rs, c
 depends: []
 added: 2026-12-15
 ---
-
 Build the door first. The whole-wall sleeper is the same animal at room size and can follow once
 creatures have their groundwork.
 
@@ -41,30 +40,7 @@ Cost: light. The lit door and face are baked; only the lids, pupils and one shad
 
 Size: medium. Wow: 5.
 
-Also asked for as "The Sleeper" (creatures 3d), to fold in:
-
-Pitch: The whole wall is the side of something huge and asleep: it breathes slowly, and now and
-then one enormous eye opens between the door and the shelf, looks at you, and closes.
-
-The moment: Nothing but slow breathing for twenty minutes, then an eye half a metre wide, with
-lids made of your own wall. A minute later you see that it is looking at you, and that everyone
-else in the room says the same.
-
-How it works: A wide, low mound is shaded as if it stood 4 cm out, lit from the lamp's side. What
-you see is the rim of that shading, a soft band moving 10 to 20 pixels with each breath, five
-breaths a minute. The lids are the scan photo of that exact patch of wall, stretched into three
-folds, so the skin has your wall's marks on it. The eye is maths: streaked iris, a pupil that
-widens in quiet and narrows when it is loud, a catch-light on the lamp's side. A picture that
-looks straight out seems to look at every viewer, so no tracking is needed; the camera only adds a
-small glance toward whoever moved. It wakes one to three times an hour by itself, on a sudden loud
-noise in the music, or when the controller's trigger is pulled. Creatures on the ledges stand
-still while it is open. With no scan photo the lids are plain warm light. With no music or people
-it still wakes on its own.
-
-Hard part: breathing that shows on an ordinary projector without lighting the whole wall. Light
-only the rim of the mound, never its middle, and fade it before the frame's edge.
-
-Walking away: a 4 to 5 cm bulge holds to about 45 degrees, and the stare works from every seat.
+"The Sleeper", the whole wall asleep, is its own to-do: look-the-sleeper.
 
 Detail added 2026-12-22 (checked against the code by grep, nothing run).
 
@@ -88,9 +64,7 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 
 **Done looks like, besides the tests above:** a UI test in crates/lumap-app/src/editor/ui_tests/looks_tests.rs opens the Library, finds the tile by its name, puts it on a surface and finds the dial by its label; `no_look_jumps_where_its_loop_comes_round` (generator/wall_tests.rs) passes, or names this look as an exception with the reason; renders through `lumap render` at door, shelf and square shapes were looked at; docs/design/looks.md has its line; CHANGELOG.md says "New look: The sleeping door".
 
-**The folded "The Sleeper" part is bigger than the look itself** and waits for the creatures' groundwork (the first line of this file). When the door look is taken, make it a to-do of its own with: the tile's name and picture, what it says with no scan and no camera, how the owner makes it wake or keeps it asleep (a button and a phone button beside the trigger), and that it never wakes on a loud noise more than once a minute.
-
-**Split when taken:** 1. One face on a door, tried on the wall in three drawings and one kept. 2. The three shapes. 3. Its own task with its own file: "The Sleeper", the whole wall with a scan photo, the half-metre eye, the camera's glance and the controller's trigger. That is a room effect for the Creatures & 3D tiles, needs a scan, and must say "Scan the room first" without one.
+**Split when taken:** 1. One face on a door, tried on the wall in three drawings and one kept. 2. The three shapes.
 
 ## Docs & ADRs to update
 
@@ -104,3 +78,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a4f5e0723dffbd3e3): Written 2026-12-22, not built or run: see docs/plans/untested/look-the-sleeping-door.md

@@ -108,6 +108,9 @@ pub enum GeneratorKind {
     /// Somebody's in there: light leaking out all round a closed door, strongest at the gap
     /// along the floor, and the shadows of feet going past under it. With music, a party.
     SomebodysInThere,
+    /// The sleeping door: a face asleep on warm wood, breathing slowly, that music wakes one eye
+    /// at a time.
+    SleepingDoor,
     /// Deep obsidian-and-gold recessed coffered gallery vault with floating kinetic astrolabe.
     AstrolabeVault,
     /// Midnight rain-drenched Kyoto garden window with lanterns and falling raindrops.

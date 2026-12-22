@@ -536,6 +536,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Two sets of fine rings drifting past each other in a slow moire. Best on a flat, sharp surface.",
     },
     Look {
+        name: "The sleeping door",
+        kind: GeneratorKind::SleepingDoor,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: true,
+        blurb: "A door with two closed eyes that breathes slowly. Play a song and it wakes up. For a door, a shelf back or a panel.",
+    },
+    Look {
         name: "Rain on glass",
         kind: GeneratorKind::Water,
         color: [0.35, 0.7, 1.0, 1.0],

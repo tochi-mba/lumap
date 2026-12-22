@@ -135,6 +135,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::SleepingDoor => Some(Dial {
+                label: "How lightly it sleeps",
+                range: (0.0, 1.0),
+                default: 0.5,
+                whole: false,
+            }),
             _ => None,
         }
     }
@@ -164,7 +170,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -221,6 +227,7 @@ impl GeneratorKind {
         Self::WindowLight,
         Self::CrtPhosphor,
         Self::KineticMoire,
+        Self::SleepingDoor,
         Self::HearthEmbers,
         Self::SolarNebula,
         Self::InkFlow,
@@ -279,7 +286,8 @@ impl GeneratorKind {
             | Self::SunShafts
             | Self::WindowLight
             | Self::CrtPhosphor
-            | Self::KineticMoire => GeneratorCategory::Facade,
+            | Self::KineticMoire
+            | Self::SleepingDoor => GeneratorCategory::Facade,
             Self::Water
             | Self::Fire
             | Self::Aurora
@@ -355,6 +363,7 @@ impl GeneratorKind {
             Self::SomebodysInThere => "Somebody's in there",
             Self::CrtPhosphor => "CRT phosphor",
             Self::KineticMoire => "Kinetic moire",
+            Self::SleepingDoor => "The sleeping door",
             Self::HearthEmbers => "Hearth embers",
             Self::SolarNebula => "Solar nebula",
             Self::InkFlow => "Ink flow",
