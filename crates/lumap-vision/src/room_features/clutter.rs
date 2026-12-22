@@ -1,6 +1,7 @@
 //! Clutter: where the photo is full of short edges every way. Light on it looks messy.
 
 use super::segments::Segment;
+use super::Scanned;
 use crate::correspondence::Correspondence;
 use crate::Gray;
 use lumap_core::geom::Vec2;
@@ -27,10 +28,10 @@ pub(super) struct Messy {
 
 impl Messy {
     /// Whether most of `s` lies in clutter.
-    pub fn holds(&self, s: &Segment) -> bool {
+    pub fn holds(&self, scan: &Scanned<'_>, s: &Segment) -> bool {
         let inside = (0..=20)
             .filter(|k| {
-                let p = s.a.lerp(s.b, f64::from(*k) / 20.0);
+                let p = scan.bent(s.a.lerp(s.b, f64::from(*k) / 20.0));
                 let (x, y) = ((p.x / self.cell) as usize, (p.y / self.cell) as usize);
                 x < self.size.0 && y < self.size.1 && self.dense[y * self.size.0 + x]
             })

@@ -23,6 +23,7 @@ impl ScanData {
             wall: self.wall.as_ref(),
             sharp: sharp.then_some(&self.sharp),
             reach: Some(&reach),
+            lens: self.lens(),
         });
     }
 
@@ -97,9 +98,11 @@ impl ScanData {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use crate::scan::data::LensInfo;
     use lumap_core::geom::Vec2;
+    use lumap_vision::lens::{LensDistortion, LensFit, LensSource};
     use lumap_vision::testroom::DrawnRoom;
-    use lumap_vision::Rgba;
+    use lumap_vision::{screen, Rgba};
 
     #[test]
     fn the_photo_is_cut_to_what_the_projector_lights() {
@@ -111,6 +114,43 @@ mod tests {
         assert!((t - (20.0 - 3.2) / 90.0).abs() < 1e-9 && (b - 73.2 / 90.0).abs() < 1e-9);
         scan.lit = None;
         assert!(scan.lit_frame().iter().eq([0.0, 0.0, 1.0, 1.0].iter()));
+    }
+
+    /// The lens the scan fitted is the one its edges are straightened with: a shelf bent along
+    /// the top of the photo is one edge with it, and stops short without.
+    #[test]
+    fn the_edges_are_found_through_the_lens_the_scan_knows() {
+        let room = DrawnRoom::high_shelf();
+        let (w, h) = room.camera.size;
+        let lens = LensDistortion {
+            k1: 0.03,
+            ..LensDistortion::identity(w, h)
+        };
+        let mut scan = crate::scan::drawn_scan("left", room.scan_through(&lens));
+        let mut worst = |known: Option<LensDistortion>| {
+            scan.stats.lens = known.map(|lens| {
+                LensInfo::from(LensFit {
+                    lens,
+                    rms_before: 1.0,
+                    rms_after: 0.2,
+                    samples: 400,
+                    error: 0.001,
+                    from: LensSource::Edges,
+                    rule: None,
+                })
+            });
+            scan.wall = screen::wall_with_lens(&scan.corr, known.as_ref());
+            scan.find_room_edges();
+            let judged = room.judge(&scan.features);
+            if judged.missed.is_empty() {
+                judged.worst_end()
+            } else {
+                f64::MAX
+            }
+        };
+        let (with, without) = (worst(Some(lens)), worst(None));
+        assert!(with < 45.0, "{with}");
+        assert!(without > 100.0, "{without}");
     }
 
     fn line(img: &mut Rgba, a: Vec2, b: Vec2, colour: [u8; 4]) {

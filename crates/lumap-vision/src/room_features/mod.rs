@@ -17,6 +17,7 @@ mod tests;
 
 use crate::correspondence::Correspondence;
 use crate::image::{Gray, Rgba};
+use crate::lens::LensDistortion;
 use crate::screen::Wall;
 use evidence::{Edge, Reads};
 use lumap_core::geom::Vec2;
@@ -244,6 +245,21 @@ pub struct Scanned<'a> {
     /// The projector's reach in its own pixels (see [`crate::reach`]), when known: an edge
     /// that lies along its border is where the light ends, never an edge of the room.
     pub reach: Option<&'a crate::reach::Reach>,
+    /// The camera's lens, when it bends the picture: its pixels are straightened with it before
+    /// a line is fitted to them, or a long edge near the picture's border breaks in two.
+    pub lens: Option<LensDistortion>,
+}
+
+impl Scanned<'_> {
+    /// Where the straightened place `p` is in the camera's own picture.
+    fn bent(&self, p: Vec2) -> Vec2 {
+        self.lens.map_or(p, |l| l.distort(p))
+    }
+
+    /// Where the place `p` of the camera's own picture is once it is straightened.
+    fn straight(&self, p: Vec2) -> Vec2 {
+        self.lens.map_or(p, |l| l.undistort(p))
+    }
 }
 
 /// The most edges offered first, and the most behind them.
@@ -298,7 +314,7 @@ pub fn extract(scan: &Scanned<'_>) -> Vec<RoomFeature> {
     };
     let across = lit[2] - lit[0];
     let least = (0.5 * LEVEL_LEAST * across).max(10.0);
-    let (pieces, loose) = segments::find(scan.white, least);
+    let (pieces, loose) = segments::find(scan.white, scan.lens.as_ref(), least);
     let lines = segments::merge(pieces, 0.045 * across);
     let messy = clutter::find(&loose, lit);
     let (level, upright) = (room_angle(&lines, 0.0), room_angle(&lines, 90.0));
@@ -318,7 +334,7 @@ pub fn extract(scan: &Scanned<'_>) -> Vec<RoomFeature> {
     let typical = typical_lift(scan);
     let mut edges: Vec<Found> = long_enough
         .iter()
-        .filter(|s| !(messy.holds(s) && s.length() < 0.25 * across))
+        .filter(|s| !(messy.holds(scan, s) && s.length() < 0.25 * across))
         .filter_map(|s| evidence::look(scan, s, room_beside(s, &long_enough)))
         .map(|e| judge(&e, (level, upright), typical, lit))
         .collect();
@@ -597,10 +613,11 @@ fn list(
         .iter()
         .map(|f| {
             let s = &f.edge.segment;
-            names::Placed::new(edge_feature(f, size, camera), [s.a, s.b], lit)
+            let ends = [s.a, s.b].map(|p| scan.bent(p));
+            names::Placed::new(edge_feature(scan, f, size, camera), ends, lit)
         })
         .collect();
-    out.extend(corners(&kept, size, camera, lit));
+    out.extend(corners(scan, &kept, size, camera, lit));
     for area in &messy.areas {
         let Some(quad) = clutter::in_projector(scan.corr, area) else {
             continue;
@@ -628,7 +645,12 @@ fn inside(points: &[Vec2], size: (f64, f64)) -> Vec<Vec2> {
 }
 
 /// One edge as a feature, still without its name.
-fn edge_feature(f: &Found, size: (f64, f64), camera: (f64, f64)) -> RoomFeature {
+fn edge_feature(
+    scan: &Scanned<'_>,
+    f: &Found,
+    size: (f64, f64),
+    camera: (f64, f64),
+) -> RoomFeature {
     let upright = f.kind == FeatureKind::Upright;
     let (quad, ends) = strip(f, size.1);
     // The same strip in the camera's picture, as thick there as a projector pixel is.
@@ -636,7 +658,8 @@ fn edge_feature(f: &Found, size: (f64, f64), camera: (f64, f64)) -> RoomFeature 
     let scale = s.length() / f.edge.ends[0].distance(f.edge.ends[1]).max(1e-9);
     let side = if upright { quad[1] } else { quad[3] };
     let across = f.edge.near.scale((quad[0].distance(side) * scale).max(2.0));
-    let seen = names::ordered([s.a, s.b], [s.a + across, s.b + across], upright);
+    let seen =
+        names::ordered([s.a, s.b], [s.a + across, s.b + across], upright).map(|p| scan.bent(p));
     let share = |p: Vec2| {
         Vec2::new(
             (p.x / size.0).clamp(0.0, 1.0),
@@ -664,6 +687,7 @@ fn edge_feature(f: &Found, size: (f64, f64), camera: (f64, f64)) -> RoomFeature 
 
 /// The corners where a level edge meets an upright one, both of them real.
 fn corners(
+    scan: &Scanned<'_>,
     edges: &[Found],
     size: (f64, f64),
     camera: (f64, f64),
@@ -686,6 +710,7 @@ fn corners(
                 continue;
             }
             made.push(at);
+            let seen = scan.bent(seen);
             let square = |p: Vec2, r: f64| {
                 [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
                     .map(|(x, y)| Vec2::new(p.x + x * r, p.y + y * r))

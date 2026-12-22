@@ -161,7 +161,7 @@ pub(super) enum Reads {
 /// An edge with what the scan knows about it.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Edge {
-    /// Where it is in the camera's picture.
+    /// Where it is in the camera's picture, straightened (see [`Scanned::lens`]).
     pub segment: Segment,
     /// What it is taken for.
     pub reads: Reads,
@@ -288,8 +288,10 @@ pub(super) fn look(scan: &Scanned<'_>, segment: &Segment, room: [f64; 2]) -> Opt
 }
 
 /// Walks the strip beside `segment` on the side `across` points to, out to `wide` pixels:
-/// calls `each` with how far along (pixels), how far in, and the camera pixel.
+/// calls `each` with how far along (pixels), how far in, and the camera pixel, which follows the
+/// edge as the lens bends it.
 fn strip(
+    scan: &Scanned<'_>,
     segment: &Segment,
     across: Vec2,
     (from, wide): (f64, f64),
@@ -304,7 +306,7 @@ fn strip(
                 f64::from(k),
                 from + f64::from(r) * (wide - from) / f64::from(rows - 1),
             );
-            let p = segment.a + along.scale(d) + across.scale(s);
+            let p = scan.bent(segment.a + along.scale(d) + across.scale(s));
             if p.x >= 0.0 && p.y >= 0.0 {
                 let (x, y) = (p.x as u32, p.y as u32);
                 if x < size.0 && y < size.1 {
@@ -323,14 +325,15 @@ fn side(scan: &Scanned<'_>, segment: &Segment, across: Vec2, room: f64) -> Side 
     let wide = (room - FROM).clamp(FROM + 1.2, REACH);
     let (mut light, mut dark, mut n) = (0.0, 0.0, 0.0f64);
     let mut readings = Vec::new();
-    strip(segment, across, (FROM, wide), size, |_, _, (x, y)| {
+    strip(scan, segment, across, (FROM, wide), size, |_, _, (x, y)| {
         light += f64::from(scan.white.get(x, y));
         dark += f64::from(scan.black.get(x, y));
         n += 1.0;
         if let Some(p) = scan.corr.get(x, y) {
             // Where the pixel's middle is, not where the walk was: a few pixels across, the
             // difference is as large as a stripe.
-            let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5) - segment.a;
+            let middle = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            let c = scan.straight(middle) - segment.a;
             let (d, s) = (c.dot(along), c.dot(across));
             readings.push(((d - half) / half, s / REACH, p));
         }
@@ -342,7 +345,7 @@ fn side(scan: &Scanned<'_>, segment: &Segment, across: Vec2, room: f64) -> Side 
         let mut sum = 0.0;
         for k in -4..=4 {
             let t = f64::from(k) / 5.0;
-            let c = segment.a + along.scale(half + t * half);
+            let c = scan.bent(segment.a + along.scale(half + t * half));
             sum += wall.to_projector(c)?.distance(f.at(t));
         }
         Some(sum / 9.0)
@@ -368,12 +371,19 @@ fn reach(
     let cells = (length / 2.0).ceil().max(1.0) as usize;
     let mut lit = vec![(0u32, 0u32); cells];
     let least = (0.3 * lift).max(LEAST_LIFT * 0.75);
-    strip(segment, across, (FROM, FROM + 3.0), size, |d, _, (x, y)| {
-        let cell = &mut lit[((d / 2.0) as usize).min(cells - 1)];
-        let up = f64::from(scan.white.get(x, y)) - f64::from(scan.black.get(x, y));
-        cell.0 += 1;
-        cell.1 += u32::from(up >= least && scan.corr.get(x, y).is_some());
-    });
+    strip(
+        scan,
+        segment,
+        across,
+        (FROM, FROM + 3.0),
+        size,
+        |d, _, (x, y)| {
+            let cell = &mut lit[((d / 2.0) as usize).min(cells - 1)];
+            let up = f64::from(scan.white.get(x, y)) - f64::from(scan.black.get(x, y));
+            cell.0 += 1;
+            cell.1 += u32::from(up >= least && scan.corr.get(x, y).is_some());
+        },
+    );
     let good: Vec<bool> = lit.iter().map(|(n, k)| *n > 0 && k * 2 >= *n).collect();
     // Something in front of it for a short way does not end it.
     let bridge = (cells / 12).max(3);
@@ -411,6 +421,7 @@ fn focus(scan: &Scanned<'_>, segment: &Segment, across: Vec2) -> Option<u32> {
     let sharp = scan.sharp?;
     let mut at = Vec::new();
     strip(
+        scan,
         segment,
         across,
         (FROM, REACH * 0.7),

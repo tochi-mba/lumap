@@ -9,6 +9,7 @@
 //! in the projector's picture is known, so what was found can be judged ([`DrawnRoom::judge`]).
 
 use crate::correspondence::Correspondence;
+use crate::lens::LensDistortion;
 use crate::room_features::{FeatureKind, RoomFeature};
 use crate::{Gray, Rgba};
 use lumap_core::geom::Vec2;
@@ -316,6 +317,17 @@ impl DrawnRoom {
         )
     }
 
+    /// A long shelf high on the wall and a camera close enough that it runs along the top of the
+    /// photo, nearly from side to side: where a wide lens bends an edge most.
+    #[must_use]
+    pub fn high_shelf() -> Self {
+        let shelf = bx([-1.25, 1.915, 0.0], [1.25, 1.95, 0.2], 0.62);
+        let edge = wt("high shelf", [[-1.25, 1.95, 0.2], [1.25, 1.95, 0.2]]);
+        let mut room = Self::base(vec![shelf], vec![], vec![edge], 0.0);
+        room.camera = Pinhole::new([0.12, 1.45, 3.1], [0.0, 1.3, 0.0], 3.0, (960, 540), 0.0);
+        room
+    }
+
     /// The same room from a projector with half as many pixels each way: quicker to work on.
     #[must_use]
     pub fn small(mut self) -> Self {
@@ -341,9 +353,19 @@ impl DrawnRoom {
     /// Scans the room: the two photos, the map and how sharp the projector is.
     #[must_use]
     pub fn scan(&self) -> DrawnScan {
+        let (w, h) = self.camera.size;
+        self.scan_through(&LensDistortion::identity(w, h))
+    }
+
+    /// The same scan from a camera whose `lens` bends its picture.
+    #[must_use]
+    pub fn scan_through(&self, lens: &LensDistortion) -> DrawnScan {
         let ((w, h), (pw, ph)) = (self.camera.size, self.projector.size);
         let (wide, n) = (f64::from(pw) / BANDS, (w * h) as usize);
-        let look = |x, y| self.hit_at(self.camera.at, self.camera.ray(Vec2::new(x, y)), 0.0, 1);
+        let look = |x, y| {
+            let ray = self.camera.ray(lens.undistort(Vec2::new(x, y)));
+            self.hit_at(self.camera.at, ray, 0.0, 1)
+        };
         let (mut proj, mut light, mut mark) =
             (vec![[f32::NAN; 2]; n], vec![(0.0, 0.0); n], vec![0u32; n]);
         for i in 0..n {

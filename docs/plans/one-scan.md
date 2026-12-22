@@ -172,6 +172,10 @@ lab, the phone and the room effects. `ledges-that-lean` is done with it.
 - **Pieces of one edge are joined** when they lie on one line and the gap is short beside them
   (the proximity rules of perceptual grouping). A least-squares line through all the readings
   then gives both ends and the angle.
+- **Through the lens first.** A wide lens bends a long edge into an arc, and an arc breaks in two. The
+  edge's pixels are straightened with the lens the scan fitted before a line is fitted or joined, and
+  the photo and the map are read along the arc as it really lies. Written 2026-12-22, not yet measured
+  on the saved scans.
 - **No vanishing points.** They would be 1 to 2 degrees wrong on the rig (below), and an edge
   measured by itself is better than that. Level and upright only sort the list.
 - **A depth step decides.** A smooth face is fitted to the map on each side of the edge. Where the
