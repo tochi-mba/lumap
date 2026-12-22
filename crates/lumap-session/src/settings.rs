@@ -142,6 +142,9 @@ pub struct Settings {
     /// Last night's show, open windows, and room state for one-click welcome resume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_night: Option<crate::recover::LastNight>,
+    /// When the last night was saved that *Start fresh instead* put away; a later one is offered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_night_hidden: Option<u64>,
 }
 
 /// Which shows are recorded without anyone pressing *Record now*.
@@ -699,6 +702,7 @@ impl Default for Settings {
             utc_offset: None,
             window: None,
             last_night: None,
+            last_night_hidden: None,
         }
     }
 }

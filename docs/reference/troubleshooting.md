@@ -21,7 +21,7 @@ most lines have a button that fixes them. Its lines are explained in
 Likely causes: the projector window is not open, the projector is on another display, blackout
 is on, or the master is at 0.
 
-1. Look at the output pill on the right of the top bar. `Output: Off` means no projector window
+1. Look at the output pill on the right of the top bar. `Wall: off` means no projector window
    is open: click it and choose **Show on wall**.
 2. If the line above the canvas says *The wall is black. Blackout is on.*, press `B` (or **End blackout**).
 3. Press `F10`. If it says *Blackout is on: the wall stays dark until it is lifted* or *The
@@ -475,7 +475,7 @@ you press **Noted**.
   camera in, then press **Check position**.
 - Show mode is off: that is on purpose. Press **Go live** when you are ready.
 - The card is missing from the welcome page: the show was never saved, or *Start fresh instead*
-  hid it. Open the show from **Open a show** instead.
+  hid it, which lasts until lumap has saved a later evening. Open the show from **Open a show** instead.
 
 See [The next evening](../ambient/after-a-restart.md#the-next-evening).
 

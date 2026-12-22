@@ -23,8 +23,8 @@ On the right, from the edge inwards:
   *Settings…*, *Lumap Co-Pilot*, *Command palette…*, *Hide coach bar* / *Show coach bar*, *Keyboard shortcuts* and *Check for updates*.
 - **Go live**: opens the check before going live (see [Going live](../perform/go-live.md#in-short)). `F10` does the
   same.
-- The **output pill**: `Output: Off`, `PREVIEW WINDOW` (projector windows open but not
-  full screen on a display), `LIVE: Disp 2`, `HOLDING WALL`, `DISCONNECTED` (a projector's display
+- The **output pill**: `Wall: off`, `PREVIEW WINDOW` (projector windows open but not
+  full screen on a display), `Wall: on` (hover it for the display), `HOLDING WALL`, `DISCONNECTED` (a projector's display
   is unplugged) or `BLACKOUT`. Click it for *Output & Wall Routing*: *Show on wall* / *Close
   projectors*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold the wall* (press it
   again to let the wall follow you), *Send to the wall* (greyed out until you hold the wall), *Blackout*, *Simulated wall*,

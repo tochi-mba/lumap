@@ -233,7 +233,7 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
     settle(&mut h);
 
     assert!(h.state().editor.open_outputs.is_empty());
-    click(&mut h, "Output: Off");
+    click(&mut h, "Wall: off");
     click(&mut h, "Turn the wall on");
     assert!(!h.state().editor.open_outputs.is_empty());
     assert!(h.query_by_label("PREVIEW WINDOW").is_some());
@@ -241,14 +241,14 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
     click(&mut h, "Turn the wall off");
     click(&mut h, "Close output menu");
     assert!(h.state().editor.open_outputs.is_empty());
-    assert!(h.query_by_label("Output: Off").is_some());
+    assert!(h.query_by_label("Wall: off").is_some());
 
     // Two-display check: unplaced outputs automatically place onto free displays when opened.
     let mut project = demo_project();
     project.outputs[0].placement = None;
     project.outputs[1].placement = None;
     let mut placed_h = harness(Editor::new(project, None));
-    click(&mut placed_h, "Output: Off");
+    click(&mut placed_h, "Wall: off");
     click(&mut placed_h, "Turn the wall on");
     assert!(!placed_h.state().editor.open_outputs.is_empty());
     assert!(placed_h
@@ -258,7 +258,7 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
         .outputs
         .iter()
         .any(|o| o.placement.is_some()));
-    assert!(placed_h.query_by_label("LIVE: Disp 2").is_some());
+    assert!(placed_h.query_by_label("Wall: on").is_some());
 
     design_surfaces(&mut h);
     click(&mut h, "right");
@@ -296,7 +296,7 @@ fn stale_disconnected_placement_auto_replaces_onto_free_projector_and_single_dis
         y: 0,
     });
     let mut h = harness(Editor::new(project, None));
-    click(&mut h, "Output: Off");
+    click(&mut h, "Wall: off");
     click(&mut h, "Turn the wall on");
     assert_eq!(
         h.state().editor.project.outputs[0]
@@ -313,7 +313,7 @@ fn stale_disconnected_placement_auto_replaces_onto_free_projector_and_single_dis
     let mut single_h = harness(Editor::new(single_project, None));
     single_h.state_mut().monitors.truncate(1);
     settle(&mut single_h);
-    click(&mut single_h, "Output: Off");
+    click(&mut single_h, "Wall: off");
     click(&mut single_h, "Turn the wall on");
     assert!(
         single_h.state().editor.status.contains("Win+P"),
@@ -377,7 +377,7 @@ fn five_workspace_top_bar_is_single_row_at_800x500_1280x760_and_4k() {
             assert!(rect.max.x <= w + 0.5, "{w}x{h_px}: {lbl} clipped");
         }
         let perform_right = tabs.last().unwrap().1.max.x;
-        for ctrl in ["Menu", "Go live", "Output: Off"] {
+        for ctrl in ["Menu", "Go live", "Wall: off"] {
             let r = h.get_by_label(ctrl).rect();
             assert!(
                 (r.center().y - top_y).abs() <= 2.0,
@@ -502,21 +502,21 @@ fn starter_and_studio_mode_toggle_persists_to_settings() {
 fn output_pill_reports_honest_states_and_popover_controls() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    assert!(h.query_by_label("Output: Off").is_some());
+    assert!(h.query_by_label("Wall: off").is_some());
 
     // Open on single floating preview -> PREVIEW WINDOW (never LIVE fullscreen).
     h.state_mut().monitors.truncate(1);
     settle(&mut h);
-    click(&mut h, "Output: Off");
+    click(&mut h, "Wall: off");
     click(&mut h, "Turn the wall on");
     assert!(h.query_by_label("PREVIEW WINDOW").is_some());
 
-    // Reconnect DISPLAY2 and place left onto it -> LIVE: Disp 2.
+    // Reconnect DISPLAY2 and place left onto it -> Wall: on.
     h.state_mut().monitors = monitors();
     let disp2 = h.state().monitors[1].clone();
     h.state_mut().editor.place_output("left", Some(&disp2));
     settle(&mut h);
-    assert!(h.query_by_label("LIVE: Disp 2").is_some());
+    assert!(h.query_by_label("Wall: on").is_some());
 
     // Test Card & Identify inside popover.
     click(&mut h, "Flash the names");
@@ -552,7 +552,7 @@ fn output_pill_reports_honest_states_and_popover_controls() {
 fn hold_wall_freezes_output_scene_until_the_push() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    click(&mut h, "Output: Off");
+    click(&mut h, "Wall: off");
     click(&mut h, "Turn the wall on");
     let baseline = h.state_mut().editor.output_scene("left").unwrap();
     let surf_id = h.state().editor.project.surfaces_for_output("left")[0]

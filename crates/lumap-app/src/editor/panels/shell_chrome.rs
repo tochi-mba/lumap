@@ -381,12 +381,24 @@ fn error_toast(ui: &mut egui::Ui, state: &mut PanelState, actions: Option<&mut A
             crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Danger);
             if e.contains("in Rig") || e.contains("Add a projector") {
                 if let Some(act) = actions {
+                    // An error about a camera is put right on the Camera card, not on the stage.
+                    let camera = e.to_lowercase().contains("camera");
+                    let where_to = if camera {
+                        "Open the Camera card in Rig"
+                    } else {
+                        "Open Rig stage view to add or place a projector"
+                    };
                     if ui
                         .small_button("Go to Rig")
-                        .on_hover_text("Open Rig stage view to add or place a projector")
+                        .on_hover_text(where_to)
                         .clicked()
                     {
-                        act.open_stage_view = true;
+                        if camera {
+                            state.workspace = Workspace::Rig;
+                            state.cameras_ui.bring_card = true;
+                        } else {
+                            act.open_stage_view = true;
+                        }
                         state.error = None;
                     }
                 }

@@ -463,6 +463,10 @@ impl LumapApp {
             self.settings.recent.retain(|p| p != &path);
             self.settings.save();
         }
+        if let Some(saved_at) = actions.hide_last_night {
+            self.settings.last_night_hidden = Some(saved_at);
+            self.settings.save();
+        }
         if let Some(dir) = actions.open_folder {
             lumap_sources::live_input::os::open_in_file_manager(&dir);
         }
@@ -508,10 +512,11 @@ impl LumapApp {
         if actions.quick_scan_room {
             self.panels.home = false;
             self.panels.workspace = panels::shell::Workspace::Rig;
-            if !self.editor.project.outputs.is_empty() {
-                if let Err(e) = self.start_scan(super::scan::Kind::Full, None, Instant::now()) {
-                    self.panels.error = Some(e);
-                }
+            if self.editor.project.outputs.is_empty() {
+                // The card at the top of Rig has the button, and then offers the scan.
+                self.editor.status = "A scan needs a projector. Add one first, here in Rig.".into();
+            } else if let Err(e) = self.start_scan(super::scan::Kind::Full, None, Instant::now()) {
+                self.panels.error = Some(e);
             }
         }
         if let Some(tab) = actions.open_calibration_studio {

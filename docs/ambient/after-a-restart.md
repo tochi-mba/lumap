@@ -88,5 +88,5 @@ night*, with one bright button: **Put last night's show back on the wall**.
 
 What it did stays in one sentence beside the line about the wall, above the canvas and in the
 live console: what came back, which projector to turn on, what the check found. It stays until
-you press **Noted** or open another show. *Start fresh instead* hides the card; the show file
-stays where it is.
+you press **Noted** or open another show. *Start fresh instead* hides the card, also after
+a restart, until there is a later evening to go back to; the show file stays where it is.

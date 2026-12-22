@@ -1,6 +1,6 @@
 //! Top-bar Output Status Pill and rich Monitor Picker popover.
 //!
-//! Surfaces unambiguous preview-vs-live state (`Output: Off`, `LIVE: Disp 2`, `PREVIEW WINDOW`,
+//! Surfaces unambiguous preview-vs-live state (`Wall: off`, `Wall: on`, `PREVIEW WINDOW`,
 //! `DISCONNECTED`, `HOLDING WALL`, `BLACKOUT`) plus 1-click wall controls (`Flash the names`,
 //! `Test picture`, `Hold Wall`, `Push changes to wall`) and monitor click-to-assign.
 
@@ -43,15 +43,15 @@ pub enum OutputStatus {
 impl OutputStatus {
     /// Visible top-bar badge text.
     #[must_use]
-    pub fn label(&self) -> String {
+    pub const fn label(&self) -> &'static str {
         match self {
-            Self::Blackout => "BLACKOUT".into(),
-            Self::Off => "Output: Off".into(),
-            Self::Disconnected => "DISCONNECTED".into(),
-            Self::HoldingWall => "HOLDING WALL".into(),
-            Self::LiveFullscreen(disp) => format!("LIVE: {disp}"),
-            Self::NotFullscreen => "NOT FULL SCREEN".into(),
-            Self::PreviewWindow => "PREVIEW WINDOW".into(),
+            Self::Blackout => "BLACKOUT",
+            Self::Off => "Wall: off",
+            Self::Disconnected => "DISCONNECTED",
+            Self::HoldingWall => "HOLDING WALL",
+            Self::LiveFullscreen(_) => "Wall: on",
+            Self::NotFullscreen => "NOT FULL SCREEN",
+            Self::PreviewWindow => "PREVIEW WINDOW",
         }
     }
 
@@ -93,7 +93,7 @@ impl OutputStatus {
     }
 }
 
-/// Short display label for the compact top-bar pill (`"Disp 2"` for `\\.\DISPLAY2`).
+/// Short display label for the pill's hover text (`"Disp 2"` for `\\.\DISPLAY2`).
 #[must_use]
 pub fn short_display_name(m: &MonitorInfo) -> String {
     if m.name.to_ascii_lowercase().contains("display") {
@@ -195,17 +195,12 @@ pub fn pill_and_popover(
 ) {
     let status = classify(editor, monitors);
     let label = status.label();
-    let compact = if let OutputStatus::LiveFullscreen(display) = &status {
-        if display.chars().count() > 18 {
-            format!("LIVE: {}...", display.chars().take(15).collect::<String>())
-        } else {
-            label.clone()
-        }
-    } else {
-        label.clone()
+    let on = match &status {
+        OutputStatus::LiveFullscreen(display) => format!("{label}, {display}"),
+        _ => label.to_string(),
     };
-    let pill_r = interactive_pill(ui, &compact, status.tone())
-        .on_hover_text(format!("{label}\n{}", status.hint()));
+    let pill_r = interactive_pill(ui, label, status.tone())
+        .on_hover_text(format!("{on}\n{}", status.hint()));
     hint_on_hover(&mut state.info_hint, &pill_r, status.hint());
     if pill_r.clicked() {
         state.output_popover_open = !state.output_popover_open;
@@ -635,5 +630,58 @@ mod tests {
             panic!("display button focus sets preview");
         };
         assert_eq!(req.preview.output, "left");
+    }
+
+    #[test]
+    fn the_pill_says_wall_on_or_off_and_names_the_display_on_hover() {
+        let display = |n: i32| MonitorInfo {
+            name: format!(r"\\.\DISPLAY{n}"),
+            x: (n - 1) * 1920,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            scale: 1.0,
+        };
+        let monitors = vec![display(1), display(2)];
+        let mut editor = Editor::new(demo_project(), None);
+        editor.place_output("left", Some(&monitors[1]));
+        let rig = PopoverRig {
+            editor,
+            state: PanelState::default(),
+            monitors,
+            actions: Actions::default(),
+            seen_preview: None,
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1024.0, 640.0))
+            .build_ui_state(
+                |ui, r: &mut PopoverRig| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    pill_and_popover(
+                        ui,
+                        1024.0,
+                        &mut r.editor,
+                        &mut r.state,
+                        &r.monitors,
+                        Some(r"\\.\DISPLAY1"),
+                        &mut r.actions,
+                    );
+                },
+                rig,
+            );
+        h.run_steps(3);
+        assert!(h.query_by_label("Wall: off").is_some());
+
+        h.state_mut().editor.open_outputs = vec!["left".into()];
+        h.run_steps(3);
+        assert!(h.query_by_label("Wall: off").is_none());
+        h.get_by_label("Wall: on").hover();
+        // Half a second of a still pointer brings the hover text up; a step is a quarter of one.
+        h.run_steps(6);
+        assert!(h.query_by_label_contains("Wall: on, Disp 2").is_some());
     }
 }

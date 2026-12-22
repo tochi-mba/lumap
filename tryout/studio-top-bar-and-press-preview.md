@@ -24,7 +24,7 @@ from.
 
 ## Steps to try
 
-1. Press the output pill at the top right (it says `Output: Off`). *See:* *Output & Wall
+1. Press the output pill at the top right (it says `Wall: off`). *See:* *Output & Wall
    Routing* with its list. Press *Hold the wall*. *See:* the pill says `HOLDING WALL` and the
    line above the canvas says *Wall held*. Press *Let it follow again*.
 2. Press **Blackout** in the top bar. *See:* the button now says *End blackout*, the pill says

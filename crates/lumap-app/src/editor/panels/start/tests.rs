@@ -59,6 +59,10 @@ fn harness_for(
                 if actions.open_path.is_some() {
                     r.last_actions.open_path = actions.open_path;
                 }
+                // As the app does (`frame_actions.rs`).
+                if actions.hide_last_night.is_some() {
+                    r.settings.last_night_hidden = actions.hide_last_night;
+                }
                 r.last_actions.open_placed_outputs |= actions.open_placed_outputs;
                 r.last_actions.check_placed |= actions.check_placed;
                 r.last_actions.continue_last_night |= actions.continue_last_night;

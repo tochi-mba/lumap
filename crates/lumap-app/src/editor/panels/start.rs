@@ -726,13 +726,12 @@ fn continue_last_night_card(
         ctx.settings.last_night.clone(),
         || ctx.settings.effective_last_night(),
     );
-    let dismiss_key = egui::Id::NULL.with("lumap-welcome-dismiss-ln");
     let err_key = egui::Id::NULL.with("lumap-welcome-dismiss-ln-err");
     if let Some(last) = last {
-        if ui.data(|d| d.get_temp::<u64>(dismiss_key)) == Some(last.saved_at_unix) {
+        if ctx.settings.last_night_hidden == Some(last.saved_at_unix) {
             return false;
         }
-        render_last_night_card(ui, &last, ctx, dismiss_key, actions);
+        render_last_night_card(ui, &last, ctx, actions);
         return true;
     }
     let Some(msg) = trouble.filter(|_| !ui.data(|d| d.get_temp::<bool>(err_key)).unwrap_or(false))
@@ -757,7 +756,6 @@ fn render_last_night_card(
     ui: &mut egui::Ui,
     last: &crate::recover::LastNight,
     ctx: &StartPageCtx<'_>,
-    dismiss_key: egui::Id,
     actions: &mut Actions,
 ) {
     let show = last.display_show_name();
@@ -843,7 +841,7 @@ fn render_last_night_card(
                 egui::WidgetInfo::labeled(egui::Role::Button, true, START_FRESH_INSTEAD)
             });
             if fresh.clicked() {
-                ui.data_mut(|d| d.insert_temp(dismiss_key, last.saved_at_unix));
+                actions.hide_last_night = Some(last.saved_at_unix);
             }
         });
         if !file_ok {

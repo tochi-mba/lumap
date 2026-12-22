@@ -2,6 +2,7 @@
 //! quiet way beside it, and what helps when it does not go as it should.
 
 use super::{Asked, Run, View};
+use crate::editor::panels::start::CONTINUE_LAST_NIGHT_BUTTON;
 use crate::editor::panels::steps::setup::display_name;
 use lumap_session::first_light::{name, Eye, Page, Press};
 use std::time::Duration;
@@ -243,9 +244,19 @@ fn kept(run: &Run) -> Words {
     } else {
         "Your wall is alive"
     };
-    let says = first.file().map_or_else(String::new, |file| {
-        format!("Saved as {}, in {}.", name::of(file), name::place(file))
+    let saved = first.file().map_or_else(String::new, |file| {
+        format!("Saved as {}, in {}. ", name::of(file), name::place(file))
     });
+    // The wall goes dark with lumap, and only this button of the start page lights it again.
+    let tomorrow = if first.practice() {
+        "Tomorrow, open lumap: it is under Recent shows.".to_string()
+    } else {
+        format!(
+            "It plays while lumap is open. Tomorrow, open lumap and press \
+             {CONTINUE_LAST_NIGHT_BUTTON}."
+        )
+    };
+    let says = saved + &tomorrow;
     Words::new(title, says)
         .main("Open my show", Press::Open)
         .other("Pick another one", Press::Back)
