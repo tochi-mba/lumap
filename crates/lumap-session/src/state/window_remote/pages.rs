@@ -2,7 +2,7 @@
 
 use super::{Editor, Shown, Who, WindowRemote, ERR_STOPPED};
 use crate::displays::MonitorInfo;
-use lumap_core::project::SourceKind;
+use lumap_core::project::{IdKind, SourceKind};
 use lumap_core::web_page::PageAddress;
 use lumap_sources::live_input::screens::{ScreenRect, ScreenTarget};
 use lumap_sources::live_input::web_page::{
@@ -101,6 +101,8 @@ struct Page {
 pub(super) struct Pages {
     opening: Option<Opening>,
     open: BTreeMap<String, Page>,
+    /// The surfaces each page's screen was put on last, and in which show. Only in memory.
+    was_on: BTreeMap<String, (u64, Vec<String>)>,
     closing: Vec<Closing>,
     failed: Option<FailedPage>,
 }
@@ -459,6 +461,42 @@ impl Editor {
             }
     }
 
+    /// The screen a page had on one of `surfaces` before, now that nothing in the show uses it,
+    /// and the name a person gave it. It is known by where it was, never by its address: lumap
+    /// keeps none.
+    fn earlier_page(&self, surfaces: &[String]) -> Option<(String, Option<String>)> {
+        self.project.sources.iter().find_map(|source| {
+            let SourceKind::Screen(share) = &source.kind else {
+                return None;
+            };
+            let (session, on) = self.window_remote.pages.was_on.get(&source.id)?;
+            let mine = *session == self.session_id
+                && on.iter().any(|s| surfaces.contains(s))
+                && self
+                    .shared_here(&source.id, &share.app)
+                    .is_some_and(|h| h.page)
+                && !self.show_names(&source.id);
+            // A site's name is the one lumap gives, and says nothing of the next page.
+            let site = PageAddress::read(&format!("https://{}", share.called));
+            let by_hand = !share.called.is_empty() && !site.is_ok_and(|p| p.site() == share.called);
+            mine.then(|| (source.id.clone(), by_hand.then(|| share.called.clone())))
+        })
+    }
+
+    /// Anything in the show uses the source `id`: a surface, a picture made of others, an
+    /// ambient piece, a cue, a rule, a controller. It is whatever deleting the source would
+    /// change besides the list of content.
+    fn show_names(&self, id: &str) -> bool {
+        if self.project.source_in_use(id) {
+            return true;
+        }
+        let mut without = self.project.clone();
+        without.sources.retain(|s| s.id != id);
+        let mut forgotten = self.project.clone();
+        forgotten.forget_id(IdKind::Source, id);
+        forgotten != without
+    }
+
     fn step_opening(&mut self) {
         let now = self.window_remote.clock;
         let Some(mut o) = self.window_remote.pages.opening.take() else {
@@ -504,15 +542,18 @@ impl Editor {
             self.screens.monitors.clone(),
             self.screens.editor_monitor.clone(),
         );
-        let put = self.put_screen_on_surfaces(
+        let (over, name) = self.earlier_page(&o.surfaces).unzip();
+        let name = name.flatten();
+        let put = self.put_screen_over(
             ScreenTarget::Window {
                 hwnd: window.hwnd,
                 pid: window.pid,
             },
-            o.page.site(),
+            name.as_deref().unwrap_or_else(|| o.page.site()),
             &o.surfaces,
             &monitors,
             own.as_deref(),
+            over.as_deref(),
         );
         screens.set_picker_open(self.lists_windows());
         match put {
@@ -546,7 +587,13 @@ impl Editor {
                 .windows
                 .insert(screen.to_string(), (window.hwnd, window.pid));
         }
-        w.pages.open.insert(screen.to_string(), page);
+        w.pages
+            .was_on
+            .insert(screen.to_string(), (self.session_id, o.surfaces.clone()));
+        // Its earlier page may have left the wall only this moment, and is still to be closed.
+        if let Some(old) = w.pages.open.insert(screen.to_string(), page) {
+            w.close_window(old.window);
+        }
         let app = match self.project.source(screen).map(|s| &s.kind) {
             Some(SourceKind::Screen(share)) => share.app.clone(),
             _ => String::new(),
