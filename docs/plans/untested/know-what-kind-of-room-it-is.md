@@ -23,6 +23,8 @@ All with `cargo nextest run -p lumap-vision calib::trust`:
   rooms have a leaning wall, wrong level edges or a guessed focal length; half of each kind have two
   faces only, and none of those may be `Full`)
 - `a_third_face_along_one_of_the_two_does_not_check_the_other`
+- `the_halves_of_one_wall_do_not_check_each_other`
+- `walls_in_halves_are_known_only_with_a_face_of_a_third_direction`
 - `depth_that_is_called_known_is_right_up_to_one_scale`
 - `one_flat_wall_is_never_called_known_whatever_rule_and_edges_come_with_it` (40 walls)
 - `too_few_readings_say_nothing`
@@ -248,3 +250,49 @@ What the lane should watch:
 - `cargo nextest run -p lumap-vision lens homography`
 
 Verdict: ready for the lane, with doubts (two walls seen as four faces, wrong alike on one wall, are still answered `Full`; settle to-do point 6 before anything reads `Full`)
+
+## Third pass: halves of one wall
+
+2026-12-22, not built or run. The remedy of the second reading is in: `others_off_deg` leaves out, with a
+face, every face whose level ray is within `FACE_OFF_DEG` (3 degrees) of its own, solves, and puts them
+back. **The rule now:** `Full` needs every face with level edges to agree with where faces of *another*
+direction alone put infinity. If they cannot say it surely, the answer is `FacesUnchecked`, or
+`DepthUnsureTilt` where last time's infinity is given and passes its tests; both as before. No bound of
+any test was changed.
+
+Numbers from the Python copy (a copy, not the code), on the rooms the new tests draw: each wall seen as
+two faces, parted 0.7 m from the corner.
+
+| Rooms | Rooms | `Full` before | `Full` now | Now, the rest |
+| --- | --- | --- | --- | --- |
+| Both halves of a wall wrong alike by 5 to 25 degrees | 100 | 98 | 0 | 99 unchecked, 1 faces only |
+| The same, with a board | 100 | 16 | 0 | 89 refused, 11 unchecked |
+| Sound | 40 | 40 | 0 | 40 unchecked |
+| Sound, with a board | 100 | 97 | 79 (none over 2.4 degrees off) | 18 unchecked, 3 refused |
+| Of those, board and walls 15 degrees apart or more | 68 | 66 | 66 | 2 refused |
+
+So a sound room with its walls in halves can still be `Full`, but only with a face of a third direction.
+Four sound faces of two directions are `FacesUnchecked`, like a plain corner.
+
+Rooms of the older tests whose answer changes in the copy: none of 133 (the 100 random rooms, the 12 with
+a board along a wall, seeds 1000 to 1009, the 10 leaning walls, seed 4 with its whole chain of answers).
+The flat walls, the parallel faces and the room with too few readings are answered before this check.
+
+Halves that are both wrong but not alike (80 rooms with 2.5 to 3.5 degrees between them, 80 with 3.5 to 6):
+none `Full`. A half just outside the 3 degrees is still asked, and is then itself over 3 degrees off.
+
+New tests:
+- `the_halves_of_one_wall_do_not_check_each_other`: 12 rooms wrong alike and 6 more with a board, none with
+  depth. In the copy the old rule says `Full` for all of the 12.
+- `walls_in_halves_are_known_only_with_a_face_of_a_third_direction`: 3 sound rooms without a board are
+  `FacesUnchecked`; of 6 with one 15 degrees from both walls at most one may be missed (none is in the
+  copy), and none may have a face over 3 degrees off.
+
+Least sure of:
+- Level edges wrong in two of three directions at once, in a way that agrees, are still `Full`: 2 of 80 rooms
+  in the copy (17 and 23 degrees off), before and now. No test draws them.
+- With a board, the smallest half has about 109 readings, and a face needs 60 good ones. If the Rust drops a
+  face, `worst_face_deg` stops on its own count of the faces, not on a wrong answer. In the copy all five stay.
+- A room with a faulty two-view rule is refused though sound (2 of 68); the Rust draws other samples.
+- The two new tests judge 27 rooms and draw 8 more: some seconds, not measured.
+- Whoever reads this next should not be its writer.

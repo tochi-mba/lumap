@@ -16,13 +16,15 @@
 //! **What checks the level edges.** Two faces with up and level each give four equations, but
 //! the one left over only says "up" twice. Level edges that are wrong on one face (a slanted
 //! board's taken for the wall's) satisfy them all: that face turns about up and its depth moves.
-//! So depth is known only when each face's level edges agree with where the *other* faces alone
-//! put infinity. A third face along one of the two is not enough: nothing checks the odd one.
-//! Otherwise the answer is [`Knows::FacesUnchecked`].
+//! So depth is known only when each face's level edges agree with where the faces of *another*
+//! direction alone put infinity. Faces whose level edges run within 3 degrees of its own do not
+//! count: a wall seen as two faces, a door in it say, would check itself, and the same wrong edges
+//! on both halves would pass. So three level directions are needed, however many faces there are.
+//! Otherwise the answer is [`Knows::FacesUnchecked`], or [`Knows::DepthUnsureTilt`] where the last
+//! scan's infinity helps.
 //!
-//! **What this cannot see.** Level edges wrong on two faces at once, in a way that agrees. Two
-//! walls that each come as two faces are the case to fear: the halves of a wall check each other,
-//! so the same wrong level edges on both halves are still called [`Knows::Full`].
+//! **What this cannot see.** Level edges wrong in two of the three directions at once, in a way
+//! that agrees.
 
 use super::directions::{CameraIntrinsics, Direction3};
 use crate::correspondence::Correspondence;
@@ -166,8 +168,8 @@ pub struct Tested {
     pub left_over: Option<f64>,
     /// The most a face is off its own photo edges, in degrees.
     pub off_edges_deg: Option<f64>,
-    /// The most a face is off its own level edges when only the other faces say where infinity
-    /// is, in degrees; none when they cannot say it for every face.
+    /// The most a face is off its own level edges when only the faces of another direction say
+    /// where infinity is, in degrees; none when they cannot say it for every face.
     pub others_off_deg: Option<f64>,
     /// The most a face turns when the focal length is two errors off, in degrees.
     pub focal_turns_deg: Option<f64>,
@@ -471,20 +473,26 @@ fn strength(planes: &[Plane], up: Option<&Direction3>, rows: &[(&Plane, Directio
     least / error.max(1e-12)
 }
 
-/// The most any face is off its own level edges when they are left out and the other faces alone
-/// say where infinity is, in degrees. `None` when for some face the others cannot say it surely:
-/// then nothing checks that face.
+/// The most any face is off its own level edges when those of every face along it are left out
+/// and the faces of another direction alone say where infinity is, in degrees. `None` when for
+/// some face they cannot say it surely: then nothing checks that face.
 fn others_off_deg(planes: &mut [Plane], up: Option<&Direction3>) -> Option<f64> {
+    let along = FACE_OFF_DEG.to_radians().cos();
+    let levels: Vec<Option<Direction3>> = planes.iter().map(|p| p.level).collect();
     let mut most: f64 = 0.0;
-    for i in 0..planes.len() {
-        let Some(level) = planes[i].level.take() else {
-            continue;
-        };
+    for (i, own) in levels.iter().enumerate() {
+        let Some(own) = own else { continue };
+        // This leaves out the face's own too.
+        for (p, level) in planes.iter_mut().zip(&levels) {
+            p.level = level.filter(|l| dot3(l.ray, own.ray).abs() <= along);
+        }
         let others = solve(planes, up);
-        planes[i].level = Some(level);
+        for (p, level) in planes.iter_mut().zip(&levels) {
+            p.level = *level;
+        }
         let infinity = others.filter(Solved::sure)?.infinity;
         let facing = norm3(sub3(planes[i].q, infinity));
-        let off = dot3(facing, level.ray).abs().min(1.0).asin();
+        let off = dot3(facing, own.ray).abs().min(1.0).asin();
         most = most.max(off.to_degrees());
     }
     Some(most)

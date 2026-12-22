@@ -37,8 +37,9 @@ or "does not agree with itself". It also solves for where infinity is (step 3 of
 a wrong focal length fits as well as the truth, so the misfit alone never decides: a flat wall is asked for first, and
 a known depth must be sure, agree with each face's own photo edges, lie in front of the camera and survive the focal
 length's own error. Two walls alone never give a known depth: level edges read wrongly on one of them fit just as well.
-It takes a third face that turns another way, so that each face's edges are checked by the others. One gap is left: two
-walls that each come as two faces, with the same wrong level edges on both halves of one, are still called known.
+It takes a third face that turns another way, so that each face's edges are checked by faces of another direction. The
+halves of one wall (a door in it is its own face) do not check each other. Level edges read wrongly in two of the three
+directions at once, in a way that agrees, are still not seen.
 
 Stages three and four lean on each other: planes first, depth second. The second pass (`one-second-pass`) comes after
 stage two: it is the only place where extra photos are taken.

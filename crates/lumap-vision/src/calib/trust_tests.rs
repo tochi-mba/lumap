@@ -26,6 +26,8 @@ enum Fault {
     Leaning,
     /// The level edges on one face, any of them, are another thing's, turned by 12 to 25 degrees.
     WrongLevel,
+    /// The level edges on all of one of the two walls are, turned by 5 to 25 degrees.
+    WrongWall,
     /// The focal length is a guess, and about 15 % off.
     GuessedFocal,
 }
@@ -348,8 +350,22 @@ const DOWN: [f64; 3] = [0.0, 1.0, 0.0];
 /// where it starts to depend on the room.
 const WELL_APART_DEG: f64 = 15.0;
 
+/// Where a wall that is seen as two faces is parted, in metres from the corner.
+const SEAM: f64 = 0.7;
+
 /// A corner of a room, its walls 75 to 115 degrees apart, with `third` before it.
 fn corner(seed: u64, fault: Fault, third: Third) -> Drawn {
+    corner_seen(seed, fault, third, false)
+}
+
+/// The same corner with each wall seen as two faces, and any fault of a wall on both. Not for a
+/// leaning wall, whose upright edges [`scan`] leaves out by its place in the list.
+fn corner_in_halves(seed: u64, fault: Fault, third: Third) -> Drawn {
+    assert_ne!(fault, Fault::Leaning);
+    corner_seen(seed, fault, third, true)
+}
+
+fn corner_seen(seed: u64, fault: Fault, third: Third, halves: bool) -> Drawn {
     let mut rng = Rng::new(seed);
     let away = rng.between(2.2, 3.6);
     let on = [rng.between(-0.4, 0.4), 0.0, away * 1.1];
@@ -402,11 +418,29 @@ fn corner(seed: u64, fault: Fault, third: Third) -> Drawn {
         let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
         turned[face] += side * rng.between(12.0, 25.0).to_radians();
     }
+    if fault == Fault::WrongWall {
+        let face = walls.len() - 1 - usize::from(rng.unit() < 0.5);
+        let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        turned[face] += side * rng.between(5.0, 25.0).to_radians();
+    }
     let mut edges: Vec<[f64; 3]> = turned.into_iter().map(level).collect();
     if fault == Fault::Leaning && walls.len() == 3 {
         // `scan` leaves out the upright edges of the second face: keep that the leaning one.
         walls.swap(1, 2);
         edges.swap(1, 2);
+    }
+    if halves {
+        // The two walls come last.
+        for i in (walls.len() - 2..walls.len()).rev() {
+            let far = Wall {
+                from: SEAM,
+                ..walls[i]
+            };
+            let edge = edges[i];
+            walls[i].to = SEAM;
+            walls.insert(i + 1, far);
+            edges.insert(i + 1, edge);
+        }
     }
     scan(&mut rng, &walls, &edges, away, fault)
 }
@@ -486,6 +520,58 @@ fn a_third_face_along_one_of_the_two_does_not_check_the_other() {
     }
     // Where the odd wall's edges are the wrong ones everything else fits.
     assert!(unchecked > 0);
+}
+
+#[test]
+fn the_halves_of_one_wall_do_not_check_each_other() {
+    // The same wrong level edges on both halves of a wall, and nothing of a third direction.
+    let mut unchecked = 0;
+    for seed in 0..12 {
+        let trust = corner_in_halves(seed, Fault::WrongWall, Third::Nothing).judged();
+        assert!(!trust.knows.depth(), "{seed}: {:?}", trust.tested);
+        assert_eq!(trust.infinity, None);
+        unchecked += usize::from(trust.knows == Knows::FacesUnchecked);
+    }
+    // Everything else about them fits.
+    assert!(unchecked > 6, "{unchecked}");
+    // With a board to check them they are not known either.
+    for seed in 0..6 {
+        let trust = corner_in_halves(seed, Fault::WrongWall, Third::Board).judged();
+        assert!(!trust.knows.depth(), "{seed}: {:?}", trust.tested);
+    }
+}
+
+#[test]
+fn walls_in_halves_are_known_only_with_a_face_of_a_third_direction() {
+    // Four sound faces of two directions: nothing checks either, so there is no depth.
+    for seed in 0..3 {
+        let trust = corner_in_halves(seed, Fault::None, Third::Nothing).judged();
+        assert_eq!(
+            trust.knows,
+            Knows::FacesUnchecked,
+            "{seed}: {:?}",
+            trust.tested
+        );
+    }
+    // A board that turns another way than both walls gives it back.
+    let (mut looked_at, mut missed) = (0, Vec::new());
+    for seed in 0..8 {
+        if corner(seed, Fault::None, Third::Board).least_apart_deg() < WELL_APART_DEG {
+            continue;
+        }
+        looked_at += 1;
+        let room = corner_in_halves(seed, Fault::None, Third::Board);
+        let trust = room.judged();
+        if trust.knows == Knows::Full {
+            let off = room.worst_face_deg(trust.infinity.unwrap());
+            assert!(off <= 3.0, "{seed}: {off}");
+        } else {
+            missed.push((seed, trust));
+        }
+    }
+    // One may be missed, as in the test of random rooms.
+    assert_eq!(looked_at, 6);
+    assert!(missed.len() <= 1, "{missed:?}");
 }
 
 #[test]

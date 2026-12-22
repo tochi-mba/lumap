@@ -25,8 +25,8 @@ How `judge` decides, in this order:
 | `Nothing` | Under 60 clean readings |
 | `OneFlatWall` | One plane takes 95 % or more of the fine cells |
 | `Disagrees` | A face is over 3 degrees off its own photo edges, or something is behind the camera |
-| `Full` | A second plane over 10 % of the cells; the equations' smallest eigenvalue and every face's depth over 5 times their error; the equation left over agrees within 3 errors; no face turns over 3 degrees when the focal length is two errors off; **and each face is within 3 degrees of its own level edges when only the other faces say where infinity is** |
-| `FacesUnchecked` | The equations fit, but for some face the others cannot say where infinity is, so nothing checks its level edges: every room with two faces, and a third face along one of the two |
+| `Full` | A second plane over 10 % of the cells; the equations' smallest eigenvalue and every face's depth over 5 times their error; the equation left over agrees within 3 errors; no face turns over 3 degrees when the focal length is two errors off; **and each face is within 3 degrees of its own level edges when only the faces of another direction (level edges over 3 degrees from its own) say where infinity is** |
+| `FacesUnchecked` | The equations fit, but for some face those of another direction cannot say where infinity is, so nothing checks its level edges: every room with fewer than three level directions, like two walls (also when each is seen as two faces) or a third face along one of the two |
 | `DepthUnsureTilt` | The equations are too weak or nothing checks them, but where infinity was last time is given and passes the two tests |
 | `FacesOnly` | No depth, but up and level edges on a face |
 
@@ -47,10 +47,11 @@ noisy to give depth and a wrong focal length, which turns every slanted face.
    any such check on drawn rooms with wrong level edges before it earns `Full`.
 5. `FacesOnly` still says lumap knows the shape of each surface. That shape comes from the face's own
    photo edges and nothing checks them either: decide its words before a person reads them.
-6. Before anything reads `Full`: two walls that each come as two faces (a door in a wall is its own
-   face) check each other, so the same wrong level edges on both halves of a wall are answered `Full`
-   and wrong. Leave out, with a face, every face whose level edges run within 3 degrees of its own,
-   and draw such rooms. Numbers and the lines: "Second reading of the rework" in the untested file.
+6. Written, not built (2026-12-22): the halves of one wall no longer check each other, so the same wrong
+   level edges on both are never `Full`. The price: two sound walls in halves need a third face that
+   turns another way, as two whole walls do. Still not seen: level edges wrong in two of three
+   directions at once, in a way that agrees (about 2 such rooms in 80 in a Python copy). Have someone
+   who did not write it read it: "Third pass: halves of one wall" in the untested file.
 7. On the wall: aim at one bare wall; lumap says "One flat wall: no depth here." and still makes a
    good surface.
 
