@@ -274,6 +274,41 @@ pub fn said(missed_last_minute: u32, heavy: Option<Heavy<'_>>) -> String {
     }
 }
 
+/// Content that draws too slowly to look like it moves, as [`Pace::said`] and the status bar name
+/// it ("Winter window is slow here"), and what that means, for the hover. `None` while all of it
+/// keeps up. A slow look slows only itself, so neither the frame rate nor the missed pictures
+/// tell of it.
+#[must_use]
+pub fn slow_here(sources: &lumap_sources::SourceSet) -> Option<(String, String)> {
+    slow_words(&sources.slow_looks())
+}
+
+/// [`slow_here`] for these looks and the milliseconds a picture of each takes, slowest first.
+fn slow_words(slow: &[(&str, f32)]) -> Option<(String, String)> {
+    let (first, _) = slow.first()?;
+    let words = match slow.len() {
+        1 => format!("{first} is slow here"),
+        n => format!("{first} and {} more are slow here", n - 1),
+    };
+    let rates: Vec<String> = slow
+        .iter()
+        .map(|(name, ms)| {
+            let rate = (1000.0 / ms.max(1.0)).round().max(1.0) as usize;
+            format!(
+                "{name}: about {} a second",
+                lumap_core::words::count(rate, "picture")
+            )
+        })
+        .collect();
+    Some((
+        words,
+        format!(
+            "Too heavy for this computer to move smoothly. Films and cameras keep their pace.\n{}",
+            rates.join("\n")
+        ),
+    ))
+}
+
 impl Pace {
     /// What the parts of the last finished frame took, and the time from its start to the
     /// start of the frame under way.
@@ -297,10 +332,15 @@ impl Pace {
         (ms >= HEAVY_MS).then_some(Heavy::Part(part))
     }
 
-    /// [`said`] for this show at `now`.
+    /// [`said`] for this show at `now`, or [`slow_here`] when no picture was missed but a look is
+    /// slow by itself.
     #[must_use]
     pub fn said(&self, now: Instant, sources: &lumap_sources::SourceSet) -> String {
-        said(self.missed.last_minute(now), self.heavy(sources))
+        let missed = self.missed.last_minute(now);
+        match slow_here(sources) {
+            Some((words, _)) if missed == 0 => words,
+            _ => said(missed, self.heavy(sources)),
+        }
     }
 
     /// A frame starts at `now`; `on_air` says whether a show is running, the only time a slow
@@ -722,6 +762,22 @@ mod tests {
             "Missed 3 pictures in the last minute: the camera is heavy"
         );
         assert_eq!(said(2, None), "Missed 2 pictures in the last minute");
+    }
+
+    #[test]
+    fn slow_looks_are_named_with_the_pictures_a_second_they_reach() {
+        assert_eq!(slow_words(&[]), None);
+        let (words, why) = slow_words(&[("Winter window", 111.0)]).unwrap();
+        assert_eq!(words, "Winter window is slow here");
+        assert!(
+            why.ends_with("Winter window: about 9 pictures a second"),
+            "{why}"
+        );
+        let (words, why) =
+            slow_words(&[("Snow", 3000.0), ("Fire", 100.0), ("Rain", 50.0)]).unwrap();
+        assert_eq!(words, "Snow and 2 more are slow here");
+        assert!(why.contains("Snow: about 1 picture a second"), "{why}");
+        assert!(why.contains("Rain: about 20 pictures a second"), "{why}");
     }
 
     #[test]

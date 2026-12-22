@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [lab.md, ../reference/troubleshooting.md, ../reference/cli.md]
 ---
 # The logs
@@ -200,6 +200,10 @@ shows the last picture again. lumap counts those: the time between two pictures,
 display's refresh time, minus one. Gaps of 16, 17, 50 and 16 ms on a 60 Hz projector are 2
 missed pictures. The show screen says *Smooth*, or how many were missed in the last minute and
 what is heavy; hover it for the numbers. `/lab/state` has them under `missed`.
+
+A slow look is not a missed picture: looks are drawn off the frame thread, so the projector gets
+its picture in time, with an old one of that look in it. The show screen then names the look
+instead of saying *Smooth*.
 
 ## What the logs do not have
 

@@ -482,14 +482,6 @@ impl SourceSet {
             .is_some_and(ContentMirror::has_pending_work)
     }
 
-    /// Sources that were still drawing past the last batch deadline on `lumap-content`.
-    #[must_use]
-    pub fn late_sources(&self) -> &[String] {
-        self.content
-            .as_ref()
-            .map_or(&[], |c| c.state.late_sources.as_slice())
-    }
-
     /// Drains any asynchronous source-open errors reported by the background content thread.
     pub fn take_open_errors(&mut self) -> Vec<SourceError> {
         self.content
