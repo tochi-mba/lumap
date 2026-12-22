@@ -570,10 +570,20 @@ mod tests {
             assert_eq!(calm.frame(t).unwrap(), party.frame(t).unwrap(), "{t}");
         }
         assert_eq!(KIND.cycle(), None);
-        assert_eq!(
-            render_live(KIND, 1.7, WHITE, 96, 96, LOUD),
-            render_sized(KIND, 1.7, WHITE, 96, 96)
-        );
+        // On a beat and between two, softly and loudly.
+        let between = AudioPulse {
+            env: 0.2,
+            beat_phase: 0.6,
+            beat_hit: 0.0,
+            ..LOUD
+        };
+        for pulse in [LOUD, between] {
+            assert_eq!(
+                render_live(KIND, 1.7, WHITE, 96, 96, pulse),
+                render_sized(KIND, 1.7, WHITE, 96, 96),
+                "{pulse:?}"
+            );
+        }
     }
 
     /// How much light a colour gives, 0 to 1 (WCAG's relative luminance).
@@ -594,6 +604,19 @@ mod tests {
         // by a place are no rise and fall there.
         let step = light(PALE) - light(ORANGE);
         assert!(step > 0.04 && step < 0.09, "{step}");
+    }
+
+    #[test]
+    fn a_ring_on_black_water_is_less_than_a_flash() {
+        // At speed 10 a ring comes more than once a second: by itself it must be no rise.
+        let c = Canvas::new(200, 200);
+        let mut most = 0.0_f64;
+        for step in 0..160 {
+            let mut dots = c.dots();
+            lay_ring(&c, &mut dots, (0.0, 0.0), f64::from(step) * 0.05);
+            most = dots.iter().map(|d| light(*d)).fold(most, f64::max);
+        }
+        assert!(most > 0.03 && most < 0.09, "{most}");
     }
 
     #[test]

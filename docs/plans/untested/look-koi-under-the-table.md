@@ -17,8 +17,8 @@ not that the Rust does.
    cue's own fade brings the look in with the fish already swimming.
 4. *The tests that loop over every look:*
    - `flash_tests.rs`: point 1. It is not a floor that flashes by itself, so the named lists there do not change.
-   - `wall_tests.rs` `no_look_jumps_where_its_loop_comes_round` (12 s and 20 s, both the start of a
-     rise): each fish's place is counted in rounds of its closed loop, and a rise starts from
+   - `wall_tests.rs` `no_look_jumps_where_its_loop_comes_round` (12 s and 20 s, both 4 s into
+     a rise; the look's own test looks at where rises begin): each fish's place is counted in rounds of its closed loop, and a rise starts from
      nothing. The square-size check: it has no arm in `native_size`.
    - `generator/mod.rs`: deterministic, animates, tint and alpha honoured (the tint scales the whole
      picture), silence draws the same, any shape, and cost (`no_generator_costs_many_times_what_the_others_do`).
@@ -53,6 +53,7 @@ not that the Rust does.
 - `a_rise_comes_and_goes_softly_and_turns_the_fish_gold`
 - `neither_the_music_nor_a_song_moves_it`
 - `a_patch_on_a_fish_is_less_than_a_flash`
+- `a_ring_on_black_water_is_less_than_a_flash`
 - `no_single_pixel_brightens_more_than_three_times_a_second_at_the_fastest`
 
 `cargo nextest run -p lumap-app koi_under_the_table`:
@@ -149,3 +150,54 @@ the picture: this never does, so its warning would have said something untrue.
 too dim on a table, a brighter fish needs the count run again, not a hold.
 
 Verdict: ready for the proving lane, once a third agent has read the new constants and tests.
+
+## Third reading
+
+By an agent that wrote neither the look nor its second reading. Nothing was built or run; the counts are
+from a new C copy, written from the Rust and kept out of the repository.
+
+**As a compiler.** Every name, signature, borrow and cast was read against `canvas.rs`, `scratch.rs`,
+`pulse.rs`, `song_lock.rs` and `generator/mod.rs`; nothing found that a build should refuse. Nothing
+in the workspace still names the kind in `flashing.rs`, in `cycle`, or in the list of looks that move
+with the music.
+
+**The count, again.** A rise is a tenth of full light at one pixel. At speed 10 or -10, thirty pictures a
+second unless said, no pixel had a fourth rise in any second:
+
+| Size | Show time | Pixels that ever reach three |
+|---|---|---|
+| 48x48, three starts, one backwards | 4 h each | 47, 49 and 54 of 2304 |
+| 36x64 | 4 h | 17 of 2304 |
+| 32x32, forwards and backwards | 50 min each | 2 and 5 of 1024 |
+| 64x64 | 20 min | 18 of 4096 |
+| 64x64, backwards, 60 pictures a second | 10 min | 19 of 4096 |
+| 128x72, forwards and backwards | 10 min each | 5 and 0 of 9216 |
+| 72x128 | 10 min | 3 of 9216 |
+| 160x40 | 10 min | 1 of 6400 |
+| 341x192, forwards and backwards | 2 min each | 1 and 7 of 65472 |
+| 256x256 | 2 min | 67 of 65536 |
+
+- Margin: still never four when a rise is counted from 0.08 (20 min), nor at speed 12 (20 min), which
+  nothing can set. It is a count and not a proof: seven fish could in principle meet at one place.
+- Three is reached in every shape given long enough, so the second reading's "none at 64x36" is
+  its short run, not a property of the shape. What does not change with size is that it is a scattered
+  pixel and that four never came.
+- "Start again" cuts to the first picture, a rise by itself. Pressed about once a second for 20 minutes:
+  never four. Pressed two to five times a second for as long: four on 41 pixels of 2304. That is the
+  hand's own rate, not the look's.
+- Brightest colour part: 164 of 255 in every run (the test holds it to 168).
+
+**The two removed tests.** `a_beat_alone_changes_nothing` was only partly covered: its replacement
+drew one pulse, at the top of a beat. The pulse between two beats is back, in
+`neither_the_music_nor_a_song_moves_it`. `a_song_brings_one_rise_a_cycle` also held rings to under one a
+second at the fastest; at speed 10 they now come every 0.8 s. A new test,
+`a_ring_on_black_water_is_less_than_a_flash`, holds why that is safe: a ring gives about 0.055 of full
+light at most.
+
+**Also changed:** the line above on `wall_tests.rs` still called 12 s and 20 s the start of a rise. The
+to-do tells the truth: the music answer is there as work not done.
+
+**Least sure of:** the cost in an unoptimised build, against the ten-times-the-middle test; and whether
+fish this dim read as fish on a real table.
+
+Verdict: ready for the proving lane.
