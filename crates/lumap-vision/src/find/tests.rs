@@ -36,7 +36,6 @@ fn suggestions_are_named_by_shape_and_place_and_numbered_when_repeated() {
 
 #[test]
 fn from_camera_on_box_room_keeps_clean_non_overlapping_faces() {
-    use crate::correspondence::Correspondence;
     use crate::studio::{photograph, truth, CameraModel, Room};
     let (pw, ph, cw, ch) = (640, 360, 640, 360);
     let room = Room::box_on_wall(pw, ph, cw, ch);
@@ -110,4 +109,184 @@ fn from_camera_on_box_room_keeps_clean_non_overlapping_faces() {
             found.iter().map(|s| &s.points).collect::<Vec<_>>()
         );
     }
+}
+
+const WIDE: u32 = 320;
+const HIGH: u32 = 240;
+
+fn boxed(x0: f64, y0: f64, x1: f64, y1: f64) -> [Vec2; 4] {
+    [
+        Vec2::new(x0, y0),
+        Vec2::new(x1, y0),
+        Vec2::new(x1, y1),
+        Vec2::new(x0, y1),
+    ]
+}
+
+/// A grained wall with upright things on it, each a box and its brightness, the later in front.
+fn wall(things: &[([Vec2; 4], u8)]) -> Rgba {
+    Rgba::from_fn(WIDE, HIGH, |x, y| {
+        let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+        let on = |b: &[Vec2; 4]| p.x > b[0].x && p.x < b[2].x && p.y > b[0].y && p.y < b[2].y;
+        let level = things.iter().rev().find(|t| on(&t.0)).map_or(150, |t| t.1);
+        let grain = (x.wrapping_mul(7349) ^ y.wrapping_mul(9151)).wrapping_mul(31) / 64 % 9;
+        let v = level + grain as u8;
+        [v, v, v, 255]
+    })
+}
+
+/// Readings of a camera that sits where the projector does, `shift` pixels off at each place.
+fn readings(shift: impl Fn(u32, u32) -> f32) -> Correspondence {
+    let mut proj = Vec::new();
+    for y in 0..HIGH {
+        for x in 0..WIDE {
+            proj.push([x as f32 + 0.5 + shift(x, y), y as f32 + 0.5]);
+        }
+    }
+    Correspondence {
+        cam_w: WIDE,
+        cam_h: HIGH,
+        proj_w: WIDE,
+        proj_h: HIGH,
+        confidence: vec![255; proj.len()],
+        proj,
+        band: Vec::new(),
+    }
+}
+
+fn look(photo: &Rgba, black: Option<&Gray>, map: &Correspondence) -> Found {
+    let scene = Scene {
+        photo,
+        black,
+        map,
+        reach: None,
+    };
+    in_scan(&scene, &FindSettings::default())
+}
+
+/// The place in the list of the offer that is `outline`.
+fn place(found: &Found, outline: &[Vec2]) -> Option<usize> {
+    found
+        .offers
+        .iter()
+        .position(|o| super::outline::share(&o.points, outline) > 0.85)
+}
+
+#[test]
+fn a_door_whose_edges_run_into_others_is_among_the_first() {
+    let door = boxed(110.0, 40.0, 200.0, 200.0);
+    // A rail and a skirting board run from the door to the sides of the photo, so following the
+    // outside of the edges sees one net and not a door.
+    let photo = wall(&[
+        (boxed(-9.0, 180.0, 400.0, 188.0), 90),
+        (boxed(-9.0, 60.0, 400.0, 66.0), 210),
+        (door, 60),
+        (boxed(125.0, 60.0, 185.0, 110.0), 100),
+    ]);
+    let found = look(&photo, None, &readings(|_, _| 0.0));
+    let at = place(&found, &door);
+    assert!(
+        at.is_some_and(|i| i < found.first),
+        "the door is {at:?} of {} first: {:?}",
+        found.first,
+        found.offers
+    );
+    assert!(found.first <= 6 && found.nothing.is_none());
+}
+
+#[test]
+fn what_the_projector_does_not_light_is_not_offered() {
+    let (dark, lit) = (
+        boxed(30.0, 60.0, 100.0, 180.0),
+        boxed(210.0, 60.0, 290.0, 180.0),
+    );
+    let photo = wall(&[(dark, 70), (lit, 70)]);
+    let white = Gray::from_rgba(&photo);
+    // The projector's light starts at the middle of the photo.
+    let black = Gray::from_fn(WIDE, HIGH, |x, y| {
+        let v = white.get(x, y);
+        if x < WIDE / 2 {
+            v
+        } else {
+            v / 5
+        }
+    });
+    let found = look(&photo, Some(&black), &readings(|_, _| 0.0));
+    assert!(place(&found, &lit).is_some(), "{:?}", found.offers);
+    assert!(place(&found, &dark).is_none(), "{:?}", found.offers);
+}
+
+#[test]
+fn an_outline_across_two_depths_is_not_one_surface() {
+    let thing = boxed(100.0, 60.0, 220.0, 180.0);
+    let photo = wall(&[(thing, 70)]);
+    let flat = look(&photo, None, &readings(|_, _| 0.0));
+    assert!(place(&flat, &thing).is_some(), "{:?}", flat.offers);
+    // Its right half stands 40 projector pixels off its left half.
+    let map = readings(|x, _| if x < 160 { 0.0 } else { 40.0 });
+    let split = look(&photo, None, &map);
+    for across in [
+        boxed(100.0, 60.0, 260.0, 180.0),
+        boxed(100.0, 60.0, 220.0, 180.0),
+        boxed(140.0, 60.0, 260.0, 180.0),
+    ] {
+        assert!(place(&split, &across).is_none(), "{:?}", split.offers);
+    }
+}
+
+#[test]
+fn an_empty_list_says_why() {
+    let photo = wall(&[]);
+    let plain = Rgba::from_fn(WIDE, HIGH, |_, _| [120, 120, 120, 255]);
+    let map = readings(|_, _| 0.0);
+    let unread = readings(|_, _| f32::NAN);
+    let small = Rgba::new(16, 16);
+    for (photo, map, why) in [
+        (&small, &map, Nothing::NoPhoto),
+        (&photo, &unread, Nothing::NoReadings),
+        (&plain, &map, Nothing::NoShapes),
+    ] {
+        let found = look(photo, None, map);
+        assert!(found.offers.is_empty() && found.first == 0);
+        assert_eq!(found.nothing, Some(why));
+        assert!(why.words().ends_with('.'));
+    }
+}
+
+#[test]
+fn the_same_scan_gives_the_same_list() {
+    let photo = wall(&[
+        (boxed(30.0, 40.0, 120.0, 200.0), 60),
+        (boxed(180.0, 50.0, 280.0, 120.0), 220),
+    ]);
+    let map = readings(|_, _| 0.0);
+    let said = |f: &Found| -> Vec<(String, Vec<Vec2>)> {
+        f.offers
+            .iter()
+            .map(|o| (o.label.clone(), o.points.clone()))
+            .collect()
+    };
+    let (one, two) = (look(&photo, None, &map), look(&photo, None, &map));
+    assert!(!one.offers.is_empty());
+    assert_eq!(said(&one), said(&two));
+}
+
+#[test]
+fn shares_of_outlines_are_what_they_have_in_common() {
+    let a = boxed(0.0, 0.0, 10.0, 10.0);
+    assert!((outline::share(&a, &boxed(5.0, 0.0, 15.0, 10.0)) - 1.0 / 3.0).abs() < 1e-9);
+    assert!((outline::share(&a, &a) - 1.0).abs() < 1e-9);
+    assert!(outline::share(&a, &boxed(20.0, 0.0, 30.0, 10.0)) <= 0.0);
+    // An L has three quarters of its box, whichever way round it is asked.
+    let l = [
+        Vec2::new(0.0, 0.0),
+        Vec2::new(10.0, 0.0),
+        Vec2::new(10.0, 5.0),
+        Vec2::new(5.0, 5.0),
+        Vec2::new(5.0, 10.0),
+        Vec2::new(0.0, 10.0),
+    ];
+    assert!((outline::share(&l, &a) - 0.75).abs() < 1e-9);
+    assert!((outline::share(&a, &l) - 0.75).abs() < 1e-9);
+    assert!(outline::share(&l, &l) > 0.99);
 }
