@@ -621,7 +621,7 @@ pub const LOOKS: &[Look] = &[
         color: [1.0, 0.26, 0.22, 1.0],
         speed: 1.0,
         blend: BlendMode::Normal, audio_reactive: false,
-        blurb: "Red velvet that opens on whatever you put beneath it, for a minute in every three. Put it on top of another look.",
+        blurb: "Red velvet that opens on whatever is beneath it, for a minute in every three. Give it a surface of its own, over another look's.",
     },
     Look { name: "Anniversary", kind: GeneratorKind::Hearts, color: [1.0, 0.35, 0.55, 1.0], speed: 1.0, blend: BlendMode::Screen, audio_reactive: false, blurb: "Soft hearts drifting up the wall, beating together. For an anniversary or a first dance." },
     Look { name: "Candlelight", kind: GeneratorKind::Candle, color: [1.0, 0.62, 0.28, 1.0], speed: 1.0, blend: BlendMode::Add, audio_reactive: false, blurb: "One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove." },
