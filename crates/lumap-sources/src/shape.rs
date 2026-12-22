@@ -21,21 +21,30 @@ pub fn size_at_aspect(aspect: f64, side: u32) -> (u32, u32) {
     )
 }
 
-/// How big `surface` is on its output, in that output's pixels, and how many times as wide as
-/// it is tall the whole of its source would be at the scale the surface shows its part of it.
-fn shape_of(project: &Project, surface: &Surface) -> Option<(f64, f64)> {
-    let output = project.output(&surface.output)?;
-    let corners = match &surface.warp {
+/// How many pixels across and down something of the shape `warp` is on a picture `width` by
+/// `height`: the middle of its two sides each way.
+#[must_use]
+pub fn pixels_across(warp: &WarpKind, (width, height): (u32, u32)) -> (f64, f64) {
+    let corners = match warp {
         WarpKind::Quad(quad) => quad.corners,
         WarpKind::Bezier(mesh) => mesh.outer_quad().corners,
     };
-    let (ow, oh) = (f64::from(output.width), f64::from(output.height));
+    let (ow, oh) = (f64::from(width), f64::from(height));
     let side = |a: usize, b: usize| {
         ((corners[a].x - corners[b].x) * ow).hypot((corners[a].y - corners[b].y) * oh)
     };
     // Corners run top left, top right, bottom right, bottom left.
-    let wide = 0.5 * (side(0, 1) + side(3, 2));
-    let tall = 0.5 * (side(0, 3) + side(1, 2));
+    (
+        0.5 * (side(0, 1) + side(3, 2)),
+        0.5 * (side(0, 3) + side(1, 2)),
+    )
+}
+
+/// How big `surface` is on its output, in that output's pixels, and how many times as wide as
+/// it is tall the whole of its source would be at the scale the surface shows its part of it.
+fn shape_of(project: &Project, surface: &Surface) -> Option<(f64, f64)> {
+    let output = project.output(&surface.output)?;
+    let (wide, tall) = pixels_across(&surface.warp, (output.width, output.height));
     let aspect = (wide / surface.crop.w) / (tall / surface.crop.h);
     (wide > 0.0 && tall > 0.0 && aspect.is_finite() && aspect > 0.0)
         .then_some((wide * tall, aspect))

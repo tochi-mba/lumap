@@ -62,11 +62,12 @@ impl Editor {
                 }
             }
             ["tool_stage", "button"] => {
-                let back = matches!(
-                    value,
-                    ParamValue::Text(s) if s.trim().eq_ignore_ascii_case("back")
-                );
-                Some(back && self.exit_tool_stage())
+                let pressed = |button: &str| matches!(value, ParamValue::Text(s) if s.trim().eq_ignore_ascii_case(button));
+                Some(if pressed("next") {
+                    self.next_tool()
+                } else {
+                    pressed("back") && self.exit_tool_stage()
+                })
             }
             _ => None,
         }
