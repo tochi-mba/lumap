@@ -592,6 +592,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Luminous tendrils of ink unfurling and sinking slowly through black water.",
     },
     Look {
+        name: "Koi under the table",
+        kind: GeneratorKind::KoiUnderTheTable,
+        color: WHITE,
+        speed: 0.8,
+        blend: BlendMode::Normal, audio_reactive: true,
+        blurb: "Slow orange fish in a dark pond that turn at the table's real edges. For a matte table top; put a cloth on a shiny one.",
+    },
+    Look {
         name: "Disco floor",
         kind: GeneratorKind::Disco,
         color: [1.0, 0.3, 0.8, 1.0],

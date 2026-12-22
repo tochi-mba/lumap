@@ -61,6 +61,9 @@ impl GeneratorKind {
             Self::Scan | Self::Wireframe => 0.6,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.
             Self::Noise => 0.4,
+            // Not a flash of the picture, but held as if it were, at speed 2: a fish going by is
+            // two or three rises of light at one place, and faster some places pass three a second.
+            Self::KoiUnderTheTable => 1.5,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,
             _ => return None,

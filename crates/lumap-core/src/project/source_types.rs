@@ -164,6 +164,9 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// Koi under the table: slow orange and white fish in a dark pond that turn at the picture's
+    /// edges. Now and then one rises with a ring and rolls over gold.
+    KoiUnderTheTable,
 }
 
 /// Built-in test patterns.
