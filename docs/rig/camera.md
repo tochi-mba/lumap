@@ -119,7 +119,11 @@ picture, the camera is in colour.
 What still works, and what does not:
 
 - **People, movement, hands, shadows and lights** go by brightness and shape, so lumap goes on
-  looking for them.
+  looking for them. Shadows on the wall are fainter, because the camera's own lamps light them up.
+- **[Beam dimming](beam-dimming.md)** compares the picture with the scan. After the switch the whole
+  wall looks brighter than in the scan, so lumap may take it for somebody in the beam and keep the
+  projector dark. Turn a lamp on so that the camera goes back to colour, or turn night vision off in
+  the camera's own app.
 - **A scan** reads stripes of light, not colours, so it goes on too. The photo it keeps is black and
   white. If the camera's lamps wash the stripes out, turn night vision off in the camera's own app
   for the scan.
@@ -127,6 +131,10 @@ What still works, and what does not:
   camera's night light off, choose another camera, or pick the colour by hand.
 - **Place by light** cannot tell its lit patches in a black and white picture. Aim by eye and press
   *Done placing*: the check goes by stripes.
+
+In a dark room lit only by the projector, a show that goes from coloured to black and white can look
+like the switch, and the badge comes though the camera is in colour. It goes about ten seconds after
+the wall has colour again.
 
 A camera whose night picture is tinted, pink or green, is not noticed: to lumap it has a colour.
 

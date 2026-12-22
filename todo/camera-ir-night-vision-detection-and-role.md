@@ -26,7 +26,8 @@ What it does, and how to check it: `docs/plans/untested/camera-ir-night-vision-d
 | Job | Goes by | In night vision |
 |---|---|---|
 | Presence, zones, movement (`lumap-vision/src/motion.rs`) | brightness | goes on |
-| Shadows, beam dimming (`shadow.rs`, `lumap-session/src/beam.rs`) | brightness | goes on |
+| Shadows (`shadow.rs`) | brightness against what the scan expects | goes on, fainter: the lamps fill them in |
+| Beam dimming (`lumap-session/src/beam.rs`) | brightness against the scan's own photos | **keeps the projector dark** after a switch, part 4 |
 | Torch and laser spots (`spots.rs`) | brightness | goes on |
 | Finding a controller's lamp (`spots::locate_beacon`) | how much brighter, not the colour | goes on |
 | Hands (`hands.rs`) | a trained model fed the picture; no skin colour rule | goes on, not tried |
@@ -37,6 +38,12 @@ What it does, and how to check it: `docs/plans/untested/camera-ir-night-vision-d
 | Matching a new scan to the old one (`scan/rematch.rs`) | 15 to 25 % colour | open, part 3 |
 
 ## Left, one change each
+
+First of all: **a camera already in night vision when lumap opens it, the usual case at night, gets only
+*Night vision?***, and the hub forgets a *Night vision* it knew once nothing uses the camera. Part 2 is
+the cure. Until then Borrow a Colour adds its note, does not take a grey thing by itself, and takes one
+only when a person presses *Take it as it is*. Remembering the verdict in the hub was weighed and left
+out: it would make a wrong *Night vision* outlast the camera (second reading, in the untested file).
 
 ### Part 2: a choice saved with the camera (the show file: built, tested and reviewed, never written first)
 
@@ -66,6 +73,8 @@ can say so.
   remember it on the session; do not stop the scan.
 - `crates/lumap-session/src/scan/session.rs`, beside `white_color: Option<Rgba>` (fourth crew): the
   flag that remembers it, cleared where `white_color` is.
+- `crates/lumap-session/src/scan/dimming.rs`, at `self.white_color = Some(colour);`: the retaken white
+  photo replaces the first one, so the flag has to be set again there.
 - `crates/lumap-session/src/scan/workers.rs`, `dispatch`, where `white_color` is taken (second crew):
   carry the flag into the scan's result, so its story can say "The camera saw in black and white, so
   this scan's photo has no colour."
@@ -82,6 +91,14 @@ can say so.
 
 ### Part 4: dark-room jobs
 
+- **Beam dimming after a switch.** `Judge::look` calls a pixel somebody when it is 18 levels
+  (`ShadowSettings::margin`) brighter or darker than the scan's photos explain. Infrared lamps that lift
+  the wall by 18 or more make all of it somebody, and the projector goes dark. A dark projector leaves
+  the room dark, so the camera stays in night vision and the light may never come back by itself. It
+  errs on the safe side, except where the lamps burn out wall and person alike (both near 255): there
+  nobody is seen. The card should say why, from `hub.night_vision`; whether light is let through is the
+  owner's to decide.
+
 - Where a camera's job is chosen: "Good for seeing people in the dark".
 - Prefer a night-vision camera for presence and beam dimming. This changes when the wall lights or
   dims, so it is never written first. The path light fires only when *Movement wakes the room at
@@ -91,7 +108,11 @@ can say so.
 ### Small things
 
 - *Choose another camera* as a button on the Borrow a Colour card.
-- Tinted night pictures (pink or green) count as colour today. Needs pictures from real cameras.
+- Tinted night pictures (pink or green) count as colour today, and so does one whose colour channels are
+  noisy. One hue all over does not tell a tint from a room lit by one warm lamp or a blue projector: the
+  three measured the same. Needs pictures from real cameras.
+- A dark room lit only by the projector, going from a coloured show to a black and white one, is called
+  *Night vision* wrongly. The app knows what the projector shows; the hub does not.
 - Switching a camera's infrared lamps over the network (ONVIF): needs a real camera; add a task if
   it is wanted.
 - Not wanted here: more light from the projector to help a camera see.

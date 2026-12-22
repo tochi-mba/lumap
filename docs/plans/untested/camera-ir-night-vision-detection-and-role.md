@@ -72,3 +72,75 @@ old sentence comes.
 
 - The choice saved with the camera (show file), the scan's photo and matching (other crews' files, with
   the exact places), the hint before a scan, dark-room jobs, tinted night pictures.
+
+## Second reading 2026-12-22
+
+Read, not built or run. The detector's arithmetic was ported to Python and shown made-up pictures (640 by
+360, through 4:2:0 video colour); none came from a real camera. "After colour" is a colourful room for 30
+seconds, then this picture.
+
+| Picture | Pixels with a colour | Opened on it | After colour |
+|---|---|---|---|
+| Colourful room, also with coarse JPEG colour blocks | 100 % | No | No |
+| The same room in grey | 0 % | Night vision? at 10 s | Night vision at 10 s |
+| Grey concrete with detail, neutral or 2 % warm | 0 % | Night vision? at 10 s | **Night vision at 10 s, wrong** |
+| White wall, red cushion over 0.7 % of it | 0.7 % | Night vision? at 10 s | **Night vision at 10 s, wrong** |
+| White wall, red cushion over 2.8 % of it | 2.8 % | says nothing: No | stays No |
+| White wall, red cushion over 6 % of it | 6 % | No | No |
+| Only a projector showing blue | 100 % | No | No |
+| Projector blue, then black and white, neutral camera | 100 %, then 0 % | - | **Night vision at 10 s, wrong**; gone 10 s after colour is back |
+| Warm lamp, orange all over | 100 % | No | No |
+| Warm lamp balanced to 4 %, clean | 67 % | No | No |
+| The same with coarse JPEG colour (step 8) | 0 % | Night vision? at 10 s | **Night vision at 10 s, wrong** |
+| Infrared, pink or green cast of 12 to 18 % | 100 % | **No, wrong** | **No, wrong** |
+| Infrared, cast of 1.5 % | 0 % | Night vision? at 10 s | Night vision at 10 s |
+| Infrared, strong brightness noise (sd 8 to 15), also in JPEG blocks | 0 % | Night vision? at 10 s | Night vision at 10 s |
+| Infrared, colour channels noisy too, sd 0.5 | 0.2 % | Night vision? at 10 s | Night vision at 10 s |
+| Infrared, colour channels noisy too, sd 1 or more | 22 % and up | **No, wrong** | **No, wrong** |
+
+Which way each number errs: a higher `TINT` or `NONE` gives more false *Night vision*; a lower one lets
+noise or a faint cast hide the infrared. A higher `BROAD` or a shorter `CHANGES_OVER` turns *Night vision*
+into *Night vision?*. A longer `HOLD` only delays. None was changed: there is no real picture to set them by.
+
+**Tint.** A camera that drops its colour in night mode sends its colour channels at the middle value, which
+decodes to equal channels. A cast comes from one that keeps its colour on without its infrared filter. How
+common that is cannot be said from this repository. Hue spread does not help: blue projector, warm lamp and
+pink infrared all have one hue all over.
+
+**What a false No costs.** Less than feared. The ring divides what it sees by the bare wall in the same
+light, so a cast mostly cancels. By the ring's own formula a grey thing on a tinted picture stays under the
+0.045 at which it is taken by itself, except a dark thing (60 against a wall of 180) under a strong cast
+(Cr +15, Cb +8), at 0.053. That calculation leaves out noise, and the skin rule.
+
+**A camera already in infrared.** At *Night vision?* the ring stays up with a note, grey is not taken by
+itself, and *Take it as it is* is the person's own press: it asks already. Keeping the verdict in the hub
+after the camera closes was left out: it would make each wrong *Night vision* above outlast the camera and
+refuse the ring every time, to save a note. The to-do now says this first.
+
+**Cost and thread.** `Night::watch` runs in `ensure`, on the frame loop. It returns at once until a second
+has gone and a new picture has come; then it takes the shared picture (an `Arc`, the lock held for the
+clone) and reads 576 pixels. A turned or cropped camera's picture is made once and shared, and the watch for
+black (`dark.rs`) asks for the same one on every new picture, so no copy is added, except while filming at
+the big size, where the usual-size picture may be made once a second for this. No open camera, no work. Not
+timed.
+
+**Beam dimming** uses no colour, skin rule or colour space beyond plain luma. But it compares with the
+scan's photos, so "goes on" was wrong: infrared lamps that lift the wall by 18 levels or more make all of it
+count as somebody, and the projector goes dark and may stay so. Safe for eyes, except where wall and person
+are both burnt out. The guide and the to-do say so now; nothing in `beam.rs` was changed.
+
+**The scan's colour photo.** The places the to-do named exist as written. One was missing:
+`scan/dimming.rs` sets `white_color` again for a retaken photo. Added.
+
+**Read as compiler.** Names, types, visibility and borrows of the diff were followed, and nothing was found
+that should fail. All callers of `night_vision` were read. No existing test was changed. Without the pill
+calls the badge test finds 0 where it wants 2.
+
+Fixed: both hover lines say what to do; one more made picture (blue light) and the words in the tests; the
+guide on shadows, beam dimming and the projector-only room; the to-do.
+
+For the lane, first:
+`cargo nextest run -p lumap-sources --all-features -E 'test(/night_vision/)'`, then
+`cargo nextest run -p lumap-app --all-features -E 'test(/night_vision|without_colour/)'`, then `cargo xtask docs`.
+Most likely to fail to compile: the `show` closures passed as `&mut show` to `watch_room` in both app tests;
+the tuple parameter of `name_and_status` in `camera_slots.rs`; the imports of `night_vision::tests`.
