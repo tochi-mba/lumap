@@ -16,7 +16,10 @@ fn an_old_show_has_the_first_mote_and_is_written_back_the_same() {
     assert!(cfg.build().is_none());
     assert_eq!(cfg.param(&["kind"]), Some(text(CLASSIC)));
     let back: toml::Table = toml::from_str(&toml::to_string(&cfg).unwrap()).unwrap();
-    assert!(!back.contains_key("look"), "nothing new is written: {back:?}");
+    assert!(
+        !back.contains_key("look"),
+        "nothing new is written: {back:?}"
+    );
     let empty: PetConfig = toml::from_str("").unwrap();
     assert_eq!(empty, PetConfig::default());
     assert_eq!((empty.pose, empty.scale), (PetPose::Idle, 0.18));
@@ -30,8 +33,12 @@ fn every_choice_is_found_by_its_own_name_and_survives_a_file() {
         cfg.surprise(77);
         let back: PetConfig = toml::from_str(&toml::to_string(&cfg).unwrap()).unwrap();
         assert_eq!(back, cfg);
-        assert!(kind.ears().contains(&PetLook::of(kind).build([1.0; 4]).ears));
-        assert!(kind.tails().contains(&PetLook::of(kind).build([1.0; 4]).tail));
+        assert!(kind
+            .ears()
+            .contains(&PetLook::of(kind).build([1.0; 4]).ears));
+        assert!(kind
+            .tails()
+            .contains(&PetLook::of(kind).build([1.0; 4]).tail));
         assert!(kind.necks().contains(&PetNeck::None));
     }
     assert_eq!(PetHat::parse("top-hat"), Some(PetHat::Top));
@@ -73,7 +80,11 @@ fn a_kind_brings_its_own_colour_until_one_is_picked() {
 #[test]
 fn every_look_address_reads_what_was_written_and_refuses_nonsense() {
     let mut cfg = PetConfig::default();
-    assert_eq!(cfg.apply(&["hat"], &text("crown")), Some(false), "kind first");
+    assert_eq!(
+        cfg.apply(&["hat"], &text("crown")),
+        Some(false),
+        "kind first"
+    );
     assert_eq!(cfg.apply(&["nothing"], &text("crown")), None);
     assert_eq!(cfg.apply(&["kind"], &text("fish")), Some(false));
     assert_eq!(cfg.apply(&["kind"], &ParamValue::Number(1.0)), Some(false));
@@ -100,17 +111,26 @@ fn every_look_address_reads_what_was_written_and_refuses_nonsense() {
     assert_eq!(cfg.apply(&["ears"], &text("own")), Some(true));
     assert_eq!(cfg.param(&["ears"]), Some(text("own")));
     assert_eq!(cfg.build().unwrap().ears, PetEars::Horns);
-    assert_eq!(cfg.apply(&["glasses"], &ParamValue::Number(1.0)), Some(true));
+    assert_eq!(
+        cfg.apply(&["glasses"], &ParamValue::Number(1.0)),
+        Some(true)
+    );
     assert_eq!(cfg.param(&["glasses"]), Some(ParamValue::Bool(true)));
     assert_eq!(cfg.apply(&["body"], &ParamValue::Number(7.0)), Some(true));
     assert_eq!(cfg.param(&["body"]), Some(ParamValue::Number(1.0)));
     for part in ["second", "glow"] {
-        assert_eq!(cfg.apply(&[part, "g"], &ParamValue::Number(0.5)), Some(true));
+        assert_eq!(
+            cfg.apply(&[part, "g"], &ParamValue::Number(0.5)),
+            Some(true)
+        );
         assert_eq!(cfg.param(&[part, "g"]), Some(ParamValue::Number(0.5)));
         assert_eq!(cfg.apply(&[part, "g"], &text("x")), Some(false));
         assert_eq!(cfg.apply(&[part, "q"], &ParamValue::Number(0.5)), None);
     }
-    assert_eq!(cfg.apply(&["surprise"], &ParamValue::Number(4.0)), Some(true));
+    assert_eq!(
+        cfg.apply(&["surprise"], &ParamValue::Number(4.0)),
+        Some(true)
+    );
     assert_eq!(cfg.apply(&["surprise"], &text("x")), Some(false));
     assert_eq!(cfg.apply(&["kind"], &text(CLASSIC)), Some(true));
     assert!(cfg.look.is_none(), "the first Mote again");
@@ -185,7 +205,13 @@ fn a_life_runs_on_without_a_jump_in_place_or_facing() {
             acts.insert(m.act);
             before = m;
         }
-        for act in [PetAct::Walk, PetAct::Look, PetAct::Sit, PetAct::Air, PetAct::Trick] {
+        for act in [
+            PetAct::Walk,
+            PetAct::Look,
+            PetAct::Sit,
+            PetAct::Air,
+            PetAct::Trick,
+        ] {
             assert!(acts.contains(&act), "{mood:?} never does {act:?}");
         }
     }
@@ -232,7 +258,10 @@ fn odd_numbers_never_make_an_odd_moment() {
         for t in [f64::NAN, -5.0, 0.0, 1e9] {
             for aspect in [0.0, f64::NAN, 0.2, 9.0] {
                 let m = cfg.moment(t, aspect);
-                assert!(m.at.iter().all(|v| (0.0..=1.0).contains(v)), "{pose:?} {m:?}");
+                assert!(
+                    m.at.iter().all(|v| (0.0..=1.0).contains(v)),
+                    "{pose:?} {m:?}"
+                );
                 assert!(m.facing.is_finite() && m.slope.is_finite() && m.since.is_finite());
             }
         }

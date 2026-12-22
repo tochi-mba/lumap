@@ -556,7 +556,7 @@ pub fn path_along_ledge(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod tests;
+mod look_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod look_tests;
+mod tests;

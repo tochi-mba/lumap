@@ -137,7 +137,7 @@ impl Bearing {
             t: clock,
             facing,
             yaw,
-            head: mix(yaw * 0.62, 0.0, greet) + turned,
+            head: mix(yaw * 0.5, 0.0, greet) + turned,
             nod: up * 0.35 + 0.02 * (clock * 1.7 * beat).sin(),
             tilt: (wander(t, 4.7, 5) * tilt + 0.16 * greet * (clock * 3.0).sin()) * (1.0 - nap),
             gaze: [

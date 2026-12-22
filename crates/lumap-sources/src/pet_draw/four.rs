@@ -234,9 +234,10 @@ fn legs(
         .collect()
 }
 
-/// A curve through four points, as rods that thin from `ra` to `rb`.
-fn curve(p: [V3; 4], ra: f32, rb: f32, bulge: f32) -> Vec<Solid> {
-    const PIECES: usize = 7;
+/// A curve through four points as one bent rod that thins from `ra` to `rb`, `bulge` thicker in
+/// the middle.
+fn curve(p: [V3; 4], ra: f32, rb: f32, bulge: f32) -> Solid {
+    const PIECES: usize = 8;
     let at = |k: usize| {
         let t = k as f32 / PIECES as f32;
         let q = 1.0 - t;
@@ -247,12 +248,7 @@ fn curve(p: [V3; 4], ra: f32, rb: f32, bulge: f32) -> Vec<Solid> {
             .fold([0.0; 3], |s, (p, w)| add(s, scale(*p, w)));
         (sum, mix(ra, rb, t) + bulge * (t * std::f32::consts::PI).sin())
     };
-    (0..PIECES)
-        .map(|k| {
-            let ((a, ra), (b, rb)) = (at(k), at(k + 1));
-            rod(a, b, ra, rb)
-        })
-        .collect()
+    Solid::Chain((0..=PIECES).map(at).collect())
 }
 
 fn tail(
@@ -293,7 +289,7 @@ fn tail(
                 at(wag, 0.55, 0.72, laid[1]),
                 at(wag + tip, 1.0 + 0.06 * hold.breath, 0.42, laid[2]),
             ];
-            skin.extend(curve(p, 0.12, if light { 0.06 } else { 0.085 }, 0.0));
+            skin.push(curve(p, 0.12, if light { 0.06 } else { 0.085 }, 0.0));
             if light {
                 spark(figure, build, hold, p[3]);
             }
@@ -305,7 +301,7 @@ fn tail(
                 at(wag, 0.5, 0.62, laid[1]),
                 at(wag + tip, 0.85, 0.66, laid[2]),
             ];
-            skin.extend(curve(p, 0.12, 0.05, 0.15));
+            skin.push(curve(p, 0.12, 0.05, 0.15));
         }
         PetTail::Curl => {
             let p = [
@@ -314,7 +310,7 @@ fn tail(
                 at(wag * 0.6, 0.85, -0.05, laid[1]),
                 at(wag, 0.42, 0.04, laid[2]),
             ];
-            skin.extend(curve(p, 0.13, 0.09, 0.03));
+            skin.push(curve(p, 0.13, 0.09, 0.03));
         }
         PetTail::Puff => {
             let p = body.place.point(add(root, [wag * 0.3, 0.08, -0.1]));
@@ -332,7 +328,7 @@ fn tail(
                 at(wag, -0.05, 0.95, laid[1]),
                 at(wag + tip, 0.42, 1.12, laid[2]),
             ];
-            skin.extend(curve(p, 0.27, 0.05, 0.0));
+            skin.push(curve(p, 0.27, 0.05, 0.0));
             // The arrow head points the way the tail ends.
             let way = super::shapes::unit(sub(p[3], p[2]));
             let side = [-way[1], way[0], 0.0];
@@ -369,6 +365,7 @@ fn spark(figure: &mut Figure, build: &PetBuild, hold: &Bearing, tip: V3) {
         paint: Paint::Lamp(build.glow),
         place: Place::new(at, 0.0, 0.0, 0.0),
         thick: 1.0,
+        hem: 1.0,
     });
     figure.lamps.push((at, 0.85, scale(build.glow, 0.5 * on)));
 }
@@ -381,84 +378,93 @@ fn fin(figure: &mut Figure, build: &PetBuild, hold: &Bearing, body: &Body, root:
         let sway = 0.26 * k * (hold.t * quick - k * 2.2).sin();
         add(root, level.turn([sway, -0.05 * k + 0.1 * k * k, -1.15 * k]))
     };
-    let k = [0.0, 0.25, 0.5, 0.75, 1.0];
-    let spine: Vec<V3> = k.iter().map(|k| at(*k)).collect();
-    let solids = spine
-        .windows(2)
-        .enumerate()
-        .map(|(i, p)| rod(p[0], p[1], 0.25 - 0.055 * i as f32, 0.195 - 0.05 * i as f32))
-        .collect();
+    let spine = |r: [f32; 3], up: f32| {
+        let bend = (0..=8)
+            .map(|i| {
+                let k = i as f32 / 8.0;
+                let wide = mix(r[0], r[2], k) + r[1] * (k * std::f32::consts::PI).sin();
+                let p = at(k);
+                ([p[0], p[1] + up * (k * std::f32::consts::PI).sin(), p[2]], wide)
+            })
+            .collect();
+        vec![Solid::Chain(bend)]
+    };
     figure.parts.push(Part {
-        solids,
-        melt: 0.1,
+        solids: spine([0.27, 0.0, 0.05], 0.0),
+        melt: 0.0,
         paint: Paint::Coat {
             belly: -0.6,
             marks: true,
         },
         place: body.place,
         thick: 1.0,
+        hem: 1.0,
     });
-    let high = [0.16, 0.34, 0.42, 0.36, 0.06];
-    let edge = |up: f32| {
-        spine.iter().zip(high).map(move |(p, h)| [p[0], p[1] + up * h])
-    };
-    let corners: Vec<[f32; 2]> = edge(1.0)
-        .chain(edge(-0.62).collect::<Vec<_>>().into_iter().rev())
-        .collect();
+    let mut sail = spine([0.2, 0.24, 0.1], 0.06);
+    if let Some(Solid::Chain(p)) = sail.first_mut() {
+        // Behind the tail itself, so that it shows only above and below it.
+        for (at, r) in p {
+            at[2] -= *r;
+        }
+    }
     figure.parts.push(Part {
-        solids: vec![Solid::Sheet {
-            at: add(spine[2], [0.0, 0.0, -0.05]),
-            n: super::shapes::unit([0.0, 0.25, 0.95]),
-            corners,
-            round: 0.05,
-        }],
+        solids: sail,
         melt: 0.0,
-        paint: Paint::Plain(mix3(build.second, build.main, 0.35)),
+        paint: Paint::Plain(mix3(build.second, build.main, 0.3)),
         place: body.place,
-        thick: 0.8,
+        thick: 0.75,
+        hem: 1.0,
     });
 }
 
-/// A dragon's wings: folded while it stands, beating when it leaps or waves.
+/// A dragon's wings: half folded while it stands, beating when it leaps or waves. The nearer
+/// one lies back along the body and the further one opens to the side, so that both are seen.
 fn wings(figure: &mut Figure, build: &PetBuild, hold: &Bearing, body: &Body) {
-    let open = (0.5 + 0.5 * hold.air + 0.3 * hold.greet + 0.3 * trick(hold)).min(1.0);
-    let beat = 0.09 * (hold.t * 1.6).sin() + (0.5 * hold.air + 0.25 * hold.greet) * (hold.t * 13.0).sin();
+    let open = (0.35 + 0.65 * hold.air + 0.35 * hold.greet + 0.35 * trick(hold)).min(1.0)
+        * (1.0 - 0.7 * hold.nap);
+    let beat = 0.07 * (hold.t * 1.6).sin()
+        + (0.5 * hold.air + 0.25 * hold.greet) * (hold.t * 13.0).sin();
+    let level = Place::new([0.0; 3], hold.yaw, 0.0, 0.0);
     for side in [-1.0_f32, 1.0] {
-        let root = body.place.moved([side * body.r[0] * 0.45, body.r[1] * 0.75, 0.05]);
-        // The sheet lies along the back and up; its flat side faces out.
-        let sheet = root.turned(side * 1.25, 0.0, 0.0);
-        let lift = 0.62 + 0.55 * open + beat;
+        let far = (side * hold.yaw.sin() * 1.3).clamp(-1.0, 1.0);
+        let back = mix(0.95, 0.1, 0.5 + 0.5 * far);
+        let out = super::shapes::unit(level.turn([side * 0.8, 0.0, -back]));
+        let root = body.place.point([
+            side * body.r[0] * 0.5,
+            body.r[1] * 0.72,
+            0.1,
+        ]);
+        let lift = 0.5 + 0.35 * open + beat;
         let (s, c) = lift.sin_cos();
-        let back = -side;
-        let p = |long: f32, down: f32| {
-            let (x, y) = (long * c + down * s, long * s - down * c);
-            [back * -x * -1.0, y]
+        // `long` out along the leading edge, `down` back from it.
+        let sheet = Place {
+            at: root,
+            across: out,
+            up: [0.0, 1.0, 0.0],
+            ahead: [-out[2], 0.0, out[0]],
         };
-        let long = mix(0.95, 1.3, open);
+        let p = |long: f32, down: f32| [long * c + down * s * 0.55, long * s - down * c];
+        let long = mix(1.0, 1.35, open);
         let corners = [
-            p(0.0, 0.0),
-            p(long * 0.45, -0.12),
-            p(long, 0.0),
-            p(long * 0.84, 0.34),
-            p(long * 0.68, 0.3),
-            p(long * 0.5, 0.56),
-            p(long * 0.36, 0.42),
-            p(long * 0.14, 0.52),
+            p(0.0, 0.05),
+            p(long * 0.5, -0.16),
+            p(long, 0.02),
+            p(long * 0.88, 0.3),
+            p(long * 0.72, 0.26),
+            p(long * 0.58, 0.52),
+            p(long * 0.42, 0.4),
+            p(long * 0.2, 0.55),
         ];
-        let c2 = mix3(build.second, build.main, 0.15);
-        figure.parts.push(wear::web(&sheet, &corners, c2));
+        let skin = mix3(build.second, build.main, 0.1);
+        figure.parts.push(wear::web(&sheet, &corners, skin));
         let bone = |a: [f32; 2], b: [f32; 2], r: f32| {
-            rod(
-                sheet.point([a[0], a[1], 0.03]),
-                sheet.point([b[0], b[1], 0.03]),
-                r,
-                r * 0.5,
-            )
+            let lift = |p: [f32; 2]| add(sheet.point([p[0], p[1], 0.0]), [0.0, 0.0, 0.03]);
+            rod(lift(a), lift(b), r, r * 0.5)
         };
         figure.parts.push(Part {
             solids: vec![
-                bone(corners[0], corners[1], 0.09),
-                bone(corners[1], corners[2], 0.07),
+                bone(corners[0], corners[1], 0.1),
+                bone(corners[1], corners[2], 0.075),
                 bone(corners[1], corners[3], 0.045),
                 bone(corners[1], corners[5], 0.045),
             ],
@@ -466,6 +472,7 @@ fn wings(figure: &mut Figure, build: &PetBuild, hold: &Bearing, body: &Body) {
             paint: Paint::Plain(build.main),
             place: sheet,
             thick: 1.0,
+            hem: 1.0,
         });
     }
 }
@@ -492,6 +499,7 @@ fn throat(figure: &mut Figure, build: &PetBuild, hold: &Bearing, head: &Head, ch
                     paint: Paint::Lamp(build.glow),
                     place: head.place,
                     thick: 1.0 - k,
+                    hem: 1.0,
                 });
             }
         }
@@ -529,7 +537,7 @@ pub fn build(build: &PetBuild, held: &Bearing) -> Figure {
         shift: hop.0,
         lift: hop.1,
         pool: [1.15, 0.55],
-        seen: 1.0,
+        flat: false,
     };
     let coat = Paint::Coat {
         belly: -body.r[1] * 0.55,
@@ -559,6 +567,7 @@ pub fn build(build: &PetBuild, held: &Bearing) -> Figure {
             },
             place: body.place,
             thick: 1.0,
+            hem: 1.0,
         });
     }
     figure.parts.push(Part {
@@ -567,6 +576,7 @@ pub fn build(build: &PetBuild, held: &Bearing) -> Figure {
         paint: coat,
         place: body.place,
         thick: 1.0,
+        hem: 1.0,
     });
     if build.kind == PetKind::Dragon {
         wings(&mut figure, build, hold, &body);
@@ -610,7 +620,11 @@ fn head(build: &PetBuild, hold: &Bearing, s: &Shape, body: &Body) -> Head {
     let bow = if build.kind == PetKind::Cat { trick(hold) } else { 0.0 };
     let ahead = s.neck[0] * mix(0.9, 1.12, build.body as f32) - if low { 0.0 } else { 0.24 * sit }
         + 0.1 * bow;
-    let up = s.neck[1] + if low { 0.04 } else { 0.12 * sit } - 0.1 * hold.crouch - 0.5 * bow
+    let up = s.neck[1] + if low { 0.04 } else if build.kind == PetKind::Dragon {
+            -0.12 * sit
+        } else {
+            0.12 * sit
+        } - 0.1 * hold.crouch - 0.5 * bow
         + 0.18 * hold.air * hold.rising;
     let awake = level.point([0.0, up, ahead]);
     // Asleep the chin is on the ground, beside its paws.
@@ -627,15 +641,17 @@ fn features(figure: &mut Figure, build: &PetBuild, hold: &Bearing, s: &Shape, he
     let mut skin = vec![head.egg()];
     let parts = &mut figure.parts;
     let mut muzzle_at = [0.0, 0.0];
+    let mut mouth = [0.0, 0.0];
     if s.muzzle[2] > 0.0 {
         let on = head
             .place
             .moved([0.0, s.low, head.r[2] * 0.84]);
         skin.push(egg(&on, s.muzzle));
         muzzle_at = [s.low, s.muzzle[1] * 1.45];
+        mouth = [s.low - s.muzzle[1] * 0.12 - s.nose * 0.5, 0.13 + 0.4 * s.nose];
         let front = on.moved([0.0, s.muzzle[1] * 0.42, s.muzzle[2] * 0.92]);
         if s.nose > 0.0 {
-            face::nose(parts, build, front, s.nose, true);
+            face::nose(parts, build, front, s.nose);
         } else {
             // A dragon has two nostrils and a long smile.
             let ink = super::light::deep(build.main, 0.3);
@@ -662,9 +678,11 @@ fn features(figure: &mut Figure, build: &PetBuild, hold: &Bearing, s: &Shape, he
         paint: Paint::Face {
             muzzle: muzzle_at,
             cheeks: [eyes.round.sin() * head.r[0] + 0.12, -0.2],
+            mouth,
         },
         place: head.place,
         thick: 1.0,
+        hem: 1.0,
     });
     face::eyes(parts, build, hold, head, eyes);
     wear::glasses(parts, build, head, eyes);

@@ -75,7 +75,9 @@ pub fn look_controls(ui: &mut egui::Ui, editor: &mut Editor, cfg: &mut PetConfig
         if cfg.look.is_some()
             && ui
                 .button(PLAIN)
-                .on_hover_text("Its kind's own parts and colours, and nothing worn. Keeps its name.")
+                .on_hover_text(
+                    "Its kind's own parts and colours, and nothing worn. Keeps its name.",
+                )
                 .clicked()
         {
             back_to_plain(cfg);

@@ -55,6 +55,7 @@ pub fn plain(solids: Vec<Solid>, melt: f32, c: V3, place: Place) -> Part {
         paint: Paint::Plain(c),
         place,
         thick: 1.0,
+        hem: 1.0,
     }
 }
 
@@ -69,7 +70,7 @@ pub fn eyes(parts: &mut Vec<Part>, build: &PetBuild, hold: &Bearing, head: &Head
             eyes.r
         };
         parts.push(Part {
-            solids: vec![egg(&on, [r[0], r[1], 0.1])],
+            solids: vec![egg(&on, [r[0], r[1], 0.075])],
             melt: 0.0,
             paint: Paint::Eye(Eye {
                 r,
@@ -81,32 +82,15 @@ pub fn eyes(parts: &mut Vec<Part>, build: &PetBuild, hold: &Bearing, head: &Head
             }),
             place: on,
             thick: 1.0,
+            hem: 1.0,
         });
     }
 }
 
-/// A small nose and a mouth under it. `on` is where the nose is, `r` its size.
-pub fn nose(parts: &mut Vec<Part>, build: &PetBuild, on: Place, r: f32, mouth: bool) {
+/// A small nose. `on` is where the nose is, `r` its size.
+pub fn nose(parts: &mut Vec<Part>, build: &PetBuild, on: Place, r: f32) {
     let ink = mix3(deep(build.main, 0.2), [0.3, 0.08, 0.14], 0.6);
     parts.push(plain(vec![egg(&on, [r * 1.25, r * 0.85, r])], 0.0, ink, on));
-    if mouth {
-        let low = on.moved([0.0, -r * 1.9, -r * 0.15]);
-        let line = |x: f32, y: f32| low.point([x * r, y * r, -r * 0.12 * x.abs()]);
-        let ink = deep(build.main, 0.34);
-        let w = r * 0.2;
-        parts.push(plain(
-            vec![
-                rod(line(0.0, 0.8), line(0.0, 0.1), w, w),
-                rod(line(0.0, 0.1), line(0.75, -0.35), w, w),
-                rod(line(0.0, 0.1), line(-0.75, -0.35), w, w),
-                rod(line(0.75, -0.35), line(1.45, 0.1), w, w * 0.8),
-                rod(line(-0.75, -0.35), line(-1.45, 0.1), w, w * 0.8),
-            ],
-            w,
-            ink,
-            on,
-        ));
-    }
 }
 
 /// A simple smile, for faces without a nose.
@@ -170,19 +154,30 @@ fn ear(
 ) {
     let t = flick(hold, side * 1.3 + 2.0) * 0.12;
     let p = |x: f32, y: f32, z: f32| head.at([side * x, y, z]);
-    let inside = mix3(build.second, build.main, 0.1);
+    let inside = mix3(build.second, [1.0, 0.5, 0.58], 0.42);
     match build.ears {
         PetEars::Pointed => {
             let tip = p(0.78 + t + 0.25 * (1.0 - perk), 0.78 + 0.86 * perk, -0.12);
             skin.push(rod(p(0.5, 0.6, -0.02), tip, 0.27, 0.05));
-            let c = mix3(inside, [1.0, 0.6, 0.6], 0.25);
+            
             let tip = add(tip, scale(head.place.up, -0.12));
             parts.push(plain(
                 vec![rod(p(0.52, 0.72, 0.24), add(tip, scale(head.place.ahead, 0.08)), 0.15, 0.02)],
                 0.0,
-                c,
+                inside,
                 head.place,
             ));
+        }
+        PetEars::Oval => {
+            let lean = 0.2 + t + 0.6 * (1.0 - perk);
+            let at = head
+                .place
+                .moved([side * head.r[0] * 0.55, head.r[1] * 0.7, -0.02])
+                .turned(side * 0.25, 0.0, -side * lean);
+            let mid = at.moved([0.0, 0.3, 0.0]);
+            skin.push(egg(&mid, [0.22, 0.42, 0.13]));
+            let front = mid.moved([0.0, -0.02, 0.08]);
+            parts.push(plain(vec![egg(&front, [0.12, 0.27, 0.09])], 0.0, inside, at));
         }
         PetEars::Round => {
             let at = head.place.moved([side * head.r[0] * 0.72, head.r[1] * 0.78 * perk, 0.0]);
@@ -228,6 +223,7 @@ fn ear(
                 paint: Paint::Bands(ivory, deep(ivory, 0.75), 0.1),
                 place: head.place,
                 thick: 1.0,
+                hem: 1.0,
             });
         }
         PetEars::None | PetEars::Gills | PetEars::Antenna => {}
@@ -260,6 +256,7 @@ fn antenna(
         paint: Paint::Lamp(scale(build.glow, 0.5 + 0.5 * on)),
         place: head.place,
         thick: 1.0,
+        hem: 1.0,
     });
     lamps.push((tip, 0.6, scale(build.glow, 0.55 * on)));
 }
@@ -290,18 +287,23 @@ fn gills(parts: &mut Vec<Part>, build: &PetBuild, hold: &Bearing, head: &Head) {
                 .map(|(j, p)| rod(p[0], p[1], 0.1 - 0.02 * j as f32, 0.08 - 0.02 * j as f32))
                 .collect();
             // The feathery fringe.
-            for k in [0.3, 0.48, 0.66, 0.84, 1.0] {
+            for k in [0.34, 0.56, 0.78, 0.98] {
                 let from = bend(k);
                 let a = turn + wave * k;
                 for s in [-1.0_f32, 1.0] {
                     let b = a + s * 0.95;
                     let out = head
                         .place
-                        .turn([side * b.cos() * 0.19, b.sin() * 0.19, 0.0]);
-                    solids.push(rod(from, add(from, out), 0.045, 0.02));
+                        .turn([side * b.cos() * 0.15, b.sin() * 0.15, 0.0]);
+                    solids.push(rod(from, add(from, out), 0.06, 0.045));
                 }
             }
-            parts.push(plain(solids, 0.05, build.second, head.place));
+            parts.push(plain(
+                solids,
+                0.07,
+                mix3(build.second, build.main, 0.25),
+                head.place,
+            ));
         }
     }
 }
@@ -309,13 +311,13 @@ fn gills(parts: &mut Vec<Part>, build: &PetBuild, hold: &Bearing, head: &Head) {
 /// The shape of a kind's face: how large its eyes are and where they sit.
 pub fn eyes_of(kind: PetKind) -> Eyes {
     let (round, up, r) = match kind {
-        PetKind::Mote => (0.47, 0.02, [0.215, 0.27]),
+        PetKind::Mote => (0.45, 0.0, [0.215, 0.28]),
         PetKind::Cat => (0.48, 0.04, [0.215, 0.245]),
         PetKind::Dog => (0.42, 0.12, [0.18, 0.23]),
-        PetKind::Bunny => (0.56, 0.06, [0.2, 0.26]),
+        PetKind::Bunny => (0.5, 0.06, [0.2, 0.26]),
         PetKind::Dragon => (0.52, 0.22, [0.2, 0.25]),
         PetKind::Owl => (0.44, 0.05, [0.27, 0.28]),
-        PetKind::Axolotl => (0.72, 0.1, [0.14, 0.17]),
+        PetKind::Axolotl => (0.62, 0.1, [0.14, 0.17]),
         PetKind::Slime => (0.36, 0.02, [0.17, 0.24]),
         PetKind::Ghost => (0.4, 0.05, [0.17, 0.25]),
         PetKind::Octopus => (0.42, -0.1, [0.2, 0.25]),

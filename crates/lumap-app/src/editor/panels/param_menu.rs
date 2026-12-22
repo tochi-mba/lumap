@@ -162,10 +162,13 @@ pub fn param_default(project: &Project, address: &str) -> Option<ParamValue> {
 /// give).
 fn fresh_kind(kind: &SourceKind) -> Option<SourceKind> {
     match kind {
-        SourceKind::Pet(p) => Some(SourceKind::Pet(p.look.as_ref().map_or_else(
-            lumap_core::pet::PetConfig::default,
-            |look| lumap_core::pet::PetConfig::of_kind(look.kind),
-        ))),
+        SourceKind::Pet(p) => Some(SourceKind::Pet(
+            p.look
+                .as_ref()
+                .map_or_else(lumap_core::pet::PetConfig::default, |look| {
+                    lumap_core::pet::PetConfig::of_kind(look.kind)
+                }),
+        )),
         SourceKind::Illusion(_) => Some(SourceKind::Illusion(
             lumap_core::illusion::IllusionConfig::default(),
         )),

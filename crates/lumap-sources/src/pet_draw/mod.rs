@@ -17,12 +17,16 @@ use crate::Frame;
 use light::{Dye, Part};
 use lumap_core::pet::{PetBuild, PetConfig, PetKind, PetMade, PetMoment};
 use motion::Bearing;
-use shapes::{join, melted, mix, scale, step, Hit, NOWHERE, V3};
+use shapes::{join, melted, mix, scale, step, Hit, Solid, V3};
 
 /// How many body units high a pet stands, ears and all: what the size setting is measured by.
 const TALL: f32 = 2.9;
 /// How far its glow reaches, in body units.
 const HALO: f32 = 0.55;
+/// How far the light it stands in reaches, in the half widths the kinds give.
+const POOL: f32 = 1.45;
+/// How far round itself a part darkens what lies behind it, in body units.
+const SHADE: f32 = 0.16;
 /// Pixels worked out together: each block looks only at the parts that touch it.
 const TILE: usize = 16;
 
@@ -36,8 +40,8 @@ pub(crate) struct Figure {
     lift: f32,
     /// Half the width of the light it stands in, and how bright that is.
     pool: [f32; 2],
-    /// How much of it is there at all.
-    seen: f32,
+    /// Whether it is cut flat where it rests, like a drop on a table.
+    flat: bool,
 }
 
 /// The picture a pet is drawn in.
@@ -159,9 +163,9 @@ impl Window {
 
 fn window(sheet: &Sheet, bounds: [f32; 4], ground: f32, pool: f32) -> Window {
     let b = [
-        bounds[0].min(-pool * 1.2) - HALO,
+        bounds[0].min(-pool * POOL * 1.36) - HALO,
         bounds[1].min(-ground) - HALO,
-        bounds[2].max(pool * 1.2) + HALO,
+        bounds[2].max(pool * POOL * 1.36) + HALO,
         bounds[3] + HALO,
     ];
     let (s, c) = sheet.lean;
@@ -197,17 +201,26 @@ fn paint(sheet: &Sheet, build: &PetBuild, figure: Figure, ground: f32, opacity: 
             .collect(),
         ..figure
     };
-    let boxes: Vec<[f32; 4]> = figure
+    let boxes: Vec<Vec<[f32; 4]>> = figure
         .parts
         .iter()
-        .map(|p| p.solids.iter().fold(NOWHERE, |b, s| join(b, s.bounds())))
+        .map(|p| p.solids.iter().map(Solid::bounds).collect())
         .collect();
-    let all = boxes.iter().fold([0.0; 4], |a, b| join(a, *b));
+    let shine: Vec<[f32; 4]> = figure
+        .lamps
+        .iter()
+        .map(|(p, r, _)| [p[0] - r, p[1] - r, p[0] + r, p[1] + r])
+        .collect();
+    let all = boxes
+        .iter()
+        .flatten()
+        .chain(&shine)
+        .fold([0.0; 4], |a, b| join(a, *b));
     let win = window(sheet, all, ground, figure.pool[0]);
     if win.wide == 0 || win.high == 0 {
         return frame;
     }
-    let body = body(sheet, build, &figure, &boxes, &win);
+    let body = body(sheet, build, &figure, (&boxes, &shine), &win);
     let halo = Halo::of(&body, &win, (HALO * sheet.unit * 0.42).max(2.0));
     let neon = build.made_of != PetMade::Fur;
     let strength = if neon { 0.95 } else { 0.42 };
@@ -245,12 +258,12 @@ fn paint(sheet: &Sheet, build: &PetBuild, figure: Figure, ground: f32, opacity: 
 }
 
 fn lifted(mut part: Part, up: f32) -> Part {
-    use shapes::Solid;
     if up != 0.0 {
         part.place.at[1] += up;
         for s in &mut part.solids {
             match s {
                 Solid::Egg { at, .. } => at[1] += up,
+                Solid::Chain(p) => p.iter_mut().for_each(|(at, _)| at[1] += up),
                 Solid::Rod { a, b, .. } => {
                     a[1] += up;
                     b[1] += up;
@@ -272,13 +285,13 @@ fn lifted(mut part: Part, up: f32) -> Part {
 fn pool(figure: &Figure, build: &PetBuild, x: f32, y: f32, ground: f32) -> V3 {
     let high = ground + figure.lift;
     let [wide, bright] = figure.pool;
-    let wide = wide * (1.0 + 0.25 * high);
-    let k = (x / wide) * (x / wide) + (y / 0.1) * (y / 0.1);
-    if k > 6.0 {
+    let wide = wide * POOL * (1.0 + 0.12 * high.min(3.0));
+    let k = (x / wide) * (x / wide) + (y / 0.17) * (y / 0.17);
+    if k >= 1.0 {
         return [0.0; 3];
     }
-    // Cut off smoothly: nothing is left at the edge of what is worked out.
-    let soft = ((-k).exp() - 0.0025).max(0.0) * bright / (1.0 + 1.6 * high);
+    // It ends by itself: nothing is left at the edge of what is worked out.
+    let soft = (1.0 - k) * (1.0 - k) * (1.0 - k) * bright / (1.0 + 1.6 * high);
     scale(shapes::mix3(build.main, build.glow, 0.5), soft)
 }
 
@@ -287,14 +300,14 @@ fn body(
     sheet: &Sheet,
     build: &PetBuild,
     figure: &Figure,
-    boxes: &[[f32; 4]],
+    (boxes, shine): (&[Vec<[f32; 4]>], &[[f32; 4]]),
     win: &Window,
 ) -> Vec<[f32; 4]> {
     let dye = Dye {
         build,
         grain: match build.kind {
-            PetKind::Mote | PetKind::Cat | PetKind::Dog | PetKind::Bunny | PetKind::Owl => 0.34,
-            PetKind::Dragon => 0.16,
+            PetKind::Mote | PetKind::Cat | PetKind::Dog | PetKind::Bunny | PetKind::Owl => 0.2,
+            PetKind::Dragon => 0.08,
             _ => 0.0,
         },
         shine: match build.kind {
@@ -310,46 +323,109 @@ fn body(
         },
     };
     let mut out = vec![[0.0; 4]; win.wide * win.high];
-    let soft = 1.0 / sheet.unit;
-    let reach = TILE as f32 * 0.75 / sheet.unit + 0.22;
-    let mut near: Vec<&Part> = Vec::with_capacity(figure.parts.len());
-    for ty in (0..win.high).step_by(TILE) {
-        for tx in (0..win.wide).step_by(TILE) {
-            let half = TILE as f32 * 0.5;
-            let (cx, cy) = sheet.world(
-                (win.left + tx) as f32 + half,
-                (win.top + ty) as f32 + half,
-            );
-            near.clear();
-            near.extend(
-                figure
-                    .parts
-                    .iter()
-                    .zip(boxes)
-                    .filter(|(_, b)| {
-                        cx > b[0] - reach && cx < b[2] + reach && cy > b[1] - reach && cy < b[3] + reach
-                    })
-                    .map(|(p, _)| p),
-            );
-            if near.is_empty() {
-                continue;
-            }
-            for y in ty..(ty + TILE).min(win.high) {
-                for x in tx..(tx + TILE).min(win.wide) {
-                    let (wx, wy) = sheet.world(
-                        (win.left + x) as f32 + 0.5,
-                        (win.top + y) as f32 + 0.5,
-                    );
-                    out[y * win.wide + x] = point(&dye, &near, figure, wx, wy, soft);
+    let work = Work {
+        sheet,
+        win,
+        figure,
+        dye: &dye,
+        boxes,
+        shine,
+    };
+    // Whole rows of blocks to each thread.
+    let workers = crate::workers_for(win.wide as u32, win.high as u32);
+    let band = win.high.div_ceil(workers).next_multiple_of(TILE);
+    if workers < 2 {
+        work.fill(&mut out, 0);
+        return out;
+    }
+    std::thread::scope(|scope| {
+        let mut bands = out.chunks_mut(band * win.wide).enumerate();
+        let first = bands.next();
+        for (i, rows) in bands {
+            let work = &work;
+            scope.spawn(move || work.fill(rows, i * band));
+        }
+        if let Some((_, rows)) = first {
+            work.fill(rows, 0);
+        }
+    });
+    out
+}
+
+/// Everything a block of pixels is worked out from.
+struct Work<'a> {
+    sheet: &'a Sheet,
+    win: &'a Window,
+    figure: &'a Figure,
+    dye: &'a Dye<'a>,
+    /// Round each shape of each part, and round each lamp.
+    boxes: &'a [Vec<[f32; 4]>],
+    shine: &'a [[f32; 4]],
+}
+
+/// A part and those of its shapes that come near a block.
+struct Near<'a> {
+    part: &'a Part,
+    solids: Vec<&'a Solid>,
+}
+
+impl Work<'_> {
+    /// Works out whole rows of the window, `first` being the first of them.
+    fn fill(&self, rows: &mut [[f32; 4]], first: usize) {
+        let (wide, high) = (self.win.wide, rows.len() / self.win.wide);
+        let world = |x: usize, y: usize, off: f32| {
+            self.sheet.world(
+                (self.win.left + x) as f32 + off,
+                (self.win.top + first + y) as f32 + off,
+            )
+        };
+        let soft = 1.0 / self.sheet.unit;
+        for ty in (0..high).step_by(TILE) {
+            for tx in (0..wide).step_by(TILE) {
+                let near = self.near(world(tx, ty, TILE as f32 * 0.5));
+                let Some(near) = near else {
+                    continue;
+                };
+                for y in ty..(ty + TILE).min(high) {
+                    for x in tx..(tx + TILE).min(wide) {
+                        let (wx, wy) = world(x, y, 0.5);
+                        rows[y * wide + x] = point(self.dye, &near, self.figure, wx, wy, soft);
+                    }
                 }
             }
         }
     }
-    out
+
+    /// What comes near the block about `(cx, cy)`; `None` when nothing does.
+    fn near(&self, (cx, cy): (f32, f32)) -> Option<Vec<Near<'_>>> {
+        // Half a block's diagonal, and how far a part shades what lies behind it.
+        let reach = TILE as f32 * 0.71 / self.sheet.unit + SHADE;
+        let touches = |b: &[f32; 4], more: f32| {
+            let r = reach + more;
+            cx > b[0] - r && cx < b[2] + r && cy > b[1] - r && cy < b[3] + r
+        };
+        let near: Vec<Near<'_>> = self
+            .figure
+            .parts
+            .iter()
+            .zip(self.boxes)
+            .filter_map(|(part, boxes)| {
+                let solids: Vec<&Solid> = part
+                    .solids
+                    .iter()
+                    .zip(boxes)
+                    .filter(|(_, b)| touches(b, part.melt * 0.5))
+                    .map(|(s, _)| s)
+                    .collect();
+                (!solids.is_empty()).then_some(Near { part, solids })
+            })
+            .collect();
+        (!near.is_empty() || self.shine.iter().any(|b| touches(b, 0.0))).then_some(near)
+    }
 }
 
 /// One point of the pet: its parts from front to back, each shading what lies close behind it.
-fn point(dye: &Dye<'_>, parts: &[&Part], figure: &Figure, x: f32, y: f32, soft: f32) -> [f32; 4] {
+fn point(dye: &Dye<'_>, near: &[Near<'_>], figure: &Figure, x: f32, y: f32, soft: f32) -> [f32; 4] {
     /// The most parts one point is made of; those further back are hidden anyway.
     const MOST: usize = 12;
     let mut hits: [(usize, Hit); MOST] = [(
@@ -361,9 +437,12 @@ fn point(dye: &Dye<'_>, parts: &[&Part], figure: &Figure, x: f32, y: f32, soft: 
         },
     ); MOST];
     let mut count = 0;
-    for (i, p) in parts.iter().enumerate() {
-        let h = melted(&p.solids, p.melt, x, y);
-        if h.d < 0.2 {
+    for (i, p) in near.iter().enumerate() {
+        let mut h = melted(&p.solids, p.part.melt, x, y);
+        if figure.flat && y < figure.lift + 0.2 {
+            h.d = h.d.max(figure.lift - y);
+        }
+        if h.d < SHADE {
             // Kept in order, nearest first.
             if count < MOST {
                 count += 1;
@@ -385,15 +464,18 @@ fn point(dye: &Dye<'_>, parts: &[&Part], figure: &Figure, x: f32, y: f32, soft: 
     let mut shade = 1.0_f32;
     for k in 0..hits.len() {
         let (i, h) = hits[k];
-        let mut cover = (0.5 - h.d / soft).clamp(0.0, 1.0) * parts[i].thick;
+        let mut cover = (0.5 - h.d / soft).clamp(0.0, 1.0) * near[i].part.thick;
+        if near[i].part.hem < 1.0 {
+            cover *= mix(near[i].part.hem, 1.0, step(0.0, 1.1, y - figure.lift));
+        }
         if cover > 0.0 {
             if let Some((_, next)) = hits.get(k + 1) {
                 if next.d < 0.0 && left > 0.99 {
                     cover *= (0.55 + (h.z - next.z) / (3.0 * soft)).clamp(0.5, 1.0);
                 }
             }
-            let mut own = dye.colour(parts[i], &h, x, y);
-            if !matches!(parts[i].paint, light::Paint::Lamp(_)) {
+            let mut own = dye.colour(near[i].part, &h, x, y);
+            if !matches!(near[i].part.paint, light::Paint::Lamp(_)) {
                 own = scale(own, shade);
             }
             for j in 0..3 {
@@ -404,8 +486,14 @@ fn point(dye: &Dye<'_>, parts: &[&Part], figure: &Figure, x: f32, y: f32, soft: 
                 break;
             }
         }
-        if !matches!(parts[i].paint, light::Paint::Lamp(_)) && h.d > 0.0 {
-            shade *= 1.0 - 0.42 * step(0.2, 0.0, h.d) * parts[i].thick;
+        if !matches!(near[i].part.paint, light::Paint::Lamp(_)) && h.d > 0.0 {
+            // An eye sits in the face and throws next to nothing.
+            let deep = if matches!(near[i].part.paint, light::Paint::Eye(_)) {
+                0.14
+            } else {
+                0.4
+            };
+            shade *= 1.0 - deep * step(SHADE, 0.0, h.d) * near[i].part.thick;
         }
     }
     let mut a = 1.0 - left;
@@ -419,7 +507,7 @@ fn point(dye: &Dye<'_>, parts: &[&Part], figure: &Figure, x: f32, y: f32, soft: 
             a = a.max(c[0].max(c[1]).max(c[2]));
         }
     }
-    [c[0], c[1], c[2], a].map(|v| v * figure.seen)
+    [c[0], c[1], c[2], a]
 }
 
 /// The glow round a pet: its own colours spread softly, worked out at a quarter of the size.

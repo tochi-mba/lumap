@@ -17,6 +17,7 @@ fn part(solids: Vec<Solid>, melt: f32, paint: Paint, place: Place) -> Part {
         paint,
         place,
         thick: 1.0,
+        hem: 1.0,
     }
 }
 

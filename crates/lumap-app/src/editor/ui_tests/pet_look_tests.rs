@@ -105,5 +105,8 @@ fn the_first_mote_says_what_it_is_and_a_kind_makes_it_new() {
     click(&mut h, &kind_label(PetKind::Owl));
     assert_eq!(pet(&h, &id).look.unwrap().kind, PetKind::Owl);
     assert!(h.state_mut().editor.undo());
-    assert!(pet(&h, &id).look.is_none(), "Undo brings the first Mote back");
+    assert!(
+        pet(&h, &id).look.is_none(),
+        "Undo brings the first Mote back"
+    );
 }

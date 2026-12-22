@@ -120,6 +120,8 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/source/<id>/audio_reactive` | A look moves with the music | 0 or 1 | `/source/look/audio_reactive 1` | no |
 | `/source/<id>/beats_per_cycle` | A look with a pulse keeps the song's beat: beats to a round; 0 runs at its own speed | 0 to 64 | `/source/look/beats_per_cycle 4` | no |
 | `/source/<id>/dial` | A look with a dial of its own sets it, such as how many stars the night sky has | 0 to 1 | `/source/sky/dial 0.75` | no |
+| `/source/<id>/kind` | What kind of pet it is; the [pet's page](../design/creatures-and-illusions.md#from-a-rule-or-another-app) has the rest | a kind's name | `/source/pet/kind owl` | no |
+| `/source/<id>/surprise` | A whole new pet; the same number is always the same one | any number | `/source/pet/surprise 7` | no |
 
 ## /paint
 

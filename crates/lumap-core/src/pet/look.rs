@@ -97,6 +97,8 @@ choices! {
         None = "None",
         /// Like a cat's.
         Pointed = "Pointed",
+        /// Upright and rounded, like the first Mote's.
+        Oval = "Oval",
         /// Like a bear's.
         Round = "Round",
         /// Hanging, like a hound's.
@@ -227,7 +229,7 @@ impl PetKind {
     const fn own(self) -> Own {
         use {PetEars as E, PetEyes as Y, PetPattern as P, PetTail as T};
         let (ears, tail, eyes, pattern) = match self {
-            Self::Mote => (E::Pointed, T::Light, Y::Round, P::Plain),
+            Self::Mote => (E::Oval, T::Light, Y::Round, P::Plain),
             Self::Cat => (E::Pointed, T::Slim, Y::Slit, P::Stripes),
             Self::Dog => (E::Floppy, T::Bushy, Y::Round, P::Patches),
             Self::Bunny => (E::Long, T::Puff, Y::Round, P::Plain),
@@ -239,15 +241,15 @@ impl PetKind {
             Self::Robot => (E::Antenna, T::None, Y::Glow, P::Plain),
         };
         let (main, second, glow) = match self {
-            Self::Mote => ([1.0, 0.66, 0.28], [1.0, 0.86, 0.6], [1.0, 0.85, 0.45]),
+            Self::Mote => ([1.0, 0.76, 0.34], [1.0, 0.93, 0.72], [1.0, 0.86, 0.45]),
             Self::Cat => ([1.0, 0.56, 0.2], [1.0, 0.84, 0.6], [0.55, 1.0, 0.5]),
             Self::Dog => ([0.98, 0.74, 0.46], [1.0, 0.94, 0.84], [1.0, 0.6, 0.3]),
-            Self::Bunny => ([0.96, 0.84, 0.9], [1.0, 0.6, 0.72], [1.0, 0.7, 0.85]),
+            Self::Bunny => ([0.98, 0.82, 0.9], [1.0, 0.95, 0.94], [1.0, 0.7, 0.85]),
             Self::Dragon => ([0.3, 0.92, 0.52], [1.0, 0.86, 0.42], [1.0, 0.55, 0.15]),
             Self::Owl => ([0.68, 0.56, 1.0], [1.0, 0.9, 0.76], [1.0, 0.78, 0.3]),
-            Self::Axolotl => ([1.0, 0.62, 0.76], [1.0, 0.36, 0.55], [1.0, 0.5, 0.7]),
+            Self::Axolotl => ([1.0, 0.66, 0.78], [1.0, 0.42, 0.58], [1.0, 0.5, 0.7]),
             Self::Slime => ([0.36, 0.95, 0.5], [0.8, 1.0, 0.6], [0.5, 1.0, 0.6]),
-            Self::Ghost => ([0.8, 0.9, 1.0], [0.62, 0.72, 1.0], [0.55, 0.75, 1.0]),
+            Self::Ghost => ([0.88, 0.95, 1.0], [0.62, 0.76, 1.0], [0.55, 0.75, 1.0]),
             Self::Octopus => ([1.0, 0.44, 0.36], [1.0, 0.76, 0.55], [1.0, 0.5, 0.65]),
             Self::Robot => ([0.5, 0.82, 0.95], [0.95, 0.97, 1.0], [0.3, 1.0, 0.95]),
         };
@@ -274,7 +276,7 @@ impl PetKind {
         use PetEars as E;
         match self {
             Self::Mote | Self::Cat | Self::Dog | Self::Bunny => {
-                &[E::Pointed, E::Round, E::Floppy, E::Long, E::Horns]
+                &[E::Oval, E::Pointed, E::Round, E::Floppy, E::Long, E::Horns]
             }
             Self::Dragon => &[E::Horns, E::Pointed, E::Long],
             Self::Owl => &[E::Tufts, E::Horns, E::None],

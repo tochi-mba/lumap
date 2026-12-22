@@ -33,7 +33,7 @@ fn empty(pool: [f32; 2]) -> Figure {
         shift: 0.0,
         lift: 0.0,
         pool,
-        seen: 1.0,
+        flat: false,
     }
 }
 
@@ -57,6 +57,7 @@ fn face_on(
         },
         place: head.place,
         thick: 1.0,
+        hem: 1.0,
     });
     face::eyes(&mut figure.parts, build, hold, head, eyes);
     wear::glasses(&mut figure.parts, build, head, eyes);
@@ -85,6 +86,7 @@ fn owl(build: &PetBuild, hold: &Bearing) -> Figure {
         paint: front,
         place: body,
         thick: 1.0,
+        hem: 1.0,
     });
     // The breast: a pale bib with rows of small feathers.
     let bib = body.moved([0.0, -0.1, wide * 0.2]);
@@ -129,6 +131,7 @@ fn owl(build: &PetBuild, hold: &Bearing) -> Figure {
         paint: front,
         place: head.place,
         thick: 1.0,
+        hem: 1.0,
     });
     for side in [-1.0_f32, 1.0] {
         let on = head.on(side * eyes.round, eyes.up).moved([0.0, 0.0, -0.1]);
@@ -168,6 +171,7 @@ fn owl_limbs(figure: &mut Figure, build: &PetBuild, hold: &Bearing, body: &Place
             paint: Paint::Plain(deep(build.main, 0.8)),
             place: root,
             thick: 1.0,
+            hem: 1.0,
         });
         // Toes: planted while it is down, tucked while it is up.
         let foot = body.turn([side * 0.27, 0.0, 0.42]);
@@ -184,6 +188,7 @@ fn owl_limbs(figure: &mut Figure, build: &PetBuild, hold: &Bearing, body: &Place
 
 fn slime(build: &PetBuild, hold: &Bearing) -> Figure {
     let mut figure = empty([1.35, 0.75]);
+    figure.flat = true;
     let (ahead, up, flat) = hold.hop(1.7);
     // Its trick: it presses itself flat, then shoots up.
     let u = hold.trick_at;
@@ -204,15 +209,15 @@ fn slime(build: &PetBuild, hold: &Bearing) -> Figure {
     let wide = mix(1.12, 0.92, long) / (1.0 - squash).sqrt();
     let lean = 0.12 * (hold.t * 1.9).sin();
     let yaw = hold.yaw * 0.5;
-    let place = Place::new([0.0, tall * 0.56, 0.0], yaw, 0.0, 0.0);
+    
     let head = Head {
-        place: Place::new([0.0, tall * 0.62, 0.0], hold.head * 0.75, hold.nod * 0.5, hold.tilt * 0.6),
-        r: [wide * 0.9, tall * 0.68, wide * 0.82],
+        place: Place::new([0.0, tall * 0.42, 0.0], hold.head * 0.75, hold.nod * 0.5, hold.tilt * 0.6),
+        r: [wide * 0.92, tall * 0.8, wide * 0.84],
     };
-    let foot = Place::new([0.0, 0.17, 0.0], yaw, 0.0, 0.0);
+    let foot = Place::new([0.0, 0.05, 0.0], yaw, 0.0, 0.0);
     let mut skin = vec![
-        egg(&place, [wide * 0.9, tall * 0.68, wide * 0.82]),
-        egg(&foot, [wide, 0.19, wide * 0.85]),
+        head.egg(),
+        egg(&foot, [wide * 1.06, 0.2, wide * 0.9]),
     ];
     if build.hat == lumap_core::pet::PetHat::None {
         // The tip of the drop bends after it.
@@ -220,8 +225,8 @@ fn slime(build: &PetBuild, hold: &Bearing) -> Figure {
         let bend = lean - 0.35 * hold.walk * hold.facing;
         skin.push(rod([0.0, top - 0.12, 0.0], [bend * 0.7, top + 0.26, 0.0], 0.2, 0.05));
     }
-    face_on(&mut figure, build, hold, &head, skin, 0.3);
-    face::smile(&mut figure.parts, build, &head, -0.26, 0.2);
+    face_on(&mut figure, build, hold, &head, skin, 0.42);
+    face::smile(&mut figure.parts, build, &head, -0.12, 0.2);
     // Bubbles inside, rising slowly.
     for i in 0..4 {
         let k = (hold.t * 0.13 + i as f32 * 0.27).fract();
@@ -239,7 +244,7 @@ fn ghost(build: &PetBuild, hold: &Bearing) -> Figure {
     let bob = 0.09 * (hold.t * 1.3).sin();
     figure.lift = mix(0.42, 0.12, hold.nap) + bob * (1.0 - 0.6 * hold.nap) + 0.1 * hold.walk;
     // Its trick: it thins until it is hardly there, and comes back.
-    figure.seen = 1.0 - 0.86 * trick(hold);
+    let there = 1.0 - 0.88 * trick(hold);
     let long = build.body as f32;
     let tall = mix(1.25, 1.75, long) * (1.0 - 0.18 * hold.nap - 0.1 * hold.crouch);
     let wide = mix(0.86, 0.7, long);
@@ -258,13 +263,13 @@ fn ghost(build: &PetBuild, hold: &Bearing) -> Figure {
     for i in 0..7 {
         let a = i as f32 / 7.0 * TAU + yaw;
         let (s, c) = a.sin_cos();
-        let wave = 0.09 * (hold.t * 2.4 - i as f32 * 1.7).sin();
+        let wave = 0.1 * (hold.t * 2.4 - i as f32 * 1.7).sin();
         let r = wide * 0.72;
         skin.push(rod(
-            [s * r + trail * 0.75, hem + 0.35, c * r],
-            [s * r * 1.12 + trail * 1.1, hem - 0.1 + wave, c * r],
-            0.27,
-            0.15,
+            [s * r + trail * 0.75, hem + 0.4, c * r],
+            [s * r * 1.1 + trail * 1.05, hem + 0.08 + wave, c * r],
+            0.32,
+            0.2,
         ));
     }
     let lead = if hold.facing < 0.0 { -1.0 } else { 1.0 };
@@ -288,13 +293,14 @@ fn ghost(build: &PetBuild, hold: &Bearing) -> Figure {
     face::ears(&mut figure.parts, &mut figure.lamps, &mut skin, build, hold, &head);
     figure.parts.push(Part {
         solids: skin,
-        melt: 0.16,
+        melt: 0.3,
         paint: Paint::Coat {
             belly: -tall - 9.0,
             marks: true,
         },
         place: head.place,
-        thick: 0.9,
+        thick: 0.94 * there,
+        hem: 0.3,
     });
     face::eyes(&mut figure.parts, build, hold, &head, eyes);
     let mouth = head.on(0.0, -0.33);
@@ -341,7 +347,8 @@ fn octopus(build: &PetBuild, hold: &Bearing) -> Figure {
         let root = add(base, [s * 0.42, 0.0, c * 0.36]);
         let far = REACH * (1.0 - 0.1 * hold.sit + 0.12 * hold.nap) + 0.08 * (i as f32 * 1.9).sin();
         let mut tip = [s * far + go, 0.09 + lift, c * far * 0.75];
-        let waving = trick(hold) + if i == if lead > 0.0 { 1 } else { 6 } { hold.greet } else { 0.0 };
+        // The arms in front stay down, so that its face is never hidden.
+        let waving = trick(hold) * step(0.5, 0.1, c) + if i == if lead > 0.0 { 1 } else { 6 } { hold.greet } else { 0.0 };
         let waving = waving.min(1.0);
         let sway = (hold.t * mix(1.4, 5.0, waving) - i as f32 * 0.8).sin();
         let raised = [s * 1.1 + 0.16 * sway * s.signum(), up + 0.25 + 0.3 * c.abs() + 0.12 * sway, c * 0.7];
@@ -365,6 +372,7 @@ fn octopus(build: &PetBuild, hold: &Bearing) -> Figure {
             },
             place: Place::new([0.0, up, 0.0], 0.0, 0.0, 0.0),
             thick: 1.0,
+            hem: 1.0,
         });
     }
     let skirt = Place::new(add(base, [0.0, 0.05, 0.0]), 0.0, 0.0, 0.0);
@@ -416,6 +424,7 @@ fn robot(build: &PetBuild, hold: &Bearing) -> Figure {
         },
         place: body,
         thick: 1.0,
+        hem: 1.0,
     });
     // A plate on its chest with a light that beats like a heart.
     let plate = body.moved([0.0, 0.02, half[2] - 0.02]);
@@ -428,6 +437,7 @@ fn robot(build: &PetBuild, hold: &Bearing) -> Figure {
         paint: Paint::Lamp(scale(build.glow, 0.45 + 0.55 * on)),
         place: body,
         thick: 1.0,
+        hem: 1.0,
     });
     figure.lamps.push((heart, 0.32, scale(build.glow, 0.35 * on)));
     robot_limbs(&mut figure, build, hold, &body, half, stride);
@@ -467,6 +477,7 @@ fn robot_face(figure: &mut Figure, build: &PetBuild, hold: &Bearing, head: &Head
         },
         place: head.place,
         thick: 1.0,
+        hem: 1.0,
     });
     // Knobs at the sides, and a screen for a face.
     let knobs = [-1.0_f32, 1.0]
@@ -509,6 +520,7 @@ fn robot_face(figure: &mut Figure, build: &PetBuild, hold: &Bearing, head: &Head
         paint: Paint::Lamp(build.glow),
         place: screen,
         thick: 1.0,
+        hem: 1.0,
     });
     wear::glasses(&mut figure.parts, build, &flat, eyes);
     wear::hat(&mut figure.parts, build, head);

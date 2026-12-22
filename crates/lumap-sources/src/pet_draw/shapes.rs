@@ -125,10 +125,13 @@ const FALL: f32 = 3.0;
 /// One solid shape.
 #[derive(Debug, Clone)]
 pub enum Solid {
-    /// An egg: the centre and the six numbers of its quadratic form.
-    Egg { at: V3, q: [f32; 6], r: f32 },
+    /// An egg: the centre, the six numbers of its quadratic form, and half its width and height
+    /// as it is seen.
+    Egg { at: V3, q: [f32; 6], half: [f32; 2] },
     /// A rod from `a` to `b`, thick `ra` at one end and `rb` at the other.
     Rod { a: V3, b: V3, ra: f32, rb: f32 },
+    /// A rod that bends: points along it, and how thick it is at each.
+    Chain(Vec<(V3, f32)>),
     /// A box with rounded edges, or a drum of the same size when `drum`.
     Block {
         place: Place,
@@ -163,7 +166,10 @@ pub fn egg(place: &Place, r: V3) -> Solid {
     Solid::Egg {
         at: place.at,
         q,
-        r: r[0].max(r[1]).max(r[2]),
+        half: [0, 1].map(|i| {
+            let s = axes.iter().zip(r).fold(0.0, |s, (a, r)| s + (a[i] * r).powi(2));
+            s.sqrt()
+        }),
     }
 }
 
@@ -208,8 +214,14 @@ impl Solid {
     pub fn bounds(&self) -> [f32; 4] {
         let around = |p: V3, r: f32| [p[0] - r, p[1] - r, p[0] + r, p[1] + r];
         match self {
-            Self::Egg { at, r, .. } => around(*at, *r),
+            Self::Egg { at, half, .. } => [
+                at[0] - half[0],
+                at[1] - half[1],
+                at[0] + half[0],
+                at[1] + half[1],
+            ],
             Self::Rod { a, b, ra, rb } => join(around(*a, *ra), around(*b, *rb)),
+            Self::Chain(p) => p.iter().fold(NOWHERE, |b, (at, r)| join(b, around(*at, *r))),
             Self::Block { place, half, .. } => around(place.at, dot(*half, *half).sqrt()),
             Self::Sheet { corners, round, .. } => corners.iter().fold(NOWHERE, |b, c| {
                 join(b, around([c[0], c[1], 0.0], *round))
@@ -222,6 +234,18 @@ impl Solid {
         match self {
             Self::Egg { at, q, .. } => egg_at(*at, q, x, y),
             Self::Rod { a, b, ra, rb } => rod_at(*a, *b, *ra, *rb, x, y),
+            Self::Chain(p) => {
+                let mut all = AWAY;
+                for w in p.windows(2) {
+                    let h = rod_at(w[0].0, w[1].0, w[0].1, w[1].1, x, y);
+                    let d = all.d.min(h.d);
+                    if h.z > all.z {
+                        all = h;
+                    }
+                    all.d = d;
+                }
+                all
+            }
             Self::Block {
                 place,
                 half,
@@ -247,6 +271,13 @@ impl Solid {
         }
     }
 }
+
+/// A shape that is nowhere near.
+const AWAY: Hit = Hit {
+    d: 9.0,
+    z: -99.0,
+    n: [0.0, 0.0, 1.0],
+};
 
 /// Bounds that hold nothing.
 pub const NOWHERE: [f32; 4] = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
@@ -375,13 +406,8 @@ fn block_at(place: &Place, half: V3, round: f32, drum: bool, x: f32, y: f32) -> 
 
 fn hoop_at(place: &Place, r: [f32; 2], wire: f32, x: f32, y: f32) -> Hit {
     let n = place.ahead;
-    let away = Hit {
-        d: 9.0,
-        z: -99.0,
-        n: [0.0, 0.0, 1.0],
-    };
     if n[2] < 0.15 {
-        return away;
+        return AWAY;
     }
     let (dx, dy) = (x - place.at[0], y - place.at[1]);
     let dz = -(n[0] * dx + n[1] * dy) / n[2];
@@ -426,7 +452,7 @@ fn corners_at(c: &[[f32; 2]], x: f32, y: f32) -> f32 {
 }
 
 /// `solids` melted together over `melt` at one point.
-pub fn melted(solids: &[Solid], melt: f32, x: f32, y: f32) -> Hit {
+pub fn melted(solids: &[&Solid], melt: f32, x: f32, y: f32) -> Hit {
     let mut all: Option<Hit> = None;
     for s in solids {
         let h = s.at(x, y);
@@ -451,10 +477,6 @@ pub fn melted(solids: &[Solid], melt: f32, x: f32, y: f32) -> Hit {
             }
         });
     }
-    let h = all.unwrap_or(Hit {
-        d: 9.0,
-        z: -99.0,
-        n: [0.0, 0.0, 1.0],
-    });
+    let h = all.unwrap_or(AWAY);
     Hit { n: unit(h.n), ..h }
 }

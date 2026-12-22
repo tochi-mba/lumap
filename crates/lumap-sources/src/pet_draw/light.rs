@@ -11,8 +11,14 @@ pub enum Paint {
     /// Its coat: the main colour, a paler belly from `belly` down (in the part's own up), and
     /// its marks.
     Coat { belly: f32, marks: bool },
-    /// The coat of its face: a paler muzzle at `muzzle`, and rosy cheeks.
-    Face { muzzle: [f32; 2], cheeks: [f32; 2] },
+    /// The coat of its face: a paler muzzle at `muzzle` (how low, how high), rosy cheeks and a
+    /// mouth.
+    Face {
+        muzzle: [f32; 2],
+        cheeks: [f32; 2],
+        /// How low its mouth is and how wide (0 none).
+        mouth: [f32; 2],
+    },
     /// One colour.
     Plain(V3),
     /// Two colours in bands along its up.
@@ -44,6 +50,8 @@ pub struct Part {
     pub place: Place,
     /// How much of the wall behind it hides: `1.0` all.
     pub thick: f32,
+    /// How little of it is left at the ground: `1.0` all of it, `0.0` it fades away.
+    pub hem: f32,
 }
 
 const LAMP: V3 = [-0.42, 0.72, 0.55];
@@ -112,6 +120,22 @@ fn spot(p: V3, c: [f32; 2], r: f32) -> f32 {
     step(r, r * 0.35, (p[0].abs() - c[0]).hypot(p[1] - c[1]))
 }
 
+/// How much of a mouth is at `p`: two small bows that meet under the nose.
+fn smile(p: V3, [low, wide]: [f32; 2]) -> f32 {
+    if wide <= 0.0 || p[2] < 0.0 {
+        return 0.0;
+    }
+    let half = wide * 0.5;
+    let (x, y) = (p[0].abs() - half, p[1] - low);
+    let bow = if y < 0.0 {
+        ((x / half).hypot(y / (half * 0.8)) - 1.0).abs() * half * 0.9
+    } else {
+        // The ends turn up and stop.
+        (x.abs() - half).hypot(y)
+    };
+    step(0.032, 0.014, bow)
+}
+
 /// The dyes and stuff of one pet.
 pub struct Dye<'a> {
     pub build: &'a PetBuild,
@@ -148,7 +172,11 @@ impl Dye<'_> {
                 }
                 (mix3(c, b.second, pale * 0.9), true)
             }
-            Paint::Face { muzzle, cheeks } => {
+            Paint::Face {
+                muzzle,
+                cheeks,
+                mouth,
+            } => {
                 let pale = step(1.0, 0.72, (p[0] / 0.36).hypot((p[1] - muzzle[0]) / muzzle[1].max(0.05)));
                 let mut c = b.main;
                 if matches!(b.pattern, PetPattern::Stripes | PetPattern::Patches) {
@@ -162,7 +190,8 @@ impl Dye<'_> {
                 }
                 let c = mix3(c, b.second, if muzzle[1] > 0.0 { pale } else { 0.0 });
                 let rosy = [1.0, mix(0.42, b.glow[1], 0.2), mix(0.45, b.glow[2], 0.2)];
-                (mix3(c, rosy, 0.5 * spot(p, cheeks, 0.17)), true)
+                let c = mix3(c, rosy, 0.5 * spot(p, cheeks, 0.17));
+                (mix3(c, deep(b.main, 0.22), smile(p, mouth)), true)
             }
         };
         match b.made_of {
@@ -189,7 +218,7 @@ impl Dye<'_> {
         let soft = ((lamp + 0.45) / 1.45).clamp(0.0, 1.0);
         let sky = 0.5 + 0.5 * h.n[1];
         let grain = if own && self.grain > 0.0 {
-            let long = noise(p[2] * 9.0 + p[0] * 14.0, p[1] * 30.0 + p[2] * 6.0);
+            let long = noise(p[2] * 34.0 + p[0] * 38.0, p[1] * 13.0 + p[2] * 5.0);
             1.0 + self.grain * (long - 0.5)
         } else {
             1.0
@@ -205,7 +234,7 @@ impl Dye<'_> {
         }
         let edge = (1.0 - h.n[2]).clamp(0.0, 1.0);
         let rim = edge * edge * edge * (0.35 + 0.65 * sky);
-        c = add(c, scale(mix3(base, self.build.glow, 0.35), rim * 0.65));
+        c = add(c, scale(mix3(base, self.build.glow, 0.15), rim * 0.6));
         let glint = dot(h.n, [-0.27, 0.46, 0.846]).max(0.0);
         let sheen = glint.powi(14) * 0.14 + self.shine * glint.powi(60);
         add(c, scale(WHITE, sheen))
@@ -241,9 +270,9 @@ impl Dye<'_> {
                 let white = scale([1.0, 0.98, 0.93], 0.86 + 0.14 * h.n[1].max(0.0));
                 let ring = mix3(glow, WHITE, 0.15);
                 let (iris, wide, tall) = match style {
-                    PetEyes::Slit => (0.86, 0.3, 0.74),
-                    PetEyes::Sparkle => (0.84, 0.74, 0.74),
-                    _ => (0.8, 0.66, 0.66),
+                    PetEyes::Slit => (0.93, 0.34, 0.8),
+                    PetEyes::Sparkle => (0.9, 0.8, 0.8),
+                    _ => (0.88, 0.76, 0.76),
                 };
                 let c = mix3(white, ring, step(iris + 0.05, iris - 0.05, k));
                 let pupil = step(1.08, 0.94, (gu / wide).hypot(gv / tall));
