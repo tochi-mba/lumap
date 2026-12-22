@@ -248,7 +248,10 @@ fn fields(ui: &mut egui::Ui, draft: &mut Draft, name: &str) -> bool {
 fn forget_button(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
     let button = ui
         .add_enabled(!editor.show_mode, egui::Button::new(FORGET).small())
-        .on_hover_text("lumap forgets it here and in this computer's password store")
+        .on_hover_text(
+            "lumap forgets it here and in this computer's password store. A picture that runs \
+             goes on until the camera is opened again.",
+        )
         .on_disabled_hover_text(LIVE);
     if theme::named(button, &format!("{FORGET}: {}", slot.name)).clicked()
         && !refuse_all_but_a_person(ui.ctx())
@@ -257,8 +260,8 @@ fn forget_button(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
     }
 }
 
-/// Under the list of cameras: the passwords this computer remembers for cameras that are not in
-/// this show, each with the button that forgets it. Nothing when there are none.
+/// Under the list of cameras: the passwords this computer remembers that no row of the list can
+/// forget, each with the button that forgets it. Nothing when there are none.
 pub fn elsewhere(ui: &mut egui::Ui, editor: &mut Editor) {
     let places = editor.camera_passwords_elsewhere();
     if places.is_empty() {
@@ -270,8 +273,8 @@ pub fn elsewhere(ui: &mut egui::Ui, editor: &mut Editor) {
         .show(ui, |ui| {
             small(
                 ui,
-                "This computer remembers a password for each of these addresses. No camera in \
-                 this show is at one of them.",
+                "This computer remembers a password for each of these addresses. No camera on \
+                 the list above has it.",
             );
             for place in places {
                 ui.horizontal_wrapped(|ui| {

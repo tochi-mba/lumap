@@ -47,7 +47,12 @@ the computer may not be only yours. Without it, lumap has the password until it 
 - **To take it back:** press **Forget password** on the camera's row. Taking a camera off the list
   keeps its password, so that undo brings back a camera that works; the addresses still
   remembered are under the list of cameras, each with **Forget password**. Undo never brings back
-  a forgotten password. During a show, forgetting waits until the show is over.
+  a forgotten password. During a show, forgetting waits until the show is over. A picture that
+  runs goes on until the camera is opened again.
+- **What it does not do:** an address is only an address. On another network, another device may
+  answer at it, and an `http://` camera is told the password unencrypted. While an `rtsp://` or
+  `https://` picture runs, other programs you run on this computer can read the password from
+  ffmpeg's command line.
 
 ## Action cameras over Wi-Fi
 

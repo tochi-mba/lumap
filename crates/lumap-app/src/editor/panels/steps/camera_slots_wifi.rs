@@ -336,7 +336,10 @@ pub(super) fn edit_retest_row(
 
     // A re-test calls the show's address: a person's press is a yes to that, the lab's or a
     // phone's is not.
-    let allowed = editor.camera_say(&slot.hub_key()) == Some(Say::Yes);
+    let key = slot.hub_key();
+    let allowed = editor.camera_say(&key) == Some(Say::Yes);
+    // Nor do those send a password again that the camera refused.
+    let allowed = allowed && !editor.camera_password(&key).refused;
     let tools = state.cameras_ui.wifi.tools;
     let scope = editor.cameras.scope();
     let running = Arc::clone(&state.cameras_ui.retest_running);

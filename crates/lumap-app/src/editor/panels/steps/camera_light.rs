@@ -80,6 +80,7 @@ pub fn trouble(ui: &mut egui::Ui, hub: &mut CameraHub, key: &str, id: &str) {
 /// Closes the camera opened by `key` and opens it afresh at the next look. It is stopped first,
 /// so a stream shared with camera content is not handed back as it was.
 pub fn again(hub: &mut CameraHub, key: &str) {
+    hub.ask_for_its_password_again(key);
     hub.restart(key);
     hub.close_device(key);
 }
