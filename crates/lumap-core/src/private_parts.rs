@@ -37,10 +37,11 @@ impl fmt::Debug for FoundToken {
 }
 
 /// Why a show's `text` is not TOML. The parser quotes the line, and the sentence reaches the
-/// status line and the log, so a file that holds a token is told by line number only.
+/// status line and the log, so a file that holds a token, or the key of a webhook or a room
+/// shortcut, is told by line number only.
 #[must_use]
 pub fn parse_words(text: &str, why: &toml::de::Error) -> String {
-    if !text.contains("bearer_token") {
+    if !text.contains("bearer_token") && !text.contains("secret") {
         return why.to_string();
     }
     let at = why.span().map_or(0, |span| span.start);

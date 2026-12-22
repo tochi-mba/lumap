@@ -194,6 +194,9 @@ impl Editor {
             .map_err(|e| format!("The show from {when} could not be read: {e}."))?;
         // No copy lumap makes holds any of these; one somebody changed by hand brings none in.
         old.take_private();
+        // The keys of its links are this computer's: those the open show has stay.
+        old.take_keys();
+        old.put_keys(&self.project.keys());
         // Neither is the show's to bring back: only Save As moves the walk's photos, and where
         // a controller lay then says nothing of where it is now.
         old.walkaround.clone_from(&self.project.walkaround);

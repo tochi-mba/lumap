@@ -167,10 +167,11 @@ impl Editor {
         out
     }
 
-    /// Per-session sandboxed temporary directory for phone-cast uploads.
+    /// This session's own folder for phone-cast uploads, beside the others in this user's
+    /// uploads folder.
     #[must_use]
     pub fn cast_cache_dir(&self) -> PathBuf {
-        std::env::temp_dir().join(format!("lumap-cast-{}", self.session_id))
+        cast_upload_dir().join(format!("session-{}", self.session_id))
     }
 
     /// Validates magic bytes + size limits and writes an uploaded image/video to the sandboxed cache.
@@ -183,14 +184,14 @@ impl Editor {
         let header_len = bytes.len().min(64);
         let validated = validate_cast_upload(kind, filename, bytes.len(), &bytes[..header_len])?;
         let dir = self.cast_cache_dir();
-        std::fs::create_dir_all(&dir).map_err(|e| format!("Could not prepare cast cache: {e}"))?;
         let seq = with_cast_mut(self.session_id, |st| {
             st.seq += 1;
             st.seq
         });
         let safe_name = sanitize_upload_filename(&validated.safe_filename);
         let dest = dir.join(format!("cast-{seq}-{safe_name}"));
-        std::fs::write(&dest, bytes).map_err(|e| format!("Could not write cast upload: {e}"))?;
+        lumap_control::uploads::write_private(&dest, bytes)
+            .map_err(|e| format!("Could not write cast upload: {e}"))?;
         Ok((dest, validated))
     }
 
@@ -235,7 +236,9 @@ impl Editor {
             SourceKind::Image { path } | SourceKind::Video { path, .. } => PathBuf::from(path),
             _ => return None,
         };
-        let temp = [cast_upload_dir(), self.cast_cache_dir()];
+        // Where an older lumap wrote uploads counts too: a cast kept then may still live there.
+        let older = lumap_control::uploads::shared_temp_dir("cast");
+        let temp = [cast_upload_dir(), self.cast_cache_dir(), older];
         if !temp.iter().any(|d| from.starts_with(d)) {
             return None;
         }

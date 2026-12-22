@@ -17,6 +17,7 @@ pub mod mcp_preview;
 pub mod mcp_tools;
 pub mod midi;
 pub mod platform;
+pub mod uploads;
 pub mod web;
 pub mod webhook;
 

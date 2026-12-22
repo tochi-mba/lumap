@@ -143,6 +143,7 @@ impl Here {
         here.bring_back();
         here.absorb(project.take_private(), true);
         here.try_to_keep_offers();
+        here.bring_keys_back(project);
         here.open_gate();
         here
     }
@@ -607,8 +608,10 @@ impl Editor {
             let yes = !book.tokens.is_empty() || !book.safety_sources.is_empty();
             !(waits || self.here.file_holds && yes)
         };
+        // The keys of its links stay in the open show and are kept here too (`keys`).
+        let keys = self.keep_keys_here();
         Settled {
-            safe,
+            safe: safe && keys,
             kept: typed && stored,
         }
     }
@@ -622,6 +625,7 @@ impl Editor {
         }
         self.here.hurry = self.show_mode;
         self.here.file_holds = false;
+        self.here.keys.written();
         let key = show_key(path);
         if self.here.key.as_ref() == Some(&key) {
             self.drop_unneeded_homes();

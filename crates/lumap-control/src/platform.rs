@@ -15,6 +15,21 @@ pub(crate) fn restrict_owner_only(path: &Path) {
     let _ = path;
 }
 
+/// True when nobody but its owner can read or write `path`, as far as its mode says: always
+/// on Windows, where a file is as private as its folder ([`folder_is_private`]).
+#[must_use]
+pub fn is_owner_only(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o077 == 0)
+    }
+    #[cfg(not(unix))]
+    {
+        path.exists()
+    }
+}
+
 /// Makes a new file at `path` for writing, owner read/write only (`0o600`) from the moment it
 /// exists on Unix, so nobody else can open it even for an instant. Whatever is at `path` first
 /// (a file left by a run that crashed) is removed, never followed if it is a link, and the

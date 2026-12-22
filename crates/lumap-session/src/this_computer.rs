@@ -1,4 +1,5 @@
-//! What belongs to this computer and never to a show: the smart home's access tokens, the
+//! What belongs to this computer and never to a show: the smart home's access tokens, the keys
+//! of each show's inbound webhooks and room shortcuts, the
 //! apps whose notifications count as safety alerts, which addresses each show's rules may
 //! call, and which cameras at an address lumap may open. Kept in `this-computer.toml` beside the
 //! settings and `consents.toml`, readable by this user only (`lumap_control::platform::write_owner_only`).
@@ -102,6 +103,13 @@ pub struct ShowHere {
     /// for when the show opens again.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub windows: BTreeMap<String, SharedHere>,
+    /// The secrets of this show's inbound webhooks, by hook id: no show file holds them
+    /// (`lumap_core::private_keys`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub hook_keys: BTreeMap<String, String>,
+    /// The keys of this show's room shortcuts, by shortcut id.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub shortcut_keys: BTreeMap<String, String>,
     /// What a newer lumap keeps here that this one does not know: written back as it was.
     #[serde(flatten)]
     pub extra: toml::Table,

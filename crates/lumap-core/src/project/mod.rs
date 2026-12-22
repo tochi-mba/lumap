@@ -399,6 +399,7 @@ impl Project {
         let mut copy = self.clone();
         copy.schema_version = SCHEMA_VERSION;
         copy.take_private();
+        copy.take_keys();
         let extra = std::mem::take(&mut copy.extra);
         let base = toml::to_string_pretty(&copy).map_err(|e| ProjectError::Parse(e.to_string()))?;
         if extra.is_empty() {

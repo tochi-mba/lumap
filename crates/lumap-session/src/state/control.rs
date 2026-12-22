@@ -395,6 +395,10 @@ impl Editor {
         if port == 0 {
             return Ok(());
         }
+        // What phones send is written in this user's own folder, never the shared temp folder.
+        if let Some(settings) = crate::consents::default_dir() {
+            lumap_control::uploads::keep_uploads_in(&settings);
+        }
         let mut server = RemoteServer::bind_with_phones(port, self.phone_store())?;
         if let Some(dir) = certificates {
             server.keep_secure(dir, port.checked_add(1).unwrap_or(0));

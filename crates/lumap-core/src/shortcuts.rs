@@ -120,6 +120,8 @@ pub struct RoomShortcut {
     /// Human-friendly label shown in desktop, phone, and home-screen icons.
     pub label: String,
     /// Scoped secret token required by `/go/<id>?k=<secret>` and `POST /api/shortcut/<id>`.
+    /// This computer's: no show file holds it ([`crate::private_keys`]).
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub secret_token: String,
     /// Single room action this shortcut is allowed to fire.
     pub target: ShortcutTarget,
@@ -328,7 +330,13 @@ mod tests {
         let saved = proj.to_toml().unwrap();
         let loaded = Project::from_toml(&saved).unwrap();
         assert_eq!(loaded.schema_version, ver);
-        assert_eq!(read_room_shortcuts(&loaded), vec![item]);
+        // The key is this computer's: the file holds the shortcut without it.
+        assert!(!saved.contains(&secret) && !saved.contains("secret_token"));
+        let without = RoomShortcut {
+            secret_token: String::new(),
+            ..item
+        };
+        assert_eq!(read_room_shortcuts(&loaded), vec![without]);
     }
 
     #[test]

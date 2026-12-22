@@ -469,7 +469,9 @@ fn shortcut_row(
                     edit_shortcut_by_id(editor, &sc.id, "Delete room shortcut", |list, i| { list.remove(i); });
                 }
             });
-            ui.label(RichText::new(&nfc).monospace().small().weak());
+            // The key is never on the screen; the buttons below copy the whole link.
+            let shown = format!("{browser}/go/{}?k=(hidden)", sc.id);
+            ui.label(RichText::new(shown).monospace().small().weak());
             ui.horizontal_wrapped(|ui| {
                 for (lbl, url, tip) in [
                     ("Copy Webhook / iOS Shortcut URL", hook, "Copy POST /api/shortcut/<id> URL for Apple Shortcuts or Android Routines."),

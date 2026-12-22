@@ -460,11 +460,25 @@ pub(super) fn webhook_guide_body(
         .as_ref()
         .map(lumap_control::web::RemoteServer::token);
     if let Some(url) = &remote {
-        let target = match token {
-            Some(t) => format!("POST {url}/api/notify?token={t}"),
-            None => format!("POST {url}/api/notify"),
+        // The key in the address is never on the screen: whoever reads it over a shoulder, in
+        // a screenshot or on a stream could run the room with it.
+        let shown = if token.is_some() {
+            format!("POST {url}/api/notify?token=(hidden)")
+        } else {
+            format!("POST {url}/api/notify")
         };
-        ui.label(RichText::new(target).monospace().small());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(shown).monospace().small());
+            if let Some(key) = token {
+                let copy = ui.small_button("Copy notify address").on_hover_text(
+                    "Copies the address with this computer's key in it. Whoever has it can do \
+                     all the Full link can, so paste it only into something you trust.",
+                );
+                if copy.clicked() {
+                    ui.ctx().copy_text(format!("{url}/api/notify?token={key}"));
+                }
+            }
+        });
     } else {
         ui.horizontal_wrapped(|ui| {
             ui.label(

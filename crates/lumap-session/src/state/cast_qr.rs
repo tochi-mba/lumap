@@ -30,9 +30,9 @@ pub(super) fn qr_picture(link: &str) -> Option<PathBuf> {
     link.hash(&mut hasher);
     let name = hasher.finish();
     let dir = cast_upload_dir();
-    std::fs::create_dir_all(&dir).ok()?;
     let path = dir.join(format!("link-{name:016x}.png"));
-    std::fs::write(&path, png).ok()?;
+    // The picture is the link: for this user alone, like the uploads beside it.
+    lumap_control::uploads::write_private(&path, &png).ok()?;
     Some(path)
 }
 

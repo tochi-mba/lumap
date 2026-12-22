@@ -17,12 +17,14 @@ mod addresses;
 mod apps;
 mod calls;
 mod camera_passwords;
+mod keys;
 mod store;
 mod words;
 
 pub use addresses::AskedAddress;
 pub use apps::AppManners;
 pub use camera_passwords::use_this_computers_password_store;
+pub use keys::{KEYS_IN_FILE, KEYS_NOT_KEPT};
 pub use words::{plain_name, travels_in_clear};
 
 use super::readiness::{Check, Fix};
@@ -229,6 +231,8 @@ pub struct Here {
     later: bool,
     /// What opening the show said, once.
     opening: Vec<String>,
+    /// The keys of the show's webhooks and room shortcuts (`keys`).
+    keys: keys::KeysHere,
 }
 
 /// Said on opening a show while the file cannot be read.
@@ -264,6 +268,7 @@ impl Editor {
         }
         self.here.absorb(project.take_private(), true);
         self.here.try_to_keep_offers();
+        self.bring_keys_back_to(project);
     }
 
     /// Takes in what `file`, a copy of the open show about to be written over, holds that is not

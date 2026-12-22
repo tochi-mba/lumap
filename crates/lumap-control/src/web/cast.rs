@@ -46,11 +46,7 @@ pub(super) fn create_fresh(
     for _ in 0..FRESH_TRIES {
         let id = next_id();
         let path = dir.join(format!("{id}-{name}"));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
+        match crate::uploads::create_new_private(&path) {
             Ok(file) => return Ok((id, path, file)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
@@ -197,11 +193,12 @@ pub fn handle_cast_json_route(
     }
 }
 
-/// The folder phone uploads are written to. A cast of an image or a film may only name a file
-/// that is in it (see [`upload_path_for_id`]); the session checks again before opening one.
+/// The folder phone uploads are written to: this user's own, under the settings folder
+/// ([`crate::uploads`]). A cast of an image or a film may only name a file that is in it (see
+/// [`upload_path_for_id`]); the session checks again before opening one.
 #[must_use]
 pub fn cast_upload_dir() -> PathBuf {
-    std::env::temp_dir().join("lumap-cast-uploads")
+    crate::uploads::uploads_dir("cast")
 }
 
 /// The path of the upload named `id` (the file name the upload door gave it), or `None` when

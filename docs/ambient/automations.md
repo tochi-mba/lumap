@@ -177,6 +177,21 @@ holds it: make a new token in Home Assistant and delete the old one. `lumap migr
 `lumap import-mapping` leave the token out as well and say so. They do not write over a show that
 holds one, as it would be lost: give them another file with `--out`.
 
+### Webhook secrets and shortcut keys stay on this computer
+
+The secret of an inbound webhook and the key of a room shortcut open a door into your room, so
+lumap keeps them in `this-computer.toml` too and never writes them in a show, its autosave or an
+earlier version. On your computer nothing changes: the links work after a restart as before. A show
+you send to a friend carries the webhooks and shortcuts without their keys, so they answer nobody
+there until your friend makes keys of their own (**Copy secret** shows *No secret: off until you set
+one*; a shortcut gets a new key with **Regenerate**). A show saved by an older lumap may still hold
+them: opening it says so once, they keep working, and they leave the file the next time you save.
+Copies you already shared still hold them, so make new ones if anyone else has a copy.
+
+Under *Connect other things* the notification address is shown with its key hidden; **Copy notify
+address** puts the whole address on the clipboard. That key does all the Full link can, so paste it
+only into something you trust.
+
 ## Conditions
 
 *Between hours*, *Ambient is on*, *Show is running*, and *Sun is up* (untick it for *After

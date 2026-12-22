@@ -314,7 +314,7 @@ pub fn accept_stream(
         headers,
         declared_len,
         reader,
-        &std::env::temp_dir().join("lumap-photo-uploads"),
+        &crate::uploads::uploads_dir("photo"),
     )
 }
 
