@@ -161,6 +161,22 @@ both, and that it is yours to give.
 3. Put the new version in `site/index.html`, then run `cargo xtask docs` and commit what it writes.
    `cargo xtask check-site-docs` fails until the site names the version of `Cargo.toml` and the
    What's new page exists.
-4. Tag `vX.Y.Z` on `main` and push the tag. `release.yml` builds the Windows
-   binary, zips it with the licences and examples, and publishes a GitHub Release with
-   `SHA256SUMS.txt`.
+4. Merge to `main`. That publishes nothing. Do not push a `vX.Y.Z` tag by hand: the release makes
+   it, and refuses a tag that is already there.
+5. When the owner wants the release out: on GitHub, **Actions** > **Build lumap** > **Run
+   workflow**, branch `main`, type the version exactly as `Cargo.toml` has it (`0.17.0`, no `v`),
+   and press **Run workflow**. With the field empty the run only tests. An agent never starts a
+   release by itself.
+6. `ci.yml` runs every check and builds the Windows installer. Then the job **Publish a new
+   version** waits for the reviewer of the `release` environment: open the run, **Review
+   deployments**, tick `release`, **Approve and deploy**. It publishes the GitHub Release
+   `vX.Y.Z` with the installer, the portable zip and a `.sha256` for each, which the updater needs.
+   A wrong version, or one that is already released, stops there and publishes nothing.
+
+The waiting in step 6 is a setting, not something the workflow can enforce: under **Settings** >
+**Environments** > `release`, the owner has to be a required reviewer. Without that GitHub makes
+the environment by itself with nobody to ask, and a run started as in step 5 publishes as soon as
+its checks pass.
+
+`release.yml` is for pre-releases: started by hand, it builds the chosen branch and publishes it
+as `build-<run number>`, which the updater never offers.
