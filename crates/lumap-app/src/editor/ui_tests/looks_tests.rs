@@ -67,6 +67,26 @@ fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
 }
 
 #[test]
+fn the_flame_organ_goes_on_the_chosen_surface_and_one_undo_takes_it_away() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let shown = |h: &Harness<'static, LumapApp>| {
+        let p = &h.state().editor.project;
+        p.surface("wall-left").unwrap().source.clone()
+    };
+    let before = shown(&h);
+    design_library(&mut h);
+    click(&mut h, "Flame organ");
+    assert_eq!(shown(&h), "look-flame-organ");
+    let own = find("Flame organ").unwrap().source_kind();
+    let p = &h.state().editor.project;
+    assert_eq!(p.source("look-flame-organ").unwrap().kind, own);
+    click(&mut h, "Undo");
+    assert_eq!(shown(&h), before);
+}
+
+#[test]
 fn the_source_menu_groups_generators_by_category() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);

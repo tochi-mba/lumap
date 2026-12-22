@@ -8,6 +8,14 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
+What is left (2026-12-22): the row itself is written, not built or run (docs/plans/untested/look-flame-organ.md): `FlameOrgan`, pilot lights, and each flame licking up by itself now and then. It is deaf on purpose. Still to do:
+
+1. The music. `GeneratorSource` (crates/lumap-sources/src/generator/mod.rs) takes no bands. It has to keep smoothed ones and hand them to the drawing (through `Tuning` in generator/helpers.rs); `flames` in generator/library/flame_organ.rs already draws one height for each flame. A fall held to a fifth of a second is not enough by itself: a flame that rises at once and falls in 0.2 s can still go up and down more than three times a second. A flame that has begun to sink must also not rise again until a third of a second after its last rise. This is the dangerous kind (the flash limit): build, test and review it before it lands, with a drum roll and with short sounds that have silence between them.
+2. Then set `audio_reactive: true`, change the blurb to the one under "Words", and add "Flame organ" to the list in `the_party_looks_place_generators_that_move_with_the_music`.
+3. The dial, 5 to 24 flames: `dial` in crates/lumap-core/src/project/generators.rs, an arm in `render_dialled` in generator/library/mod.rs, and the list in crates/lumap-core/src/project/dial_tests.rs. Today the shape of the surface decides: 16 on a shelf, 8 on a square, 5 on a tall one. It must be safe to drag: if a new count moves the flames, a drag from end to end sweeps them past one place many times in a second. Fixed places that light one by one in a set order, each once in a drag, would not. The dial at its default has to draw what the look draws unset, on a tall surface too. Test a one-second drag, counting rises.
+4. The docs, the frame time and the renders named below.
+
+The whole of it, as it was asked for:
 
 Pitch: A row of real-looking flames along the shelf jumps to the music, one flame for each note
 range.
@@ -72,3 +80,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-aed2df4fc795545ff): Written 2026-12-22, not built or run: see docs/plans/untested/look-flame-organ.md
