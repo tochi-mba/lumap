@@ -3,6 +3,8 @@
 //! nothing in them pops on or off, every hard edge is one pixel soft, and what loops comes
 //! round with no jump.
 
+mod stepping_feet;
+
 use super::canvas::{cover, Canvas};
 use super::hash;
 use crate::Frame;
@@ -200,19 +202,7 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
             super::scratch::give_dots(dots);
             drawn
         }
-        GeneratorKind::SteppingFeet => {
-            // Both feet climb together; against the stripes they seem to take turns.
-            let foot_v = 1.0 - (t * 0.14).rem_euclid(1.2) + 0.1;
-            c.paint(color, move |x, y| {
-                let (u, v) = c.uv(x, y);
-                let stripe = 0.90 * stripes(v * 20.0, 20.0 * c.dv);
-                let ground = [WHITE[0] * stripe, WHITE[1] * stripe, WHITE[2] * stripe];
-                let tall = cover(0.085 - (v - foot_v).abs(), c.dv);
-                let amber = tall * cover(0.13 - (u - 0.32).abs(), c.du);
-                let blue = tall * cover(0.13 - (u - 0.68).abs(), c.du);
-                mix(mix(ground, AMBER, amber), PERI, blue)
-            })
-        }
+        GeneratorKind::SteppingFeet => stepping_feet::draw(t, c, color),
         GeneratorKind::LilacChaser => {
             let there = lilac_discs(t);
             // The ring of discs is round whatever the picture's shape.
