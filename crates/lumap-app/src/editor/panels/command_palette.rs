@@ -67,6 +67,7 @@ enum CommandOp {
     OpenDocs(&'static str, &'static str),
     OpenSaveSpot,
     GoLive,
+    PartyNow,
     ToggleProjectors,
     ToggleWallSim,
     WallSimToggleHost,
@@ -370,6 +371,7 @@ fn collect_items(
     let no_undo = (!editor.can_undo()).then(|| super::shell::NOTHING_TO_UNDO.into());
     let no_redo = (!editor.history.can_redo()).then(|| super::shell::NOTHING_TO_REDO.into());
     let not_held = (!editor.stage.wall_held).then(|| "Press Hold the wall first".into());
+    let no_party = editor.party_refused().map(Into::into);
     let no_game = (!editor.builtin_game_active()).then(|| "No room game is running".into());
     macro_rules! actions {
         ($($lbl:expr, $kw:expr, $sc:expr, $off:expr => $op:expr;)*) => {
@@ -389,6 +391,7 @@ fn collect_items(
         "Open Room Calibration Studio", "room calibration studio scan", None, None => OpenCalibrationStudio;
         "Check projector drift / alignment", "drift alignment check", None, no_surf => AlignCheck;
         "Go live (Show Mode)", "go live show mode", Some("F10"), no_out.clone() => GoLive;
+        crate::editor::party::PARTY_NOW, "party now dance music guests", None, no_party => PartyNow;
         "Flash the names", "identify projectors flash names", Some("I"), no_out => Bus(C::Identify);
         "Send to the wall", "send to the wall push canvas edits held", None, not_held => Bus(C::PushToWall);
         "Practice wall: Pop out / dock", "wall sim pop out dock mini window", None, None => WallSimToggleHost;
@@ -694,6 +697,7 @@ fn execute_action(
         }
         CommandOp::ApplyRoomEffect(effect) => actions.quick_room_effect = Some(*effect),
         CommandOp::RescanDisplays => actions.rescan_displays = true,
+        CommandOp::PartyNow => actions.party = true,
         CommandOp::OrderSelected { forward, extreme } => {
             apply_order_selected(editor, *forward, *extreme);
         }

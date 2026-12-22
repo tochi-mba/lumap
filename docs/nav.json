@@ -430,6 +430,11 @@
           "description": "Check the show, lock the editor and open the projectors."
         },
         {
+          "file": "perform/party.md",
+          "title": "A party right now",
+          "description": "One press, one question, and your mapped room dances."
+        },
+        {
           "file": "perform/setlists.md",
           "title": "Setlists",
           "description": "Play several saved shows in a row."
