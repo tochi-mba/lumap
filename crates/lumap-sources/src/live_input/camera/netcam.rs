@@ -555,6 +555,9 @@ impl NetCamBackend {
                 bind_addr,
                 auth_pair,
             ) {
+                login
+                    .woken(device, wakes_with.as_ref(), outcome.status)
+                    .map_err(|e| camera_error(&display_name, e))?;
                 let named = outcome
                     .discovered_rtsp_url
                     .filter(|_| should_adopt_discovered_rtsp(&target))

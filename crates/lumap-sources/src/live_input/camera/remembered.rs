@@ -12,7 +12,9 @@
 //!
 //! A password the camera refused is not sent again until a person types one or asks for another
 //! try: many cameras lock after a few wrong ones, and a camera that will not open is tried again
-//! every few seconds. That holds for a password typed for this session as well.
+//! every few seconds. That holds for a password typed for this session as well, for the call that
+//! wakes a camera, and for the cameras of one recorder that all start at once: the first tries
+//! it, and the others wait for how that went.
 
 use super::allowed::{addresses_of, addresses_with_announced, has_a_yes_at};
 use super::netcam::{get_stream_credentials, parse_target, CameraCredentials, AUTH_REQUIRED_MSG};
@@ -23,7 +25,8 @@ use lumap_core::project::WifiCamProtocol;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 /// Said of a camera that did not take the username and password lumap gave it.
 pub const PASSWORD_REFUSED_MSG: &str =
@@ -33,6 +36,17 @@ pub const PASSWORD_REFUSED_MSG: &str =
 /// Said when the computer's password store could not be asked for a camera's password.
 pub const STORE_SILENT_MSG: &str =
     "This computer's password store did not give lumap the camera's password";
+
+/// How long a store that did not give a password is left before it is asked again. A camera that
+/// will not open is tried every few seconds, and each question may put the system's own window,
+/// which asks the person to unlock the store, over a show.
+const STORE_REST: Duration = Duration::from_secs(30);
+
+/// The longest a camera waits for another at its place to try their password first.
+const TURN_WAIT: Duration = Duration::from_secs(15);
+
+/// Rung when a camera has tried the password of its place.
+static TURN: Condvar = Condvar::new();
 
 /// Where passwords are kept: the computer's own store, or a stand-in in tests. Every call may
 /// take a second and is never made on the thread that draws. What an error says is never shown
@@ -106,6 +120,10 @@ struct Keeper {
     read: HashMap<String, CameraCredentials>,
     /// What the cameras at each place refused: two at one recorder may have a password each.
     refused: HashMap<String, Vec<CameraCredentials>>,
+    /// The places where a camera is trying a password now.
+    trying: BTreeSet<String>,
+    /// When the store did not give the password of a place.
+    silent: HashMap<String, Instant>,
     jobs: VecDeque<Job>,
     /// A thread is at work on `jobs`: one at a time, in the order they were asked for.
     working: bool,
@@ -145,7 +163,10 @@ pub fn place_of(url: &str) -> Option<String> {
 /// is when a backend of `scope` woke it. Empty for one that takes no password.
 #[must_use]
 pub fn places_of(scope: u64, device: &str) -> BTreeSet<String> {
-    let Some(camera) = network_target(device).and_then(|url| CameraOrigin::of(&url)) else {
+    let Some(url) = network_target(device) else {
+        return BTreeSet::new();
+    };
+    let Some(camera) = CameraOrigin::of(&url) else {
         return BTreeSet::new();
     };
     let named = addresses_of(device).unwrap_or_default();
@@ -157,9 +178,23 @@ pub fn places_of(scope: u64, device: &str) -> BTreeSet<String> {
         } else {
             camera.same_host(address)
         };
-        own.extend(place_of(address).filter(|_| goes));
+        own.extend(place_of(address).filter(|_| goes && !falls_to_clear(&url, address)));
     }
     own
+}
+
+/// True when the camera is called over an encrypted address and `to` is a plain one: what was
+/// typed for the first never goes in the clear.
+fn falls_to_clear(camera: &str, to: &str) -> bool {
+    let secure =
+        |url: &str| parse_camera_url(url).is_ok_and(|u| matches!(&*u.scheme, "https" | "rtsps"));
+    secure(camera) && !secure(to)
+}
+
+/// The address that wakes the camera `device`, or its own when nothing else does.
+fn wakes_at(device: &str) -> Option<String> {
+    let calls = addresses_of(device).ok()?;
+    calls.get(1).or(calls.first()).cloned()
 }
 
 /// The picture's address of a camera that can ask for a password.
@@ -231,6 +266,7 @@ pub fn keep_password(scope: u64, places: &BTreeSet<String>, creds: &CameraCreden
             k.places.insert(place.clone());
             k.read.insert(place.clone(), creds.clone());
             k.refused.remove(place);
+            k.silent.remove(place);
             k.jobs.push_back(Job::Keep(place.clone(), creds.clone()));
         }
     });
@@ -290,7 +326,16 @@ fn do_one(scope: u64) -> bool {
     // The lock is not held while the store thinks: a frame asks how it stands.
     let done = store.is_some_and(|store| {
         match &job {
-            Job::Keep(place, creds) => store.save(&name_of(place), &pack(creds)),
+            Job::Keep(place, creds) => {
+                let name = name_of(place);
+                let kept = store.save(&name, &pack(creds));
+                if kept.is_err() {
+                    // It goes off the list, so neither the one before nor half of this one may
+                    // stay behind where nothing could forget it.
+                    let _ = store.forget(&name);
+                }
+                kept
+            }
             Job::Forget(place) => store.forget(&name_of(place)),
         }
         .is_ok()
@@ -303,7 +348,7 @@ fn do_one(scope: u64) -> bool {
 }
 
 /// The password remembered for the very place `url` is at. Asks the store the first time, which
-/// can take a second.
+/// can take a second, and one that did not give it no sooner than [`STORE_REST`] after.
 ///
 /// # Errors
 /// [`STORE_SILENT_MSG`] when there is one and the store did not give it.
@@ -313,16 +358,20 @@ pub(super) fn remembered_for(scope: u64, url: &str) -> Result<Option<CameraCrede
     };
     let known = with(scope, |k| {
         let has = k.places.contains(&place);
-        has.then(|| (k.read.get(&place).cloned(), k.store.clone()))
+        let rests = k.silent.get(&place);
+        let rests = rests.is_some_and(|at| at.elapsed() < STORE_REST);
+        has.then(|| (k.read.get(&place).cloned(), k.store.clone(), rests))
     });
     let store = match known {
         None => return Ok(None),
-        Some((Some(creds), _)) => return Ok(Some(creds)),
-        Some((None, store)) => store,
+        Some((Some(creds), _, _)) => return Ok(Some(creds)),
+        Some((None, _, true)) => return Err(STORE_SILENT_MSG.to_string()),
+        Some((None, store, false)) => store,
     };
     let secret = store.and_then(|store| store.load(&name_of(&place)).ok().flatten());
     let Some(creds) = secret.as_deref().and_then(unpack) else {
         log::warn!("the computer's password store did not give a camera's password");
+        with(scope, |k| k.silent.insert(place, Instant::now()));
         return Err(STORE_SILENT_MSG.to_string());
     };
     Ok(with(scope, |k| {
@@ -346,15 +395,11 @@ pub fn password_state(scope: u64, device: &str) -> PasswordState {
         .filter(|c| !c.password.is_empty());
     with(scope, |k| {
         let has = typed.as_ref().or_else(|| k.read.get(&place));
-        // A username left out was filled in from the show when it was sent.
-        let same = |no: &CameraCredentials, has: &CameraCredentials| {
-            no.password == has.password && (has.username.is_empty() || no.username == has.username)
-        };
         let refused = k.refused.get(&place).zip(has);
         PasswordState {
             remembered: k.places.contains(&place),
             busy: k.working,
-            refused: refused.is_some_and(|(all, has)| all.iter().any(|no| same(no, has))),
+            refused: refused.is_some_and(|(all, has)| all.iter().any(|no| same_words(no, has))),
         }
     })
 }
@@ -367,10 +412,20 @@ pub fn try_password_again(scope: u64, device: &str) {
     with(scope, |k| {
         for place in &places {
             k.refused.remove(place);
+            k.silent.remove(place);
             if !k.working {
                 k.read.remove(place);
             }
         }
+    });
+}
+
+/// The camera `device` is opened again by hand: a store that did not give its password is asked
+/// at once. A password the camera refused stays refused.
+pub fn ask_store_again(scope: u64, device: &str) {
+    let places = places_of(scope, device);
+    with(scope, |k| {
+        k.silent.retain(|place, _| !places.contains(place))
     });
 }
 
@@ -384,6 +439,51 @@ pub(super) struct Login {
     creds: Option<CameraCredentials>,
     /// They were remembered, so they belong to one place and not to the whole host.
     remembered: bool,
+    /// The place other cameras wait for this one to have tried its password at.
+    leads: Option<String>,
+    /// The call that wakes the camera goes without the password it refused there.
+    withheld: bool,
+    /// The camera did not let itself be woken with the password lumap has.
+    not_woken: bool,
+}
+
+impl Drop for Login {
+    fn drop(&mut self) {
+        if let Some(place) = self.leads.take() {
+            with(self.scope, |k| k.trying.remove(&place));
+            TURN.notify_all();
+        }
+    }
+}
+
+/// True when the camera at `url` refused these very words before.
+fn is_refused(scope: u64, url: &str, creds: &CameraCredentials) -> bool {
+    let place = place_of(url);
+    place.is_some_and(|place| {
+        with(scope, |k| {
+            let refused = k.refused.get(&place);
+            refused.is_some_and(|all| all.iter().any(|no| same_words(no, creds)))
+        })
+    })
+}
+
+/// True when `has` is what was refused as `no`. A username left out was filled in from the show
+/// when it was sent.
+fn same_words(no: &CameraCredentials, has: &CameraCredentials) -> bool {
+    no.password == has.password && (has.username.is_empty() || no.username == has.username)
+}
+
+/// Keeps in mind that the camera at `url` refused `creds`.
+fn note_refused(scope: u64, url: &str, creds: &CameraCredentials) {
+    let Some(place) = place_of(url) else {
+        return;
+    };
+    with(scope, |k| {
+        let refused = k.refused.entry(place).or_default();
+        if !refused.contains(creds) {
+            refused.push(creds.clone());
+        }
+    });
 }
 
 impl Login {
@@ -402,19 +502,43 @@ impl Login {
             now: url.to_string(),
             creds: typed,
             remembered: false,
+            leads: None,
+            withheld: false,
+            not_woken: false,
         };
+        login.take_turn();
         login.recall()?;
         login.not_refused()?;
         Ok(login)
     }
 
+    /// Waits while another camera at this place tries a password, once and not for long: eight
+    /// cameras of one recorder that start together would send it a wrong one eight times.
+    fn take_turn(&mut self) {
+        let Some(place) = place_of(&self.now) else {
+            return;
+        };
+        let typed = self.has_password();
+        let mut all = lock(keepers());
+        let k = all.entry(self.scope).or_default();
+        if !typed && !k.places.contains(&place) {
+            return;
+        }
+        if k.trying.insert(place.clone()) {
+            self.leads = Some(place);
+            return;
+        }
+        let scope = self.scope;
+        let tries = |all: &mut HashMap<u64, Keeper>| {
+            all.get(&scope).is_some_and(|k| k.trying.contains(&place))
+        };
+        drop(TURN.wait_timeout_while(all, TURN_WAIT, tries));
+    }
+
     /// An error when the camera refused these very words where its picture is.
     fn not_refused(&self) -> Result<(), String> {
-        let (Some(place), Some(creds)) = (place_of(&self.now), &self.creds) else {
-            return Ok(());
-        };
-        let refused = |k: &mut Keeper| k.refused.get(&place).is_some_and(|no| no.contains(creds));
-        if with(self.scope, refused) {
+        let creds = self.creds.as_ref();
+        if creds.is_some_and(|creds| is_refused(self.scope, &self.now, creds)) {
             return Err(PASSWORD_REFUSED_MSG.to_string());
         }
         Ok(())
@@ -446,23 +570,55 @@ impl Login {
 
     /// What goes with the call that wakes the camera `device`: what was typed (which
     /// `maybe_wakeup` keeps to the camera's own host), or what is remembered for that very place.
-    pub(super) fn for_wakeup(&self, device: &str) -> Option<CameraCredentials> {
-        if !self.remembered {
-            return self.creds.clone();
+    /// Nothing the camera refused there before, and nothing in the clear for an encrypted camera.
+    pub(super) fn for_wakeup(&mut self, device: &str) -> Option<CameraCredentials> {
+        let wakes = wakes_at(device)?;
+        if falls_to_clear(&self.named, &wakes) {
+            return None;
         }
-        let calls = addresses_of(device).unwrap_or_default();
-        let wakes = calls.get(1).or(calls.first())?;
-        remembered_for(self.scope, wakes).ok().flatten()
+        let creds = if self.remembered {
+            remembered_for(self.scope, &wakes).ok().flatten()
+        } else {
+            self.creds.clone()
+        }?;
+        self.withheld = is_refused(self.scope, &wakes, &creds);
+        (!self.withheld).then_some(creds)
+    }
+
+    /// The camera `device` answered the call that wakes it with `status`, having got `sent` from
+    /// [`Self::for_wakeup`]. A password it refused is not sent there again: a camera that stays
+    /// asleep for want of the right one is called every few seconds.
+    ///
+    /// # Errors
+    /// Its picture is at the same place, where the same password is not tried a second time.
+    pub(super) fn woken(
+        &mut self,
+        device: &str,
+        sent: Option<&CameraCredentials>,
+        status: Option<u16>,
+    ) -> Result<(), String> {
+        if status != Some(401) {
+            return Ok(());
+        }
+        self.not_woken = self.withheld;
+        let camera = CameraOrigin::of(&self.named);
+        let wakes = wakes_at(device).filter(|w| camera.is_some_and(|c| c.allows(w)));
+        if let Some((wakes, sent)) = wakes.zip(sent.filter(|c| !c.password.is_empty())) {
+            note_refused(self.scope, &wakes, sent);
+            self.not_woken = true;
+        }
+        self.not_refused()
     }
 
     /// The camera, just woken, has its picture at `url`: what is remembered for another place
-    /// does not go there.
+    /// does not go there, nor what was typed for an encrypted address to a plain one.
     ///
     /// # Errors
     /// As [`Self::find`].
     pub(super) fn moved_to(&mut self, url: &str) -> Result<(), String> {
         self.now = url.to_string();
-        if self.remembered && place_of(url) != place_of(&self.named) {
+        let elsewhere = self.remembered && place_of(url) != place_of(&self.named);
+        if elsewhere || falls_to_clear(&self.named, url) {
             self.creds = None;
             self.remembered = false;
         }
@@ -475,28 +631,22 @@ impl Login {
     /// and again.
     pub(super) fn refused(&self, why: &str) -> Option<String> {
         if !why.contains(AUTH_REQUIRED_MSG) {
-            return None;
+            let asleep = self.not_woken;
+            return asleep.then(|| PASSWORD_REFUSED_MSG.to_string());
         }
         let Some(creds) = self.creds.as_ref().filter(|_| self.has_password()) else {
             return Some(AUTH_REQUIRED_MSG.to_string());
         };
-        with(self.scope, |k| {
-            for url in [&self.named, &self.now] {
-                if let Some(place) = place_of(url) {
-                    let refused = k.refused.entry(place).or_default();
-                    if !refused.contains(creds) {
-                        refused.push(creds.clone());
-                    }
-                }
-            }
-        });
+        for url in [&self.named, &self.now] {
+            note_refused(self.scope, url, creds);
+        }
         Some(PASSWORD_REFUSED_MSG.to_string())
     }
 }
 
 /// Tests the camera at `url` with the password remembered for that very place, where a person
 /// said yes to an address there: that address alone is asked, no other port of its host. Without
-/// one it is tested with none. Takes some seconds.
+/// one, or with one the camera refused before, it is tested with none. Takes some seconds.
 pub fn probe_remembered(
     scope: u64,
     url: &str,
@@ -505,13 +655,22 @@ pub fn probe_remembered(
 ) -> ProbeReport {
     let creds = place_of(url)
         .filter(|place| has_a_yes_at(scope, place))
-        .and_then(|_| remembered_for(scope, url).ok().flatten());
-    let config = ProbeConfig {
+        .and_then(|_| remembered_for(scope, url).ok().flatten())
+        .filter(|creds| !is_refused(scope, url, creds));
+    let mut config = ProbeConfig {
         scope,
         only_this_address: creds.is_some(),
         ..ProbeConfig::default()
     };
-    probe_camera_with_config(url, bind_addr, creds.as_ref(), &config, on_step)
+    if creds.is_some() {
+        let port = parse_camera_url(url).map(|u| u.port);
+        config.scan_ports = port.into_iter().collect();
+    }
+    let report = probe_camera_with_config(url, bind_addr, creds.as_ref(), &config, on_step);
+    if let Some(creds) = creds.filter(|_| report.needs_auth) {
+        note_refused(scope, url, &creds);
+    }
+    report
 }
 
 #[cfg(test)]

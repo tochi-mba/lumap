@@ -23,6 +23,8 @@ const HEARD: &str = "Authorization: Basic YWRtaW46bWFkZS11cCAicGx1bSIgXCA3";
 struct Drawer {
     kept: Mutex<HashMap<String, String>>,
     refuses: AtomicBool,
+    /// It keeps what it is given and says it did not.
+    muddled: AtomicBool,
     asked: Mutex<Vec<String>>,
 }
 
@@ -40,6 +42,9 @@ impl PasswordStore for Drawer {
     fn save(&self, name: &str, secret: &str) -> Result<(), String> {
         self.open(name)?;
         lock(&self.kept).insert(name.into(), secret.into());
+        if self.muddled.load(Ordering::Acquire) {
+            return Err("the drawer is not sure".into());
+        }
         Ok(())
     }
     fn load(&self, name: &str) -> Result<Option<String>, String> {
@@ -314,6 +319,122 @@ fn a_refused_password_is_sent_once_and_waits_for_a_person() {
 }
 
 #[test]
+fn cameras_of_one_recorder_that_start_together_send_a_wrong_password_once() {
+    let (room, drawer) = room();
+    let cam = Cam::new(|_| {
+        std::thread::sleep(Duration::from_millis(200));
+        b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n".to_vec()
+    });
+    let url = cam.url();
+    let one = |n: usize| key(&url.replace("shot", &format!("shot{n}")), None);
+    kept_and_restarted(room.scope(), &one(0), &wrong());
+    lock(&drawer.asked).clear();
+    let start = std::sync::Barrier::new(4);
+    std::thread::scope(|all| {
+        for n in 0..4 {
+            let (device, room, start) = (one(n), &room, &start);
+            all.spawn(move || {
+                start.wait();
+                assert!(why(room, &device).contains(PASSWORD_REFUSED_MSG));
+            });
+        }
+    });
+    assert_eq!(cam.heard().len(), 1, "one try for the four of them");
+    assert_eq!(lock(&drawer.asked).len(), 1);
+}
+
+#[test]
+fn the_call_that_wakes_a_camera_sends_a_refused_password_once() {
+    let ((room, _drawer), wakes) = (room(), Cam::locked());
+    // Nobody is where its picture is: it never woke.
+    let gone = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = gone.local_addr().unwrap().port();
+    drop(gone);
+    let device = CameraKind::WifiCam {
+        url: format!("rtsp://127.0.0.1:{port}/live"),
+        protocol: WifiCamProtocol::Rtsp,
+        adapter: None,
+        wakeup_url: Some(wakes.url()),
+        username: None,
+    }
+    .stream_key();
+    super::super::set_stream_credentials(&device, wrong());
+    let told = || {
+        let heard = wakes.heard();
+        heard.iter().filter(|r| r.contains("Authorization")).count()
+    };
+    for _ in 0..3 {
+        let said = why(&room, &device);
+        assert!(said.contains(PASSWORD_REFUSED_MSG), "{said}");
+    }
+    assert!(wakes.heard().len() == 3 && told() == 1, "still woken");
+    try_password_again(room.scope(), &device);
+    let _ = why(&room, &device);
+    assert_eq!(told(), 2);
+    super::super::clear_stream_credentials(&device);
+}
+
+#[test]
+fn a_password_for_an_encrypted_address_never_goes_in_the_clear() {
+    let ((room, _drawer), wakes) = (room(), Cam::locked());
+    let scope = room.scope();
+    let device = key("https://127.0.0.1:9/live", Some(wakes.url()));
+    let own = BTreeSet::from(["https://127.0.0.1:9".to_string()]);
+    assert_eq!(places_of(scope, &device), own);
+    // Typed for this session, or remembered.
+    super::super::set_stream_credentials(&device, made_up());
+    let _ = why(&room, &device);
+    super::super::clear_stream_credentials(&device);
+    kept_and_restarted(scope, &device, &made_up());
+    let _ = why(&room, &device);
+    assert!(wakes.heard().len() == 2 && !wakes.told_a_password());
+    // A plain camera and the plain call that wakes it are one camera.
+    let plain = "rtsp://127.0.0.1:9/live";
+    let plain = key(plain, Some(wakes.url()));
+    assert_eq!(places_of(scope, &plain).len(), 2);
+}
+
+#[test]
+fn testing_a_camera_does_not_send_a_refused_password_again_nor_look_at_other_ports() {
+    let ((room, _drawer), cam) = (room(), Cam::locked());
+    let scope = room.scope();
+    let device = key(&cam.url(), None);
+    kept_and_restarted(scope, &device, &wrong());
+    let told = || {
+        let heard = cam.heard();
+        heard.iter().filter(|r| r.contains("Authorization")).count()
+    };
+    let report = probe_remembered(scope, &cam.url(), None, |_| {});
+    assert!(report.needs_auth && report.port_checks.len() == 1);
+    assert_eq!(told(), 1);
+    assert!(why(&room, &device).contains(PASSWORD_REFUSED_MSG));
+    let _ = probe_remembered(scope, &cam.url(), None, |_| {});
+    assert_eq!(told(), 1);
+}
+
+#[test]
+fn a_store_that_is_not_sure_it_kept_a_password_is_left_without_it() {
+    let (room, drawer) = room();
+    let places = BTreeSet::from(["http://cam.lan:80".to_string()]);
+    drawer.muddled.store(true, Ordering::Release);
+    keep_password(room.scope(), &places, &made_up());
+    let said = news(room.scope(), 1);
+    assert!(matches!(said[..], [PasswordNews::NotKept(_)]));
+    assert!(lock(&drawer.kept).is_empty(), "nothing lists it any more");
+}
+
+#[test]
+fn a_camera_turned_off_does_not_say_the_password_in_its_address() {
+    let (room, _drawer) = room();
+    super::super::turn_off(room.scope(), true);
+    let said = why(&room, "rtsp://ann:made-up-plum@127.0.0.1:9/live");
+    assert!(
+        said.contains("127.0.0.1") && !said.contains("plum"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_password_typed_for_this_session_is_sent_once_too() {
     let ((room, _drawer), cam) = (room(), Cam::locked());
     let device = key(&cam.url(), None);
@@ -373,7 +494,14 @@ fn a_store_that_does_not_answer_is_not_asked_of_the_camera() {
     assert!(said.contains(STORE_SILENT_MSG), "{said}");
     assert!(!said.contains("stuck"), "the store's own words: {said}");
     assert!(cam.heard().is_empty());
+    // It may ask the person to unlock it: not again at every try, a few seconds apart.
+    lock(&drawer.asked).clear();
+    for _ in 0..3 {
+        assert!(why(&room, &device).contains(STORE_SILENT_MSG));
+    }
+    assert!(lock(&drawer.asked).is_empty());
     drawer.refuses.store(false, Ordering::Release);
+    ask_store_again(room.scope(), &device);
     assert!(shared(&room, &device, &CaptureSettings::default()).is_ok());
 }
 
