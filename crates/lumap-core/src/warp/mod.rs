@@ -366,6 +366,15 @@ impl Warp for WarpKind {
 }
 
 impl WarpKind {
+    /// The four outer corners: a quad's own, or a mesh's corner control points.
+    #[must_use]
+    pub fn outer_corners(&self) -> [Vec2; 4] {
+        match self {
+            Self::Quad(q) => q.corners,
+            Self::Bezier(b) => b.outer_quad().corners,
+        }
+    }
+
     /// All control points (corners or mesh points), in storage order.
     pub fn points(&self) -> Vec<Vec2> {
         match self {

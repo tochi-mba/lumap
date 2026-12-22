@@ -203,6 +203,10 @@ impl ScanStore {
             self.slots.insert(id.clone(), Slot::Loading(path.clone()));
             std::thread::spawn(move || {
                 let result = ScanData::load(&id, &path);
+                // Finding the room's faces in an older scan takes a while: here, not in a frame.
+                if let Ok(scan) = &result {
+                    let _ = scan.room_model();
+                }
                 let _ = tx.send((id, path, result));
             });
         }

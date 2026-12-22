@@ -261,7 +261,11 @@ pub struct ScanSession {
     purpose: Purpose,
     scans: Vec<ScanData>,
     rematches: Option<Vec<super::rematch::RematchPlan>>,
+    /// Whether the new scans are being compared with the show's (see `compare`).
+    comparing: compare::Comparing,
     reviewed: bool,
+    /// What taking the scans in did to the surfaces, in words.
+    told: String,
     drifts: Vec<DriftReport>,
     /// Projectors that could not be scanned, and why.
     problems: Vec<String>,
@@ -359,7 +363,9 @@ impl ScanSession {
             purpose: Purpose::Room,
             scans: Vec::new(),
             rematches: None,
+            comparing: compare::Comparing::No,
             reviewed: false,
+            told: String::new(),
             drifts: Vec::new(),
             problems: Vec::new(),
             restore_open: editor.open_outputs.clone(),
@@ -471,6 +477,18 @@ impl ScanSession {
         self.phase = Phase::Done;
     }
 
+    /// Lands `scan` as this session's finished new scan, written beside the show's own as a
+    /// real one is and not taken in yet, for headless tests of what taking it in does.
+    #[doc(hidden)]
+    pub fn land_for_test(&mut self, mut scan: ScanData) -> Result<(), String> {
+        scan.folder = super::folders::staging(&self.root.join(&scan.projector));
+        scan.save(&scan.camera_photo())?;
+        self.staged.push(scan.folder.clone());
+        self.scans.push(scan);
+        self.phase = Phase::Done;
+        Ok(())
+    }
+
     /// Scans with the camera as it is, problems and all.
     pub fn accept(&mut self) {
         if matches!(self.phase, Phase::Adjust(_)) {
@@ -534,6 +552,10 @@ impl ScanSession {
 
     /// Stops it, putting the projectors back the way they were.
     pub fn cancel(&mut self, editor: &mut Editor) {
+        if self.comparing() {
+            self.reject();
+            return;
+        }
         if !self.finished() {
             self.phase = Phase::Cancelled;
         }
@@ -546,10 +568,12 @@ impl ScanSession {
     /// Puts the new scan away without taking it into the show: every projector keeps the scan
     /// it had, on disk and in the show. Only a finished room scan not taken in yet.
     pub fn reject(&mut self) {
-        if self.phase != Phase::Done || self.purpose != Purpose::Room || self.scans.is_empty() {
+        let nothing = self.scans.is_empty() && !self.comparing();
+        if self.phase != Phase::Done || self.purpose != Purpose::Room || nothing {
             return;
         }
         self.scans.clear();
+        self.comparing = compare::Comparing::No;
         self.rematches = None;
         self.discard_staged();
         self.phase = Phase::Cancelled;
@@ -597,10 +621,13 @@ impl Drop for ScanSession {
 
 #[path = "adopt.rs"]
 mod adopt;
+pub use adopt::viewpoints_left;
 #[path = "careful.rs"]
 pub mod careful;
 #[path = "checks.rs"]
 mod checks;
+#[path = "compare.rs"]
+mod compare;
 #[path = "session_tick.rs"]
 mod session_tick;
 #[path = "story.rs"]
@@ -610,6 +637,9 @@ mod verify;
 #[path = "workers.rs"]
 mod workers;
 
+#[cfg(test)]
+#[path = "again_tests.rs"]
+mod again_tests;
 #[cfg(test)]
 #[path = "keep_tests.rs"]
 mod keep_tests;

@@ -173,22 +173,9 @@ pub struct MadeFrom {
     pub face_id: String,
     /// Corners in normalised projector coordinates when made or last moved from a scan.
     pub corners: [Vec2; 4],
-    /// True when the last rescan did not see this face (`"not seen this time"`).
+    /// True when the last scan was taken in without placing it ([`Surface::leave_behind`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_seen: bool,
-}
-
-impl MadeFrom {
-    /// True when every corner in `current` is within half a pixel of [`Self::corners`] on a
-    /// `proj_w x proj_h` projector.
-    #[must_use]
-    pub fn is_untouched(&self, current: &[Vec2; 4], proj_w: u32, proj_h: u32) -> bool {
-        let (w, h) = (f64::from(proj_w.max(1)), f64::from(proj_h.max(1)));
-        self.corners
-            .iter()
-            .zip(current)
-            .all(|(a, b)| ((a.x - b.x) * w).hypot((a.y - b.y) * h) < 0.5)
-    }
 }
 
 /// Physical room face anchor captured in camera space when an ambient piece is placed.

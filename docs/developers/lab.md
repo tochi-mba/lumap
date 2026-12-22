@@ -196,6 +196,9 @@ action list.
   camera's picture that were clipped white, whose fine stripes blurred, or that the room's
   light washed out (`washed`: pale surfaces in daylight, which the projector brightens too
   little for stripes to read), with what to do. The state's `scan_running` says whether a scan is still going, and `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`. A scan the lab starts closes the scan sheet automatically once it finishes while preserving `scan_outcome` and `warnings` in state.
+  It moves no surface, since nobody is there to answer the review: the outcome's `surfaces` names those
+  left where they were, to be put right by hand. A review a person has open is theirs: `start`,
+  `close` and `cancel` are refused with the reason until it is answered.
   A scan the lab starts does not stop for advice about the camera's aim unless the camera
   sees nothing; the advice comes back as `warnings`. When the camera sees nothing, the answer is
   `{"ok": false, "adjust": [...], "next": "..."}` and the scan waits with the projector white:

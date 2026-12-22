@@ -52,17 +52,56 @@ anyway* scans with the view as it is.
 
 ## Review surface positions
 
-After moving the projector, scan the room again. If the new scan can be matched to the old one,
-lumap lists the proposed moves for each projector. Compare the yellow outlines in the two camera
-pictures. For two similar doors, for example, check the handle and the nearby wall before choosing
-*Yes, move it*. Choose *No, keep it dark* if this is a different door.
+After moving the projector, scan the room again. When the scan is done, lumap says it is comparing
+it with the one before, which takes a few seconds; the wall goes on showing what it showed, and
+*Keep the old scan* stops it. lumap compares the new scan with the one your
+show has and opens *Review surface positions*: for each projector, what would happen to every
+surface, by name, on a picture of the wall: the ones that move are outlined where they would go,
+the ones that stay in amber. Nothing changes until you choose, and nothing goes in while a show is
+running: the review waits until it is over.
 
-*Use new places* moves the surfaces and keeps your edits, names and content. Missing surfaces
-stay in the project with their visibility off. New faces are available in the scan results.
-*Keep the old places* saves the scan without moving any surfaces. Undo reverses the adoption
-and the surface changes together, and brings the old scan back whole. *Keep the old scan* puts the new scan away: the show, its
-surfaces and its scan folder stay exactly as they were (see
+- To move: the thing the surface is on (a door, a shelf) was found again for sure. The
+  surface goes with it, and everything you did to it comes along: its corners or curved shape,
+  cut-outs, pins, content, cues, and the MIDI and OSC controls that drive it.
+- A question, such as *Is this the same door?*: lumap is not sure. Compare the yellow outlines
+  in the two camera pictures. For two similar doors, check the handle and the nearby wall before
+  choosing *Yes, move it*. *No, leave it where it is* moves nothing. One answer goes for every
+  surface on that thing. On the picture of the wall, a dashed outline shows where a yes would put
+  it. *Change answer* asks again.
+- Right where it is: the projector's picture still falls there as before, so the surface is not
+  touched at all. Scanning a room where nothing moved changes no surface.
+- Stays where it is, with the reason: you already put it on its thing's new place, its thing was
+  not found or is cut off by the edge of the projector's picture, it lies on bare wall or across
+  several things, or it was added or renamed after the scan. It keeps its place, its content and
+  stays lit. *Turn off what was not
+  found* hides the ones whose thing is gone, and keeps them in the show.
+- New in this scan: things the old scan did not have. Nothing is added by itself; they are in
+  the scan's results.
+
+*Use new places* takes the scan in and moves the surfaces. *Keep the old places* takes the scan in
+and moves nothing. *Keep the old scan* (or Escape) puts the new scan away: the show, its surfaces and its scan folder
+stay exactly as they were (see
 [When a new scan replaces the old one](scan-details.md#when-a-new-scan-replaces-the-old-one)).
+One Undo puts back the surfaces, the places of your lamps and the old scan together.
+
+A surface left where it was after the projector moved no longer lies on what it was made for. Move
+it by hand to where it belongs: the next scan then takes it along like the others. Until you do,
+every scan leaves it alone and says so. If the camera moved as well, so that its old photo no longer
+lies over the new one, lumap asks about everything: it then has only the size, shape, colour and
+neighbours of each thing to go by.
+
+A surface keeps the shape you gave it: lumap moves the shape as it is and never fits it anew to
+what the new scan found. A thing found only in part is asked about. Locked and hidden surfaces move
+with the rest, and the list says which they are. A surface you delete during the review and bring
+back with Undo goes where it would have gone.
+
+If you go live with a review open, it waits: Space, B and Escape are the show's, and nothing puts
+the new scan away until the show is over. It also waits if you open another show meanwhile.
+
+Another scan cannot start while the review is open: answer it or press *Keep the old scan* first.
+If the scan cannot go in after all (the projector was removed or changed size, say), lumap says why
+and what to do, and the show stays as it was. Illusion viewpoints are measured from where you
+stand, so no scan moves them: the review names them when the picture moved.
 
 ## What it found
 

@@ -26,6 +26,11 @@ one lens bend are fitted for the whole room in `lens::fit_from_scan_with_photo` 
 a relief `k` with its error, readings that cannot be right are flagged (`ReliefMap::misread`), and the results show the
 relief as **Grey by depth**. Nothing reads the flags yet: stage two's second pass (`one-second-pass`) is where they go.
 
+Scanning again is built (`scan/rematch.rs`, `scan/rematch_surfaces.rs`): faces of the two scans are paired, a surface goes
+with the face it lies on by the map from the face's old outline to its new one, a doubtful pair is asked, and what cannot be
+matched stays and is named. Not built: carrying by the readings themselves when the camera stood still, which would be finer
+than four corners, and the measured 95 % on the bench.
+
 Stages three and four lean on each other: planes first, depth second. The second pass (`one-second-pass`) comes after
 stage two: it is the only place where extra photos are taken.
 

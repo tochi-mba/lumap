@@ -1,37 +1,4 @@
-use super::{Gray, Homography, Rgba, ScanData, Vec2, WarpKind};
-
-pub(super) fn outer_corners(warp: &WarpKind) -> [Vec2; 4] {
-    match warp {
-        WarpKind::Quad(q) => q.corners,
-        WarpKind::Bezier(b) => b.outer_quad().corners,
-    }
-}
-
-pub(super) fn warp_centroid(warp: &WarpKind) -> Vec2 {
-    quad_centroid(&outer_corners(warp))
-}
-
-pub(super) fn transport_warp_to_quad(
-    warp: &WarpKind,
-    from_frame: [Vec2; 4],
-    to_frame: [Vec2; 4],
-) -> WarpKind {
-    if let Ok(h) = Homography::from_points(from_frame, to_frame) {
-        let ok = std::cell::Cell::new(true);
-        let moved = warp.map_points(|p| match h.map(p) {
-            Some(q) if q.is_finite() => q,
-            _ => {
-                ok.set(false);
-                p
-            }
-        });
-        if ok.get() {
-            return moved;
-        }
-    }
-    let delta = quad_centroid(&to_frame) - quad_centroid(&from_frame);
-    warp.map_points(|p| p + delta)
-}
+use super::{Gray, Homography, Rgba, ScanData, Vec2};
 
 pub(super) fn resize_gray(src: &Gray, dst_w: u32, dst_h: u32) -> Gray {
     let sx = f64::from(src.width) / f64::from(dst_w.max(1));
@@ -117,21 +84,27 @@ pub(super) fn normalize_ccw(q: &[Vec2; 4]) -> Vec<Vec2> {
     v
 }
 
-pub(super) fn point_in_quad(p: Vec2, q: &[Vec2; 4]) -> bool {
-    let poly = normalize_ccw(q);
-    (0..poly.len()).all(|i| {
-        let a = poly[i];
-        let b = poly[(i + 1) % poly.len()];
-        (b - a).cross(p - a) >= -1e-9
-    })
+/// How much of `a` lies over `b`, 0 to 1.
+pub(super) fn share_inside(a: &[Vec2; 4], b: &[Vec2; 4]) -> f64 {
+    let whole = quad_area(a);
+    if whole <= 1e-9 {
+        return 0.0;
+    }
+    (common_area(a, b) / whole).clamp(0.0, 1.0)
 }
 
 pub(super) fn convex_quad_iou(a: &[Vec2; 4], b: &[Vec2; 4]) -> f64 {
-    let aa = quad_area(a);
-    let ab = quad_area(b);
+    let (aa, ab) = (quad_area(a), quad_area(b));
     if aa <= 1e-9 || ab <= 1e-9 {
         return 0.0;
     }
+    let inter = common_area(a, b);
+    let union = (aa + ab - inter).max(1e-9);
+    (inter / union).clamp(0.0, 1.0)
+}
+
+/// The area two convex quads share.
+fn common_area(a: &[Vec2; 4], b: &[Vec2; 4]) -> f64 {
     let mut poly = normalize_ccw(a);
     let clip = normalize_ccw(b);
     for i in 0..clip.len() {
@@ -161,9 +134,7 @@ pub(super) fn convex_quad_iou(a: &[Vec2; 4], b: &[Vec2; 4]) -> f64 {
             }
         }
     }
-    let inter = signed_area(&poly).abs();
-    let union = (aa + ab - inter).max(1e-9);
-    (inter / union).clamp(0.0, 1.0)
+    signed_area(&poly).abs()
 }
 
 pub(super) fn intersect_edge(s: Vec2, e: Vec2, c0: Vec2, c1: Vec2) -> Option<Vec2> {

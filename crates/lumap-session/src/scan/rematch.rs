@@ -1,27 +1,45 @@
 //! Rematching a new scan's room faces to the previous scan's faces so surfaces keep their names,
 //! content, cues, and hand-made adjustments across projector moves and rescans.
+//!
+//! Faces are paired here. What that means for each surface is in `rematch_surfaces.rs`: it moves
+//! with the face it lies on, or it stays where it is and is named with the reason.
 
 use crate::scan::ScanData;
 use lumap_core::geom::{Homography, Mat3, Vec2};
 use lumap_core::project::{MadeFrom, Project, Surface};
-#[cfg(test)]
-use lumap_core::warp::Quad;
-use lumap_core::warp::WarpKind;
 use lumap_vision::shift::{self, EccSettings};
 use lumap_vision::{Gray, Rgba};
+use std::path::PathBuf;
 
 /// Maximum number of faces paired on each side by the Hungarian solver.
 pub const MAX_REMATCH_FACES: usize = 40;
-/// Maximum corner movement (in projector pixels) that still counts as untouched.
-pub const UNTOUCHED_PX: f64 = 0.5;
-/// Maximum combined match cost allowed for automatic acceptance.
+/// The most a pair may cost to be a match at all; between the sure cost below and this the
+/// person is asked. With the camera moved they are always asked: size, shape, colour and
+/// neighbours cannot tell a thing from one like it hung elsewhere.
 pub const ACCEPT_MAX_COST: f64 = 0.55;
+/// The most a pair may cost to be taken without asking when the camera still sees the room from
+/// the same place, so that how the two faces lie over each other counts too.
+pub const SURE_COST_SAME_VIEW: f64 = 0.30;
 /// Second-best candidate must be at least this many times worse to accept automatically.
 pub const SECOND_BEST_RATIO: f64 = 1.5;
 /// Minimum absolute gap between best and second-best cost to avoid twin-face swaps.
 const MIN_COST_MARGIN: f64 = 0.05;
-/// Label shown for surfaces whose face was not found in the new scan.
-pub const NOT_SEEN_LABEL: &str = "not seen this time";
+/// How far, as a share of the picture, the paired faces must have moved for the picture to count
+/// as moved on the room: what stays then no longer lies on what it was made for.
+const PICTURE_MOVED: f64 = 0.01;
+/// How far, as a share of the picture, the paired faces may seem to have moved when nothing did:
+/// what the two scans disagree by. Every surface then stays exactly where it was.
+const STOOD_STILL: f64 = 0.003;
+/// How far, as a share of its size, a corner of a thing may lie from where the camera saw it
+/// before for the two outlines to be the same one, found again.
+const SAME_CORNER: f64 = 0.04;
+/// How near the picture's edge a corner counts as cut off by it: the thing may go on beyond.
+const CUT_EDGE: f64 = 0.015;
+/// How much of the picture a face covers to be the wall itself, which is no thing to go by.
+const WHOLE_PICTURE: f64 = 0.9;
+/// How much of the smaller of two outlines of a cut-off thing must lie on the other, in the
+/// camera's picture, for both to be parts of one thing that stood still.
+const SAME_PART: f64 = 0.85;
 
 /// Compact geometric and appearance descriptor of a scanned room face.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,7 +54,8 @@ pub struct FaceDescriptor {
     pub proj_quad: [Vec2; 4],
     /// Face corners in normalised projector coordinates `[0, 1]^2`.
     pub proj_norm: [Vec2; 4],
-    /// Face corners in camera pixels when the correspondence map covers them.
+    /// Face corners in pixels of the scan's camera photo ([`ScanData::camera_photo`], which is
+    /// smaller than a big camera's picture) when the correspondence map covers them.
     pub cam_quad: Option<[Vec2; 4]>,
     /// Area as a fraction of the projector image.
     pub area_norm: f64,
@@ -60,6 +79,49 @@ impl FaceDescriptor {
             self.id.as_str()
         }
     }
+
+    /// Whether the edge of the picture may cut it off, so its outline is not its whole shape.
+    fn is_cut(&self) -> bool {
+        let inside = CUT_EDGE..=1.0 - CUT_EDGE;
+        let whole = |c: &Vec2| inside.contains(&c.x) && inside.contains(&c.y);
+        !self.proj_norm.iter().all(whole)
+    }
+
+    /// Whether it is the wall the whole picture falls on.
+    fn fills_the_picture(&self) -> bool {
+        let picture = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        convex_quad_iou(&self.proj_norm, &picture.map(|(x, y)| Vec2::new(x, y))) > WHOLE_PICTURE
+    }
+
+    /// What the person is asked about it. One nobody named is told by where it is.
+    fn question(&self, like_it: bool, cut: bool) -> String {
+        let label = self.display_label();
+        let nameless = label == self.id
+            || ["flat face", "face", "panel"].contains(&label.to_lowercase().as_str());
+        let mut question = if nameless {
+            let at = place_in_picture(self.centroid_norm);
+            format!("Is the thing at the {at} of the picture the same in both photos?")
+        } else {
+            format!("Is this the same {label}?")
+        };
+        if like_it {
+            question.push_str(" There is another one like it, so check which.");
+        }
+        if cut {
+            question.push_str(" The edge of the projector's picture cuts it off.");
+        }
+        question
+    }
+}
+
+/// Where `at` is in the picture, in words that follow "at the".
+fn place_in_picture(at: Vec2) -> &'static str {
+    let third = |v: f64| usize::from(v > 1.0 / 3.0) + usize::from(v > 2.0 / 3.0);
+    [
+        ["top left", "top", "top right"],
+        ["left", "middle", "right"],
+        ["bottom left", "bottom", "bottom right"],
+    ][third(at.y)][third(at.x)]
 }
 
 /// Verified camera-to-camera transform from the old scan photo into the new scan photo.
@@ -110,6 +172,9 @@ pub struct FacePair {
     pub old_name: String,
     /// New face label.
     pub new_name: String,
+    /// Where the old outline lies in the new picture: where the camera sees it, or, when the
+    /// camera or the thing itself moved, the new outline. `None` when that is not known.
+    pub lands: Option<[Vec2; 4]>,
     /// Pairing cost (`0` = identical, higher = worse).
     pub cost: f64,
     /// Runner-up pairing cost (`f64::INFINITY` when no alternative exists).
@@ -118,267 +183,112 @@ pub struct FacePair {
     pub confidence: MatchConfidence,
 }
 
-/// Planned action for one existing surface when a rescan is reviewed.
-#[derive(Debug, Clone, PartialEq)]
-pub enum SurfaceAction {
-    /// Untouched surface moved directly onto the new face geometry.
-    MoveUntouched {
-        /// Surface id.
-        surface_id: String,
-        /// Matched face id in the new scan.
-        new_face_id: String,
-        /// New corners in normalised projector coordinates.
-        new_corners: [Vec2; 4],
-        /// New warp preserving Bezier meshes when present.
-        new_warp: WarpKind,
-    },
-    /// Hand-changed surface moved onto the new face with its user edit reapplied locally.
-    MoveHandChanged {
-        /// Surface id.
-        surface_id: String,
-        /// Matched face id in the new scan.
-        new_face_id: String,
-        /// New base face corners in normalised projector coordinates.
-        new_corners: [Vec2; 4],
-        /// New warp with user edits mapped into the new face's frame.
-        new_warp: WarpKind,
-    },
-    /// Free-hand surface carried by the matched face it lies on.
-    CarryFreeHand {
-        /// Surface id.
-        surface_id: String,
-        /// Matched new carrier face id.
-        carrier_face_id: String,
-        /// Transported warp.
-        new_warp: WarpKind,
-    },
-    /// Ambiguous match awaiting user confirmation before moving.
-    Ask {
-        /// Surface id.
-        surface_id: String,
-        /// Plain-English question (e.g. `"Is this the same door?"`).
-        question: String,
-        /// Old face id.
-        old_face_id: String,
-        /// Proposed new face id.
-        new_face_id: String,
-        /// Proposed new base face corners.
-        new_corners: [Vec2; 4],
-        /// Proposed new warp if the user says yes.
-        new_warp: WarpKind,
-        /// True when the surface was untouched relative to `made_from`.
-        untouched: bool,
-        /// Old face quad in old camera pixels.
-        old_cam_quad: Option<[Vec2; 4]>,
-        /// New face quad in new camera pixels.
-        new_cam_quad: Option<[Vec2; 4]>,
-    },
-    /// Surface whose face was not seen this time: never deleted, goes dark.
-    NotSeen {
-        /// Surface id.
-        surface_id: String,
-        /// Plain-English status label (`"not seen this time"`).
-        label: String,
-    },
-}
-
 /// Complete rematch review for one projector after a rescan.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RematchPlan {
     /// Projector id.
     pub projector: String,
-    /// True when the camera photo matched well enough to carry overlap across scans.
-    pub camera_same: bool,
-    /// Fitted camera homography details when available.
+    /// The folder of the scan the surfaces lay on when this was worked out.
+    pub old_folder: PathBuf,
+    /// Fitted camera homography details, when the camera photos match well enough to carry
+    /// outlines from one to the other.
     pub camera_match: Option<CameraMatch>,
-    /// All paired faces returned by the Hungarian solver.
+    /// The things in the scan before: every face but the wall the whole picture falls on.
+    pub things_before: Vec<FaceDescriptor>,
+    /// The things in the new scan.
+    pub things_now: Vec<FaceDescriptor>,
+    /// Why nothing could be compared at all, when nothing could.
+    pub no_match: Option<WhyStay>,
+    /// The paired faces.
     pub face_pairs: Vec<FacePair>,
-    /// Planned actions for existing surfaces on this projector.
+    /// What was decided for each surface when the scans were compared. What is done to the show
+    /// during the review, and the answers, are laid over it (see `follow_show`).
+    pub(crate) decided: Vec<SurfaceAction>,
+    /// The person's answers, by the id of the thing asked about in the scan before.
+    pub(crate) answers: Vec<(String, bool)>,
+    /// What happens to each surface on this projector: every one of them is here once.
     pub actions: Vec<SurfaceAction>,
     /// Faces found in the new scan with no paired old face (offered, never auto-added).
     pub new_faces: Vec<FaceDescriptor>,
-    /// Surfaces ready to move automatically.
+    /// Surfaces that move.
     pub moved_count: usize,
-    /// Surfaces not seen in the new scan.
-    pub not_seen_count: usize,
+    /// Surfaces that stay where they are.
+    pub stay_count: usize,
     /// Surfaces awaiting user confirmation.
     pub ask_count: usize,
     /// New faces offered for optional addition.
     pub new_count: usize,
-    /// True when no old or new faces could be paired at all (caller falls back to legacy realign).
-    pub fallback_no_match: bool,
+    /// The projector's picture lands elsewhere in the room than in the scan before, or that
+    /// cannot be told.
+    pub picture_moved: bool,
+    /// The person asked for the surfaces whose thing was not found to be turned off.
+    pub turn_off: bool,
+    /// Every surface is left where it is ([`RematchPlan::keep_all`])...
+    pub(crate) keep: bool,
+    /// ...because the person said the old places are right.
+    pub kept: bool,
 }
 
 impl RematchPlan {
-    /// Short summary string shown next to *Use* and *Keep the old places*.
+    /// Short summary shown above *Use new places* and *Keep the old places*.
     #[must_use]
     pub fn summary(&self) -> String {
-        if self.fallback_no_match {
-            return "No match found; kept the old places.".to_string();
-        }
         let mut parts = Vec::new();
         if self.moved_count > 0 {
-            parts.push(format!("{} moved", self.moved_count));
+            parts.push(format!("{} to move", self.moved_count));
         }
         if self.ask_count > 0 {
             parts.push(format!("{} to check", self.ask_count));
         }
-        if self.not_seen_count > 0 {
-            parts.push(format!("{} not seen", self.not_seen_count));
+        if self.stay_count > 0 {
+            parts.push(format!("{} to stay", self.stay_count));
         }
         if self.new_count > 0 {
             parts.push(format!("{} new", self.new_count));
         }
         if parts.is_empty() {
-            "Nothing changed".to_string()
+            return "Nothing to move.".to_string();
+        }
+        let list = parts.join(", ");
+        if self.nothing_matched() {
+            format!("Nothing here could be matched to the scan before. {list}.")
         } else {
-            parts.join(", ")
+            format!("{list}.")
         }
     }
 
-    /// True when any surface action is ready to apply or review.
+    /// Whether some surface stays because its thing was not found, so that turning those off
+    /// is worth offering.
     #[must_use]
-    pub fn has_changes(&self) -> bool {
-        self.moved_count > 0 || self.not_seen_count > 0 || self.ask_count > 0 || self.new_count > 0
+    pub fn some_not_found(&self) -> bool {
+        self.actions.iter().any(SurfaceAction::not_found)
     }
 
-    /// Records the user's answer to an ambiguous `"Is this the same ...?"` prompt.
-    pub fn answer_question(&mut self, surface_id: &str, accept: bool) {
-        let mut updated = None;
-        for action in &self.actions {
-            if let SurfaceAction::Ask {
-                surface_id: sid,
-                new_face_id,
-                new_corners,
-                new_warp,
-                untouched,
-                ..
-            } = action
-            {
-                if sid == surface_id {
-                    updated = Some(if accept {
-                        if *untouched {
-                            SurfaceAction::MoveUntouched {
-                                surface_id: sid.clone(),
-                                new_face_id: new_face_id.clone(),
-                                new_corners: *new_corners,
-                                new_warp: new_warp.clone(),
-                            }
-                        } else {
-                            SurfaceAction::MoveHandChanged {
-                                surface_id: sid.clone(),
-                                new_face_id: new_face_id.clone(),
-                                new_corners: *new_corners,
-                                new_warp: new_warp.clone(),
-                            }
-                        }
-                    } else {
-                        SurfaceAction::NotSeen {
-                            surface_id: sid.clone(),
-                            label: NOT_SEEN_LABEL.to_string(),
-                        }
-                    });
-                    break;
-                }
-            }
-        }
-        if let Some(next) = updated {
-            if let Some(slot) = self
-                .actions
-                .iter_mut()
-                .find(|a| action_surface_id(a) == surface_id)
-            {
-                *slot = next;
-                self.recount();
-            }
-        }
+    /// Whether no old and new face could be paired, so every surface stays where it is.
+    #[must_use]
+    pub fn nothing_matched(&self) -> bool {
+        self.face_pairs.is_empty()
     }
 
-    /// Applies accepted moves and missing-surface marks to `project` in place.
-    /// Missing surfaces are never deleted: they keep content/cues and go dark.
-    /// New faces are never added automatically.
-    pub fn apply_edits(&self, project: &mut Project) {
-        if self.fallback_no_match {
-            return;
-        }
-        for action in &self.actions {
-            match action {
-                SurfaceAction::MoveUntouched {
-                    surface_id,
-                    new_face_id,
-                    new_corners,
-                    new_warp,
-                }
-                | SurfaceAction::MoveHandChanged {
-                    surface_id,
-                    new_face_id,
-                    new_corners,
-                    new_warp,
-                } => {
-                    if let Some(s) = project.surface_mut(surface_id) {
-                        s.follow(new_warp.clone());
-                        if s.made_from.as_ref().is_some_and(|origin| origin.not_seen) {
-                            s.visible = true;
-                        }
-                        s.made_from = Some(MadeFrom {
-                            face_id: new_face_id.clone(),
-                            corners: *new_corners,
-                            not_seen: false,
-                        });
-                    }
-                }
-                SurfaceAction::CarryFreeHand {
-                    surface_id,
-                    new_warp,
-                    ..
-                } => {
-                    if let Some(s) = project.surface_mut(surface_id) {
-                        s.follow(new_warp.clone());
-                    }
-                }
-                SurfaceAction::NotSeen { surface_id, .. } => {
-                    if let Some(s) = project.surface_mut(surface_id) {
-                        s.visible = false;
-                        if let Some(mf) = &mut s.made_from {
-                            mf.not_seen = true;
-                        }
-                    }
-                }
-                SurfaceAction::Ask { .. } => {}
-            }
-        }
+    /// Whether the camera still sees the room from where it did.
+    #[must_use]
+    pub fn camera_same(&self) -> bool {
+        self.camera_match.is_some()
     }
 
     fn recount(&mut self) {
-        self.moved_count = 0;
-        self.not_seen_count = 0;
-        self.ask_count = 0;
-        for a in &self.actions {
-            match a {
-                SurfaceAction::MoveUntouched { .. }
-                | SurfaceAction::MoveHandChanged { .. }
-                | SurfaceAction::CarryFreeHand { .. } => self.moved_count += 1,
-                SurfaceAction::NotSeen { .. } => self.not_seen_count += 1,
-                SurfaceAction::Ask { .. } => self.ask_count += 1,
-            }
-        }
+        let count =
+            |want: fn(&SurfaceAction) -> bool| self.actions.iter().filter(|a| want(a)).count();
+        self.moved_count = count(SurfaceAction::moves);
+        self.stay_count = count(|a| !a.moves() && !matches!(a, SurfaceAction::Ask { .. }));
+        self.ask_count = count(|a| matches!(a, SurfaceAction::Ask { .. }));
         self.new_count = self.new_faces.len();
-    }
-}
-
-fn action_surface_id(a: &SurfaceAction) -> &str {
-    match a {
-        SurfaceAction::MoveUntouched { surface_id, .. }
-        | SurfaceAction::MoveHandChanged { surface_id, .. }
-        | SurfaceAction::CarryFreeHand { surface_id, .. }
-        | SurfaceAction::Ask { surface_id, .. }
-        | SurfaceAction::NotSeen { surface_id, .. } => surface_id.as_str(),
     }
 }
 
 /// Remember the original frame, including any guard inset, for later rescans.
 pub(crate) fn remember_suggestion(surface: &mut Surface, scan: &ScanData, index: usize) {
-    let corners = outer_corners(&surface.warp);
+    let corners = surface.warp.outer_corners();
     let model = scan.room_model();
     let face_id = if model.face.is_empty() {
         format!("face-{}", index + 1)
@@ -405,248 +315,247 @@ pub(crate) fn remember_suggestion(surface: &mut Surface, scan: &ScanData, index:
 /// Builds a [`RematchPlan`] comparing `old_scan` and `new_scan` for `project`.
 #[must_use]
 pub fn plan_rematch(project: &Project, old_scan: &ScanData, new_scan: &ScanData) -> RematchPlan {
-    let old_faces = extract_faces(old_scan);
-    let new_faces = extract_faces(new_scan);
-    let camera_match = match_cameras(old_scan, new_scan);
-    let surfaces = project.surfaces_for_output(&new_scan.projector);
-    let proj_w = new_scan.corr.proj_w.max(1);
-    let proj_h = new_scan.corr.proj_h.max(1);
-    build_plan(
+    let mut plan = build_plan(
         &new_scan.projector,
-        &old_faces,
-        &new_faces,
-        camera_match,
-        &surfaces,
-        proj_w,
-        proj_h,
-    )
+        &extract_faces(old_scan),
+        &extract_faces(new_scan),
+        match_cameras(old_scan, new_scan),
+        &project.surfaces_for_output(&new_scan.projector),
+    );
+    plan.old_folder.clone_from(&old_scan.folder);
+    plan
+}
+
+/// The plan when the scan before cannot be read: every surface stays, is named, and stands
+/// where that scan had it.
+#[must_use]
+pub fn plan_unread(project: &Project, new_scan: &ScanData) -> RematchPlan {
+    let mut plan = build_plan(
+        &new_scan.projector,
+        &[],
+        &extract_faces(new_scan),
+        None,
+        &[],
+    );
+    plan.new_faces.clear();
+    plan.no_match = Some(WhyStay::OldUnread);
+    plan.replan(project);
+    plan
 }
 
 /// Core planner operating on pre-extracted faces (also directly unit-testable without full scans).
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn build_plan(
     projector: &str,
     old_faces: &[FaceDescriptor],
     new_faces: &[FaceDescriptor],
     camera_match: Option<CameraMatch>,
     surfaces: &[&Surface],
-    proj_w: u32,
-    proj_h: u32,
 ) -> RematchPlan {
-    let camera_same = camera_match.is_some();
-    if old_faces.is_empty() && new_faces.is_empty() {
-        return RematchPlan {
-            projector: projector.to_string(),
-            camera_same,
-            camera_match,
-            face_pairs: Vec::new(),
-            actions: Vec::new(),
-            new_faces: Vec::new(),
-            moved_count: 0,
-            not_seen_count: 0,
-            ask_count: 0,
-            new_count: 0,
-            fallback_no_match: true,
-        };
-    }
-    let old_n = old_faces.len().min(MAX_REMATCH_FACES);
-    let new_n = new_faces.len().min(MAX_REMATCH_FACES);
-    let old_slice = &old_faces[..old_n];
-    let new_slice = &new_faces[..new_n];
-    let cam_h = camera_match.as_ref().map(|m| &m.homography);
-
-    let costs: Vec<Vec<f64>> = old_slice
-        .iter()
-        .map(|of| {
-            new_slice
-                .iter()
-                .map(|nf| pair_cost(of, nf, cam_h))
-                .collect()
-        })
-        .collect();
-
-    let assigned = hungarian_assign(&costs);
-    let mut used_new = vec![false; new_n];
-    let mut face_pairs = Vec::with_capacity(assigned.len());
-
-    for (oi, ni) in assigned {
-        let best = costs[oi][ni];
-        // A rectangular assignment can force a vanished face onto an unrelated new one.
-        if !best.is_finite() || best > ACCEPT_MAX_COST {
-            continue;
-        }
-        used_new[ni] = true;
-        let second = second_best_cost(&costs, oi, ni);
-        let of = &old_slice[oi];
-        let nf = &new_slice[ni];
-        // Neighbour position alone cannot disambiguate identical doors after a camera move.
-        let twin = cam_h.is_none()
-            && new_slice.iter().enumerate().any(|(i, candidate)| {
-                i != ni
-                    && candidate.kind == nf.kind
-                    && (candidate.aspect / nf.aspect - 1.0).abs() < MIN_COST_MARGIN
-                    && (candidate.area_norm / nf.area_norm - 1.0).abs() < MIN_COST_MARGIN
-                    && rgb_distance(candidate.color, nf.color) < MIN_COST_MARGIN
-            });
-        let accepted = !twin
-            && (!second.is_finite()
-                || (second >= SECOND_BEST_RATIO * best && (second - best) >= MIN_COST_MARGIN));
-        let label = of.display_label();
-        let confidence = if accepted {
-            MatchConfidence::Accepted
-        } else {
-            MatchConfidence::Ask {
-                question: format!("Is this the same {label}?"),
-                old_cam_quad: of.cam_quad,
-                new_cam_quad: nf.cam_quad,
-                cost: best,
-                second_cost: second,
-            }
-        };
-        face_pairs.push(FacePair {
-            old_index: oi,
-            new_index: ni,
-            old_id: of.id.clone(),
-            new_id: nf.id.clone(),
-            old_name: label.to_string(),
-            new_name: nf.display_label().to_string(),
-            cost: best,
-            second_cost: second,
-            confidence,
-        });
-    }
-
-    let unmatched_new: Vec<FaceDescriptor> = new_slice
+    let things = |faces: &[FaceDescriptor]| -> Vec<FaceDescriptor> {
+        let things = faces.iter().filter(|f| !f.fills_the_picture());
+        things.take(MAX_REMATCH_FACES).cloned().collect()
+    };
+    let (old, new) = (things(old_faces), things(new_faces));
+    let mut face_pairs = pair_faces(&old, &new, camera_match.as_ref().map(|m| &m.homography));
+    keep_what_stood(&old, &mut face_pairs);
+    let new_faces = new
         .iter()
         .enumerate()
-        .filter(|(idx, _)| !used_new[*idx])
+        .filter(|(i, _)| face_pairs.iter().all(|p| p.new_index != *i))
         .map(|(_, f)| f.clone())
         .collect();
-
-    let mut actions = Vec::new();
-    for s in surfaces {
-        if let Some(action) =
-            plan_surface_action(s, old_slice, new_slice, &face_pairs, proj_w, proj_h)
-        {
-            actions.push(action);
-        }
-    }
-
-    let fallback_no_match = face_pairs.is_empty();
-    if fallback_no_match {
-        actions.clear();
-    }
     let mut plan = RematchPlan {
         projector: projector.to_string(),
-        camera_same,
+        old_folder: PathBuf::new(),
         camera_match,
+        picture_moved: picture_moved(&old, &face_pairs),
+        things_before: old,
+        things_now: new,
+        no_match: None,
         face_pairs,
-        actions,
-        new_faces: unmatched_new,
+        decided: Vec::new(),
+        answers: Vec::new(),
+        actions: Vec::new(),
+        new_faces,
         moved_count: 0,
-        not_seen_count: 0,
+        stay_count: 0,
         ask_count: 0,
         new_count: 0,
-        fallback_no_match,
+        turn_off: false,
+        keep: false,
+        kept: false,
     };
+    plan.decided = surfaces.iter().map(|s| plan.decide(s)).collect();
+    plan.actions.clone_from(&plan.decided);
     plan.recount();
     plan
 }
 
-fn plan_surface_action(
-    s: &Surface,
-    old_faces: &[FaceDescriptor],
-    new_faces: &[FaceDescriptor],
-    pairs: &[FacePair],
-    proj_w: u32,
-    proj_h: u32,
-) -> Option<SurfaceAction> {
-    if let Some(mf) = &s.made_from {
-        let Some(pair) = pairs.iter().find(|p| p.old_id == mf.face_id) else {
-            return Some(SurfaceAction::NotSeen {
-                surface_id: s.id.clone(),
-                label: NOT_SEEN_LABEL.to_string(),
-            });
+/// Whether the middle pair's faces lie elsewhere in the picture than before; `true` with no pair
+/// to tell by.
+fn picture_moved(old: &[FaceDescriptor], pairs: &[FacePair]) -> bool {
+    middle_shift(old, pairs).is_none_or(|d| d > PICTURE_MOVED)
+}
+
+/// How far the middle pair's outline went in the picture; of two, the one that went less, since
+/// a thing can be moved by itself.
+fn middle_shift(old: &[FaceDescriptor], pairs: &[FacePair]) -> Option<f64> {
+    let mut by: Vec<f64> = pairs
+        .iter()
+        .filter_map(|p| Some((&old[p.old_index].proj_norm, p.lands?)))
+        .map(|(a, b)| a.iter().zip(&b).map(|(a, b)| a.distance(*b)).sum::<f64>() / 4.0)
+        .collect();
+    by.sort_by(f64::total_cmp);
+    by.get(by.len().saturating_sub(1) / 2).copied()
+}
+
+/// When the picture still falls where it did, the outlines that seem to have moved by next to
+/// nothing did not move at all: a surface is never nudged by what two scans disagree by.
+fn keep_what_stood(old: &[FaceDescriptor], pairs: &mut [FacePair]) {
+    if middle_shift(old, pairs).is_none_or(|d| d > STOOD_STILL) {
+        return;
+    }
+    for pair in pairs {
+        let was = old[pair.old_index].proj_norm;
+        let near = |now: [Vec2; 4]| {
+            was.iter()
+                .zip(&now)
+                .all(|(a, b)| a.distance(*b) <= PICTURE_MOVED)
         };
-        let nf = &new_faces[pair.new_index];
-        let current = outer_corners(&s.warp);
-        let untouched = mf.is_untouched(&current, proj_w, proj_h);
-        let new_warp = if untouched {
-            transport_warp_to_quad(&s.warp, current, nf.proj_norm)
+        if pair.lands.is_some_and(near) {
+            pair.lands = Some(was);
+        }
+    }
+}
+
+/// Pairs the faces so that all pairs together cost least, and leaves out pairs that cost too much
+/// to be one thing. `carry` takes the old camera photo to the new one when both see the room from
+/// one place.
+fn pair_faces(
+    old: &[FaceDescriptor],
+    new: &[FaceDescriptor],
+    carry: Option<&Homography>,
+) -> Vec<FacePair> {
+    let costs: Vec<Vec<f64>> = old
+        .iter()
+        .map(|of| new.iter().map(|nf| pair_cost(of, nf, carry)).collect())
+        .collect();
+    let mut pairs = Vec::new();
+    for (oi, ni) in hungarian_assign(&costs) {
+        let cost = costs[oi][ni];
+        // A rectangular assignment can force a vanished face onto an unrelated new one.
+        if !cost.is_finite() || cost > ACCEPT_MAX_COST {
+            continue;
+        }
+        let second_cost = second_best_cost(&costs, oi, ni);
+        let (of, nf) = (&old[oi], &new[ni]);
+        let cut = of.is_cut() || nf.is_cut();
+        let clear = !second_cost.is_finite()
+            || (second_cost >= SECOND_BEST_RATIO * cost && second_cost - cost >= MIN_COST_MARGIN);
+        let sure = clear
+            && same_kind(of, nf)
+            && !cut
+            && cost <= SURE_COST_SAME_VIEW
+            && carry.is_some_and(|h| corners_agree(of, nf, h));
+        let confidence = if sure {
+            MatchConfidence::Accepted
         } else {
-            transport_warp_to_quad(&s.warp, mf.corners, nf.proj_norm)
-        };
-        return Some(match &pair.confidence {
-            MatchConfidence::Accepted if untouched => SurfaceAction::MoveUntouched {
-                surface_id: s.id.clone(),
-                new_face_id: nf.id.clone(),
-                new_corners: nf.proj_norm,
-                new_warp,
-            },
-            MatchConfidence::Accepted => SurfaceAction::MoveHandChanged {
-                surface_id: s.id.clone(),
-                new_face_id: nf.id.clone(),
-                new_corners: nf.proj_norm,
-                new_warp,
-            },
             MatchConfidence::Ask {
-                question,
-                old_cam_quad,
-                new_cam_quad,
-                ..
-            } => SurfaceAction::Ask {
-                surface_id: s.id.clone(),
-                question: question.clone(),
-                old_face_id: pair.old_id.clone(),
-                new_face_id: nf.id.clone(),
-                new_corners: nf.proj_norm,
-                new_warp,
-                untouched,
-                old_cam_quad: *old_cam_quad,
-                new_cam_quad: *new_cam_quad,
-            },
+                question: of.question(has_twin(old, oi) || has_twin(new, ni), cut),
+                old_cam_quad: of.cam_quad,
+                new_cam_quad: nf.cam_quad,
+                cost,
+                second_cost,
+            }
+        };
+        pairs.push(FacePair {
+            old_index: oi,
+            new_index: ni,
+            old_id: of.id.clone(),
+            new_id: nf.id.clone(),
+            old_name: of.display_label().to_string(),
+            new_name: nf.display_label().to_string(),
+            lands: old_outline_now(of, nf, carry),
+            cost,
+            second_cost,
+            confidence,
         });
     }
+    pairs
+}
 
-    // Free-hand surface: find the smallest old face containing its centroid.
-    let c = warp_centroid(&s.warp);
-    let carrier = old_faces
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| point_in_quad(c, &f.proj_norm))
-        .min_by(|(_, a), (_, b)| a.area_norm.total_cmp(&b.area_norm));
-    let (oi, of) = carrier?;
-    let Some(pair) = pairs.iter().find(|p| p.old_index == oi) else {
-        return Some(SurfaceAction::NotSeen {
-            surface_id: s.id.clone(),
-            label: NOT_SEEN_LABEL.to_string(),
-        });
+/// Where the outline of `of` lies in the new picture. It is followed through the camera, from the
+/// old photo to the new, and from there to the projector by the new outline, which lies on the
+/// same plane: so a surface keeps the very shape it was given, whatever part of the thing the new
+/// scan found. A thing that was itself moved without turning takes its outline along. With the
+/// camera moved, or the thing turned, only the new outline is left to go by, and for a thing the
+/// picture's edge cuts off not even that.
+fn old_outline_now(
+    of: &FaceDescriptor,
+    nf: &FaceDescriptor,
+    carry: Option<&Homography>,
+) -> Option<[Vec2; 4]> {
+    let whole = !of.is_cut() && !nf.is_cut();
+    let followed = || {
+        let seen = nf.cam_quad?;
+        let carried = map_quad(&of.cam_quad?, carry?)?;
+        let by = quad_centroid(&seen) - quad_centroid(&carried);
+        let along = carried.map(|c| c + by);
+        let near = across(&carried) * SAME_CORNER;
+        let common = share_inside(&carried, &seen).max(share_inside(&seen, &carried));
+        let at = if whole && by.length() > near && corners_within(&along, &seen, near) {
+            along
+        } else if common >= SAME_PART {
+            carried
+        } else {
+            return None;
+        };
+        map_quad(&at, &Homography::from_points(seen, nf.proj_norm).ok()?)
     };
-    let nf = &new_faces[pair.new_index];
-    let new_warp = transport_warp_to_quad(&s.warp, of.proj_norm, nf.proj_norm);
-    Some(match &pair.confidence {
-        MatchConfidence::Accepted => SurfaceAction::CarryFreeHand {
-            surface_id: s.id.clone(),
-            carrier_face_id: nf.id.clone(),
-            new_warp,
-        },
-        MatchConfidence::Ask {
-            question,
-            old_cam_quad,
-            new_cam_quad,
-            ..
-        } => SurfaceAction::Ask {
-            surface_id: s.id.clone(),
-            question: question.clone(),
-            old_face_id: of.id.clone(),
-            new_face_id: nf.id.clone(),
-            new_corners: nf.proj_norm,
-            new_warp,
-            untouched: false,
-            old_cam_quad: *old_cam_quad,
-            new_cam_quad: *new_cam_quad,
-        },
+    followed().or(whole.then_some(nf.proj_norm))
+}
+
+/// How far it is across `q`, from corner to corner.
+fn across(q: &[Vec2; 4]) -> f64 {
+    (q[0].distance(q[2]) + q[1].distance(q[3])) / 2.0
+}
+
+/// Whether each corner of `a` is within `near` of the same corner of `b`.
+fn corners_within(a: &[Vec2; 4], b: &[Vec2; 4], near: f64) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.distance(*b) <= near)
+}
+
+/// Whether the two scans say the faces are one kind of thing. A scan with no room model calls
+/// every face `"face"`, which says nothing.
+fn same_kind(a: &FaceDescriptor, b: &FaceDescriptor) -> bool {
+    let says = |f: &FaceDescriptor| !f.kind.trim().is_empty() && f.kind != "face";
+    !says(a) || !says(b) || a.kind == b.kind
+}
+
+/// Whether each corner of the old face, carried into the new photo, lies on the same corner of
+/// the new one, give or take what finding it again differs by. A face found only in part, or
+/// whose corners are counted from another side, does not agree.
+fn corners_agree(of: &FaceDescriptor, nf: &FaceDescriptor, carry: &Homography) -> bool {
+    let (Some(old), Some(new)) = (of.cam_quad, nf.cam_quad) else {
+        return false;
+    };
+    let Some(carried) = map_quad(&old, carry) else {
+        return false;
+    };
+    corners_within(&carried, &new, across(&carried) * SAME_CORNER)
+}
+
+/// Whether another face of the same scan looks just like `faces[at]`: worth a word in the
+/// question, since the likeness alone cannot tell them apart.
+fn has_twin(faces: &[FaceDescriptor], at: usize) -> bool {
+    let f = &faces[at];
+    faces.iter().enumerate().any(|(i, other)| {
+        i != at
+            && same_kind(other, f)
+            && (other.aspect / f.aspect - 1.0).abs() < MIN_COST_MARGIN
+            && (other.area_norm / f.area_norm - 1.0).abs() < MIN_COST_MARGIN
+            && rgb_distance(other.color, f.color) < MIN_COST_MARGIN
     })
 }
 
@@ -656,6 +565,11 @@ pub fn extract_faces(scan: &ScanData) -> Vec<FaceDescriptor> {
     let pw = f64::from(scan.corr.proj_w.max(1));
     let ph = f64::from(scan.corr.proj_h.max(1));
     let cam = scan.camera_photo();
+    // The map is in the camera's own pixels, the photo often smaller.
+    let to_photo = Vec2::new(
+        f64::from(cam.width) / f64::from(scan.corr.cam_w.max(1)),
+        f64::from(cam.height) / f64::from(scan.corr.cam_h.max(1)),
+    );
     let model = scan.room_model();
 
     let mut raw: Vec<(String, String, String, [Vec2; 4])> = if model.face.is_empty() {
@@ -704,7 +618,8 @@ pub fn extract_faces(scan: &ScanData) -> Vec<FaceDescriptor> {
         .into_iter()
         .map(|(id, name, kind, proj_quad)| {
             let proj_norm = proj_quad.map(|p| Vec2::new(p.x / pw, p.y / ph));
-            let cam_quad = proj_to_cam_quad(scan, &proj_quad);
+            let cam_quad = proj_to_cam_quad(scan, &proj_quad)
+                .map(|q| q.map(|p| Vec2::new(p.x * to_photo.x, p.y * to_photo.y)));
             let area_norm = (quad_area(&proj_quad) / (pw * ph)).clamp(1e-6, 1.0);
             let width =
                 0.5 * (proj_quad[0].distance(proj_quad[1]) + proj_quad[3].distance(proj_quad[2]));
@@ -980,10 +895,20 @@ pub fn hungarian_assign(costs: &[Vec<f64>]) -> Vec<(usize, usize)> {
 #[path = "rematch_geometry.rs"]
 mod geometry;
 use geometry::{
-    convex_quad_iou, map_quad, outer_corners, point_in_quad, proj_to_cam_quad, quad_area,
-    quad_centroid, quad_from_points, resize_gray, sample_mean_rgb, transport_warp_to_quad,
-    warp_centroid,
+    convex_quad_iou, map_quad, proj_to_cam_quad, quad_area, quad_centroid, quad_from_points,
+    resize_gray, sample_mean_rgb, share_inside,
 };
+#[path = "rematch_surfaces.rs"]
+mod surfaces;
+pub(crate) use surfaces::leave_all_behind;
+#[path = "rematch_answers.rs"]
+mod answers;
+pub use answers::Answered;
+pub use surfaces::{Applied, FaceMove, SurfaceAction, WhyStay};
+
+#[doc(hidden)]
+#[path = "rematch_fixture.rs"]
+pub mod fixture;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

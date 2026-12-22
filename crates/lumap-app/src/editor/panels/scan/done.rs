@@ -91,6 +91,9 @@ pub(super) fn show(
             editor.scans.rename_found(&scan.projector, index, &name);
         }
     }
+    if !session.told().is_empty() {
+        ui.label(session.told());
+    }
     for problem in session.problems() {
         ui.label(RichText::new(problem).color(LIVE));
     }

@@ -336,6 +336,7 @@ mod rig_menu_tests;
 mod room_edges_tests;
 mod room_fx_tests;
 mod room_safe_tests;
+mod scan_again_tests;
 mod scroll_bar_tests;
 mod sees_tests;
 mod setlist_recent_tests;

@@ -308,7 +308,7 @@ impl LumapApp {
     fn wall_taken_by(&self) -> Option<&'static str> {
         let scan = self.scan.as_ref();
         Some(
-            if scan.is_some_and(|s| s.finished() && !s.proposals().is_empty()) {
+            if scan.is_some_and(lumap_session::scan::ScanSession::reviewing) {
                 "the scan's Review surface positions sheet is open: answer it first"
             } else if self.scan_running() {
                 "a scan is running"

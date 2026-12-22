@@ -84,7 +84,7 @@ impl LumapApp {
             Some(ActiveModal::GameKit)
         } else if self.panels.ask_delete_room.is_some() {
             Some(ActiveModal::DeleteRoom)
-        } else if self.panels.scan_sheet {
+        } else if self.panels.scan_sheet && !self.editor.show_mode {
             Some(ActiveModal::ScanSheet)
         } else if self
             .live

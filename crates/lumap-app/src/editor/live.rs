@@ -316,8 +316,54 @@ impl LumapApp {
     pub(crate) fn scan_running(&self) -> bool {
         self.scan
             .as_ref()
-            .is_some_and(|s| !s.finished() || !s.proposals().is_empty())
+            .is_some_and(|s| !s.finished() || s.reviewing())
             || self.live.closer.busy()
+    }
+
+    /// Why the scan on the sheet may be neither replaced nor put away by anything but its own
+    /// buttons: it waits for the person's answer, or is being compared to ask for one.
+    pub(crate) fn review_open(&self) -> Option<&'static str> {
+        let scan = self.scan.as_ref()?;
+        scan.reviewing().then_some(if scan.comparing() {
+            "The last scan is still being compared with the one before. Wait a moment, then \
+             answer it, or press Keep the old scan."
+        } else {
+            "The last scan waits for an answer in Review surface positions. Answer it, or press \
+             Keep the old scan there, then scan again."
+        })
+    }
+
+    /// Whether a finished scan waits for its review while a show runs. Nothing puts it away then:
+    /// a key or button meant for the show must not lose it.
+    pub(crate) fn review_waits(&self) -> bool {
+        self.editor.show_mode && self.review_open().is_some()
+    }
+
+    /// Stops a running scan.
+    pub(crate) fn cancel_scan(&mut self) {
+        // The lab may still stop a scan of its own.
+        if self.review_waits() && !self.live.lab_scan {
+            return;
+        }
+        if let Some(s) = &mut self.scan {
+            s.cancel(&mut self.editor);
+        }
+    }
+
+    /// Closes the scan sheet and forgets the finished session.
+    pub(crate) fn close_scan(&mut self) {
+        if self.review_waits() {
+            self.editor.status = panels::scan::places::SHOW_ON.into();
+            return;
+        }
+        if self.scan.as_ref().is_some_and(ScanSession::reviewing) {
+            self.editor.status =
+                "The new scan was put away. Your show keeps its old scan and every surface.".into();
+        }
+        if self.scan.as_ref().is_none_or(ScanSession::finished) {
+            self.scan = None;
+        }
+        self.panels.scan_sheet = false;
     }
 
     /// Why no scan may start now, whatever else is going on: a live show, or a Blackout (a
@@ -332,6 +378,19 @@ impl LumapApp {
         }
     }
 
+    /// What else is lighting the wall for the camera, so a scan has to wait for it.
+    fn wall_in_use(&self) -> Option<&'static str> {
+        if self.live.put_back.busy() {
+            Some(super::put_back::PUT_BACK_BUSY)
+        } else if self.live.align.busy() {
+            Some("An alignment check is running: wait for it, or stop it.")
+        } else if self.live.closer.busy() {
+            Some("Close-up checks are running: wait for them, or skip them.")
+        } else {
+            None
+        }
+    }
+
     /// Starts a scan, drift check or re-align of one projector, or of every projector that is
     /// on in show mode (re-align and drift: every scanned projector).
     pub(crate) fn start_scan(
@@ -341,18 +400,13 @@ impl LumapApp {
         now: Instant,
     ) -> Result<(), String> {
         let careful = std::mem::take(&mut self.live.careful);
-        self.stop_sight();
-        if let Some(why) = self.scan_refused() {
+        if let Some(why) = self.review_open() {
+            self.panels.scan_sheet = true;
             return Err(why.into());
         }
-        if self.live.put_back.busy() {
-            return Err(super::put_back::PUT_BACK_BUSY.into());
-        }
-        if self.live.align.busy() {
-            return Err("An alignment check is running: wait for it, or stop it.".into());
-        }
-        if self.live.closer.busy() {
-            return Err("Close-up checks are running: wait for them, or skip them.".into());
+        self.stop_sight();
+        if let Some(why) = self.scan_refused().or_else(|| self.wall_in_use()) {
+            return Err(why.into());
         }
         if let Some(why) = self.pace.slow_for_scan(&self.editor.sources) {
             log::warn!("starting scan while editor is slow (pausing live previews): {why}");
@@ -512,8 +566,14 @@ impl LumapApp {
         if !session.finished() || self.live.settled {
             return;
         }
-        if !self.live.lab_scan && self.panels.scan_sheet && session.review_places(&self.editor) {
-            return;
+        if session.review_places(&self.editor) {
+            if session.comparing() || !self.live.lab_scan {
+                // Nothing goes in before it is answered, so the question is on screen.
+                self.panels.scan_sheet = true;
+                return;
+            }
+            // Nobody is at the screen to answer: the surfaces stay, and the result names them.
+            session.take_unanswered();
         }
         self.live.settled = true;
         if let Some((id, map)) = session.finish_spot(&self.editor) {
@@ -563,10 +623,19 @@ impl LumapApp {
                     })
                     .collect();
                 self.editor.status = match kind {
+                    // Nothing went in: why, and what to do about it.
+                    Kind::Full | Kind::Realign
+                        if adopted == 0 && !session.problems().is_empty() =>
+                    {
+                        session.problems().join(" ")
+                    }
                     Kind::Full => format!(
-                        "Scanned {projectors}.",
-                        projectors = count(adopted, "projector")
-                    ),
+                        "Scanned {projectors}. {told}",
+                        projectors = count(adopted, "projector"),
+                        told = session.told()
+                    )
+                    .trim_end()
+                    .to_string(),
                     Kind::Realign => format!(
                         "Re-aligned {projectors}.",
                         projectors = count(adopted, "projector")
@@ -578,6 +647,7 @@ impl LumapApp {
                     "kind": format!("{kind:?}"),
                     "adopted": adopted,
                     "drift": drift,
+                    "surfaces": session.told(),
                     "problems": session.problems(),
                     "skipped": self.live.skipped,
                     "lag_ms": session.lag().map(|l| l.as_millis()),
@@ -595,25 +665,9 @@ impl LumapApp {
         if self.live.lab_scan {
             self.panels.scan_sheet = false;
         }
-        // Lamps located in the camera's view before are placed on the projectors that were
-        // scanned now.
         if landed {
             self.reset_placed_check();
             self.live.placed_checked_for_show = true;
-            let scans = self.editor.scans.ready();
-            let project = &self.editor.project;
-            let remap = |loc: &_| scan::beacon::remap_location(project, &scans, loc);
-            let mut game = project.game.clone();
-            let mut moved = false;
-            for place in game.places_mut() {
-                if let Some(updated) = remap(place) {
-                    *place = updated;
-                    moved = true;
-                }
-            }
-            if moved {
-                self.editor.edit(|p| p.game = game);
-            }
         } else {
             self.live.pending_controller_scan = false;
         }
@@ -696,7 +750,7 @@ impl LumapApp {
         let closer = self.live.closer.progress();
         if self.panels.scan_sheet {
             if let Some(session) = self.scan.as_mut() {
-                if !session.proposals().is_empty() {
+                if session.reviewing() {
                     panels::scan::review_places(ctx, session, &self.editor);
                     return;
                 }

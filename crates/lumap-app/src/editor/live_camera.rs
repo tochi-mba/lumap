@@ -531,21 +531,6 @@ impl LumapApp {
         self.scan.as_ref()
     }
 
-    /// Stops a running scan.
-    pub(crate) fn cancel_scan(&mut self) {
-        if let Some(s) = &mut self.scan {
-            s.cancel(&mut self.editor);
-        }
-    }
-
-    /// Closes the scan sheet and forgets the finished session.
-    pub(crate) fn close_scan(&mut self) {
-        if self.scan.as_ref().is_none_or(ScanSession::finished) {
-            self.scan = None;
-        }
-        self.panels.scan_sheet = false;
-    }
-
     /// Puts measured blend widths from the scans on every overlapping projector.
     pub(crate) fn use_measured_blends(&mut self) -> usize {
         let scans = self.editor.scans.ready();

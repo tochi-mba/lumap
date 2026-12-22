@@ -362,6 +362,9 @@ projector's <code>scan</code> in the state lists <code>troubles</code>: areas of
 camera's picture that were <a class="term" data-term="clipped" href="../rig/scan-details.html#how-the-scan-checks-itself">clipped</a> white, whose fine stripes blurred, or that the room's
 light <a class="term" data-term="washed-out" href="../rig/scan-daylight.html">washed out</a> (<code>washed</code>: pale surfaces in daylight, which the projector brightens too
 little for stripes to read), with what to do. The state's <code>scan_running</code> says whether a scan is still going, and <code>scan_outcome</code> how it ended: <code>done</code>, <code>cancelled</code> or <code>failed: why</code>. A scan the lab starts closes the scan sheet automatically once it finishes while preserving <code>scan_outcome</code> and <code>warnings</code> in state.
+It moves no surface, since nobody is there to answer the review: the outcome's <code>surfaces</code> names those
+left where they were, to be put right by hand. A review a person has open is theirs: <code>start</code>,
+<code>close</code> and <code>cancel</code> are refused with the reason until it is answered.
 A scan the lab starts does not stop for advice about the camera's aim unless the camera
 sees nothing; the advice comes back as <code>warnings</code>. When the camera sees nothing, the answer is
 <code>{&quot;ok&quot;: false, &quot;adjust&quot;: [...], &quot;next&quot;: &quot;...&quot;}</code> and the scan waits with the projector white:

@@ -202,18 +202,20 @@ pub(crate) fn run(
                     json!({ "verb": "start", "running": app.scan_running() }),
                 ))
             }
-            "cancel" => {
+            // A person's review is theirs to answer; only the lab's own scan may be stopped.
+            "cancel" if app.live.lab_scan || app.review_open().is_none() => {
                 app.cancel_scan();
                 Ok(Some(
                     json!({ "verb": "cancel", "running": app.scan_running() }),
                 ))
             }
-            "close" => {
+            "close" if app.review_open().is_none() => {
                 app.close_scan();
                 Ok(Some(
                     json!({ "verb": "close", "sheet": app.panels.scan_sheet }),
                 ))
             }
+            "cancel" | "close" => Err(app.review_open().unwrap_or_default().into()),
             "retry" | "check_again" => {
                 waiting_scan(app)?.retry();
                 Ok(Some(json!({ "verb": "retry" })))

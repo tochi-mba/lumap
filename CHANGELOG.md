@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Scan the room again after moving the projector and your surfaces come along: lumap shows where each would go, asks when it is unsure, names what stays, and one Undo puts everything back.
 - The room photo a scan makes no longer sits up to one camera pixel right of and below the real room, so corners that snap to it, and what lumap finds in it, land on the real edges.
 - Last Light no longer brightens the room at 06:30: it stays dark until sunrise or 08:00, whichever is later, or your wake time. It goes down as a real sunset over the whole time you choose, with a glow you can set, and never jumps.
 - A Set up pattern left on the wall no longer gets into a scan: it comes off by itself, with Esc, or with *Take it off*, which every page of lumap now shows while one is up.

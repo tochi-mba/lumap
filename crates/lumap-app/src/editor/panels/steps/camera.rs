@@ -222,7 +222,8 @@ fn card_body(
                 .to_string()
         } else {
             format!(
-                "{scanned} of {projectors} scanned. Scan again after moving anything.",
+                "{scanned} of {projectors} scanned. Scan again after moving anything: your \
+                 surfaces come along, and you see where to before anything changes.",
                 projectors = count(editor.project.outputs.len(), "projector")
             )
         })

@@ -361,7 +361,7 @@ fn refit(
         let done = editor.edit_repair("Put the picture back", |p| {
             for (id, warp, anchor) in updates {
                 if let Some(s) = p.surface_mut(&id) {
-                    s.warp = warp;
+                    s.follow(warp);
                     s.face_anchor = anchor;
                 }
             }

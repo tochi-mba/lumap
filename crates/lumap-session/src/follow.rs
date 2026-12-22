@@ -507,7 +507,7 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
     editor.status = format!("Re-fitted {} ambient surfaces", alert.projector);
 }
 
-fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[Vec2; 4]> {
+pub(crate) fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[Vec2; 4]> {
     let pw = f64::from(scan.map.proj_w.max(1));
     let ph = f64::from(scan.map.proj_h.max(1));
     let cw = f64::from(scan.corr.cam_w.max(1));
