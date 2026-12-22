@@ -14,6 +14,7 @@ use super::scan::Kind;
 use super::{Editor, LumapApp, MonitorInfo, Pending};
 use eframe::egui::{self, RichText};
 use lumap_core::project::{Output, Project};
+use lumap_session::displays::in_doubt;
 use lumap_session::party::{room_in, room_of};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -290,15 +291,26 @@ impl LumapApp {
     /// Puts the party's projectors on the displays that are free and goes live there. `was` is
     /// what stood where before, so a window whose place is another one opens anew.
     fn party_goes_live(&mut self, was: &[Output]) {
+        self.place_the_party(was);
+        let here = self.editor_monitor.clone();
+        self.editor.tick_screens(&self.monitors, here.as_deref());
+        self.editor.enter_show_mode();
+        // While lumap is still reading which display is which, it is looked at again after.
+        if !self.editor.screens.displays.looking(Instant::now()) {
+            self.party.looked_at.clone_from(&self.monitors);
+        }
+    }
+
+    /// Puts the party's projectors that have no display on free ones. One whose own display
+    /// lumap knows and does not find waits for it, or for a person's answer.
+    fn place_the_party(&mut self, was: &[Output]) {
         let here = self.editor_monitor.clone();
         let monitors = &self.monitors;
         self.editor.as_the_party(|e| {
-            e.place_on_free_displays_excluding(monitors, here.as_deref());
+            e.settle_displays(monitors, Instant::now());
+            e.place_new_projectors(monitors, here.as_deref());
         });
         self.windows_follow(was);
-        self.editor.tick_screens(&self.monitors, here.as_deref());
-        self.editor.enter_show_mode();
-        self.party.looked_at.clone_from(&self.monitors);
     }
 
     /// Forgets the window of every projector that is not where it was.
@@ -507,13 +519,18 @@ impl LumapApp {
     }
 
     fn follow_a_late_projector(&mut self) {
-        if self.party.looked_at == self.monitors {
+        let now = Instant::now();
+        // Which display is which is not known yet: the next frame looks again.
+        if self.party.looked_at == self.monitors || self.editor.screens.displays.looking(now) {
             return;
         }
         self.party.looked_at.clone_from(&self.monitors);
+        self.editor.settle_displays(&self.monitors, now);
         let here = self.editor_monitor.as_deref();
         let free = self.editor.free_displays_excluding(&self.monitors, here);
-        if free.is_empty() || self.editor.unplaced_projectors(&self.monitors).is_empty() {
+        let waits = |id: &String| self.editor.project.output(id).is_some_and(in_doubt);
+        let unplaced = self.editor.unplaced_projectors(&self.monitors);
+        if free.is_empty() || unplaced.iter().all(waits) {
             return;
         }
         let was = self.editor.project.outputs.clone();
@@ -523,12 +540,7 @@ impl LumapApp {
             self.editor.exit_show_mode();
             self.party_goes_live(&was);
         } else {
-            let here = self.editor_monitor.clone();
-            let monitors = &self.monitors;
-            self.editor.as_the_party(|e| {
-                e.place_on_free_displays_excluding(monitors, here.as_deref());
-            });
-            self.windows_follow(&was);
+            self.place_the_party(&was);
         }
         self.editor.status = "The projector is here: the party has moved onto it.".into();
         if live && self.party.guests && self.editor.remote.is_some() {

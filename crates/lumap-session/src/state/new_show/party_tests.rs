@@ -139,6 +139,12 @@ fn a_crash_in_a_party_offers_my_show_with_its_changes_and_never_the_partys() {
     assert!(!e.maybe_autosave(later), "a party is no draft");
     e.keep_unsaved();
     e.enter_show_mode();
+    // Earlier versions are copied on a thread: any there is would be there after this.
+    let patience = Instant::now() + Duration::from_secs(20);
+    while e.kept.versions.busy() && Instant::now() < patience {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(!e.kept.versions.busy());
     assert_eq!(std::fs::read_to_string(&auto).unwrap(), kept);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
     let both = ["mine.lumap.toml", "mine.lumap.toml.autosave"];

@@ -24,7 +24,8 @@ newest saved room, and the question names it. Then it puts the picture on the pr
 and starts. That is all.
 
 With your own songs the first look is on at once and the songs play. lumap listens to them
-meanwhile, and the show made to them fades in by itself. It starts again after the last song. With
+meanwhile, and the show made to them fades in by itself. The wall then changes when a song does, and a
+part that comes back brings its look back ([Show maker](show-maker.md)). It starts again after the last song. With
 music from another app the looks follow what is heard, for as long as it plays.
 
 Your own show is not touched. The party is a show of its own: what you had open waits behind it,
@@ -61,6 +62,7 @@ another show or by closing lumap, the question comes right after, and **Drop the
 |---|---|
 | No mapped room | *Scan my room* goes to the scan, and the question comes back by itself when the room is scanned. *Use the whole wall for now* starts without a scan. |
 | No projector | The question says so. You can start without one: the party is in a window here and moves to the projector when you plug it in. |
+| Another display than last time | lumap waits for the projector it knows, or asks with one press to use the display that is there. |
 | Nothing is playing | After 20 quiet seconds the look on the wall waits. It goes on when the music does, also after ten minutes. |
 | lumap cannot hear the other app | The looks go on by themselves. The line along the top says when the app protects its sound. |
 | Songs cannot be picked | They need ffmpeg and ffplay. See [Files, settings and updates](../get-started/files.md). |

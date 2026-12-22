@@ -9,10 +9,12 @@ use crate::editor::party::{
     SCAN_FIRST, SHOW_CODE, WHOLE_WALL,
 };
 use lumap_core::cues::Cue;
+use lumap_core::project::DisplayIdentity;
 use lumap_session::jukebox::Jukebox;
 use lumap_session::showmaker::ShowMaker;
 use lumap_sources::audio::player::FakeOut;
 use lumap_sources::audio::FakeEar;
+use lumap_sources::live_input::display_id::{Kind, Seen};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -318,6 +320,50 @@ fn the_party_comes_back_to_mind_once_the_room_is_scanned() {
     assert!(h.query_by_label(PLAYING).is_some(), "it asks by itself");
 }
 
+/// How many of the open show's projectors are on the second display.
+fn placed(h: &Harness<'static, LumapApp>) -> usize {
+    let outputs = &h.state().editor.project.outputs;
+    let there = |o: &&lumap_core::project::Output| {
+        o.placement
+            .as_ref()
+            .is_some_and(|p| p.monitor == "DISPLAY2")
+    };
+    outputs.iter().filter(there).count()
+}
+
+/// What the system says of a display.
+fn seen(name: &str, model: &str, kind: Kind) -> Seen {
+    Seen {
+        name: name.into(),
+        identity: DisplayIdentity::new(model, model),
+        kind,
+    }
+}
+
+#[test]
+fn a_late_projector_waits_until_lumap_knows_which_display_it_is() {
+    let _settings = settings_guard();
+    let laptop = || seen("DISPLAY1", "00000000000000aa", Kind::BuiltIn);
+    let mut h = welcome(my_room());
+    let app = h.state_mut();
+    app.monitors.truncate(1);
+    app.editor.screens.displays.heard(vec![laptop()]);
+    settle(&mut h);
+    click(&mut h, PARTY_NOW);
+    click(&mut h, PLAYING);
+    h.state_mut().take_displays(monitors());
+    settle(&mut h);
+    assert_eq!(placed(&h), 0, "still reading which display is which");
+    let projector = seen("DISPLAY2", "00000000000000bb", Kind::Plain);
+    let known = vec![laptop(), projector];
+    h.state_mut().editor.screens.displays.heard(known);
+    settle(&mut h);
+    assert_eq!(placed(&h), 1);
+    let e = &h.state().editor;
+    assert!(e.party_on() && e.show_mode && e.show_running());
+    assert_eq!(e.party_changes(), None, "nobody changed anything");
+}
+
 #[test]
 fn without_a_projector_it_says_so_and_moves_there_when_one_comes() {
     let _settings = settings_guard();
@@ -327,17 +373,6 @@ fn without_a_projector_it_says_so_and_moves_there_when_one_comes() {
     click(&mut h, PARTY_NOW);
     assert!(h.query_by_label_contains("No projector found").is_some());
     click(&mut h, PLAYING);
-    let placed = |h: &Harness<'static, LumapApp>| {
-        let outputs = &h.state().editor.project.outputs;
-        outputs
-            .iter()
-            .filter(|o| {
-                o.placement
-                    .as_ref()
-                    .is_some_and(|p| p.monitor == "DISPLAY2")
-            })
-            .count()
-    };
     assert!(h.state().editor.show_mode);
     assert_eq!(placed(&h), 0);
     h.state_mut().take_displays(monitors());

@@ -732,6 +732,23 @@ pub fn build_keeping(
     soft: &[String],
     keep_surfaces: bool,
 ) -> Result<Made, String> {
+    let limit = score.map_or(f64::INFINITY, Score::seconds);
+    let seconds = if seconds.is_finite() {
+        seconds.min(limit).clamp(MIN_SECONDS, MAX_SECONDS)
+    } else {
+        MIN_SECONDS
+    };
+    make(project, seconds, score, soft, keep_surfaces)
+}
+
+/// [`build_keeping`], exactly `seconds` long: a party goes on past [`MAX_SECONDS`].
+fn make(
+    project: &mut Project,
+    seconds: f64,
+    score: Option<&Score>,
+    soft: &[String],
+    keep_surfaces: bool,
+) -> Result<Made, String> {
     let mut draft = project.clone();
     clear(&mut draft);
     let canvases = canvases(&draft, soft);
@@ -742,12 +759,6 @@ pub fn build_keeping(
                 .into(),
         );
     }
-    let limit = score.map_or(f64::INFINITY, Score::seconds);
-    let seconds = if seconds.is_finite() {
-        seconds.min(limit).clamp(MIN_SECONDS, MAX_SECONDS)
-    } else {
-        MIN_SECONDS
-    };
     let silent;
     let score = match score {
         Some(s) if !s.songs.is_empty() => s,
@@ -756,7 +767,8 @@ pub fn build_keeping(
             &silent
         }
     };
-    let moments = moments(score, seconds);
+    let mut moments = moments(score, seconds);
+    party::ease_late(&mut moments);
     let z = draft.surfaces.iter().map(|s| s.z).max().unwrap_or(0) + 1;
     let mut stage = Stage {
         project: &mut draft,

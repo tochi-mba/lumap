@@ -3,8 +3,8 @@
 //! and for music lumap cannot know beforehand (what another app plays) it is a slow swell of
 //! looks that lean on the beat they hear, with no hit of light at a moment nobody chose.
 
-use super::{build_with, Made, Score, Song, MIN_SECONDS, PREFIX};
-use crate::cues::{start_times, Cue};
+use super::{make, Made, Moment, Score, Song, What, MAX_SECONDS, MIN_SECONDS};
+use crate::cues::start_times;
 use crate::project::Project;
 
 /// How long the show for unheard music is before it starts again, in seconds.
@@ -13,10 +13,9 @@ pub const PARTY_SECONDS: f64 = 1800.0;
 const SWELL: f64 = 240.0;
 /// How far apart its energy is noted, in seconds.
 const STEP: f64 = 4.0;
-/// How long a look stays on in the music past the first hour, in seconds, at least.
+/// How long a look stays on past the first hour in a song whose parts are not known, in
+/// seconds, at least.
 const LATER_EVERY: f64 = 30.0;
-/// How long such a look takes to fade in, in seconds.
-const LATER_FADE: f64 = 2.0;
 
 impl Score {
     /// The score of music nobody has heard yet: no tempo, so the show made to it has no hits of
@@ -44,93 +43,64 @@ impl Score {
                 bars,
                 energy,
                 per_bar: 0,
+                ..Song::default()
             }],
         }
     }
 }
 
 /// Makes the show of a party in `project`, to `score`: as long as the score, and starting again
-/// when it ends. `soft` names the surfaces out of the projector's focus (see [`build_with`]).
-/// Fails, leaving the project as it was, when there is no visible surface.
+/// when it ends. A song whose parts are known changes the wall where it changes itself, all
+/// evening long. `soft` names the surfaces out of the projector's focus (see
+/// [`super::build_with`]). Fails, leaving the project as it was, when there is no visible surface.
 pub fn build_party(project: &mut Project, score: &Score, soft: &[String]) -> Result<Made, String> {
-    let whole = score.seconds();
+    let whole = Some(score.seconds()).filter(|s| s.is_finite());
+    let whole = whole.unwrap_or(PARTY_SECONDS).max(MIN_SECONDS);
     let mut draft = project.clone();
-    let mut made = build_with(&mut draft, whole, Some(score), soft)?;
-    let whole = whole.max(made.seconds);
+    let mut made = make(&mut draft, whole, Some(score), soft, false)?;
     // The fade to dark goes: the look before it stays on until the list comes round.
-    if draft
-        .cues
-        .last()
-        .is_some_and(|c| c.follow_seconds.is_none())
-    {
-        draft.cues.pop();
+    let dark = draft.cues.get(made.cues - 1);
+    if dark.is_some_and(|c| c.follow_seconds.is_none()) {
+        draft.cues.remove(made.cues - 1);
+        made.cues -= 1;
         made.scenes = made.scenes.saturating_sub(1);
     }
-    made.scenes += go_on(&mut draft.cues, score, whole);
-    made.cues = draft.cues.len();
-    made.seconds = whole;
+    let at = start_times(&draft.cues).last().copied();
+    if let (Some(at), Some(last)) = (at, draft.cues.last_mut()) {
+        last.follow_seconds = Some((whole - at).max(1.0));
+    }
     *project = draft;
     Ok(made)
 }
 
-/// Has a list whose cues all follow on last until `whole`, bringing the looks it has round again
-/// where the music goes on without any. Returns how many it added.
-fn go_on(cues: &mut Vec<Cue>, score: &Score, whole: f64) -> usize {
-    let Some(mut at) = start_times(cues).last().copied() else {
-        return 0;
-    };
-    let mut bars: Vec<f64> = score
-        .songs
-        .iter()
-        .flat_map(|s| s.bars.iter().copied())
-        .filter(|b| b.is_finite())
-        .collect();
-    bars.sort_by(f64::total_cmp);
-    // The first look is how the evening begins: it is not one of those that come again.
-    let looks: Vec<Cue> = cues
-        .iter()
-        .skip(1)
-        .filter(|c| !c.is_hit())
-        .cloned()
-        .collect();
-    let mut added = 0;
-    if !looks.is_empty() {
-        loop {
-            let due = at + LATER_EVERY;
-            let next = bars
-                .get(bars.partition_point(|b| *b < due))
-                .copied()
-                .unwrap_or(due);
-            if next > whole - LATER_EVERY / 2.0 {
-                break;
+/// Eases what happens after the first hour, where only a party's show goes on: no hits any more,
+/// which would make a list of thousands of cues, and in a song whose parts are not known a look
+/// stays for a while. A part of a song still opens with its own scene.
+pub(super) fn ease_late(moments: &mut Vec<Moment>) {
+    let mut last = f64::NEG_INFINITY;
+    moments.retain(|m| {
+        let late = m.at > MAX_SECONDS;
+        match m.what {
+            What::Dark => true,
+            What::Hit => !late,
+            What::Scene(_) => {
+                let keep = !late || m.part.is_some() || m.at - last >= LATER_EVERY;
+                if keep {
+                    last = m.at;
+                }
+                keep
             }
-            if let Some(last) = cues.last_mut() {
-                last.follow_seconds = Some(next - at);
-            }
-            let look = &looks[added % looks.len()];
-            added += 1;
-            cues.push(Cue {
-                id: format!("{PREFIX}later-{added:03}"),
-                fade_seconds: LATER_FADE,
-                follow_seconds: None,
-                ..look.clone()
-            });
-            at = next;
         }
-    }
-    if let Some(last) = cues.last_mut() {
-        last.follow_seconds = Some((whole - at).max(1.0));
-    }
-    added
+    });
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::autoshow::MAX_SECONDS;
-    use crate::cues::run_seconds;
+    use crate::cues::{run_seconds, Cue};
     use crate::project::demo_project;
+    use crate::song_parts::{PartKind, SongPart};
     use std::collections::BTreeSet;
 
     /// A list that goes round, exactly as long as its music, and never dark.
@@ -161,6 +131,7 @@ mod tests {
             bars,
             energy,
             per_bar: 4,
+            ..Song::default()
         }
     }
 
@@ -206,6 +177,54 @@ mod tests {
         assert!(late > 40, "only {late} looks after the first hour");
         let longest = starts.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
         assert!(longest < 60.0, "one look stood for {longest} s");
+    }
+
+    #[test]
+    fn the_wall_changes_with_the_parts_of_a_song_also_after_the_first_hour() {
+        let songs = (0..20).map(|i| {
+            let start = f64::from(i) * 200.0;
+            let part = |from: f64, to: f64, group, kind| SongPart {
+                from: start + from,
+                to: start + to,
+                group,
+                kind,
+                sure: 1.0,
+            };
+            Song {
+                parts: vec![
+                    part(0.0, 40.0, 0, PartKind::Quiet),
+                    part(40.0, 100.0, 1, PartKind::Big),
+                    part(100.0, 140.0, 0, PartKind::Quiet),
+                    part(140.0, 200.0, 1, PartKind::Big),
+                ],
+                ..song(start, 200.0)
+            }
+        });
+        let score = Score {
+            songs: songs.collect(),
+        };
+        let mut p = demo_project();
+        build_party(&mut p, &score, &[]).unwrap();
+        goes_round(&p, 4000.0);
+        let starts = start_times(&p.cues);
+        for song in [1000.0, 3800.0] {
+            let looks: Vec<(f64, &str)> = starts
+                .iter()
+                .zip(&p.cues)
+                .filter(|(t, c)| **t > song - 1.0 && **t < song + 199.0 && !c.is_hit())
+                .map(|(t, c)| (*t, c.name.as_str()))
+                .collect();
+            let at = [0.0, 40.0, 100.0, 140.0];
+            assert_eq!(looks.len(), at.len(), "{looks:?}");
+            for ((t, _), due) in looks.iter().zip(at) {
+                assert!((t - song - due).abs() < 0.01, "{t} for {due}");
+            }
+            assert_eq!(looks[0].1, looks[2].1, "the quiet part has its look back");
+            assert_eq!(looks[1].1, looks[3].1, "and so has the big one");
+            assert_ne!(looks[0].1, looks[1].1);
+        }
+        let last_hit = starts.iter().zip(&p.cues).rfind(|(_, c)| c.is_hit());
+        assert!(*last_hit.unwrap().0 < MAX_SECONDS + 10.0);
     }
 
     #[test]
