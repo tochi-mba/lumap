@@ -194,6 +194,15 @@ fn a_helper_that_cannot_be_ended_holds_no_frame_and_is_said() {
     frames_until(&mut ed, &mut hub, "that it did not close", |ed| {
         ed.status == NOT_CLOSED
     });
+    // It is said for as long as it is so, and turning Mute off and on, which is what the other
+    // line says to do, never puts a second helper on the microphone beside it.
+    for muted in [true, false, true] {
+        ed.project.companion.mic.muted = muted;
+        frame(&mut ed, &mut hub);
+        frame(&mut ed, &mut hub);
+        assert_eq!(ed.ears_snapshot().error.as_deref(), Some(NOT_CLOSED));
+    }
+    assert_eq!(starts.load(Ordering::SeqCst), 1);
     at_once("closing", || drop(hub));
 }
 
@@ -276,7 +285,7 @@ fn a_helper_that_goes_by_itself_is_heard_out_and_is_not_called_stuck() {
         std::thread::yield_now();
     }
     assert_eq!(heard, ["last words"]);
-    assert_eq!(bridge.take_fault(), None);
+    assert_eq!(bridge.fault(), None);
 }
 
 /// Passed to this test program when it stands in for a helper process.

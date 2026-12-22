@@ -666,8 +666,8 @@ pub trait MicSttBridge: Send {
     fn sync_control(&mut self, ctrl: &EarControl) {
         self.set_push_to_talk(ctrl.ptt_active);
     }
-    /// What went wrong with the helper, in plain words, given once.
-    fn take_fault(&mut self) -> Option<String> {
+    /// What is wrong with the helper, in plain words, for as long as it stands.
+    fn fault(&self) -> Option<&'static str> {
         None
     }
     /// True while a child helper process is alive.
@@ -709,19 +709,12 @@ impl FakeMicStt {
     /// Creates a fake STT source preloaded with plain `Final` transcripts.
     #[must_use]
     pub fn with_transcripts(transcripts: Vec<String>, ptt_active: bool) -> Self {
-        let events = transcripts
-            .into_iter()
-            .map(|text| EarEvent::Final {
-                text,
-                start_s: None,
-                end_s: None,
-            })
-            .collect();
-        Self(Arc::new(Mutex::new(FakeMicState {
-            events,
-            ptt_active,
-            ..Default::default()
-        })))
+        let fake = Self::default();
+        fake.with_state(|s| s.ptt_active = ptt_active);
+        for text in transcripts {
+            fake.push_final(&text, None, None);
+        }
+        fake
     }
     /// Appends a `Final` event with optional sound-time bounds.
     pub fn push_final(&self, text: &str, start_s: Option<f64>, end_s: Option<f64>) {

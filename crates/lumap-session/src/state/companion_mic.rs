@@ -259,6 +259,8 @@ struct HubState {
     level: f32,
     partial: Option<String>,
     error: Option<String>,
+    /// The helper's fault as last said in the status line.
+    fault: Option<&'static str>,
     listening_mood_active: bool,
     last_models_check: Option<Instant>,
     cached_models: Option<VoiceModelStage>,
@@ -703,12 +705,22 @@ impl Editor {
             hub.s.error = None;
             (0, false)
         };
-        if let Some(line) = hub.bridge.take_fault() {
-            // One calm line in the status bar, and nothing says any more that it listens.
-            hub.s.reset_live(true);
-            hub.s.error = Some(line.clone());
-            self.status = line;
-            self.remote_dirty = true;
+        let fault = hub.bridge.fault();
+        if let Some(line) = fault {
+            // On the card for as long as it stands, muted too: a microphone that may still be on
+            // is never shown only as muted.
+            hub.s.error = Some(line.into());
+        }
+        if fault != hub.s.fault {
+            hub.s.fault = fault;
+            if let Some(line) = fault {
+                // One calm line in the status bar, and nothing says any more that it listens.
+                hub.s.reset_live(true);
+                self.status = line.into();
+                self.remote_dirty = true;
+            } else {
+                hub.s.error = None;
+            }
         }
         self.sync_question_and_face(hub, gate, listening_now);
         hub.store_snapshot(

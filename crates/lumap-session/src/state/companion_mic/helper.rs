@@ -117,14 +117,15 @@ pub struct SystemMicStt {
     patience: Duration,
     link: Option<Arc<Link>>,
     /// A helper that was ended and is not known to be gone, and since when. No other is started
-    /// meanwhile, so that two never hold the microphone.
+    /// meanwhile, however long that is, so that two never hold the microphone.
     ending: Option<(Arc<Link>, Instant)>,
+    /// The helper in `ending` has not gone in time: the microphone may still be on.
+    lingers: bool,
     rx: Option<Receiver<EarEvent>>,
     last_sent: Option<EarControl>,
     retry_after: Option<Instant>,
     /// The helper stopped answering: none is started until the microphone is turned off and on.
     given_up: bool,
-    fault: Option<String>,
 }
 
 impl Default for SystemMicStt {
@@ -134,11 +135,11 @@ impl Default for SystemMicStt {
             patience: SILENT,
             link: None,
             ending: None,
+            lingers: false,
             rx: None,
             last_sent: None,
             retry_after: None,
             given_up: false,
-            fault: None,
         }
     }
 }
@@ -215,7 +216,7 @@ impl SystemMicStt {
             Some((false, true)) => {
                 self.stop();
                 self.given_up = true;
-                self.say(STOPPED);
+                log::warn!("{STOPPED}");
             }
             Some((false, false)) | None => {}
         }
@@ -224,18 +225,13 @@ impl SystemMicStt {
             .as_ref()
             .map(|(link, since)| (link.lock().gone, since.elapsed() >= self.patience));
         match ending {
-            Some((true, _)) => self.ending = None,
-            Some((false, true)) => {
-                self.ending = None;
-                self.say(NOT_CLOSED);
+            Some((true, _)) => (self.ending, self.lingers) = (None, false),
+            Some((false, true)) if !self.lingers => {
+                self.lingers = true;
+                log::warn!("{NOT_CLOSED}");
             }
-            Some((false, false)) | None => {}
+            Some((false, _)) | None => {}
         }
-    }
-
-    fn say(&mut self, line: &str) {
-        log::warn!("{line}");
-        self.fault = Some(line.into());
     }
 
     /// Starts the helper's thread when no helper runs and one may.
@@ -318,8 +314,12 @@ impl MicSttBridge for SystemMicStt {
             self.given_up = false;
         }
     }
-    fn take_fault(&mut self) -> Option<String> {
-        self.fault.take()
+    fn fault(&self) -> Option<&'static str> {
+        if self.lingers {
+            Some(NOT_CLOSED)
+        } else {
+            self.given_up.then_some(STOPPED)
+        }
     }
     fn is_running(&self) -> bool {
         self.link.is_some()

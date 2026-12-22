@@ -15,7 +15,7 @@ answering is not started again by itself; the person is told how to turn it on a
 - `crates/lumap-session/src/state/companion_mic/helper_tests.rs`: new.
 - `crates/lumap-session/src/state/companion_mic.rs`: the old blocking code is gone; the frame puts
   the helper's fault on the status line and on the card, and switching the microphone off clears it.
-- `crates/lumap-core/src/companion/privacy.rs`: `MicSttBridge::take_fault`, with a default.
+- `crates/lumap-core/src/companion/privacy.rs`: `MicSttBridge::fault`, with a default.
 - `crates/lumap-app/src/editor/ui_tests/companion_studio_tests.rs`: a test through the app's frame.
 - `docs/interactive/companion.md`, `docs/reference/troubleshooting.md` (run `cargo xtask docs`).
 
@@ -65,3 +65,35 @@ the card's microphone error clears only the snapshot, and the next frame puts th
 ## Changelog line
 
 The companion's microphone helper can no longer hold up the picture: it starts, listens and stops in the background, and if it stops answering the status line says so and how to turn the microphone on again.
+
+## Second reading
+
+Read against the source on 2026-12-22 by someone who did not write it. Nothing was built or run.
+
+**New behaviour was written here (first two items): it must be read once more before it lands.**
+
+- *A microphone that may still be on was shown only as muted.* The line "did not close when asked"
+  was given once, and the next frame of a muted microphone wiped it off the card. It is now a state
+  (`fault`, in place of `take_fault`): on the card for as long as the program is there, muted too;
+  the status line still says it once. *Dismiss* does not take it away while it is so.
+- *A second helper could start beside one that would not close.* After that line the old one was
+  forgotten, so Mute off and on started another, once per try. None is started now until it has
+  gone. The test of a helper that cannot be ended checks both.
+- `privacy.rs` had grown to 1003 lines, over the limit of 1000: `FakeMicStt::with_transcripts` now
+  uses `push_final` (996 lines). The app's test names `EarEvent` where it left the type open.
+
+Checked: every lock (two, never held together; neither is held by the helper's thread over a start,
+write or flush; the process's lock is held over `wait`, and the frame only ever tries it); no join,
+no blocking receive or send, no waiting `Drop` on the frame; no busy loop (250 ms or the bell); one
+thread at a time. What was heard is dropped with the channel in the frame that mutes, before
+anything is read from it. A control line is always the whole state, so dropping the oldest loses
+nothing the newest does not say; muting is a kill, never a line.
+
+Not confirmed: that Windows ends a process without holding the caller. For up to 20 s after muting,
+a helper that will not go is shown as muted before the line appears (normally it goes at once).
+The frame still looks for the helper's file on the disk (`is_available`), as before this change.
+
+Watch: the pages need `cargo xtask docs`; `stand_in_process` must run as a child under nextest on
+Windows too.
+
+Verdict: ready for the lane, with doubts (the new behaviour above is read once more; muting on Windows is tried on the rig)

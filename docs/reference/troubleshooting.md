@@ -375,7 +375,8 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
    answering, and lumap closed it. The show goes on. Turn **Mute microphone** on and off again,
    under **Voice input (offline)** on the AI Companion card.
 2. **It says *The microphone's helper did not close when asked*:** the microphone may still be on.
-   Restart the computer to be sure that it is off.
+   The card keeps saying so, muted too, until that program has gone, and lumap starts no other
+   beside it. Restart the computer to be sure that it is off.
 
 ## Files and updates
 

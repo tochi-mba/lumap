@@ -13,7 +13,7 @@ use crate::editor::panels::steps::companion_thresholds::{SIMPLE, STRICTNESS, STU
 use crate::editor::panels::steps::companion_ui::WHERE_GROUP;
 use lumap_control::mcp_config::McpClient;
 use lumap_core::companion::{AvatarRig, PrivacyTier};
-use lumap_session::state::companion_mic::{EarHelper, EarStarter, SystemMicStt};
+use lumap_session::state::companion_mic::{EarEvent, EarHelper, EarStarter, SystemMicStt};
 use lumap_sources::live_input::input_inject::Ender;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
@@ -276,7 +276,7 @@ fn b_still_blacks_out_while_the_microphone_helper_is_stuck() {
     PrivacyTier::AskFirst.apply(&mut editor.project.companion);
     let mut h = harness(editor);
     let (handed, stuck) = channel();
-    let start: EarStarter = Arc::new(move |_tx: &Sender<_>| {
+    let start: EarStarter = Arc::new(move |_tx: &Sender<EarEvent>| {
         Ok(Box::new(StuckEars(handed.clone())) as Box<dyn EarHelper>)
     });
     let mic = &mut h.state_mut().live.companion_mic;
