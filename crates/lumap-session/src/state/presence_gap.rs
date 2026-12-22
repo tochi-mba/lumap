@@ -95,7 +95,8 @@ impl Editor {
         true
     }
 
-    /// The hour is known now, and it is day: presence starts as always after all.
+    /// The dark start is over (it is day after all, or the room was lit): presence starts as
+    /// always, with a room that is not empty.
     pub(in crate::state) fn start_presence_by_day(&mut self) {
         self.ambient.restart_presence(false);
         self.presence.gap.waits = false;
@@ -104,11 +105,6 @@ impl Editor {
     /// True while a room that started dark still waits for the camera's first picture.
     pub(in crate::state) fn presence_waits_for_camera(&self) -> bool {
         self.presence.gap.waits
-    }
-
-    /// Stops waiting for it: with no camera the room is run by hand.
-    pub(in crate::state) fn stop_waiting_for_camera(&mut self) {
-        self.presence.gap.waits = false;
     }
 
     /// True while a gap in the camera's pictures holds presence (not yet gone for good): the

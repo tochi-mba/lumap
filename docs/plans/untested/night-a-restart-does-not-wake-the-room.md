@@ -115,3 +115,44 @@ not made yet). Most likely to fail to compile: `pin_may_ring` in `night_kept.rs`
 `show` borrowed from `file` until `file.filter`); the closure in `tick_night_mode` that changes `out`
 and `rt` together; `bed()` in `watch.rs`; the array of starts in `night_kept_tests.rs`. Most likely to
 fail when run: the brightness limits (20 and 60 of 255) in the presence tests, which are guesses.
+
+## Third reading 2026-12-22
+
+Only commit 0362c79a. Read, not built and not run.
+
+Fixed:
+
+- **A dark start could stay dark under somebody's hand.** Touching a control lit it only while the
+  camera had sent no picture at all. At night the first picture is often too dark to judge, and then
+  presence holds still: a touch did nothing. A touch now lights any room that started dark, in two
+  seconds, and presence goes on from there as in any room.
+  Test: `somebody_at_the_controls_lights_a_dark_start_whatever_the_camera_sees`.
+- **A clock put back kept the room dark by day.** "Asleep until" is a moment in UTC. With the clock or
+  the time zone put right from the night to the day, the room slept until the next 7:00 and movement did
+  not wake it, also after a restart. Now it wakes, over a minute, as soon as the known hour is outside the
+  night's hours, and a start by day forgets the kept time.
+  Test: `a_clock_put_right_in_the_night_never_leaves_the_room_dark_by_day`.
+- Added: `a_blackout_pressed_after_the_wake_time_stays` and
+  `a_game_in_a_room_that_started_asleep_is_dark_until_somebody_plays`.
+
+When the kept time goes: at its time, by day, on any wake by a person or a show, and when sleep is
+switched off. Inside the night it is worked out again every frame, so daylight saving moves it. While the
+time zone is unknown only the UTC time counts.
+
+A person wakes the room through `person_touched`: a click, key or wheel in any lumap window, the phone, a
+MIDI control, or a show address over OSC. Tests: `a_restart_at_3_am_leaves_a_sleeping_room_black`,
+`a_sleeping_room_is_black_however_lumap_starts_and_whatever_it_opens`.
+
+For an hour after the wake time the room does not fall asleep; Blackout and *Off* are not touched by
+that. There is no "sleep now" button, so nothing of a person's is overruled.
+
+The limits 20 and 60 (of 255) follow from the code, worked out by hand. The grid's white border is about
+100 or more in a 64 by 36 picture. At 3 am the wind-down's cap of 0.55 leaves about 59 or more: over 20.
+By day all of it is there: over 60. Two seconds into the minute the light is 1/30: under 10, or 51 at
+most were it mixed as light: under 60.
+
+Left: in a room that presence made dark in the ordinary way (nobody seen for 15 minutes, no restart),
+touching the computer still does not light it, as before this change; the scene's own controls do.
+
+For the lane, run first: `cargo nextest run -p lumap-session -E 'test(/night_kept|presence/)'`. Least sure
+of: the game test (its light after the touch is read from `live_game_scene`).

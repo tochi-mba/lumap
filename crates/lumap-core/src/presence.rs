@@ -238,6 +238,12 @@ impl PresenceFlow {
         }
     }
 
+    /// True from [`Self::starting_dark`] until somebody is seen.
+    #[must_use]
+    pub const fn is_dark_until_seen(&self) -> bool {
+        self.dark_until_seen
+    }
+
     /// Advances the presence flow at timestamp `now` (seconds) with camera motion magnitude
     /// `motion` (`0..=1`) and optional normalized room position `pos`.
     pub fn tick(
@@ -458,9 +464,11 @@ mod tests {
             assert_eq!((o.state, o.shown_level()), (PresenceState::Dark, 0.0));
         }
         assert_eq!(flow.quiet_for(29.0), 29.0, "from the start on");
+        assert!(flow.is_dark_until_seen());
         assert_eq!(flow.tick(30.0, 0.5, None, &cfg).state, PresenceState::Dark);
         let woke = flow.tick(31.0, 0.5, None, &cfg);
         assert_eq!(woke.state, PresenceState::Greeting);
+        assert!(!flow.is_dark_until_seen());
         // From then on it is a room like any other.
         let _ = flow.tick(40.0, 0.0, None, &cfg);
         assert_eq!(

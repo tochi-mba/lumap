@@ -552,6 +552,86 @@ fn a_dark_start_without_a_camera_ends_with_a_person_or_in_the_morning() {
     assert_eq!(e.presence_look().shown_level(), 1.0);
 }
 
+#[test]
+fn somebody_at_the_controls_lights_a_dark_start_whatever_the_camera_sees() {
+    let room = room();
+    room.change(|p| {
+        p.ambient.presence.enabled = true;
+        p.night_mode.sleep_after_minutes = 0;
+    });
+    // A picture too dark to judge (it is night, and the wall is black), and a still one.
+    for reading in [Some(PresenceReading::cannot_see()), STILL] {
+        let mut e = room.open(27.0);
+        e.start_up();
+        assert_eq!(watch(&mut e, &room.output, (0.0, 20.0), reading).0, 0);
+        e.person_touched();
+        let lit = watch(&mut e, &room.output, (20.5, 25.0), reading).1;
+        assert!(lit > 20, "{reading:?}: {lit}");
+        // And it stays: the light does not go back to the dark start.
+        let lit = watch(&mut e, &room.output, (25.5, 120.0), reading).1;
+        assert!(lit > 20, "{reading:?}, later: {lit}");
+    }
+}
+
+#[test]
+fn a_clock_put_right_in_the_night_never_leaves_the_room_dark_by_day() {
+    let room = room();
+    // Asleep until 7:00 tomorrow by a clock that is then put back to noon.
+    let mut e = room.asleep_at_eleven();
+    e.fixed_clock_secs = Some(12.0 * HOUR);
+    run(&mut e, 200.5, 265.0);
+    assert!(!e.night_status().asleep);
+    assert!(light(&mut e, &room.output) > 0.99);
+    assert!(!kept(&room).contains("asleep_until"), "{}", kept(&room));
+    drop(e);
+
+    // The same across a restart: nothing of last night is believed by day.
+    drop(room.asleep_at_eleven());
+    let mut e = room.start(12.0);
+    assert!(!e.night_status().asleep);
+    assert!(!e.status.contains("Asleep"), "{}", e.status);
+    assert!(light(&mut e, &room.output) > 0.99);
+    drop(e);
+
+    // Put back inside the night, it is asleep until that night's morning.
+    let mut e = room.asleep_at_eleven();
+    e.fixed_clock_secs = Some(3.0 * HOUR);
+    run(&mut e, 200.5, 202.0);
+    assert_eq!(e.asleep_until(), Some(midnight() + 7.0 * HOUR));
+}
+
+#[test]
+fn a_blackout_pressed_after_the_wake_time_stays() {
+    let room = room();
+    room.change(|p| wake_me(p, 5, 30));
+    let mut e = room.asleep_at_eleven();
+    e.fixed_clock_secs = Some(29.5 * HOUR);
+    run(&mut e, 200.5, 300.0);
+    assert!(light(&mut e, &room.output) > 0.2, "the wake time lit it");
+    assert!(control(
+        &mut e,
+        "/show/blackout",
+        ParamValue::Bool(true),
+        300.0
+    ));
+    black_all_the_way(&mut e, &room.output, 300.5, 400.0);
+    assert!(e.project.blackout);
+}
+
+#[test]
+fn a_game_in_a_room_that_started_asleep_is_dark_until_somebody_plays() {
+    let room = room();
+    drop(room.asleep_at_eleven());
+    let mut e = room.start(27.0);
+    e.start_builtin_game();
+    black_all_the_way(&mut e, &room.output, 10.5, 30.0);
+    assert!(e.night_status().asleep);
+    e.person_touched();
+    run(&mut e, 30.5, 40.0);
+    assert!(e.builtin_game_active(), "the game waited");
+    assert!(light(&mut e, &room.output) > 0.2);
+}
+
 /// Goes live with the show `e` in one of the ways lumap starts.
 type Start = fn(&mut Editor);
 

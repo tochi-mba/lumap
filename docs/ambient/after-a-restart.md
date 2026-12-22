@@ -26,7 +26,8 @@ and the room comes back on its own:
   remembered on this computer, not in the show. Touching a control wakes it. See [When a show has the wall](day-parts.md#when-a-show-has-the-wall).
 - **Presence starts dark at night.** With [room presence](presence.md) on, a room that restarts inside
   the wind-down's hours (21:00 to 7:00 unless you changed them) starts *Dark*, and comes up when the
-  camera sees somebody. Without a camera picture it waits for somebody at a control, or the morning.
+  camera sees somebody or somebody touches a control. Without a camera picture it comes up in the
+  morning too.
 - **Each projector on its display.** Every enabled output opens on the display it was placed
   on. A projector often wakes after Windows has signed in: until its display is there the
   window waits, closed, and lumap looks for the display every two seconds and opens the window

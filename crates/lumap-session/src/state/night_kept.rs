@@ -107,6 +107,8 @@ pub(super) struct Hours {
     pub morning: Option<f64>,
     /// The wake time somebody set came less than [`UP_HOURS`] ago.
     pub up: bool,
+    /// The hour is known and outside the night's hours.
+    pub day: bool,
     /// *Movement wakes the room at night* is on.
     pub movement_wakes: bool,
 }
@@ -127,9 +129,12 @@ impl super::NightRuntime {
     }
 
     /// The morning has come for a room kept asleep, or the wake time for one asleep at any hour:
-    /// it wakes, slowly.
+    /// it wakes, slowly. By day it wakes whatever time is kept: a clock or a time zone put right
+    /// in the night must not hold the room dark until the next morning.
     pub(super) fn morning_came(&mut self, hours: Hours, out: &mut Decided) {
-        let over = self.asleep_until.is_some_and(|until| hours.utc >= until);
+        let over = self
+            .asleep_until
+            .is_some_and(|until| hours.day || hours.utc >= until);
         if over || hours.up {
             self.wake(Awake::Hours, out);
         }
@@ -199,6 +204,7 @@ impl Editor {
             utc,
             morning,
             up,
+            day: hour.is_some_and(|hour| !cfg.in_night_hours(hour)),
             movement_wakes: cfg.movement_wakes,
         }
     }
@@ -216,8 +222,9 @@ impl Editor {
 
     /// Moves [`Editor::presence_lift`]. The wake time somebody set lights the room over a minute
     /// though presence holds it dark (whoever lies still in bed is not seen), for an hour. A
-    /// room that started dark and has no camera to say who is there comes up in the morning, or
-    /// at once for somebody at the controls, and is then run by hand.
+    /// room that started dark comes up at once for somebody at the controls, also when its
+    /// camera sees too little to say who is there, and is from then on a room like any other.
+    /// Without a camera it comes up in the morning too.
     pub(super) fn tick_presence_lift(&mut self, hours: Hours, out: Decided) {
         let hour = self.scene_hour();
         let night = hour.is_none_or(|h| self.project.night_mode.in_night_hours(h));
@@ -228,14 +235,15 @@ impl Editor {
                 self.start_presence_by_day();
             }
         }
-        let waits = self.presence_waits_for_camera();
+        let no_picture = self.presence_waits_for_camera();
+        let started_dark = no_picture || self.ambient.presence_starts_dark();
         let before = self.presence_lift();
         let lift = with_night_mut(self.session_id, |rt| {
-            if waits && out.touched {
+            if started_dark && out.touched {
                 rt.lift_secs = WAKE_FADE_SECS;
-            } else if !waits && !hours.up {
+            } else if !started_dark && !hours.up {
                 rt.lift_secs = 0.0;
-            } else if (hours.up || !night) && rt.lift_secs <= 0.0 {
+            } else if (hours.up || (no_picture && !night)) && rt.lift_secs <= 0.0 {
                 rt.lift_secs = MORNING_FADE_SECS;
             }
             rt.lift = if rt.lift_secs > 0.0 {
@@ -245,8 +253,8 @@ impl Editor {
             };
             rt.lift
         });
-        if waits && lift >= 1.0 {
-            self.stop_waiting_for_camera();
+        if started_dark && lift >= 1.0 {
+            self.start_presence_by_day();
         }
         if (lift - before).abs() > 0.0 {
             self.invalidate_frame_scenes();
@@ -336,7 +344,9 @@ impl Editor {
             return false;
         };
         let (utc, until) = (self.unix_now(), until as f64);
-        if until <= utc || until - utc > LONGEST_NIGHT_SECS {
+        let night = &self.project.night_mode;
+        let day = self.known_hour().is_some_and(|h| !night.in_night_hours(h));
+        if day || until <= utc || until - utc > LONGEST_NIGHT_SECS {
             change(&dir, &key, |night| night.asleep_until = None);
             return false;
         }
