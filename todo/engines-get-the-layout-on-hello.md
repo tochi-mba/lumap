@@ -1,7 +1,7 @@
 ---
 id: engines-get-the-layout-on-hello
 title: An engine that says hello gets the layout again
-status: open
+status: later
 priority: 3
 area: game
 files: [crates/lumap-session/src/stage_kit/mod.rs]
@@ -39,3 +39,5 @@ Size: one change.
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, crew-four): Read against the code by crew four: the premise is false. lumap sends /lumap/hello once a second and the engine answers /game/hello (state/game_osc.rs tell_game); no layout goes over OSC at all, only the file stage.json, which both starters read at start and reload when it changes. So an engine started late already has the layout, unless auto-sync is off or it reads another copy (another computer). What is really missing: (1) a layout over the network for an engine on another computer, which is a new message to a network peer and must be built, tested and security-read, not written first; (2) tell_game sends a seat's here and colour only when the seat is new, so an engine restarted mid-evening is not told who is seated until a controller reconnects. Rewrite or close.
