@@ -4,17 +4,27 @@
 //! else that uses `MediaPipe`'s landmark order, which is how the tests drive it.
 //!
 //! Every reading is a confidence in `0..=1` for lumap's camera map, where `0.5` and up counts as
-//! pressed. Poses and the pinch switch with hysteresis, so a hand resting near a threshold does
-//! not chatter; swipes are one-reading pulses, left and right as the picture has them. A pose
-//! counts once it was held for [`SIGN_HOLD`], and it and the pinch end only after
-//! [`SIGN_LETS_GO`] without them: a hand on its way through a shape makes no sign, and one missed
-//! picture ends none. The pinch is on at once, because a line has to start where the fingers
-//! close; who needs it meant (a mapped sign, a grabbed corner) waits for it. While the pen is
-//! down (pinching) every other gesture reads zero, so a fast stroke never swipes the show along
-//! and a hand closing mid-stroke never clears the paint. Distances are measured in palm sizes, so none of this
-//! depends on how far the hand is from the camera.
+//! pressed. A sign is only read from a hand that means one, because a hand that hangs, swings
+//! past, holds a phone or rests on a table is in every one of these shapes now and then:
+//!
+//! - The hand is held up, not hanging, and shows its palm or its back rather than its edge.
+//! - It was open first, for a moment, and closed from there. An open hand itself is the one sign
+//!   that needs nothing before it, so it is held for longer ([`OPEN_HOLD`]).
+//! - It is nearly still while the sign is held ([`SIGN_HOLD`]); how far that has come is told
+//!   below the half that counts. Once it counts the hand may move.
+//! - It ends only after [`SIGN_LETS_GO`] without it: one missed picture ends none.
+//!
+//! The pinch is the pen, and a line has to start where the fingers close: it is on at once, from
+//! a hand that was open some time before ([`PEN_READY`]) and is moving or not. Who needs it meant
+//! (a mapped sign, a grabbed corner) waits for it, and [`GestureClassifier::only_a_pen`] says when
+//! it draws but is no sign. While the pen is down every other gesture reads zero, so a fast
+//! stroke never swipes the show along and a hand closing mid-stroke never clears the paint.
+//! Swipes are one-reading pulses, left and right as the picture has them (the `swipe` module).
+//! Distances are measured in palms, so none of this depends on how far the hand is from the
+//! camera, how large it is, or which hand it is.
 
-use lumap_core::cammap::{Gesture, SIGN_HOLD, SIGN_LETS_GO};
+use crate::swipe::{Moves, Swipes};
+use lumap_core::cammap::{Gesture, OPEN_HOLD, SIGN_HOLD, SIGN_LETS_GO};
 use lumap_core::Vec2;
 
 const WRIST: usize = 0;
@@ -41,22 +51,40 @@ const POSE_ON: f64 = 0.65;
 /// ...and off when it falls to this.
 const POSE_OFF: f64 = 0.35;
 /// What a pose that is not held long enough yet reads at most: under the half that counts.
-const NOT_YET: f64 = 0.49;
-/// Seconds of wrist positions a swipe is judged over.
-const SWIPE_WINDOW: f64 = 0.3;
-/// A swipe travels at least this many palm sizes sideways...
-const SWIPE_DISTANCE: f64 = 1.0;
-/// ...at this many palm sizes per second or faster...
-const SWIPE_SPEED: f64 = 4.0;
-/// ...mostly sideways (horizontal travel at least this many times the vertical)...
-const SWIPE_STRAIGHTNESS: f64 = 2.0;
-/// ...and spread over several frames: no single step may cover more than this share of it, so
-/// a tracker jumping between two hands is not a swipe.
-const SWIPE_MAX_STEP: f64 = 0.6;
-/// Seconds after a swipe before another can fire, so the hand coming back is not one.
-const SWIPE_COOLDOWN: f64 = 0.5;
-/// Wrist positions kept: more than [`SWIPE_WINDOW`] holds at 60 frames a second.
-const TRAIL: usize = 32;
+pub const NOT_YET: f64 = 0.49;
+/// A hand slower than this, in palms a second, is nearly still: a sign is held.
+const STILL: f64 = 1.3;
+/// One slower than this can show that it is open.
+const SLOW: f64 = 2.6;
+/// The same for the pen, which is used by a hand on its way to where it draws.
+const PEN_SLOW: f64 = 3.5;
+/// How far apart the outer knuckles are, in palms, of a hand that shows its palm or its back.
+/// Nearer together it shows its edge, where every shape looks like another...
+const EDGE_ON: f64 = 0.38;
+/// ...and further apart it points at the camera or away from it, and its fingers look short.
+const END_ON: f64 = 1.1;
+/// An open hand that is a sign shows more of its palm than that.
+const FLAT: f64 = 0.5;
+/// A hand hangs when its fingers point down more than this, 1 being straight down.
+const HANGS: f64 = 0.64;
+/// An open hand that is a sign points up at least this much, -1 being straight up.
+const UPRIGHT: f64 = -0.5;
+/// Every finger out at least this far is an open hand.
+const OPEN: f64 = 0.6;
+/// How long a hand has to be open, in seconds, before it can close to a sign...
+const OPEN_FIRST: f64 = 0.18;
+/// ...and how soon after that the sign begins.
+const CLOSES_WITHIN: f64 = 0.8;
+/// The same for the pen: it is ready after a glance...
+const PEN_FIRST: f64 = 0.1;
+/// ...and stays so for this long, in seconds, between one line and the next.
+pub const PEN_READY: f64 = 4.0;
+/// A hand that hangs for this long, in seconds, has to be opened again.
+const HANGS_FOR: f64 = 0.2;
+/// The most one picture adds to the time a sign was held, in seconds.
+const STEP: f64 = 0.25;
+/// A shape that is no sign for this long, in seconds, is told why.
+const TELL_AFTER: f64 = 0.4;
 
 /// One tracked hand.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -107,21 +135,46 @@ pub fn still_pinching(hand: &HandPose) -> bool {
     Shape::measure(hand).is_none_or(|s| s.pinch > 0.0)
 }
 
+/// What a shape lacks to be a sign.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lacks {
+    /// The hand hangs down.
+    Raised,
+    /// It was not open before it closed.
+    OpenFirst,
+    /// It shows its edge to the camera.
+    Turned,
+    /// It moves.
+    Still,
+}
+
+/// A sign that is not one yet, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AlmostSign {
+    /// The sign it would be.
+    pub gesture: Gesture,
+    /// What it lacks.
+    pub lacks: Lacks,
+}
+
 /// Turns a stream of hand poses into gesture readings, one call per camera frame.
 #[derive(Debug, Clone, Default)]
 pub struct GestureClassifier {
-    pinch: Sign,
+    pen: Pen,
     open_palm: Sign,
     fist: Sign,
     thumbs_up: Sign,
     point: Sign,
-    trail: Trail,
-    /// Time before which no new swipe fires.
-    quiet_until: f64,
+    ready: Ready,
+    moves: Moves,
+    swipes: Swipes,
     /// Whose signs these are.
     track: u32,
+    /// When the hand was last seen.
+    last: Option<f64>,
     /// When the hand was first missed, until it is seen again.
     gone: Option<f64>,
+    almost: Option<AlmostSign>,
 }
 
 impl GestureClassifier {
@@ -139,6 +192,10 @@ impl GestureClassifier {
             self.forget();
             self.track = other.track;
         }
+        if self.last.is_some_and(|last| t < last) {
+            self.forget();
+        }
+        self.almost = None;
         let readings = if hand.is_some_and(|h| h.carried) {
             // When the tracker gives it up, it has been waited for long enough already.
             self.gone.get_or_insert(t);
@@ -160,43 +217,80 @@ impl GestureClassifier {
             .collect()
     }
 
+    /// The shape the hand has held for a moment without making a sign, and what it lacks.
+    #[must_use]
+    pub fn almost(&self) -> Option<AlmostSign> {
+        self.almost
+    }
+
+    /// Whether the pinch that is on only draws: the hand did not show itself open, slowly, before
+    /// it, so nothing that waits for a sign should take it for one.
+    #[must_use]
+    pub fn only_a_pen(&self) -> bool {
+        self.pen.sign.on && !self.pen.meant
+    }
+
+    /// When the hand last showed that it means something: held up open for a moment, making a
+    /// sign, or drawing.
+    #[must_use]
+    pub fn meant_at(&self) -> Option<f64> {
+        self.ready.shown
+    }
+
     /// Values in [`Gesture::ALL`] order.
     fn classify(&mut self, shape: &Shape, t: f64) -> [f64; 7] {
-        self.pinch.update(shape.pinch, (1.0, 0.0), 0.0, t);
-        let pen_down = self.pinch.latch.on;
-        if self.pinch.on && !pen_down {
+        let since = self.last.map_or(0.0, |last| (t - last).clamp(0.0, STEP));
+        self.last = Some(t);
+        self.moves.push(t, shape.middle, shape.palm);
+        let speed = self.moves.speed().unwrap_or(f64::INFINITY);
+        self.ready.see(shape, speed, t);
+        self.pen.update(shape, &self.ready, t);
+        let pen_down = self.pen.down();
+        if pen_down {
+            self.ready.goes_on(t, self.pen.meant);
+        }
+        if self.pen.sign.on && !pen_down {
             // The fingers have only just parted, or one picture misread them: nothing else
             // starts yet, and nothing that was held ends.
-            self.trail.clear();
+            self.swipes.stop();
             return self.as_it_was();
         }
+        let now = Now {
+            shape,
+            still: speed <= STILL,
+            first: self.ready.just_shown(t),
+            since,
+            t,
+        };
+        let raw = |v: f64| if pen_down { 0.0 } else { v };
         let curled = shape.fingers.iter().fold(1.0_f64, |m, e| m.min(1.0 - e));
-        let pose = |sign: &mut Sign, raw: f64| {
-            let raw = if pen_down { 0.0 } else { raw };
-            sign.update(raw, (POSE_ON, POSE_OFF), SIGN_HOLD, t);
-        };
-        pose(
-            &mut self.open_palm,
-            shape.fingers.iter().fold(1.0_f64, |m, &e| m.min(e)),
-        );
-        pose(&mut self.fist, curled.min(1.0 - shape.thumb));
-        pose(
-            &mut self.thumbs_up,
-            curled.min(shape.thumb).min(shape.thumb_up),
-        );
+        let open = shape.fingers.iter().fold(1.0_f64, |m, &e| m.min(e));
         let [index, middle, ring, little] = shape.fingers;
-        pose(
-            &mut self.point,
-            index.min(1.0 - middle).min(1.0 - ring).min(1.0 - little),
-        );
-        let (left, right) = if pen_down {
-            self.trail.clear();
-            (0.0, 0.0)
-        } else {
-            self.swipe(shape, t)
-        };
+        let point = index.min(1.0 - middle).min(1.0 - ring).min(1.0 - little);
+        let thumb = curled.min(shape.thumb).min(shape.thumb_up);
+        let mut almost = self.pen.refused(shape, t);
+        for (sign, gesture, raw) in [
+            (&mut self.open_palm, Gesture::OpenPalm, raw(open)),
+            (&mut self.fist, Gesture::Fist, raw(curled.min(1.0 - shape.thumb))),
+            (&mut self.thumbs_up, Gesture::ThumbsUp, raw(thumb)),
+            (&mut self.point, Gesture::Point, raw(point)),
+        ] {
+            let lacks = sign.hold(gesture, raw, &now);
+            if sign.on && sign.latch.on {
+                self.ready.goes_on(t, true);
+            }
+            if let Some(lacks) = lacks.filter(|_| almost.is_none()) {
+                almost = Some(AlmostSign { gesture, lacks });
+            }
+        }
+        self.almost = almost;
         let mut readings = self.as_it_was();
-        (readings[3], readings[4]) = (left, right);
+        if pen_down || shape.hangs() {
+            self.swipes.stop();
+        } else if let Some(way) = self.swipes.update(&self.moves, shape.opened() && speed <= SLOW, t)
+        {
+            readings[if way < 0.0 { 3 } else { 4 }] = 1.0;
+        }
         readings
     }
 
@@ -204,7 +298,7 @@ impl GestureClassifier {
     /// told.
     fn as_it_was(&self) -> [f64; 7] {
         [
-            self.pinch.value,
+            self.pen.sign.value,
             self.open_palm.value,
             self.fist.value,
             0.0,
@@ -214,55 +308,135 @@ impl GestureClassifier {
         ]
     }
 
-    /// `(left, right)` pulses from the wrist's recent travel.
-    fn swipe(&mut self, shape: &Shape, t: f64) -> (f64, f64) {
-        self.trail.push(t, shape.wrist);
-        if t < self.quiet_until {
-            return (0.0, 0.0);
-        }
-        let Some(travel) = self.trail.travel(t - SWIPE_WINDOW) else {
-            return (0.0, 0.0);
-        };
-        let palm = shape.palm;
-        let sideways = travel.delta.x.abs();
-        let swiped = sideways >= SWIPE_DISTANCE * palm
-            && sideways >= SWIPE_SPEED * palm * travel.span
-            && sideways >= SWIPE_STRAIGHTNESS * travel.delta.y.abs()
-            && travel.longest_step <= SWIPE_MAX_STEP * sideways;
-        if !swiped {
-            return (0.0, 0.0);
-        }
-        self.trail.clear();
-        self.quiet_until = t + SWIPE_COOLDOWN;
-        if travel.delta.x < 0.0 {
-            (1.0, 0.0)
-        } else {
-            (0.0, 1.0)
-        }
-    }
-
-    /// The hand is gone: every gesture switches off and the wrist trail starts again.
+    /// The hand is gone: every gesture switches off, and the next hand has to be open first.
     fn forget(&mut self) {
-        for sign in [
-            &mut self.pinch,
-            &mut self.open_palm,
-            &mut self.fist,
-            &mut self.thumbs_up,
-            &mut self.point,
-        ] {
-            *sign = Sign::default();
-        }
-        self.trail.clear();
+        *self = Self {
+            track: self.track,
+            gone: self.gone,
+            ..Self::default()
+        };
     }
 }
 
-/// One sign: it counts once its shape was held long enough, and goes on counting for
-/// [`SIGN_LETS_GO`] after the first picture without it.
+/// Whether the hand has shown that a sign may come.
+#[derive(Debug, Clone, Copy, Default)]
+struct Ready {
+    /// Since when it is open and slow enough for a sign, and for the pen.
+    open: Option<f64>,
+    pen_open: Option<f64>,
+    /// When it last was, for long enough.
+    shown: Option<f64>,
+    pen_shown: Option<f64>,
+    hangs: Option<f64>,
+}
+
+impl Ready {
+    fn see(&mut self, shape: &Shape, speed: f64, t: f64) {
+        let open = shape.opened() && shape.pinch < 1.0;
+        let held = |since: &mut Option<f64>, on: bool, long: f64| {
+            if !on {
+                *since = None;
+                return false;
+            }
+            t - *since.get_or_insert(t) >= long - 1e-6
+        };
+        if held(&mut self.open, open && speed <= SLOW, OPEN_FIRST) {
+            self.shown = Some(t);
+        }
+        if held(&mut self.pen_open, open && speed <= PEN_SLOW, PEN_FIRST) {
+            self.pen_shown = Some(t);
+        }
+        if held(&mut self.hangs, shape.hangs(), HANGS_FOR) {
+            (self.shown, self.pen_shown) = (None, None);
+        }
+    }
+
+    /// A sign or a line goes on at `t`, so another may follow it.
+    fn goes_on(&mut self, t: f64, meant: bool) {
+        self.pen_shown = Some(t);
+        if meant {
+            self.shown = Some(t);
+        }
+    }
+
+    fn just_shown(&self, t: f64) -> bool {
+        self.shown.is_some_and(|at| t - at <= CLOSES_WITHIN)
+    }
+
+    fn pen(&self, t: f64) -> bool {
+        self.pen_shown.is_some_and(|at| t - at <= PEN_READY)
+    }
+}
+
+/// The hand in the newest picture, as a sign that is held asks for it.
+struct Now<'a> {
+    shape: &'a Shape,
+    still: bool,
+    /// It was open a moment ago.
+    first: bool,
+    /// Seconds since the picture before.
+    since: f64,
+    t: f64,
+}
+
+/// The pinch.
+#[derive(Debug, Clone, Copy, Default)]
+struct Pen {
+    sign: Sign,
+    /// Thumb and finger are together, in a hand that had not been open.
+    refused: Option<f64>,
+    /// It was open just before, as for any sign.
+    meant: bool,
+}
+
+impl Pen {
+    /// Whether thumb and finger are together in the newest picture, and draw.
+    fn down(&self) -> bool {
+        self.sign.latch.on && self.refused.is_none()
+    }
+
+    fn update(&mut self, shape: &Shape, ready: &Ready, t: f64) {
+        let was = self.sign.latch.on;
+        let read = self.sign.latch.update(shape.pinch, 1.0, 0.0);
+        if !self.sign.latch.on {
+            self.refused = None;
+        } else if !was {
+            self.refused = (!ready.pen(t) || shape.hangs()).then_some(t);
+            if !self.sign.on {
+                self.meant = ready.just_shown(t);
+            }
+        }
+        if self.down() {
+            (self.sign.on, self.sign.missed, self.sign.value) = (true, None, read);
+        } else {
+            self.sign.ends(t);
+        }
+    }
+
+    fn refused(&self, shape: &Shape, t: f64) -> Option<AlmostSign> {
+        let since = self.refused?;
+        (t - since >= TELL_AFTER).then_some(AlmostSign {
+            gesture: Gesture::Pinch,
+            lacks: if shape.hangs() {
+                Lacks::Raised
+            } else {
+                Lacks::OpenFirst
+            },
+        })
+    }
+}
+
+/// One sign: it counts once its shape was held long enough by a hand that means it, and goes on
+/// counting for [`SIGN_LETS_GO`] after the first picture without it.
 #[derive(Debug, Clone, Copy, Default)]
 struct Sign {
     latch: Latch,
-    /// When its shape was first seen, while it is seen.
+    /// When its shape was first seen, while it is seen...
     since: Option<f64>,
+    /// ...whether the hand was open just before...
+    first: bool,
+    /// ...and for how many seconds a hand that means it has held it.
+    held: f64,
     /// When it was first missed, while it still counts.
     missed: Option<f64>,
     on: bool,
@@ -270,25 +444,51 @@ struct Sign {
 }
 
 impl Sign {
-    /// Takes the raw score of the picture at time `t`. `(on_at, off_at)` are the latch's two
-    /// thresholds and `hold` the seconds before it counts.
-    fn update(&mut self, raw: f64, (on_at, off_at): (f64, f64), hold: f64, t: f64) {
-        let read = self.latch.update(raw, on_at, off_at);
-        if self.latch.on {
-            self.missed = None;
-            let since = *self.since.get_or_insert(t);
-            self.on = self.on || t - since >= hold;
-            self.value = if self.on { read } else { read.min(NOT_YET) };
-            return;
+    /// Takes the raw score of `gesture` in the newest picture. Gives what the hand lacks, once
+    /// it has had the shape for a moment and it is no sign.
+    fn hold(&mut self, gesture: Gesture, raw: f64, now: &Now<'_>) -> Option<Lacks> {
+        let read = self.latch.update(raw, POSE_ON, POSE_OFF);
+        if !self.latch.on {
+            (self.since, self.held) = (None, 0.0);
+            self.ends(now.t);
+            return None;
         }
-        self.since = None;
+        self.missed = None;
+        if self.since.is_none() {
+            self.first = now.first;
+        }
+        let since = *self.since.get_or_insert(now.t);
+        if self.on {
+            self.value = read;
+            return None;
+        }
+        let open = gesture == Gesture::OpenPalm;
+        let lacks = now.shape.lacks(open, self.first, now.still);
+        let need = if open { OPEN_HOLD } else { SIGN_HOLD };
+        self.held = if lacks.is_none() {
+            self.held + now.since
+        } else {
+            // One shaken picture costs a little, and moving on costs all of it.
+            (self.held - 2.0 * now.since).max(0.0)
+        };
+        self.on = self.held >= need - 1e-6;
+        self.value = if self.on {
+            read
+        } else {
+            NOT_YET * self.held / need
+        };
+        lacks.filter(|_| now.t - since >= TELL_AFTER)
+    }
+
+    /// The newest picture does not show it.
+    fn ends(&mut self, t: f64) {
         if self.on {
             let missed = *self.missed.get_or_insert(t);
             if t - missed < SIGN_LETS_GO {
                 return;
             }
         }
-        (self.on, self.missed, self.value) = (false, None, read);
+        (self.on, self.missed, self.value) = (false, None, 0.0);
     }
 }
 
@@ -299,19 +499,14 @@ struct Latch {
 }
 
 impl Latch {
-    /// Switches on at `raw >= on_at` and off at `raw <= off_at`, and reports the score so that it
-    /// is at least `0.5` exactly while on: `off_at..=1` maps onto `0.5..=1` while on and
-    /// `0..on_at` onto `0..0.5` while off.
+    /// Switches on at `raw >= on_at` and off at `raw <= off_at`. Gives how strongly it is on,
+    /// `0.5..=1`, and 0 while it is off.
     fn update(&mut self, raw: f64, on_at: f64, off_at: f64) -> f64 {
-        if self.on {
-            self.on = raw > off_at;
-        } else {
-            self.on = raw >= on_at;
-        }
+        self.on = if self.on { raw > off_at } else { raw >= on_at };
         if self.on {
             0.5 + 0.5 * ((raw - off_at) / (1.0 - off_at)).clamp(0.0, 1.0)
         } else {
-            0.5 * (raw / on_at).clamp(0.0, 1.0)
+            0.0
         }
     }
 }
@@ -321,7 +516,12 @@ impl Latch {
 struct Shape {
     /// Mean wrist-to-knuckle distance in pixels: the unit everything else is measured in.
     palm: f64,
-    wrist: Vec2,
+    /// The middle of the palm.
+    middle: Vec2,
+    /// How far apart the outer knuckles are, in palms: least when the hand shows its edge.
+    wide: f64,
+    /// Which way the fingers' knuckles are from the wrist: 1 straight down, -1 straight up.
+    down: f64,
     /// How far out each of the index, middle, ring and little fingers reaches: `0` curled into
     /// the palm, `1` straight out.
     fingers: [f64; 4],
@@ -359,17 +559,50 @@ impl Shape {
             (lm[THUMB_TIP].distance(lm[PINKY_MCP]) - lm[THUMB_IP].distance(lm[PINKY_MCP])) / palm;
         let thumb = lm[THUMB_TIP] - lm[THUMB_MCP];
         let thumb_up = -thumb.y / thumb.length().max(1e-9);
+        let up = FINGERS.iter().fold(Vec2::ZERO, |sum, f| sum + (lm[f[0]] - wrist));
         let gap = lm[THUMB_TIP].distance(lm[INDEX_TIP]) / palm;
         let closeness = ((PINCH_OPEN - gap) / (PINCH_OPEN - PINCH_CLOSE)).clamp(0.0, 1.0);
         let index_out = lm[INDEX_TIP].distance(wrist) / lm[INDEX_MCP].distance(wrist).max(1e-9);
         Some(Self {
             palm,
-            wrist,
+            middle: FINGERS.iter().fold(wrist, |sum, f| sum + lm[f[0]]) * 0.2,
+            wide: lm[INDEX_MCP].distance(lm[PINKY_MCP]) / palm,
+            down: up.y / up.length().max(1e-9),
             fingers,
             thumb: smoothstep(-0.05, 0.1, thumb_out),
             thumb_up: smoothstep(0.35, 0.75, thumb_up),
-            pinch: closeness * smoothstep(0.9, 1.1, index_out),
+            pinch: closeness * smoothstep(0.8, 1.0, index_out),
         })
+    }
+
+    fn hangs(&self) -> bool {
+        self.down > HANGS
+    }
+
+    /// It shows its palm or its back.
+    fn faces(&self) -> bool {
+        (EDGE_ON..=END_ON).contains(&self.wide)
+    }
+
+    /// Every finger is out, in a hand that is held up and seen from the front or the back.
+    fn opened(&self) -> bool {
+        self.fingers.iter().all(|f| *f >= OPEN) && self.faces() && !self.hangs()
+    }
+
+    /// What a hand lacks to make a sign: the open hand, when `open`, or one that has to be open
+    /// `first`.
+    fn lacks(&self, open: bool, first: bool, still: bool) -> Option<Lacks> {
+        if self.hangs() || (open && self.down > UPRIGHT) {
+            Some(Lacks::Raised)
+        } else if !open && !first {
+            Some(Lacks::OpenFirst)
+        } else if !self.faces() || (open && self.wide < FLAT) {
+            Some(Lacks::Turned)
+        } else if !still {
+            Some(Lacks::Still)
+        } else {
+            None
+        }
     }
 }
 
@@ -377,84 +610,6 @@ impl Shape {
 fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
     let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
-}
-
-/// Recent wrist positions, oldest first, in a fixed ring (no allocation per frame).
-#[derive(Debug, Clone, Copy)]
-struct Trail {
-    samples: [(f64, Vec2); TRAIL],
-    start: usize,
-    len: usize,
-}
-
-impl Default for Trail {
-    fn default() -> Self {
-        Self {
-            samples: [(0.0, Vec2::ZERO); TRAIL],
-            start: 0,
-            len: 0,
-        }
-    }
-}
-
-/// Net movement over the recent trail.
-#[derive(Debug, Clone, Copy)]
-struct Travel {
-    delta: Vec2,
-    /// Seconds between the first and last sample.
-    span: f64,
-    /// Length of the longest single step.
-    longest_step: f64,
-}
-
-impl Trail {
-    fn get(&self, i: usize) -> (f64, Vec2) {
-        self.samples[(self.start + i) % TRAIL]
-    }
-
-    fn clear(&mut self) {
-        self.len = 0;
-    }
-
-    /// Adds a sample; a clock that runs backwards starts the trail again and a repeated time
-    /// is ignored.
-    fn push(&mut self, t: f64, p: Vec2) {
-        if self.len > 0 {
-            let (last, _) = self.get(self.len - 1);
-            if t < last {
-                self.clear();
-            } else if t <= last {
-                return;
-            }
-        }
-        if self.len == TRAIL {
-            self.start = (self.start + 1) % TRAIL;
-            self.len -= 1;
-        }
-        self.samples[(self.start + self.len) % TRAIL] = (t, p);
-        self.len += 1;
-    }
-
-    /// Drops samples older than `since`, then measures the rest; `None` with fewer than three.
-    fn travel(&mut self, since: f64) -> Option<Travel> {
-        while self.len > 0 && self.get(0).0 < since {
-            self.start = (self.start + 1) % TRAIL;
-            self.len -= 1;
-        }
-        if self.len < 3 {
-            return None;
-        }
-        let (t0, first) = self.get(0);
-        let (t1, last) = self.get(self.len - 1);
-        let longest_step = (1..self.len)
-            .map(|i| self.get(i).1.distance(self.get(i - 1).1))
-            .fold(0.0, f64::max);
-        Some(Travel {
-            delta: last - first,
-            span: t1 - t0,
-            longest_step,
-        })
-    }
 }
 
 #[cfg(test)]

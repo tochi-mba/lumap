@@ -21,6 +21,8 @@ const PIECE_STEP: f32 = 0.7;
 const CELLS: u32 = 32;
 /// A cell whose brightness changes by less than this many levels has not moved.
 const STILL: f32 = 3.0;
+/// How much of a movement is left in the next picture.
+const FADES: f32 = 0.8;
 /// A cell whose brightness spreads by this many levels is as full of things as any.
 const DETAILED: f32 = 24.0;
 /// How much sooner than a bare one a piece full of things has its turn.
@@ -99,7 +101,7 @@ impl Places {
             let due = match by {
                 By::Moved => cells.moved(&piece.cut, known),
                 By::People => cells.people(&piece.cut, known),
-                By::Turn if piece.whole => cells.any() * (1.0 + DETAIL_COUNTS),
+                By::Turn if piece.whole => cells.whole_worth(),
                 By::Turn => cells.worth(&piece.cut),
             } * f32::from(piece.waited);
             if due > 0.0 && best.is_none_or(|(most, _)| due > most) {
@@ -148,6 +150,8 @@ struct Cell {
     mean: f32,
     /// By how many levels more than [`STILL`] that changed since the picture before.
     change: f32,
+    /// The same over the last few pictures: not every one of them is looked at.
+    moved: f32,
     /// How much its brightness spreads, 0 to 1.
     detail: f32,
     /// How much of it is somebody, 0 to 1.
@@ -207,6 +211,13 @@ impl Cells {
                 .collect();
             for (cell, change) in now.iter_mut().zip(change) {
                 cell.change = change;
+                cell.moved = change;
+            }
+        }
+        if same {
+            for (cell, before) in now.iter_mut().zip(&self.cells) {
+                let left = before.moved * FADES;
+                cell.moved = cell.moved.max(if left < 0.5 { 0.0 } else { left });
             }
         }
         (self.side, self.row, self.cells) = (side, row, now);
@@ -259,17 +270,19 @@ impl Cells {
     }
 
     fn moved(&self, cut: &Cut, known: &[Cut]) -> f32 {
-        self.news(cut, known, |c| c.change)
+        self.news(cut, known, |c| c.moved)
     }
 
     fn people(&self, cut: &Cut, known: &[Cut]) -> f32 {
         self.news(cut, known, |c| if c.lit { c.people } else { 0.0 })
     }
 
-    /// 1 when there is anything to look at in the picture, else 0.
-    fn any(&self) -> f32 {
-        if self.cells.is_empty() || self.cells.iter().any(|c| c.lit) {
+    /// What [`Cells::worth`] is for the whole picture: its turn comes as soon as any.
+    fn whole_worth(&self) -> f32 {
+        if self.cells.is_empty() {
             1.0
+        } else if self.cells.iter().any(|c| c.lit) {
+            1.0 + DETAIL_COUNTS
         } else {
             0.0
         }

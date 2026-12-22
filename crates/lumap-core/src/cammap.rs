@@ -221,8 +221,11 @@ pub const PRESS_AT: f64 = 0.5;
 pub const RELEASE_AT: f64 = 0.35;
 
 /// Seconds a sign of the hand is held before it counts: a hand that only passes through a shape
-/// on its way somewhere is over it sooner.
-pub const SIGN_HOLD: f64 = 0.18;
+/// on its way somewhere is over it sooner, and a person hardly notices it.
+pub const SIGN_HOLD: f64 = 0.25;
+/// The same for an open hand: that is also how every other sign begins, so it is one of its own
+/// only when it stays.
+pub const OPEN_HOLD: f64 = 0.7;
 /// Seconds a sign that counts may go unseen before it ends, from the first picture without it.
 /// One missed picture ends nothing, however few pictures a second the camera sends.
 pub const SIGN_LETS_GO: f64 = 0.15;

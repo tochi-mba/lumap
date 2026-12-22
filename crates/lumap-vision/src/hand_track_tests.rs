@@ -170,10 +170,12 @@ fn a_hand_missed_for_a_moment_is_the_same_and_after_longer_another() {
 fn the_main_hand_stays_main_when_another_looks_surer() {
     let mut follower = Follower::new();
     let main = hand(400.0, 500.0, 190.0, 0.6);
+    follower.notice(&wall(&[]));
     let first = follower.follow(&mut Room::with(&[main]), HD, 0.0);
     let mut room = Room::with(&[hand(900.0, 500.0, 190.0, 0.99), main]);
     let mut seen = Vec::new();
     for k in 1..=15u32 {
+        follower.notice(&wall(&[(900, 470)]));
         seen = follower.follow(&mut room, HD, f64::from(k) * PICTURE);
         assert_eq!(seen[0].track, first[0].track, "picture {k}");
         assert!((wrist(&seen[0]) - 400.0).abs() < 0.01);
@@ -328,7 +330,7 @@ fn one_hand_in_two_pieces_is_one_hand() {
 #[test]
 fn a_still_room_is_looked_through_slowly_and_one_that_stirs_is_not() {
     let mut follower = Follower::new();
-    let mut looks = |follower: &mut Follower, from: u32, moving: bool| {
+    let looks = |follower: &mut Follower, from: u32, moving: bool| {
         let mut room = Room::default();
         for k in from..from + 60 {
             let x = if moving { 100 + (k % 20) * 40 } else { 100 };
