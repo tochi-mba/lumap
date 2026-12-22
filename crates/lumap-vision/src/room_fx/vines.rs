@@ -4,8 +4,15 @@
 //! toward the nearest lamp like a plant toward the sun, bloom on the beat, and shed
 //! pollen where a hand or a shadow brushes them.
 //!
-//! The plant is a bounded graph: at most [`TIPS`] growing tips and [`SEGMENTS`] segments, the
-//! oldest withering away as new ones grow (a ring), and at most [`SPORES`] spores of pollen.
+//! The plant is a bounded graph: at most [`TIPS`] growing tips, [`SEGMENTS`] segments and
+//! [`SPORES`] spores of pollen. A segment glows for most of a minute, withers, and only then
+//! is its place given to a new one: growth is quick on a bare wall, slows as the plant fills
+//! out, and from then on keeps pace with what withers, so the wall fills and then breathes.
+//! New vines start where the plant is thinnest (from the seeds, or off old wood), and a tip
+//! turns away from a part of the wall that is already overgrown.
+//!
+//! Time is kept in `f64`: a room left running for a month grows as it did in its first
+//! minute.
 
 use super::nature::{share, Drive};
 use super::Lamp;
@@ -17,7 +24,7 @@ use lumap_core::geom::Vec2;
 
 /// The most growing tips.
 pub const TIPS: usize = 280;
-/// The most segments the plant keeps; past that the oldest wither as new ones grow.
+/// The most segments the plant keeps; past that nothing grows until one has withered.
 pub const SEGMENTS: usize = 2200;
 /// The most pollen spores in the air.
 pub const SPORES: usize = 400;
@@ -33,8 +40,24 @@ const MAX_GEN: u16 = 6;
 const EDGE_NEAR: f32 = 6.0;
 /// How far ahead a tip looks for clutter, in pixels.
 const LOOK_AHEAD: f32 = 6.0;
-/// How long a segment glows before it withers, in seconds.
+/// About how long a segment lives, in seconds: a vine's own life is from 0.75 to 1.5 of it,
+/// so that the plant never withers all at once. The last 0.3 of a life is the withering.
 const SEG_LIFE: f32 = 45.0;
+/// The side of a cell of the grid that counts how overgrown each part of the wall is, in
+/// pixels.
+const CELL: f32 = 16.0;
+/// The fewest segments a cell holds before it counts as overgrown.
+const CELL_MIN: usize = 4;
+/// The most segments a cell holds before it counts as overgrown.
+const CELL_MAX: usize = 24;
+/// How many living segments a new vine may be a shoot of: it takes the one with the most
+/// room.
+const SHOOTS: usize = 6;
+/// The share of the segments still free below which growth slows.
+const ROOM_SLOW: f32 = 0.25;
+/// The distance a tip grows in a frame at the usual pace, in pixels: what its wander is
+/// measured against, so that a slow tip is no curlier than a quick one.
+const USUAL_STEP: f32 = 25.0 / 30.0;
 /// How long a spore drifts, in seconds.
 const SPORE_LIFE: f32 = 2.5;
 
@@ -47,6 +70,8 @@ struct Tip {
     travelled: f32,
     budget: u16,
     gen: u16,
+    /// How long the segments it grows live, in seconds.
+    life: f32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -54,8 +79,10 @@ struct Seg {
     a: [f32; 2],
     b: [f32; 2],
     gen: u16,
-    born: f32,
-    bloom_at: f32,
+    born: f64,
+    /// How long it lives, in seconds.
+    life: f32,
+    bloom_at: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -73,11 +100,17 @@ pub struct ShadowVines {
     seeds: Vec<[f32; 2]>,
     tips: Vec<Tip>,
     segs: Vec<Seg>,
-    /// Where the next segment goes once the ring is full.
-    next: usize,
+    /// The places in `segs` whose segment has withered away, free for a new one.
+    free: Vec<u16>,
+    /// How many living segments end in each [`CELL`] of the wall, row by row.
+    grid: Vec<u16>,
+    cols: usize,
+    /// How many segments a cell holds before it counts as overgrown.
+    crowded: u16,
     spores: Vec<Spore>,
     rng: Rng,
-    time: f32,
+    /// Seconds since it started, in `f64` so that a month on it still counts thirtieths.
+    time: f64,
     sprout_owed: f32,
     cursor: usize,
     beat_was: f32,
@@ -93,6 +126,12 @@ fn unit(v: [f32; 2], fallback: [f32; 2]) -> [f32; 2] {
     } else {
         fallback
     }
+}
+
+/// `d` turned by `angle` radians.
+fn turned(d: [f32; 2], angle: f32) -> [f32; 2] {
+    let (s, c) = angle.sin_cos();
+    [d[0] * c - d[1] * s, d[0] * s + d[1] * c]
 }
 
 /// Pixel centres where `marked` holds, at most [`SEEDS`] of them spread evenly through the
@@ -132,13 +171,21 @@ impl ShadowVines {
                 .map(|i| [(i as f32 + 0.5) * w as f32 / 8.0, h as f32 - 0.5])
                 .collect();
         }
+        let cols = (w as f32 / CELL).ceil().max(1.0) as usize;
+        let rows = (h as f32 / CELL).ceil().max(1.0) as usize;
+        // Room for half as many segments again as there are, spread over the whole wall: a
+        // small wall is a thicket, a large one a net.
+        let crowded = (SEGMENTS * 3 / 2 / (cols * rows)).clamp(CELL_MIN, CELL_MAX) as u16;
         Self {
             width: w,
             height: h,
             seeds,
             tips: Vec::with_capacity(TIPS),
             segs: Vec::with_capacity(SEGMENTS),
-            next: 0,
+            free: Vec::with_capacity(SEGMENTS),
+            grid: vec![0; cols * rows],
+            cols,
+            crowded,
             spores: Vec::with_capacity(SPORES),
             rng: Rng::new(seed),
             time: 0.0,
@@ -155,14 +202,15 @@ impl ShadowVines {
             return;
         }
         let dt = dt.min(0.1);
-        self.time += dt;
+        self.time += f64::from(dt);
+        let pace = self.survey();
         let beat = share(drive.beat);
         if beat > 0.6 && self.beat_was <= 0.6 {
             self.bloom();
         }
         self.beat_was = beat;
-        self.sprout(drive, dt);
-        let speed = (10.0 + 20.0 * drive.strength()) * (1.0 + 1.5 * beat);
+        self.sprout(drive, dt, pace);
+        let speed = (10.0 + 20.0 * drive.strength()) * (1.0 + 1.5 * beat) * (0.4 + 0.6 * pace);
         let branch = 0.08 + 0.12 * beat;
         let mut i = 0;
         while i < self.tips.len() {
@@ -175,35 +223,86 @@ impl ShadowVines {
         self.brush(drive, dt);
     }
 
-    /// New vines from the seeds, a few a second, while there are fewer than the intensity
-    /// asks for.
-    fn sprout(&mut self, drive: &Drive<'_>, dt: f32) {
-        let wanted = ((24.0 + 120.0 * drive.strength()) as usize).min(TIPS);
+    /// Looks the plant over: which segments have withered away (their places are free), how
+    /// overgrown each part of the wall is, and from those the pace of growth, 1 on a bare
+    /// wall down to 0 with no place left.
+    fn survey(&mut self) -> f32 {
+        self.free.clear();
+        self.grid.fill(0);
+        for k in 0..self.segs.len() {
+            let s = self.segs[k];
+            if self.alive(&s) {
+                let c = self.cell(s.b);
+                self.grid[c] = self.grid[c].saturating_add(1);
+            } else {
+                self.free.push(k as u16);
+            }
+        }
+        let room = SEGMENTS - self.segs.len() + self.free.len();
+        (room as f32 / (SEGMENTS as f32 * ROOM_SLOW)).min(1.0)
+    }
+
+    /// Whether `s` has yet to wither away.
+    fn alive(&self, s: &Seg) -> bool {
+        self.time - s.born < f64::from(s.life)
+    }
+
+    /// The grid cell `p` is in (the nearest one for a point off the wall).
+    fn cell(&self, p: [f32; 2]) -> usize {
+        let rows = self.grid.len() / self.cols;
+        let x = ((p[0] / CELL).max(0.0) as usize).min(self.cols - 1);
+        let y = ((p[1] / CELL).max(0.0) as usize).min(rows - 1);
+        y * self.cols + x
+    }
+
+    /// New vines, a few a second, while there are fewer tips than the intensity and the room
+    /// left ask for. Each starts where the plant is thinnest: the next seed, or the end of
+    /// one of a few living segments picked at random (a shoot off old wood).
+    fn sprout(&mut self, drive: &Drive<'_>, dt: f32, pace: f32) {
+        let wanted = ((24.0 + 120.0 * drive.strength()) * pace).ceil() as usize;
+        let wanted = wanted.min(TIPS);
         self.sprout_owed = (self.sprout_owed + 6.0 * dt).min(4.0);
         while self.sprout_owed >= 1.0 && self.tips.len() < wanted && !self.seeds.is_empty() {
             self.sprout_owed -= 1.0;
-            let at = self.seeds[self.cursor % self.seeds.len()];
+            let seed = self.seeds[self.cursor % self.seeds.len()];
             self.cursor = self.cursor.wrapping_add(7);
-            if !drive.open(at) {
+            let tilt = (self.rng.unit() as f32 - 0.5) * 1.2;
+            let mut best = (seed, unit([tilt, -1.0], [0.0, -1.0]));
+            let mut least = self.ahead(drive, best.0, best.1);
+            for _ in 0..SHOOTS {
+                if self.segs.is_empty() || least == Some(0) {
+                    break;
+                }
+                let s = self.segs[(self.rng.next_u64() % self.segs.len() as u64) as usize];
+                let turn: f32 = if self.rng.unit() < 0.5 { 0.9 } else { -0.9 };
+                let dir = turned(unit([s.b[0] - s.a[0], s.b[1] - s.a[1]], [0.0, -1.0]), turn);
+                let room = self.ahead(drive, s.b, dir);
+                if self.alive(&s) && room.is_some_and(|r| least.is_none_or(|l| r < l)) {
+                    best = (s.b, dir);
+                    least = room;
+                }
+            }
+            if least.is_none() || !drive.open(best.0) {
                 continue;
             }
-            let tilt = (self.rng.unit() as f32 - 0.5) * 1.2;
             self.tips.push(Tip {
-                p: at,
-                node: at,
-                dir: unit([tilt, -1.0], [0.0, -1.0]),
+                p: best.0,
+                node: best.0,
+                dir: best.1,
                 travelled: 0.0,
                 budget: ROOT_BUDGET,
                 gen: 0,
+                life: SEG_LIFE * (0.75 + 0.75 * self.rng.unit() as f32),
             });
         }
     }
 
     /// Which way tip `t` turns: along a nearby edge, toward the nearest lamp, a little at
     /// random, and away from clutter ahead.
-    fn steer(&mut self, t: &Tip, drive: &Drive<'_>) -> [f32; 2] {
+    fn steer(&mut self, t: &Tip, drive: &Drive<'_>, dist: f32) -> [f32; 2] {
         let f = drive.fields;
-        let wander = (self.rng.unit() as f32 - 0.5) * 0.5;
+        // A random walk: its spread goes with the root of the distance covered.
+        let wander = (self.rng.unit() as f32 - 0.5) * 0.5 * (dist / USUAL_STEP).sqrt().min(2.0);
         let mut d = [t.dir[0] - t.dir[1] * wander, t.dir[1] + t.dir[0] * wander];
         let near = f.edge_dt.sample(t.p[0], t.p[1]);
         if near < EDGE_NEAR {
@@ -237,15 +336,56 @@ impl ShadowVines {
         d
     }
 
-    /// Grows tip `i` by `dist` pixels; false when it is done (spent, out of the frame, or
-    /// about to grow into clutter).
+    /// Where a tip at `t` heading `dir` is after `dist` pixels, turned aside if that is into
+    /// a part of the wall that is already overgrown; `None` when every way on is.
+    fn onward(&mut self, t: &Tip, dir: [f32; 2], dist: f32) -> Option<([f32; 2], [f32; 2])> {
+        let from = self.cell(t.p);
+        let side: f32 = if self.rng.unit() < 0.5 { 1.0 } else { -1.0 };
+        [0.0, side, -side].into_iter().find_map(|turn| {
+            let d = turned(dir, turn);
+            // Straight on it looks a segment ahead; a way round has to lead somewhere, so it
+            // looks a whole cell ahead (or it would circle where it stands).
+            let reach = if turn == 0.0 { dist.max(SEG_LEN) } else { CELL };
+            let ahead = self.cell([t.p[0] + d[0] * reach, t.p[1] + d[1] * reach]);
+            let clear = if turn == 0.0 {
+                ahead == from || self.grid[ahead] < self.crowded
+            } else {
+                ahead != from && self.grid[ahead] < self.crowded
+            };
+            clear.then(|| ([t.p[0] + d[0] * dist, t.p[1] + d[1] * dist], d))
+        })
+    }
+
+    /// How overgrown the wall is for a vine starting at `p` and heading `dir` (the segments
+    /// in the next two cells that way); `None` where it could not start: off the wall, into
+    /// clutter, or into a cell that is overgrown already.
+    fn ahead(&self, drive: &Drive<'_>, p: [f32; 2], dir: [f32; 2]) -> Option<u16> {
+        let near = [p[0] + dir[0] * CELL, p[1] + dir[1] * CELL];
+        let far = [near[0] + dir[0] * CELL, near[1] + dir[1] * CELL];
+        let count = self.grid[self.cell(near)];
+        (self.inside(near) && drive.open(near) && count < self.crowded)
+            .then(|| count.saturating_add(self.grid[self.cell(far)]))
+    }
+
+    /// Whether `p` is on the wall.
+    fn inside(&self, p: [f32; 2]) -> bool {
+        p[0] >= 0.0 && p[1] >= 0.0 && p[0] < self.width as f32 && p[1] < self.height as f32
+    }
+
+    /// Grows tip `i` by `dist` pixels; false when it is done (spent, out of the frame, hemmed
+    /// in by its own plant, or about to grow into clutter).
     fn grow(&mut self, i: usize, drive: &Drive<'_>, dist: f32, branch: f32) -> bool {
         let mut t = self.tips[i];
-        t.dir = self.steer(&t, drive);
-        let p = [t.p[0] + t.dir[0] * dist, t.p[1] + t.dir[1] * dist];
-        let inside =
-            p[0] >= 0.0 && p[1] >= 0.0 && p[0] < self.width as f32 && p[1] < self.height as f32;
-        if !inside || !drive.open(p) {
+        if t.travelled + dist >= SEG_LEN && self.free.is_empty() && self.segs.len() >= SEGMENTS {
+            // No segment has withered to make room for the next: it waits.
+            return true;
+        }
+        let dir = self.steer(&t, drive, dist);
+        let Some((p, dir)) = self.onward(&t, dir, dist) else {
+            return false;
+        };
+        t.dir = dir;
+        if !self.inside(p) || !drive.open(p) {
             return false;
         }
         t.p = p;
@@ -256,16 +396,16 @@ impl ShadowVines {
                 b: p,
                 gen: t.gen,
                 born: self.time,
-                bloom_at: f32::NEG_INFINITY,
+                life: t.life,
+                bloom_at: f64::NEG_INFINITY,
             });
             t.node = p;
             t.travelled = 0.0;
             t.budget = t.budget.saturating_sub(1);
             if t.gen < MAX_GEN && self.tips.len() < TIPS && (self.rng.unit() as f32) < branch {
                 let turn: f32 = if self.rng.unit() < 0.5 { 0.7 } else { -0.7 };
-                let (s, c) = turn.sin_cos();
                 self.tips.push(Tip {
-                    dir: [t.dir[0] * c - t.dir[1] * s, t.dir[0] * s + t.dir[1] * c],
+                    dir: turned(t.dir, turn),
                     budget: ((f32::from(t.budget) * 0.6) as u16).max(6),
                     gen: t.gen + 1,
                     ..t
@@ -276,13 +416,15 @@ impl ShadowVines {
         t.budget > 0
     }
 
-    /// Keeps a segment, over the oldest once the ring is full.
+    /// Keeps a segment, in the place of one that has withered away once all are taken.
+    /// [`Self::grow`] has seen that there is such a place.
     fn add(&mut self, seg: Seg) {
-        if self.segs.len() < SEGMENTS {
+        let c = self.cell(seg.b);
+        self.grid[c] = self.grid[c].saturating_add(1);
+        if let Some(k) = self.free.pop() {
+            self.segs[usize::from(k)] = seg;
+        } else if self.segs.len() < SEGMENTS {
             self.segs.push(seg);
-        } else {
-            self.segs[self.next] = seg;
-            self.next = (self.next + 1) % SEGMENTS;
         }
     }
 
@@ -305,7 +447,7 @@ impl ShadowVines {
                 break;
             }
             let s = self.segs[k];
-            if drive.person_at(s.b) && (self.rng.unit() as f32) < chance {
+            if self.alive(&s) && drive.person_at(s.b) && (self.rng.unit() as f32) < chance {
                 let side = (self.rng.unit() as f32 - 0.5) * 30.0;
                 self.spores.push(Spore {
                     p: s.b,
@@ -336,10 +478,11 @@ impl ShadowVines {
         let alpha = alpha * (0.4 + 0.6 * drive.strength());
         let now = self.time;
         for s in &self.segs {
-            let age = now - s.born;
+            let age = (now - s.born) as f32;
             let grown = (age / 0.4).clamp(0.0, 1.0);
-            let wither = (1.0 - (age - SEG_LIFE * 0.7) / (SEG_LIFE * 0.3)).clamp(0.0, 1.0);
-            let wave = 0.5 + 0.5 * (f32::from(s.gen) * 0.8 + s.born * 2.0 - now * 3.0).sin();
+            let wither = (1.0 - (age - s.life * 0.7) / (s.life * 0.3)).clamp(0.0, 1.0);
+            let phase = f64::from(s.gen) * 0.8 + s.born * 2.0 - now * 3.0;
+            let wave = 0.5 + 0.5 * phase.sin() as f32;
             let glow = alpha * grown * wither * (0.55 + 0.45 * wave);
             if glow <= 0.004 {
                 continue;
@@ -348,7 +491,7 @@ impl ShadowVines {
             light::segment(out, a, b, 1.6, false, |d, _| {
                 light::tint(rgb, glow * light::glow(d, 0.9), 0.1)
             });
-            let bloom = (-(now - s.bloom_at) * 1.5).exp();
+            let bloom = (-(now - s.bloom_at) * 1.5).exp() as f32;
             if bloom > 0.02 {
                 let r = 1.5 + 3.0 * f64::from(bloom);
                 light::radial(out, b, r + 1.0, |d, _| {
@@ -376,9 +519,12 @@ impl ShadowVines {
         &self.seeds
     }
 
-    /// Every segment's two ends.
+    /// The two ends of every segment that has not withered away.
     pub fn segments(&self) -> impl Iterator<Item = ([f32; 2], [f32; 2])> + '_ {
-        self.segs.iter().map(|s| (s.a, s.b))
+        self.segs
+            .iter()
+            .filter(|s| self.alive(s))
+            .map(|s| (s.a, s.b))
     }
 
     /// How many tips are growing.
@@ -397,9 +543,9 @@ impl ShadowVines {
     #[must_use]
     pub fn capacities(&self) -> [usize; 4] {
         [
-            self.seeds.capacity(),
+            self.seeds.capacity() + self.grid.capacity(),
             self.tips.capacity(),
-            self.segs.capacity(),
+            self.segs.capacity() + self.free.capacity(),
             self.spores.capacity(),
         ]
     }
