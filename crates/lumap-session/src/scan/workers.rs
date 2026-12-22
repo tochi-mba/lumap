@@ -197,6 +197,9 @@ pub(super) struct Reading<'a> {
     pub earlier: Option<Arc<ScanData>>,
 }
 
+/// From this spread on, white minus black says little of how bright a place is.
+const UNSURE_EXPOSURE: f64 = 0.10;
+
 /// Reads a projector's photos: where each of the camera's pixels lands, what is wrong with the
 /// picture, and what is on the wall. The same photos give the same scan.
 pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
@@ -225,6 +228,13 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
             "{id}: anchor {:.1}% < 1% and sum-rule spread {:.1}% > 10%; falling back to \
              balanced-pair exposure gains",
             scan.exposure.anchor_fraction * 100.0,
+            scan.exposure.spread * 100.0
+        );
+    } else if scan.exposure.spread > UNSURE_EXPOSURE {
+        log::warn!(
+            target: "lumap::scan",
+            "{id}: the camera's exposure is only known to {:.0}%: the room is very dark, or the \
+             phone treats parts of its picture differently",
             scan.exposure.spread * 100.0
         );
     }

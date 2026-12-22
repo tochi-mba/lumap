@@ -167,6 +167,7 @@
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -187,6 +188,7 @@
           <li class="level-3"><a href="#interactive">Interactive</a></li>
           <li class="level-3"><a href="#ambient-interactive-and-perform-keep-their-right-rail">Ambient, Interactive and Perform keep their right rail</a></li>
           <li class="level-2"><a href="#switches-cards-and-messages">Switches, cards and messages</a></li>
+          <li class="level-2"><a href="#a-control-that-is-greyed-out">A control that is greyed out</a></li>
           <li class="level-2"><a href="#starter-and-studio">Starter and Studio</a></li>
           <li class="level-2"><a href="#settings---live-shows">Settings -&gt; Live shows</a></li>
           <li class="level-2"><a href="#settings---speakers">Settings -&gt; Speakers</a></li>
@@ -254,6 +256,21 @@ with a dot in the one that is picked.</li>
 <li><strong>News</strong> (<em>Saved</em>, <em>Undid</em>) goes by itself after a few seconds. What <strong>could not be done</strong>
 stays, in red and with what to do about it, until you press <strong>Dismiss</strong>.</li>
 </ul>
+<h2 id="a-control-that-is-greyed-out">A control that is greyed out <a class="heading-link" href="#a-control-that-is-greyed-out" aria-label="Link to: A control that is greyed out"><span aria-hidden="true">#</span></a></h2>
+<p>A control you cannot use yet stays where it is, greyed out, and says why when the pointer rests on
+it. Where lumap can do what is missing, the reason stands under it with a button:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: A control that is greyed out"><table class="api-table">
+<thead><tr><th scope="col">The button</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>Scan this projector</strong>, <strong>Scan the room</strong></td><td>Starts the scan with your camera. With no camera, it opens the <em><a class="term" data-term="calibration-studio" href="../rig/calibration-studio.html">Calibration Studio</a></em>, which says what is missing</td></tr>
+<tr><td><strong>Add a projector</strong></td><td>Adds one and leaves you where you are. Pick its display in <a class="term" data-term="rig" href="#rig">Rig</a> later</td></tr>
+<tr><td><strong>Turn on Speak aloud</strong>, <strong>Avoid blurry zones</strong> and others like them</td><td>Ticks the box the control waits for, in place</td></tr>
+</tbody></table></div>
+<p>lumap remembers what you were about to do. When the scan is done or the projector is there, one
+line says so and offers it, for example <em>The scan is done.</em> with <strong>Check on the wall</strong>. A press
+takes you back to where you were and does it. Nothing happens by itself: <strong>Not now</strong> puts the line
+away, and so does calling the scan off. The buttons work with the keyboard and by touch. While a
+show runs they are not there.</p>
 <h2 id="starter-and-studio">Starter and Studio <a class="heading-link" href="#starter-and-studio" aria-label="Link to: Starter and Studio"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Starter</strong> (the default) and <strong>Studio</strong> are remembered between runs. Neither hides a <a class="term" data-term="workspace" href="#the-workspaces">workspace</a>
 or a card. Studio opens a few sections that Starter leaves folded: <em>OSC addresses</em> in Perform's
@@ -287,7 +304,7 @@ round</em>). Profiles save automatically per computer and audio device configura
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="next" rel="next" href="top-bar.html"><span>Next</span>The top bar and the command palette</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/window.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20window&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwindow.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/window.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20window&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwindow.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

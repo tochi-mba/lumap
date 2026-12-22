@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Put your TouchDesigner picture on the mapped wall, and bring the room into TouchDesigner.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="TouchDesigner, step by step - lumap docs - REX Technologies">
+  <meta property="og:description" content="Put your TouchDesigner picture on the mapped wall, and bring the room into TouchDesigner.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/developers/touchdesigner.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/developers/touchdesigner.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>TouchDesigner, step by step - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details open><summary>Developers</summary><ul>
+            <li><a href="game-kit.html">The game kit</a></li>
+            <li><a href="film-kit.html">The film kit</a></li>
+            <li><a href="unity.html">Unity, step by step</a></li>
+            <li><a href="touchdesigner.html" aria-current="page">TouchDesigner, step by step</a></li>
+            <li><a href="companion.html">The companion API</a></li>
+            <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="mcp.html">MCP</a></li>
+            <li><a href="lab.html">The lab</a></li>
+            <li><a href="logs.html">The logs</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
+          <li class="level-2"><a href="#get-your-picture-on-the-wall">Get your picture on the wall</a></li>
+          <li class="level-2"><a href="#draw-on-the-real-room">Draw on the real room</a></li>
+          <li class="level-2"><a href="#use-the-room">Use the room</a></li>
+          <li class="level-3"><a href="#hands-need-one-more-step">Hands need one more step</a></li>
+          <li class="level-2"><a href="#send-something-back">Send something back</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
+          <li class="level-2"><a href="#resolume-notch-unreal-and-others">Resolume, Notch, Unreal and others</a></li>
+          <li class="level-2"><a href="#what-is-not-checked">What is not checked</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">TouchDesigner, step by step</li></ol></nav>
+<h1 id="touchdesigner-step-by-step">TouchDesigner, step by step</h1>
+<p>Put your TouchDesigner picture on the mapped wall, and bring the room into TouchDesigner.</p>
+<p><strong>TouchDesigner</strong> is a program for making live pictures by joining small boxes with wires. You draw
+one flat picture on black, and lumap bends it onto every wall and door. The beat, hands, controllers
+and touches come back as channels. It takes about ten minutes.</p>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> nobody has run this script in TouchDesigner yet. It is written from Derivative's own
+documentation for the 2025 builds, and <a href="#what-is-not-checked">what is not checked</a> is listed below.</p>
+</div>
+<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li>Your surfaces are mapped, and lumap and TouchDesigner run on the same Windows computer.</li>
+<li>That computer has an Nvidia or AMD <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>. Derivative says that
+<a href="https://docs.derivative.ca/Syphon_Spout_Out_TOP">Spout in TouchDesigner</a> does not work on Intel
+graphics.</li>
+<li>You know which TouchDesigner you have:</li>
+</ul>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Before you start"><table class="api-table">
+<thead><tr><th scope="col"></th><th scope="col">Free (Non-Commercial)</th><th scope="col">Educational, Commercial and Pro</th></tr></thead>
+<tbody>
+<tr><td>Largest picture</td><td>1280 x 1280</td><td>No limit</td></tr>
+<tr><td>Paid work</td><td>Not allowed</td><td>Commercial and Pro only</td></tr>
+</tbody></table></div>
+<p>The script sees which one it is. With the free one it keeps the shape of your wall and makes the
+picture smaller: 1280 x 720 for one full HD projector, 1280 x 360 for two side by side. It fits the
+wall the same and is less sharp. The limits are Derivative's; see
+<a href="https://docs.derivative.ca/Licensing">Licensing</a> for today's.</p>
+<h2 id="get-your-picture-on-the-wall">Get your picture on the wall <a class="heading-link" href="#get-your-picture-on-the-wall" aria-label="Link to: Get your picture on the wall"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>In lumap, open <strong>Interactive &gt; Game Mode &gt; For game developers</strong> and press <strong>Export Complete Game
+Kit...</strong>. Leave <strong>TouchDesigner</strong> ticked, then press <strong>Choose a folder and export the kit</strong>.</li>
+<li>Open <code>touchdesigner/lumap_touchdesigner.py</code> from that folder in Notepad and copy all of it. lumap
+has already written the folder's name into it.</li>
+<li>In TouchDesigner, make a Text DAT and paste. Right-click the Text DAT and choose Run Script. A
+component called <code>lumap</code> appears beside it.</li>
+<li>In lumap, tick <strong>Show a game's picture on the walls (Spout)</strong>. An orange disc wanders over your
+walls.</li>
+<li>Open the <code>lumap</code> component and drag your own TOP onto the TOP setting of <code>your_picture</code>. Your
+picture replaces the disc. To get the disc back, drag <code>example</code> there.</li>
+<li>Under <em>Control from other apps (OSC)</em> in <strong>Perform</strong>, press <strong>Start listening</strong>, so that
+TouchDesigner can answer.</li>
+</ol>
+<p>Then open <strong>Check my game</strong> in lumap. It says which part works and what to do about the rest. With
+the free TouchDesigner, <em>Right size</em> stays at &quot;not yet&quot;, and that is fine.</p>
+<p>Keep your own work outside the <code>lumap</code> component. When the room or the projectors change, export the
+kit again and run the script again: it keeps the picture you chose and sets the rest as it was.</p>
+<h2 id="draw-on-the-real-room">Draw on the real room <a class="heading-link" href="#draw-on-the-real-room" aria-label="Link to: Draw on the real room"><span aria-hidden="true">#</span></a></h2>
+<p><code>see_on_the_room</code> shows your picture over a plan of your surfaces. Only you see it: the plan never
+goes to the wall.</p>
+<p>For a photo of the room in place of the plan, scan the room, press <strong>Export Film &amp; Story Kit...</strong> and
+give it the same folder. Then run the script again. The photo is a picture of your home, and it stays
+in that folder until you share it.</p>
+<p>Black is no light. Where your picture is black or see-through, the projector leaves the wall dark.</p>
+<h2 id="use-the-room">Use the room <a class="heading-link" href="#use-the-room" aria-label="Link to: Use the room"><span aria-hidden="true">#</span></a></h2>
+<p>Read any channel from anywhere in your project:</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="op('lumap/room')['beat']">Copy</button><pre tabindex="0"><code class="language-python">op('lumap/room')['beat']</code></pre></div>
+<p>Places run from 0 to 1, from the left and from the bottom, as TouchDesigner counts.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Use the room"><table class="api-table">
+<thead><tr><th scope="col">Channels</th><th scope="col">What they say</th><th scope="col">What lumap needs</th></tr></thead>
+<tbody>
+<tr><td><code>beat</code></td><td>1 on the beat, then down to 0 in a quarter of a second</td><td>A song of the show plays, and lumap <a href="../perform/show-maker.html">has listened to it</a></td></tr>
+<tr><td><code>energy</code>, <code>low</code>, <code>mid</code>, <code>high</code></td><td>How loud it is: all of it, then the low, middle and high notes</td><td>A song of the show or the <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sound</a> plays. Music from other apps does not count</td></tr>
+<tr><td><code>player1_here</code>, <code>player1_stick_x</code>, <code>player1_stick_y</code>, <code>player1_press</code>, <code>player1_r</code>, <code>player1_g</code>, <code>player1_b</code></td><td>The controller in seat 1: its left stick from -1 to 1, its Cross (A) and its colour</td><td>A controller with a <a href="../interactive/players.html">player's seat</a></td></tr>
+<tr><td><code>pointer0_x</code>, <code>pointer0_y</code>, <code>pointer0_aiming</code>, <code>pointer0_trigger</code></td><td>Where the first controller points</td><td>A controller that can feel how it is turned</td></tr>
+<tr><td><code>light_x</code>, <code>light_y</code>, <code>light_strength</code>, <code>light_seen</code></td><td>The brightest moving light, such as a torch</td><td>A camera</td></tr>
+<tr><td><code>zone_door</code>, <code>touch_door</code></td><td>Movement in the zone called <code>door</code>, and 1 while somebody stays in it</td><td>A camera and a <a href="../interactive/zones-and-gestures.html">zone</a> that you drew</td></tr>
+<tr><td><code>hand0_x</code>, <code>hand0_y</code>, <code>hand0_pinch</code>, <code>hand0_seen</code></td><td>The first hand; the second is <code>hand1</code></td><td>A camera, and the step below</td></tr>
+<tr><td><code>phone_steer</code>, <code>phone_pointer</code>, <code>phone_launch</code>, <code>phone_restart</code></td><td>The phone's game pad; the last two count the presses</td><td>A phone on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a></td></tr>
+</tbody></table></div>
+<p><code>lumap_hello</code> counts up once a second while lumap is there. A place is right on the wall only after a
+room scan. A hand or a light that goes away keeps its last place, and its <code>_seen</code> goes to 0.</p>
+<p>To try your work with no room, type a number into the <code>room_table</code> DAT.</p>
+<h3 id="hands-need-one-more-step">Hands need one more step <a class="heading-link" href="#hands-need-one-more-step" aria-label="Link to: Hands need one more step"><span aria-hidden="true">#</span></a></h3>
+<p><a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> does not make the camera look for hands by itself yet. Tie one sign to a message that does
+nothing, and the camera looks for hands from then on:</p>
+<ol>
+<li>In <strong>Perform &gt; Control</strong>, on the <em>Camera</em> card, open <strong>Details: any camera address</strong> and type
+<code>/game/hello</code>.</li>
+<li>Press <strong>Learn as button</strong> and hold a pinch in front of the camera until the pinch is listed.</li>
+</ol>
+<p><em>Forget</em> beside it turns this off again.</p>
+<h2 id="send-something-back">Send something back <a class="heading-link" href="#send-something-back" aria-label="Link to: Send something back"><span aria-hidden="true">#</span></a></h2>
+<p>The <code>answer_lumap</code> DAT sends to lumap. Any of the <a href="../reference/osc.html">OSC addresses</a> works:</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="op('lumap/answer_lumap').sendOSC('/cue/go', [1])&#10;op('lumap/answer_lumap').sendOSC('/show/master', [0.5])&#10;op('lumap/answer_lumap').sendOSC('/game/rumble', ['brick'])">Copy</button><pre tabindex="0"><code class="language-python">op('lumap/answer_lumap').sendOSC('/cue/go', [1])
+op('lumap/answer_lumap').sendOSC('/show/master', [0.5])
+op('lumap/answer_lumap').sendOSC('/game/rumble', ['brick'])</code></pre></div>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
+<p>Open TouchDesigner's Textport (<kbd>Alt+Shift+T</kbd>) first. The script says there what it made, and names
+any setting that your build does not have.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: If it goes wrong"><table class="api-table">
+<thead><tr><th scope="col">What you see</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td>lumap waits for the <a class="term" data-term="spout" href="../design/media.html">Spout</a> sender</td><td>Look at <code>to_lumap</code> in the component: Active must be on, and its Sender Name must be the one in lumap. <strong>Found Spout senders</strong> lists what lumap sees</td></tr>
+<tr><td>The picture is there but black</td><td>Look at <code>wall_picture</code>. If it is black too, choose your TOP again in <code>your_picture</code></td></tr>
+<tr><td>The picture does not arrive on a laptop with Intel graphics</td><td>Spout in TouchDesigner needs an Nvidia or AMD card</td></tr>
+<tr><td><code>lumap_hello</code> stays at 0</td><td>Tick <strong>Show a game's picture on the walls (Spout)</strong>. If it is on, another program may hold port 9001: choose another <strong>Vision OSC port</strong>, export the kit and run the script again</td></tr>
+<tr><td><em>Game hears lumap</em> says &quot;not yet&quot;, and the channels move</td><td>Press <strong>Start listening</strong> on the <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> card, on port 9000</td></tr>
+</tbody></table></div>
+<h2 id="resolume-notch-unreal-and-others">Resolume, Notch, Unreal and others <a class="heading-link" href="#resolume-notch-unreal-and-others" aria-label="Link to: Resolume, Notch, Unreal and others"><span aria-hidden="true">#</span></a></h2>
+<p>Any program that sends its picture over <a class="term" data-term="spout" href="../design/media.html">Spout</a> works the same way, without the script. Read
+<code>canvas_width</code> and <code>canvas_height</code> in <code>stage.json</code>, draw at that size on black, and line things up on
+<code>stage_template.png</code>. Then pick the program's name under <strong>Found Spout senders</strong>. If it hears <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>,
+let it listen on port 9001 for <a href="../reference/osc.html#what-lumap-sends-to-a-game">what lumap sends</a>.</p>
+<h2 id="what-is-not-checked">What is not checked <a class="heading-link" href="#what-is-not-checked" aria-label="Link to: What is not checked"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li>The script has run only against a stand-in that knows the names on Derivative's pages, never in
+TouchDesigner. The pages were read on 22 December 2026, when the newest build was 2025.33550. An
+older build may name some settings differently.</li>
+<li>Whether the free TouchDesigner sends Spout. Its pages mark what the free one lacks, and
+<a href="https://docs.derivative.ca/Syphon_Spout_Out_TOP">Syphon Spout Out</a> has no such mark.</li>
+</ul>
+<p>The operators it uses, on Derivative's pages:
+<a href="https://docs.derivative.ca/OSC_In_DAT">OSC In DAT</a> and
+<a href="https://docs.derivative.ca/OscinDAT_Class">its callback</a>,
+<a href="https://docs.derivative.ca/OscoutDAT_Class">OSC Out DAT</a>,
+<a href="https://docs.derivative.ca/DAT_to_CHOP">DAT to CHOP</a>,
+<a href="https://docs.derivative.ca/Circle_TOP">Circle</a>,
+<a href="https://docs.derivative.ca/Composite_TOP">Composite</a>,
+<a href="https://docs.derivative.ca/Over_TOP">Over</a>,
+<a href="https://docs.derivative.ca/Select_TOP">Select</a> and
+<a href="https://docs.derivative.ca/Movie_File_In_TOP">Movie File In</a>.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="game-kit.html">The game kit</a><span>Make a game in Unity, Godot or another engine that plays on the room.</span></li>
+            <li><a href="../reference/osc.html">OSC addresses</a><span>Every message lumap answers and sends, with its range and an example.</span></li>
+            <li><a href="unity.html">Unity, step by step</a><span>Send your Unity game to lumap and draw on the real walls.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="unity.html"><span>Previous</span>Unity, step by step</a>
+            <a class="next" rel="next" href="companion.html"><span>Next</span>The companion API</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/touchdesigner.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20TouchDesigner%2C%20step%20by%20step&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Ftouchdesigner.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

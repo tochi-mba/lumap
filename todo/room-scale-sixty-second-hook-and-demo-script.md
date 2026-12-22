@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: site
 files: [README.md, site/index.html]
-depends: [site-landing-plain-language]
+depends: []
 added: 2026-12-17
 ---
 

@@ -8,6 +8,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- While lumap follows your hand, it has a Windows webcam take shorter pictures, so a quick hand is not lost as a smear, then gives the camera its own settings back. *Set the camera for quick hands* in *Try your hands* turns it off.
+- TouchDesigner can draw on your mapped walls and hear the room's beat, hands and controllers, from one script in the Complete Game Kit.
+- Scans read dim rooms and projections that fill the picture properly, even when the phone keeps changing its exposure, and a lens bend that explains nothing is no longer believed.
+- A control that waits for a scan, a projector or a switch now has a button that does it, and lumap then offers what you wanted, one press away.
+- Invite links let phones in, *Take it off again* on a phone removes only your own photo, and a yes answers only the question you saw.
+- The website says in plain words what lumap does and what you need, and developers have their own section.
 - lumap's own checks finish sooner. Nothing in the app changes.
 - The phone remote opens on what you use most, with the rest under More. Guests are welcomed with what works right now, a photo is shown before it goes to a wall you name and can be taken off again, the companion can be answered with Yes or No, phones can be named, and the bedside screen dims itself.
 - Round, L-shaped and ragged things now get a true, level rectangle on their own wall, so pictures on them are not squeezed. lumap says when a shape is a guess, and things that touch are both kept.

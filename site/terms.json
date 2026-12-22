@@ -398,6 +398,7 @@
 "rendertexture":["RenderTexture","Unity's word for a picture that a camera in the game draws into, instead of the screen."],
 "vision-osc":["Vision OSC","Messages lumap sends to your game about where people and hands are."],
 "unity":["Unity","A program for making games. Unreal and Godot are others."],
+"touchdesigner":["TouchDesigner","A program for making live pictures by joining small boxes with wires. lumap can show what it draws, and tell it where the beat, hands and controllers are."],
 "urp":["URP","Unity's two newer ways of drawing a scene are called URP and HDRP. You chose one when you made the Unity project."],
 "klakspout":["KlakSpout","A free add-on that lets a Unity game send its picture over Spout."],
 "the-lab":["the lab","A way to drive the whole editor from a script on the same computer."],

@@ -167,6 +167,7 @@
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -181,6 +182,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#hands">Hands</a></li>
           <li class="level-2"><a href="#try-your-hands">Try your hands</a></li>
+          <li class="level-2"><a href="#quick-hands">Quick hands</a></li>
           <li class="level-2"><a href="#when-a-hand-is-not-seen">When a hand is not seen</a></li>
         </ul>
       </nav>
@@ -227,6 +229,26 @@ that marks your hand on the wall is there while you <a class="term" data-term="s
 it on if you paint in front of people and want to see where your hand is. It is kept with the show,
 and Undo takes it back. <em>Bring the paint back</em> is there after a wipe, and on the bar of a live show.
 <em>Done</em> or <kbd>Escape</kbd> closes the window, and so does going live.</p>
+<h2 id="quick-hands">Quick hands <a class="heading-link" href="#quick-hands" aria-label="Link to: Quick hands"><span aria-hidden="true">#</span></a></h2>
+<p>In a dim room a webcam takes each picture slowly, and a hand that moves quickly is only a smear in
+it. So while lumap follows your hand it has the webcam take shorter pictures, holds its focus, and
+makes up for the lost light as far as the picture stays clear. That is the switch <em>Set the camera
+for quick hands</em> in <em>Try your hands</em>. It is on at first, and kept on this computer.</p>
+<ul>
+<li><strong>How it goes.</strong> Hold your hand still for a moment. The line under the switches says that the
+camera is being set, and a second or two later how short its pictures are. Then the camera is left
+alone, whatever changes on the wall. Only light that stays different for ten seconds is a reason
+to set it again.</li>
+<li><strong>What you see.</strong> The camera's picture can get darker or grainier. The <em>Camera</em> card in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> says
+so too while it lasts. Nothing changes on the wall, and it works the same in a live show.</li>
+<li><strong>Your own picture back.</strong> Turn the switch off, and the camera has its own settings back at once.
+They also come back by themselves when nothing follows hands any more, a minute after the last
+hand, and when lumap closes.</li>
+<li><strong>In the dark.</strong> When no shorter picture shows your hand well, the camera keeps its own
+settings, and the window says so. A slow hand is still followed. Turn on a light for quick ones.</li>
+</ul>
+<p>lumap can do this with webcams on Windows. Phones, network cameras and <a class="term" data-term="action-camera" href="../rig/action-camera.html">action cameras</a> choose for
+themselves. <a href="../rig/camera.html#who-sets-the-camera">Who sets the camera</a> says what comes before hands.</p>
 <h2 id="when-a-hand-is-not-seen">When a hand is not seen <a class="heading-link" href="#when-a-hand-is-not-seen" aria-label="Link to: When a hand is not seen"><span aria-hidden="true">#</span></a></h2>
 <p>One line under the picture says what is most in the way. It stays for about a second, so that you
 can read it, but a hand that is found shows at once.</p>
@@ -236,6 +258,7 @@ can read it, but a hand that is found shows at once.</p>
 <tr><td>No hand seen</td><td>Hold one hand up, open, where the camera can see it, or come closer</td></tr>
 <tr><td>Come closer</td><td>Your palm, from the wrist to the knuckles, is too short in the picture. The line gives its length and the length it needs: a fortieth of the picture's longer side, which is 32 pixels of 1280. How near that is depends on the camera's lens</td></tr>
 <tr><td>It is too dark</td><td>Turn on a light</td></tr>
+<tr><td>Too dark to keep up with a quick hand</td><td>Your hand is followed while it moves slowly. Turn on a light for <a href="#quick-hands">quick hands</a></td></tr>
 <tr><td>The camera is late</td><td>It is more than 0.4 seconds behind, and the line says by how much. Everything your hand does shows that much later: move slowly, or use a webcam on a cable</td></tr>
 <tr><td>Not in front of the picture on the wall</td><td>The scan knows only the part of the wall that the projector lights: move your hand there</td></tr>
 <tr><td>Scan the room first</td><td>Signs work without a scan. Drawing on the wall and moving corners need one made with this camera</td></tr>
@@ -250,6 +273,7 @@ picture may not be found.</p>
           <ul>
             <li><a href="zones-and-gestures.html">Zones and gestures</a><span>Start something when a person moves or makes a sign with a hand.</span></li>
             <li><a href="../design/room-effects.html">Room effects</a><span>Light, snow, water and shadows that follow the real shape of the room.</span></li>
+            <li><a href="../rig/camera.html">The camera</a><span>Choose a camera, turn its picture the right way up, and know where its pictures go.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="zones-and-gestures.html"><span>Previous</span>Zones and gestures</a>

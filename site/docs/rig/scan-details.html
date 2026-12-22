@@ -167,6 +167,7 @@
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -190,6 +191,7 @@
           <li class="level-2"><a href="#relief-and-the-lens-bend">Relief and the lens bend</a></li>
           <li class="level-2"><a href="#room-up-and-per-face-level-rays">Room up and per-face level rays</a></li>
           <li class="level-2"><a href="#things-that-touch">Things that touch</a></li>
+          <li class="level-2"><a href="#evening-out-the-cameras-exposure">Evening out the camera's exposure</a></li>
           <li class="level-2"><a href="#reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values</a></li>
           <li class="level-2"><a href="#how-far-off-each-reading-may-be">How far off each reading may be</a></li>
         </ul>
@@ -442,7 +444,9 @@ line, and more than 10 % of the cells stand off the main plane by 3 errors. A fl
 camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
 the bend from it, as before. That bend is refused, and the lens called unknown, when the fit
 still misses by more than 3 times the readings' own error (never less than 1.5 camera pixels, or
-0.15 % of the picture's width): a room with depth is not a bent lens.</li>
+0.15 % of the picture's width): a room with depth is not a bent lens. It is refused as well when
+it leaves more than four fifths of the misfit, however coarse the readings are, and when the
+room is not flat and most of it lies off the wall the bend was fitted to.</li>
 <li><a class="term" data-term="relief" href="scan.html#what-it-found">Relief</a>: under the rule every reading becomes one number <code>k</code>, how far it stands off a
 reference plane, with an error from its band. <code>k</code> is linear on every flat face, so a box face,
 a door or a frame parallel to the wall each come out as one even tone. Near the point where the projector's lines
@@ -481,6 +485,28 @@ moved in until they no longer overlap. Only when more than a quarter of the smal
 the other are they taken for one thing found twice, and the larger is kept. Something is called a
 lamp only when the photo shows a round edge along at least 60 % of its rim. The share of readings
 that fit the main wall is counted over the wall's own area, not over the whole room.</p>
+<h2 id="evening-out-the-cameras-exposure">Evening out the camera's exposure <a class="heading-link" href="#evening-out-the-cameras-exposure" aria-label="Link to: Evening out the camera's exposure"><span aria-hidden="true">#</span></a></h2>
+<p>A camera that sets its own <a class="term" data-term="exposure" href="action-camera.html">exposure</a> turns it down when the projector goes white and up when it
+goes black, by a factor of two and more within one scan. Before anything is compared, every photo
+is divided by its own gain (black is 1). <code>exposure::solve</code> finds the gains from one rule: a pattern
+and its inverse together give every place the same light as white and black together do.</p>
+<ul>
+<li>It compares tiles, 90 along the picture's shorter side, and not pixels. A tile with a burnt
+pixel in a photo is left out of that photo only.</li>
+<li>Every place counts, lit or not. No unlit corner has to be found first, so a projection that
+fills the picture works too, and light that bounces does no harm.</li>
+<li>Stripes finer than a tile make a pattern and its inverse look alike. For those the two photos
+are taken as equally bright, once 64 parts of the picture agree on it.</li>
+<li>In a dark room the black photo holds almost nothing to compare. The other photos' gains among
+themselves still hold, and <code>Exposure::spread</code> says how far off black may be against them. A
+spread over 0.10 means: do not lean on white minus black.</li>
+</ul>
+<p>Before the stripes are taken there are only the white and the black photo.
+<code>exposure::anchor_white_gain</code> then reads the gain from the picture's border, where the projector
+does not reach, and gives no answer when the border is lit as well or too dark. Bounced light
+makes it a few percent high, up to a third with a strong projector in a dim room.</p>
+<p>What this cannot mend is a phone that treats parts of one picture differently, as some do to lift
+shadows: one number for a photo is then only right on average.</p>
 <h2 id="reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values <a class="heading-link" href="#reading-sub-pixel-positions-from-grey-values" aria-label="Link to: Reading sub-pixel positions from grey values"><span aria-hidden="true">#</span></a></h2>
 <p>After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines
 that position from the exposure-normalized pair differences <code>P_b/g_b - Q_b/h_b</code>. For each 32 px

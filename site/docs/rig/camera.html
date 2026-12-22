@@ -167,6 +167,7 @@
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -181,6 +182,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#does-it-see-the-wall">Does it see the wall?</a></li>
           <li class="level-2"><a href="#keep-it-open-or-lend-it">Keep it open, or lend it</a></li>
+          <li class="level-2"><a href="#who-sets-the-camera">Who sets the camera</a></li>
           <li class="level-2"><a href="#a-camera-on-its-side">A camera on its side</a></li>
           <li class="level-2"><a href="#more-cameras">More cameras</a></li>
           <li class="level-2"><a href="#shadows-from-a-camera-that-runs-late">Shadows from a camera that runs late</a></li>
@@ -222,6 +224,24 @@ a note in the corner say how long is left. <em>Let it go</em> ends it sooner.</l
 <p>Right-click the card for the same two, there called <em>Hold it open</em> and <em>Mark it busy for another
 app</em> (then <em>Release it back to lumap</em>). When no camera shows up at all, plug it in and press <em>Look for
 cameras again</em>.</p>
+<h2 id="who-sets-the-camera">Who sets the camera <a class="heading-link" href="#who-sets-the-camera" aria-label="Link to: Who sets the camera"><span aria-hidden="true">#</span></a></h2>
+<p>A webcam on Windows normally chooses its focus and how long it takes over each picture by itself.
+lumap sets them for two jobs, and puts the webcam's own settings back after each:</p>
+<ul>
+<li><strong>A scan</strong> holds them still, so that all its photos match. <em>Let lumap set the camera for a scan</em> in
+Settings turns that off. See <a href="scan.html">Scan the room</a>.</li>
+<li><strong>Hands</strong> need short pictures, or a quick hand is a smear. <em>Set the camera for quick hands</em> in <em>Try
+your hands</em> turns that off. See <a href="../interactive/hands.html#quick-hands">Quick hands</a>.</li>
+</ul>
+<p>One camera is set at a time. A scan or a check comes first: hands give the camera back as it starts,
+and have it set again afterwards. Hands also leave the camera as it is while the show is filmed, while
+its picture is content on the wall, while <em><a class="term" data-term="borrow-a-colour" href="../design/library.html#light-and-set-up">Borrow a Colour</a></em> looks through it, and while it keeps the
+projector's light out of people's eyes. With a <em>Drawing webcam</em>, that is the one set for hands.</p>
+<p>If the camera is unplugged meanwhile, or lumap ends without warning, its own settings are kept on
+this computer. lumap puts them back when it next starts or next sets that camera. A setting you change
+in the camera's own app meanwhile stays as you set it.</p>
+<p>Lamps flicker with the mains, and very short pictures can show that as bands. lumap looks for them,
+and takes slightly longer pictures when it finds them.</p>
 <h2 id="a-camera-on-its-side">A camera on its side <a class="heading-link" href="#a-camera-on-its-side" aria-label="Link to: A camera on its side"><span aria-hidden="true">#</span></a></h2>
 <p>A phone mounted in portrait sends the room on its side, often
 between black bars. On the <strong>Camera</strong> card in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, <em>Rotate left</em> and <em>Rotate right</em> turn its picture
@@ -397,6 +417,7 @@ body feed yet, so in a dark room it sees only what a webcam can see.</p>
             <li><a href="phone-camera.html">A phone as the camera</a><span>Use your phone as the camera, and what to do when it runs late, stops or locks.</span></li>
             <li><a href="scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
             <li><a href="several-cameras.html">Several cameras</a><span>Add a second camera that sees what the first one cannot.</span></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a><span>Draw on the wall with a pinch, and drag corners from where you stand.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="test-patterns.html"><span>Previous</span>Test patterns</a>

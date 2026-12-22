@@ -167,6 +167,7 @@
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -403,6 +404,9 @@
 <tr><td><code>/lumap/stage/touch/&lt;id&gt;</code></td><td>Somebody staying in a camera zone, sent as a touch at the middle of the stage (x and y are 0.5)</td><td>x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released)</td><td><code>/lumap/stage/touch/door 0.50 0.50 0.8 1</code></td></tr>
 <tr><td><code>/lumap/stage/viewer/0</code></td><td>Planned, not sent yet: a viewer's eye position and head aim from a depth sensor</td><td>x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost)</td><td><code>/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1</code></td></tr>
 <tr><td><code>/lumap/stage/pointer/&lt;n&gt;</code></td><td>Gyro controller pointer n (0 to 7) on the stage with trigger state and player <a class="term" data-term="light-bar" href="../rig/controllers.html">lightbar</a> colour</td><td>x, y (0 to 1), aiming (1 or 0), trigger (1 or 0), r, g, b (0 to 1)</td><td><code>/lumap/stage/pointer/0 0.50 0.45 1 1 0.91 0.44 0.17</code></td></tr>
+<tr><td><code>/lumap/stage/audio/beat</code></td><td>The beat of the song that plays, when lumap has listened to that song</td><td>1 on the beat, down to 0 in a quarter of a second</td><td><code>/lumap/stage/audio/beat 0.8</code></td></tr>
+<tr><td><code>/lumap/stage/audio/energy</code></td><td>How loud the show's songs or the <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sound</a> are now</td><td>0 to 1</td><td><code>/lumap/stage/audio/energy 0.6</code></td></tr>
+<tr><td><code>/lumap/stage/audio/bands</code></td><td>How loud the low, middle and high notes are now</td><td>low, middle, high, each 0 to 1</td><td><code>/lumap/stage/audio/bands 0.8 0.5 0.3</code></td></tr>
 <tr><td><code>/lumap/player/&lt;seat&gt;/here</code></td><td>A controller took that player's seat, or left it</td><td>1 or 0</td><td><code>/lumap/player/2/here 1</code></td></tr>
 <tr><td><code>/lumap/player/&lt;seat&gt;/colour</code></td><td>That player's colour</td><td>red, green, blue, each 0 to 1</td><td><code>/lumap/player/1/colour 0.91 0.44 0.17</code></td></tr>
 <tr><td><code>/lumap/player/&lt;seat&gt;/move</code></td><td>Their left stick, when it changes</td><td>across and up, each -1 to 1</td><td><code>/lumap/player/2/move 0.5 -1</code></td></tr>
@@ -426,7 +430,7 @@
             <a class="prev" rel="prev" href="shortcuts.html"><span>Previous</span>Keyboard shortcuts</a>
             <a class="next" rel="next" href="cli.html"><span>Next</span>Command line</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/steps/osc_addresses.rs">Made from crates/lumap-app/src/editor/panels/steps/osc_addresses.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20addresses&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fosc.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/steps/osc_addresses.rs">Made from crates/lumap-app/src/editor/panels/steps/osc_addresses.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20addresses&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fosc.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

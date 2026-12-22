@@ -167,6 +167,7 @@
             <li><a href="game-kit.html">The game kit</a></li>
             <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
+            <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
             <li><a href="companion.html" aria-current="page">The companion API</a></li>
             <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="mcp.html">MCP</a></li>
@@ -234,8 +235,11 @@
 <p><strong>Who a request is from.</strong> A request with the full or room <a class="term" data-term="token" href="lab.html">token</a> from a phone that was paired
 (an invite link or a <a class="term" data-term="pin-1" href="../interactive/phone-remote.html">PIN</a>, so it carries its own phone token) is an owner or room phone. A request
 with the full or room token and no paired phone, which is what a script, an <a class="term" data-term="companion-sdk" href="companion-clients.html">SDK</a> client or an AI
-sends, is an <strong>outside AI</strong>: it gets the companion's first group, its asks-first requests wait for
-the owner's yes, and its own &quot;yes&quot; on <code>/api/companion/tell</code> counts for nothing. The companion's
+sends, is an <strong>outside AI</strong>: it gets the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s first group, its asks-first requests wait for
+the owner's yes, and its own &quot;yes&quot; on <code>/api/companion/tell</code> counts for nothing. The question that
+waits is <code>question</code> in <code>GET /api/companion</code> (<code>{&quot;id&quot;, &quot;text&quot;}</code>, or <code>null</code>). A page that shows it
+sends that id back beside its words (<code>{&quot;text&quot;: &quot;yes&quot;, &quot;question&quot;: 7}</code>, <code>0</code> when it shows none), and
+a yes or no then answers that question only. The companion's
 own settings stay with the owner in lumap, so over <a class="term" data-term="http" href="lab.html">HTTP</a> <code>vision</code> and <code>surfaces</code> are refused, and
 <code>avatar</code>, <code>avatar_rig</code> and deleting keep-out places wait for the owner's yes:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Phone Remote / Local HTTP API (lumap.companion.v1)"><table class="api-table">
@@ -244,7 +248,7 @@ own settings stay with the owner in lumap, so over <a class="term" data-term="ht
 <tr><td><code>GET /api/companion</code></td><td>-</td><td>Returns live <code>position</code>, <code>target</code>, <code>mood</code>, <code>placement</code>, <code>camera_person</code>, <code>surfaces</code>, <code>vision</code>, <code>surface_policy</code>, <code>permissions</code>, <code>dead_zones</code>, and <code>safe_spots</code>.</td></tr>
 <tr><td><code>GET /api/companion/view.png</code></td><td>-</td><td>Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout).</td></tr>
 <tr><td><code>GET /api/companion/zones</code></td><td>-</td><td>Returns per-surface legibility stats (<code>SurfaceZoneStats</code>), blurry/shadow/clutter/unmapped rect clusters, scanned <code>room_features</code>, and active policies.</td></tr>
-<tr><td><code>GET /api/companion/events</code></td><td><code>?since=&lt;seq&gt;</code></td><td>Returns incremental room/<a class="term" data-term="companion" href="../interactive/companion.html">companion</a> events (<code>person_entered</code>, <code>person_left</code>, <code>placement_clamped</code>, <code>notification</code>, <code>speech_finished</code>, <code>vision_changed</code>, <code>ambient_changed</code>, <code>user_message</code>).</td></tr>
+<tr><td><code>GET /api/companion/events</code></td><td><code>?since=&lt;seq&gt;</code></td><td>Returns incremental room/companion events (<code>person_entered</code>, <code>person_left</code>, <code>placement_clamped</code>, <code>notification</code>, <code>speech_finished</code>, <code>vision_changed</code>, <code>ambient_changed</code>, <code>user_message</code>).</td></tr>
 <tr><td><code>POST /api/companion/vision</code></td><td><code>{&quot;mode&quot;?: &quot;simulated_wall&quot;, &quot;mask_blurry_zones&quot;?: true, &quot;mask_fill&quot;?: &quot;transparent&quot;, ...}</code></td><td>Refused to an outside AI (&quot;... The owner changes this in lumap, on the AI Companion card.&quot;): the owner sets what the AI sees in lumap.</td></tr>
 <tr><td><code>POST /api/companion/surfaces</code></td><td><code>{&quot;allow&quot;?: [&quot;wall&quot;], &quot;block&quot;?: [&quot;lamp&quot;], &quot;clear&quot;?: false}</code></td><td>Refused to an outside AI, like <code>vision</code>: the owner sets which surfaces it may use in lumap.</td></tr>
 <tr><td><code>POST /api/companion/move</code></td><td><code>{&quot;x&quot;: 0.4, &quot;y&quot;: 0.5, &quot;surface&quot;?: &quot;...&quot;, &quot;size&quot;?: [0.24, 0.24], &quot;instant&quot;?: false}</code></td><td>Move safely (automatically clamped out of blurry/shadowed/user <a class="term" data-term="dead-zone" href="../interactive/companion.html">dead zones</a>).</td></tr>
@@ -413,7 +417,7 @@ touch the wrong value: the show is undone back to just after it.</p>
             <li><a href="../interactive/companion.html">AI Companion</a><span>Put a talking character on the wall.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="unity.html"><span>Previous</span>Unity, step by step</a>
+            <a class="prev" rel="prev" href="touchdesigner.html"><span>Previous</span>TouchDesigner, step by step</a>
             <a class="next" rel="next" href="companion-clients.html"><span>Next</span>Companion clients for Python and Node</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20companion%20API&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
