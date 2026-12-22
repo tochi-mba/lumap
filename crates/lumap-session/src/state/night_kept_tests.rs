@@ -574,6 +574,36 @@ fn somebody_at_the_controls_lights_a_dark_start_whatever_the_camera_sees() {
 }
 
 #[test]
+fn a_touch_after_a_stalled_frame_eases_the_light_in_and_never_jumps() {
+    let room = room();
+    room.change(|p| {
+        p.ambient.presence.enabled = true;
+        p.night_mode.sleep_after_minutes = 0;
+    });
+    let mut e = room.open(27.0);
+    e.start_up();
+    assert_eq!(watch(&mut e, &room.output, (0.0, 20.0), STILL).0, 0);
+    // Twenty seconds without a frame, and then the touch.
+    e.person_touched();
+    let _ = watch(&mut e, &room.output, (40.0, 40.0), STILL);
+    let first = e.presence_look().shown_level();
+    assert!(first > 0.0 && first < 0.3, "the first frame: {first}");
+    let _ = watch(&mut e, &room.output, (40.5, 42.0), STILL);
+    assert_eq!(e.presence_look().shown_level(), 1.0);
+}
+
+#[test]
+fn a_clock_put_forward_into_another_night_does_not_light_the_room() {
+    let room = room();
+    let mut e = room.asleep_at_eleven();
+    // A wrong date put right: it is three in the night again, a day later.
+    e.fixed_clock_secs = Some(51.0 * HOUR);
+    black_all_the_way(&mut e, &room.output, 200.5, 230.0);
+    assert!(e.night_status().asleep);
+    assert_eq!(e.asleep_until(), Some(midnight() + 55.0 * HOUR));
+}
+
+#[test]
 fn a_clock_put_right_in_the_night_never_leaves_the_room_dark_by_day() {
     let room = room();
     // Asleep until 7:00 tomorrow by a clock that is then put back to noon.

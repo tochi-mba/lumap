@@ -156,3 +156,42 @@ touching the computer still does not light it, as before this change; the scene'
 
 For the lane, run first: `cargo nextest run -p lumap-session -E 'test(/night_kept|presence/)'`. Least sure
 of: the game test (its light after the touch is read from `live_game_scene`).
+
+## Last reading 2026-12-22
+
+Only commit aa42789c, by an agent that did not write it. Read, not built and not run.
+
+Fixed, each with a test:
+
+- **A touch after a stalled frame jumped to full light.** The lift moved by the whole time since the last
+  frame, so a stall of two seconds or more lit the room in one frame. A frame now moves it half a second
+  at most. Test: `a_touch_after_a_stalled_frame_eases_the_light_in_and_never_jumps`.
+- **A clock put forward by a day woke the room at 3 in the night.** The kept time had passed. Inside
+  another night the room now sleeps on to that night's morning. Test:
+  `a_clock_put_forward_into_another_night_does_not_light_the_room`.
+
+The clock, walked through:
+
+- One hour forward or back inside the night: the room stays asleep and the kept time follows the local
+  7:00 at the next frame. Forward past 7:00: it wakes over a minute. Back from after 7:00 to before it: it
+  is awake already and falls asleep again only after its still minutes.
+- A time zone twelve hours away: any hour from 21:00 to 7:00 becomes 9:00 to 19:00, so it wakes. The other
+  way it was awake, and stays so until it is still.
+- Not covered: lumap is off while the clock or zone goes back, and starts after the kept time but still in
+  the night by the new clock. The kept time is forgotten and the room starts awake, at the night's level.
+
+A touch brings the light up evenly over two seconds. The night's cap is laid on after that, so the room
+comes up to the night's level only when Evening wind-down is on; with it off it comes up to full.
+
+Not decided by reading:
+
+- **Who is a person.** `note_person` (older than this change) counts a changed `/show/`, `/surface/`,
+  `/output/`, `/source/` or `/cue/` value over OSC, and any changed MIDI control, as a person. Decision D12
+  says a program is not one. `messages_from_programs_never_wake_a_sleeping_room_and_a_control_does` pins
+  the OSC fader, so it was left. aa42789c lets such a message light a dark start as well.
+- Waking from *asleep* (`sleep_fade` in `tick_night_mode`) has the same jump after a stalled frame. Left:
+  other tests may step over it in one long tick.
+
+`a_blackout_pressed_after_the_wake_time_stays` and
+`a_game_in_a_room_that_started_asleep_is_dark_until_somebody_plays` pin what the code did before aa42789c;
+they do not fail without it.

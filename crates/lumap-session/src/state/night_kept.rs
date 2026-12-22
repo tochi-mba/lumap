@@ -130,13 +130,15 @@ impl super::NightRuntime {
 
     /// The morning has come for a room kept asleep, or the wake time for one asleep at any hour:
     /// it wakes, slowly. By day it wakes whatever time is kept: a clock or a time zone put right
-    /// in the night must not hold the room dark until the next morning.
+    /// in the night must not hold the room dark until the next morning. A clock put forward past
+    /// the kept time into another night does not light it: it sleeps on to that night's morning.
     pub(super) fn morning_came(&mut self, hours: Hours, out: &mut Decided) {
-        let over = self
-            .asleep_until
-            .is_some_and(|until| hours.day || hours.utc >= until);
-        if over || hours.up {
+        let passed = self.asleep_until.is_some_and(|until| hours.utc >= until);
+        let by_day = hours.day && self.asleep_until.is_some();
+        if hours.up || by_day || (passed && hours.morning.is_none()) {
             self.wake(Awake::Hours, out);
+        } else if passed {
+            self.hold_until_morning(hours, out);
         }
     }
 
@@ -238,6 +240,8 @@ impl Editor {
         let no_picture = self.presence_waits_for_camera();
         let started_dark = no_picture || self.ambient.presence_starts_dark();
         let before = self.presence_lift();
+        // A stalled frame moves it half a second at most: never a jump to full light.
+        let dt = out.dt.min(0.5);
         let lift = with_night_mut(self.session_id, |rt| {
             if started_dark && out.touched {
                 rt.lift_secs = WAKE_FADE_SECS;
@@ -247,9 +251,9 @@ impl Editor {
                 rt.lift_secs = MORNING_FADE_SECS;
             }
             rt.lift = if rt.lift_secs > 0.0 {
-                (rt.lift + out.dt / rt.lift_secs).min(1.0)
+                (rt.lift + dt / rt.lift_secs).min(1.0)
             } else {
-                (rt.lift - out.dt / MORNING_FADE_SECS).max(0.0)
+                (rt.lift - dt / MORNING_FADE_SECS).max(0.0)
             };
             rt.lift
         });
