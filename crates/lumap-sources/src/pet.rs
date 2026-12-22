@@ -4,9 +4,12 @@
 //! melted together) with glowing eyes, standing with its feet on the path of its
 //! [`PetConfig`]. Nothing is ever drawn below the path, so on a real ledge it stands on the
 //! ledge and not in it.
+//!
+//! That is the first Mote, for shows that have one. A pet with a
+//! [`PetLook`](lumap_core::pet::PetLook) is drawn by `pet_draw`, in the shape of its surface.
 
 use crate::{Frame, FrameSource};
-use lumap_core::pet::{PetConfig, PetMood, PetPose};
+use lumap_core::pet::{PetConfig, PetMoment, PetMood, PetPose, TURN};
 use lumap_core::project::SourceKind;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -22,6 +25,28 @@ pub const PET_FPS: f64 = 24.0;
 /// Mote's standing height in body half-widths, ears included.
 const HEIGHT_IN_R: f32 = 2.75;
 
+/// The longer and the shorter side a new pet's picture may have: a pet is as sharp as a wall of
+/// this size. Only the pet's own box is worked out, so a large picture costs little.
+const SHARP: (f64, f64) = (1920.0, 1080.0);
+/// Pictures a second a new pet is drawn at.
+const NEW_FPS: f64 = 30.0;
+/// The shape of a picture nothing shows yet.
+const WIDE: f64 = 16.0 / 9.0;
+
+/// The picture's size for a place `aspect` times as wide as it is high.
+fn size_for(aspect: Option<f64>) -> (u32, u32) {
+    let a = aspect
+        .filter(|a| a.is_finite() && *a > 0.0)
+        .unwrap_or(WIDE)
+        .clamp(1.0 / 12.0, 12.0);
+    let (long, short) = SHARP;
+    let ratio = a.max(a.recip());
+    let short = short.min(long / ratio);
+    let sides = (short * ratio, short);
+    let (w, h) = if a >= 1.0 { sides } else { (sides.1, sides.0) };
+    (w.round() as u32, h.round() as u32)
+}
+
 /// Live animated [`FrameSource`] drawing Mote according to [`PetConfig`].
 pub struct PetSource {
     config: PetConfig,
@@ -30,6 +55,20 @@ pub struct PetSource {
     /// The settings and the 24th of a second the kept picture was drawn for.
     drawn: Option<(u64, i64)>,
     cached: Option<Arc<Frame>>,
+    /// How many times as wide as high the place that shows it is.
+    aspect: Option<f64>,
+    /// The last moment asked for.
+    now: f64,
+    /// Set when somebody changes what a new pet does while it is on.
+    changed: Option<Changed>,
+}
+
+/// What a pet did when it was told to do something else. It goes on from there: it stays where
+/// it is and eases into the new pose, rather than jumping to the start of its path.
+#[derive(Clone, Copy)]
+struct Changed {
+    at: f64,
+    was: PetMoment,
 }
 
 impl PetSource {
@@ -41,6 +80,49 @@ impl PetSource {
             config,
             drawn: None,
             cached: None,
+            aspect: None,
+            now: 0.0,
+            changed: None,
+        }
+    }
+
+    /// The shape its picture has.
+    fn shape(&self) -> f64 {
+        let (w, h) = size_for(self.aspect);
+        f64::from(w) / f64::from(h)
+    }
+
+    /// What a new pet does at `t`.
+    fn moment(&self, t: f64) -> PetMoment {
+        let Some(Changed { at, was }) = self.changed.filter(|c| t >= c.at) else {
+            return self.config.moment(t, self.shape());
+        };
+        let here = PetConfig {
+            position: was.progress,
+            ..self.config.clone()
+        };
+        let into = t - at;
+        let mut m = here.moment(into, self.shape());
+        if m.since >= into {
+            // Still the first thing since the change.
+            (m.since, m.before) = (into, was.act);
+        }
+        let turned = (into / TURN).clamp(0.0, 1.0);
+        m.facing = was.facing + (m.facing - was.facing) * turned * turned * (3.0 - 2.0 * turned);
+        m
+    }
+
+    /// Draws a new pet, or the first Mote.
+    fn draw(&self, t: f64) -> Frame {
+        match self.config.build() {
+            Some(build) => crate::pet_draw::draw(
+                &self.config,
+                &build,
+                &self.moment(t),
+                t,
+                size_for(self.aspect),
+            ),
+            None => render_pet(&self.config, t),
         }
     }
 }
@@ -63,6 +145,10 @@ fn fingerprint(cfg: &PetConfig) -> u64 {
         p[1].to_bits().hash(&mut h);
     }
     cfg.gaps.hash(&mut h);
+    if let Some(look) = &cfg.look {
+        // Everything a look can hold has its place in its written form.
+        format!("{look:?}").hash(&mut h);
+    }
     h.finish()
 }
 
@@ -78,6 +164,19 @@ impl FrameSource for PetSource {
     fn configure(&mut self, kind: &SourceKind) {
         if let SourceKind::Pet(cfg) = kind {
             if &self.config != cfg {
+                let same_place = self.config.position.to_bits() == cfg.position.to_bits()
+                    && self.config.path == cfg.path;
+                let same_life = self.config.pose == cfg.pose
+                    && self.config.mood == cfg.mood
+                    && self.config.patrol.to_bits() == cfg.patrol.to_bits();
+                if !same_place || cfg.look.is_none() {
+                    self.changed = None;
+                } else if !same_life && self.config.look.is_some() && self.drawn.is_some() {
+                    self.changed = Some(Changed {
+                        at: self.now,
+                        was: self.moment(self.now),
+                    });
+                }
                 self.config = cfg.clone();
                 self.fingerprint = fingerprint(cfg);
             }
@@ -86,7 +185,12 @@ impl FrameSource for PetSource {
 
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         let t = if t.is_finite() { t } else { 0.0 };
-        let slot = (t * PET_FPS).floor() as i64;
+        let fps = if self.config.look.is_some() {
+            NEW_FPS
+        } else {
+            PET_FPS
+        };
+        let slot = (t * fps).floor() as i64;
         let key = (self.fingerprint, slot);
         if self.drawn == Some(key) {
             if let Some(kept) = &self.cached {
@@ -95,10 +199,21 @@ impl FrameSource for PetSource {
         }
         // Drawn for the slot's own instant, so the picture does not depend on when inside the
         // slot it was first asked for.
-        let frame = Arc::new(render_pet(&self.config, slot as f64 / PET_FPS));
+        self.now = slot as f64 / fps;
+        let frame = Arc::new(self.draw(self.now));
         self.drawn = Some(key);
         self.cached = Some(Arc::clone(&frame));
         Some(frame)
+    }
+
+    fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
+        // The first Mote keeps the one shape it always had.
+        let changes = self.config.look.is_some() && size_for(aspect) != size_for(self.aspect);
+        self.aspect = aspect;
+        if changes {
+            self.drawn = None;
+        }
+        changes
     }
 }
 
@@ -202,7 +317,7 @@ fn pose_rig(cfg: &PetConfig, t: f64, r: f32, stride: Option<f32>) -> Rig {
     };
     match cfg.pose {
         PetPose::Idle => {}
-        PetPose::Walk => {
+        PetPose::Walk | PetPose::Roam => {
             if let Some(phase) = stride {
                 // The foot swinging forward lifts; the other one stays on the path.
                 let (s, c) = phase.sin_cos();
@@ -382,7 +497,7 @@ impl Rig {
 /// How far through a step Mote is, in radians: by the distance walked while a patrol carries
 /// it (so its feet do not slide), by the clock while it walks on the spot.
 fn stride_phase(cfg: &PetConfig, progress: f64, moving: bool, t: f64, r: f32) -> Option<f32> {
-    if cfg.pose != PetPose::Walk {
+    if !matches!(cfg.pose, PetPose::Walk | PetPose::Roam) {
         return None;
     }
     if moving {

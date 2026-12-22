@@ -64,6 +64,8 @@ impl PetAct {
 /// What a pet is doing at one moment, and where. Lengths are in the picture's shorter side.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PetMoment {
+    /// How far along the path it is, by distance (`0.0..=1.0`).
+    pub progress: f64,
     /// Where its feet are on the path (or on the straight line across a gap), in the picture's
     /// `[0, 1]^2`.
     pub at: [f64; 2],
@@ -455,6 +457,7 @@ fn during(way: &Way, steps: &[Step], speed: f64, t: f64) -> PetMoment {
         way,
         d,
         PetMoment {
+            progress: 0.0,
             at: [0.0; 2],
             slope: 0.0,
             facing: s.face[0] + (s.face[1] - s.face[0]) * turned,
@@ -477,7 +480,9 @@ fn place(way: &Way, d: f64, moment: PetMoment) -> PetMoment {
     } else {
         (runs[1] / runs[0]).atan()
     };
+    let long = way.length();
     PetMoment {
+        progress: if long > 1e-9 { d / long } else { 0.0 },
         at: way.point(d),
         slope,
         ..moment
@@ -537,6 +542,7 @@ impl PetConfig {
             &way,
             home,
             PetMoment {
+                progress: 0.0,
                 at: [0.0; 2],
                 slope: 0.0,
                 facing: way.face(home, if self.home() > 0.5 { -1.0 } else { 1.0 }),

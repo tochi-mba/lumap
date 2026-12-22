@@ -498,3 +498,7 @@ fn smear(from: &[V3], to: &mut [V3], wide: usize, high: usize, r: usize, rows: b
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod tests;

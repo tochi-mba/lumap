@@ -266,7 +266,7 @@ impl SourceCore {
         src.configure_project(project);
         if matches!(
             s.kind,
-            SourceKind::Generator { .. } | SourceKind::TestPattern { .. }
+            SourceKind::Generator { .. } | SourceKind::TestPattern { .. } | SourceKind::Pet(_)
         ) && src.set_shown_aspect(crate::shown_aspect(project, id))
             && !src.is_live()
         {

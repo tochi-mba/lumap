@@ -65,6 +65,8 @@ pub mod pads_ui;
 pub mod pet_canvas;
 pub mod pet_illusion_ui;
 pub mod pet_ledge;
+pub mod pet_look_ui;
+pub mod pet_pictures;
 pub mod playlist;
 pub mod record;
 pub mod record_cut;

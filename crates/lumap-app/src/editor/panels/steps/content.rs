@@ -19,7 +19,7 @@ use super::{content_drop, content_widgets};
 use eframe::egui::{self, RichText};
 use lumap_core::illusion::{IllusionConfig, IllusionShape};
 use lumap_core::looks::LOOKS;
-use lumap_core::pet::PetConfig;
+use lumap_core::pet::{PetConfig, PetKind};
 use lumap_core::project::{
     Brush, GeneratorCategory, PaintInput, RoomEffect, RoomTuning, Source, SourceKind, TestPattern,
 };
@@ -221,7 +221,7 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
             size: 12.0,
             fade_seconds: 0.0,
         },
-        Tile::Pet => SourceKind::Pet(PetConfig::default()),
+        Tile::Pet => SourceKind::Pet(PetConfig::of_kind(PetKind::Mote)),
         Tile::Illusion(shape) => SourceKind::Illusion(IllusionConfig {
             shape: *shape,
             viewpoint: editor
@@ -781,7 +781,7 @@ fn render_creatures_section(
     query: &str,
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
-    let show_pet = matches_query(query, "Mote Pet", "creature mascot pet interactive");
+    let show_pet = matches_query(query, "Mote Pet", "creature mascot pet interactive cat dog bunny dragon owl axolotl slime ghost octopus robot");
     let show_dome = matches_query(
         query,
         "Dome over Your Mug",
@@ -811,7 +811,8 @@ fn render_creatures_section(
                 &mut clicked,
                 Tile::Pet,
                 "Mote Pet",
-                "Interactive room mascot with poses and moods",
+                "A small creature that lives on your wall and walks your real shelves. Make it a cat, a \
+                 dragon, a ghost and more, and dress it, in its settings.",
                 |_| None,
             );
         }
