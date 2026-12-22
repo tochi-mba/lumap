@@ -1,5 +1,5 @@
 //! The physics and nature room effects (Cascade and pool, Bioluminescent overgrowth, Room wave
-//! tank, Perching fireflies) on a room source's render thread: each keeps its simulation and
+//! tank, Perching fireflies, Hold still) on a room source's render thread: each keeps its simulation and
 //! the scan's [`RoomFields`] it was made from, and is fed the room's live signals every frame.
 //!
 //! The simulations themselves are in `lumap_vision::room_fx`. They run from the scan alone; the
@@ -7,10 +7,13 @@
 //! is located on this projector (or the Simulated Wall's light pointer stands in for it), and
 //! the sound by as much as the show's `audio_react` says.
 
+mod stillness;
+
 use super::{fields, Inputs};
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::fx_kit::sure_only;
+use lumap_vision::room_fx::stillness::{Sight, Stillness};
 use lumap_vision::room_fx::{self, AcousticRipples, Drive, Fireflies, ShadowVines, Waterfall};
 use lumap_vision::{Gray, Rgba};
 use std::sync::Arc;
@@ -21,6 +24,7 @@ enum Sim {
     Vines(ShadowVines),
     Ripples(AcousticRipples),
     Fireflies(Fireflies),
+    Stillness(Box<Stillness>),
 }
 
 /// A running physics and nature effect.
@@ -46,6 +50,7 @@ pub(super) fn owns(effect: RoomEffect) -> bool {
             | RoomEffect::ShadowVines
             | RoomEffect::AcousticRipples
             | RoomEffect::Fireflies
+            | RoomEffect::Stillness
     )
 }
 
@@ -72,6 +77,7 @@ impl Nature {
             RoomEffect::Waterfall => Sim::Waterfall(Waterfall::new(&fields, 0x5eed_0001)),
             RoomEffect::ShadowVines => Sim::Vines(ShadowVines::new(&fields, 0x5eed_0002)),
             RoomEffect::AcousticRipples => Sim::Ripples(AcousticRipples::new(&fields, 0x5eed_0003)),
+            RoomEffect::Stillness => Sim::Stillness(Box::new(Stillness::new(&fields, 0x5eed_0005))),
             _ => Sim::Fireflies(Fireflies::new(&fields, 0x5eed_0004)),
         };
         Self {
@@ -81,12 +87,14 @@ impl Nature {
         }
     }
 
-    fn step(&mut self, drive: &Drive<'_>, dt: f32) {
+    /// Moves it on by `dt` seconds of its own time, `real` seconds of the room's.
+    fn step(&mut self, drive: &Drive<'_>, sight: Sight, real: f32, dt: f32) {
         match &mut self.sim {
             Sim::Waterfall(s) => s.step(drive, dt),
             Sim::Vines(s) => s.step(drive, dt),
             Sim::Ripples(s) => s.step(drive, dt),
             Sim::Fireflies(s) => s.step(drive, dt),
+            Sim::Stillness(s) => s.step(drive, sight, real, dt),
         }
     }
 
@@ -96,6 +104,7 @@ impl Nature {
             Sim::Vines(s) => s.render(out, color, drive),
             Sim::Ripples(s) => s.render(out, color, drive),
             Sim::Fireflies(s) => s.render(out, color, drive),
+            Sim::Stillness(s) => s.render(out, color, drive),
         }
     }
 }
@@ -157,7 +166,8 @@ pub(super) fn render(
     } else {
         0.0
     };
-    nature.step(&drive, (dt * pace) as f32);
+    let sight = stillness::sight(inputs, look.tuning.camera_react);
+    nature.step(&drive, sight, dt as f32, (dt * pace) as f32);
     nature.render(out, look.color, &drive);
     room_fx::apply_clutter_mask(out, &fields, look.tuning.respect_clutter);
 }

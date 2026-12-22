@@ -242,11 +242,13 @@ pub enum RoomEffect {
     AcousticRipples,
     /// Fireflies perch on the ledges and come to flash together.
     Fireflies,
+    /// Flowers grow round whoever holds still, and scatter as petals when they move.
+    Stillness,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -263,6 +265,7 @@ impl RoomEffect {
         Self::ShadowVines,
         Self::AcousticRipples,
         Self::Fireflies,
+        Self::Stillness,
     ];
 
     /// What the library calls it.
@@ -284,6 +287,7 @@ impl RoomEffect {
             Self::ShadowVines => "Bioluminescent overgrowth",
             Self::AcousticRipples => "Room wave tank",
             Self::Fireflies => "Perching fireflies",
+            Self::Stillness => "Hold still",
         }
     }
 
@@ -308,6 +312,7 @@ impl RoomEffect {
             Self::Waterfall | Self::AcousticRipples => [0.2, 0.65, 1.0, 1.0],
             Self::ShadowVines => [0.1, 1.0, 0.65, 1.0],
             Self::Fireflies => [1.0, 0.78, 0.25, 1.0],
+            Self::Stillness => [1.0, 0.5, 0.66, 1.0],
         }
     }
 
@@ -330,6 +335,7 @@ impl RoomEffect {
             Self::ShadowVines => "Glowing vines creep out of the room's shadows and bloom.",
             Self::AcousticRipples => "Waves ripple across the wall and bounce off its edges.",
             Self::Fireflies => "Fireflies settle on ledges and learn to flash together.",
+            Self::Stillness => "Hold still and flowers open round you. Move and they scatter.",
         }
     }
 
@@ -370,7 +376,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::Stillness => true,
         }
     }
 
@@ -401,7 +408,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::Stillness => true,
         }
     }
 
@@ -425,7 +433,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::Stillness => true,
         }
     }
 
@@ -478,7 +487,7 @@ impl RoomEffect {
                 ScanLayer::Unreached,
                 ScanLayer::Clutter,
             ],
-            Self::Fireflies => &[
+            Self::Fireflies | Self::Stillness => &[
                 ScanLayer::Edges,
                 ScanLayer::Features,
                 ScanLayer::Clutter,
@@ -698,6 +707,7 @@ mod tests {
             RoomEffect::ShadowVines,
             RoomEffect::AcousticRipples,
             RoomEffect::Fireflies,
+            RoomEffect::Stillness,
         ];
         assert_eq!(&RoomEffect::ALL[11..], &nature);
         for e in nature {
@@ -718,11 +728,14 @@ mod tests {
             .scan_tags()
             .contains(&ScanLayer::Albedo));
         // Their names in a project file.
-        for (e, name) in
-            nature
-                .into_iter()
-                .zip(["waterfall", "shadow_vines", "acoustic_ripples", "fireflies"])
-        {
+        let names = [
+            "waterfall",
+            "shadow_vines",
+            "acoustic_ripples",
+            "fireflies",
+            "stillness",
+        ];
+        for (e, name) in nature.into_iter().zip(names) {
             let text = toml::to_string(&Named { effect: e }).unwrap();
             assert_eq!(text.trim(), format!("effect = \"{name}\""));
             assert_eq!(toml::from_str::<Named>(&text).unwrap().effect, e);

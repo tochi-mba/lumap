@@ -23,6 +23,8 @@ pub struct Lamp {
     pub trigger: f32,
     /// How far its trigger is held down, 0 to 1.
     pub held: f32,
+    /// How hard it is being shaken, 0 to 1.
+    pub shake: f32,
 }
 
 /// The lamps in one picture.

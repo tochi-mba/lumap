@@ -4,6 +4,7 @@
 use super::{signals, LiveSignals, Runtime};
 use crate::Editor;
 use lumap_core::game::ControllerLocation;
+use lumap_core::rules::shake::ShakeDetector;
 use lumap_vision::room_fx::{Lamp, Lamps};
 use std::time::Instant;
 
@@ -16,6 +17,29 @@ fn song_beat(editor: &Editor, now: f64) -> Option<signals::KnownBeat> {
     let path = &editor.project.soundtrack.tracks.get(track)?.path;
     let song = editor.project.beatmap.song(path)?;
     signals::known_beat(song, into, now)
+}
+
+/// How one lamp is shaken: a pulse that rises at once and dies away.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Shaken {
+    watch: ShakeDetector,
+    pulse: signals::Trigger,
+}
+
+impl Shaken {
+    /// The pulse at `now` for a lamp whose acceleration is `accel` (`None` for one that does
+    /// not say), 1 the moment it is shaken.
+    fn feel(&mut self, accel: Option<[f32; 3]>, now: f64) -> f32 {
+        let shaken = match accel {
+            Some(accel) => self.watch.feed(now, accel),
+            None => {
+                self.watch.reset();
+                false
+            }
+        };
+        self.pulse.feel(if shaken { 1.0 } else { 0.0 }, now);
+        self.pulse.now(now).0
+    }
 }
 
 impl Runtime {
@@ -61,6 +85,8 @@ impl Runtime {
         let lamps = editor.room_lamps();
         self.triggers
             .retain(|id, _| lamps.iter().any(|l| l.id == *id));
+        self.shakes
+            .retain(|id, _| lamps.iter().any(|l| l.id == *id));
         self.lamps.clear();
         for lamp in lamps {
             let trigger = self.triggers.entry(lamp.id.clone()).or_default();
@@ -68,6 +94,10 @@ impl Runtime {
             let (pulse, held) = trigger.now(secs);
             out.trigger_pulse = out.trigger_pulse.max(pulse);
             out.trigger_held = out.trigger_held.max(held);
+            let pad = editor.game.pads.find(&lamp.id).map(|p| p.state);
+            let accel = pad.filter(|s| s.connected && s.motion).map(|s| s.accel);
+            let shaken = self.shakes.entry(lamp.id.clone()).or_default();
+            let shake = shaken.feel(accel, secs);
             // Its place, or where its controller points while it has none.
             let Some(place) = lamp.at else {
                 continue;
@@ -77,6 +107,7 @@ impl Runtime {
                 rgb: lamp.rgb.map(|c| f32::from(c) / 255.0),
                 trigger: pulse,
                 held,
+                shake,
                 ..Lamp::default()
             };
             self.lamps.push((standing, place));
@@ -93,5 +124,29 @@ impl Runtime {
             at.map(|pos| Lamp { pos, ..*lamp })
         };
         self.lamps.iter().filter_map(on).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shaken_lamp_gives_one_pulse_and_a_resting_one_none() {
+        let mut lamp = Shaken::default();
+        let mut most = 0.0f32;
+        for i in 0..60 {
+            most = most.max(lamp.feel(Some([0.0, 0.0, 1.0]), f64::from(i) / 60.0));
+        }
+        assert!(most < 1e-6, "resting: {most}");
+        let mut told = 0;
+        for i in 0..36 {
+            // Five swings a second, well over what counts as one.
+            let g = if i % 12 < 6 { 2.6 } else { 0.4 };
+            let pulse = lamp.feel(Some([0.0, 0.0, g]), 1.0 + f64::from(i) / 60.0);
+            told += u32::from(pulse > 0.99);
+        }
+        assert_eq!(told, 1, "one shake, one pulse");
+        assert!(lamp.feel(None, 9.0) < 0.01, "gone, it dies away");
     }
 }

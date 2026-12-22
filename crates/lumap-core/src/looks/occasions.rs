@@ -54,17 +54,17 @@ const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["wedding", "engagement", "proposal", "marriage"],
         looks: &["Anniversary", "Cherry blossoms", "Candlelight", "Sky lanterns", "Cathedral stained glass"],
-        effects: &["Kintsugi"],
+        effects: &["Kintsugi", "Hold still"],
     },
     Occasion {
         words: &["valentine", "love", "romantic", "romance", "date"],
         looks: &["Anniversary", "Candlelight", "Sky lanterns"],
-        effects: &[],
+        effects: &["Hold still"],
     },
     Occasion {
         words: &["calm", "relax", "relaxing", "peaceful", "quiet", "soothing", "zen", "yoga", "meditation", "spa"],
         looks: &["Northern lights", "Water caustics", "Rain on glass", "Window light", "Ink flow", "Topo contours", "Kyoto rain window", "Starfield"],
-        effects: &["Perching fireflies", "Room wave tank"],
+        effects: &["Perching fireflies", "Room wave tank", "Hold still"],
     },
     Occasion {
         words: &["sleep", "sleepy", "bedtime", "bedroom", "nursery"],
@@ -74,12 +74,12 @@ const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["kids", "kid", "children", "child", "playroom"],
         looks: &["Tetris", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet"],
-        effects: &["Marble run", "Bouncing light", "Letters"],
+        effects: &["Marble run", "Bouncing light", "Letters", "Hold still"],
     },
     Occasion {
         words: &["spring"],
         looks: &["Cherry blossoms"],
-        effects: &["Bioluminescent overgrowth"],
+        effects: &["Hold still", "Bioluminescent overgrowth"],
     },
     Occasion {
         words: &["summer", "sunny", "morning"],

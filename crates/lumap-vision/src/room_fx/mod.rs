@@ -22,11 +22,13 @@ pub use topography::{Ground, Topography};
 pub mod fireflies;
 pub mod nature;
 pub mod ripples;
+pub mod stillness;
 pub mod vines;
 pub mod waterfall;
 
 pub use fireflies::Fireflies;
 pub use nature::{apply_clutter_mask, Drive};
 pub use ripples::AcousticRipples;
+pub use stillness::Stillness;
 pub use vines::ShadowVines;
 pub use waterfall::Waterfall;

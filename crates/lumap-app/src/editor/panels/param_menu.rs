@@ -13,7 +13,7 @@ use lumap_core::blend::EdgeBlend;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::fit::FOCUS;
-use lumap_core::project::{ColorAdjust, Fit, Project, RoomTuning, SourceKind};
+use lumap_core::project::{ColorAdjust, Fit, Project, SourceKind};
 use lumap_session::plain_words;
 use std::time::Instant;
 
@@ -221,7 +221,7 @@ fn source_default(kind: &SourceKind, rest: &[&str]) -> Option<ParamValue> {
         (["dial"], SourceKind::Generator { pattern, .. }) => pattern
             .dial()
             .map(|d| ParamValue::Number(f64::from(d.default))),
-        ([name], SourceKind::Room { .. }) => RoomTuning::default().param(name),
+        ([name], SourceKind::Room { effect, .. }) => effect.start_tuning().param(name),
         _ => None,
     }
 }
@@ -615,7 +615,7 @@ pub(in crate::editor::panels) fn output_pill_menu(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use lumap_core::project::demo_project;
+    use lumap_core::project::{demo_project, RoomTuning};
 
     fn num(v: Option<ParamValue>) -> f64 {
         v.and_then(|v| v.as_f64()).unwrap()

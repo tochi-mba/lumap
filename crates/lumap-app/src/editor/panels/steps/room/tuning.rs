@@ -31,6 +31,21 @@ pub(super) fn reads_tuning(effect: RoomEffect) -> bool {
     effect.uses_audio() || effect.uses_controller() || effect.uses_live_camera_bonus()
 }
 
+/// What the camera does for `effect`, with its reaction `on` or off.
+fn camera_words(effect: RoomEffect, on: bool) -> &'static str {
+    match (effect, on) {
+        (RoomEffect::Stillness, true) => {
+            "Stand where the projector's light throws your shadow on the wall, and hold still."
+        }
+        (RoomEffect::Stillness, false) => {
+            "The camera stays off, so nobody is seen. Flowers grow round controllers held still, \
+             and along the room's edges."
+        }
+        (_, true) => "People's shadows join in while the camera watches.",
+        (_, false) => "Runs from the scan alone; the camera stays off.",
+    }
+}
+
 /// The badges for the scan layers `effect` reads, in badge order.
 fn badges(ui: &mut egui::Ui, effect: RoomEffect) {
     let tags = effect.scan_tags();
@@ -156,13 +171,9 @@ pub(super) fn controls(
             |tuning, on| tuning.camera_react = on,
         );
         ui.label(
-            RichText::new(if t.camera_react {
-                "People's shadows join in while the camera watches."
-            } else {
-                "Runs from the scan alone; the camera stays off."
-            })
-            .weak()
-            .small(),
+            RichText::new(camera_words(effect, t.camera_react))
+                .weak()
+                .small(),
         );
     }
     if effect.uses_controller() {

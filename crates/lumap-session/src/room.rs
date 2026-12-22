@@ -537,7 +537,8 @@ fn render_room_effect(
         | RoomEffect::Waterfall
         | RoomEffect::ShadowVines
         | RoomEffect::AcousticRipples
-        | RoomEffect::Fireflies => {}
+        | RoomEffect::Fireflies
+        | RoomEffect::Stillness => {}
     }
 }
 
@@ -690,8 +691,9 @@ pub struct Runtime {
     born: Option<Instant>,
     /// Follows the room's sound for the effects.
     ear: signals::Ear,
-    /// Follows each lamp's triggers for the effects, by the controller's id.
+    /// Follows each lamp's triggers, and how it is shaken, by the controller's id.
     triggers: HashMap<String, signals::Trigger>,
+    shakes: HashMap<String, listening::Shaken>,
     /// The lamps located when the room was last listened to, with where each stands.
     lamps: Vec<(Lamp, ControllerLocation)>,
     /// Each paint source's newest frame, by source id, shared with the thread that draws it.

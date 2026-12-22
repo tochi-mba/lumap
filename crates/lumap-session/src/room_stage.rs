@@ -182,7 +182,7 @@ fn signals(scene: Scene, t: f64) -> LiveSignals {
                         pos,
                         rgb,
                         trigger: (-since / 0.25).exp() as f32,
-                        held: 0.0,
+                        ..Lamp::default()
                     }
                 })
                 .collect();
