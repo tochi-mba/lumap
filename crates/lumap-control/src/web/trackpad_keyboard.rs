@@ -46,8 +46,8 @@ pub const ERR_KEYBOARD_BLACKOUT: &str = "Cannot type on the computer during blac
 
 /// What a link that may be a program is told when it types "yes" to the companion.
 pub const ERR_YES_FROM_A_LINK: &str = "Nothing was approved: this link may be a program, and a \
-     program cannot say yes for a person. Say yes on the computer, aloud, or on a phone that \
-     joined with an invitation.";
+     program cannot say yes for a person. Say yes on the computer, aloud, or on a phone lumap \
+     knows by name: open an invitation on it, or type a PIN made for it under This phone.";
 
 /// Transient runtime toggles gating OS pointer & keyboard control from phones.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

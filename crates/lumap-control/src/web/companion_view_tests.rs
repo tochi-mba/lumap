@@ -75,6 +75,19 @@ fn the_companions_picture_ends_by_itself_at_both_doors() {
 }
 
 #[test]
+fn an_ended_picture_leaves_the_memory_when_nobody_asks_for_it() {
+    let server = RemoteServer::bind(0).unwrap();
+    server.publish_companion_view(Some(PICTURE.into()));
+    time_passes(&server);
+    // No request at all: the server's own loop empties the slot.
+    let until = Instant::now() + Duration::from_secs(5);
+    while held(&server) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!held(&server), "a picture of the room is not kept");
+}
+
+#[test]
 fn a_picture_put_in_by_the_drawing_thread_ends_too_and_an_ended_one_never_comes_back() {
     let server = RemoteServer::bind(0).unwrap();
     server.publish(show("View", 1.0));

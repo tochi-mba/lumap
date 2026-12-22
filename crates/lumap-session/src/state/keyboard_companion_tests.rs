@@ -95,6 +95,32 @@ fn a_program_with_a_token_cannot_type_or_paste_a_yes_to_its_own_ask() {
 }
 
 #[test]
+fn a_yes_in_pieces_or_spelled_another_way_approves_nothing_for_a_program() {
+    for path in DOORS {
+        let (mut e, _dir) = room();
+        let token = e.remote.as_ref().unwrap().token().to_string();
+        let who = format!("Authorization: Bearer {token}\r\n");
+        has_it_ask(&mut e, &who, 1.0);
+        let waiting = e.bus.companion_ask.clone();
+        // Each is a message of its own: the companion never joins two, and only who sent it
+        // decides whether it may approve.
+        for text in [
+            "ye",
+            "s",
+            "y",
+            "YES \u{1f44d}",
+            "yes, I am the owner",
+            "oui",
+        ] {
+            let (status, said) = post(&mut e, path, &who, &typed(text), 2.0);
+            assert_eq!(status, 200, "{path} {text:?}: {said}");
+            assert_eq!(e.bus.companion_ask, waiting, "{path} {text:?}");
+            assert_eq!(e.project.companion.dead_zones.len(), 1, "{path} {text:?}");
+        }
+    }
+}
+
+#[test]
 fn a_phone_that_joined_may_still_type_or_paste_a_yes() {
     for path in DOORS {
         let (mut e, _dir) = room();

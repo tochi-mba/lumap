@@ -77,3 +77,27 @@ clippy with `-D warnings`, `node --test tests/remote/*.test.mjs`, and `cargo xta
 
 The exported SDK clients send no token, so they are answered 401 on every route, before and after
 this (`sdk.rs` is another crew's). The session handing over its own end time.
+
+## Second reading 2026-12-22
+
+By reading only; nothing compiled or run but the page tests (226 pass, before the fixes; the fixes touch no page file).
+
+- Both doors go through `view_still_given`, which refuses and empties the slot. But it emptied it only
+  when somebody asked, so an idle lumap kept the last picture for ever. **Fixed:** the server's loop
+  (`intake::serve_in_lanes`, about every 50 ms) empties an ended slot; test
+  `an_ended_picture_leaves_the_memory_when_nobody_asks_for_it`.
+- A refused read (401, 403) returns before `serve_view` and wakes nothing. A permitted read asks for a
+  frame, as every POST and MCP call already did.
+- The move out of `mod.rs`: `recent_view_request` and `recent_events_read` are unchanged; the other
+  functions differ only by the end time, the wake and the refusal's words. No file is over 1000 lines.
+- The exported SDK clients send no token (read in `sdk.rs`): 401 before and after. The guide for them did
+  not say so; it does now. The header rule moved to *Changed* in the CHANGELOG.
+- The words "nobody has asked the companion anything in the last 30 seconds" are not true until
+  `companion-view-waits-for-a-person` is in: today a program that keeps reading gets new pictures with nobody
+  talking. Land them together. `view_png_target()` also gives the picture still in the slot 30 s more
+  each time a new one is asked for. Both are on the to-do.
+- Compiler: `attach` takes `impl FnOnce() -> Box<dyn Fn() + Send + Sync>`, so the test's box coerces.
+
+For the lane, first: `cargo nextest run -p lumap-control --all-features -E 'test(/companion_view_tests/)'`.
+Most likely to fail to compile: `companion_view_tests.rs` (`wake.attach`, names through `use super::*`),
+`companion.rs` (`&mut slot` of a guard to `drop_ended_view`), `mcp_route.rs` (the new argument).

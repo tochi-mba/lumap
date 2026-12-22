@@ -67,3 +67,30 @@ Nothing of its own.
 ## Left on the to-do
 
 Nothing of the claim. The to-do's own file belongs to the fourth crew.
+
+## Second reading 2026-12-22
+
+By reading only; nothing compiled or run but the page tests (`node --test`, 226 pass, before the fixes; the fixes touch no page file).
+
+- **What stops a yes is who sent it, not the spelling.** `approve_companion_ask_for` refuses every
+  asker `may_say_yes` refuses, and nothing else approves. `says_yes` only chooses between the 403 and an
+  ordinary message, so a missed spelling ("y", a thumbs-up, "oui") is an ordinary message. Each POST
+  is a message of its own and the companion never joins two, so "ye" then "s" approves nothing.
+- **A phone that only scanned the QR code is refused**, and the page says so: its Yes button is hidden
+  and it is told to answer on the computer or to get a name with a PIN from the computer. It errs on
+  the safe side. **A program that has an open Room invitation's code is let in as a phone**: that errs
+  on the open side, but it is narrower than before, when the Room token alone was enough. An
+  invitation is made by the owner, lasts 10 minutes or until closed, lets in at most 64, and no route
+  found gives out its code. A Full token can also press Allow for a Full invitation it opened
+  itself, if it has that code.
+- **Still open, older than this change:** with *Allow remote keyboard* or *Let phones move the pointer*
+  on (both start off), a program can type or click Yes in lumap's own window and be taken for the
+  owner. To-do `remote-keyboard-cannot-press-yes-in-lumap`.
+- Fixed: the refusal names the PIN too; a test for pieces and other spellings (it guards; it passes
+  without the change too).
+- Compiler: `ref typed` in the guard is not used after it, so `Box::new(command)` may move; the `None`
+  arm holds no borrow of `typed`. Both should pass.
+
+For the lane, first: `cargo nextest run -p lumap-session -E 'test(/keyboard_companion_tests/)'`. Most likely
+to fail to compile: `keyboard_companion_tests.rs` (`let InviteOutcome::Granted { .. } = ... else`), the
+`TrackpadKeyboard` arm in `companion_rights.rs`, the guard in `roles.rs`.

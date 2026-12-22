@@ -15,7 +15,8 @@ Written: the server ends each picture 30 s after it was published, checked at bo
 Left:
 - Prove it: docs/plans/untested/companion-picture-ends-by-itself.md has the commands. A second agent reads it.
 - The exported SDK clients (crates/lumap-core/src/companion/sdk.rs) send no token at all, so every call of theirs is answered 401, before and after this. Give both clients a token argument, sent as Authorization: Bearer from _req and from view_png / viewPng, say so in the exported README, and add a test that runs a client against the real server.
-- The 30 s here count from the picture, the session's from the person's words, so a picture drawn in the last second of the session's 30 can be read up to 30 s after them if the app then sleeps. If that is too long, have the session hand over when its own time ends.
+- The 30 s here count from the picture, the session's from the person's words, so a picture drawn in the last second of the session's 30 can be read up to 30 s after them if the app then sleeps. Accepted for now (second reading); have the session hand over its own end time once companion-view-waits-for-a-person is in. view_png_target() also gives the picture already in the slot 30 s more when a new one is asked for, so a drawing that keeps failing keeps the old one while a program polls: the handed-over end time cures that too.
+- Until companion-view-waits-for-a-person is in, a program that keeps reading gets new pictures without anyone talking to the companion, and the refusal "nobody has asked the companion anything in the last 30 seconds" (and the guide's words) says more than is true. Land them together.
 
 Done: the tests pass, a reviewer has read it, and an exported client reads the events and the picture with a token.
 

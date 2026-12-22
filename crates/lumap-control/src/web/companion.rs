@@ -319,6 +319,14 @@ fn drop_ended_view(slot: &mut Option<Vec<u8>>, ends: &AtomicU64, now: u64) {
     }
 }
 
+/// Empties the slot when its picture's end has come, whether or not anybody asks for it: called
+/// from the server's own loop, so a picture of the room is not kept in memory while lumap is idle.
+pub(super) fn empty_ended_view(served: &Served<'_>) {
+    if let Ok(mut slot) = served.view.lock() {
+        drop_ended_view(&mut slot, served.view_ends, unix_secs());
+    }
+}
+
 /// The picture that may be given out at `now` (Unix seconds). One past its end is dropped here,
 /// whichever door asked, whether or not the app draws a frame.
 pub(crate) fn view_still_given(

@@ -220,6 +220,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- **For programs that use the companion API:** `GET /api/companion/events` and `GET /api/companion/view.png` now need the token in a header, `Authorization: Bearer <token>` or `X-Lumap-Token: <token>`. A `?token=` in the address alone is answered 403. MCP clients change nothing.
 - Every room effect now starts in a colour of its own instead of white, and Fireflies glow, light the shelves they land on, and send a ring of light across the room now and then. Shows you saved keep their colours.
 - Double-clicking a show file while lumap is already open now opens that show in the open lumap and brings its window forward (asking about unsaved changes first); during a live show, or while lumap is waiting for you to answer a question, it opens nothing and says why.
 - Game Mode now switches on and off whole from OSC (`/game/enabled`), the phone and the lab. During a show the switch lasts only until you leave show mode and is never saved, and a cue GO never ends a game the show has on. A game message lumap can't use is refused with a short reason on the status line and on OSC feedback.
@@ -240,8 +241,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
-- The picture the companion's AI may fetch now ends by itself after 30 seconds, even while lumap is idle, and a link on another website can no longer fetch it or make lumap believe an outside AI is listening. Programs must send their token in a header to read the companion's events and picture.
-- A program that holds a phone link's token can no longer say *yes* to what the companion asked by typing or pasting it through the phone remote's keyboard: only the computer, a voice in the room or a phone that joined with an invitation can.
+- The picture the companion's AI may fetch now ends by itself after 30 seconds, even while lumap is idle, and a link on another website can no longer fetch it or make lumap believe an outside AI is listening.
+- A program that holds a phone link's token can no longer say *yes* to what the companion asked by typing or pasting it through the phone remote's keyboard: only the computer, a voice in the room or a phone that joined with an invitation or its own PIN can.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".
