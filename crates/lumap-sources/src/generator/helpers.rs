@@ -165,12 +165,24 @@ impl TimedLayer {
 
     /// The layer for canvas `c`, worked out with `make` only if none is kept for its size. The
     /// one that has been kept longest makes room.
+    ///
+    /// Working one out can take as long as a frame of the show, so nobody waits for it but the
+    /// caller: two callers new to the same size may both work it out, and the first is kept.
     pub(super) fn get(&self, c: &Canvas, make: impl FnOnce(&Canvas) -> Timed) -> Arc<Timed> {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(layer) = kept.iter().find(|l| (l.w, l.h) == (c.w, c.h)) {
-            return Arc::clone(layer);
+        let lock = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let find = |kept: &[Arc<Timed>]| {
+            let same = kept.iter().find(|l| (l.w, l.h) == (c.w, c.h));
+            same.cloned()
+        };
+        let ready = find(&lock());
+        if let Some(layer) = ready {
+            return layer;
         }
         let layer = Arc::new(make(c));
+        let mut kept = lock();
+        if let Some(first) = find(&kept) {
+            return first;
+        }
         if kept.len() >= SIZES {
             kept.remove(0);
         }

@@ -322,6 +322,32 @@ fn a_timed_layer_is_worked_out_once_a_size() {
 }
 
 #[test]
+fn a_size_being_worked_out_holds_up_no_other() {
+    static KEPT: TimedLayer = TimedLayer::new();
+    let flat = |c: &Canvas| Timed::new(c, |u, _| (u, 1.0));
+    let (small, big) = (Canvas::new(8, 8), Canvas::new(16, 8));
+    let ready = KEPT.get(&small, flat);
+    let first = Cell::new(None);
+    let layer = KEPT.get(&big, |c| {
+        // While the big one is being worked out, from another thread: the small one is handed
+        // over, and somebody else who wants the big one gets one of their own.
+        let (sent, got) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sent.send((KEPT.get(&small, flat), KEPT.get(&big, flat)));
+        });
+        let (same, other) = got
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .unwrap();
+        assert!(Arc::ptr_eq(&ready, &same));
+        first.set(Some(other));
+        flat(c)
+    });
+    // The one that was there first is the one everybody has.
+    assert!(Arc::ptr_eq(&layer, &first.take().unwrap()));
+    assert!(Arc::ptr_eq(&layer, &KEPT.get(&big, flat)));
+}
+
+#[test]
 fn a_relief_is_lit_from_the_upper_left() {
     let c = Canvas::new(16, 16);
     let flat = relief(&c, &vec![0.03; 256]);

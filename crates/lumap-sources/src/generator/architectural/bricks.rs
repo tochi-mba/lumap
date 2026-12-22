@@ -1,10 +1,10 @@
 //! A brick wall that breathes in waves. Each brick stands a little proud of its black mortar,
 //! its edges rounded and lit from the upper left, so the wall looks laid and not printed.
 //!
-//! What a place's light can do is held by how it is drawn. A brick breathes in and out 1.3
-//! radians a second at speed 1, so just over two times a second at speed 10. The relief never
-//! moves, and the music only ever dims the whole wall by under a tenth of full light
-//! ([`AudioPulse::softened`]), too little to add a rise of its own.
+//! What a place's light can do is held by how it is drawn. A brick breathes in and out once in
+//! 6.3 s ([`BREATH`]), so 1.6 times a second at speed 10: never more than two rises in any
+//! second. The relief never moves, and the music only ever dims the whole wall by under a tenth
+//! of full light ([`AudioPulse::softened`]), too little to add a rise of its own.
 
 use super::super::canvas::{cover, smoothstep, Canvas};
 use super::super::helpers::{relief, Timed, TimedLayer};
@@ -24,6 +24,9 @@ const BEVEL: f64 = 0.02;
 /// How rough a brick's face is, in the same measure, and how many grains go along the
 /// picture's short side.
 const GRAIN: (f64, f64) = (0.0008, 60.0);
+/// How fast a brick breathes, in radians a second at speed 1. Any faster than this, and three
+/// rises fit in one second at speed 10.
+const BREATH: f64 = 1.0;
 /// The brightest a brick gets: what the flat face of one reaches at the top of its breath. Its
 /// lit edges stop there too, so nothing is pure white.
 const BRIGHTEST: f64 = 0.95;
@@ -95,7 +98,9 @@ pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Fra
         }
         let (u, v) = c.uv(x, y);
         let (row, col, _, _) = cell(u, v);
-        let breathe = (t * 1.3 - (col + row * 0.5) * 0.6).sin().mul_add(0.35, 0.6);
+        let breathe = (t * BREATH - (col + row * 0.5) * 0.6)
+            .sin()
+            .mul_add(0.35, 0.6);
         (breathe * lit).min(BRIGHTEST) * gain
     })
 }
@@ -180,7 +185,7 @@ mod tests {
     }
 
     #[test]
-    fn no_place_brightens_more_than_three_times_a_second_whatever_the_speed_and_the_music() {
+    fn no_place_brightens_more_than_twice_a_second_whatever_the_speed_and_the_music() {
         for speed in [10.0, -10.0, 3.0] {
             for loud in [false, true] {
                 let n = most_rises(|i| {
@@ -188,7 +193,7 @@ mod tests {
                     let t = i as f64 / RATE as f64 * speed;
                     render_live(KIND, t, WHITE, 48, 48, pulse)
                 });
-                assert!((1..=3).contains(&n), "{n} at speed {speed}, music {loud}");
+                assert!((1..=2).contains(&n), "{n} at speed {speed}, music {loud}");
             }
         }
     }

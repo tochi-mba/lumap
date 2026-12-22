@@ -184,7 +184,7 @@ mod tests {
     }
 
     #[test]
-    fn no_place_brightens_more_than_three_times_a_second_whatever_the_speed_and_the_music() {
+    fn no_place_brightens_more_than_twice_a_second_whatever_the_speed_and_the_music() {
         for speed in [10.0, -10.0, 3.0] {
             for loud in [false, true] {
                 let n = most_rises(|i| {
@@ -192,7 +192,7 @@ mod tests {
                     let t = i as f64 / RATE as f64 * speed;
                     render_live(KIND, t, WHITE, 64, 64, pulse)
                 });
-                assert!((1..=3).contains(&n), "{n} at speed {speed}, music {loud}");
+                assert!((1..=2).contains(&n), "{n} at speed {speed}, music {loud}");
             }
         }
     }
