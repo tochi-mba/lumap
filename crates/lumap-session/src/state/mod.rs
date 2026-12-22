@@ -369,6 +369,9 @@ pub struct Editor {
     pub av_sync: AvSyncCoordinator,
     /// Active pre-show countdown waiting to fire GO.
     pub countdown: Option<music::ActiveCountdown>,
+    /// The show as *Stop all* left it, until a cue goes: what *Take it back* brings back and
+    /// where *Start again from here* starts (`stopped.rs`).
+    pub(super) stopped: Option<stopped::Stopped>,
     /// A setlist's countdown to its next show, while one runs: seconds left, seconds in all
     /// and what to say. The projectors show it as they show the show's own countdown.
     pub setlist_countdown: Option<(f64, f64, String)>,
@@ -626,6 +629,7 @@ impl Editor {
             pending_phone_assistant: Vec::new(),
             av_sync: AvSyncCoordinator::new(),
             countdown: None,
+            stopped: None,
             setlist_countdown: None,
             last_go: None,
             midi_learn_range: None,
@@ -865,6 +869,7 @@ mod steps;
 use steps::SetSourceKind;
 pub use steps::Snapshot;
 pub mod stick_rest;
+pub mod stopped;
 pub mod text_places;
 pub mod tool_stage;
 pub mod try_out;

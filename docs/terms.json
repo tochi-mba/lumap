@@ -345,7 +345,7 @@
   {"name": "fade", "also": [], "how": "H", "goes_to": "perform/cues.md", "group": "Running the show", "says": "The seconds a cue takes to arrive from the one before."},
   {"name": "GO", "also": [], "how": "N", "goes_to": "perform/cues.md", "group": "Running the show", "says": "The button, and Space, that fades to the next cue."},
   {"name": "follow-on", "also": [], "how": "W", "goes_to": "perform/self-running-list.md", "group": "Running the show", "says": "A cue that starts by itself when the one before has finished, so the list of cues runs itself."},
-  {"name": "Stop all", "also": [], "how": "N", "goes_to": "perform/cues.md", "group": "Running the show", "says": "Stops the fade, the cues that would follow, the countdown and the music. The look stays on the wall, and GO carries on with the next cue."},
+  {"name": "Stop all", "also": [], "how": "N", "goes_to": "perform/cues.md", "group": "Running the show", "says": "Stops the fade, the cues that would follow, the countdown and the music. The look stays on the wall, and GO carries on with the next cue. For 10 seconds Take it back undoes it."},
   {"name": "From the top", "also": [], "how": "N", "goes_to": "perform/self-running-list.md", "group": "Running the show", "says": "Sends the first cue again: the show and its music start from the beginning."},
   {"name": "GO guard", "also": [], "how": "N", "goes_to": "perform/cues.md", "group": "Running the show", "says": "The seconds after a GO during which another GO is ignored, so a doubled press does not skip a cue."},
   {"name": "countdown", "also": [], "how": "H", "goes_to": "perform/console.md#greyed-out-buttons-and-the-countdown", "group": "Running the show", "says": "A clock on the projectors that counts down to the first cue."},

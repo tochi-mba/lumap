@@ -4,7 +4,7 @@
 
 use super::super::LumapApp;
 use super::*;
-use crate::editor::panels::steps::scrub::WAITS_LABEL;
+use crate::editor::panels::steps::scrub::{SCRUB_LABEL, START_AGAIN, TAKE_BACK, WAITS_LABEL};
 use crate::editor::Editor;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
@@ -488,4 +488,46 @@ fn the_song_strip_puts_the_storyboard_on_the_moment_it_is_put_at() {
     );
     assert_eq!(h.state().panels.cue_scrolled, Some(first));
     assert!((music(&h) - early).abs() < 2.0, "music at {}", music(&h));
+}
+
+#[test]
+fn stop_all_in_a_live_show_is_taken_back_or_started_again_from_its_place() {
+    let (mut h, _out) = on_show();
+    add_songs(&mut h, &["sunrise.flac"]);
+    click(&mut h, "Make the show");
+    wait_for_maker(&mut h);
+    let place = |h: &Harness<'static, LumapApp>| {
+        let e = &h.state().editor;
+        e.transport(e.sources.time()).unwrap().elapsed
+    };
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    let now = h.state().editor.sources.time();
+    assert!(h.state_mut().editor.cue_go(0, now));
+    assert!(h.state_mut().editor.seek_show(20.0, now));
+    settle(&mut h);
+    assert!(h.query_by_label(TAKE_BACK).is_none(), "nothing was stopped");
+
+    click(&mut h, "Stop all");
+    assert!(!h.state().editor.show_running() && !h.state().editor.jukebox.playing());
+    assert!(h.state().editor.status.starts_with("Stopped at 0:2"));
+    click(&mut h, TAKE_BACK);
+    let e = &h.state().editor;
+    assert!(e.show_running() && e.jukebox.playing() && e.show_mode);
+    assert!(
+        e.cues.is_running(&e.project.cues),
+        "the cues, not the song alone"
+    );
+    assert!((20.0..30.0).contains(&place(&h)), "at {}", place(&h));
+    assert!(h.query_by_label(TAKE_BACK).is_none());
+    assert!(h.query_by_label(START_AGAIN).is_none(), "it runs");
+
+    // Stopped for longer: the bar and the button that starts it at its place.
+    click(&mut h, "Stop all");
+    assert!(h.query_by_label(SCRUB_LABEL).is_some(), "the bar stays");
+    assert!(h.query_all_by_label_contains("Stopped at 0:2").count() > 0);
+    click(&mut h, START_AGAIN);
+    let e = &h.state().editor;
+    assert!(e.show_running() && e.jukebox.playing());
+    assert!((20.0..35.0).contains(&place(&h)), "at {}", place(&h));
 }

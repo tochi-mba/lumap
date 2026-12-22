@@ -128,17 +128,19 @@ impl Editor {
     /// [`Self::play_music_from`] does. Cues that are stopped start at the moment `at` falls in,
     /// so that moment is the current one and the wall shows it, even while the music played by
     /// itself. A list with no timeline (its first cue waits for GO) only plays the music. One GO
-    /// and at most one seek: nothing here waits on a source. False without songs.
+    /// and at most one seek: nothing here waits on a source. False with neither songs nor a
+    /// timeline.
     pub fn play_show_from(&mut self, at: f64, now: f64) -> bool {
-        if !at.is_finite() || self.project.soundtrack.is_empty() {
+        let times = start_times(&self.project.cues);
+        let music = &self.project.soundtrack;
+        if !at.is_finite() || (music.is_empty() && times.is_empty()) {
             return false;
         }
-        let times = start_times(&self.project.cues);
         let cues_run = self.cues.is_running(&self.project.cues) || self.show_paused();
         if cues_run || times.is_empty() {
             return self.play_music_from(at, now);
         }
-        let at = at.clamp(0.0, self.project.soundtrack.seconds());
+        let at = at.max(0.0);
         let index = times.iter().rposition(|start| *start <= at).unwrap_or(0);
         // A hit only flashes: the show starts from the moment it belongs to.
         let part = part_of(&self.project.cues, index).unwrap_or(index);

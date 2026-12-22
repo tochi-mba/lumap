@@ -75,6 +75,16 @@ impl Asked {
             .collect();
     }
 
+    /// The moments that wait for the fade of the cue that went.
+    pub(super) fn cued(&self) -> Vec<String> {
+        self.cued.clone()
+    }
+
+    /// A stop was taken back: `cued` wait for their fade again.
+    pub(super) fn cue_again(&mut self, cued: Vec<String>) {
+        self.cued = cued;
+    }
+
     /// The show was stopped: nothing comes of the cue that was fading in.
     pub(super) fn come_with_none(&mut self) {
         self.cued.clear();

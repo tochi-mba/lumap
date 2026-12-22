@@ -319,3 +319,155 @@ fn the_phone_remote_is_told_where_the_show_is_and_whether_it_is_paused() {
     let paused = e.remote_transport(200.0).unwrap();
     assert!(paused.paused && near(paused.position, 6.0), "{paused:?}");
 }
+
+#[test]
+fn a_stop_is_taken_back_and_the_show_goes_on_from_where_it_was() {
+    let (mut e, out) = show(30.0);
+    e.cue_go(0, 100.0);
+    tick(&mut e, &out, 100.0);
+    tick(&mut e, &out, 106.0);
+    assert!(near(logo(&e), 0.5), "half way through the second fade");
+    // Stopped from a controller, whose button sends once more when it is let go.
+    let stop = |e: &mut Editor, on, now| control(e, "/cue/stop", ParamValue::Bool(on), now);
+    assert!(stop(&mut e, true, 106.0) && stop(&mut e, false, 106.2));
+    assert_eq!(e.status, "Stopped at 0:06.");
+    assert!(!e.show_running() && !e.cues.is_fading() && !e.jukebox.playing());
+    tick(&mut e, &out, 110.0);
+    assert!(near(logo(&e), 0.5), "the look stays");
+    assert!(e.can_take_back_stop(110.0));
+    assert!(e.take_back_stop(110.0));
+    let t = e.transport(110.0).unwrap();
+    assert!(
+        near(t.elapsed, 6.0) && near(t.next_in.unwrap(), 4.0),
+        "{t:?}"
+    );
+    assert_eq!(e.jukebox.position(110.0), Some(6.0));
+    // The second half of the fade, and the third cue four seconds on.
+    tick(&mut e, &out, 111.0);
+    assert!(near(logo(&e), 0.8), "{}", logo(&e));
+    assert_eq!(out.started().last().unwrap().play.from, 6.0);
+    tick(&mut e, &out, 113.9);
+    assert_eq!(e.cues.current, Some(1));
+    tick(&mut e, &out, 114.1);
+    assert_eq!(e.cues.current, Some(2));
+    assert!(!e.take_back_stop(114.2), "taken back once");
+}
+
+#[test]
+fn a_stop_is_not_taken_back_too_late_nor_over_what_was_started_since() {
+    let stopped = || {
+        let (mut e, out) = show(30.0);
+        e.cue_go(0, 100.0);
+        tick(&mut e, &out, 100.0);
+        e.stop_show(102.0);
+        assert!(e.can_take_back_stop(112.0));
+        e
+    };
+    let mut e = stopped();
+    assert!(!e.take_back_stop(112.1), "ten seconds are over");
+    assert!(!e.show_running());
+    // A GO since is the show now, also when that is stopped by what is not a person.
+    let mut e = stopped();
+    e.cue_go(2, 103.0);
+    assert!(!e.can_take_back_stop(103.0));
+    e.cue_stop();
+    assert!(!e.can_take_back_stop(103.0) && e.stopped_place().is_none());
+    // Cues that were changed since are not run from an old place in them.
+    let mut e = stopped();
+    e.project.cues[1].follow_seconds = Some(9.0);
+    assert!(!e.take_back_stop(103.0));
+}
+
+#[test]
+fn a_paused_show_and_a_countdown_come_back_as_they_were() {
+    let (mut e, out) = show(30.0);
+    e.cue_go(0, 100.0);
+    tick(&mut e, &out, 100.0);
+    assert!(e.pause_show(103.0));
+    e.stop_show(104.0);
+    assert!(!e.show_paused());
+    assert!(e.take_back_stop(108.0));
+    assert!(e.show_paused() && e.jukebox.paused());
+    tick(&mut e, &out, 120.0);
+    assert!(near(e.transport(120.0).unwrap().elapsed, 3.0));
+    assert!(e.resume_show(130.0));
+    assert!(near(e.transport(131.0).unwrap().elapsed, 4.0));
+
+    let (mut e, out) = show(30.0);
+    e.project.countdown = lumap_core::cues::ShowCountdown {
+        enabled: true,
+        seconds: 5.0,
+        message: "Welcome".into(),
+    };
+    assert!(e.cue_go_with_countdown(None, 200.0));
+    e.stop_show(202.0);
+    assert!(e.countdown.is_none());
+    tick(&mut e, &out, 206.0);
+    assert_eq!(e.cues.current, None, "a stopped countdown fires nothing");
+    assert!(e.take_back_stop(206.0));
+    assert!(near(e.countdown_remaining(206.0).unwrap().0, 3.0));
+    tick(&mut e, &out, 209.0);
+    assert_eq!(e.cues.current, Some(0));
+}
+
+#[test]
+fn a_show_waiting_for_go_is_waiting_again_when_its_stop_is_taken_back() {
+    let (mut e, out) = show(30.0);
+    e.project.cues[0].wait_for_go = true;
+    e.cue_go(0, 100.0);
+    tick(&mut e, &out, 100.0);
+    tick(&mut e, &out, 105.5);
+    assert!(e.cues.waiting.is_some());
+    e.stop_show(107.0);
+    assert!(e.take_back_stop(110.0));
+    tick(&mut e, &out, 111.0);
+    assert!(e.cues.waiting.is_some() && e.cues.current == Some(0));
+    assert!(near(e.cues.place(&e.project.cues, 111.0).unwrap(), 5.0));
+    assert_eq!(e.cue_go_next(112.0), Some(1));
+}
+
+#[test]
+fn a_stopped_show_starts_again_from_where_it_was_or_is_moved_to() {
+    let (mut e, out) = show(30.0);
+    e.cue_go(0, 100.0);
+    tick(&mut e, &out, 100.0);
+    tick(&mut e, &out, 106.0);
+    e.stop_show(106.0);
+    // Long after, when it can no longer be taken back.
+    out.set_now(500.0);
+    assert!(e.start_again_from_stop(500.0));
+    assert_eq!(e.cues.current, Some(1));
+    assert!(near(e.transport(500.0).unwrap().elapsed, 6.0));
+    assert!(e.stopped_place().is_none());
+    // The bar moves only the place while the show is stopped: no light and no sound.
+    tick(&mut e, &out, 501.0);
+    e.stop_show(501.0);
+    let (look, played) = (logo(&e), out.started().len());
+    assert!(control(&mut e, "/cue/seek", ParamValue::Number(2.0), 502.0));
+    tick(&mut e, &out, 503.0);
+    assert!(!e.show_running() && !e.jukebox.playing());
+    assert_eq!((logo(&e), out.started().len()), (look, played));
+    assert_eq!(e.stopped_place().unwrap().0, 2.0);
+    assert!(e.start_again_from_stop(504.0));
+    assert_eq!(e.cues.current, Some(0));
+    assert_eq!(e.jukebox.position(504.0), Some(2.0));
+}
+
+#[test]
+fn a_stopped_list_without_songs_and_a_song_without_cues_start_again_too() {
+    let (mut e, out) = show(30.0);
+    e.project.soundtrack.tracks.clear();
+    e.cue_go(0, 100.0);
+    tick(&mut e, &out, 100.0);
+    e.stop_show(103.0);
+    assert!(e.start_again_from_stop(200.0));
+    assert!(near(e.transport(200.0).unwrap().elapsed, 3.0));
+
+    let (mut e, out) = show(30.0);
+    assert!(e.toggle_music(100.0));
+    tick(&mut e, &out, 100.0);
+    e.stop_show(107.0);
+    assert!(e.start_again_from_stop(200.0));
+    assert_eq!(e.jukebox.position(200.0), Some(7.0));
+    assert_eq!(e.cues.current, None, "no cue goes with a song heard alone");
+}

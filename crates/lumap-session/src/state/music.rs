@@ -60,6 +60,7 @@ impl Editor {
         if self.countdown.take().is_some() {
             self.remote_dirty = true;
         }
+        self.stopped = None;
         self.request_stage_owner(super::stage::StageTarget::Show, &cue.name);
         // By its number: a cue's name is often a song's.
         log::info!(
@@ -296,9 +297,11 @@ impl Editor {
     }
 
     /// Stops the show where it is: the fade, the cues that would follow on and the music. The
-    /// look stays as it is; GO carries on with the next cue.
+    /// look stays as it is; GO carries on with the next cue. A person's stop, which can be
+    /// taken back, is [`Editor::stop_show`].
     pub fn cue_stop(&mut self) {
         self.countdown = None;
+        self.stopped = None;
         self.av_sync.clear_hold();
         self.cues.stop();
         self.moments.come_with_none();
@@ -394,23 +397,18 @@ impl Editor {
     /// Moves the running show to `at` seconds on its timeline, playing or paused: the scrub.
     /// The cue that is live at that time goes as if it had gone when it was due (from the look
     /// the cues before it left, so the picture is the one of that moment), and the music moves to
-    /// the same place. Music that plays without the cues is moved alone. False when nothing
-    /// runs.
+    /// the same place. Music that plays without the cues is moved alone. In a show that was
+    /// stopped only the place it starts again from moves. False when nothing runs or was stopped.
     pub fn seek_show(&mut self, at: f64, now: f64) -> bool {
         if !at.is_finite() || !(self.show_running() || self.show_paused()) {
-            return false;
+            return self.move_stopped_place(at);
         }
         let paused = self.show_paused();
         let total = self.transport(now).and_then(|t| t.total);
         let at = at.clamp(0.0, total.unwrap_or(f64::MAX));
         // The cues move with the scrub when they are on the show's timeline and, if music
         // plays, at the same place as it: music played by itself to hear it is moved alone.
-        let list_at = self.cues.place(&self.project.cues, now);
-        let together = match (list_at, self.jukebox.position(now)) {
-            (Some(list), Some(music)) => (list - music).abs() <= TOGETHER,
-            (Some(_), None) => true,
-            (None, _) => false,
-        };
+        let together = self.cues_with_music(now);
         if together {
             self.put_cues_at(at, now);
             if paused {
@@ -438,6 +436,16 @@ impl Editor {
         self.remote_dirty = true;
         self.invalidate_frame_scenes();
         true
+    }
+
+    /// True when the cues are on the show's timeline and, if music plays, at its place.
+    pub(super) fn cues_with_music(&self, now: f64) -> bool {
+        let list_at = self.cues.place(&self.project.cues, now);
+        match (list_at, self.jukebox.position(now)) {
+            (Some(list), Some(music)) => (list - music).abs() <= TOGETHER,
+            (Some(_), None) => true,
+            (None, _) => false,
+        }
     }
 
     /// Puts the cues `at` seconds into the show's timeline at clock time `now`: the one that is

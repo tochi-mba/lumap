@@ -138,13 +138,14 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
         .add_enabled(busy, egui::Button::new("Stop all"))
         .on_hover_text(
             "Stops the fade, the cues following on, the countdown and the music. The look \
-             stays; GO carries on with the next cue.",
+             stays; GO carries on with the next cue. You can take it back for 10 seconds.",
         )
         .on_disabled_hover_text("Nothing is running")
         .clicked()
     {
-        editor.cue_stop();
+        editor.stop_show(now);
     }
+    super::scrub::take_back(ui, editor, now);
     if let Some((rem, message)) = &countdown {
         crate::theme::pill_tone(
             ui,
@@ -178,14 +179,17 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
             );
         }
         super::scrub::pause_and_scrub(ui, editor, t, now);
-    } else if !start_times(&editor.project.cues).is_empty()
-        && editor.cues.current.is_some()
-        && ui
-            .small_button("From the top")
-            .on_hover_text("GO the first cue: the show and its music start again")
-            .clicked()
-    {
-        editor.cue_go(0, now);
+    } else {
+        super::scrub::stopped(ui, editor, now);
+        if !start_times(&editor.project.cues).is_empty()
+            && editor.cues.current.is_some()
+            && ui
+                .small_button("From the top")
+                .on_hover_text("GO the first cue: the show and its music start again")
+                .clicked()
+        {
+            editor.cue_go(0, now);
+        }
     }
     if let Some(fade) = &editor.cues.fade {
         ui.add(

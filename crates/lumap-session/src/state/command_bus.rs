@@ -480,7 +480,7 @@ impl Editor {
                     });
                 }
             }
-            Command::StopShow => self.cue_stop(),
+            Command::StopShow => self.stop_show(now),
             Command::StoreCue { name, fade_seconds } => {
                 message = Some(self.store_cue(&name, fade_seconds));
             }

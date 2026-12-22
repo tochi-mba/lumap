@@ -499,17 +499,23 @@ impl CueRunner {
         let Some(at) = self.paused.take() else {
             return false;
         };
-        let waited = now - at;
-        if waited.is_finite() {
-            if let Some(since) = &mut self.since {
-                *since += waited;
-            }
-            let under = self.under.as_mut().map(|(fade, _)| fade);
-            for fade in self.fade.iter_mut().chain(under) {
-                fade.start += waited;
-            }
-        }
+        self.stood_still(now - at);
         true
+    }
+
+    /// Lets the list go on as if the last `seconds` had not passed: the fade, the follow-on and
+    /// a wait for GO are moved by that much. A list that is paused keeps its place by itself.
+    pub fn stood_still(&mut self, seconds: f64) {
+        if self.paused.is_some() || !seconds.is_finite() {
+            return;
+        }
+        for at in self.since.iter_mut().chain(&mut self.waiting) {
+            *at += seconds;
+        }
+        let under = self.under.as_mut().map(|(fade, _)| fade);
+        for fade in self.fade.iter_mut().chain(under) {
+            fade.start += seconds;
+        }
     }
 
     /// True while a follow-on is armed.

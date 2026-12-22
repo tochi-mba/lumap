@@ -11,7 +11,9 @@ many seconds after this one, with nobody pressing GO (a follow-on). A run of suc
 timeline: each card shows the time its cue goes instead of its fade, and while the list runs a
 clock beside GO says how far in it is, how long it lasts, what plays and when the next cue goes.
 **Stop all** (or `/cue/stop`) stops the fade, the cues that would follow and the music; the
-look stays as it is and GO carries on with the next cue. **Pause show** (`/cue/pause`) holds the
+look stays as it is and GO carries on with the next cue. For 10 seconds you can
+[take it back](console.md#greyed-out-buttons-and-the-countdown); later, **Start again from here**
+starts at the place it was stopped. **Pause show** (`/cue/pause`) holds the
 fade, the next cue and the music exactly where they are, and **Resume show** (`/cue/resume`) lets
 them run on from there; a GO ends a pause too. The **Show position** bar beside the clock (or
 `/cue/seek <seconds>`) moves the cues and the music together: the cue that is live at that

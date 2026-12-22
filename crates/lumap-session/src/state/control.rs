@@ -89,7 +89,7 @@ impl Editor {
             ["cue", "go"] => released || self.cue_go_with_countdown(None, now),
             ["cue", "back"] => released || self.cue_back(now),
             ["cue", "stop"] => {
-                self.cue_stop();
+                self.stop_show(now);
                 true
             }
             ["cue", "pause"] => released || self.pause_show(now),
