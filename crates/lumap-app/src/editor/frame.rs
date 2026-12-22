@@ -282,8 +282,9 @@ impl LumapApp {
 
     fn sync_speaker_panel_state(&mut self) {
         self.panels.live_show_active = self.editor.show_mode || self.editor.show_running();
-        self.panels.quiet_hours_active =
-            self.editor.is_focus_active() || self.editor.night_status().active;
+        self.panels.quiet_hours_active = self.editor.is_focus_active()
+            || self.editor.night_status().active
+            || self.editor.is_quiet();
         self.panels.ambient_sound_level = self.editor.project.ambient.sound_level as f32;
     }
 

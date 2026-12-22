@@ -321,6 +321,7 @@ fn paint_overlays(
             text,
             accent,
             alpha_byte,
+            light_byte,
         } => {
             draw_wall_toast(
                 painter,
@@ -328,6 +329,7 @@ fn paint_overlays(
                 &text,
                 accent,
                 f32::from(alpha_byte) / 255.0,
+                f32::from(light_byte) / 255.0,
             );
         }
         lumap_session::state::notify::WallToastDisplay::CalmDot(dot) => {

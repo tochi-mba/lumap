@@ -61,13 +61,8 @@ fn lumap_lights_the_wall_by_itself_only_when_asked_to_and_never_in_the_dark() {
     e.project.blackout = true;
     assert_eq!(e.check_waits(), Some("the wall is blacked out"));
     e.project.blackout = false;
-    for (hour, night) in [(22.9, false), (23.0, true), (2.5, true), (5.1, false)] {
-        e.fixed_clock_secs = Some(hour * 3600.0);
-        assert_eq!(e.check_waits().is_some(), night, "{hour}");
-    }
     let next = |e: &Editor| e.next_check_hour().map(|h| (h * 60.0).round());
     e.fixed_clock_secs = Some(23.5 * 3600.0);
-    assert_eq!(next(&e), Some(5.0 * 60.0 + 10.0));
     let all_day = e.project.ambient.pieces.clone();
     for piece in &mut e.project.ambient.pieces {
         piece.hours = Some(lumap_core::project::day_part("evening").unwrap().hours);
@@ -77,7 +72,7 @@ fn lumap_lights_the_wall_by_itself_only_when_asked_to_and_never_in_the_dark() {
     assert_eq!(next(&e), None, "it never draws");
     e.project.ambient.level = 1.0;
     e.project.ambient.pieces = all_day;
-    e.fixed_clock_secs = Some(5.1 * 3600.0);
+    e.fixed_clock_secs = Some(7.1 * 3600.0);
     e.preview_hour = Some(23.5);
     assert_eq!(e.check_waits(), None);
     e.preview_hour = None;
@@ -98,6 +93,34 @@ fn lumap_lights_the_wall_by_itself_only_when_asked_to_and_never_in_the_dark() {
         Some("the scene draws nothing at this hour"),
         "dimmed to nothing"
     );
+}
+
+/// The quiet hours of the room keep the white away, and so does the night whether they are kept
+/// or not. Lifted for a party, they still do.
+#[test]
+fn the_white_check_waits_for_the_end_of_the_quiet_hours_and_of_the_night() {
+    let mut e = editor_with_a_piece();
+    e.project.ambient.check_position = true;
+    for (kept, first) in [(true, 7.0), (false, 5.0)] {
+        e.edit_quiet_hours(|q| q.on = kept);
+        for (hour, night) in [
+            (22.9, false),
+            (23.0, true),
+            (2.5, true),
+            (first - 0.1, true),
+            (first + 0.1, false),
+        ] {
+            e.fixed_clock_secs = Some(hour * 3600.0);
+            let waits = night.then_some("it is night");
+            assert_eq!(e.check_waits(), waits, "{hour}");
+        }
+        e.fixed_clock_secs = Some(23.5 * 3600.0);
+        let next = e.next_check_hour().map(|h| (h * 60.0).round());
+        assert_eq!(next, Some(first * 60.0 + 10.0));
+        e.lift_quiet_for_tonight();
+        assert_eq!(e.check_waits(), Some("it is night"), "lifted");
+        e.keep_quiet_again();
+    }
 }
 
 #[test]

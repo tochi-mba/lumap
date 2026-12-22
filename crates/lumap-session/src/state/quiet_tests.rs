@@ -5,10 +5,10 @@ use super::*;
 use crate::state::ambient_studio::RoomMode;
 use crate::state::cast::CastRequest;
 use crate::state::notify::{NoticeOrigin, WallToastDisplay};
-use lumap_core::cast::CastKind;
+use lumap_core::cast_rules::CastKind;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{demo_project, Piece, Source};
-use lumap_core::rules::{Notification, Rule, RuleAction, RuleTrigger};
+use lumap_core::rules::{Notification, Rule, RuleAction};
 use std::time::Duration;
 
 /// A room whose wall is `grey` all over, with a rule that does `actions` for any notification.
@@ -64,7 +64,7 @@ fn run(e: &mut Editor, hour: f64, now: f64, secs: f64) -> f64 {
 
 /// The wall as it is lit now.
 fn wall(e: &mut Editor) -> lumap_render::RgbaImage {
-    e.sources.poll();
+    e.sources.poll_now();
     let scene = crate::helpers::scene_for_companion(e, "left", true).unwrap();
     lumap_render::software::render(&scene)
 }
@@ -110,7 +110,7 @@ fn in_a_whole_night_no_frame_is_brighter_than_the_scene_and_the_floor() {
         let plain = wall(&mut e);
         let lit = ring(&mut e, "doorbell", now);
         now += 6.0;
-        if hour >= 22.0 && hour < 23.0 {
+        if (22.0..23.0).contains(&hour) {
             assert!(brightest(&lit) > 200, "{hour}: as ever in the evening");
             continue;
         }
@@ -146,10 +146,8 @@ fn a_held_flash_is_about_as_bright_as_the_wall_already_is() {
     let plain = brightest(&wall(&mut e));
     let lit = brightest(&ring(&mut e, "doorbell", now));
     assert!(lit <= plain, "{lit} over {plain}");
-    assert!(
-        e.light_allowed(RoomKind::Flash, false) > 0.3,
-        "not the floor"
-    );
+    let light = e.light_allowed(RoomKind::Flash, false);
+    assert!(light > QUIET_FLOOR + 0.05, "{light}: not the floor");
 }
 
 #[test]
@@ -189,6 +187,8 @@ fn a_smoke_alarm_is_never_held_and_wakes_a_sleeping_room() {
         duration_ms: 4000,
     };
     let mut e = bedroom(0.0, vec![toast, white_flash()]);
+    let computer = tempfile::tempdir().unwrap();
+    e.use_this_computer_in(computer.path());
     e.edit_focus("Mark safety", |c| {
         c.safety_sources = vec!["Smoke alarm".into()];
     });
@@ -243,6 +243,27 @@ fn the_one_thing_picked_is_let_through_and_undo_takes_the_pick_back() {
 }
 
 #[test]
+fn what_can_be_picked_is_what_this_room_hears() {
+    let mut e = bedroom(0.0, Vec::new());
+    let ids = |e: &Editor| -> Vec<String> {
+        let all = e.quiet_exceptions();
+        all.into_iter().map(|(id, _)| id).collect()
+    };
+    assert_eq!(ids(&e), ["doorbell"], "a rule for anything names nothing");
+    e.project.rules[0].trigger = RuleTrigger::Notification {
+        topic: "Washing machine".into(),
+    };
+    for topic in ["mail", "DOORBELL", "Mail"] {
+        e.dispatch_notification(Notification::new(topic, "x", topic), 1.0);
+    }
+    e.edit_quiet_hours(|q| q.let_through = "Baby monitor".into());
+    assert_eq!(
+        ids(&e),
+        ["doorbell", "Washing machine", "Mail", "Baby monitor"]
+    );
+}
+
+#[test]
 fn an_outside_call_is_let_through_by_its_own_name() {
     let mut e = Editor::new(demo_project(), None);
     e.edit_quiet_hours(|q| q.let_through = "doorbell".into());
@@ -264,9 +285,9 @@ fn it_is_lifted_for_one_night_and_can_be_taken_back() {
     let mut e = bedroom(0.0, vec![white_flash()]);
     let mut now = run(&mut e, 23.5, 0.0, 4.0);
     assert_eq!(e.quiet_state(), QuietState::Until("7:00".into()));
-    let steps = e.history.can_undo();
+    let steps = e.history.undo_len();
     assert!(e.lift_quiet_for_tonight());
-    assert_eq!(e.history.can_undo(), steps, "nothing of the show changed");
+    assert_eq!(e.history.undo_len(), steps, "nothing of the show changed");
     assert_eq!(e.quiet_state(), QuietState::Lifted("7:00".into()));
     now = run(&mut e, 1.0, now, 4.0);
     assert!(!e.is_quiet(), "over midnight too");
@@ -294,7 +315,7 @@ fn it_is_lifted_for_one_night_and_can_be_taken_back() {
     assert!(send(&mut e, 0.0, now));
     run(&mut e, 2.0, now, 2.0);
     assert!(!e.is_quiet());
-    assert!(!super::super::ambient_presence::takes_over(
+    assert!(!crate::state::ambient_presence::takes_over(
         "/ambient/quiet"
     ));
 }

@@ -173,6 +173,12 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/ambient/night 1",
     ),
     command(
+        "/ambient/quiet",
+        "0 lifts the quiet hours for tonight, 1 keeps them again",
+        "0 or 1",
+        "/ambient/quiet 0",
+    ),
+    command(
         "/ambient/follower/pin",
         "Pin all follower screens onto their current wall, or unpin to resume following",
         "0 or 1",

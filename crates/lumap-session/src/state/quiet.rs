@@ -10,7 +10,7 @@ use lumap_core::companion::{COMPANION_BUBBLE_SURFACE_ID, COMPANION_SURFACE_ID};
 use lumap_core::presence::PresenceState;
 use lumap_core::project::{Project, SourceKind};
 use lumap_core::quiet::{room_allows, QuietHours, RoomKind, RoomMoment, RoomRest, QUIET_FLOOR};
-use lumap_core::rules::{FiredRule, RuleEvent};
+use lumap_core::rules::{FiredRule, RuleEvent, RuleTrigger};
 use lumap_render::scene::{MaskCache, SurfaceDraw, DEFAULT_MESH_DENSITY};
 use lumap_render::Scene;
 use lumap_sources::audio::mixer::PcmClip;
@@ -117,6 +117,43 @@ impl Editor {
             .quiet
             .lifted_until
             .is_some_and(|until| self.wall_utc_secs() < until)
+    }
+
+    /// Whether somebody lifted the quiet, so that somebody can take it back.
+    #[must_use]
+    pub fn quiet_is_lifted_by_hand(&self) -> bool {
+        self.quiet_is_lifted() || self.rules.quiet.on_now
+    }
+
+    /// What can be let through in the quiet hours, as `(what is kept, what it is called)`: a
+    /// doorbell always, then what this room's rules and outside calls listen for, and what
+    /// came lately.
+    #[must_use]
+    pub fn quiet_exceptions(&self) -> Vec<(String, String)> {
+        let mut found: Vec<(String, String)> = vec![("doorbell".into(), "doorbell".into())];
+        let mut add = |id: &str, name: &str| {
+            let id = id.trim();
+            let known = found.iter().any(|(have, _)| have.eq_ignore_ascii_case(id));
+            if !id.is_empty() && id != "*" && !known {
+                found.push((id.to_string(), name.trim().to_string()));
+            }
+        };
+        for hook in &self.project.smart_home.inbound_hooks {
+            add(&hook.id, hook.display_name());
+        }
+        for rule in &self.project.rules {
+            if let RuleTrigger::Notification { topic } = &rule.trigger {
+                add(topic, topic);
+            }
+        }
+        for seen in self.rules.recent.iter().take(8) {
+            if !seen.topic.starts_with("hook:") {
+                add(&seen.topic, &seen.topic);
+            }
+        }
+        let picked = &self.quiet_hours().let_through;
+        add(picked, picked);
+        found
     }
 
     /// A show, a game or a scene turned on now has the room, so nothing is held.

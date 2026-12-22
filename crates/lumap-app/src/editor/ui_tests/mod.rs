@@ -336,6 +336,7 @@ mod param_menu_tests;
 mod perform_menu_tests;
 mod picture_tests;
 mod preflight_tests;
+mod quiet_tests;
 mod record_tests;
 mod report_tests;
 mod residents_tests;
