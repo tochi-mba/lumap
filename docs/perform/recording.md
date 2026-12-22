@@ -6,7 +6,7 @@ related: [beat-cut.md, ../rig/camera.md]
 
 Film the wall through the camera, with the music, and cut the film to the beat.
 
-*Record now* on the **Recording** card in Perform (or `R`, `/record/start`, the phone remote's button) films
+*Record now* on the **Recording** card in Perform (or `R`, a MIDI button, the phone remote's button) films
 the wall through the show's camera into a video file that every phone and computer plays: 30
 pictures a second, at 1280x720 or, from a camera that suits, 1920x1080, **with the show's music** when music
 played. *Record by itself*, there and in Settings, chooses

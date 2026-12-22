@@ -1,7 +1,7 @@
 //! What a frame does with the OSC that came in: a blackout first, the cue transport never held
 //! up behind a flood of fader values, and a sentence back for every message lumap refuses.
 
-use super::editor_ops::{OSC_PER_FRAME, OSC_WAITING_MAX};
+use super::editor_ops::{OSC_PER_FRAME, OSC_TRANSPORT_PER_FRAME, OSC_WAITING_MAX};
 use super::Editor;
 use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::project::SourceKind;
@@ -25,6 +25,11 @@ pub const SAME_REFUSAL_SHOWN_EVERY: Duration = Duration::from_secs(30);
 /// sentence goes on the status line and out in one packet.
 const REFUSAL_LETTERS: usize = 200;
 
+/// Why OSC may not start a recording, after the address. A message says nothing of who sent it,
+/// and a recording films the room, so only a person starts one.
+const RECORDING_NEEDS_A_PERSON: &str = "is refused: only a person can start a recording, on this \
+                                        computer or on the phone remote. /record/stop works";
+
 /// How soon a waiting message has to run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Urgency {
@@ -32,8 +37,8 @@ enum Urgency {
     /// arrives. One with a value it cannot take is [`Self::Plain`], so it never stands in for
     /// a good one.
     Blackout,
-    /// GO, Back, stop, pause, resume and GO of one cue: in the frame it arrives, in its place
-    /// among what that frame runs.
+    /// GO, Back, stop, pause, resume and GO of one cue: ahead of any fader values that wait, in
+    /// the order sent, [`OSC_TRANSPORT_PER_FRAME`] a frame.
     Transport,
     /// `/cue/seek` to a number: in line with the transport, so a GO sent after a jump never runs
     /// before it. A slider sends many, so of several with no other transport message between
@@ -62,10 +67,10 @@ fn urgency(patch: &ParamPatch) -> Urgency {
 /// Takes what this frame runs out of `waiting`, in the order it runs: the newest blackout
 /// message first (an older one in the same frame is superseded by it), then the rest in the
 /// order they came, the transport's (seeks with it, in one line that is never reordered) all the
-/// way to the back of the queue and at most [`OSC_PER_FRAME`] of each kind. So the last blackout
-/// message of a frame decides whether it ends black: on, then off, ends lit. What stays is
-/// trimmed to [`OSC_WAITING_MAX`], the oldest fader values first; the number let go is returned
-/// with the frame's messages.
+/// way to the back of the queue, at most [`OSC_TRANSPORT_PER_FRAME`] of the transport's and
+/// [`OSC_PER_FRAME`] of the others. So the last blackout message of a frame decides whether it
+/// ends black: on, then off, ends lit. What stays is trimmed to [`OSC_WAITING_MAX`], the oldest
+/// fader values first; the number let go is returned with the frame's messages.
 fn take_for_frame(waiting: &mut VecDeque<ParamPatch>) -> (Vec<ParamPatch>, usize) {
     let all = std::mem::take(waiting);
     let newest_blackout = all.iter().rposition(|p| urgency(p) == Urgency::Blackout);
@@ -85,7 +90,7 @@ fn take_for_frame(waiting: &mut VecDeque<ParamPatch>) -> (Vec<ParamPatch>, usize
                 let seek = kind == Urgency::Seek;
                 if let Some(at) = seek_at.filter(|_| seek) {
                     run[at] = patch;
-                } else if transport < OSC_PER_FRAME {
+                } else if transport < OSC_TRANSPORT_PER_FRAME {
                     transport += 1;
                     seek_at = seek.then_some(run.len());
                     run.push(patch);
@@ -233,13 +238,14 @@ impl Editor {
     /// Applies pending OSC patches directly (no undo: live control is not an edit).
     ///
     /// A blackout message runs first, in the frame it arrives, whatever else is waiting, and is
-    /// never let go. GO, Back, stop, pause, resume and seek run in the frame they arrive too, in
-    /// the order they were sent, at most `OSC_PER_FRAME`. Of the rest a frame runs as many; the
-    /// others wait, in order, for the next frames (see
+    /// never let go. GO, Back, stop, pause, resume and seek do not wait behind the rest: a frame
+    /// runs `OSC_TRANSPORT_PER_FRAME` of them, in the order they were sent, and `OSC_PER_FRAME` of
+    /// the rest. The others wait, in order, for the next frames (see
     /// [`super::command_bus::CommandBus::osc_waiting`]). That bounds how many a frame runs, not
     /// how long they take. Past `OSC_WAITING_MAX` waiting, the oldest of those are let go.
     ///
-    /// A message lumap refuses is counted and answered (see `say_osc_refusals`).
+    /// A message lumap refuses is counted and answered (see `say_osc_refusals`). One that would
+    /// start a recording always is.
     pub fn poll_osc(&mut self) -> usize {
         let Some(osc) = &self.osc else { return 0 };
         let unread = osc.drain_refused();
@@ -272,6 +278,13 @@ impl Editor {
             &address,
             super::game_dev::value_text(&patch.value),
         );
+        // Here, where every OSC message passes, and not in `handle_control`: a MIDI button and
+        // the phone remote's Record button go through that too, and a person presses those.
+        if super::control::starts_a_recording(patch) {
+            let why = format!("{address} {RECORDING_NEEDS_A_PERSON}");
+            self.bus.osc_refused.note(&why);
+            return false;
+        }
         if address == "/screens/cover" {
             return match self.handle_osc_screens_cover(&patch.value, now) {
                 Ok(changed) => changed,

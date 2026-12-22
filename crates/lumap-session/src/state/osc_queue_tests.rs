@@ -1,9 +1,10 @@
 //! OSC through the real server on localhost: a blackout behind a flood, and what is answered
 //! when a message is refused.
 
-use super::super::editor_ops::{OSC_PER_FRAME, OSC_WAITING_MAX};
+use super::super::editor_ops::{OSC_PER_FRAME, OSC_TRANSPORT_PER_FRAME, OSC_WAITING_MAX};
 use super::super::tests::rosc_packet;
 use super::*;
+use crate::record::Ask;
 use lumap_control::OscServer;
 use lumap_core::project::demo_project;
 use std::net::{SocketAddr, UdpSocket};
@@ -190,12 +191,12 @@ fn the_queue_keeps_the_transport_and_lets_the_oldest_faders_go() {
     };
     let mut waiting: VecDeque<ParamPatch> = VecDeque::new();
     // More presses of GO than one frame runs, then more faders than the queue keeps.
-    waiting.extend((0..OSC_PER_FRAME + 5).map(|_| patch("/cue/go")));
+    waiting.extend((0..OSC_TRANSPORT_PER_FRAME + 5).map(|_| patch("/cue/go")));
     waiting.extend((0..OSC_WAITING_MAX + OSC_PER_FRAME + 10).map(|_| patch("/show/master")));
     waiting.push_back(patch("/show/blackout"));
     let (run, let_go) = take_for_frame(&mut waiting);
     assert_eq!(run[0].address.to_string(), "/show/blackout");
-    assert_eq!(run.len(), 1 + 2 * OSC_PER_FRAME);
+    assert_eq!(run.len(), 1 + OSC_TRANSPORT_PER_FRAME + OSC_PER_FRAME);
     assert_eq!(let_go, 15);
     assert_eq!(waiting.len(), OSC_WAITING_MAX);
     assert_eq!(
@@ -207,7 +208,7 @@ fn the_queue_keeps_the_transport_and_lets_the_oldest_faders_go() {
         "no GO was let go"
     );
     // A queue of nothing but the transport still ends at its limit.
-    let mut only: VecDeque<ParamPatch> = (0..OSC_WAITING_MAX + OSC_PER_FRAME + 3)
+    let mut only: VecDeque<ParamPatch> = (0..OSC_WAITING_MAX + OSC_TRANSPORT_PER_FRAME + 3)
         .map(|_| patch("/cue/go"))
         .collect();
     let (_, let_go) = take_for_frame(&mut only);
@@ -222,12 +223,13 @@ fn an_older_blackout_never_runs_after_the_newest_however_full_the_queue_is() {
     };
     // More GO than the queue keeps, with an off before and behind them, and the on sent last.
     let mut waiting: VecDeque<ParamPatch> = VecDeque::from([patch("/show/blackout", 0.0)]);
-    waiting.extend((0..OSC_WAITING_MAX + OSC_PER_FRAME + 5).map(|_| patch("/cue/go", 1.0)));
+    waiting
+        .extend((0..OSC_WAITING_MAX + OSC_TRANSPORT_PER_FRAME + 5).map(|_| patch("/cue/go", 1.0)));
     waiting.push_back(patch("/show/blackout", 0.0));
     waiting.push_back(patch("/show/blackout", 1.0));
     let (run, let_go) = take_for_frame(&mut waiting);
     assert_eq!(run[0], patch("/show/blackout", 1.0), "the newest, first");
-    assert_eq!(run.len(), 1 + OSC_PER_FRAME);
+    assert_eq!(run.len(), 1 + OSC_TRANSPORT_PER_FRAME);
     assert_eq!((let_go, waiting.len()), (5, OSC_WAITING_MAX));
     let later = run[1..].iter().chain(&waiting);
     assert_eq!(
@@ -254,6 +256,48 @@ fn a_go_sent_with_a_blackout_moves_the_show_on_in_the_dark() {
         e.project.blackout,
         "and its fade does not lift the blackout"
     );
+}
+
+#[test]
+fn a_blackout_behind_forty_gos_lands_in_one_frame_and_every_go_still_runs_in_order() {
+    let (mut e, client, addr) = osc_editor();
+    let go_to: Vec<String> = (0..40)
+        .map(|i| {
+            let id = e.store_cue(&format!("go{i}"), 0.0);
+            format!("/cue/{id}/go")
+        })
+        .collect();
+    let mut messages: Vec<Vec<u8>> = go_to.iter().map(|a| message(a, None)).collect();
+    messages.push(message("/show/blackout", None));
+    client.send_to(&bundle(&messages), addr).unwrap();
+    wait_for(&mut e, 41);
+    // The blackout and the first eight.
+    assert_eq!(e.poll_osc(), 1 + 8);
+    assert!(e.project.blackout, "dark after one frame");
+    let mut ran = 8;
+    loop {
+        let live = e.cues.current.map(|i| e.project.cues[i].id.clone());
+        assert_eq!(
+            live.map(|id| format!("/cue/{id}/go")).as_ref(),
+            Some(&go_to[ran - 1]),
+            "the last of the {ran} that ran"
+        );
+        let waiting: Vec<String> = e
+            .bus
+            .osc_waiting
+            .iter()
+            .map(|p| p.address.to_string())
+            .collect();
+        assert_eq!(waiting, go_to[ran..], "the rest wait in the order sent");
+        assert!(e.project.blackout, "no GO lifts it");
+        if waiting.is_empty() {
+            break;
+        }
+        assert_eq!(e.poll_osc(), 8, "eight a frame");
+        ran += 8;
+    }
+    assert_eq!(ran, 40);
+    assert_eq!(e.bus.osc_refused().total(), 0);
 }
 
 /// The next `/lumap/error` on `listener`: the sentence and the count.
@@ -566,4 +610,80 @@ fn the_count_goes_on_when_another_show_is_opened() {
     let mut next = Editor::new(demo_project(), None);
     next.adopt_services(&mut e);
     assert_eq!(next.bus.osc_refused().total(), 1);
+}
+
+#[test]
+fn osc_never_starts_a_recording_and_says_why() {
+    let (mut e, client, addr) = osc_editor();
+    let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
+    listener
+        .set_read_timeout(Some(Duration::from_millis(300)))
+        .unwrap();
+    e.set_feedback(&listener.local_addr().unwrap().to_string())
+        .unwrap();
+    let why = |address: &str| {
+        format!(
+            "{address} is refused: only a person can start a recording, on this computer or on the \
+             phone remote. /record/stop works"
+        )
+    };
+    let tries = [
+        ("/record/start", rosc_packet("/record/start", 1.0)),
+        ("/record/start", message("/record/start", None)),
+        ("/record/start", message("/record/start", Some("now"))),
+        ("/record/toggle", rosc_packet("/record/toggle", 1.0)),
+        ("/record/toggle", message("/record/toggle", None)),
+        ("/record/active", rosc_packet("/record/active", 1.0)),
+        ("/record/active", message("/record/active", Some("on"))),
+    ];
+    for (total, (address, packet)) in (1..).zip(&tries) {
+        client.send_to(packet, addr).unwrap();
+        wait_for(&mut e, 1);
+        assert_eq!(e.poll_osc(), 0, "{address}");
+        assert_eq!(e.record_ask, None, "{address} asks the recorder nothing");
+        assert_eq!(e.bus.osc_refused().total(), total);
+        assert_eq!(e.bus.osc_refused().last(), Some(why(address).as_str()));
+        if total == 1 {
+            // The first is said at once, on the line and to whoever listens.
+            let line = format!("1 OSC message refused. Last: {}", why(address));
+            assert_eq!(e.bus.osc_refused().line(), Some(line.clone()));
+            assert!(e.status.ends_with(&line), "{}", e.status);
+            assert_eq!(next_error(&listener).unwrap(), (why(address), 1));
+        }
+    }
+    // Letting go of a button that sends 0 then is nothing: not refused, not counted.
+    for address in ["/record/start", "/record/toggle"] {
+        client.send_to(&rosc_packet(address, 0.0), addr).unwrap();
+        wait_for(&mut e, 1);
+        e.poll_osc();
+        assert_eq!(e.record_ask, None, "{address} 0");
+    }
+    assert_eq!(e.bus.osc_refused().total(), 7);
+}
+
+#[test]
+fn osc_may_always_stop_a_recording() {
+    let (mut e, client, addr) = osc_editor();
+    for packet in [
+        message("/record/stop", None),
+        rosc_packet("/record/stop", 1.0),
+        rosc_packet("/record/active", 0.0),
+    ] {
+        e.record_ask = None;
+        client.send_to(&packet, addr).unwrap();
+        wait_for(&mut e, 1);
+        e.poll_osc();
+        assert_eq!(e.record_ask, Some(Ask::Stop));
+    }
+    // A start sent behind the stop does not take its place.
+    e.record_ask = None;
+    let both = bundle(&[
+        message("/record/stop", None),
+        message("/record/start", None),
+    ]);
+    client.send_to(&both, addr).unwrap();
+    wait_for(&mut e, 2);
+    e.poll_osc();
+    assert_eq!(e.record_ask, Some(Ask::Stop));
+    assert_eq!(e.bus.osc_refused().total(), 1);
 }

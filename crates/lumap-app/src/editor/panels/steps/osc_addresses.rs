@@ -122,22 +122,22 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/record/start",
-        "Record the show through the camera",
+        "Refused: only a person can start a recording, on this computer or on the phone remote",
         PRESS,
         "/record/start 1",
     ),
     command("/record/stop", "Stop recording", PRESS, "/record/stop 1"),
     command(
         "/record/toggle",
-        "Start or stop recording",
+        "Refused too: it could start a recording. Send /record/stop to stop one",
         PRESS,
         "/record/toggle 1",
     ),
     command(
         "/record/active",
-        "Record or not; sent back when it changes",
-        "0 or 1",
-        "/record/active 1",
+        "0 stops the recording; 1 is refused. Sent back when a recording starts or ends",
+        "0",
+        "/record/active 0",
     ),
     command(
         "/ambient/on",

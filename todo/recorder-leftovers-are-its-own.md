@@ -55,3 +55,5 @@ film itself); C. item 6 (rights; reviewed by someone who did not write it).
 - CHANGELOG.md if a person would notice; the page that describes it.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D2 decided and written into item 6: a recording starts only from a person; the rule is stated in keys-that-act-in-a-live-show.
+
+Note (2026-12-22, worktree-agent-aaf1aa1de2ffaefd1): 2026-12-22, by reading, for item 6: OSC may no longer start a recording (run_osc in state/osc_queue.rs refuses what starts_a_recording in state/control.rs says could). Still starting one without a person, against D2: MCP and the Assistant (SetParam); Camera learn, whose list offers /record/toggle for a zone or a hand sign (panels/steps/watch.rs, sent by live_camera.rs through handle_control); a rule whose action is /record/start (rule_param in state/rules.rs), which an OSC /notify or GO can set off. The Show role's phone link may also set /record/ (lumap-control web/roles.rs), and D2 says the owner's link.

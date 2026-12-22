@@ -9,8 +9,14 @@ use lumap_core::warp::WarpKind;
 use lumap_core::words::count;
 use std::path::PathBuf;
 
-/// The most OSC messages one frame runs; the rest wait for the next frames.
+/// The most OSC messages one frame runs, the cue transport and a blackout not counted; the rest
+/// wait for the next frames.
 pub const OSC_PER_FRAME: usize = 64;
+
+/// The most cue transport messages (GO, Back, stop, pause, resume, seek) one frame runs, beside
+/// the [`OSC_PER_FRAME`]: each can start films and songs again, so many in one frame would hold
+/// it, and a blackout that arrives meanwhile with it. The rest wait, in order.
+pub const OSC_TRANSPORT_PER_FRAME: usize = 8;
 
 /// The most OSC messages kept waiting; past this the oldest are let go (never a blackout, and a
 /// GO, Back, stop, pause or resume only when nothing else is left to let go).

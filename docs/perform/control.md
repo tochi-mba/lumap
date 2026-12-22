@@ -53,7 +53,13 @@ most once a second. Sending a value that is set already is not refused.
 **Blackout comes first.** `/show/blackout` runs before anything else that is waiting and is
 never thrown away, however many fader values a controller is sending. Of several sent at once
 the last one counts. GO, Back, stop, pause, resume and seek do not wait behind them either, and run
-in the order they were sent.
+in the order they were sent, up to eight each time lumap draws the picture.
+
+**OSC cannot start a recording.** `/record/start`, `/record/toggle` and `/record/active 1` no
+longer work over OSC, from this computer or from another one: a message does not say who sent it,
+and a recording films the people in the room. Start one with **Record now** or `R`, a MIDI button,
+or the phone remote. `/record/stop` and `/record/active 0` still stop one, and lumap still sends
+`/record/active` back for a light on your controller.
 
 ## MIDI learn
 
