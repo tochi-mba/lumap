@@ -88,7 +88,9 @@ the ten newest runs that died are never removed for size.
 - Every new log line of note should carry an `event` from the list, and `docs/developers/logs.md`
   must list it (a test checks the page against the list).
 - Privacy is a standing invariant: lines carry file names, numbers and ids, never full paths,
-  song titles, camera names or tokens. The report scrub is a second net, not the rule.
+  song titles, camera names or tokens. The report scrub is a second net, not the rule. Since
+  2026-12-22 the logger itself cuts whole paths (`logging/paths.rs`, with the report's own
+  cutting): to the file's name, or to the path from the open show's folder on.
 - The frame thread pays one atomic add and a few arithmetic operations a frame, plus one bounded
   `try_send` per line it logs; no file I/O except in the panic path.
 - Threads that can wait on the outside world should register in `lumap_core::flight::thread`.

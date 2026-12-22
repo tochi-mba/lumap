@@ -88,14 +88,20 @@ fn places_any_case(text: &str, needle: &str) -> Vec<usize> {
     lower.match_indices(&needle).map(|(at, _)| at).collect()
 }
 
-/// Replaces every `from` (any ASCII case) with `to`.
-fn replace_any_case(text: &str, from: &str, to: &str) -> String {
+/// Replaces every `folder` (any ASCII case) with `to`, but not where its name goes on: the
+/// folder `/home/ada` is not the start of `/home/adam`.
+fn replace_folder(text: &str, folder: &str, to: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
-    for place in places_any_case(text, from) {
+    for place in places_any_case(text, folder) {
+        let end = place + folder.len();
+        let next = text[end..].chars().next();
+        if next.is_some_and(|c| c.is_alphanumeric() || c == '-' || c == '_') {
+            continue;
+        }
         out.push_str(&text[at..place]);
         out.push_str(to);
-        at = place + from.len();
+        at = end;
     }
     out.push_str(&text[at..]);
     out
@@ -253,8 +259,8 @@ fn path_at(text: &str, at: usize) -> Option<char> {
 }
 
 /// Where the path that begins at `start` in `line` can end at the latest: the end of the line,
-/// a quote, the next path, or (in a JSON line, where a backslash is written twice) an escape
-/// such as `\n` or `\"`.
+/// a quote, a colon with a space after it (`x.toml: not found`), the next path, or (in a JSON
+/// line, where a backslash is written twice) an escape such as `\n` or `\"`.
 fn path_end(line: &str, start: usize, json: bool) -> usize {
     let b = line.as_bytes();
     // Past the path's own beginning: `D:\`, `~/`, `/`, or the backslashes of `\\server`.
@@ -272,6 +278,7 @@ fn path_end(line: &str, start: usize, json: bool) -> usize {
                 p += run;
             }
             b'"' | b'\t' | b'\r' | b'<' | b'>' | b'|' => return p,
+            b':' if b.get(p + 1).is_none_or(|c| c.is_ascii_whitespace()) => return p,
             c if c.is_ascii_whitespace() && path_at(line, p + 1).is_some() => return p,
             _ => p += 1,
         }
@@ -281,9 +288,9 @@ fn path_end(line: &str, start: usize, json: bool) -> usize {
 
 /// Cuts every absolute path in one line down to its file name: what follows its last
 /// separator, up to the first space after it (a path's folders may hold spaces, the words
-/// after it are kept).
-fn file_names_in_line(line: &str) -> String {
-    let json = line.trim_start().starts_with('{');
+/// after it are kept). `json` says the line is JSON. A path that begins with one of `inside`
+/// (folders, each with its last separator) loses only that and keeps the rest.
+pub(super) fn file_names_in_line(line: &str, json: bool, inside: &[String]) -> String {
     let mut out = String::with_capacity(line.len());
     let mut at = 0;
     let mut scan = 0;
@@ -292,6 +299,17 @@ fn file_names_in_line(line: &str) -> String {
             scan += line[scan..].chars().next().map_or(1, char::len_utf8);
             continue;
         };
+        let begins = |folder: &&String| {
+            line[scan..]
+                .get(..folder.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(folder))
+        };
+        if let Some(folder) = inside.iter().find(begins) {
+            out.push_str(&line[at..scan]);
+            scan += folder.len();
+            at = scan;
+            continue;
+        }
         let end = path_end(line, scan, json);
         let last = line[scan..end].rfind(sep).map_or(scan, |s| scan + s);
         let name_end = line[last + 1..end]
@@ -310,13 +328,13 @@ fn file_names_in_line(line: &str) -> String {
 /// Cuts every absolute path in `text` down to its file name, line by line.
 fn only_file_names(text: &str) -> String {
     text.split('\n')
-        .map(file_names_in_line)
+        .map(|line| file_names_in_line(line, line.trim_start().starts_with('{'), &[]))
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-/// `text` as it may leave this computer.
-pub fn scrub(text: &str, who: &Who) -> String {
+/// `text` with the home folder written as `~`, in each way it can be written.
+pub(super) fn without_home(text: &str, who: &Who) -> String {
     let mut out = text.to_string();
     if let Some(home) = who.home.as_deref().filter(|h| h.len() >= 4) {
         for form in [
@@ -324,9 +342,15 @@ pub fn scrub(text: &str, who: &Who) -> String {
             home.to_string(),
             home.replace('\\', "/"),
         ] {
-            out = replace_any_case(&out, &form, "~");
+            out = replace_folder(&out, &form, "~");
         }
     }
+    out
+}
+
+/// `text` as it may leave this computer.
+pub fn scrub(text: &str, who: &Who) -> String {
+    let mut out = without_home(text, who);
     for before in USER_DIRS {
         out = replace_after(&out, before, USER, is_name_end);
     }
@@ -532,6 +556,11 @@ mod tests {
             (r"file=/mnt/jane/a.png", r"file=a.png"),
             (r"copied D:\a\x.png to E:/b/y.png", r"copied x.png to y.png"),
             (r"in D:\Clients\Jane\ now", r"in (folder) now"),
+            // What an error says after the path stays, whatever slashes it holds.
+            (
+                r"cannot read /home/jane/x.toml: neither a show and/or a room",
+                r"cannot read x.toml: neither a show and/or a room",
+            ),
             // Not paths: a relative one, an address, a time, a ratio.
             (
                 r"shows\x.toml http://10.0.0.5:8080/remote/x 03:20:08 1/2",

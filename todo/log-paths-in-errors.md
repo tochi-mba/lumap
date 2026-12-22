@@ -4,7 +4,7 @@ title: An error in the log names the file, not the whole path
 status: open
 priority: 3
 area: app
-files: [crates/lumap-app/src/logging/mod.rs]
+files: [crates/lumap-app/src/logging/mod.rs, crates/lumap-app/src/logging/paths.rs, crates/lumap-app/src/logging/report.rs]
 depends: []
 added: 2026-12-20
 ---
@@ -27,3 +27,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 ## Docs & ADRs to update
 
 - docs/developers/logs.md and docs/adr/0014-flight-recorder.md; CHANGELOG.md if a person would notice.
+
+Note (2026-12-22, paths-writer): Written 2026-12-22, not built or run: see docs/plans/untested/log-paths-in-errors.md. The '1 errors' half was already fixed (why.rs, counted).

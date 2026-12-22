@@ -136,6 +136,10 @@ Every JSON line has the same first nine fields, in this order:
 | `event` | The event's name from the list below; `log` for a line of free text |
 | `msg` | The line as a person reads it |
 
+lumap shortens every whole path in a line before it is written: a file keeps its name
+(`friday.lumap.toml`), and a file inside the open show's folder keeps its path from that folder
+(`media/clip.png`). On screen lumap still shows the full path.
+
 After them come the event's own values. Read with any JSON tool, for example
 `jq 'select(.event == "frame.slow")' lumap-<id>.jsonl`.
 
@@ -224,7 +228,8 @@ log::warn!(
 
 - Add the name to `EVENTS` and to the table on this page (a test fails when the page lacks one).
 - Never write a full path, a song title, a camera's name or a token. Write a file's name, a number
-  or an id.
+  or an id. A path that gets into a line all the same (an error's own text) is shortened by
+  `logging/paths.rs`; the terminal, the two files and `GET /lab/logs` get the same line.
 - Nothing may write to a file on the frame thread. A line goes into a queue of 4096 and a thread
   writes it; when the queue is full the line is dropped and counted. Only `run.panic`, `run.hang`,
   `run.hang_ended`, `run.restarting` and `run.ended` are written by the thread that says them.

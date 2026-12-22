@@ -24,6 +24,7 @@ pub mod capped;
 mod filter;
 pub mod line;
 pub mod machine;
+pub mod paths;
 pub mod queue;
 pub mod read;
 pub mod report;
@@ -597,7 +598,7 @@ impl<'kvs> log::kv::VisitSource<'kvs> for Pairs {
 }
 
 /// A key-value's value as JSON: a truth, a number (to a thousandth) or words, with any
-/// camera's name taken out.
+/// camera's name and any path's folders taken out.
 fn json_of(value: &log::kv::Value<'_>) -> Value {
     if let Some(b) = value.to_bool() {
         Value::Bool(b)
@@ -609,9 +610,7 @@ fn json_of(value: &log::kv::Value<'_>) -> Value {
         serde_json::Number::from_f64((f * 1000.0).round() / 1000.0)
             .map_or(Value::Null, Value::Number)
     } else {
-        Value::String(lumap_sources::live_input::camera::without_names(
-            &value.to_string(),
-        ))
+        Value::String(paths::as_kept(&value.to_string()))
     }
 }
 
@@ -642,8 +641,8 @@ impl Log for Logger {
         }
         let mut pairs = Pairs::default();
         let _ = record.key_values().visit(&mut pairs);
-        // Whoever wrote the line: ffmpeg's own words and the errors made of them name the camera.
-        let words = lumap_sources::live_input::camera::without_names(&record.args().to_string());
+        // Whoever wrote the line: ffmpeg's words name the camera, an error's its file's folders.
+        let words = paths::as_kept(&record.args().to_string());
         let mut entry = self.state.entry(
             record.level(),
             record.target(),

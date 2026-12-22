@@ -373,6 +373,7 @@ impl LumapApp {
         }
         if !self.flight.told_show.0 || self.flight.told_show.1 != self.editor.path {
             self.flight.told_show = (true, self.editor.path.clone());
+            crate::logging::paths::show_is(self.editor.path.as_deref());
             let project = &self.editor.project;
             // The file's name, not its path: a path names the person.
             let name = self
