@@ -133,3 +133,56 @@ fall outside the deaf window. That is the first thing to try on the rig.
 
 Verdict: ready for the lane, with doubts (helper times arriving late; a program on this computer
 can still reach the lab or the loudspeaker, as before this change)
+
+## Independent last reading
+
+Read 2026-12-22 by someone who wrote none of it. No code changed, nothing built or run except a
+throwaway script for the time arithmetic, rustfmt and `todo.py check` (both clean).
+
+Compiles by reading: `timed` is a `bool`, one caller, seven arguments, no other use of the function.
+
+**Fault, left as a to-do** (`todo/companion-times-from-a-helper-need-its-clock.md`, priority 1): *timed*
+means only that `start_s` or `end_s` is there, not that it can be placed on lumap's clock.
+`stream_offset_s` is 0 until an `open` line with `at_s` came. With lumap speaking from 100 to 104 s and
+the helper started at 40 s, its own voice came out as:
+
+| What the helper sends | Lumap's own voice is dropped? |
+|---|---|
+| `open` with `at_s`, then both times, or `start_s` alone | Yes |
+| The name at the end of a long sentence, as a segment of its own | Yes |
+| Two `say` calls back to back (one waiting, or a 0.1 s gap) | Yes: speaking stays true from synthesis to the last clip, and each hold is kept |
+| No `open`, or an `open` without `at_s` | **No: the name counts** |
+| Times from the start of each utterance, 0, negative, in the future | **No: the name counts** |
+| Only `end_s`, with more than 0.3 s of silence in it | **No: the name counts** |
+| `open` read 2 s late, a sentence of 1.2 s | **No: the name counts** |
+| NaN or a number too large | The line does not parse; dropped |
+
+It can wait: the program that speaks does not choose the helper or its times. The helper is
+`LUMAP_STT_CMD`, read from lumap's own environment and nowhere else (no setting, show file, remote route,
+OSC address or lab call sets it), else `lumap-ears` beside the program, which does not exist yet. The
+branch is safer than what it replaces in every row. Before `lumap-ears` ships, the to-do must be done.
+The third reading's "helper times arriving late" is the row of the `open` read late.
+
+Honest path: a person's name with good times, in the words or alone up to 6 s before, still reaches
+`open_camera_view_for_an_ask` (`speech_meant_for_the_companion_opens_the_camera_view_even_after_an_alert`).
+The new test fails without `timed`: its first picture would be 200. The untimed name alone still opens the
+follow-up window, but `named_until_s` stays empty, so timed talk after it opens nothing.
+
+Rows of the table checked in the source:
+
+- `/api/keyboard`: true that it has no F8, and that text to the companion opens nothing. **Incomplete:**
+  it has Tab, Space and Enter, and Space or Enter holds *Hold to talk* when that button has the focus.
+  It needs the same owner's switch and lumap in front, so it reaches no further than typing does.
+- **Missing row:** `/api/trackpad` (Full link, and *Let phones move the pointer* on) can press and hold
+  *Hold to talk*, or press Send. The same kind of consent as the remote keyboard; as before this change.
+- Controller's Share: true. `pad_push_to_talk` reads Player 1 and `remote_pad()`; despite its name that
+  is the pad that acts as show remote. Both are filled from `GamepadHub` only, no phone among them.
+- The name: a loudspeaker counts, as said, and that includes a song or film that lumap itself plays:
+  only the companion's voice makes it deaf.
+
+For the lane: `cargo nextest run -p lumap-session companion_view companion_mic` and
+`cargo nextest run -p lumap-core privacy`. It merges cleanly with
+`companion-mic-helper-never-holds-the-frame` by git; run both sets again after that merge, since both
+change `companion_mic.rs`.
+
+Verdict: ready for the lane, with doubts (built and tested before it lands; a helper that sends times without a clock still lets lumap's own voice name the companion, now a to-do)
