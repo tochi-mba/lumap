@@ -40,3 +40,5 @@ Split when taken:
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a7ffeec5cac1d14b8): Part 3 also holds what lints-and-splits-mean-something said of the 0.16 page (its unreleased work reads as released). Since todo/README.md rule 8 there is no page for an unreleased version: that work goes under a 0.16.1 heading in docs/reference/whats-new/0-16.md.
