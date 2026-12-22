@@ -2,6 +2,8 @@
 //! music's [`AudioPulse`] on a canvas of any shape. A new look adds its file, its `mod` line
 //! and its arm in [`render`] here, and nothing else in this folder's parent.
 
+mod rollercoaster;
+
 use super::canvas::Canvas;
 use super::helpers::Tuning;
 use crate::{AudioPulse, Frame};
@@ -16,6 +18,7 @@ pub(super) fn render(
     pulse: AudioPulse,
 ) -> Option<Frame> {
     Some(match kind {
+        GeneratorKind::Rollercoaster => rollercoaster::draw(t, c, color, pulse, None),
         _ => return None,
     })
 }
@@ -31,9 +34,10 @@ pub(super) fn render_dialled(
     pulse: AudioPulse,
     dial: Option<f32>,
 ) -> Option<Frame> {
-    // No look here has a dial yet: the first replaces this with a `match kind` like `render`'s.
-    let _ = (kind, t, c, color, pulse, dial);
-    None
+    Some(match kind {
+        GeneratorKind::Rollercoaster => rollercoaster::draw(t, c, color, pulse, dial),
+        _ => return None,
+    })
 }
 
 /// Renders a look of this folder that is told something besides the time, the tint and the

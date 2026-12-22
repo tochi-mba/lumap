@@ -106,6 +106,8 @@ impl GeneratorKind {
             Self::Radar => Some((BREATH, 8.0)),
             Self::Scan => Some((4.0, 8.0)),
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
+            // Six bars a lap; the drop, two thirds through, is on the first beat of the fifth.
+            Self::Rollercoaster => Some((12.0, 24.0)),
             _ => None,
         }
     }
@@ -135,6 +137,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::Rollercoaster => Some(Dial {
+                label: "Cars (1 to 8)",
+                range: (1.0, 8.0),
+                default: 4.0 / 7.0,
+                whole: true,
+            }),
             _ => None,
         }
     }
@@ -153,7 +161,7 @@ impl GeneratorKind {
     /// starts, and shows no Start again.
     #[must_use]
     pub fn has_beginning(self) -> bool {
-        matches!(self, Self::Blocks)
+        matches!(self, Self::Blocks | Self::Rollercoaster)
     }
 
     /// Whether the look draws for the hour of the show (seconds since midnight, the date,
@@ -164,7 +172,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -228,6 +236,7 @@ impl GeneratorKind {
         Self::CherryDrift,
         Self::AutumnLanterns,
         Self::FrostCrystal,
+        Self::Rollercoaster,
     ];
 
     /// Which menu group the kind belongs to.
@@ -267,9 +276,11 @@ impl GeneratorKind {
             | Self::Strobe
             | Self::Radar
             | Self::GridPulse => GeneratorCategory::Classic,
-            Self::EdgeChase | Self::Outline | Self::Scan | Self::SomebodysInThere => {
-                GeneratorCategory::Edges
-            }
+            Self::EdgeChase
+            | Self::Outline
+            | Self::Scan
+            | Self::SomebodysInThere
+            | Self::Rollercoaster => GeneratorCategory::Edges,
             Self::Bricks
             | Self::Windows
             | Self::Blocks
@@ -362,6 +373,7 @@ impl GeneratorKind {
             Self::CherryDrift => "Cherry blossoms",
             Self::AutumnLanterns => "Sky lanterns",
             Self::FrostCrystal => "Frost crystal",
+            Self::Rollercoaster => "Rollercoaster",
         }
     }
 }

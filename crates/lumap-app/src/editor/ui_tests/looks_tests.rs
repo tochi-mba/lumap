@@ -67,6 +67,39 @@ fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
 }
 
 #[test]
+fn the_rollercoaster_goes_on_a_surface_starts_again_and_one_undo_takes_it_away() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Rollercoaster");
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, "look-rollercoaster");
+    let started = |h: &Harness<'static, LumapApp>| {
+        let p = &h.state().editor.project;
+        match p.source("look-rollercoaster").unwrap().kind {
+            SourceKind::Generator {
+                pattern: GeneratorKind::Rollercoaster,
+                restart_token,
+                ..
+            } => restart_token,
+            _ => panic!("the look's own generator"),
+        }
+    };
+    assert_eq!(started(&h), 0);
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+    click(&mut h, "Redo");
+    // Its settings have its dial, by its label, and its beginning.
+    h.state_mut().editor.selection = Selection::Source("look-rollercoaster".into());
+    settle(&mut h);
+    assert!(h.query_all_by_label("Cars (1 to 8)").next().is_some());
+    click(&mut h, "Start again");
+    assert_eq!(started(&h), 1);
+}
+
+#[test]
 fn the_source_menu_groups_generators_by_category() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);

@@ -164,6 +164,8 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// A little train on a track of bulbs round the border: up one side, down the other.
+    Rollercoaster,
 }
 
 /// Built-in test patterns.

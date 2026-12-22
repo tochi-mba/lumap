@@ -456,6 +456,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Warm light leaking out all round a closed door, and feet going past under it. With music, a party. Put it on a door's surface.",
     },
     Look {
+        name: "Rollercoaster",
+        kind: GeneratorKind::Rollercoaster,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Add, audio_reactive: false,
+        blurb: "A little train climbs one side of the frame and drops down the other. For a door frame, a picture frame or a window.",
+    },
+    Look {
         name: "Breathing bricks",
         kind: GeneratorKind::Bricks,
         color: [1.0, 0.85, 0.65, 1.0],
