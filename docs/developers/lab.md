@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [mcp.md, logs.md, ../reference/cli.md]
 ---
 # The lab
@@ -112,8 +112,9 @@ action list.
   `/lab/state` has the settings, `state` (`off`, `waiting`, `fading_in`, `on`, `fading_out`),
   `mix`, `next_in`, `hour` (the hour it is at; null while no piece has hours of its own), `held_hour` and every piece in full. Never rewrite the show file for content:
   `{"do": "add_source", "id": "film", "content": {"kind": "video", "path": "a.mp4"}}` and
-  `{"do": "set_content", "surface": "box", "source": "film"}` add it without closing a window,
-  and `param` works while live (it arrives as a controller's value would). `{"do": "square_surface", "surface": "box", "checker": true}`
+  `{"do": "set_content", "surface": "box", "source": "film"}` add it without closing a window
+  (out of show mode only; `ambient_put` is the one that works while live), and `param` works while
+  live (it arrives as a controller's value would). `{"do": "square_surface", "surface": "box", "checker": true}`
   moves a four-corner surface's corners so its picture is a rectangle on the face it lies on,
   as the camera sees it (the face's plane is fitted from the scan; `flat` says how much of the
   surface lies on it, `moved` how far the farthest corner went); `checker` puts a
@@ -129,7 +130,7 @@ action list.
   "dy": ...}` shifts every scan by that move so it fits the camera where it stands now; the
   scans reload for a few seconds. The editor checks on its own every 15 s while the camera
   is on (never during a show or scan) and shows "Camera moved N px since the scan" with
-  Re-align and Rescan when two checks in a row agree on 2 px or more.
+  *Re-align* and *Scan the room again* when two checks in a row agree on 2 px or more.
 - `GET /lab/cameras.json` lists every configured camera slot (`id`, `name`, `role`, `device`,
   `busy`, `status`) along with `available` devices; `GET /lab/camera.png?camera=<id>`
   photographs a chosen camera slot or role (`main`, `second_view`, `audience_view`, `drawing`,
@@ -179,7 +180,9 @@ action list.
   so when no field takes text there),
   `{"kind": "key", "key": "Enter", "modifiers": ["ctrl"]}`, `{"kind": "drag", "from": [x, y],
   "to": [x, y]}` or `{"kind": "scroll", "x": 600, "y": 400, "dy": -120}`, in editor points
-  from the window's top-left.
+  from the window's top-left. Some answers are for a person only: the lab's click or key on one of
+  them is refused with `403`, and the lab can press *Ask me later* and go on. While the question of a
+  phone is open, `/lab/ui` waits and then answers `409`.
 - `POST /lab/scan` scans every output; `{"projector":"left"}` scans one; `{"careful": true}`
   scans carefully whatever the room (slower, for daylight: each stripe photographed slowly as
   the median of seven frames, fainter stripes read; a bright room gets it by itself). The
@@ -195,8 +198,8 @@ action list.
   one, and without `edge` all the sure ones), and `/lab/found/<id>` (each surface's `depth_step` is the share of its outline
   that runs along such a step). Each surface in `/lab/state` also includes `occlusion`
   (a plain note when an unreached shadow sits right beside one of its edges, or `null`). A
-  projector's `scan` in the state lists `troubles`: areas of the camera's picture that were
-  camera's picture that were clipped white, whose fine stripes blurred, or that the room's
+  projector's `scan` in the state lists `troubles`: areas of the camera's picture that
+  were clipped white, whose fine stripes blurred, or that the room's
   light washed out (`washed`: pale surfaces in daylight, which the projector brightens too
   little for stripes to read), with what to do. The state's `scan_running` says whether a scan is still going, and `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`. A scan the lab starts closes the scan sheet automatically once it finishes while preserving `scan_outcome` and `warnings` in state.
   It moves no surface, since nobody is there to answer the review: the outcome's `surfaces` names those
@@ -215,9 +218,9 @@ action list.
   changed (`read`, `improved`, `filled`, `flagged`, `moved`), or its `error` (`too bright here
   to read` where the projector brightens the box by under 3 grey levels).
 - `{"do": "scan_closer", "surface": "box"}` checks one surface close up, as its inspector's
-  *Scan closer* does; `{"do": "scan_closer", "box": [x0, y0, x1, y1]}` (projector pixels, with
+  *Look closer* does; `{"do": "scan_closer", "box": [x0, y0, x1, y1]}` (projector pixels, with
   `"projector"`, else the first scanned one) checks a box. The action list waits for it and
-  answers the same `closeups` record. Refused during a show.
+  answers the same `closeups` record. Refused while live.
 - `closeup`, `projector_check` and `outline_check` work while live as long as no show is
   running: a room that idles in its ambient scene is always live, and the scene steps aside for
   the check's pictures and comes back afterwards. During a show they refuse, and
@@ -306,8 +309,23 @@ action list.
   "verb": "close"}` (`start`, `cancel`, `close`, `retry`, `accept`; the last two answer a scan
   that waits, also one a person started, and the lab has it from there on), and
   `{"do": "illusion_viewpoint", "id": "sofa", "pairs": [...]}` for 3D perspective viewpoints.
-- `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
-  shadow masks and tracked spots.
+- `GET /lab/vision/<name>.png` returns one of the pictures the camera's helpers work from: `camera`
+  (the picture as it is now), `edges-<projector>` (the edges in that projector's scan),
+  `shadow-<projector>` (while a shadow effect runs) and `spot` (the camera's picture with a ring
+  round the light it follows). Any other name answers `404`.
+- `POST /lab/vision/to_projector` with `{"projector": "wall", "points": [[x, y], ...]}` (pixels of
+  the scan's photo, or 0 to 1 with `"normalized": true`; up to 4000 points) says where each point lies on
+  that projector, through its scan: `camera_size`, `projector_size` and `points[]`, each with
+  `camera`, `projector` and `normalized` (the last two `null` where the scan saw nothing).
+- `POST /lab/vision/snap` with `{"projector": "wall", "points": [[x, y], ...]}` pulls an outline (3 to
+  4000 points, in pixels of that projector's scan photo) to the strongest edge near it, no further than
+  `reach` pixels (1 to 64, 8 unless given). `step` says which edges count, going outward: `either`
+  (unless given), `darker` or `brighter`. It answers `points` (more of them than you sent, close
+  together along the outline), `found` (how many met an edge) and `moved` (how far, typically).
+- `POST /lab/glare_check` with `{"projector": "wall"}` looks for light that comes back too strongly or
+  lands where it should not: `max_window_luma`, `stray_fraction` and `spots[]`, each with its `kind`,
+  its place (`camera_rect`, `projector_rect`, `projector_norm_rect`), `mean_luma`, `peak_luma` and
+  `surface_id`.
 - `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines
   (1 to 5000, at `error`, `warn`, `info`, `debug` or `trace` and up, only those containing
   `grep`) and the path of this run's log file.
@@ -321,8 +339,15 @@ action list.
   `X-Lumap-Lab-Client` label (`"Claude"`, or `"Lab"` by default), and whether the operator has
   clicked **Pause the lab** in the top-bar Lab pill (while paused, mutating calls answer HTTP
   `423` while read endpoints keep working).
-- `GET /lab/rig`: reports current rig ownership (`busy`, `holder`: `idle`, `lab`, `operator`, or `manual`, detailed `holds` flags, `hold_remaining_secs`) and camera readiness (`configured`, `frames_seen`, `fresh`, `last_frame_age_ms`) so callers can inspect or wait cleanly without guessing.
+- `GET /lab/rig` says what has the wall or the camera now, so a script can wait without guessing:
+  `busy`, `holder` (`scan`, `align`, `closeup`, `beacon`, `placed_check`, `recording`, `camera_busy`,
+  `camera_hold`, or `null` for nothing) and `holds`, one flag for each of these and
+  `hold_remaining_secs`. Its `camera` has `configured`, `state` (`off`, `starting`, `on`, `frozen`,
+  `failed`, `needs_restart`), `streaming`, `starting`, `frames_seen`, `has_frame`, `problem` and
+  `lag_ms`.
 - `POST /lab/lint` (`?projector=<id>` + raw PNG body, or `{"projector", "png_base64"}`): inspects a candidate projector PNG frame against edge blends, scanned depth steps/unseen gaps, pale overdrive caps, scanned room edges, and focus sharpness without modifying the show.
+- `POST /lab/ambient/lint` (`{"surface": "door"}`, or `?surface=<id>` + raw PNG body) looks at an
+  ambient piece on its surface the same way and answers `ok`, `surface`, `count` and `findings`.
 
 Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header (when HTTP `401` is returned after a lab restart, re-read the lab session file on disk for the new token). Camera names
 never leave the lab: every answer calls each camera by its alias, `camera 1`, `camera 2` (in
@@ -348,29 +373,35 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `do` | In the editor |
 |---|---|
 | `open`, `demo`, `new`, `save` | Menu: Open, the start page's demo, New show, Save |
-| `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
+| `step`, `select` | the workspace tabs, `"step"` 1 to 5 for Rig, Design, Ambient, Interactive and Perform; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
 | `map_room` | the finished scan's and the canvas strip's "Use these": optional `"projector"` (every scanned one without it) and `"leave_out": ["door"]`; answers `surfaces` and `said`. `GET /lab/found/<projector>` says how each place stands (`name`, `map`: `on`, `off` or `in_show`, `surface`, `left_out_because`) |
-| `add_surface`, `rename_surface`, `straight_screen`, `outline_surface` | "+ surface" (accepts optional `"name"` and `"corners"`); Rename surface (both also work live when idle); Map's "+ Add" ▸ "Straight screen"; "Tools" ▸ "Pick Surface" |
+| `add_surface`, `rename_surface`, `straight_screen`, `outline_surface` | Design's "+ surface" (accepts optional `"name"` and `"corners"`); its "Name" box in the inspector (both also work live when idle); "+ Add" ▸ "Straight screen"; "Tools" ▸ "Pick a thing in the photo" |
 | `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; the surface inspector's "Fit to scan" ▸ "Square to the object", "Snap to edges" (answers `moved`, and `said`: which sides it left alone and why), "Make level"; "Tools" ▸ "Pin a point" |
 | `room_edge` | the library's "Light on the room's edges": a row's switch and its look, "All on", "All off" |
 | `align_check` | "Check alignment of all surfaces"; a surface inspector's "Check alignment"; the sheet's "Apply corrections" |
-| `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |
-| `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Tools" ▸ "Even out bright and pale"; the surface menu; the status bar's "Re-align" |
+| `scan_closer` | a surface's "Look closer"; the sheet's "Skip the close-up checks" |
+| `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Design's "Tools" ▸ "Even out bright and pale"; the surface inspector's "Across the room", "Share one picture" and "A picture of its own"; the status bar's "Re-align" |
 | `apply_look`, `seek`, `param` | "Apply look"; the content's "Position"; any slider or toggle with an address |
-| `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Keep this look as a new cue", "GO", "Stop all", "Add songs", "Make the show", "Remove made show" |
-| `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration ("Match the greys"); its "Test pattern" picker; "Open window" / "Close window" |
+| `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Perform: "Keep this look as a new cue", "GO", "Stop all", "Add songs", "Make the show", "Remove made show" |
+| `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration ("Match the greys"); its "Test pattern" picker; "Turn this projector on" / "Turn this projector off" |
 | `go_live`, `leave_live`, `undo`, `redo`, `wait` | "Go live"; Escape twice; Undo; Redo; (pacing only) |
-| `camera`, `recording` | Setup's "Camera"; "Record now" |
-| `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Map: "Tools" ▸ "Mappings" menu & "Room spots & backups" (save/export/import/delete projector spots) |
-| `game`, `lamp` | Show's Game Mode, Stage Kit export, rumble; Room Lamp & Light Bridge |
-| `rule`, `notify` | Ambient's Automations (IFTTT) rules & "Send test notification" |
-| `companion` | Show's AI Companion (`lumap.companion.v1`): face, speech bubble/TTS, safe move, dead zones, show pause, idle sleep, clutter avoidance, adaptive text scaling, simulated view (`GET /lab/companion/view.png`, `zones.json`, `events.json`), SDK |
+| `pace` | how fast the lab works on screen: `{"do": "pace", "pace": "instant"}`, `watch` or `slow` |
+| `camera`, `camera_rotation`, `recording` | Rig's camera; turning its picture; Perform's "Record now" |
+| `add_source`, `set_content` | Design's "+ Add" in the Library; choosing a surface's content |
+| `delete`, `duplicate`, `lock`, `align`, `curve`, `mask`, `illusion_viewpoint` | the surface, cue and content menus; the surface inspector |
+| `scan_control` | the scan sheet's own buttons |
+| `ambient`, `ambient_put`, `ambient_remove`, `ambient_clear`, `ambient_keep_wall`, `notice` | the Ambient workspace |
+| `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Design's "Tools" ▸ "Mappings": "Save current spot…", "Export mapping…", "Import mapping…" and the saved room spots |
+| `game`, `lamp` | Interactive's Game Mode, its kit export and rumble; the Room Lamp and Light Bridge |
+| `rule`, `notify` | the Automations card's rules; "Send test notification" |
+| `companion` | Interactive's AI Companion (`lumap.companion.v1`): face, speech bubble/TTS, safe move, dead zones, show pause, idle sleep, clutter avoidance, adaptive text scaling, simulated view (`GET /lab/companion/view.png`, `zones.json`, `events.json`), SDK |
 
 Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
 nothing to undo, or something the show cannot do now. While the show is live the lab may do
 what a person at the show-mode screen can (step, select, `go`, `stop_show`, `param` the way OSC
 sets it, `seek`, `recording`, `save`, `open_window`, `follow_camera`, keeping the camera open or
-holding it off) and is refused the rest with the reason, never answered `ok` for an edit it did
+holding it off, the ambient actions and `notice`, `lamp`, `notify`, `rule`, `companion`, `game`, and
+saving, exporting or deleting a mapping) and is refused the rest with the reason, never answered `ok` for an edit it did
 not make. What a button, a key, the phone or OSC also does is the same command for the lab and
 keeps the same rules: `go` is held back by the GO guard and starts the countdown before a show
 (the answer's `counting_down`, and the state's, are the seconds left), and an address that is a

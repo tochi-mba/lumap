@@ -15,6 +15,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - For developers: `cargo xtask check-uncalled` lists public code that nothing outside tests uses. The check before a push does not run it yet. Nothing in the app changes.
 - The website and the guide say what to do when Windows stops the installer, why it does, and how to check that your download is the file on the release page.
 - For developers: lumap has a check for a shader file of your own, which names the line that is wrong. Nothing in the app calls it yet, and no shader file is drawn.
+- For developers: the guide's Developers section opens with *Build on lumap*, which says what you can make and which page to open, and its pages were corrected against the code.
 - One list inside lumap now says what kind each built-in thing is, what it is called and what it needs. Nothing on screen reads it yet, so nothing looks different.
 - For developers: during a show the log's heartbeat and slow-frame lines also say how long the graphics card took, and by which clock.
 - For developers: `cargo xtask shelf-film` films a room effect or a look on lumap's drawn practice room, always the same way: a poster and a short silent clip that loops.
