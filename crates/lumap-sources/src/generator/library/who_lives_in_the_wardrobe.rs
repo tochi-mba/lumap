@@ -12,9 +12,11 @@
 //! moves the people. And nothing here can flash, whatever moves it and however fast: the rooms
 //! are lit so low ([`WALL`], [`NEAR_LAMP`], [`BULB`]) that no sixty-fourth of the picture ever
 //! gives a tenth of full light, so none can come up by that much, even where a dial that is
-//! dragged or a clock that is set switches lamps at a step. Everything that moves repeats within [`ROUND`], so the picture has no seam
-//! and may be moved by whole rounds onto the beat of a song. A resident sways once in four
-//! seconds, an arm swings once in eight and the broom goes up once in two.
+//! dragged or a clock that is set switches lamps at a step.
+//!
+//! Everything that moves repeats within [`ROUND`], so the picture has no seam and may be moved
+//! by whole rounds onto the beat of a song. A resident sways once in four seconds, an arm
+//! swings once in eight and the broom goes up once in two.
 //!
 //! What it costs: a wash of light over each room, then about a dozen small shapes a room, each
 //! drawn only into the pixels around it. Nothing is kept between frames.
