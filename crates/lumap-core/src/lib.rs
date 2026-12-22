@@ -75,6 +75,7 @@ pub mod room_sound;
 pub mod rules;
 pub mod screens_privacy;
 pub mod shortcuts;
+pub mod show_clock;
 pub mod sketchpad;
 pub mod smart_home;
 pub mod snow_dome;

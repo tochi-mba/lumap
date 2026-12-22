@@ -423,3 +423,19 @@ fn new_summaries_read_plainly() {
     assert_eq!(moment("").summary(), "Big moment now");
     assert_eq!(moment("arcs").summary(), "Big moment of arcs");
 }
+
+#[test]
+fn a_rules_pause_goes_on_while_the_computer_sleeps() {
+    let mut rule = Rule::preset("urgent_alert").unwrap();
+    rule.enabled = true;
+    rule.cooldown_seconds = 3600.0;
+    let rules = [rule];
+    let ev = RuleEvent::Notification(Notification::new("alert", "Smoke", ""));
+    let mut engine = RuleEngine::default();
+    assert_eq!(engine.evaluate(&rules, &ev, 10.0).len(), 1);
+    engine.missed(600.0);
+    assert!(engine.evaluate(&rules, &ev, 11.0).is_empty());
+    // Asleep for the rest of the hour: the pause is over, though show time hardly moved.
+    engine.missed(3000.0);
+    assert_eq!(engine.evaluate(&rules, &ev, 12.0).len(), 1);
+}

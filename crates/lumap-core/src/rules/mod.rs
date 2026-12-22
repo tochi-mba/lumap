@@ -812,6 +812,17 @@ impl RuleEngine {
         self.note(rule_id, at, Outcome::SkippedLate(late_min));
     }
 
+    /// The show clock did not count `seconds` (see [`crate::show_clock`]): how long ago each rule
+    /// ran, and its pause before it may run again, still go by the clock on the wall.
+    pub fn missed(&mut self, seconds: f64) {
+        for at in self.last_fired.values_mut() {
+            *at -= seconds;
+        }
+        for trace in self.traces.values_mut() {
+            trace.at -= seconds;
+        }
+    }
+
     fn note(&mut self, rule_id: &str, at: f64, outcome: Outcome) {
         self.traces
             .insert(rule_id.to_string(), RuleTrace { at, outcome });

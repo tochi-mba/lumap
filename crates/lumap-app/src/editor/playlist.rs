@@ -324,7 +324,9 @@ impl LumapApp {
             return;
         }
         let prev = self.live.playlist.last_tick.replace(now).unwrap_or(now);
-        let dt = now.saturating_duration_since(prev).as_secs_f64();
+        // Asleep or held up, a countdown and a gap stand still with the show.
+        let gap = now.saturating_duration_since(prev).as_secs_f64();
+        let dt = (gap - self.show_clock.missed()).max(0.0);
         let active_running = self.editor.show_running() || self.editor.cues.fade.is_some();
         if active_running {
             self.live.playlist.show_started = true;
@@ -408,6 +410,7 @@ impl LumapApp {
         let Some(next) = self.live.playlist.next.as_mut() else {
             return;
         };
+        next.until += Duration::from_secs_f64(self.show_clock.missed());
         next.editor.sources.set_time(self.editor.sources.time());
         next.editor.poll_arriving();
         let ready = next.editor.arriving.ids().is_empty();

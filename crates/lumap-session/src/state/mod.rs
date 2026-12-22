@@ -868,6 +868,7 @@ pub mod text_places;
 pub mod tool_stage;
 pub mod try_out;
 mod undo_live;
+mod waking;
 mod wall_check;
 pub mod wall_says;
 pub mod widget_publish;
