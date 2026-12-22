@@ -436,7 +436,8 @@ impl Strings {
         if wanted.is_empty() {
             return true;
         }
-        wanted.iter().all(|w| self.says(w))
+        // Most names are a whole literal: the set answers those without reading every string.
+        wanted.iter().all(|w| self.is_literal(w) || self.says(w))
             || (wanted.len() == 1
                 && self
                     .templates
@@ -466,11 +467,16 @@ impl Strings {
 /// What the literal says itself has to carry the name, or `"{n} solids"` would vouch for
 /// "Patterns & Solids" and `"Show {id}"` for "Show on wall". So it needs four letters, and one of:
 /// half of the letters of `text`; eight letters of its own at the start; two fixed pieces, both in
-/// `text`; or values that are strings of the code themselves (`known`), as in `"{} guide"` for
+/// `text` and a quarter of its letters (or `"The {} on {}"` would vouch for every longer name with
+/// "on" in it); or values that are strings of the code themselves (`known`), as in `"{} guide"` for
 /// "Design guide".
 fn template_matches(pieces: &[String], text: &str, known: impl Fn(&str) -> bool) -> bool {
     let letters = |s: &str| s.chars().filter(|c| c.is_alphabetic()).count();
-    let pieces: Vec<&str> = pieces.iter().map(|p| p.trim()).collect();
+    let mut pieces: Vec<&str> = pieces.iter().map(|p| p.trim()).collect();
+    // A name is looked up without the full stop after it.
+    if let Some(last) = pieces.last_mut() {
+        *last = last.trim_end_matches('.').trim_end();
+    }
     let opens = pieces.first().is_some_and(|p| letters(p) > 0);
     let (mut at, mut said, mut met) = (0, 0, 0);
     let mut values = Vec::new();
@@ -510,7 +516,7 @@ fn template_matches(pieces: &[String], text: &str, known: impl Fn(&str) -> bool)
     }
     said * 2 >= letters(text)
         || (opens && said >= 8)
-        || (met >= 2 && !cut)
+        || (met >= 2 && !cut && said * 4 >= letters(text))
         || (!cut && !values.is_empty() && values.into_iter().all(known))
 }
 
@@ -577,8 +583,9 @@ pub fn without_tests(source: &str) -> String {
         let item = lines
             .by_ref()
             .find(|l| !l.starts_with("#[") && !l.starts_with(' ') && *l != ")]");
-        // rustfmt puts the end of an item at the edge of the file.
-        if item.is_some_and(|l| l.ends_with('{')) {
+        // rustfmt puts the end of an item at the edge of the file, also when its arguments take
+        // several lines.
+        if item.is_some_and(|l| l.ends_with(['{', '('])) {
             lines.by_ref().find(|l| *l == "}");
         }
     }

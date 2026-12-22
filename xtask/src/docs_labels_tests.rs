@@ -153,6 +153,11 @@ fn a_few_letters_of_a_literal_do_not_vouch_for_another_name() {
     assert!(strings.has("Design guide"));
     assert!(strings.has("Until Evening"));
     assert!(strings.has("Next: 3 · Finale"));
+    // Two short words are in too many names to vouch for a long one.
+    let strings =
+        Strings::new([r#"format!("The {} on {}", a, b); format!("On the wall: {what}.")"#]);
+    assert!(!strings.has("The calibration wizard for corners"));
+    assert!(strings.has("On the wall: Grid, on projector left"));
 }
 
 #[test]
@@ -180,10 +185,11 @@ fn a_name_over_the_end_of_a_line_is_read_whole() {
 fn what_only_a_test_says_is_on_no_screen() {
     let code = "#[cfg(test)]\nmod song_tests;\nui.button(\"Go live\");\n\
                 #[cfg(test)]\n#[allow(clippy::unwrap_used)]\nmod tests {\n    \"Old name\"\n}\n\
+                #[cfg(test)]\nfn drag(\n    at: f32,\n) {\n    \"Old handle\"\n}\n\
                 ui.button(\"Blackout\");\n";
     let strings = Strings::new([without_tests(code).as_str()]);
     assert!(strings.has("Go live") && strings.has("Blackout"));
-    assert!(!strings.has("Old name"));
+    assert!(!strings.has("Old name") && !strings.has("Old handle"));
     for name in ["tests", "song_tests.rs", "tests_v2.rs", "spot_test.rs"] {
         assert!(is_for_tests(name), "{name}");
     }

@@ -55,7 +55,7 @@ first surface* or *Add your media…* in Design, *Open Design* and so on once a 
 The *×* hides it; *Menu > Show coach bar* brings it back.
 
 Above the canvas, in every workspace, one line says **what is on the wall and why**: *On the wall:
-cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*,
+cue Opening, on 3 surfaces.*, *The wall is black.* *Blackout is on.*,
 *The wall is dark: no piece is set for this hour.*, *Nothing is on the wall.* *No
 projector window is open.* Beside it are the buttons that change it: *End blackout*, *Turn up
 Master*, *Take the pattern off*, *Take it off* (a Set up pattern), *Hide ambient*, *Stop game mode*, or *Send to the wall* and *Let it follow again* while the wall is held. **Send to the wall** replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
