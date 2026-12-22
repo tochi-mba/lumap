@@ -39,3 +39,5 @@ No new control. A person sees the vine go on to cover the wall over minutes and 
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, prove): Written 2026-12-22, proved: tests pass, reviewed: see docs/plans/untested/roomfx-overgrowth-fills-the-wall.md. Left: the 2 s wither when the look is taken off; the frame time with the plant full, inside 8 ms (measure_two_minutes_at_the_default_drive); a flash count; whether an open net over two thirds of the wall looks full enough on film and on the rig; the Library tile's picture.

@@ -11,6 +11,8 @@
 //! Prose emphasis that is not a label (a look's name stressed in a sentence, a word in italics)
 //! goes in [`PROSE`], which is kept short: when a phrase is wrong, fix the document.
 
+use std::collections::BTreeSet;
+
 /// Emphasised phrases that are prose, not interface names. Keep it short: most emphasis that is
 /// not on screen should not be emphasised.
 pub const PROSE: &[&str] = &[
@@ -23,6 +25,9 @@ pub const PROSE: &[&str] = &[
     "LLM",
     "USB tethering",
     "Automations & APIs",
+    "KlakSpout",
+    // A show named by the person who made it.
+    "Living room, 22 December",
 ];
 
 /// The longest phrase read as a label; longer emphasis is a sentence.
@@ -167,44 +172,68 @@ fn skip_char_literal(chars: &[char], i: usize) -> usize {
 }
 
 /// The *italic* and **bold** phrases of a Markdown document, outside code spans,
-/// fenced blocks, links' targets and HTML comments.
+/// fenced blocks, links' targets and HTML comments. One that runs on over the end of a line is
+/// read whole, and is on the line it begins on.
 #[must_use]
 pub fn markdown_emphasis(text: &str) -> Vec<Emphasis> {
     let mut out = Vec::new();
     let mut fenced = false;
+    let mut block: Vec<&str> = Vec::new();
+    let mut start = 1;
     for (idx, line) in text.lines().enumerate() {
-        if line.trim_start().starts_with("```") {
-            fenced = !fenced;
+        let trimmed = line.trim_start();
+        let fence = trimmed.starts_with("```");
+        let alone = trimmed.is_empty() || trimmed.starts_with(['#', '|', '>']) || fence || fenced;
+        if alone || item_body(trimmed).is_some() {
+            block_emphasis(&block, start, &mut out);
+            block.clear();
+        }
+        fenced ^= fence;
+        if fence || fenced {
             continue;
         }
-        if fenced {
-            continue;
+        if block.is_empty() {
+            start = idx + 1;
         }
-        let plain = without_code_spans(line);
-        let body = plain.trim_start();
-        let body = body
-            .strip_prefix("- ")
-            .or_else(|| body.strip_prefix("* "))
-            .or_else(|| {
-                let digits = body.chars().take_while(char::is_ascii_digit).count();
-                (digits > 0)
-                    .then(|| body[digits..].strip_prefix(". "))
-                    .flatten()
-            })
-            .unwrap_or(body);
-        for phrase in delimited(&plain, "**")
-            .into_iter()
-            .chain(single_star(&plain))
-        {
-            let lead = body.starts_with(&format!("**{phrase}**"));
-            out.push(Emphasis {
-                line: idx + 1,
-                text: phrase,
-                lead,
-            });
+        block.push(line);
+        if alone {
+            block_emphasis(&block, start, &mut out);
+            block.clear();
         }
     }
+    block_emphasis(&block, start, &mut out);
     out
+}
+
+/// The text of a list item (`- `, `* `, `1. `), when `line` begins one.
+fn item_body(line: &str) -> Option<&str> {
+    line.strip_prefix("- ")
+        .or_else(|| line.strip_prefix("* "))
+        .or_else(|| {
+            let digits = line.chars().take_while(char::is_ascii_digit).count();
+            (digits > 0)
+                .then(|| line[digits..].strip_prefix(". "))
+                .flatten()
+        })
+}
+
+/// The emphasis of one paragraph, list item, heading or table row, whose first line is `start`.
+fn block_emphasis(lines: &[&str], start: usize, out: &mut Vec<Emphasis>) {
+    let plain = without_code_spans(&lines.join("\n"));
+    let body = plain.trim_start();
+    let body = item_body(body).unwrap_or(body);
+    let first = out.len();
+    for (at, phrase) in delimited(&plain, "**")
+        .into_iter()
+        .chain(single_star(&plain))
+    {
+        out.push(Emphasis {
+            line: start + plain[..at].matches('\n').count(),
+            lead: body.starts_with(&format!("**{phrase}**")),
+            text: phrase.lines().map(str::trim).collect::<Vec<_>>().join(" "),
+        });
+    }
+    out[first..].sort_by_key(|e| e.line);
 }
 
 /// A line with its `code spans` blanked (so a `*` inside one is not emphasis).
@@ -212,7 +241,9 @@ fn without_code_spans(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut in_code = false;
     for c in line.chars() {
-        if c == '`' {
+        if c == '\n' {
+            out.push(c);
+        } else if c == '`' {
             in_code = !in_code;
             out.push(' ');
         } else if in_code {
@@ -224,42 +255,42 @@ fn without_code_spans(line: &str) -> String {
     out
 }
 
-/// The phrases between pairs of `mark` on a line.
-fn delimited(line: &str, mark: &str) -> Vec<String> {
+/// The phrases between pairs of `mark` in a text, each with where it begins.
+fn delimited(text: &str, mark: &str) -> Vec<(usize, String)> {
     let mut out = Vec::new();
-    let mut rest = line;
-    while let Some(open) = rest.find(mark) {
-        let after = &rest[open + mark.len()..];
-        let Some(close) = after.find(mark) else {
+    let mut from = 0;
+    while let Some(open) = text[from..].find(mark) {
+        let start = from + open + mark.len();
+        let Some(len) = text[start..].find(mark) else {
             break;
         };
-        out.push(after[..close].to_string());
-        rest = &after[close + mark.len()..];
+        out.push((start, text[start..start + len].to_string()));
+        from = start + len + mark.len();
     }
     out
 }
 
-/// The phrases between single `*` (not part of `**`, not a list bullet, not `x * y`).
-fn single_star(line: &str) -> Vec<String> {
-    let stripped = line.replace("**", "\u{0}\u{0}");
-    let body = stripped.trim_start();
-    let body = body.strip_prefix("* ").unwrap_or(body);
+/// The phrases between single `*` (not part of `**`, not a list bullet, not `x * y`), each with
+/// where it begins.
+fn single_star(text: &str) -> Vec<(usize, String)> {
+    // As long as `text`, so that places in one are places in the other.
+    let text = text.replace("**", "\u{0}\u{0}");
     let mut out = Vec::new();
-    let mut rest = body;
-    while let Some(open) = rest.find('*') {
-        let after = &rest[open + 1..];
-        if after.starts_with(' ') {
-            rest = after;
+    let mut from = 0;
+    while let Some(open) = text[from..].find('*') {
+        let start = from + open + 1;
+        if text[start..].starts_with([' ', '\n']) {
+            from = start;
             continue;
         }
-        let Some(close) = after.find('*') else {
+        let Some(len) = text[start..].find('*') else {
             break;
         };
-        let phrase = &after[..close];
+        let phrase = &text[start..start + len];
         if !phrase.ends_with(' ') && !phrase.is_empty() {
-            out.push(phrase.replace('\u{0}', ""));
+            out.push((start, phrase.replace('\u{0}', "")));
         }
-        rest = &after[close + 1..];
+        from = start + len + 1;
     }
     out
 }
@@ -362,6 +393,8 @@ fn pieces(literal: &str) -> Vec<String> {
 pub struct Strings {
     /// Every literal without placeholders, folded, joined by a separator no label contains.
     plain: String,
+    /// The same literals, each whole.
+    literals: BTreeSet<String>,
     /// The literals with placeholders, as their folded fixed pieces.
     templates: Vec<Vec<String>>,
 }
@@ -379,8 +412,8 @@ impl Strings {
                         .templates
                         .push(parts.iter().map(|p| fold(p)).collect());
                 }
-                strings.plain.push_str(&fold(&lit));
-                strings.plain.push('\u{1}');
+                strings.add_text(&lit);
+                strings.literals.insert(fold(&lit));
             }
         }
         strings
@@ -403,45 +436,88 @@ impl Strings {
         if wanted.is_empty() {
             return true;
         }
-        wanted.iter().all(|w| self.plain.contains(w.as_str()))
+        // Most names are a whole literal: the set answers those without reading every string.
+        wanted.iter().all(|w| self.is_literal(w) || self.says(w))
             || (wanted.len() == 1
                 && self
                     .templates
                     .iter()
-                    .any(|t| template_matches(t, &wanted[0])))
+                    .any(|t| template_matches(t, &wanted[0], |v| self.is_literal(v))))
+    }
+
+    /// Whether `words` (folded) are the whole of a literal.
+    fn is_literal(&self, words: &str) -> bool {
+        self.literals.contains(words)
+    }
+
+    /// Whether a literal holds `words` (folded) as whole words: "Pin" is not in "Pinned here".
+    fn says(&self, words: &str) -> bool {
+        let edge = |c: Option<char>| !c.is_some_and(char::is_alphanumeric);
+        let starts = words.starts_with(char::is_alphanumeric);
+        let ends = words.ends_with(char::is_alphanumeric);
+        self.plain.match_indices(words).any(|(at, _)| {
+            (!starts || edge(self.plain[..at].chars().next_back()))
+                && (!ends || edge(self.plain[at + words.len()..].chars().next()))
+        })
     }
 }
 
-/// Whether `text` can be what a literal with fixed `pieces` prints: every piece is in it, in
-/// order. Pieces with fewer than four letters between them say too little to match on.
-fn template_matches(pieces: &[String], text: &str) -> bool {
-    let fixed: Vec<&str> = pieces
-        .iter()
-        .map(|p| p.trim())
-        .filter(|p| !p.is_empty())
-        .collect();
-    let letters: usize = fixed
-        .iter()
-        .map(|p| p.chars().filter(|c| c.is_alphabetic()).count())
-        .sum();
-    if letters < 4 {
-        return false;
+/// Whether `text` can be what a literal with fixed `pieces` prints, whole or cut short at its end.
+///
+/// What the literal says itself has to carry the name, or `"{n} solids"` would vouch for
+/// "Patterns & Solids" and `"Show {id}"` for "Show on wall". So it needs four letters, and one of:
+/// half of the letters of `text`; eight letters of its own at the start; two fixed pieces, both in
+/// `text` and a quarter of its letters (or `"The {} on {}"` would vouch for every longer name with
+/// "on" in it); or values that are strings of the code themselves (`known`), as in `"{} guide"` for
+/// "Design guide".
+fn template_matches(pieces: &[String], text: &str, known: impl Fn(&str) -> bool) -> bool {
+    let letters = |s: &str| s.chars().filter(|c| c.is_alphabetic()).count();
+    let mut pieces: Vec<&str> = pieces.iter().map(|p| p.trim()).collect();
+    // A name is looked up without the full stop after it.
+    if let Some(last) = pieces.last_mut() {
+        *last = last.trim_end_matches('.').trim_end();
     }
-    let mut at = 0;
-    for piece in fixed {
+    let opens = pieces.first().is_some_and(|p| letters(p) > 0);
+    let (mut at, mut said, mut met) = (0, 0, 0);
+    let mut values = Vec::new();
+    let mut cut = false;
+    for (nth, piece) in pieces.iter().enumerate().filter(|(_, p)| !p.is_empty()) {
         let Some(found) = text[at..].find(piece) else {
-            // A label may quote only the start of a message: what is left of it is a
+            if at == 0 {
+                return false;
+            }
+            // A name may quote only the start of a message: what is left of it is a
             // placeholder's value and then the start of this piece.
             let left = &text[at..];
-            return at > 0
-                && left.char_indices().any(|(k, _)| {
-                    let rest = left[k..].trim_start();
-                    !rest.is_empty() && piece.starts_with(rest)
-                });
+            let rest = left
+                .char_indices()
+                .map(|(k, _)| left[k..].trim_start())
+                .find(|r| !r.is_empty() && piece.starts_with(r));
+            let Some(rest) = rest else {
+                return false;
+            };
+            said += letters(rest);
+            cut = true;
+            break;
         };
+        if nth == 0 && found > 0 {
+            return false;
+        }
+        values.push(text[at..at + found].trim());
         at += found + piece.len();
+        said += letters(piece);
+        met += 1;
     }
-    true
+    values.push(text[at..].trim());
+    values.retain(|v| !v.is_empty());
+    let ends = cut || at == text.len() || pieces.last().is_some_and(|p| p.is_empty());
+    if !ends || said < 4 {
+        return false;
+    }
+    said * 2 >= letters(text)
+        || (opens && said >= 8)
+        || (met >= 2 && !cut && said * 4 >= letters(text))
+        || (!cut && !values.is_empty() && values.into_iter().all(known))
 }
 
 /// A phrase with every `(` ... `)` that holds only spaces (a code span blanked out) removed.
@@ -483,6 +559,92 @@ fn placeholders_to_dots(text: &str) -> String {
     out
 }
 
+/// Whether a file or folder under `crates/` holds tests and what they stand on, by its name:
+/// `tests`, `song_tests.rs` and `tests_v2.rs` do, `test_shot.rs` is a card of the app.
+#[must_use]
+pub fn is_for_tests(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name);
+    stem.split('_').any(|part| part == "tests") || stem.ends_with("_test") || stem == "testroom"
+}
+
+/// Rust `source` without the modules of tests written in it. One in a file of its own
+/// (`mod tests;`) says nothing here, and what comes after either is still read.
+#[must_use]
+pub fn without_tests(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut lines = source.lines();
+    while let Some(line) = lines.next() {
+        if line != "#[cfg(test)]" {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        // Past its other attributes, one of which may take several lines.
+        let item = lines
+            .by_ref()
+            .find(|l| !l.starts_with("#[") && !l.starts_with(' ') && *l != ")]");
+        // rustfmt puts the end of an item at the edge of the file, also when its arguments take
+        // several lines.
+        if item.is_some_and(|l| l.ends_with(['{', '('])) {
+            lines.by_ref().find(|l| *l == "}");
+        }
+    }
+    out
+}
+
+/// The heading of `docs/ordinary-names.txt` over the words that open a paragraph of a guide: they
+/// need not be in the app, and must open one.
+const RUN_IN: &str = "# opens a paragraph";
+
+/// The bold phrases of a document that open a line or a list item.
+#[must_use]
+pub fn run_in_headings(text: &str) -> Vec<String> {
+    markdown_emphasis(text)
+        .into_iter()
+        .filter(|e| e.lead)
+        .map(|e| bare(&e.text))
+        .collect()
+}
+
+/// Whether a phrase is one of [`PROSE`].
+fn in_prose(phrase: &str) -> bool {
+    PROSE.iter().any(|p| fold(p) == fold(phrase))
+}
+
+/// A name folded, without a leading `+` or punctuation after it.
+fn bare(name: &str) -> String {
+    let text = fold(name);
+    let text = text.strip_prefix("+ ").unwrap_or(&text);
+    text.trim_end_matches(['.', ',', ';', ':']).trim().into()
+}
+
+/// The entries of the list of ordinary names (`file`, with contents `list`) that excuse a name
+/// nothing has: one that no string of the app says, unless it is in [`PROSE`], or stands under
+/// [`RUN_IN`] and still opens a paragraph (`run_in`, from [`run_in_headings`]).
+#[must_use]
+pub fn stale_ordinary(file: &str, list: &str, strings: &Strings, run_in: &[String]) -> Vec<String> {
+    let mut heading = "";
+    let mut out = Vec::new();
+    for (at, line) in list.lines().enumerate() {
+        let line = line.trim();
+        if line.starts_with('#') {
+            heading = line;
+        } else if !line.is_empty() {
+            let why = if heading.starts_with(RUN_IN) {
+                (!run_in.contains(&bare(line))).then_some("opens no paragraph of a guide now")
+            } else {
+                (!in_prose(line) && !strings.has(line.strip_prefix("+ ").unwrap_or(line)))
+                    .then_some(
+                    "is in no string in crates/: put the app's own words on the pages that name \
+                     it, and delete it here",
+                )
+            };
+            out.extend(why.map(|why| format!("{file}:{}: {line:?} {why}", at + 1)));
+        }
+    }
+    out
+}
+
 /// Every emphasised label of a document that the code does not have, as `file:line: ...`.
 #[must_use]
 pub fn missing_labels(file: &str, text: &str, strings: &Strings) -> Vec<String> {
@@ -508,10 +670,7 @@ pub fn missing_labels(file: &str, text: &str, strings: &Strings) -> Vec<String> 
             .flat_map(|p| p.split('>'))
         {
             let part = part.trim().trim_end_matches(['.', ',', ';']).trim();
-            if !looks_like_label(part)
-                || PROSE.iter().any(|p| fold(p) == fold(part))
-                || strings.has(part)
-            {
+            if !looks_like_label(part) || in_prose(part) || strings.has(part) {
                 continue;
             }
             problems.push(format!(

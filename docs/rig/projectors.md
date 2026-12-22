@@ -13,7 +13,7 @@ full size) or with *Add a projector* in Rig.
 The guided way is **Light up my wall** on the welcome screen: it puts a warm light on the projector
 and asks whether your wall glows ([Light up your wall](../get-started/first-light.md)).
 
-- **Placement** ties an output to a monitor. *Fill monitor …* sets size and position from the
+- **Placement** ties an output to a monitor. Choose it in the *Display* list, which sets size and position from the
   OS; *Use current window position* takes the preview window where you dragged it. Placed
   outputs open borderless and always on top. Unplaced ones open as draggable previews.
 - **Identify** (`I`) flashes every output's id, size and a colour on its projector for three

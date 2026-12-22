@@ -41,3 +41,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D2 decided: a hand sign never starts a recording, so the tick box 'A hand sign may start a recording' is gone and an old rule is switched off with a line saying so. This to-do is the rule for hands in a live show (audit C5); things-that-answer-people and hold-here-touch-here cite it.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C5: one hold time picked by the lead (the longer, safer one): 1.5 s for weighty signs, 0.8 s for the rest, as hold-here-touch-here has it; the 0.6 s of things-that-answer-people goes.
+
+Note (2026-12-22, lane-text): Second reading 2026-12-22 (crew 3's readers; read, not run): the same `/record/toggle` can also be tied to plain movement in a camera zone (panels/steps/watch.rs 130), not only to a hand sign. One gate for every way a recording can start is a-recording-starts-only-from-a-person; part 2 here uses it.

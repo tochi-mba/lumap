@@ -208,3 +208,8 @@ Summary [   8.065s] 33 tests run: 33 passed, 1288 skipped
 - Drag: no dial, so no drag to test.
 - No test in the app names this look: that a press on its tile puts it on a surface is not tested.
 - Not done: nobody has looked at its picture, on a screen or on the rig.
+
+## D4, answered 22 December
+
+The owner made the scene pictures in `assets/scenes/` themselves, so they stay. Nothing about them
+holds this look back any more.

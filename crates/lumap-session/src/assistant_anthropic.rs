@@ -21,7 +21,10 @@ pub const MESSAGES_URL: &str = "https://api.anthropic.com/v1/messages";
 /// `anthropic-version` header value.
 pub const API_VERSION: &str = "2026-10-21";
 /// Model used when nothing else is chosen.
-pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
+pub const DEFAULT_MODEL: &str = "claude-opus-5-6";
+/// The default before [`DEFAULT_MODEL`]; settings that still hold it untouched move on once
+/// (see `AssistantSettings::move_old_default_model`).
+pub const OLD_DEFAULT_MODEL: &str = "claude-opus-5-5";
 /// Fast, low-cost model used by the companion's small-talk mind.
 pub const COMPANION_MODEL: &str = "claude-haiku-5-5";
 /// Default output token ceiling for companion small-talk replies.
@@ -682,13 +685,23 @@ pub fn supports_adaptive(model: &str) -> bool {
         || m.contains("haiku-4"))
 }
 
+/// Model families that accept the server-side `fallbacks` parameter, newest first. Haiku has
+/// no server-side fallback.
+pub const FALLBACK_MODELS: [&str; 7] = [
+    "fable-5-2",
+    "opus-5-6",
+    "sonnet-5-6",
+    "fable-5-1",
+    "opus-5-5",
+    "sonnet-5-5",
+    "opus-5",
+];
+
 /// True for models that accept the server-side `fallbacks` parameter.
 #[must_use]
 pub fn supports_fallbacks(model: &str) -> bool {
     let m = model.to_ascii_lowercase();
-    ["fable-5-2", "fable-5-1", "opus-5-5", "opus-5", "sonnet-5-5"]
-        .iter()
-        .any(|k| m.ends_with(k))
+    FALLBACK_MODELS.iter().any(|k| m.ends_with(k))
 }
 
 fn effort_value(config: &LoopConfig) -> &'static str {

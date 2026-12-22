@@ -12,7 +12,7 @@ output space, `S` snapping to edges, centre and grid lines (hold Alt while you d
 The grid on the canvas is *Show grid* when you right-click (*Alignment grid on the canvas
 (G)*). With *Wall photo* on, *Photo opacity* says how strongly the photo of your wall shows. A small
 label in the corner names what is drawn over the picture. *AI zones* there are the places the [AI
-Companion](../interactive/companion.md) keeps out of; *Toggle AI dead zones overlay* in the command
+Companion](../interactive/companion.md) keeps out of; *Where the companion may not go* in the command
 palette shows and hides them.
 
 **Edit on the wall**: while not in show mode, output windows draw the same handles as the

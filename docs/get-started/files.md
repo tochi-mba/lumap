@@ -84,7 +84,7 @@ migrate` wants a file of its own to write to (`--out`). Updating lumap is the ot
 Preferences live in `settings.toml` in the OS config directory (`%APPDATA%\lumap` on
 Windows; `LUMAP_CONFIG_DIR` overrides): recent files, OSC port, MIDI port, OSC feedback
 target, remote port, grid, snap, magnifier, edit-on-wall, autosave interval, ffmpeg path and whether to
-skip the welcome screen. *Start with Windows* is not kept there but in Windows' own list of
+skip the welcome screen. *Keep the room running (start with Windows)* is not kept there but in Windows' own list of
 start-up apps (see [Keep the room running](../ambient/after-a-restart.md)).
 
 If a value in `settings.toml` cannot be read, only that setting goes back to lumap's own; every

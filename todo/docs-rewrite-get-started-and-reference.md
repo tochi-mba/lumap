@@ -8,7 +8,6 @@ files: [docs/get-started/files.md, docs/get-started/top-bar.md, docs/get-started
 depends: []
 added: 2026-12-15
 ---
-
 From the keyword audit of 2026-12-15: every page of Get started and Reference, the three What's
 new pages and troubleshooting, read in full. The other sections have their docs-rewrite-* tasks;
 these pages had none.
@@ -76,3 +75,5 @@ Size: one change.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, lane-text): Second reading 2026-12-22 (crew 3's readers; read, not run): both points still stand, with their places. 'How hard Room Breaker is' is in panels/steps/osc_addresses.rs 470; the setting reaches every built-in game (`GameKind::build`, core arcade/games.rs 225 to 239), and docs/interactive/game-mode.md 24 already says so. The same mistake is in two comments, lumap-control web/types.rs 301 and web/roles.rs 13. 'Move paddle / ship' and 'Launch ball / fire' are in panels/widgets.rs 276 and 277, the list docs/reference/shortcuts.md 67 is made from. These two on-screen lines are a small change that can land before the rest of this task.

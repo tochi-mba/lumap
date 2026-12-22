@@ -6,7 +6,7 @@ priority: 2
 area: ambient
 gear: [projector, phone, home-assistant]
 session: overnight-ambient
-todos: [night-defaults-dim-and-wind-down-ends]
+todos: [night-path-light-where-you-walk, sound-the-dead-pin-chime-box-goes, night-defaults-dim-and-wind-down-ends]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -79,8 +79,10 @@ your network: skip it without one. Do not look into the projector's lens.
 ## Where this stands
 
 - Not built yet on the bedside screen: choosing which floor or doorway surfaces the Path Light
-  lights (the guide says *planned*). No to-do asks for it.
-- A timer on a wall note with a chime when it is due: `wire-or-remove-what-nothing-reads` says
-  the memory-pin chime tick has no caller. Do not count on the chime.
+  lights (the guide says *planned*). To-do:
+  `night-path-light-where-you-walk`.
+- A wall note with a timer rings a bowl once when it is due, in the quiet hours too (read from
+  the code, not yet heard on the rig). The tick box *Memory-pin countdown chime* does not turn
+  it off and is being removed (to-do `sound-the-dead-pin-chime-box-goes`).
 - The six to-dos this sheet named when it was written are not in `todo/` now; the features are
   in the app. Open: `night-defaults-dim-and-wind-down-ends`.

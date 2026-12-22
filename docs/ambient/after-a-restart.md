@@ -33,7 +33,7 @@ and the room comes back on its own:
 - **A watchdog.** If the picture ever stops drawing for 30 seconds lumap starts itself again.
 
 Untick the box to stop it. Windows lists it in Task Manager ▸ Startup apps as *lumap*. The
-installer offers the same, *Start with Windows: go live with the show opened last*, which runs
+installer offers the same ("When this computer starts, put the last show on the wall"), which runs
 `lumap show --start-up` with no file: the show opened most recently. A show already chosen in
 Settings is kept when lumap is installed again or updated. Other systems are planned.
 
