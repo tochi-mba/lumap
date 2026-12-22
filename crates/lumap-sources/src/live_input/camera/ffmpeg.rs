@@ -7,11 +7,11 @@
 
 use super::parse::{explain, parse_avfoundation, parse_dshow, parse_v4l2, Banner};
 use super::reap::{self, Ending};
-use super::PREFERRED_SIZE;
 use super::{
     camera_error, lock, CameraBackend, CameraControls, CameraInfo, CameraStream, CaptureSettings,
     Slot,
 };
+use super::{parse_dshow_sizes, Offer, PREFERRED_SIZE};
 use crate::camera_hub::health::{NONE_AT_ALL, NO_SUCH, SILENT, STOPPED};
 use crate::video::Tools;
 use crate::{Frame, SourceError};
@@ -90,12 +90,17 @@ impl Api {
 }
 
 /// Capture settings to try in order: what was asked for (or [`PREFERRED_SIZE`] when the size
-/// was left open), then the camera's own size, then the camera's own everything.
+/// was left open), the usual size when another was asked for, then the camera's own size, then
+/// the camera's own everything.
 pub(super) fn attempts(settings: &CaptureSettings) -> Vec<CaptureSettings> {
     let mut list = vec![
         CaptureSettings {
             size: Some(settings.size.unwrap_or(PREFERRED_SIZE)),
             fps: settings.fps,
+        },
+        CaptureSettings {
+            size: Some(PREFERRED_SIZE),
+            fps: None,
         },
         CaptureSettings {
             size: None,
@@ -345,6 +350,38 @@ impl CameraBackend for FfmpegCamera {
         }
         let _ = device;
         None
+    }
+
+    /// `DirectShow` cameras say what they can do. The others are asked for the usual size only.
+    fn offers(&self, device: &str) -> Vec<Offer> {
+        if self.api != Some(Api::Dshow) || device.is_empty() {
+            return Vec::new();
+        }
+        let input = format!("video={device}");
+        let args = ["-hide_banner", "-list_options", "true", "-f", "dshow", "-i"];
+        let mut args = args.to_vec();
+        args.push(&input);
+        match self.run_list(&args) {
+            Ok(said) => parse_dshow_sizes(&said),
+            Err(why) => {
+                log::warn!("a camera did not say which pictures it can send: {why}");
+                Vec::new()
+            }
+        }
+    }
+
+    /// The window the camera's driver brings, opened by ffmpeg. It takes one picture afterwards
+    /// at most, and the camera being in use does not keep the window from opening.
+    fn settings_window(&self, device: &str) -> Option<std::process::Command> {
+        if self.api != Some(Api::Dshow) || device.is_empty() {
+            return None;
+        }
+        let mut command = crate::live_input::background(self.tools().ffmpeg);
+        command.args(["-hide_banner", "-nostdin", "-f", "dshow"]);
+        command.args(["-show_video_device_dialog", "true", "-i"]);
+        command.arg(format!("video={device}"));
+        command.args(["-frames:v", "1", "-f", "null", "-"]);
+        Some(command)
     }
 }
 

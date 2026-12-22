@@ -9,6 +9,7 @@
 //! [`Writer::step`] does one round of that and says how long to sleep, with the time passed
 //! in: the tests drive it with a clock of their own, and the thread is a loop around it.
 
+use super::exposure::Burn;
 use super::files::{self, Plan, FLOOR, LOW};
 use super::sound::{Sound, Take};
 use super::trouble::{said, Mark, Seen, Trouble, Watch};
@@ -269,6 +270,7 @@ pub(super) struct Writer {
     dark: u64,
     /// What is wrong with the picture, from the film's first one on.
     watch: Option<Watch>,
+    burn: Option<Burn>,
     trouble: Option<Trouble>,
     notes: Vec<String>,
     over: bool,
@@ -311,6 +313,7 @@ impl Writer {
             skipped: 0,
             dark: 0,
             watch: None,
+            burn: None,
             trouble: None,
             notes: Vec::new(),
             over: false,
@@ -344,7 +347,7 @@ impl Writer {
             // connecting, or locked, sends a sign on black, and that is not the show.
             let first = stream
                 .as_ref()
-                .and_then(|s| s.latest())
+                .and_then(|s| s.full())
                 .filter(|f| !lumap_core::feed::is_dead(f.width, f.height, &f.rgba));
             let Some(first) = first else {
                 return Some(LOOK);
@@ -378,9 +381,12 @@ impl Writer {
         let Some(roll) = &self.roll else {
             return;
         };
+        let burn = self.burn.get_or_insert_with(|| Burn::new(now));
         let seen = Seen {
             gone: stream.is_none(),
             dark: roll.dark && stream.is_some(),
+            // A phone's own sign is white on black, and no wall.
+            burnt: stream.is_some() && !roll.dark && burn.look(&roll.held, now),
             off_wall: self.shared.off_wall.load(Ordering::Relaxed),
         };
         let watch = self.watch.get_or_insert_with(|| Watch::new(now));
@@ -410,7 +416,7 @@ impl Writer {
             1
         };
         roll.seen = seen;
-        if let Some(frame) = stream.latest() {
+        if let Some(frame) = stream.full() {
             roll.dark = lumap_core::feed::is_dead(frame.width, frame.height, &frame.rgba);
             let watch = self.watch.get_or_insert_with(|| Watch::new(now));
             watch.took(&frame, roll.dark, pictures, now, self.frames);

@@ -35,12 +35,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod dark;
+mod film;
 pub mod frozen;
 pub mod health;
 pub(crate) mod stuck_rule;
 mod users;
 use dark::Dark;
 pub use dark::{WENT_DARK, WENT_PAUSED};
+pub use film::RESIZED;
 use frozen::{Stuck, Trouble};
 pub use frozen::{WENT_QUIET, WENT_STILL};
 pub use health::{Health, Reason};

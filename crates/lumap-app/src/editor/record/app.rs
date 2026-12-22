@@ -5,6 +5,7 @@ use super::{
     angles, files, tail, takes, Ask, Blocked, By, CardTarget, Music, Phase, Sound, Trouble,
     NO_CAMERA_YET,
 };
+use crate::editor::panels::steps::test_shot::ShotSeen;
 use crate::editor::scan::times::How;
 use crate::editor::LumapApp;
 use crate::settings::RecordPolicy;
@@ -46,6 +47,7 @@ impl LumapApp {
         // While the go-live check is up with every live show recorded, the camera is already
         // started: a phone needs up to half a minute, and the check can say how it stands.
         let warming = self.panels.golive && every_show;
+        self.tick_film(warming, now);
         let (camera_ready, trouble) = if self.record.wants_camera() || warming {
             self.feed_recorder(now)
         } else {
@@ -125,6 +127,8 @@ impl LumapApp {
             .is_some_and(|f| !lumap_vision::feed::is_dead(f.width, f.height, &f.rgba));
         let key = device.as_deref().unwrap_or_default();
         let off_wall = self.editor.sees_wall(key) == Sees::No;
+        // A film under way is judged by its own writer.
+        let burnt = !self.record.wants_camera() && self.wall_burnt(stream.as_ref(), now);
         self.record.feed(stream);
         self.record.note_off_wall(off_wall);
         // The other cameras chosen to film the take, through the hub like every camera.
@@ -139,7 +143,8 @@ impl LumapApp {
         let trouble = if self.camera.is_frozen(key) {
             Some(Trouble::Stuck)
         } else {
-            off_wall.then_some(Trouble::NotWall)
+            let burnt = burnt.then_some(Trouble::Burnt);
+            off_wall.then_some(Trouble::NotWall).or(burnt)
         };
         (ready, trouble)
     }
@@ -179,6 +184,7 @@ impl LumapApp {
                 self.editor.scans.note_lag(key, *lag, How::Flash);
             }
         }
+        self.film_was_whole(outcome, main);
         let mut said = outcome.summary();
         let measured = lag.is_some() || outcome.lags.iter().any(|(camera, _)| camera.is_none());
         if outcome.sound == Sound::Added && !measured {
@@ -544,6 +550,8 @@ impl LumapApp {
             "camera_ready": view.camera_ready,
             "trouble": view.trouble.map(Trouble::pill),
             "waits_for_camera": view.waits(),
+            "test_shot": self.panels.record_card.film.seen().map(ShotSeen::says),
+            "film_size": self.panels.record_card.film.size,
             "every_show": view.every_show,
             "adding_sound": view.sounding,
             "angles": view.angles,

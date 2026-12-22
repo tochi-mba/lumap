@@ -8,7 +8,8 @@
 //!
 //! A turned picture is made once per camera picture, when somebody first asks for it.
 
-use super::{lock, CameraStream};
+use super::film_size::{enlarge, reduce};
+use super::{lock, CameraStream, FILM_SIZE, PREFERRED_SIZE};
 use crate::Frame;
 use lumap_core::camview::CameraView;
 use std::collections::HashMap;
@@ -150,33 +151,67 @@ struct Turned {
 pub(super) struct Viewed {
     inner: Arc<dyn CameraStream>,
     device: String,
+    /// It was opened at a film's size: everybody but the recorder gets its pictures brought
+    /// down to the usual one.
+    film: bool,
     last: Mutex<Option<Turned>>,
+    /// The last whole picture set upright, for the recorder.
+    last_full: Mutex<Option<Turned>>,
+    /// The last picture brought down: the camera's own, and what became of it.
+    small: Mutex<Option<(Arc<Frame>, Arc<Frame>)>>,
 }
 
 impl Viewed {
-    /// `inner`, the stream of `device`, set upright.
-    pub(super) fn wrap(inner: Arc<dyn CameraStream>, device: &str) -> Arc<dyn CameraStream> {
+    /// `inner`, the stream of `device`, set upright; `film` when it was opened at a film's size.
+    pub(super) fn wrap(
+        inner: Arc<dyn CameraStream>,
+        device: &str,
+        film: bool,
+    ) -> Arc<dyn CameraStream> {
         Arc::new(Self {
             inner,
             device: device.to_string(),
+            film,
             last: Mutex::new(None),
+            last_full: Mutex::new(None),
+            small: Mutex::new(None),
         })
     }
-}
 
-impl CameraStream for Viewed {
-    fn latest(&self) -> Option<Arc<Frame>> {
-        let raw = self.inner.latest()?;
-        let view = view_of(&self.device);
-        if view.is_plain() {
-            return Some(raw);
+    /// True while the camera sends pictures bigger than everybody but the recorder gets.
+    fn big(&self) -> bool {
+        self.film && self.inner.size() == FILM_SIZE
+    }
+
+    /// The camera's picture at the usual size, not set upright yet.
+    fn usual(&self) -> Option<Arc<Frame>> {
+        let whole = self.inner.latest()?;
+        if !self.big() {
+            return Some(whole);
         }
-        let mut last = lock(&self.last);
+        let mut small = lock(&self.small);
+        if let Some((_, made)) = small.as_ref().filter(|(of, _)| Arc::ptr_eq(of, &whole)) {
+            return Some(Arc::clone(made));
+        }
+        let Some(made) = reduce(&whole) else {
+            return Some(whole);
+        };
+        let made = Arc::new(made);
+        *small = Some((whole, Arc::clone(&made)));
+        Some(made)
+    }
+
+    /// `raw` set upright by `view`, made once and kept in `last`.
+    fn upright(last: &Mutex<Option<Turned>>, raw: Arc<Frame>, view: CameraView) -> Arc<Frame> {
+        if view.is_plain() {
+            return raw;
+        }
+        let mut last = lock(last);
         if let Some(t) = last
             .as_ref()
             .filter(|t| t.view == view && Arc::ptr_eq(&t.raw, &raw))
         {
-            return Some(Arc::clone(&t.out));
+            return Arc::clone(&t.out);
         }
         let out = Arc::new(apply_arc(view, Arc::clone(&raw)));
         *last = Some(Turned {
@@ -184,11 +219,35 @@ impl CameraStream for Viewed {
             view,
             out: Arc::clone(&out),
         });
-        Some(out)
+        out
+    }
+}
+
+impl CameraStream for Viewed {
+    fn latest(&self) -> Option<Arc<Frame>> {
+        let raw = self.usual()?;
+        Some(Self::upright(&self.last, raw, view_of(&self.device)))
     }
 
     fn raw(&self) -> Option<Arc<Frame>> {
-        self.inner.latest()
+        self.usual()
+    }
+
+    fn full(&self) -> Option<Arc<Frame>> {
+        if !self.big() {
+            return self.latest();
+        }
+        let mut view = view_of(&self.device);
+        view.crop = view.crop.map(enlarge);
+        Some(Self::upright(&self.last_full, self.inner.latest()?, view))
+    }
+
+    fn full_size(&self) -> (u32, u32) {
+        let mut view = view_of(&self.device);
+        if self.big() {
+            view.crop = view.crop.map(enlarge);
+        }
+        view.size(self.inner.size())
     }
 
     fn frames_seen(&self) -> u64 {
@@ -196,7 +255,12 @@ impl CameraStream for Viewed {
     }
 
     fn size(&self) -> (u32, u32) {
-        view_of(&self.device).size(self.inner.size())
+        let sent = if self.big() {
+            PREFERRED_SIZE
+        } else {
+            self.inner.size()
+        };
+        view_of(&self.device).size(sent)
     }
 
     fn name(&self) -> &str {
@@ -212,6 +276,8 @@ impl CameraStream for Viewed {
         if why == super::TURNED_OFF {
             // The last picture it set upright goes too: turned off, nothing of it is kept.
             *lock(&self.last) = None;
+            *lock(&self.last_full) = None;
+            *lock(&self.small) = None;
         }
     }
 }
@@ -369,5 +435,51 @@ mod tests {
         assert!(stream.frames_seen() >= 1);
         stream.stop("done");
         assert!(stream.error().is_some());
+    }
+
+    #[test]
+    fn a_camera_opened_for_a_film_gives_the_recorder_more_and_everybody_else_the_same() {
+        use super::super::set_film_size;
+        let name = "camera with a bigger picture (view test)";
+        let cameras = FakeCamera::stepped(
+            vec![super::super::CameraInfo::new(name, name)],
+            Arc::new(|_| Frame::solid(1280, 720, [50, 60, 70, 255])),
+        )
+        .with_film(
+            Vec::new(),
+            Arc::new(|_| Frame::solid(1920, 1080, [50, 60, 70, 255])),
+        );
+        let settings = CaptureSettings::default();
+        // As it always was: one size for everybody.
+        let stream = shared(&cameras, name, &settings).expect("opens");
+        cameras.advance();
+        assert_eq!(
+            (stream.size(), stream.full_size()),
+            ((1280, 720), (1280, 720))
+        );
+        stream.stop("opened again for the film");
+        // For the film: a scan, a map and a hand still see 1280 by 720, the film sees it all,
+        // and the part the show keeps of the picture is the same part of both.
+        set_film_size(name, Some(FILM_SIZE));
+        let view = CameraView {
+            crop: Some([320, 0, 960, 720]),
+            ..CameraView::default()
+        };
+        set_view(name, view);
+        let stream = shared(&cameras, name, &settings).expect("opens");
+        cameras.advance();
+        let (small, whole) = (stream.latest().unwrap(), stream.full().unwrap());
+        assert_eq!((small.width, small.height), (640, 720));
+        assert_eq!((whole.width, whole.height), (960, 1080));
+        assert_eq!(at(&small, 9, 9), at(&whole, 9, 9));
+        assert_eq!(
+            (stream.size(), stream.full_size()),
+            ((640, 720), (960, 1080))
+        );
+        assert_eq!(stream.raw().unwrap().width, 1280);
+        // Asked again for the same picture, it is not brought down twice.
+        assert!(Arc::ptr_eq(&small, &stream.latest().unwrap()));
+        set_film_size(name, None);
+        set_view(name, CameraView::default());
     }
 }

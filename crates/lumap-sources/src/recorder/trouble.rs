@@ -39,13 +39,21 @@ pub enum Trouble {
     Stuck,
     /// The camera was checked and does not see what the projectors light.
     NotWall,
+    /// Much of the wall is pure white in the picture.
+    Burnt,
     /// Too few pictures a second.
     Jerky,
 }
 
 impl Trouble {
     /// Every trouble, the worst first.
-    pub const ALL: [Self; 4] = [Self::NoPicture, Self::Stuck, Self::NotWall, Self::Jerky];
+    pub const ALL: [Self; 5] = [
+        Self::NoPicture,
+        Self::Stuck,
+        Self::NotWall,
+        Self::Burnt,
+        Self::Jerky,
+    ];
 
     /// The words behind the time in the pill: `REC 12:04, picture stuck`.
     pub const fn pill(self) -> &'static str {
@@ -53,6 +61,7 @@ impl Trouble {
             Self::NoPicture => "no picture",
             Self::Stuck => "picture stuck",
             Self::NotWall => "not the wall",
+            Self::Burnt => "burnt out",
             Self::Jerky => "picture jerky",
         }
     }
@@ -73,6 +82,10 @@ impl Trouble {
                 "The camera does not see what the projectors light. Turn it to the wall, or \
                  choose another camera in Rig."
             }
+            Self::Burnt => {
+                "Much of the wall is pure white in the film: the camera takes in too much light. \
+                 The Recording card in Perform can set it."
+            }
             Self::Jerky => {
                 "The camera sends only a few pictures a second, so the film looks jerky. More \
                  light in the room, or a phone closer to the Wi-Fi router, often helps."
@@ -86,6 +99,7 @@ impl Trouble {
             Self::NoPicture => "The camera sends no picture, so the show cannot be recorded",
             Self::Stuck => "The camera's picture is stuck, so a film of the show would stand still",
             Self::NotWall => "The camera does not see the wall, so a film would not show the show",
+            Self::Burnt => "The wall is burnt out in the camera's picture: press Test shot",
             Self::Jerky => "The camera sends few pictures a second, so a film would look jerky",
         }
     }
@@ -96,6 +110,7 @@ impl Trouble {
             Self::NoPicture => "The camera sent no picture for",
             Self::Stuck => "The picture was stuck for",
             Self::NotWall => "The camera did not see the wall for",
+            Self::Burnt => "Much of the wall was pure white for",
             Self::Jerky => "The picture was jerky for",
         }
     }
@@ -137,6 +152,8 @@ pub(super) struct Seen {
     pub dark: bool,
     /// The camera was checked and does not see the wall.
     pub off_wall: bool,
+    /// Much of the wall is pure white, and has been for a while.
+    pub burnt: bool,
 }
 
 /// Follows the pictures one film is made of. Places in the film are counted in slots written.
@@ -202,7 +219,9 @@ impl Watch {
         } else {
             self.keep_pace(now, at);
             let off = seen.off_wall.then_some((Trouble::NotWall, at));
-            off.or(self.jerky.map(|from| (Trouble::Jerky, from)))
+            let burnt = seen.burnt.then_some((Trouble::Burnt, at));
+            off.or(burnt)
+                .or(self.jerky.map(|from| (Trouble::Jerky, from)))
         };
         if matches!(found, Some((Trouble::NoPicture | Trouble::Stuck, _))) {
             // Nothing to count a pace from.

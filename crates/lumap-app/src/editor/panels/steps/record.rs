@@ -22,6 +22,8 @@ pub struct Card {
     pub flash_set: Option<bool>,
     /// The action camera (slot id) whose card is to be pulled.
     pub pull: Option<String>,
+    /// The Test shot and what the film's camera is set to.
+    pub film: super::test_shot::FilmCard,
 }
 
 /// The cameras of the show that may film a take beside the show's camera, each with the name
@@ -157,8 +159,12 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     if let Some(why) = view.warning().filter(|_| !own_line) {
         ui.label(RichText::new(why).color(crate::theme::WARNING).small());
     }
+    super::test_shot::fix(ui, state, view);
     if !details_open {
         return;
+    }
+    if view.phase == Phase::Off && !view.waits() {
+        super::test_shot::section(ui, editor, state, view.blocked.is_some());
     }
     if let Some(free) = view.low_space {
         ui.colored_label(

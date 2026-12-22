@@ -79,6 +79,14 @@ A phone camera often shows the room a second or more after it happened. lumap ju
 picture against what the projector showed when that picture was taken, so a moving show does
 not read as somebody's shadow, even with a camera 1.5 seconds late.
 
+## While the camera films
+
+A film of the show can hold a webcam's exposure and gain, so that the wall keeps its colours, and can
+use a bigger picture than everything else does. Press *Test shot* on the Recording card in Perform to
+find what suits yours; see [Record the show](../perform/recording.md). What suits a camera is kept on
+this computer, by the camera's name. The camera has its own settings back whenever it does not film,
+also after a crash, when lumap next starts. While a scan runs, the scan's settings come first.
+
 ## When the camera is on
 
 While lumap uses a camera the top bar says *Camera on* (or *2 cameras on*), in every workspace and

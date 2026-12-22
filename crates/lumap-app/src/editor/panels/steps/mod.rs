@@ -101,6 +101,7 @@ pub mod surface_precise;
 pub mod surface_shape;
 pub mod surface_values;
 pub mod sync_mode_ui;
+pub mod test_shot;
 mod text_places_ui;
 pub mod try_hand;
 pub mod turn;

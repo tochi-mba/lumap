@@ -996,6 +996,7 @@ Leave out blurry zones
 Leave out blurry/shadowed/unmapped zones
 Leave out quiet bars
 Leave out shadowed zones
+Leave the camera as it is
 Leave the Pick tool (Esc)
 Leave the Pin tool (Esc)
 Leaving
@@ -1321,6 +1322,7 @@ Open on a phone
 Open recordings folder
 Open room
 Open Settings
+Open the camera's settings
 Open the cut's folder
 Open the documentation
 Open the first-show tutorial
@@ -1778,6 +1780,7 @@ Set blend widths where placed projectors overlap
 Set blend widths wherever placed projectors overlap
 Set custom menu accent
 Set it down to steady it
+Set the camera for the film
 Set up
 Set up my room
 Set zone follower pin
@@ -2078,6 +2081,7 @@ That lamp glows with the room's colour
 That lamp's brightness, of the room's
 That player's colour
 The camera
+The camera cannot be set
 The camera did not see
 The camera missed this side
 The camera moved since the scan
@@ -2173,6 +2177,7 @@ Try your hands
 Tuesday
 Tuned
 Turn into a window
+Turn Master down to 80 %
 Turn on
 Turn piece off
 Turn piece on
@@ -2307,6 +2312,7 @@ What falls
 What the AI may do
 What the camera sees
 What the countdown is for
+What the film would show
 What the habit is
 What the projector sees
 What this show may call
