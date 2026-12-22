@@ -39,7 +39,7 @@ const blankState = () => ({
   transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null, room_edges: null,
   moments: null,
   memory_pins: null, window: null,
-  secure_port: null, wall: '',
+  secure_port: null, wall: '', guest_ask: false,
   room_surfaces: [], wall_items: [], phone_pointers: [],
   sketch: null, soundboard: null, shortcuts: null, private_inbox: null, screens: [],
   allow_phone_pointer: false, allow_remote_keyboard: false, auto_locked: false,
@@ -467,6 +467,7 @@ function applyState(s) {
   state.window = s.window || null;
   state.secure_port = s.secure_port || null;
   state.wall = s.wall || '';
+  state.guest_ask = !!s.guest_ask;
   state.room_surfaces = s.room_surfaces || [];
   state.wall_items = s.wall_items || [];
   state.phone_pointers = s.phone_pointers || [];

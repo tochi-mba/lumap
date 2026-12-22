@@ -212,6 +212,7 @@ button.wide { width: 100%; }
 }
 .notice.warn { border-left-color: var(--live); }
 .notice.bad { border-left-color: var(--live); }
+#guest-ask-says.warn::before { content: "! "; font-weight: 700; }
 /* Beside a field a person is typing in: lumap has other words for it now. */
 .field-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .notice a { color: var(--signal); font-weight: 600; }

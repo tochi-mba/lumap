@@ -97,6 +97,7 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "go": if show { json!(state.go) } else { Value::Null },
         "recording": show && state.recording,
         "wall": if show || room { state.wall.as_str() } else { "" },
+        "guest_ask": role == RemoteRole::Guest && companion_is_on(state),
         "transport": state
             .transport
             .filter(|_| show)
@@ -140,6 +141,16 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "auto_locked": role == RemoteRole::Full && state.auto_locked,
         "secure_port": state.secure_port,
     })
+}
+
+/// Whether a guest's page has a box to ask the companion in: all a guest is told about it.
+fn companion_is_on(state: &RemoteState) -> bool {
+    state
+        .companion
+        .as_ref()
+        .and_then(|c| c.get("enabled"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
 }
 
 /// The sketchpad as `role` sees it: the owner's view, scoped per role
@@ -552,6 +563,7 @@ mod tests {
                 "dock",
                 "game",
                 "go",
+                "guest_ask",
                 "has_lamp",
                 "memory_pins",
                 "moments",
@@ -696,13 +708,36 @@ mod tests {
     }
 
     #[test]
+    fn a_guest_is_told_only_that_the_companion_can_be_asked() {
+        let mut state = busy();
+        if let Some(companion) = state.companion.as_mut() {
+            companion["turns"] = json!([{ "speaker": "you", "text": "somebody else's words" }]);
+        }
+        let guest = wire_state(&state, RemoteRole::Guest);
+        assert_eq!(guest["guest_ask"], true);
+        assert_eq!(guest["companion"], Value::Null);
+        assert!(!guest.to_string().contains("somebody else's words"));
+        for role in RemoteRole::ALL {
+            let told = wire_state(&state, role)["guest_ask"] == true;
+            assert_eq!(told, role == RemoteRole::Guest, "{role:?}");
+        }
+        // Off, or not said: no box.
+        if let Some(companion) = state.companion.as_mut() {
+            companion["enabled"] = json!(false);
+        }
+        assert_eq!(wire_state(&state, RemoteRole::Guest)["guest_ask"], false);
+        state.companion = None;
+        assert_eq!(wire_state(&state, RemoteRole::Guest)["guest_ask"], false);
+    }
+
+    #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
         // The very keys of a busy one: nothing is left out for being empty.
         let keys =
             |wire: &Value| -> Vec<String> { wire.as_object().unwrap().keys().cloned().collect() };
         assert_eq!(keys(&wire), keys(&wire_state(&busy(), RemoteRole::Full)));
-        assert_eq!(wire.as_object().unwrap().len(), 34);
+        assert_eq!(wire.as_object().unwrap().len(), 35);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["memory_pins"], Value::Null);

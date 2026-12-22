@@ -110,6 +110,14 @@
         <button id="guest-draw" hidden>Draw on the wall</button>
       </div>
     </div>
+    <div class="card" id="guest-ask-card" data-roles="guest" hidden>
+      <h2>Ask the companion</h2>
+      <div class="row">
+        <input type="text" id="guest-ask-text" enterkeyhint="send" maxlength="200" placeholder="make it dimmer" aria-label="Ask the companion">
+        <button id="guest-ask-send" class="primary">Send</button>
+      </div>
+      <p id="guest-ask-says" class="empty" role="status"></p>
+    </div>
     <div class="card" id="ambient-card" data-roles="full room" data-terms="Ambient">
       <h2>The scene <span id="ambient-state"></span></h2>
       <div class="row" id="ambient-override-row" hidden>
@@ -376,6 +384,7 @@
           </div>
           <p id="companion-question-why" class="says" hidden>lumap does not know this phone by name, so answer on the computer. To answer from here next time, give the phone a name under Room, More, This phone.</p>
         </div>
+        <p id="companion-question-after" class="empty" role="status"></p>
         <div class="row">
           <input type="text" id="companion-tell-text" placeholder="put a globe on the shelf · timer 10 min · say: hello" aria-label="Talk to companion">
           <button id="companion-tell-send" class="primary">Send</button>

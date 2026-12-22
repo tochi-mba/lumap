@@ -468,19 +468,30 @@ function openQuestion() {
   return asked && asked.id ? asked : null;
 }
 
+const TOO_LATE = 'Too late: ask again.';
+
+// What became of the question, once its card is gone. What was done is the companion's to say.
+const sayAnswered = text => setText($('companion-question-after'), text);
+
 function renderQuestion() {
   const box = $('companion-question');
   const asked = openQuestion();
   const key = asked ? `${asked.id}:${asked.text}` : null;
   if (key !== question.key) {
     if (question.timer !== null) clearTimeout(question.timer);
+    // lumap may take a lapsed question away just before this page's own minute is over.
+    if (key) sayAnswered('');
+    else if (question.key && !question.answered && Date.now() - question.at > ASK_LAPSES_MS - 2000) sayAnswered(TOO_LATE);
     Object.assign(question, { key, at: Date.now(), answered: false, timer: null });
     if (key) question.timer = setTimeout(render, ASK_LAPSES_MS + 20);
   }
   const waits = !!asked && !question.answered && Date.now() - question.at < ASK_LAPSES_MS;
   box.hidden = !waits;
   $('companion-dot').hidden = !waits;
-  if (!waits) return;
+  if (!waits) {
+    if (asked && !question.answered) sayAnswered(TOO_LATE);
+    return;
+  }
   // Only a phone lumap knows by name may say yes; lumap decides, this only spares a wasted tap.
   const known = typeof phoneIsKnown === 'function' ? phoneIsKnown() : null;
   setText($('companion-question-text'), String(asked.text));
@@ -499,7 +510,12 @@ async function answerQuestion(yes) {
   question.answered = true;
   render();
   const went = await askLumap('/api/companion/tell', { text: yes ? 'yes' : 'no', question: asked.id });
-  if (went.ok) return;
+  if (went.ok) {
+    if (question.key === key || question.key === null) {
+      sayAnswered(yes ? 'You said yes.' : 'You said no. Left as it was.');
+    }
+    return;
+  }
   // lumap's own words when it took no answer: the question changed, lapsed or was answered.
   toast(went.said ? went.error : 'Your answer did not arrive. Look whether lumap still waits for one.', 'bad');
   if (question.key !== key) return;

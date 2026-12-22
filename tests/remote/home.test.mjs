@@ -1,7 +1,8 @@
 // What the Room tab shows first, what waits under More, and how a guest is met.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { load, showState, shown } from './harness.mjs';
+import fs from 'node:fs';
+import { fire, load, settle, showState, shown } from './harness.mjs';
 
 const FIRST = ['ambient-card', 'ambient-level', 'ambient-sound', 'lamp-card', 'lamp-brightness', 'ambient-night', 'photo-start', 'room-dock-link'];
 // Every part the Room tab had before More, and the group it is in now.
@@ -89,4 +90,81 @@ test('the owner is not welcomed as a guest', async () => {
   await h.push('state', showState());
   h.tap(h.tab('room'));
   assert.equal(shown(h.$('guest-card')), false);
+});
+
+// ---- a guest asks the companion ---------------------------------------------------------
+
+const TELL = '/api/companion/tell';
+
+// A guest's page that has asked `text`, which lumap took and has not answered yet.
+async function guestAsked(text) {
+  const h = await guestPage({ guest_ask: true, party: 3, client: 's1' });
+  h.net.replies.set(TELL, { status: 202, body: { id: 'x' } });
+  h.$('guest-ask-text').value = text;
+  h.tap(h.$('guest-ask-send'));
+  await settle();
+  h.answer = async done => {
+    await h.push('done', { id: h.requests.findLast(r => r.url === TELL).action, ...done });
+    await settle();
+  };
+  return h;
+}
+
+test('a guest may ask the companion where it is on, and nobody else gets that box', async () => {
+  const h = await guestPage({ guest_ask: true });
+  assert.equal(shown(h.$('guest-ask-card')), true);
+  await h.push('patch', { set: { guest_ask: false } });
+  assert.equal(shown(h.$('guest-ask-card')), false);
+  const owner = load();
+  await owner.push('state', showState());
+  owner.tap(owner.tab('room'));
+  assert.equal(shown(owner.$('guest-ask-card')), false);
+});
+
+test('what a guest asks goes out once, with its party, and what comes of it is on the wall', async () => {
+  const h = await guestAsked('make it dimmer');
+  assert.deepEqual(h.posts(), [[TELL, { text: 'make it dimmer', party: 3 }]]);
+  assert.equal(h.requests.at(-1).headers['x-lumap-client'], 's1', 'the answer finds this phone alone');
+  fire(h.$('guest-ask-text'), 'keydown', { key: 'Enter' });
+  await settle();
+  assert.equal(h.posts().length, 1, 'not twice while it is on its way');
+  await h.answer({ ok: true });
+  assert.equal(h.$('guest-ask-says').textContent, 'Sent. Look at the wall for the answer.');
+  assert.equal(h.$('guest-ask-text').value, '');
+  assert.equal(h.$('guest-ask-send').disabled, false);
+});
+
+test('a guest who asks again too soon reads why, and Send counts the seconds', async () => {
+  const h = await guestAsked('make it brighter');
+  await h.answer({ ok: false, error: 'Guests may ask for one change every 20 seconds (wait 15 s).' });
+  assert.equal(h.$('guest-ask-says').textContent, 'Too soon. You can ask again when Send is back.');
+  assert.equal(h.$('guest-ask-says').classList.contains('warn'), true);
+  assert.equal(h.$('guest-ask-send').textContent, 'Wait 15 s');
+  assert.equal(h.$('guest-ask-send').disabled, true);
+  assert.equal(h.$('guest-ask-text').value, 'make it brighter', 'the words wait too');
+  assert.deepEqual(h.toasts(), [], 'said once, under the box');
+  await h.clock.advance(5000);
+  assert.equal(h.$('guest-ask-send').textContent, 'Wait 10 s');
+  await h.clock.advance(10000);
+  assert.equal(h.$('guest-ask-send').textContent, 'Send');
+  assert.equal(h.$('guest-ask-send').disabled, false);
+  assert.equal(h.$('guest-ask-says').textContent, 'You can ask again now.');
+
+  // The page reads the seconds out of lumap's sentence: both must keep the same words.
+  const rights = fs.readFileSync(new URL('../../crates/lumap-session/src/state/companion_rights.rs', import.meta.url), 'utf8');
+  assert.ok(rights.includes('seconds (wait {:.0} s).'));
+  assert.ok(rights.includes('"Guests may only ask for everyday'));
+});
+
+test('a guest is told what is not for guests, by the link and by the companion alike', async () => {
+  const h = await guestAsked('take that back');
+  await h.answer({ ok: false, error: 'Guests may only ask for everyday room and companion changes, not to undo my last change.' });
+  assert.equal(h.$('guest-ask-says').textContent, 'Guests cannot change that. Ask the host.');
+  assert.equal(h.$('guest-ask-send').disabled, false, 'something else may be asked at once');
+
+  h.net.replies.set(TELL, { status: 403, body: { error: 'this link is not allowed to do that' } });
+  h.$('guest-ask-text').value = 'delete the scan';
+  h.tap(h.$('guest-ask-send'));
+  await settle();
+  assert.equal(h.$('guest-ask-says').textContent, 'Guests cannot change that. Ask the host.');
 });

@@ -50,6 +50,42 @@ test('No says no, and a question lapses after the minute lumap gives it', async 
   assert.deepEqual(answers(late), []);
 });
 
+test('the page says what became of the question once its card is gone', async () => {
+  const says = h => h.$('companion-question-after').textContent;
+  const no = await asked();
+  await no.clock.advance(900);
+  no.tap(no.$('companion-no'));
+  await settle();
+  assert.equal(says(no), 'You said no. Left as it was.');
+
+  const yes = await asked();
+  await yes.clock.advance(900);
+  yes.tap(yes.$('companion-yes'));
+  await settle();
+  assert.equal(says(yes), 'You said yes.', 'what was done is the companion\'s to say');
+  await yes.push('patch', { set: { companion: waiting(asks(5, 'turn myself off')) } });
+  assert.equal(says(yes), '', 'a new question starts clean');
+
+  // The link stays up all the while: lumap pings every few seconds.
+  const wait = async (h, secs) => {
+    for (let s = 0; s < secs; s += 1) {
+      await h.clock.advance(1000);
+      await h.push('ping', {});
+    }
+  };
+  const late = await asked();
+  await wait(late, 61);
+  assert.equal(says(late), 'Too late: ask again.');
+  const first = await asked();
+  await wait(first, 59);
+  await first.push('patch', { set: { companion: waiting(null) } });
+  assert.equal(says(first), 'Too late: ask again.', 'lumap gave it up a moment before this page did');
+  const elsewhere = await asked();
+  await elsewhere.clock.advance(5000);
+  await elsewhere.push('patch', { set: { companion: waiting(null) } });
+  assert.equal(says(elsewhere), '', 'answered at the computer: not late');
+});
+
 test('words that only look like a question never get a Yes', async () => {
   const h = load();
   await h.push('state', showState());

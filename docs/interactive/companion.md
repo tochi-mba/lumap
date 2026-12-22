@@ -115,7 +115,8 @@ list starts again with the next one. Only the newest 200 lines can be undone; an
 *too old to undo* and is left as it is, and after 1,000 lines the oldest drop off the list.
 
 A message from a guest's phone with words such as "save", "delete", "scan", "camera", "blackout",
-"go live" or "undo" in it is refused before the companion sees it.
+"go live" or "undo" in it is refused before the companion sees it, and the phone says *Guests cannot
+change that. Ask the host.*
 
 ## What your AI may see
 

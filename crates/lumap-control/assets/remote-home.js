@@ -36,6 +36,55 @@ function guestMayDraw() {
   return !!sketch.allow_guest_sketch && Array.isArray(sketch.surfaces) && sketch.surfaces.length > 0;
 }
 
+// What a guest asks the companion for. lumap decides, and the answer comes back to this phone alone.
+const guestAsk = { busy: false, until: 0, timer: null };
+const WAIT_SAID = /\(wait (\d+) s\)/; // how lumap says how long a guest's next change must wait
+const NOT_FOR_GUESTS = /^Guests may only ask|not allowed to do that/;
+
+// The seconds stand on the button alone: a screen reader is told once, not every second.
+function showGuestSend() {
+  const left = Math.ceil((guestAsk.until - performance.now()) / 1000);
+  if (left > 0 && guestAsk.timer === null) guestAsk.timer = setInterval(showGuestSend, 1000);
+  if (left <= 0 && guestAsk.timer !== null) {
+    clearInterval(guestAsk.timer);
+    guestAsk.timer = null;
+    sayToGuest('You can ask again now.');
+  }
+  $('guest-ask-send').disabled = guestAsk.busy || left > 0;
+  setText($('guest-ask-send'), left > 0 ? `Wait ${left} s` : 'Send');
+}
+
+function sayToGuest(text, refused) {
+  setClass($('guest-ask-says'), refused ? 'notice warn' : 'empty');
+  setText($('guest-ask-says'), text);
+}
+
+function guestRefused(why) {
+  const wait = WAIT_SAID.exec(why);
+  if (!wait) return NOT_FOR_GUESTS.test(why) ? 'Guests cannot change that. Ask the host.' : why;
+  guestAsk.until = performance.now() + Number(wait[1]) * 1000;
+  return 'Too soon. You can ask again when Send is back.';
+}
+
+async function sendGuestAsk() {
+  const input = $('guest-ask-text');
+  const text = input.value.trim();
+  if (!text || $('guest-ask-send').disabled) return;
+  guestAsk.busy = true;
+  sayToGuest('');
+  showGuestSend();
+  const went = await askLumap('/api/companion/tell', withParty({ text }), () => {
+    guestAsk.busy = false;
+    sayToGuest(NO_ANSWER, true);
+    showGuestSend();
+  });
+  guestAsk.busy = false;
+  if (went.ok && input.value.trim() === text) input.value = '';
+  if (went.ok) sayToGuest('Sent. Look at the wall for the answer.');
+  else sayToGuest(guestRefused(went.error), true);
+  showGuestSend();
+}
+
 function guestWords(playing, draws) {
   const lamp = !$('lamp-card').hidden && !state.params['/show/blackout'];
   const can = [];
@@ -58,6 +107,7 @@ function renderGuest() {
   setText($('guest-says'), guestWords(playing, draws));
   $('guest-play').hidden = !playing;
   $('guest-draw').hidden = !draws;
+  $('guest-ask-card').hidden = !state.guest_ask;
 }
 
 // A link without a Room tab keeps this phone's name at the end of the tab it has.
@@ -83,4 +133,8 @@ function renderHome() {
 function bindHome() {
   onTap($('guest-play'), () => switchTab('game'));
   onTap($('guest-draw'), () => openMore('more-point', $('sketchpad-panel-slot')));
+  onTap($('guest-ask-send'), sendGuestAsk);
+  $('guest-ask-text').addEventListener('keydown', event => {
+    if (event.key === 'Enter') sendGuestAsk();
+  });
 }

@@ -2743,6 +2743,7 @@ Place the lamps
 Placed by you
 Recentre
 # The phone remote: the Room tab, a guest, a photo and the bedside screen
+Ask the companion
 I will type
 Use my voice
 Back to the remote
