@@ -3,14 +3,16 @@
 //!
 //! The next picture is cut out round where the hand's 21 points were in the last one, as
 //! `MediaPipe` does. Palms are looked for only while fewer hands are followed than may be, and
-//! then in pieces of the full-size picture as well as in the whole of it: a hand across the
-//! room is a few pixels of the whole picture once that is shrunk to what the palm finder takes.
+//! then in one place of each picture: round where a hand was just missed or lost, or else in
+//! the piece of the picture `hand_places` says. So a picture never costs more than one look
+//! for palms, however far away the hand may be.
 //!
 //! Nothing here runs a model: it asks [`LookForHands`], which the `hands` module answers with
 //! the shipped models and the tests with a made-up room.
 
 use crate::gestures::HandPose;
-use crate::Rgba;
+use crate::hand_places::{Cells, Places};
+use crate::{Gray, Rgba};
 use lumap_core::geom::Vec2;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -48,16 +50,17 @@ const POINTS_WIDE: f32 = 2.0;
 const STEADY: [usize; 12] = [0, 1, 2, 3, 5, 6, 9, 10, 13, 14, 17, 18];
 /// The points of a hand that a palm has, in a palm's order.
 const PALM_POINTS: [usize; 7] = [0, 5, 9, 13, 17, 1, 2];
-/// A piece of the picture is its longer side divided by this...
-const PIECES_ACROSS: f32 = 3.0;
-/// ...but no less than the palm finder's own picture: smaller pieces show it nothing more.
-const SMALLEST_PIECE: f32 = 192.0;
-/// From one piece to the next, in pieces: a hand on the edge of one is whole in the other.
-const PIECE_STEP: f32 = 0.7;
-/// Cells along the longer side of the picture that movement is measured in.
-const CELLS: u32 = 32;
-/// A cell whose brightness changes by less than this many levels has not moved.
-const STILL: f32 = 3.0;
+/// How long the place a hand was lost at is looked at every other time, in seconds...
+const LOOK_BACK: f64 = 2.0;
+/// While one hand is followed another is looked for no more often than this, in seconds: the
+/// one that is there comes first, and looking costs more than three times what following does.
+const SECOND_EVERY: f64 = 0.2;
+/// Where nothing has moved for this long, in seconds...
+const QUIET_AFTER: f64 = 3.0;
+/// ...a hand is looked for no more often than this.
+const QUIET_EVERY: f64 = 0.2;
+/// How long a palm that was seen but could not be read is told of, in seconds.
+const GLIMPSE: f64 = 1.0;
 
 /// The number of the next new hand. One for the whole program, so that no two cameras and no
 /// restarted worker ever give a number twice.
@@ -344,11 +347,13 @@ impl Followed {
     }
 }
 
-/// A piece of the picture palms are looked for in, and for how many pictures it has waited.
+/// Where a hand was lost, and when.
 #[derive(Debug, Clone, Copy)]
-struct Piece {
+struct Lost {
     cut: Cut,
-    waited: u16,
+    at: f64,
+    /// The last look went there, so the next one goes elsewhere.
+    looked: bool,
 }
 
 /// Follows up to [`MOST_HANDS`] hands. One for each camera.
@@ -358,9 +363,16 @@ pub struct Follower {
     hands: Vec<Followed>,
     size: (u32, u32),
     last_t: Option<f64>,
+    /// Which of two missed hands is looked for.
     turn: usize,
-    pieces: Vec<Piece>,
-    stir: Stir,
+    places: Places,
+    cells: Cells,
+    lost: Vec<Lost>,
+    /// When a palm was last looked for, and when something last moved.
+    looked: Option<f64>,
+    stirred: f64,
+    /// How long the last palm was that could not be read, in pixels, and when.
+    glimpse: Option<(f32, f64)>,
 }
 
 impl Follower {
@@ -386,7 +398,22 @@ impl Follower {
     /// Tells where the picture that is looked at next has changed: hands are looked for there
     /// first. Not needed while [`Follower::full`].
     pub fn notice(&mut self, picture: &Rgba) {
-        self.stir.notice(picture);
+        self.cells.notice(picture);
+    }
+
+    /// Tells where in that picture people are known to be: anything but black in `mask`, their
+    /// shadows for one. Hands are looked for near them too. Call it after [`Follower::notice`].
+    pub fn see_people(&mut self, mask: &Gray) {
+        self.cells.see_people(mask);
+    }
+
+    /// How long the palm is, in pixels, of a hand that was found a moment ago and could not be
+    /// read, while no hand is followed: one too far away, most of the time.
+    #[must_use]
+    pub fn glimpse(&self) -> Option<f32> {
+        let (long, at) = self.glimpse.filter(|_| self.hands.is_empty())?;
+        let since = self.last_t? - at;
+        (since <= GLIMPSE).then_some(long)
     }
 
     /// The hands in the picture of `size` that `look` looks at, taken at `t` seconds. The first
@@ -400,11 +427,20 @@ impl Follower {
     ) -> Vec<HandPose> {
         let late = |last: f64| t < last || t - last > FORGET_AFTER;
         if self.size != size || self.last_t.is_some_and(late) {
-            self.reset();
-            self.size = size;
-            self.pieces = pieces(size);
+            // What was noticed is of this very picture.
+            let cells = std::mem::take(&mut self.cells);
+            *self = Self {
+                size,
+                cells,
+                places: Places::new(size),
+                stirred: t,
+                ..Self::default()
+            };
         }
         self.last_t = Some(t);
+        if self.cells.stirs() {
+            self.stirred = t;
+        }
         self.turn = self.turn.wrapping_add(1);
         // A picture that is spent on the hands it has is not spent on looking for more too.
         let looking = !self.full();
@@ -418,8 +454,19 @@ impl Follower {
     }
 
     fn let_go(&mut self, t: f64) {
-        self.hands
-            .retain(|h| !h.missed || t - h.seen_at <= CARRY_ON);
+        let lost = &mut self.lost;
+        self.hands.retain(|h| {
+            let stays = !h.missed || t - h.seen_at <= CARRY_ON;
+            if !stays {
+                lost.push(Lost {
+                    cut: h.cut,
+                    at: t,
+                    looked: false,
+                });
+            }
+            stays
+        });
+        lost.retain(|l| t - l.at <= LOOK_BACK);
     }
 
     /// Reads each followed hand where it should be now.
@@ -463,41 +510,42 @@ impl Follower {
         }
     }
 
-    /// Looks for palms no followed hand has, in a few places.
+    /// Looks for palms no followed hand has, in one place.
     fn search(&mut self, look: &mut impl LookForHands, t: f64) {
+        let Some(place) = self.place(t) else {
+            return;
+        };
+        self.looked = Some(t);
+        let mut palms = look.palms(&place);
+        palms.sort_by(|a, b| b.score.total_cmp(&a.score));
         let mut tries = MOST_HANDS;
-        for place in self.places() {
-            let mut palms = look.palms(&place);
-            palms.sort_by(|a, b| b.score.total_cmp(&a.score));
-            let mut any = false;
-            for palm in palms {
-                if self.full() || tries == 0 {
-                    return;
-                }
-                let Some(cut) = Cut::hand(&palm) else {
-                    continue;
-                };
-                if self.hands.iter().any(|h| !h.missed && h.has_palm(&cut)) {
-                    continue;
-                }
-                tries -= 1;
-                if let Some(found) = Found::read(look, &cut) {
-                    any |= self.welcome(&found, t);
-                }
-            }
-            if any {
-                // Enough for one picture.
+        for palm in palms {
+            if self.full() || tries == 0 {
                 return;
+            }
+            let Some(cut) = Cut::hand(&palm) else {
+                continue;
+            };
+            if self.hands.iter().any(|h| !h.missed && h.has_palm(&cut)) {
+                continue;
+            }
+            tries -= 1;
+            if let Some(found) = Found::read(look, &cut) {
+                self.welcome(&found, t);
+            } else {
+                let [wrist, _, middle, ..] = palm.points;
+                let long = (wrist[0] - middle[0]).hypot(wrist[1] - middle[1]);
+                self.glimpse = Some((long, t));
             }
         }
     }
 
-    /// Takes a hand the search found: one that was missed near by, or a new one. False when it
-    /// is one that is followed already, or there is no room for it.
-    fn welcome(&mut self, found: &Found, t: f64) -> bool {
+    /// Takes a hand the search found: one that was missed near by, or a new one. One that is
+    /// followed already is not taken twice.
+    fn welcome(&mut self, found: &Found, t: f64) {
         let mut followed = self.hands.iter().filter(|h| !h.missed);
         if followed.any(|h| h.cut.shared(&found.cut) >= SAME_HAND) {
-            return false;
+            return;
         }
         let size = self.size;
         let off = |h: &Followed| {
@@ -513,159 +561,47 @@ impl Follower {
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, hand)) = back {
             hand.take(found, t);
-            return true;
-        }
-        let room = self.hands.len() < MOST_HANDS;
-        if room {
+        } else if self.hands.len() < MOST_HANDS {
             self.hands.push(Followed::new(found, t));
+            self.lost
+                .retain(|l| l.cut.apart(&found.cut) > NEAR_BY * l.cut.side);
         }
-        room
     }
 
-    /// Where to look for palms in this picture. With nobody to follow: the whole picture and
-    /// two pieces of it. While a hand is followed: one place, so that following it stays quick.
-    fn places(&mut self) -> Vec<Cut> {
-        for piece in &mut self.pieces {
-            piece.waited = piece.waited.saturating_add(1);
-        }
+    /// Where to look for palms in this picture, if anywhere: round a hand that was just missed,
+    /// where one was lost, or in the next piece of the picture.
+    fn place(&mut self, t: f64) -> Option<Cut> {
         let missed: Vec<Cut> = self
             .hands
             .iter()
             .filter(|h| h.missed)
             .map(|h| h.cut)
             .collect();
+        let round = |cut: Cut| Cut::square(cut.centre, LOST_WIDE * cut.side);
         if !missed.is_empty() {
-            let lost = missed[self.turn % missed.len()];
-            return vec![Cut::square(lost.centre, LOST_WIDE * lost.side)];
+            self.turn = self.turn.wrapping_add(1);
+            return Some(round(missed[self.turn % missed.len()]));
         }
-        let whole = Cut::whole(self.size);
-        if self.hands.is_empty() {
-            let mut places = vec![whole];
-            places.extend(self.piece(true));
-            places.extend(self.piece(false));
-            return places;
-        }
-        let place = match self.turn % 3 {
-            0 => None,
-            1 => self.piece(true),
-            _ => self.piece(false),
+        let every = if !self.hands.is_empty() {
+            SECOND_EVERY
+        } else if self.lost.is_empty() && t - self.stirred > QUIET_AFTER {
+            QUIET_EVERY
+        } else {
+            0.0
         };
-        vec![place.unwrap_or(whole)]
-    }
-
-    /// The piece that has waited longest, or, when `stirred`, one where something moved that
-    /// is not a hand followed already.
-    fn piece(&mut self, stirred: bool) -> Option<Cut> {
+        // Pictures are never exactly as far apart as they should be.
+        if self.looked.is_some_and(|last| t - last < every - 1e-3) {
+            return None;
+        }
+        if let Some(lost) = self.lost.iter_mut().find(|l| !l.looked) {
+            lost.looked = true;
+            return Some(round(lost.cut));
+        }
+        for lost in &mut self.lost {
+            lost.looked = false;
+        }
         let known: Vec<Cut> = self.hands.iter().map(|h| h.cut).collect();
-        let stir = &self.stir;
-        let due = |piece: &Piece| {
-            let moved = if stirred {
-                stir.within(&piece.cut, &known)
-            } else {
-                0.0
-            };
-            f32::from(piece.waited) * (1.0 + moved)
-        };
-        let next = self
-            .pieces
-            .iter_mut()
-            .map(|piece| (due(piece), piece))
-            .max_by(|a, b| a.0.total_cmp(&b.0));
-        next.map(|(_, piece)| {
-            piece.waited = 0;
-            piece.cut
-        })
-    }
-}
-
-/// The pieces a picture of `size` is looked through in, overlapping. None for a picture so
-/// small that they would show no more than the whole does.
-fn pieces(size: (u32, u32)) -> Vec<Piece> {
-    let (w, h) = (size.0 as f32, size.1 as f32);
-    let side = (w.max(h) / PIECES_ACROSS).max(SMALLEST_PIECE);
-    if side >= w.max(h) {
-        return Vec::new();
-    }
-    let middles = |long: f32| -> Vec<f32> {
-        let spare = long - side;
-        if spare <= 0.0 {
-            return vec![long / 2.0];
-        }
-        let steps = (spare / (PIECE_STEP * side)).ceil().max(1.0);
-        (0..=steps as u16)
-            .map(|i| side / 2.0 + spare * f32::from(i) / steps)
-            .collect()
-    };
-    let across = middles(w);
-    middles(h)
-        .iter()
-        .flat_map(|y| across.iter().map(move |x| [*x, *y]))
-        .map(|centre| Piece {
-            cut: Cut::square(centre, side),
-            waited: 0,
-        })
-        .collect()
-}
-
-/// Where the picture changed since the one before, in coarse cells.
-#[derive(Debug, Default)]
-struct Stir {
-    /// Pixels along a cell's side, and cells in a row.
-    cell: u32,
-    row: usize,
-    before: Vec<f32>,
-    change: Vec<f32>,
-}
-
-impl Stir {
-    fn notice(&mut self, picture: &Rgba) {
-        let (w, h) = (picture.width, picture.height);
-        let cell = w.max(h).div_ceil(CELLS).max(1);
-        let row = w.div_ceil(cell) as usize;
-        let mut now = vec![0.0f32; row * h.div_ceil(cell) as usize];
-        let mut count = vec![0.0f32; now.len()];
-        // Eight places along a cell are plenty for its mean.
-        let step = (cell / 8).max(1) as usize;
-        for y in (0..h).step_by(step) {
-            for x in (0..w).step_by(step) {
-                let [r, g, b, _] = picture.get(x, y);
-                let i = (y / cell) as usize * row + (x / cell) as usize;
-                now[i] += (f32::from(r) + f32::from(g) + f32::from(b)) / 3.0;
-                count[i] += 1.0;
-            }
-        }
-        for (sum, n) in now.iter_mut().zip(&count) {
-            *sum /= n.max(1.0);
-        }
-        self.change.clear();
-        if self.row == row && self.cell == cell && self.before.len() == now.len() {
-            let by: Vec<f32> = now.iter().zip(&self.before).map(|(a, b)| a - b).collect();
-            // What the whole picture does together is the camera's exposure.
-            let all = by.iter().sum::<f32>() / by.len().max(1) as f32;
-            self.change
-                .extend(by.iter().map(|v| ((v - all).abs() - STILL).max(0.0)));
-        }
-        self.cell = cell;
-        self.row = row;
-        self.before = now;
-    }
-
-    /// How much changed in `cut`, leaving out what is in any of `known`.
-    fn within(&self, cut: &Cut, known: &[Cut]) -> f32 {
-        let middle = |i: usize| {
-            let (x, y) = (i % self.row, i / self.row);
-            [x, y].map(|v| (v as f32 + 0.5) * self.cell as f32)
-        };
-        self.change
-            .iter()
-            .enumerate()
-            .filter(|(_, change)| **change > 0.0)
-            .filter(|(i, _)| {
-                let at = middle(*i);
-                cut.holds(at) && !known.iter().any(|k| k.holds(at))
-            })
-            .map(|(_, change)| *change)
-            .sum()
+        self.places.next(&self.cells, &known)
     }
 }
 

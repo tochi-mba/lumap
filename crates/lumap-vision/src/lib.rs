@@ -27,6 +27,7 @@ pub mod gaps;
 pub mod gestures;
 pub mod glare;
 pub mod graycode;
+mod hand_places;
 pub mod hand_track;
 #[cfg(feature = "hands")]
 pub mod hands;
