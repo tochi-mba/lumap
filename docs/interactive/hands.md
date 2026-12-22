@@ -60,7 +60,8 @@ and Undo takes it back. *Bring the paint back* is there after a wipe, and on the
 
 A live show has the same switch on its **LIVE LOCK** bar. It says **Hands on** or **Hands off**; click
 it to change it. Off, no hand draws, wipes, moves a corner or makes a sign, and what a sign was
-holding is let go at once, except a blackout: a wall that a sign keeps dark stays dark until you press `B`. The camera, its zones, a film and every key go on as they are, so `B` still
+holding is let go at once, except a blackout: a wall that a sign keeps dark stays dark. Press `B` to light it. With
+hands on again, that sign holds and ends a blackout as before. The camera, its zones, a film and every key go on as they are, so `B` still
 blacks the wall out. Off is written into the show, so it is still off after a restart, until you click it again. While you
 are live, hands also stay off when a setlist opens its next show; that show's own file is not changed. *Before you go live* says "Hands are off" when they are. A
 controller can switch it too, with [`/camera/hands`](../reference/osc.md#camera).

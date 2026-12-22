@@ -154,3 +154,66 @@ To watch when building, the riskiest first:
 
 Verdict: ready for the lane, with doubts (never-written-first: build it, run it, and have the Blackout
 lines of this reading read by somebody else before it lands)
+
+## Third reading
+
+2026-12-22, by somebody who wrote neither part. Only the Blackout lines of the second reading
+(`send_camera_patches` and its test). Read, not built, not run. No behaviour added; one sentence in
+docs/interactive/hands.md is put right.
+
+What was checked:
+
+1. **As a compiler.** `CamMap` is `Clone`, `mappings` is public, `patches` gives an owned `Vec`, so nothing
+   is borrowed when `handle_control` takes the editor. The two callers, `camera_events` and `let_go`, are
+   unchanged. Every name the test uses exists, and its steps hold when worked by hand. rustfmt finds nothing.
+2. **It only keeps the wall dark.** With hands off the function sends what it sent before, minus the ties
+   of a sign to `/show/blackout`. It adds and changes no patch, so it can neither begin nor end a blackout.
+   `signs` gives only zeros while hands are off, so no sign presses anything either. Every other tie is
+   still let go: a switch gets off, a fader its lowest value, `/record/active` off. A button (GO, paint)
+   holds nothing. A held corner and a wiping fist are let go elsewhere (`hand_cursor`, `hold_fist`), untouched.
+3. **Afterwards nothing believes a sign holds it.** The next report, or the camera stopping, puts the sign at
+   0 in `live.previous`, and `presses` drops it. So hands on with no sign made sends nothing, and neither
+   does a camera that stops later. `B`, the Blackout button and the phone's all switch what
+   `project.blackout` says, so one press lights the wall. A cue, an automation, a zone, OSC or MIDI that
+   sets Blackout off ends it too, as it ends any blackout.
+4. **The address** is compared whole. An address has one spelling: `parse` takes no spaces and no slash at
+   the end, and the match on its parts tells capitals apart. All three modes are covered: switch, fader (also
+   one turned round) and button. There is no other address for Blackout and no toggle one.
+   - `/show/master` on a sign is let go like any fader: to its lowest value. From 0 to 1 that makes the wall
+     **dark** when hands go off; turned round (1 to 0) it **lights** a wall the sign held at 0. The same as
+     opening the hand, and as before this change.
+   - An automation that blacks out on a sign is not touched: hands off does not end it, not even with
+     "Revert when done". It ends as before: by its time, or when a condition of its own no longer holds.
+5. **The test** calls `toggle_hands`, the function the switch calls, and `camera_events`, the function the
+   camera's reports go to. Without the change it fails at the first `blackout` check after hands go off.
+   It does not cover a camera that stops because hands went off (a show with signs and no zones): that goes
+   through `let_go` and the same function, read only.
+6. **A blackout a person pressed is not ended.** B first, then the fist, then hands off: dark. The fist
+   first, then B: B is a switch, so that press **lights** the wall, by the person's own hand; hands off then
+   changes nothing. B twice: dark, and it stays dark.
+
+Faults found, none made by these lines, none fixed:
+
+- Hands on again while the same sign is still made: it counts as a new press, so it blacks out a wall that
+  somebody lit with B, and opening the hand ends the blackout that was kept. On
+  `hand-signs-never-record-and-black-out-only-if-ticked`, with a note.
+- In a show that uses the camera only for signs, hands off stops the camera, and its line "The camera stopped,
+  so what a hand or a zone was holding is let go." takes the place of "Hands are off", and is not true of a
+  blackout that is kept. New to-do `hands-off-says-what-stays-dark`, with the Master fader above.
+
+For the lead:
+
+- `w4/blackout-held-by-a-sign-sticks-if-let-go-while-teaching` rewrites `send_camera_patches` and `let_go`. If
+  it comes back, the rule of this change has to be kept by hand when the two are merged; the test here
+  tells if it was lost.
+
+      cargo clippy -p lumap-app --all-targets -- -D warnings
+      cargo nextest run -p lumap-app hands_off_lets_go_of_what_a_sign_holds_but_never_lights_the_wall
+      cargo nextest run -p lumap-app live_tests live_hands hand_tests playlist golive
+      cargo nextest run -p lumap-session hands keep live_checks
+      cargo xtask docs && cargo xtask ci
+
+By hand: a show with a fist on Blackout and no zones, live. Close the fist, click **Hands on**: the wall stays
+dark while the camera stops. Open the hand: still dark. Press B: light.
+
+Verdict: ready for the lane
