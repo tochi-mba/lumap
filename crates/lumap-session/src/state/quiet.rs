@@ -525,7 +525,10 @@ impl Editor {
         let through = self.rule_comes_through(RoomKind::Sound, fired, notes);
         if through || !self.is_silent(RoomKind::Sound) {
             let buzz = ParamValue::Text(spec.to_string());
+            // A buzz changes nothing on the wall, so a room that idles goes on idling.
+            let idle_since = self.ambient_on_since;
             self.rule_param("/game/rumble".into(), buzz, now_s, notes);
+            self.ambient_on_since = idle_since;
         }
     }
 

@@ -202,8 +202,10 @@ fn a_rules_buzz_goes_through_the_command_bus_once_and_not_while_it_is_held() {
     );
 
     let now = run(&mut e, 12.0, now, 70.0);
+    e.ambient_on_since = Some(1.0);
     e.dispatch_notification(Notification::new("doorbell", "Door", "two"), now);
     assert!(e.game.pending_rumble.is_some());
+    assert_eq!(e.ambient_on_since, Some(1.0), "the room still idles");
     assert_eq!(sent(&e), [true], "once, in the log");
 
     // A buzz lumap does not know is said at the rule, not lost without a word.

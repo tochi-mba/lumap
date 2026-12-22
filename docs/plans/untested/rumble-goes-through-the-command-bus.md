@@ -57,3 +57,37 @@ were left so: a game being played has the room, so nothing is held then. The bus
 ## Changelog line
 
 Fixed: a rule's Rumble is in the command log like everything else a rule does, and a rumble lumap does not know is said in the rule's line instead of being dropped.
+
+## Second reading
+
+Read, not built or run in Rust.
+
+- **As a compiler:** every name, signature, field and visibility the change uses was opened. `ParamValue`
+  reaches `quiet_tests.rs` through `use super::*`, since `quiet.rs` now imports it. `/game/` is never an edit,
+  so a person's `/game/rumble` goes to `handle_control` while editing too, with no step in Undo. The words the
+  tests look for (`set /game/rumble`, `Refused /game/rumble`, `Held once: ...`) are what the source makes.
+- **Fixed: a rule's buzz put off the updater.** `handle_control` clears `ambient_on_since`, and its one reader
+  is `room_idles` (`idle.rs`): the updater may look and fetch once the scene has stood untouched for ten
+  minutes. A rule that buzzes more often than that would have kept it from ever looking, which it did not
+  before. `rule_buzz` now puts the time back, and the rule's test asserts it. The note above about the app
+  drawing at its full rate is wrong: nothing about the frame rate reads it.
+- **Night and sleep:** not touched by a rule's buzz. They count from `person_touched` and `still_since`, and the
+  bus calls `note_person` for no rule. So a rule that fires every minute does not keep the room awake.
+- **A wall button as `Actor::Person`:** no proof of a person comes of it. It wakes a sleeping room, keeps a Set
+  up pattern up (`tool_stage.rs`), and ends a running *Try it*, as the button's other actions do. Approvals
+  read `YesFrom`, not the actor, and `/game/rumble` reaches neither recording nor the camera. No rule can
+  press a wall button: the callers are the phone and the wall menu.
+- **Quiet hours:** the check runs before the bus on the only path a rule's buzz has, with the same two
+  conditions, and counts in the same place. No quiet test that was there was edited (one import line changed).
+  A wall button never asked the quiet and still does not.
+- **Refused or reordered:** no. Setting a value is allowed in show mode, the takeover holds only `/ambient/`,
+  and dispatch is at once, in the rule's order. Blackout and *Vibration* off drop the buzz in
+  `trigger_rumble`, which answers `true`, so the log says accepted: the same for OSC today, as written above.
+- **To-dos:** both new ones are well formed. `widgets-drawn-for-the-wall` already has a slow drift for widgets,
+  so `picture-drifts-when-left-up` now says not to move one twice. `one-powershell-helper` duplicates none.
+  Added `rules-runtime-is-split`: `rules.rs` is 995 lines and `rules_tests.rs` 991.
+- **Not confirmed:** anything in Rust. The lane should watch: `cargo xtask docs` (the guide page changed, so its
+  site page is stale until then); the new line in the rule's test, red without the two lines in `rule_buzz`;
+  and that no merge adds six lines to `rules.rs`.
+
+Verdict: ready for the lane
