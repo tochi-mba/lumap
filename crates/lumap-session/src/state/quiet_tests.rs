@@ -89,7 +89,8 @@ fn bell_says(e: &Editor, now: f64) -> String {
 }
 
 fn toast_light(e: &Editor) -> u8 {
-    match e.active_wall_toast_or_dot(Instant::now() + Duration::from_millis(300)) {
+    let (_, _, started, _) = e.rules.wall_toast.as_ref().expect("a wall toast was shown");
+    match e.active_wall_toast_or_dot(*started + Duration::from_millis(300)) {
         WallToastDisplay::Banner { light_byte, .. } => light_byte,
         other => panic!("a toast, not {other:?}"),
     }
@@ -160,7 +161,8 @@ fn a_toast_a_lamp_and_a_buzz_are_held_too() {
     let now = run(&mut e, 3.0, 0.0, 4.0);
     e.dispatch_notification(bell(), now);
     let by_wall = (f32::from(brightest(&wall(&mut e))) + 1.0).max(f32::from(floor_byte()));
-    assert!(f32::from(toast_light(&e)) <= by_wall && toast_light(&e) < 255);
+    let toast = toast_light(&e);
+    assert!(f32::from(toast) <= by_wall && toast < 255);
     let (rgb, blink, _) = e.rules.notice_lightbar.unwrap();
     assert!(!blink, "a steady glow, not a blink");
     assert!(rgb.iter().all(|c| *c < 255), "{rgb:?}");
