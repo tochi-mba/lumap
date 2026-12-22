@@ -30,3 +30,14 @@ Nothing but the proving.
 ## Changelog line
 
 None needed: nobody using lumap would notice. If one is wanted: "The `studio` build feature of `lumap-vision`, which switched nothing, is gone."
+
+## Second reading
+
+Read only; nothing was built or run.
+
+- **Users of the feature: zero.** No `cfg(feature = "studio")` or `cfg_attr` in any crate (the only feature `lumap-vision` tests for is `hands`), no `required-features`, and the two dependants, `lumap-app` and `lumap-session`, forward only `lumap-vision/hands`. No `--features` list in the workflows, xtask, `installer/build.ps1`, scripts, README or guides names it: they use `--all-features`, `spout,hands` or `test-sandbox`. Other hits for "studio" are the module, the Studio window mode, the MCP profile and plain text.
+- `pub mod studio;` in `lib.rs` has no `cfg`, so the module and its users build as before. `default = []` and `hands` are unchanged. `Cargo.lock` does not record a workspace crate's own features, so `--locked` should not object.
+- **Fixed:** nothing needed fixing.
+- **Watch:** only that the workspace resolves with `--all-features --locked` and with default features.
+
+Verdict: ready for the lane
