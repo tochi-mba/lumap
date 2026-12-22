@@ -392,6 +392,42 @@ fn what_moved_is_named_right_in_95_percent_of_rooms_second_twenty() {
     assert!(right >= 19, "{right} of 20 right: {wrong:#?}");
 }
 
+/// Neither the projector nor the camera moved in any of these rooms, only the cabinet, by 5 to
+/// 30 cm: too little to spoil the whole picture's correlation (0.79 to 0.94 in most), so the
+/// camera's measure followed the cabinet by 1 to 7 camera pixels and was believed, and the
+/// "projector" was then put back by as much. Half the rooms have the cabinet mapped, half have
+/// no surface on it.
+#[test]
+fn a_cabinet_moved_by_a_little_never_moves_the_picture() {
+    let mut dice = Dice(0x0B0E_D003);
+    let (proj, cam) = rig();
+    let mut wrong = Vec::new();
+    for i in 0..16 {
+        let seed = dice.next();
+        let mut s = scan(Room::new(&mut dice), seed);
+        if i % 2 == 1 {
+            for spot in &mut s.spots {
+                spot.face_id = None;
+            }
+        }
+        let by = dice.sign() * dice.between(0.05, 0.30);
+        let day = Daylight {
+            amb: dice.between(0.6, 1.5),
+            window: dice.between(0.0, 20.0),
+        };
+        let verdict = check(&s, &proj, &cam, BOX_Z + by, day, seed);
+        let moves_the_projector = match &verdict {
+            RealignVerdict::Repaired(_) => true,
+            RealignVerdict::ObjectMoved(r) => r.projector_shift_px > 0.0,
+            RealignVerdict::Unchanged(_) | RealignVerdict::ScanAgain { .. } => false,
+        };
+        if moves_the_projector {
+            wrong.push(format!("room {i}, cabinet moved {by:.2} m: {verdict:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// `rooms` unmoved rooms from `seed`, each checked under `days` different daylights (lamp
 /// dimmer or brighter, a window letting in light from one side); returns every check that did
 /// not say *unchanged*.

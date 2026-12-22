@@ -8,11 +8,12 @@ use crate::{correspondence::Correspondence, homography, shift};
 use lumap_core::geom::{Homography, Vec2};
 use std::collections::HashMap;
 
-/// The least ECC correlation at which a measured camera move (a camera pixel or more) is
-/// believed. A knocked camera in an otherwise unchanged room correlates at about 0.98 with the
+/// The least ECC correlation at which the camera's measure is believed, whether it says that
+/// the camera moved or that it did not. A knocked camera in an otherwise unchanged room correlates at about 0.98 with the
 /// scan; a cabinet pulled out from the wall (its face, the wall it hid and its new shadow all
 /// change) at about 0.6, and the move the ECC then finds is the cabinet's pull, not the
-/// camera's.
+/// camera's: in one drawn room under a camera pixel, which passed for a still camera and put
+/// the picture 8.6 projector pixels off.
 pub(super) const CAMERA_TRUST: f64 = 0.75;
 
 /// Which named face each dot is on, and where every named face's guard spots are.
@@ -42,21 +43,12 @@ pub(super) struct CameraMove {
 }
 
 impl CameraMove {
-    /// The move to read the dots through, from the camera's measure: a move of a camera pixel
-    /// or more measured with a correlation under [`CAMERA_TRUST`] is not believed, and the
-    /// camera is then taken as still without trust.
-    pub(super) fn from_measure(
-        (homography, score, shift_px): (Homography, f64, f64),
-        settings: &RealignSettings,
-    ) -> Self {
-        if shift_px >= settings.still_cam_px && score < CAMERA_TRUST {
-            Self {
-                homography: Homography::identity(),
-                score,
-                shift_px: 0.0,
-                trusted: false,
-                measured: true,
-            }
+    /// The move to read the dots through, from the camera's measure (its move, its correlation
+    /// and its largest corner shift): one with a correlation under [`CAMERA_TRUST`] is
+    /// [not believed](Self::not_believed).
+    pub(super) fn from_measure((homography, score, shift_px): (Homography, f64, f64)) -> Self {
+        if score < CAMERA_TRUST {
+            Self::not_believed(score)
         } else {
             Self {
                 homography,
@@ -65,6 +57,18 @@ impl CameraMove {
                 trusted: true,
                 measured: true,
             }
+        }
+    }
+
+    /// The camera when its measure, made with the correlation `score`, is not to be believed:
+    /// taken as still, without trust.
+    pub(super) fn not_believed(score: f64) -> Self {
+        Self {
+            homography: Homography::identity(),
+            score,
+            shift_px: 0.0,
+            trusted: false,
+            measured: true,
         }
     }
 
@@ -85,8 +89,9 @@ impl CameraMove {
     /// Why no repair may rest on this camera (when it is not trusted).
     pub(super) fn why_not_trusted(&self) -> String {
         if self.measured {
-            "The camera's view of the room changed too much to tell what moved; step out of the \
-             picture and check again, or scan again."
+            "Something big in the room has moved or is in the way (a cabinet, a door, a person), \
+             so lumap cannot tell how far the projector moved. Step out of the picture and check \
+             again, or scan again."
                 .into()
         } else {
             "The room has too little texture for the camera's own position to be checked, so a \
@@ -508,7 +513,7 @@ mod tests {
         } else {
             Homography::identity()
         };
-        CameraMove::from_measure((h, score, shift_px), &RealignSettings::default())
+        CameraMove::from_measure((h, score, shift_px))
     }
 
     /// The verdict on `pairs`, whose dots are the grid of [`dots`] in order (their faces in
@@ -536,10 +541,9 @@ mod tests {
 
     #[test]
     fn a_camera_move_believed_only_from_a_room_that_still_looks_like_the_scan() {
-        let s = RealignSettings::default();
-        let knocked = CameraMove::from_measure((Homography::identity(), 0.98, 3.0), &s);
+        let knocked = CameraMove::from_measure((Homography::identity(), 0.98, 3.0));
         assert!(knocked.trusted && (knocked.shift_px - 3.0).abs() < 1e-12);
-        let pulled = CameraMove::from_measure((zoomed(1.0, Vec2::new(2.5, 0.0)), 0.6, 2.5), &s);
+        let pulled = CameraMove::from_measure((zoomed(1.0, Vec2::new(2.5, 0.0)), 0.6, 2.5));
         assert!(!pulled.trusted && pulled.shift_px.abs() < 1e-12);
         assert!(
             pulled
@@ -549,8 +553,13 @@ mod tests {
                 .distance(Vec2::new(10.0, 10.0))
                 < 1e-9
         );
-        let still = CameraMove::from_measure((Homography::identity(), 0.6, 0.4), &s);
+        let still = CameraMove::from_measure((Homography::identity(), 0.98, 0.4));
         assert!(still.trusted);
+        // This asserted trust at 0.6 until 2026-12-22. A pulled cabinet's measure can also come
+        // out under a camera pixel, and a repair then rested on it (see
+        // `a_pulled_cabinet_nobody_mapped_never_moves_the_picture`).
+        let hidden = CameraMove::from_measure((Homography::identity(), 0.6, 0.4));
+        assert!(!hidden.trusted);
     }
 
     #[test]
@@ -687,6 +696,49 @@ mod tests {
             );
             assert_eq!(r.inliers, 14);
         }
+    }
+
+    /// A cabinet no surface is mapped on, pulled out in a drawn room of the rates bench, as the
+    /// dots were read (`(projector pixel, how far the dot moved from where the scan saw it)`,
+    /// from a port of the bench, 2026-12-22): thirteen dots over the whole picture stayed, and
+    /// one tilt takes in sixteen of the 21, among them two on the cabinet.
+    const UNMAPPED_CABINET: [(f64, f64, f64, f64); 21] = [
+        (185.6, 138.8, -0.10, -0.03),
+        (246.7, 137.8, -0.07, 0.02),
+        (53.9, 19.8, -0.03, -0.05),
+        (215.1, 122.5, 0.0, -0.06),
+        (148.8, 112.4, -0.01, -0.05),
+        (124.3, 8.4, -0.02, -0.02),
+        (153.3, 29.5, 0.0, -0.02),
+        (167.3, 63.4, -0.01, -0.01),
+        (194.0, 96.0, 0.02, -0.02),
+        (229.9, 11.0, 0.03, -0.02),
+        (180.4, 7.5, 0.04, -0.01),
+        (206.2, 45.4, 0.02, 0.02),
+        (234.5, 76.9, 0.03, 0.01),
+        (10.3, 91.2, -3.96, -0.72),
+        (11.3, 6.5, 0.28, 0.14),
+        (10.8, 51.5, -5.93, -6.73),
+        (9.7, 136.9, -19.66, 6.18),
+        (86.0, 98.8, 17.07, -1.85),
+        (86.3, 40.4, 17.07, -1.47),
+        (108.0, 72.0, 16.51, -1.64),
+        (107.8, 129.4, 16.71, -1.83),
+    ];
+
+    #[test]
+    fn a_pulled_cabinet_nobody_mapped_never_moves_the_picture() {
+        let pairs: Vec<(Vec2, Vec2)> = UNMAPPED_CABINET
+            .iter()
+            .map(|&(x, y, dx, dy)| (Vec2::new(x - dx, y - dy), Vec2::new(x, y)))
+            .collect();
+        // The camera's measure in that room: 0.8 camera pixels, correlation 0.668.
+        let cam = CameraMove::from_measure((Homography::identity(), 0.668, 0.8));
+        let v = verdict(&pairs, &[None; 21], cam);
+        let RealignVerdict::ScanAgain { reason } = &v else {
+            panic!("expected scan again, got {v:?}");
+        };
+        assert!(reason.contains("Something big in the room"), "{reason}");
     }
 
     #[test]

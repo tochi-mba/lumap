@@ -394,6 +394,26 @@ fn somebody_in_most_of_the_picture_or_a_running_show_changes_nothing() {
     );
 }
 
+/// Something in a corner of the picture spoils the camera's measure of its own move while every
+/// dot is still read: the picture stays where it is, and the person reads why and what to do.
+#[test]
+fn a_camera_move_that_cannot_be_trusted_changes_nothing_and_says_what_to_do() {
+    let mut r = rig("put-back-untrusted-cam");
+    let before = r.app.editor.project.surfaces.clone();
+    let steps = r.app.editor.history.undo_len();
+    r.person = Some([270, 150, 300, 180]);
+    r.app.ask_put_back(None);
+    r.run();
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(
+        said.contains("so nothing changed. Something big in the room has moved"),
+        "{said}"
+    );
+    assert!(said.contains("scan again"), "{said}");
+    assert_eq!(r.app.editor.project.surfaces, before);
+    assert_eq!(r.app.editor.history.undo_len(), steps);
+}
+
 /// A repair saves the show by itself only when nothing else in it was unsaved; otherwise the
 /// carried scan waits for the person's own save, and so does the scan an Undo brings back:
 /// closed without saving, the scan folder and the show file still go together.

@@ -42,8 +42,21 @@ was changed" sentence for an untrusted move.
 Size: one change. It touches what can hurt (a repair on the wall): it needs a reviewer who did
 not write it.
 
+## Left after the change of 2026-12-22 (docs/plans/untested/put-back-names-a-moved-cabinet.md)
+
+- Prove it: both rates runs at 19 of 20, and the new tests, in CI.
+- Say what moved in the room's words (`sentence` in `crates/lumap-app/src/editor/put_back.rs`):
+  "The cabinet on the left has moved; the projector has not. Nothing needs putting back."
+- For an expert: the measured camera move and its score in the log and `/lab/projector_check`.
+- Projector Follow and the drift check read `shift::ecc_homography` without the vote of
+  `realign/room_vote.rs`: check whether a moved cabinet misleads them too.
+- A knocked camera is still sometimes measured a little wrong and the rest put on the
+  projector (1 room in 72 in a port of the rates bench: 6 projector pixels at correlation 0.95).
+
 ## Docs & ADRs to update
 
 docs/adr/0009-bumped-put-it-back.md, docs/rig/alignment.md
 
 Note (2026-12-21, claude/lumap-todos-1f7576): 2026-12-21: fixed in PR 65 (realign/fit.rs: camera trust, a moved object read before any projector fit, still-projector rule, implausible fits refused). Not run: keep this open until CI shows 19 of 20 in both runs. Left: realign_from_white_black has no trust check.
+
+Note (2026-12-22, crew4-put-back-names-a-moved-cabinet): Written 2026-12-22, not built or run: see docs/plans/untested/put-back-names-a-moved-cabinet.md

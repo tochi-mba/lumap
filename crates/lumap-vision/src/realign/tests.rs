@@ -401,7 +401,7 @@ fn the_white_and_black_check_repairs_only_from_a_believed_camera_and_a_bump_size
     let then = footprint(1.0, Vec2::ZERO);
     let moved = footprint(1.0, Vec2::new(3.0, 1.0));
     let knocked = Homography::from_points(then, moved).unwrap();
-    let believed = |shift: f64| CameraMove::from_measure((Homography::identity(), 0.98, shift), &s);
+    let believed = |shift: f64| CameraMove::from_measure((Homography::identity(), 0.98, shift));
     // A believed camera and a footprint moved a bump's worth: the projector is put back.
     let v = finish_white_black(&corr, believed(0.0), then, moved, &s);
     assert!(
@@ -411,7 +411,7 @@ fn the_white_and_black_check_repairs_only_from_a_believed_camera_and_a_bump_size
     // A camera move measured at 0.6 (a pulled cabinet drags the measure) is not believed, nor is
     // a camera that could not be measured: the footprint's move cannot be told from the
     // camera's, so nothing is repaired.
-    let dragged = CameraMove::from_measure((knocked, 0.6, 3.2), &s);
+    let dragged = CameraMove::from_measure((knocked, 0.6, 3.2));
     for cam in [dragged, CameraMove::unmeasured()] {
         let v = finish_white_black(&corr, cam, then, moved, &s);
         assert!(matches!(v, RealignVerdict::ScanAgain { .. }), "{v:?}");

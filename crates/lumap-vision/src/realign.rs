@@ -3,6 +3,7 @@
 
 mod dots;
 mod fit;
+mod room_vote;
 mod warp;
 
 pub use dots::{detect_dot_matches, dot_patterns, select_guard_spots};
@@ -274,8 +275,7 @@ pub fn realign_from_dot_photos(
         scan_corr,
         settings,
     ) {
-        Ok(Some(measure)) => CameraMove::from_measure(measure, settings),
-        Ok(None) => CameraMove::unmeasured(),
+        Ok(cam) => cam,
         Err(reason) => return RealignVerdict::ScanAgain { reason },
     };
     let matches = detect_dot_matches(
@@ -355,8 +355,7 @@ pub fn realign_from_white_black(
         scan_corr,
         settings,
     ) {
-        Ok(Some(measure)) => CameraMove::from_measure(measure, settings),
-        Ok(None) => CameraMove::unmeasured(),
+        Ok(cam) => cam,
         Err(reason) => return RealignVerdict::ScanAgain { reason },
     };
     let Ok(cam_inv) = Homography::from_matrix(*cam.homography.inverse_matrix()) else {
@@ -616,7 +615,7 @@ fn estimate_camera_move(
     now: NowPhotos<'_>,
     corr: &Correspondence,
     settings: &RealignSettings,
-) -> Result<Option<(Homography, f64, f64)>, String> {
+) -> Result<CameraMove, String> {
     let (mask, cnt) = camera_mask(corr);
     let room_scan = blend_mid(sw, sb);
     let masked = |photo: &Gray| {
@@ -624,35 +623,41 @@ fn estimate_camera_move(
             .then(|| shift::ecc_homography_masked(&room_scan, photo, Some(&mask), &settings.ecc))
             .flatten()
     };
+    // The measure, and the two photos and the mask it was made on.
     let res = match now {
         NowPhotos::WhiteBlack(nw, nb) => if has_texture(sb) {
             shift::ecc_homography(sb, nb, &settings.ecc)
         } else {
             None
         }
-        .or_else(|| masked(nw)),
+        .map(|r| (r, sb, nb, None))
+        .or_else(|| masked(nw).map(|r| (r, &room_scan, nw, Some(mask.as_slice())))),
         // Like with like: the room under mid grey against the scan's mean of white and black
         // (the room under half light), never against the black photo alone, which lacks the
         // projector's light (its footprint, the shadows things cast) and was pulled by it a
         // camera pixel off in rooms that had not moved.
-        NowPhotos::Mid(mid) => masked(mid),
+        NowPhotos::Mid(mid) => masked(mid).map(|r| (r, &room_scan, mid, Some(mask.as_slice()))),
     };
-    if let Some(res) = res {
-        let h = if res.moved(settings.still_cam_px) {
-            res.homography
-        } else {
-            Homography::identity()
-        };
-        return Ok(Some((h, res.score, res.max_corner_shift)));
+    if let Some((res, scan, photo, mask)) = res {
+        if !res.moved(settings.still_cam_px) {
+            let still = (Homography::identity(), res.score, res.max_corner_shift);
+            return Ok(CameraMove::from_measure(still));
+        }
+        let min_signal = settings.ecc.min_signal;
+        if !room_vote::room_moved_with(scan, photo, mask, &res.homography, min_signal) {
+            return Ok(CameraMove::not_believed(res.score));
+        }
+        let moved = (res.homography, res.score, res.max_corner_shift);
+        return Ok(CameraMove::from_measure(moved));
     }
     // No answer comes both when the scan's photos have too little texture to measure anything
     // (a bare wall: the camera is taken as still) and when they have enough and the photo now
     // does not match them (somebody in most of the picture, a blank photo): only the first may
-    // be taken as a still camera, and even that is a guess no repair may rest on (`None`).
+    // be taken as a still camera, and even that is a guess no repair may rest on.
     let measurable =
         has_texture(sb) || (cnt >= 128 && ecc_can_measure(&room_scan, &mask, &settings.ecc));
     if !measurable {
-        return Ok(None);
+        return Ok(CameraMove::unmeasured());
     }
     Err("Camera view did not match the scan room photo (blocked, blank, or moved too far); scan again.".into())
 }
