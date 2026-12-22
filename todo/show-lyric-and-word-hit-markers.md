@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-core/src/cues.rs, crates/lumap-core/src/timeline.rs, crates/lumap-app/src/editor/panels/steps/beat_strip.rs, crates/lumap-app/src/editor/panels/steps/show.rs]
-depends: [made-things-stay-safe]
+depends: []
 added: 2026-12-18
 ---
 Making a truly musical show (like triggering an emblem when the singer says `"XTC"`, cutting to emerald on `"The Viper"`, or dropping the mirrorball right on `"Baby"`) requires tying visual accents to exact song moments and words -- not just generic 4-bar fades. Today users have no simple way to mark lyric phrases or exact hits on a song in lumap.

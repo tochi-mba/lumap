@@ -65,6 +65,8 @@ pub struct Actions {
     pub start_page: Option<bool>,
     /// Allow closing immediately while a live show is running (Settings switch).
     pub allow_close_during_show: Option<bool>,
+    /// Let large areas go to full white (Settings switch).
+    pub full_white: Option<bool>,
     /// User answer from the "A show is running" close confirmation modal.
     pub live_close_answer: Option<LiveCloseAnswer>,
     /// Leave the start page for the editor.

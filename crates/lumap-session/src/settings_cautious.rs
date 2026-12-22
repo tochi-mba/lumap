@@ -9,7 +9,8 @@
 //!
 //! The cautious choice for the network is closed, for the updater to say a newer version
 //! exists and fetch nothing unasked, for recording off (shows
-//! are not recorded unless asked), for the camera the dot shown, for the assistant off, asking
+//! are not recorded unless asked), for the camera the dot shown, for large areas of
+//! white held, for the assistant off, asking
 //! before every call, with the lowest limits the settings offer, and today's Claude spending
 //! stopped until midnight (lumap cannot say how much was spent). Closing during a show asks.
 
@@ -23,7 +24,7 @@ pub const CAUTIOUS_DAY_LIMIT_USD: f64 = 0.05;
 
 /// The settings that have a cautious side, by dotted name, in the order they are applied (the
 /// daily limit comes before the spending of the day, which is set to it).
-pub const CAUTIONS: [&str; 18] = [
+pub const CAUTIONS: [&str; 19] = [
     "osc_lan",
     "osc_port",
     "osc_feedback",
@@ -34,6 +35,7 @@ pub const CAUTIONS: [&str; 18] = [
     "record_cameras",
     "record_flash",
     "camera_dot",
+    "full_white",
     "prove_camera",
     "assistant.enabled",
     "assistant.allow_photos",
@@ -60,6 +62,7 @@ fn apply(settings: &mut Settings, name: &str, today: u64) {
         "record_cameras" => settings.record_cameras.clear(),
         "record_flash" => settings.record_flash = false,
         "camera_dot" => settings.camera_dot = true,
+        "full_white" => settings.full_white = false,
         "prove_camera" => settings.prove_camera = true,
         "assistant.enabled" => settings.assistant.enabled = false,
         "assistant.allow_photos" => settings.assistant.allow_photos = false,
@@ -143,6 +146,7 @@ mod tests {
             remote_port: 8123,
             allow_close_during_show: true,
             camera_dot: false,
+            full_white: true,
             record_policy: RecordPolicy::EveryLiveShow,
             ..Settings::default()
         };
@@ -152,6 +156,7 @@ mod tests {
         assert_eq!(s.remote_port, 0);
         assert!(!s.allow_close_during_show);
         assert!(s.camera_dot);
+        assert!(!s.full_white);
         assert_eq!(s.record_policy, RecordPolicy::Off);
         assert_eq!(s.update.mode, crate::update::flow::Mode::Notify);
         assert!(!s.assistant.enabled);

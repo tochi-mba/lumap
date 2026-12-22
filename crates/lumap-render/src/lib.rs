@@ -7,6 +7,7 @@
 //! image-difference metrics those tests use. [`room`] reads the scans a room view draws
 //! through, for `lumap render` and the tests. [`focus`] blurs a rendered preview the way the
 //! projector's measured focus will: a preview for the editor, never part of the oracle.
+//! [`limiter`] is the last step before a projector: no more than three flashes a second.
 
 #![forbid(unsafe_code)]
 
@@ -17,6 +18,7 @@ mod gpu_cache;
 mod gpu_context;
 mod gpu_draw;
 pub mod gpu_read;
+pub mod limiter;
 pub mod mask_raster;
 pub mod room;
 pub mod scene;

@@ -14,6 +14,8 @@ pub mod speakers_card;
 
 /// The setting that reads a scan's unsure places again close up.
 pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
+/// The checkbox that holds large areas of white on every projector.
+pub(crate) const HOLD_WHITE: &str = "Soften large areas of white";
 /// The checkbox that has the camera checked before a scan.
 pub const PROVE_CAMERA: &str = "Check that the camera sees the wall before a scan";
 /// The checkbox that has a webcam's focus and exposure held during a scan.
@@ -154,6 +156,20 @@ fn settings_body(
         RichText::new("For lumap's own windows. The picture on the wall stays as it is.")
             .weak()
             .small(),
+    );
+
+    crate::theme::section_header(ui, "Light on the wall");
+    let mut hold = !settings.full_white;
+    if ui.checkbox(&mut hold, HOLD_WHITE).changed() {
+        actions.full_white = Some(!hold);
+    }
+    ui.label(
+        RichText::new(
+            "A wall that is all white is shown at about 80 %, which is easier on the eyes. Untick \
+             it for a big or bright room. Flashes are always held to three a second.",
+        )
+        .weak()
+        .small(),
     );
 
     crate::theme::section_header(ui, "Video");

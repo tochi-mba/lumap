@@ -825,6 +825,7 @@ pub mod newer_file;
 pub mod notify;
 mod objects;
 pub(crate) use objects::{starting_content, surface_shaped};
+mod output_limit;
 pub mod own_games;
 mod owner_only;
 pub mod pad_book;

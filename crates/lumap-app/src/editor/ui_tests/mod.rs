@@ -383,6 +383,7 @@ mod update_tests;
 mod versions_tests;
 mod wall_sim_tests;
 mod web_page_tests;
+mod white_tests;
 mod wifi_camera_tests;
 mod windows_back_tests;
 

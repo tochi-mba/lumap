@@ -3,6 +3,7 @@
 
 use crate::scene::{MaskCache, Scene, SurfaceDraw};
 use crate::software;
+use image::RgbaImage;
 use lumap_core::project::{BlendMode, Project};
 use lumap_sources::Frame;
 use std::sync::Arc;
@@ -55,6 +56,20 @@ impl Scene {
     /// with the draws `left_out` picks left out. Read from a very small copy.
     #[must_use]
     pub fn mean_light(&self, left_out: impl Fn(&SurfaceDraw) -> bool) -> f32 {
+        let seen = self.small_picture(LOOK, left_out);
+        let sum: u32 = seen
+            .pixels()
+            .map(|p| u32::from(p.0[0].max(p.0[1]).max(p.0[2])))
+            .sum();
+        sum as f32 / ((LOOK.0 * LOOK.1) as f32 * 255.0)
+    }
+
+    /// The finished picture drawn at `size`, very small, without the draws `left_out` picks.
+    pub(crate) fn small_picture(
+        &self,
+        size: (u32, u32),
+        left_out: impl Fn(&SurfaceDraw) -> bool,
+    ) -> RgbaImage {
         let mut small = self.clone();
         small.draws.retain(|d| !left_out(d));
         for draw in &mut small.draws {
@@ -69,12 +84,7 @@ impl Scene {
                 }));
             }
         }
-        let seen = software::render_at(&small, LOOK.0, LOOK.1);
-        let sum: u32 = seen
-            .pixels()
-            .map(|p| u32::from(p.0[0].max(p.0[1]).max(p.0[2])))
-            .sum();
-        sum as f32 / ((LOOK.0 * LOOK.1) as f32 * 255.0)
+        software::render_at(&small, size.0, size.1)
     }
 }
 

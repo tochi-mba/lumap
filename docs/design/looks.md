@@ -74,7 +74,17 @@ under it says how fast the look would flash and the speed it is held at:
 | Wire cube | 5 |
 
 Every other pattern is held only at a speed of 7.5 or more, past the end of the slider. This
-covers each look by itself. A film, or several looks laid over each other, can still flash faster.
+covers each look by itself.
+
+The whole picture is held as well, on every projector, whatever makes it: a film, a game, or several
+looks laid over each other. When a quarter of what is lit would flash more than three times a second,
+lumap turns the picture down until it no longer does, and the status line says *Softened: too fast a
+flash.* The brightness fades back about a second after the fast flashing ends. No show, cue,
+controller or other app can lift this. The limit does not cover a flash on a small part of the
+picture (less than about a tenth), or what lumap draws while it scans the room.
+
+A wall that is white nearly all over is shown at about 80 % brightness. For a big or bright room,
+untick **Soften large areas of white** in **Settings**.
 
 ## Scenes and illusions
 

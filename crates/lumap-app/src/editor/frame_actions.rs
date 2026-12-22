@@ -285,6 +285,11 @@ impl LumapApp {
             self.settings.save();
             ctx.request_repaint();
         }
+        if let Some(full) = actions.full_white {
+            self.settings.full_white = full;
+            self.settings.save();
+        }
+        self.editor.stage.limits.full_white = self.settings.full_white;
         if let Some(size) = actions.set_text_size {
             self.settings.text_size = size;
             self.settings.save();

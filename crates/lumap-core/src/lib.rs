@@ -10,6 +10,7 @@
 //! - [`mask`]: feathered polygon masks.
 //! - [`params`]: typed parameter addresses shared by the editor, OSC and tests.
 //! - [`cues`]: stored looks, the crossfade engine between them and lists that run themselves.
+//! - [`flash_limit`]: no more than three flashes a second, and no large white, on any projector.
 //! - [`timeline`]: changing one cue of such a list while the others keep their times.
 //! - [`soundtrack`]: the songs a show plays along its cue list, and when each one sounds.
 //! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
@@ -42,6 +43,7 @@ pub mod couch_input;
 pub mod cues;
 pub mod cut_plan;
 pub mod feed;
+pub mod flash_limit;
 pub mod flight;
 pub mod focus;
 pub mod follower;

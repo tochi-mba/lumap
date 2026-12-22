@@ -76,6 +76,9 @@ pub struct Settings {
     /// A small dot on every projector while lumap uses a camera.
     #[serde(default)]
     pub camera_dot: bool,
+    /// Let large areas of the wall go to full white, for a venue with a dim projector.
+    #[serde(default)]
+    pub full_white: bool,
     /// Phones that may always open web pages on the wall, by id (**Always let this phone open
     /// web pages**).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -676,6 +679,7 @@ impl Default for Settings {
             record_cameras: Vec::new(),
             record_flash: false,
             camera_dot: false,
+            full_white: false,
             window_phones: Vec::new(),
             record_folder: String::new(),
             scan_closeups: true,
