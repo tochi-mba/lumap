@@ -24,6 +24,7 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::RoomArcs, arcs),
     (RoomEffect::Kintsugi, kintsugi),
     (RoomEffect::ShadowPortals, portals),
+    (RoomEffect::WindTunnel, wind_tunnel),
 ];
 
 /// Whether `effect` has a drawing of its own (otherwise its tile is the generic one).
@@ -336,6 +337,36 @@ fn portals(img: Rect, out: &mut Vec<Shape>) {
     }
 }
 
+/// Streaks of smoke that part round a lamp, and an eddy behind it.
+fn wind_tunnel(img: Rect, out: &mut Vec<Shape>) {
+    let lamp = at(img, -0.08, 0.0);
+    let r = img.height() * 0.15;
+    for (row, bend, color) in [
+        (-0.36, -0.03, crate::theme::MUTED),
+        (-0.2, -0.09, crate::theme::INFO),
+        (-0.07, -0.17, crate::theme::TEXT),
+        (0.07, 0.17, crate::theme::TEXT),
+        (0.2, 0.09, crate::theme::INFO),
+        (0.36, 0.03, crate::theme::MUTED),
+    ] {
+        // Level, out round the lamp, and level again further on.
+        let points: Vec<Pos2> = (0..=16)
+            .map(|k| {
+                let x = -0.42 + 0.84 * k as f32 / 16.0;
+                let near = (-((x + 0.08) / 0.14).powi(2)).exp();
+                at(img, x, row + bend * near)
+            })
+            .collect();
+        out.push(Shape::line(points, Stroke::new(1.2, color)));
+    }
+    out.push(Shape::circle_stroke(
+        at(img, 0.16, 0.0),
+        img.height() * 0.05,
+        Stroke::new(1.0, crate::theme::INFO),
+    ));
+    out.push(Shape::circle_filled(lamp, r, crate::theme::SIGNAL));
+}
+
 /// The tile of an effect with no drawing of its own: a wall with a mark for each layer of
 /// the scan it reads, and a spark for the effect.
 fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
@@ -394,6 +425,7 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::WindTunnel,
         ] {
             assert!(has_own(e), "{e:?} has a drawing of its own");
         }

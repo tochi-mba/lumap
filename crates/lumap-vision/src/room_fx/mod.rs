@@ -30,3 +30,8 @@ pub use nature::{apply_clutter_mask, Drive};
 pub use ripples::AcousticRipples;
 pub use vines::ShadowVines;
 pub use waterfall::Waterfall;
+
+// Living patterns
+mod wind_tunnel;
+
+pub use wind_tunnel::WindTunnel;

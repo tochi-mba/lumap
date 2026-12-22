@@ -17,9 +17,9 @@ These effects need a [scan](../rig/scan.md), and use the room features it found:
 
 **Room content** (Design ▸ *Library*, filter *Room FX*). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
-overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
+overgrowth, Room wave tank, Perching fireflies, Wind Tunnel; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, a fist
-held for a second to clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
+held for a second to clear) and the Camera itself. Nine effects draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`), which Undo takes back.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
@@ -121,7 +121,7 @@ A room effect's source also carries four settings, in the project file and live 
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them (the eight newest effects, whose content panel shows them as *Intensity*,
+effects that read them (the nine newest effects, whose content panel shows them as *Intensity*,
 *Audio reactivity*, *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI
 learn button, under badges for the scan layers the effect reads); the first seven draw the
 same whatever they say.
@@ -145,6 +145,24 @@ pollen from the vines, push waves and scatter the fireflies. With `respect_clutt
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.
 
+## Living patterns
+
+*Wind Tunnel* (`wind_tunnel`) sends fine streaks of smoke across the room, from the left. They part
+round every real thing as air does round a car in a wind tunnel: fast past its sides, slow behind
+it, with small eddies that leave one side and then the other. Look for the wake behind your own lamp.
+
+- It starts from black with one streak. The rest join over about eight seconds.
+- The things in the wind come from the scan: its edges and depth steps, what stands out from the
+  wall, and keep-dark clutter. The smoke never crosses them. A line that runs most of the way from
+  floor to ceiling, such as a corner of the room, does not stop the wind.
+- *Speed* is how hard it blows. *Intensity* is how much smoke there is, and how bright. With music the
+  wind leans on the beat, and a gust comes now and then.
+- With *Live camera reaction* on, the wind parts round people, and what lit them fades in about a
+  second.
+- The light is slow on purpose: no place brightens or dims fast enough to flash, at any speed. It is
+  never full white, and dimmer still on a pale wall.
+- With no scan, or a scan that found no things, the smoke runs straight across.
+
 ## Colour and big moments
 
 Each effect starts in a colour of its own: warm gold for the fireflies, blue for the water, green for
@@ -163,7 +181,7 @@ About every twenty seconds a ring of light runs out through all of them, on the 
 You do not have to wait for the big moment. Choose a room effect that is on the wall and press **Big
 moment now** in its controls. The line under the button says what will happen, and the wall does it
 within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* have the button; an effect with no such moment has none.
+*Room wave tank*, *Perching fireflies* and *Wind Tunnel* have the button; an effect with no such moment has none.
 
 | From | How |
 |---|---|

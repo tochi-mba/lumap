@@ -142,6 +142,51 @@ fn the_palette_puts_a_light_effect_across_the_room() {
     );
 }
 
+#[test]
+fn the_wind_tunnel_tile_goes_on_the_wall_and_its_settings_can_be_changed_and_undone() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_library(&mut h);
+    let wind = |h: &Harness<'static, LumapApp>| {
+        let sources = &h.state().editor.project.sources;
+        let mut found = sources.iter().filter(|s| {
+            matches!(
+                s.kind,
+                SourceKind::Room {
+                    effect: RoomEffect::WindTunnel,
+                    ..
+                }
+            )
+        });
+        found.next().map(|s| s.id.clone())
+    };
+    assert_eq!(wind(&h), None);
+    click(&mut h, "Wind Tunnel");
+    let id = wind(&h).unwrap();
+    let project = &h.state().editor.project;
+    assert!(project.surfaces.iter().any(|s| s.source == id), "on a wall");
+    assert_eq!(colour_of(&h, &id), RoomEffect::WindTunnel.default_color());
+
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    for slider in ["Speed", "Intensity", "Audio reactivity"] {
+        assert!(
+            h.query_by_role_and_label(Role::Slider, slider).is_some(),
+            "{slider}"
+        );
+    }
+    // It plays round no controller, so it asks for none.
+    assert!(h.query_by_label("Place a controller").is_none());
+    click(&mut h, "Live camera reaction");
+    assert!(tuning_of(&h, &id).camera_react);
+    assert!(h.state_mut().editor.undo());
+    assert!(!tuning_of(&h, &id).camera_react);
+    // The effect itself goes with one more step back.
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(wind(&h), None);
+}
+
 fn colour_of(h: &Harness<'static, LumapApp>, id: &str) -> [f32; 4] {
     match h.state().editor.project.source(id).map(|s| &s.kind) {
         Some(

@@ -1,11 +1,12 @@
-//! The light and relief room effects (Relief contours, Tesla arcs, Kintsugi, Shadow portals):
-//! what a room source keeps of them between frames, and one frame of each.
+//! The light and relief room effects (Relief contours, Tesla arcs, Kintsugi, Shadow portals)
+//! and the living patterns (Wind Tunnel): what a room source keeps of them between frames, and
+//! one frame of each.
 //!
 //! Each reads its scan's [`RoomFields`] (worked out once per scan by [`fields_for`] and held
 //! here; the render thread's state is rebuilt when the scan changes, so they are too), the
 //! source's [`RoomTuning`] and what is happening in the room ([`super::LiveSignals`]). With
-//! no scan they draw from empty fields: contours over a dome and arcs round a ring, and
-//! nothing for the effects that need the scan's seams or shadows.
+//! no scan they draw from empty fields: contours over a dome, arcs round a ring, a wind with
+//! nothing in its way, and nothing for the effects that need the scan's seams or shadows.
 
 use super::fields::fields_for;
 use super::Inputs;
@@ -13,7 +14,9 @@ use lumap_core::haptics::RumblePulse;
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::fx_kit::sure_only;
-use lumap_vision::room_fx::{Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography};
+use lumap_vision::room_fx::{
+    Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography, WindTunnel,
+};
 use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -43,6 +46,7 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
             | RoomEffect::RoomArcs
             | RoomEffect::Kintsugi
             | RoomEffect::ShadowPortals
+            | RoomEffect::WindTunnel
     )
 }
 
@@ -56,6 +60,7 @@ pub(super) struct LightFx {
     arcs: Option<RoomArcs>,
     kintsugi: Option<Kintsugi>,
     portals: Option<ShadowPortals>,
+    wind: Option<WindTunnel>,
 }
 
 /// Fields with nothing in them, for a source with no scan yet.
@@ -138,6 +143,11 @@ pub(super) fn render(
             .portals
             .get_or_insert_with(|| ShadowPortals::new(&fields, 29))
             .render(out, &fields, &drive),
+        // How fast its light may change goes by real time, whatever its speed.
+        RoomEffect::WindTunnel => fx
+            .wind
+            .get_or_insert_with(|| WindTunnel::new(&fields, 31))
+            .render(out, &fields, &drive, frame.dt),
         _ => {}
     }
 }
@@ -189,6 +199,7 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::WindTunnel,
         ] {
             assert!(draws(effect));
             let mut state = State::default();
@@ -232,6 +243,55 @@ mod tests {
                 drew = drew.max(lit(&frame));
             }
             assert_eq!(drew > 0, drawn, "{effect:?}");
+        }
+    }
+
+    #[test]
+    fn the_wind_blows_with_no_scan_and_never_flashes_at_any_speed_on_any_beat() {
+        // Four times the speed, a beat every fifth of a second and somebody who is there every
+        // other frame, through the same door the show uses.
+        let loud = RoomTuning {
+            intensity: 1.0,
+            audio_react: 1.0,
+            camera_react: true,
+            ..RoomTuning::default()
+        };
+        let mut k = kind(RoomEffect::WindTunnel, loud);
+        if let SourceKind::Room { speed, .. } = &mut k {
+            *speed = 4.0;
+        }
+        for scan in [None, Some(scan())] {
+            let mut state = State::default();
+            let mut last: Vec<f32> = Vec::new();
+            let mut top = 0.0f32;
+            for i in 0..150u32 {
+                let inputs = Inputs {
+                    scan: scan.clone(),
+                    sim_pointer: (i % 2 == 0).then_some(([0.5, 0.5], false)),
+                    signals: LiveSignals {
+                        beat_pulse: if i % 6 == 0 { 1.0 } else { 0.0 },
+                        bar_energy: 1.0,
+                        ..LiveSignals::default()
+                    },
+                    ..Inputs::default()
+                };
+                let t = f64::from(i) / 30.0;
+                let frame = render_room(&k, &inputs, &mut state, 1.0 / 30.0, t, 0);
+                // What reaches the wall is the colour times the alpha.
+                let light: Vec<f32> = frame
+                    .rgba
+                    .chunks_exact(4)
+                    .map(|p| f32::from(p[0].max(p[1]).max(p[2])) * f32::from(p[3]) / 255.0)
+                    .collect();
+                // 0.45 of full light a second is 3.8 of 255 a frame, and 8 bits round twice.
+                for (now, was) in light.iter().zip(&last) {
+                    assert!((now - was).abs() <= 3.83 + 2.0, "{was} to {now}");
+                }
+                top = light.iter().copied().fold(top, f32::max);
+                last = light;
+            }
+            assert!(top > 10.0, "it drew: {top}");
+            assert!(top <= 0.66 * 255.0 + 1.0, "far from white: {top}");
         }
     }
 

@@ -219,6 +219,7 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::WindTunnel,
         ] {
             assert!(reads_tuning(e), "{e:?}");
         }

@@ -530,6 +530,8 @@ fn room_slug(effect: RoomEffect) -> &'static str {
         RoomEffect::ShadowVines => "shadow-vines",
         RoomEffect::AcousticRipples => "acoustic-ripples",
         RoomEffect::Fireflies => "fireflies",
+        // Living patterns
+        RoomEffect::WindTunnel => "wind-tunnel",
     }
 }
 

@@ -242,11 +242,15 @@ pub enum RoomEffect {
     AcousticRipples,
     /// Fireflies perch on the ledges and come to flash together.
     Fireflies,
+
+    // Living patterns
+    /// Smoke streams across the room and parts round every real thing.
+    WindTunnel,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -263,6 +267,8 @@ impl RoomEffect {
         Self::ShadowVines,
         Self::AcousticRipples,
         Self::Fireflies,
+        // Living patterns
+        Self::WindTunnel,
     ];
 
     /// What the library calls it.
@@ -284,6 +290,8 @@ impl RoomEffect {
             Self::ShadowVines => "Bioluminescent overgrowth",
             Self::AcousticRipples => "Room wave tank",
             Self::Fireflies => "Perching fireflies",
+            // Living patterns
+            Self::WindTunnel => "Wind Tunnel",
         }
     }
 
@@ -308,6 +316,8 @@ impl RoomEffect {
             Self::Waterfall | Self::AcousticRipples => [0.2, 0.65, 1.0, 1.0],
             Self::ShadowVines => [0.1, 1.0, 0.65, 1.0],
             Self::Fireflies => [1.0, 0.78, 0.25, 1.0],
+            // Living patterns
+            Self::WindTunnel => [0.55, 0.85, 1.0, 1.0],
         }
     }
 
@@ -330,6 +340,8 @@ impl RoomEffect {
             Self::ShadowVines => "Glowing vines creep out of the room's shadows and bloom.",
             Self::AcousticRipples => "Waves ripple across the wall and bounce off its edges.",
             Self::Fireflies => "Fireflies settle on ledges and learn to flash together.",
+            // Living patterns
+            Self::WindTunnel => "Smoke streams past, and you see the wake behind your own lamp.",
         }
     }
 
@@ -362,7 +374,7 @@ impl RoomEffect {
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
-            // Light and relief, physics and nature: they work without the camera.
+            // Light and relief, physics and nature, living patterns: they work without the camera.
             Self::Topography
             | Self::RoomArcs
             | Self::Kintsugi
@@ -370,7 +382,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::WindTunnel => true,
         }
     }
 
@@ -393,7 +406,7 @@ impl RoomEffect {
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
-            // Light and relief, physics and nature.
+            // Light and relief, physics and nature, living patterns.
             Self::Topography
             | Self::RoomArcs
             | Self::Kintsugi
@@ -401,7 +414,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::WindTunnel => true,
         }
     }
 
@@ -417,7 +431,8 @@ impl RoomEffect {
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun
-            | Self::ShadowPortals => false,
+            | Self::ShadowPortals
+            | Self::WindTunnel => false,
             // A lamp, a beacon, a wave's origin; a fountain, a sun, a subwoofer, a lantern.
             Self::Topography
             | Self::RoomArcs
@@ -481,6 +496,14 @@ impl RoomEffect {
             Self::Fireflies => &[
                 ScanLayer::Edges,
                 ScanLayer::Features,
+                ScanLayer::Clutter,
+                ScanLayer::Albedo,
+            ],
+            // Living patterns
+            Self::WindTunnel => &[
+                ScanLayer::Edges,
+                ScanLayer::Relief,
+                ScanLayer::Steps,
                 ScanLayer::Clutter,
                 ScanLayer::Albedo,
             ],
@@ -699,7 +722,7 @@ mod tests {
             RoomEffect::AcousticRipples,
             RoomEffect::Fireflies,
         ];
-        assert_eq!(&RoomEffect::ALL[11..], &nature);
+        assert_eq!(&RoomEffect::ALL[11..15], &nature);
         for e in nature {
             // They work with no camera at all; the camera only joins in when asked.
             assert!(!e.needs_camera() && e.uses_live_camera_bonus(), "{e:?}");
@@ -727,6 +750,29 @@ mod tests {
             assert_eq!(text.trim(), format!("effect = \"{name}\""));
             assert_eq!(toml::from_str::<Named>(&text).unwrap().effect, e);
         }
+    }
+
+    #[test]
+    fn the_wind_tunnel_runs_from_the_scan_and_answers_to_the_music_but_no_controller() {
+        let wind = RoomEffect::WindTunnel;
+        assert!(RoomEffect::ALL.contains(&wind));
+        assert!(!wind.needs_camera() && wind.uses_live_camera_bonus());
+        assert!(wind.watches_camera(true) && !wind.watches_camera(false));
+        assert!(wind.uses_audio() && !wind.uses_controller());
+        // Its things are the scan's lines, what stands off the wall and the clutter; a pale
+        // wall gets less light.
+        for layer in [
+            ScanLayer::Edges,
+            ScanLayer::Relief,
+            ScanLayer::Steps,
+            ScanLayer::Clutter,
+            ScanLayer::Albedo,
+        ] {
+            assert!(wind.scan_tags().contains(&layer), "{layer:?}");
+        }
+        let text = toml::to_string(&Named { effect: wind }).unwrap();
+        assert_eq!(text.trim(), "effect = \"wind_tunnel\"");
+        assert_eq!(toml::from_str::<Named>(&text).unwrap().effect, wind);
     }
 
     #[test]
