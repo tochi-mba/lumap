@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [several-cameras.md, camera.md]
 ---
 # Wi-Fi cameras
@@ -22,8 +22,32 @@ Open **Wi-Fi cameras** on Rig's Camera card or in the Calibration Studio. It has
 ## Network camera / URL
 
 - **Find cameras on this network:** Runs ONVIF discovery on your LAN and lists cameras with **Use this** and **Test** buttons. It only follows addresses on the networks this computer is on, asks at most 16 cameras for their stream within about five seconds, and never sends a password.
-- **Manual URL & credentials:** Enter a **Stream URL** (`rtsp://...` or `http://...`), choose a **Protocol** (*Auto*, *RTSP*, *HTTP MJPEG*, *JPEG Snapshot*, *Novatek RTSP*, *Viidure RTSP*, *Generalplus ActionCam*), optional **Username** and **Password** (kept in memory for this session only, never saved), and an optional **Wi-Fi adapter** bind. lumap sends the password only to the camera's own address: a wake-up address in a show file that points at another computer is called without it, an address written in a way two programs could read as two different computers (a `#` or a second `@` before the path, a backslash or a space in the address, or an IP address written as one long number) is refused, and lumap's own picture readers do not follow a camera that sends them on to another address. An `https://` or RTSP stream is decoded by ffmpeg, which is given the password in the address; if that camera sends ffmpeg on to another address, what ffmpeg does with it is up to ffmpeg.
+- **Manual URL & credentials:** Enter a **Stream URL** (`rtsp://...` or `http://...`), choose a **Protocol** (*Auto*, *RTSP*, *HTTP MJPEG*, *JPEG Snapshot*, *Novatek RTSP*, *Viidure RTSP*, *Generalplus ActionCam*), optional **Username** and **Password** (kept until lumap closes, or [remembered](#the-password-of-a-network-camera)), and an optional **Wi-Fi adapter** bind. lumap sends the password only to the camera's own address: a wake-up address in a show file that points at another computer is called without it, an address written in a way two programs could read as two different computers (a `#` or a second `@` before the path, a backslash or a space in the address, or an IP address written as one long number) is refused, and lumap's own picture readers do not follow a camera that sends them on to another address. An `https://` or RTSP stream is decoded by ffmpeg, which is given the password in the address. Before that, lumap asks an `rtsp://` camera without the password whether it sends callers on to another address, and does not open one that does. A camera that only does so after it has the password, and an `https://` or `rtsps://` one, is not caught by this.
 - Use **Auto-probe IP** or **Test stream** to verify a 1-frame preview before clicking **Add camera**.
+
+## The password of a network camera
+
+Type it once and tick **Remember it on this computer**. The camera then opens by itself the next
+time lumap starts, in a room that starts with the computer too. The tick is off at first, because
+the computer may not be only yours. Without it, lumap has the password until it closes.
+
+- **Where it is kept:** in the computer's own password store: Credential Manager on Windows, the
+  Keychain on a Mac, the Secret Service on Linux. It is never in the show, a settings file, a log
+  or the phone remote. `this-computer.toml` in the settings folder lists only the addresses that
+  have one.
+- **Where it is sent:** to the one address it was typed for (`rtsp` or `http`, the computer and
+  the port), and only after somebody here
+  [said yes to that address](camera.md#a-camera-at-an-address-waits-for-your-yes). Cameras at the
+  same address, such as those of one recorder, share it.
+- **When the camera refuses it:** lumap sends it once and stops, because many cameras lock after a
+  few wrong ones. The camera's row says *needs its password* and has the boxes to type it again,
+  with **Use this password**. **Try it again** sends the same one once more, for a camera that was
+  only starting. Both work during a show.
+- **When the store does not take it:** lumap says so, and the password works until lumap closes.
+- **To take it back:** press **Forget password** on the camera's row. Taking a camera off the list
+  keeps its password, so that undo brings back a camera that works; the addresses still
+  remembered are under the list of cameras, each with **Forget password**. Undo never brings back
+  a forgotten password. During a show, forgetting waits until the show is over.
 
 ## Action cameras over Wi-Fi
 
