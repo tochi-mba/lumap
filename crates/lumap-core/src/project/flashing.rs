@@ -56,9 +56,6 @@ impl GeneratorKind {
             Self::Waterfall => WATERFALL_RADIANS_PER_SECOND / TURN,
             // Tongues of flame a third of the wall high, climbing: measured.
             Self::Fire => 1.0,
-            // The lump lights a few hundredths of the picture. Held to speed 3 all the same, where
-            // four of its dashes past one place take more than a second.
-            Self::UnderTheWallpaper => 1.0,
             // Two sweeps every four seconds; off the middle they come one soon after the other.
             // The cube's twelve edges sweep past a place as it turns, near and far ones: measured.
             Self::Scan | Self::Wireframe => 0.6,

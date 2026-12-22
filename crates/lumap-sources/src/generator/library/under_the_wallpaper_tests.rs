@@ -199,7 +199,7 @@ fn the_stripes_bend_round_the_lump_and_run_straight_elsewhere() {
         patch(&f, mx - slope, my - slope),
         patch(&bare, mx - slope, my - slope),
     );
-    assert!(lit > was + 0.2, "{lit} from {was}");
+    assert!(lit > 1.5 * was, "{lit} from {was}");
     let (shade, was) = (
         patch(&f, mx + slope, my + slope),
         patch(&bare, mx + slope, my + slope),
@@ -208,50 +208,71 @@ fn the_stripes_bend_round_the_lump_and_run_straight_elsewhere() {
 }
 
 #[test]
-fn no_place_brightens_more_than_three_times_a_second_at_the_fastest_with_music() {
-    // Set far too fast, with a beat two and a half times a second, through the source a show runs.
-    let mut g = GeneratorSource::new(KIND, 10.0, WHITE).with_audio_reactive(true);
-    g.size = (64, 64);
-    let n = most_rises(8 * RATE, |t| {
-        let phase = (2.5 * t).fract();
-        g.set_audio_pulse(AudioPulse {
-            beat_phase: phase as f32,
-            beat_hit: (-phase / 2.5 / 0.14).exp() as f32,
-            ..BEAT
-        });
-        lights(&g.frame(t).unwrap())
-    });
-    assert!((1..=3).contains(&n), "{n} times in a second");
+fn the_count_of_rises_sees_a_flash() {
+    let blinks = |t: f64| vec![if (4.0 * t).fract() < 0.5 { 0.0 } else { 0.2 }];
+    assert_eq!(most_rises(3 * RATE, blinks), 4);
 }
 
 #[test]
-fn no_place_brightens_more_than_three_times_a_second_with_two_of_them_at_night() {
+fn everything_on_the_paper_is_within_a_tenth_of_full_light() {
+    // Out to the next whole step of 255 both ways, as far as the dither can take them.
+    let top = light(&CREST.map(|p| (p * 255.0).ceil() as u8));
+    let bottom = light(&SAGE.map(|p| (p * (1.0 - DARK) * 255.0).floor() as u8));
+    assert!(top - bottom < 0.1, "{bottom} to {top}");
+    // Nothing is mixed from anything outside those two.
+    let under = |a: [f64; 3], b: [f64; 3]| a.iter().zip(&b).all(|(a, b)| a < b);
+    assert!(under(SAGE, CREAM) && under(CREAM, CREST));
+    const { assert!(CREASE < DARK) };
+}
+
+#[test]
+fn no_place_ever_changes_by_a_tenth_of_full_light_whatever_it_is_told() {
+    // Pictures from anywhere in a night, each with a beat, a size and an hour of its own.
     let c = Canvas::new(64, 64);
-    let fastest = f64::from(KIND.fastest_safe_speed());
-    for dial in [None, Some(1.0)] {
-        let n = most_rises(7 * RATE, |t| {
-            lights(&draw(t * fastest, c, WHITE, QUIET, dial, Some(at(1.0))))
+    let mut range = vec![(1.0_f64, 0.0_f64); 64 * 64];
+    for i in 0..400_i64 {
+        let any = |what: i64| hash(i, what, 7);
+        let pulse = AudioPulse {
+            beat_hit: any(1).round() as f32,
+            ..BEAT
+        };
+        let (t, dial) = (600.0 * any(2) - 300.0, any(3) as f32);
+        let f = draw(t, c, WHITE, pulse, Some(dial), Some(at(24.0 * any(4))));
+        for (r, v) in range.iter_mut().zip(lights(&f)) {
+            *r = (r.0.min(v), r.1.max(v));
+        }
+    }
+    let most = range.iter().map(|r| r.1 - r.0).fold(0.0, f64::max);
+    assert!(most > 0.04 && most < 0.1, "{most}");
+}
+
+#[test]
+fn no_place_flashes_at_the_fastest_either_way_with_music_and_two_of_them_at_night() {
+    // Nothing holds this look back: it is drawn as fast as it is set.
+    assert_eq!(KIND.flashes_per_second(10.0), None);
+    for speed in [10.0, -10.0] {
+        let mut g = GeneratorSource::new(KIND, speed, WHITE)
+            .with_audio_reactive(true)
+            .with_dial(Some(1.0), 0);
+        g.size = (64, 64);
+        g.set_hour(Some(at(1.0)));
+        let n = most_rises(3 * RATE, |t| {
+            // A pulse that steps from nothing to all of it six times a second.
+            g.set_audio_pulse(AudioPulse {
+                beat_hit: (6.0 * t).fract().round() as f32,
+                ..BEAT
+            });
+            lights(&g.frame(t).unwrap())
         });
-        assert!((1..=3).contains(&n), "{dial:?}: {n} times in a second");
+        assert_eq!(n, 0, "at speed {speed}");
     }
 }
 
 #[test]
-fn only_one_moves_at_a_time_and_four_dashes_take_over_a_second() {
+fn only_one_moves_at_a_time() {
     for slot in -40..200 {
         assert!(!(darts_in(0, slot) && darts_in(1, slot)), "{slot}");
     }
-    // From the end of one dash to the start of the third after it, at the fastest it may run.
-    let apart = (3.0 - MOVING) * SLOT / f64::from(KIND.fastest_safe_speed());
-    assert!(apart >= 1.0 - 1e-6, "{apart} s");
-}
-
-#[test]
-fn the_paper_its_creases_and_the_dark_side_are_within_a_tenth_of_full_light() {
-    let shown = |ink: [f64; 3]| light(&ink.map(|p| (p * 255.0).round() as u8));
-    let darkest = shown(SAGE.map(|p| p * (1.0 - DARK)));
-    assert!(shown(CREAM) - darkest < 0.1);
-    const { assert!(CREASE < DARK) };
 }
 
 #[test]
@@ -259,38 +280,40 @@ fn dragging_the_dial_end_to_end_in_a_second_flashes_nothing() {
     let mut g = GeneratorSource::new(KIND, 1.0, WHITE);
     g.size = (64, 64);
     let n = most_rises(3 * RATE, |t| {
-        let dial = (t - 1.0).clamp(0.0, 1.0) as f32;
+        // Twenty steps in the second second.
+        let dial = ((t - 1.0).clamp(0.0, 1.0) * 20.0).round() / 20.0;
         let set = SourceKind::Generator {
             pattern: KIND,
             speed: 1.0,
             color: WHITE,
             audio_reactive: false,
             beats_per_cycle: None,
-            dial: Some(dial),
+            dial: Some(dial as f32),
             restart_token: 0,
         };
         FrameSource::configure(&mut g, &set);
         lights(&g.frame(180.0 + t).unwrap())
     });
-    assert!(n <= 3, "{n} times in a second");
+    assert_eq!(n, 0);
 }
 
 #[test]
-fn nothing_is_white_and_only_the_crest_is_bright() {
+fn nothing_is_near_white_and_the_crest_is_the_brightest_thing() {
     let c = Canvas::new(128, 128);
     let mut most = 0_u8;
     for i in 0..60 {
         let t = f64::from(i) * 0.37;
         let f = draw(t, c, WHITE, BEAT, Some(1.0), Some(at(1.0)));
         most = most.max(f.rgba.chunks_exact(4).map(top).max().unwrap());
-        let bright = f.rgba.chunks_exact(4).filter(|p| top(p) > 130).count();
+        // Brighter than the paper ever is: the lit side of the lumps and nothing else.
+        let bright = f.rgba.chunks_exact(4).filter(|p| top(p) > 80).count();
         let share = bright as f64 / f64::from(f.width * f.height);
         assert!(share < 0.04, "{share} of it is bright at {t} s");
     }
-    assert!((150..=215).contains(&most), "the crest is {most} of 255");
-    // The paper by itself is held dim.
+    assert!((90..=100).contains(&most), "the crest is {most} of 255");
+    // The paper by itself is held dimmer.
     let bare = square(0.0, 128, None);
-    assert!(bare.rgba.chunks_exact(4).all(|p| p[0] <= 101));
+    assert!(bare.rgba.chunks_exact(4).all(|p| top(p) <= 77));
 }
 
 #[test]
@@ -309,7 +332,7 @@ fn the_paper_is_there_at_once_and_the_lump_swells_up_softly() {
             .zip(&before)
             .map(|(a, b)| (a - b).abs())
             .fold(0.0, f64::max);
-        assert!(step < 0.1, "a step of {step} at picture {i}");
+        assert!(step < 0.02, "a step of {step} at picture {i}");
         before = now;
     }
     assert_ne!(square(SLOT, 96, None), still, "and then there is one");

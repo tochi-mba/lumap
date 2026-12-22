@@ -5,13 +5,12 @@
 //! way. Its dashes leave creases that smooth out behind it, a beat gives it a hiccup, and late at
 //! night there is a second one that runs while the first naps.
 //!
-//! Why it cannot flash, whatever it does. The paper, its creases and the lump's dark side all lie
-//! within a tenth of full light of each other, which the rule for flashes does not count
-//! (`generator/flash_tests.rs`). Only the lump's lit side is brighter. A dash is a straight line,
-//! and along any straight line across the lump that light comes up once and goes down once. One
-//! lump at most dashes in a [`SLOT`], for [`MOVING`] of it, so a place brightens at most once a
-//! slot; and `flashing.rs` in `lumap-core` holds the look to speed 3, where the first and the last
-//! of any four dashes are a second apart.
+//! Why it cannot flash, whatever it is told and however fast it runs. Everything on the paper, from
+//! the darkest side of the lump to the top of its lit side, lies within a tenth of full light
+//! ([`SAGE`] at its darkest to [`CREST`]), and a change smaller than that is not a flash
+//! (`generator/flash_tests.rs`). So no place can rise by a tenth even once: not at speed 10, not on
+//! any beat, not when the size or the hour jumps. Whoever makes a colour here brighter has to
+//! keep all of them inside that tenth; a test holds them to it.
 //!
 //! What it costs: the paper is worked out once for a size and read back. Each frame draws again
 //! only the disc round the lump and the creases, and asks every pixel how far it is from those.
@@ -32,14 +31,14 @@ const STRIPE: f64 = 0.05;
 const SPRIG: f64 = 0.1;
 
 /// The paper's two colours, dim enough for the lump to show, and the colour the lit side of the
-/// lump goes towards: never white.
-const CREAM: [f64; 3] = [0.39, 0.365, 0.29];
-const SAGE: [f64; 3] = [0.24, 0.30, 0.23];
-const CREST: [f64; 3] = [0.86, 0.82, 0.70];
+/// lump goes towards. Each part of [`CREST`] is over [`CREAM`]'s and each of [`CREAM`]'s over
+/// [`SAGE`]'s, so nothing drawn is brighter than the first or darker than the shaded last.
+const CREAM: [f64; 3] = [0.30, 0.28, 0.22];
+const SAGE: [f64; 3] = [0.185, 0.23, 0.175];
+const CREST: [f64; 3] = [0.39, 0.375, 0.32];
 
-/// How far the lit side goes towards [`CREST`], and how much light the dark side and a crease lose.
-const LIT: f64 = 0.85;
-const DARK: f64 = 0.5;
+/// The most light the dark side of the lump and a crease lose.
+const DARK: f64 = 0.3;
 const CREASE: f64 = 0.25;
 
 /// How far the paper is lifted round the lump, as a share of the lump's own half width.
@@ -290,10 +289,10 @@ fn lumps(
         .map_or(6.0, |d| d.value(dial))
         / DOOR_CM;
     let r = 0.5 * FOOT * across;
-    // It breathes, and a beat is a hiccup: together too little for a flash of their own.
+    // It breathes, and a beat is a hiccup: never more than all the way up, whatever the pulse.
     let breath = 0.5 + 0.5 * (0.4 * TAU * t).sin();
     let up = smoothstep(0.2, 1.1, t.abs())
-        * (0.89 + 0.03 * breath + 0.08 * f64::from(pulse.beat_hit.clamp(0.0, 1.0)));
+        * (0.80 + 0.04 * breath + 0.16 * f64::from(pulse.beat_hit.clamp(0.0, 1.0)));
     [up, up * late(hour)]
         .into_iter()
         .enumerate()
@@ -325,22 +324,21 @@ pub(super) fn draw(
                 continue;
             }
             let facing = l.facing(px, py);
-            lit = lit.max(LIT * l.up * smoothstep(0.0, 1.0, facing));
+            lit = lit.max(l.up * smoothstep(0.0, 1.0, facing));
             dark = dark.max(DARK * l.up * -facing);
             let (dx, dy) = l.push(px, py);
             let (fx, fy) = from.unwrap_or((px, py));
             from = Some((fx - dx, fy - dy));
         }
         // The lumps keep to the whole of the paper, so its torn edge is never under one.
-        let ink = match from {
-            Some((fx, fy)) => pattern(fx, fy, c.px),
-            None => {
-                // A crease shows where the paper lies flat again.
-                for l in &lumps {
-                    dark = dark.max(l.creased(px, py, c.px));
-                }
-                paper.ink[y as usize * wide + x as usize].map(f64::from)
+        let ink = if let Some((fx, fy)) = from {
+            pattern(fx, fy, c.px)
+        } else {
+            // A crease shows where the paper lies flat again.
+            for l in &lumps {
+                dark = dark.max(l.creased(px, py, c.px));
             }
+            paper.ink[y as usize * wide + x as usize].map(f64::from)
         };
         let kept = 1.0 - dark * (1.0 - lit);
         std::array::from_fn(|k| {
