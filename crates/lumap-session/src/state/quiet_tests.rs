@@ -89,7 +89,9 @@ fn bell_says(e: &Editor, now: f64) -> String {
 }
 
 fn toast_light(e: &Editor) -> u8 {
-    let (_, _, started, _) = e.rules.wall_toast.as_ref().expect("a wall toast was shown");
+    let Some((_, _, started, _)) = &e.rules.wall_toast else {
+        panic!("a wall toast was not shown");
+    };
     match e.active_wall_toast_or_dot(*started + Duration::from_millis(300)) {
         WallToastDisplay::Banner { light_byte, .. } => light_byte,
         other => panic!("a toast, not {other:?}"),
