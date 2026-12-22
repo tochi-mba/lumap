@@ -61,3 +61,29 @@ Nothing.
 
 None needed (the to-do says so: the fit is unchanged). If the lane wants one: Two new tests hold
 the lens fit to adding no second bend term and no moved centre because of 8 px stripe noise.
+
+## Second reading
+
+Read, not built or run in Rust.
+
+- As a compiler: every helper, field and type the two tests use exists and is visible from
+  `lens/tests.rs` (`with_k1` is private to the parent module, which a child may call;
+  `Correspondence` is `Clone`, `LensDistortion` is `Copy + PartialEq + Debug`). Formatting is
+  clean; the file is 320 lines.
+- The writer's Python copy was compared with `lens.rs`, `homography.rs` and `correspondence.rs`
+  line by line, found faithful for the steps that decide these tests, and run again. As written:
+  F for the middle room's `k2` 2.28 (6.64 needed), for the bent room's centre 2.17 (4.61 needed).
+  With the `k2` guard opened the middle room keeps `k2` -0.0075; with the centre guard opened the
+  centre goes to (143.2, 87.6); with the `k1` guard opened the whole room keeps `k1` 0.003.
+- The step the copy leaves out, the two 10 % flat-wall gates, was bounded with another throwaway
+  script: over the bends tried, the best single plane it found still misses 14.5 % of the whole
+  room's cells, 33.6 % of the middle's and 15.1 % of the bent room's. So all three should be
+  fitted as rooms.
+- The median error is 0.83 to 0.89 sigma where a rule needs under 1.0: the nearest margin.
+- The assertions compare exactly, and that is right: a refused term leaves its field untouched,
+  so no float noise reaches them, and any kept term, however small, fails them.
+- Fixed: the new to-do's title said the noise "can" move the centre; it is a suspicion, so "may".
+- Not confirmed: anything in Rust, the red runs included. The lane should open each guard once,
+  one at a time, and check that the named test and room go red.
+
+Verdict: ready for the lane

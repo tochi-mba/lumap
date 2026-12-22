@@ -1,6 +1,6 @@
 ---
 id: lens-centre-moves-on-band-noise
-title: Stripe-band noise can move the centre of the lens's bend
+title: Stripe-band noise may move the centre of the lens's bend
 status: open
 priority: 3
 area: scan
