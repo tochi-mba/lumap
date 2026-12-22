@@ -28,6 +28,10 @@ impl LumapApp {
             self.stuck_guard.is_some() && (show || self.guard_always),
             Ordering::Relaxed,
         );
+        // A party's show is in no file: after a restart the show that waits behind it opens.
+        if self.editor.party_on() {
+            return;
+        }
         let cue = self.editor.cue_on_the_wall();
         // Pressed live, Blackout and Master are in no file: a restart has to be told them.
         let blackout = self.editor.project.blackout;

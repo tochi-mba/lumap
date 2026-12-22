@@ -42,6 +42,7 @@ mod moved;
 mod outputs;
 mod outputs_paint;
 mod panels;
+pub(crate) mod party;
 mod placed_check;
 mod playlist;
 #[cfg(test)]
@@ -374,6 +375,8 @@ pub struct LumapApp {
     settings_applied: bool,
     /// Offline Simulated Wall Mini-Window runtime state.
     pub(crate) wall_sim: wall_sim::WallSimState,
+    /// *Party now*: its question, and what it goes back to.
+    party: party::PartyUi,
 }
 
 impl LumapApp {
@@ -454,6 +457,7 @@ impl LumapApp {
             last_prune_key: (0, 0, 0, 0, false),
             settings_applied: false,
             wall_sim: wall_sim::WallSimState::default(),
+            party: party::PartyUi::default(),
         }
         .on_initial_workspace()
     }
@@ -650,6 +654,7 @@ impl LumapApp {
     /// Carries out an action the user confirmed (or that needed no confirmation). False when it
     /// could not be done and the open show is still there.
     pub fn perform(&mut self, action: Pending) -> bool {
+        self.end_the_party();
         match action {
             Pending::Close => {
                 self.leave_lights_on();
@@ -728,6 +733,7 @@ impl LumapApp {
 
     /// Asks for an action, deferring it behind the unsaved-changes prompt when needed.
     pub fn request(&mut self, action: Pending) {
+        self.end_the_party();
         if self.editor.request(action.clone()) {
             self.perform(action);
         }
@@ -814,6 +820,7 @@ impl LumapApp {
         if !ctx.input(|i| i.viewport().close_requested()) || self.close_confirmed {
             return;
         }
+        self.end_the_party();
         self.editor.write_kept(f64::INFINITY);
         if !self.editor.dirty {
             self.leave_lights_on();

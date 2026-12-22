@@ -10,7 +10,7 @@ use super::remote_help::reachability_help;
 #[path = "invite_links.rs"]
 pub mod invite_links;
 #[path = "party_over.rs"]
-mod party_over;
+pub(in crate::editor) mod party_over;
 
 /// The OSC card's title: what it is for first, the protocol's name after.
 pub const OSC_CARD: &str = "Control from other apps (OSC)";
@@ -139,6 +139,7 @@ pub fn panel(
     ui.add_space(4.0);
     match state.show_tab {
         ShowTab::Show => {
+            crate::editor::party::offer(ui, editor.party_refused(), actions);
             super::soundtrack::cards(ui, editor, state, actions);
             super::playlist::playlist_card(ui, state, actions);
         }

@@ -41,6 +41,9 @@ impl LumapApp {
         self.run_camera_actions(&actions);
         self.run_lab_check_actions(&actions, Instant::now());
         self.run_wall_sim_actions(&actions);
+        if actions.party {
+            self.ask_party();
+        }
         if actions.save {
             self.save();
         }
@@ -725,6 +728,7 @@ impl LumapApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             return;
         }
+        self.end_the_party();
         self.editor.write_kept(f64::INFINITY);
         if !self.editor.dirty {
             self.leave_lights_on();

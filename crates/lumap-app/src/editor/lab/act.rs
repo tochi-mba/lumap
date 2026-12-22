@@ -77,6 +77,7 @@ fn apply(
     match action {
         Action::Open { path } => rig::open(app, path)?,
         Action::Demo => {
+            app.end_the_party();
             let demo = super::super::Editor::new(lumap_core::project::demo_project(), None);
             let mut old = std::mem::replace(&mut app.editor, demo);
             app.editor.adopt_services(&mut old);

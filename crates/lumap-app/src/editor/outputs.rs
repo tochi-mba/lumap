@@ -485,6 +485,9 @@ pub fn show_output_windows(
                 if let Some((rem, total, msg)) = editor.wall_countdown(editor.sources.time()) {
                     draw_countdown(ui.painter(), rect, rem, total, msg);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
+                } else if let Some((side, dark)) = editor.party_code() {
+                    super::party::paint_code(ui.painter(), rect, side, dark);
+                    ui.ctx().request_repaint_after(Duration::from_millis(100));
                 } else {
                     match editor.active_wall_toast_or_dot(now) {
                         lumap_session::state::notify::WallToastDisplay::Banner {

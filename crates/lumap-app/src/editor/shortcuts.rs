@@ -15,6 +15,7 @@ pub(crate) enum ActiveModal {
     Settings,
     SaveMapping,
     GoLive,
+    Party,
     GameKit,
     DeleteRoom,
     Files,
@@ -82,6 +83,8 @@ impl LumapApp {
             Some(ActiveModal::SaveMapping)
         } else if self.panels.golive {
             Some(ActiveModal::GoLive)
+        } else if self.party.open || self.party.ending {
+            Some(ActiveModal::Party)
         } else if self.panels.game_kit.is_some() {
             Some(ActiveModal::GameKit)
         } else if self.panels.ask_delete_room.is_some() {
@@ -237,6 +240,12 @@ impl LumapApp {
                 }
                 Some(ActiveModal::GoLive) => {
                     self.panels.golive = false;
+                    restore_focus(ctx);
+                    return;
+                }
+                Some(ActiveModal::Party) => {
+                    self.party.open = false;
+                    panels::steps::controllers::party_over::forget(ctx);
                     restore_focus(ctx);
                     return;
                 }

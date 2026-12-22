@@ -303,6 +303,8 @@ pub struct Actions {
     pub proof_apply_fix: Option<lumap_control::lab::Action>,
     /// Dismiss the latest proof sheet card.
     pub proof_dismiss: bool,
+    /// *Party now*: ask what the room dances to.
+    pub party: bool,
 }
 
 /// Active sub-tab in the unified Surface Inspector (`Content` | `Transform` | `Masks & Pins`).

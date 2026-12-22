@@ -257,6 +257,7 @@ impl LumapApp {
                 } else {
                     [false; 3]
                 },
+                party_refused: self.editor.party_refused(),
             },
             &mut self.panels,
             &mut actions,
@@ -760,6 +761,7 @@ impl LumapApp {
         self.tick_copilot(now, clock);
         self.part("the playlist, the journal and autosave");
         self.tick_playlist(now);
+        self.tick_the_party();
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();
         self.journal_changes();
@@ -786,6 +788,7 @@ impl LumapApp {
         self.part("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         self.editor.begin_edge_glow();
+        self.party_strip(ui);
         if self.editor.show_mode {
             // Its thread draws pictures: not during a show.
             self.panels.versions = None;
@@ -795,6 +798,7 @@ impl LumapApp {
         } else {
             self.editor_frame(ui, &ctx, now, clock);
         }
+        self.party_sheets(&ctx);
         self.file_overlay(&ctx);
         self.pace.done(pace::Part::Panels, Instant::now());
         self.part("the projector windows");

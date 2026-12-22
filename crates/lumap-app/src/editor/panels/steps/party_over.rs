@@ -17,6 +17,30 @@ fn asking_id() -> egui::Id {
     egui::Id::unique("lumap-party-over-asking")
 }
 
+fn show_id() -> egui::Id {
+    egui::Id::unique("lumap-party-over-show")
+}
+
+/// Asks whether to end the party.
+pub(in crate::editor) fn ask(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(asking_id(), true));
+}
+
+/// True while it is asked.
+pub(in crate::editor) fn asking(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(asking_id()).unwrap_or(false))
+}
+
+/// Takes the question away with nothing done.
+pub(in crate::editor) fn forget(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<bool>(asking_id()));
+}
+
+/// Says whether a party's show is on, which then ends with the party.
+pub(in crate::editor) fn note_show(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(show_id(), on));
+}
+
 /// The **Party's over** button, and the question it opens.
 pub(super) fn button(ui: &mut egui::Ui) {
     let asked = ui.button(PARTY_OVER).on_hover_text(
@@ -24,17 +48,25 @@ pub(super) fn button(ui: &mut egui::Ui) {
          code, and give the Guest and Game QR codes new links. Asks first.",
     );
     if asked.clicked() {
-        ui.ctx().data_mut(|d| d.insert_temp(asking_id(), true));
+        ask(ui.ctx());
     }
     sheet(ui.ctx());
 }
 
 /// The question, while it is asked. **End the party** queues
-/// [`KnownPhonesUiAction::PartyOver`]; **Not yet**, Escape or a click outside leave it.
-fn sheet(ctx: &egui::Context) {
-    if !ctx.data(|d| d.get_temp::<bool>(asking_id()).unwrap_or(false)) {
+/// [`KnownPhonesUiAction::PartyOver`]; **Not yet**, Escape or a click outside leave it. The
+/// card and the party's own line both draw it: the first of them in a frame does.
+pub(in crate::editor) fn sheet(ctx: &egui::Context) {
+    if !asking(ctx) {
         return;
     }
+    let drawn = egui::Id::unique("lumap-party-over-drawn");
+    let pass = ctx.cumulative_pass_nr();
+    if ctx.data(|d| d.get_temp::<u64>(drawn)) == Some(pass) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(drawn, pass));
+    let show = ctx.data(|d| d.get_temp::<bool>(show_id()).unwrap_or(false));
     let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
     let mut answer = None;
     let modal = egui::Modal::new(egui::Id::unique("lumap-party-over"))
@@ -43,6 +75,12 @@ fn sheet(ctx: &egui::Context) {
             ui.set_max_width(max_w);
             ui.heading("End the party now?");
             ui.add_space(4.0);
+            if show {
+                ui.label(
+                    "The party's show and its music stop, and what you had open comes back as \
+                     it was.",
+                );
+            }
             ui.label(
                 "Every guest and game phone is disconnected at once, also the ones that came in \
                  by the QR codes, and the game's seats and its crowd are emptied. The Guest and \
@@ -71,7 +109,7 @@ fn sheet(ctx: &egui::Context) {
         if end {
             push_known_phone_action(ctx, KnownPhonesUiAction::PartyOver);
         }
-        ctx.data_mut(|d| d.remove::<bool>(asking_id()));
+        forget(ctx);
     }
 }
 
