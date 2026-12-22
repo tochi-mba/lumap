@@ -8,7 +8,7 @@ use eframe::egui::{self};
 use lumap_core::behind_door;
 use lumap_core::geom::Vec2;
 use lumap_core::looks::{self, Look, FEATURED};
-use lumap_core::project::{GeneratorCategory, GeneratorKind};
+use lumap_core::project::{GeneratorCategory, GeneratorKind, Project};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -64,6 +64,21 @@ pub fn reach(editor: &Editor) -> impl Fn(&str, Vec2) -> bool {
     }
 }
 
+/// Puts `look` on surface `sid` of `p`; one that goes round a door only on the sides `reach`
+/// says its projector lights. False when nothing was put on.
+pub(super) fn lay(
+    look: &Look,
+    p: &mut Project,
+    sid: &str,
+    reach: &dyn Fn(&str, Vec2) -> bool,
+) -> bool {
+    if look.kind == GeneratorKind::SomebodysInThere {
+        behind_door::place_with(look, p, sid, reach)
+    } else {
+        look.apply(p, sid)
+    }
+}
+
 /// Puts `look` on `surfaces` in one undo step named `label`, a look that goes round a door
 /// only on the sides `reach` says its projector lights. When it cannot go on any of them the
 /// status line says why, in words a person can act on, and nothing changes. A look the show
@@ -89,11 +104,7 @@ pub fn put_on(editor: &mut Editor, look: &Look, surfaces: &[String], label: Stri
         .is_some_and(|s| looks::reset(&s.kind) != Some(s.kind.clone()));
     let changed = editor.edit_named(label.clone(), |p| {
         for sid in surfaces {
-            if look.kind == GeneratorKind::SomebodysInThere {
-                behind_door::place_with(look, p, sid, &reach);
-            } else {
-                look.apply(p, sid);
-            }
+            lay(look, p, sid, &reach);
         }
     });
     if changed {

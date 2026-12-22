@@ -385,3 +385,27 @@ fn a_photo_pointed_at_a_film_becomes_a_film_and_keeps_how_it_plays() {
     assert_eq!(kind(&r), before);
     assert!(r.e.problem.as_deref().unwrap().starts_with("\"notes.txt\""));
 }
+
+#[test]
+fn a_new_surface_that_nothing_goes_on_is_not_made_and_a_live_show_makes_none() {
+    let mut e = Editor::new(demo_project(), None);
+    let (before, undo) = (e.project.clone(), e.history.undo_len());
+    let place = ("left", Vec2::new(0.5, 0.5));
+    let refused = e.put_on_new_surface("Try", "bars", place, |p, _| {
+        p.sources.clear();
+        false
+    });
+    assert_eq!(refused, None);
+    assert_eq!((&e.project, e.history.undo_len()), (&before, undo));
+
+    let show = |p: &mut Project, id: &str| p.put_on(id, "bars");
+    e.show_mode = true;
+    assert_eq!(e.put_on_new_surface("Live", "bars", place, show), None);
+    assert_eq!(e.project, before);
+    e.show_mode = false;
+    let made = e.put_on_new_surface("Put", "bars", place, show).unwrap();
+    assert_eq!(e.project.surface(&made).unwrap().source, "bars");
+    assert_eq!(e.history.undo_len(), undo + 1);
+    assert!(e.undo());
+    assert_eq!(e.project, before);
+}

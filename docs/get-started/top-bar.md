@@ -85,7 +85,8 @@ show.
 workspaces, the Design tabs (*Surfaces & layers*, *Content library*), panels (*Music &
 Soundtrack*, *Room Lamp*, *Keyboard & Phone Remote & OSC & MIDI & Camera*, *Switch Starter /
 Studio mode* ...), canvas overlays, actions (*Go live (Show Mode)*, *Blackout*, *Save
-show*, the Wall Sim views, ambient presets, room effects), every surface (*Select surface S1*),
+show*, the Wall Sim views, ambient presets, room effects), everything the
+[Library](../design/library.md) holds (looks, widgets, lights, your own files), every surface (*Select surface S1*),
 every cue (*GO cue ...*) and every saved room spot. Arrow keys move, `Enter` runs, `Esc` closes.
 
 A greyed-out line says why on the right: *Add a surface first*, *Select a

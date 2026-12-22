@@ -11,6 +11,7 @@ use eframe::egui::{self, RichText};
 use std::path::PathBuf;
 
 mod acts;
+mod library;
 use acts::{apply_order_selected, execute_bus, execute_canvas_toggle, group_selected_surfaces};
 
 /// State of the `Ctrl+K` command palette modal.
@@ -89,6 +90,8 @@ enum CommandOp {
     AmbientPreset(crate::editor::state::ambient::AmbientPreset),
     ApplySnow,
     ApplyRoomEffect(lumap_core::project::RoomEffect),
+    PutTile(super::steps::content::Tile),
+    PutLoop(PathBuf),
     RescanDisplays,
     OrderSelected { forward: bool, extreme: bool },
     GroupSelectedSurfaces,
@@ -447,6 +450,7 @@ fn collect_items(
         ));
     }
     room_effect_items(editor, &mut items);
+    library::items(editor, canvas, state, &mut items);
     let no_surf_selected = !matches!(editor.selection, Selection::Surface { .. });
     for (label, op, sc) in [
         (
@@ -633,6 +637,8 @@ fn execute(
         CommandOp::GoLive => state.golive = true,
         CommandOp::ToggleProjectors => actions.toggle_projectors = true,
         CommandOp::ToggleWallSim => actions.toggle_wall_sim = true,
+        CommandOp::PutTile(tile) => library::put_tile(editor, canvas, state, tile),
+        CommandOp::PutLoop(path) => library::put_loop(editor, path),
         CommandOp::WallSimToggleHost => actions.wall_sim_toggle_host = true,
         other => execute_action(&other, editor, state, actions),
     }

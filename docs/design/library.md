@@ -7,7 +7,18 @@ related: [looks.md, widgets.md, media.md]
 Find something to show and put it on a surface.
 
 A press puts a tile on; the next press of the same tile takes it off and brings back what was there.
-The tile that is on has a bright edge. After any other change, a press puts it on again.
+The tile that is on has a bright edge. After any other change, a press puts it on again. A
+double-click counts as one press.
+
+Or drag a tile onto the canvas, where lumap says beside the pointer what will happen. On a surface,
+the surface shows it. In the picture between surfaces, a new surface is made there; on a projector
+with no surfaces it fills the whole picture. Room effects and paint cover the whole room wherever
+you let go. It works in the view of all projectors too, and it is one step to undo. *Hidden Strip
+Lights*, *Dome over Your Mug* and *Screen or window* need a surface to go on, and lumap says so.
+
+`Ctrl+K` finds everything here by its name: type "campfire", "word clock" or the name of a photo in
+the show and press `Enter`. It goes where a press of its tile would put it, and one that is on
+already stays on.
 
 In a show without a projector, **Add a projector** stands at the top. A tile you pressed before
 that is offered again afterwards, as **Put it on the wall**.

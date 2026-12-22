@@ -1,6 +1,6 @@
 ---
 id: library-a-tile-does-what-you-expect
-title: Library: a double-click leaves it on, a tile dropped on empty canvas makes a surface, Ctrl+K finds looks
+title: Library: a tile says a click takes it off, hearts, and a first row of your own and recent things
 status: open
 priority: 1
 area: library
@@ -8,7 +8,7 @@ files: []
 depends: []
 added: 2026-12-22
 ---
-Library audit 2026-12-22, read from the code, not run. A second click on the same tile takes it off again (editor/panels/steps/content.rs 785), so a double-click - what a person who barely uses computers does - leaves the wall as it was. A tile dragged onto empty canvas or the Stage view does nothing, silently, while a dropped file in the same place makes a surface (steps/content_drop.rs 728, 678). Ctrl+K lists room effects and games but no look, widget, light or file (panels/command_palette.rs 261, 449). There are no favourites or recents; own files come sixth; looks already in the show are filtered out of 'In this show' (content_drop.rs 414), which sits after about sixty tiles. UI/UX: a click puts it on and shows 'On - click to take off' on the tile; a second click within half a second is ignored; a tile dropped on nothing makes a surface there, the same as a file; a heart on each tile and a first row 'Yours and recent'; Ctrl+K finds everything the Library holds. Done: UI tests for a double-click, a drop on empty canvas, and a look found by Ctrl+K; one undo for each.
+Library audit 2026-12-22. Written, not proved (docs/plans/untested/library-a-tile-does-what-you-expect.md): a double-click leaves a tile on, a tile let go on empty canvas or in the Stage view goes on a surface or makes one, and Ctrl+K finds looks, widgets, lights, patterns, live inputs, the films that come with lumap and own files. Left: (1) the words on a tile that is on: it says 'on now' or 'on <surface> now', and only the hover text says that a press takes it off; it should say 'On - click to take off' (LibraryMenu::attach in editor/panels/steps/library_menu.rs). (2) A heart on each tile and a first row of a person's own and recent things: own files come after the looks, widgets, creatures and room effects, and looks already in the show are left out of 'In this show' (own_content in steps/content_drop.rs). Hearts have to be kept in the settings file, so that part is built and tested, never written first. The row's name is the open question in the note below. (3) Ctrl+K does not find the scanned room's edges ('Light on <edge>', steps/content_features.rs). Done: UI tests for a heart that is still there after a restart, for a look in the show standing in the first row, and for an edge found by Ctrl+K.
 
 ## Docs & ADRs to update
 
@@ -18,3 +18,5 @@ Library audit 2026-12-22, read from the code, not run. A second click on the sam
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: the shelf of a person's own things has three names: 'Mine' (make-your-own-one-door), 'Yours and recent' (library-a-tile-does-what-you-expect) and today's 'In this show'. One shelf name, chosen by whichever lands first and added to one-word-for-one-thing.
+
+Note (2026-12-22, worktree-agent-a807ccac5442a0763): Written 2026-12-22, not built or run: see docs/plans/untested/library-a-tile-does-what-you-expect.md
