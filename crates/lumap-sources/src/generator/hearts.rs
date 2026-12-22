@@ -3,13 +3,14 @@
 //! What keeps it calm for the people in its light, at any speed and with any music:
 //!
 //! - Every lane has its own hearts and never lets one into the next, and the hearts in a lane
-//!   are so far apart that a third cannot reach a place within a second of the first, even at
-//!   ten times the speed: two rises a second at most, where three are allowed.
+//!   are so far apart that a third cannot reach a point within a second of the first, even at
+//!   ten times the speed. That holds for one lane only: an eighth of a 4:1 picture's width takes
+//!   in two or three lanes, and has been counted brightening four times in a second.
 //! - A place a heart passes over lights once and goes dark once. The beat only stretches the
 //!   heart upwards, slower than the heart rises, so its edge never goes back on itself.
 //! - The music can take three tenths of the tint away on any frame. The hearts and
 //!   their glints are drawn on a curve ([`eased`]) that turns that into less than a tenth of
-//!   full light.
+//!   full light by itself. With an edge or a glint arriving in the same moment it can be more.
 
 use super::super::canvas::{cover, smoothstep, Canvas};
 use super::super::hash;

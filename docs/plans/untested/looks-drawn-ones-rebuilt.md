@@ -1,5 +1,8 @@
 # Anniversary drawn properly (part 1 of looks-drawn-ones-rebuilt)
 
+**PARKED by the last reader: do not merge.** Four rises in a second were counted, where three are
+allowed. See "Last reading" at the end; it corrects the counts in the table below.
+
 Written 2026-12-22, not built or run. The to-do named five looks; this is the first, Anniversary
 (`GeneratorKind::Hearts`). The other four are to-dos of their own. The counts below come from a
 throwaway Python copy of the old and the new drawing, not from lumap.
@@ -106,9 +109,11 @@ The tests that go over every look, by reading (`cargo nextest run -p lumap-sourc
 - **It is dimmer than it was, on purpose, and that is the owner's to judge.** At its own tint a
   heart gives 0.22 of full light (the middle of an old one 0.30) and the whole picture about 64 % of
   what it gave. Tinted white a heart gives 0.35, where it gave 1.0.
+- Hearts tinted white carry a small pink spark on the left lobe (it was near white). Is that wanted?
 - It comes with the blend "Screen": over another lit picture the two add up, and neither the
   brightness nor the count of rises is bounded by this look. Look at it over a bright, moving one.
-- It rises about a fifth slower than it was first written here. Too slow at speed 1?
+- The hearts rise slower than they were first written here, by about a fifth to a quarter. Too slow at
+  speed 1?
 - From 3 m: a heart at a glance? Is it bright enough in the light the room will have?
 - Does a heart that throbs upwards read as a beat?
 
@@ -209,3 +214,84 @@ drawing; not built, not run.
 
 Verdict: written for the proving lane, but about thirty lines of the drawing and its colour are the
 second reader's own. **One more reading** of `eased`, `glint` and the spacing, then the lane.
+
+## Last reading
+
+Read 2026-12-22 by an agent that wrote none of it, with its own throwaway C copy of `hearts.rs` (the
+dither and the rounding to bytes included). Not built, not run. **Verdict: PARK.**
+
+### Why
+
+Two claims above are not so. Both faults need speed 10, a white tint and some minutes of running;
+the counts above, and the tests, look only at the first seconds.
+
+- **A place has four rises in a second at 4:1, with no music at all.** An eighth of the width is half
+  the short side, and a lane is 0.30, so a place takes in two or three lanes, not one. Neighbouring
+  lanes are about half a space apart, 1.4 to 1.5 hearts a second each: about three a second together,
+  and four in one second when their places drift together. At 128 by 32 the first is 421 s in; at 512
+  by 128, the size the app draws a 4:1 surface, it is there too, at 30 pictures a second and at 60.
+  One such second, a place's light: 0.040 0.022 **0.130** 0.022 **0.131** 0.015 **0.149**, after a
+  first rise to 0.134.
+- **A pixel has four rises in a second with music jumping every picture**, at 1:1, 64 by 64, 60
+  pictures a second, and three at 30 (1:1, 1:2, 16:9). The music's step alone is under a tenth, but
+  the edge or the glint arriving in the same moment takes it over: 0.337, 0.235, 0.352. One heart
+  is then two rises, and two hearts pass in a second.
+
+In fairness: `flash_tests.rs` counts whole flashes, up and down, over a quarter of the picture. By
+that measure no place had more than three in the seconds looked at, and the quarter had two, so
+that test would pass. This is a park by the rule for a single place, not a failed gate.
+
+### The tests a builder should write first
+
+Both fail on this drawing, by the copy. Cure the drawing only after.
+
+1. `a_wide_shelf_never_brightens_a_place_four_times_a_second_minutes_in`: 512 by 128, white,
+   `AudioPulse::QUIET`, 90 pictures at `t = 4220 + i / 30 * 10`; places are eighths of the width and of
+   the height, every pixel averaged; at most three `rises`. It gets four (row 1, column 5). At 128 by
+   32 from `t = 4195` also four, in the same place (from 0). `worst` in `hearts_tests.rs` does not see it: its
+   places are squares of eight pixels.
+2. `music_that_jumps_while_a_heart_arrives_does_not_add_a_rise`: 64 by 64, white, `hostile(i)`, 72
+   pictures at `t = 5648 + i / 60 * 10`, `rises` told 60 pictures a second; at most three a pixel. It
+   gets four at pixel 31, 56.
+
+Then both over at least half an hour of show time in a copy, not only at these moments.
+
+### The checks
+
+- **Compile, by reading.** `#[path = "hearts.rs"]` and `#[path = "hearts_tests.rs"]` both resolve in
+  `generator/`; the `super` paths reach `generator`, `canvas` and `hash`; nothing is unused after the
+  second reader's edit; the casts are ones the workspace allows. No pedantic fault seen.
+- **The music's step.** True. 531,441 tints, seven depths of the pump: 0.0883 the fill, 0.0886 the
+  glint, 0.0894 a pixel part fill and part glint (pure green), 0.0928 after rounding to bytes. It is
+  a bound on the music alone, not on the music and movement together (above).
+- **Rises, the worst second.** Up to half an hour of show, speed 10 but where it says:
+
+| | a pixel | a place (eighths of the picture) |
+|---|---|---|
+| 4:1 white, no music / jumping / random | 2 / 2 / 2 | **4 / 4 / 4** |
+| 4:1 white, jumping, 60 pictures a second | 3 | **4** |
+| 4:1 white, jumping, speed -10 | 2 | **4** (its 16 sampled points; 3 over every pixel) |
+| 4:1 white, jumping, speeds 7 / 5 / 4 / 1 | 3 / 2 / 1 / 2 | 3 / 2 / 2 / 1 |
+| 4:1 grey / own / red, jumping | 2 / 2 / 2 | 3 / 2 / 2 |
+| 3:1 and 2.5:1 white, jumping | 2 | 3 and 2 |
+| 16:9 white, jumping, 10 / -10 | 3 / 3 | 3 (points; 2 over every pixel) |
+| 1:1 white, jumping, 10 / -10 / 60 pictures | 3 / 3 / **4** | 2 |
+| 1:1 white, jumping, speeds 4 / 1 | 2 / 2 | 1 |
+| 1:2 white, jumping | 3 | 2 |
+
+- **The 1.008 s.** True of one lane at any picture rate and any shape: the spacing and the speed do
+  not depend on the number of lanes, and rounding only makes a lane wider. It leaves out the soft edge
+  (0.008), which would take the bare sum to 0.998 s, but the sum is of a worst case no point meets:
+  no pixel had a third heart in a second without music. It says nothing of a place over several lanes.
+- **Tests.** Every changed assert is tighter: three rises to two, two more tints, a third heart for a
+  fourth, the glint's step and its cap added, its green 218 to 165. The bright-pixel count moved from
+  green to red, which it had to: green can no longer pass 170. None is weaker. They look at three
+  seconds from the start, which is why they would pass.
+- **Light.** 64 % of the old picture's light over 40 s: counted again, true.
+- **Goldens.** Right: only the case `looks` shows this look (surface `s13`, bottom row, second from
+  the left), so only `tests/golden/looks.main.png` may differ, drawn once after the bricks too.
+
+### Changed
+
+Two comments at the head of `hearts.rs` that promised what is refuted here, two lines for the rig, and
+this page. No behaviour.
