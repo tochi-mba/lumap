@@ -236,3 +236,57 @@ Three ways it could still be wrong:
 3. **Who asked.** `submit_from_screen` calls a request a person's unless the lab made the last input.
    If a program's click and the button's effect are frames apart with a person's input between
    them, its request counts as the person's and goes past Pause.
+
+## Last reading 2026-12-22
+
+By reading only: nothing was compiled or run. No code was changed.
+
+**STOP.** Two faults in behaviour that the sections above do not name. Both go to a builder who
+writes the failing test first.
+
+1. **An AI still gets new camera pictures of the room after Pause.** `mcp_route::respond` no longer
+   asks for a picture while paused, but `live.rs` `tick_camera` (777-800) never looks at Pause. It
+   makes the companion's view for 15 s after the last request (`recent_view_request(15)` in
+   `companion_view.rs`), up to twice a second, and with the view on *live camera* it takes each one
+   through `CameraHub::latest`. An AI that called over MCP just before Pause can call
+   `companion_view` while paused and is given pictures taken after it. With a phone, or a program
+   with a phone link's token, reading `/api/companion/view.png`, this has no end: both read the same
+   picture. So "the last picture there was" (above, `docs/developers/mcp.md`, the comment in
+   `mcp_route.rs`) is not true yet. `while_paused_an_ai_may_read_...` misses it: no call comes
+   before its Pause. Test wanted: live camera view, one MCP call, Pause, a new camera frame, and
+   `companion_view` must not hold it; again with a phone reading the view.
+2. **What is under way waits for the disk before it stops.** `keep_programs_paused` (`pause.rs`
+   72-103) shuts the MCP gate, then writes the note (`keep_pause`, line 96), and only then calls
+   `stop_everything` (line 101), all on the draw thread. A lock another lumap holds costs up to 2 s
+   (`LOCK_WAIT`); a write also waits for `sync_all`; a disk that does not answer has no limit. Until
+   then the program's pattern stays on the wall and its recording films on. The retry every 3 s
+   does not wait for the lock, but reads and writes on the draw thread too. A revoke in the same
+   frame writes even before the MCP gate shuts. Wanted: stop first, and write where no frame waits.
+   Test: hold the lock file, press Pause, and the pattern is gone before the note is tried.
+
+What was read and found to hold:
+
+- **Starts paused.** A missing file is not paused; one that is there and cannot be read, or made no
+  sense, is. The note is written in `keep_pause` alone, from `lab.paused`, which only the pill and
+  the palette set to false.
+- **Two windows.** Only a person's own Resume in one window lets the other start unpaused. No lab
+  action or MCP tool starts a lumap or presses Resume. It can wait on the to-do, which does not
+  name the restart yet.
+- **The Co-Pilot.** Commands reach the editor through `service_tools` alone. What it may do while
+  paused is `lumap_query`, `preflight_check` and `hand_over` (whose yes is refused). None attaches
+  a picture: `BusTools` always answers with `attachment: None`. The scan it started and
+  `lumap assistant` are on the to-do, (3) and (4).
+- **Who resumes.** `LabPlugin::input_hook` marks a frame as the lab's when the lab's events are in
+  it or came after a person's last press. A click or Enter counts in the frame its event comes in,
+  so the lab's is refused, also with a person's input in the same frame. A person's press in a
+  later frame counts as theirs; the lab can wait for one and cannot make one. Input another
+  program sends through the operating system looks like a person's.
+- **The gates.** Every lab request goes through `LabCore::handle`, every MCP call through
+  `McpGate::take`. The way round them for the camera is fault 1.
+- **The key.** `McpGate`, `Held` and `Key` have no `Debug`, that of `ThisComputer` leaves the keys
+  out, and no log line, status or phone state was found with one. It is still in argv and `?token=`
+  of the copied set-up, and in `this-computer.bad.toml` when the file made no sense. The Revoke
+  card does not say that another open window still takes the old key; the to-do does, (2).
+- **Lengths.** `web/mod.rs` 999, `panels/mod.rs` 997, `assistant.rs` 990. The limit is 1000 and
+  1000 passes.
+- **As the compiler:** nothing found that certainly fails.
