@@ -6,6 +6,7 @@ use super::super::camera::fakes::listed;
 use super::super::camera::CameraHub;
 use super::super::vision::Seen;
 use super::super::{Editor, LumapApp};
+use lumap_core::camlearn::CamLearn;
 use lumap_core::cammap::{CamKey, Gesture};
 use lumap_core::geom::Vec2;
 use lumap_core::midimap::MidiMode;
@@ -217,6 +218,32 @@ fn one_visit_fires_an_automation_once_and_a_gesture_needs_no_tie() {
         }
     }
     assert_eq!(times.len(), 2, "{times:?}");
+    assert!(app.editor.rules.engine.last_fired("stop").is_some());
+}
+
+#[test]
+fn a_live_show_answers_people_and_teaches_nothing() {
+    let mut app = app();
+    let fist = RuleTrigger::HandGesture {
+        gesture: "fist".into(),
+    };
+    app.editor.add_rule(automation("stop", fist));
+    app.editor.cam_learn = Some(CamLearn::new("/cue/go", MidiMode::Button, false));
+    let closed = Seen {
+        gestures: vec![GestureReading {
+            gesture: Gesture::Fist,
+            value: 1.0,
+        }],
+        ..Seen::default()
+    };
+    app.camera_events(&closed);
+    assert!(app.editor.cam_learn.is_some());
+    assert!(app.editor.rules.engine.last_fired("stop").is_none());
+
+    app.camera_events(&Seen::default());
+    app.editor.show_mode = true;
+    app.camera_events(&closed);
+    assert!(app.editor.cam_learn.is_none());
     assert!(app.editor.rules.engine.last_fired("stop").is_some());
 }
 
