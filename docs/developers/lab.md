@@ -117,8 +117,9 @@ action list.
   surface lies on it, `moved` how far the farthest corner went); `checker` puts a
   checkerboard on it in the same undo step. While a scan runs, `scan_story` says how it is going: what it is doing with the pattern
   that is up (`stage`), how exactly pixels are placed so far (`precision`, in projector pixels
-  across and down), and how clearly each stripe pair read (`pairs`). `POST /lab/act` runs one or
-  more editor actions.
+  across and down), how clearly each stripe pair read (`pairs`), and what is being set on the
+  camera (`camera_setting`) and what became of that (`camera`, `null` until the photos are
+  taken). `POST /lab/act` runs one or more editor actions.
 - `GET /lab/camera/drift` compares a fresh camera picture with each scan's photo of the room
   and answers, per projector, how far the camera has moved since that scan (`dx`, `dy`,
   `moved` in camera pixels; `score` and `sure` say how well the pictures matched). The light

@@ -145,6 +145,8 @@ pub struct Actions {
     pub scan_closeups: Option<bool>,
     /// Check the camera before each scan, or not (the setting).
     pub prove_camera: Option<bool>,
+    /// Set the camera for each scan, or not (the setting).
+    pub set_camera_for_scan: Option<bool>,
     /// Check whether the camera opened by this key sees the projectors.
     pub check_sees: Option<String>,
     /// What the camera opened by this key is meant to look at.

@@ -16,6 +16,8 @@ pub mod speakers_card;
 pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
 /// The checkbox that has the camera checked before a scan.
 pub const PROVE_CAMERA: &str = "Check that the camera sees the wall before a scan";
+/// The checkbox that has a webcam's focus and exposure held during a scan.
+pub const SET_CAMERA: &str = "Let lumap set the camera for a scan";
 
 /// Why "Keep the room running" is greyed out for a show with no file.
 pub const START_UP_NEEDS_A_FILE: &str =
@@ -232,6 +234,19 @@ fn settings_body(
         .changed()
     {
         actions.prove_camera = Some(prove);
+    }
+
+    let mut set = settings.set_camera_for_scan;
+    if ui
+        .checkbox(&mut set, SET_CAMERA)
+        .on_hover_text(
+            "Before the stripes, lumap finds the focus and exposure that suit the wall and holds \
+             them, which takes about 15 seconds. The camera gets its own settings back when the \
+             scan ends. This works with webcams on Windows; other cameras choose for themselves.",
+        )
+        .changed()
+    {
+        actions.set_camera_for_scan = Some(set);
     }
 
     crate::theme::section_header(ui, "Keeping lumap current");

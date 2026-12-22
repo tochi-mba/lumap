@@ -111,6 +111,7 @@ pub(super) fn show(
     for note in session.notes() {
         ui.add(egui::Label::new(RichText::new(note).weak()).wrap());
     }
+    camera_told(ui, session);
     if !skipped.is_empty() {
         ui.label(
             RichText::new(format!(
@@ -149,6 +150,13 @@ fn follow_advice(
                              onto its edges in the wall photo."
                 .into();
         }
+    }
+}
+
+/// What lumap set on the camera for the scan, or why it could not.
+pub(super) fn camera_told(ui: &mut egui::Ui, session: &ScanSession) {
+    if let Some(told) = session.camera_told() {
+        ui.add(egui::Label::new(RichText::new(told).weak().small()).wrap());
     }
 }
 

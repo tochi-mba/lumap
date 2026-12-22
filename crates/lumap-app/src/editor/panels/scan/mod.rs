@@ -195,6 +195,7 @@ fn sheet_body(
             } else {
                 ui.label(RichText::new(why).color(crate::theme::LIVE));
             }
+            done::camera_told(ui, session);
             if !editor.scans.ready().is_empty() {
                 ui.add_space(4.0);
                 ui.label(

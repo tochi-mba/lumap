@@ -1784,6 +1784,7 @@ Set up
 Set up my room
 Set zone follower pin
 Setting
+Setting the camera: focus
 Setting type
 Settings...
 Shade

@@ -56,6 +56,33 @@ black bars take up more than half of the camera's picture.* The bars never stop 
 half the scan checks again by itself (once per projector; after that, *Check again*). *Scan
 anyway* scans with the view as it is.
 
+**lumap sets the camera.** A webcam that hunts for focus or changes its exposure while the stripes
+are up spoils the reading, so on Windows lumap sets it before the first photo. The sheet says
+*Setting the camera: focus* while it does, for about 20 seconds with each projector:
+
+1. The camera settles on fine stripes by itself, and lumap photographs black and white the way the
+   camera makes them. Then it holds the white balance.
+2. lumap picks the longest exposure, from 1/64 to 1/16 of a second, at which a white wall is just
+   short of pure white. It adds gain only when white is still dim after that. If the camera's own
+   picture was as good or better, or the camera has no exposure that long, it keeps its own.
+3. It moves the lens through its range and keeps the place where the stripes are sharpest. If
+   autofocus was as good, the lens is held where autofocus had it, and if holding it makes the
+   picture softer, autofocus stays on.
+
+lumap also checks that the picture really follows what the camera says it did. If it does not,
+everything goes back and the scan runs with the camera's own choices.
+
+The camera gets its own settings back when the scan ends: finished, stopped, blacked out, when a
+show starts, and when lumap closes. If lumap crashes or the camera is unplugged, or if it does not
+take a setting back, lumap tries again when it next starts. A setting you change in the camera's
+own app during the scan stays as you set it.
+
+The results say what was set, what was left as it was, or that the camera could not be set. They
+also say when the camera avoids flicker for 60 Hz mains in a country with 50 Hz, or the other way
+round: that can leave faint bands in its picture, and you change it in the camera's own app.
+Phones, network cameras and action cameras choose for themselves, as before. *Let lumap set the
+camera for a scan* in Settings turns this off.
+
 **When the wall comes out pure white.** Nothing can be read where a photo is
 [clipped](scan-details.md#how-the-scan-checks-itself), so lumap deals with that before the stripes:
 
@@ -64,9 +91,9 @@ anyway* scans with the view as it is.
    down and looks again, at most three times. The room going darker is meant: the scan sheet
    says so, and the stripes stay at that level. The next projector starts at full light.
 3. If that is not enough, the scan stops and says whose light it is. For the projector's own
-   light, turn the camera's exposure down, or put a lamp on so that the camera turns it down
-   itself. For the room's light, close the curtain, switch the lamp off, or turn the camera's
-   exposure down. A television or a lamp that is only a small part of the view does not count.
+   light, put a lamp on so that the camera lowers its exposure, or lower it in the camera's own
+   app. For the room's light, close the curtain or switch the lamp off. A television or a lamp
+   that is only a small part of the view does not count.
 
 If the light changes during the stripes and white is photographed again, the new photo replaces
 the old one everywhere, the colour picture of the wall too.
@@ -201,7 +228,7 @@ The result says where it could not read the wall, as numbered spots. Point at on
 
 | Spot | What happened | What helps |
 |---|---|---|
-| *Too-bright* | The camera saw pure white. | lumap already turned its light down if much of the wall was like this. Turn the camera's exposure down, then scan again. For one glossy thing, press *Sharpen unsure spots*. |
+| *Too-bright* | The camera saw pure white. | lumap already turned its light down if much of the wall was like this. Lower the exposure in the camera's own app if it has one, then scan again. For one glossy thing, press *Sharpen unsure spots*. |
 | *Washed-out* | The room's light was stronger than the projector. | Close the curtains or dim the lights, then scan again. |
 | *Blurry* | The finest stripes were too soft to read. | Focus the projector or the camera, or press *Sharpen unsure spots*. |
 | *lit by bounced light* | Light bounced off a bright wall or object nearby and flipped wide stripes. | Aim the projector more straight on, cover the reflecting wall, or scan that area again on its own. |

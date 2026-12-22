@@ -108,7 +108,7 @@ fn scan_exposed(name: &str, exposure: fn(u64) -> f64) -> (ScanSession, BTreeSet<
                 s.tick(&mut editor, &mut hub, now);
                 s.finished()
             };
-            assert!((0..30).any(|_| eventually(&mut done)));
+            assert!((0..6).any(|_| eventually(&mut done)));
             break;
         }
     }

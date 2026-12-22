@@ -210,6 +210,11 @@ impl LumapApp {
             self.settings.prove_camera = on;
             self.settings.save();
         }
+        if let Some(on) = actions.set_camera_for_scan {
+            // A scan that runs keeps what it began with.
+            self.settings.set_camera_for_scan = on;
+            self.settings.save();
+        }
         if let Some((key, looks_at)) = actions.looks_at.clone() {
             self.editor
                 .edit(move |p| p.camera.set_looks_at(&key, looks_at));

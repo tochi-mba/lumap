@@ -167,6 +167,22 @@ impl ApplicationHandler<UserEvent> for Loop<'_> {
 
 /// How long closing lumap waits for the phones' file to be written.
 const PHONE_WRITES_AT_CLOSE: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long it waits for a camera to get its own settings back from a scan that still ran. What
+/// takes longer is done when lumap next starts.
+const CAMERA_BACK_AT_CLOSE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// What is finished once the app and its windows are gone, however it was closed: nobody waits
+/// for a window that does not answer.
+pub(super) fn finish_after_the_app() {
+    // A phone removed (or allowed) a moment before closing is written before lumap goes.
+    if !lumap_session::state::Editor::finish_phone_writes(PHONE_WRITES_AT_CLOSE) {
+        log::warn!("phones: closing before the list of phones was saved");
+    }
+    // The scan went with the app, which is when it hands the camera back.
+    if !lumap_session::camera::keep::finish(CAMERA_BACK_AT_CLOSE) {
+        log::warn!("a camera has not got its own settings back; the next start does that");
+    }
+}
 
 /// Runs the app `create` makes in a window of its own until it closes.
 pub fn run(
@@ -194,11 +210,7 @@ pub fn run(
     };
     let ran = event_loop.run_app(&mut app);
     drop(app);
-    // A phone removed (or allowed) a moment before closing is written before lumap goes,
-    // however the loop ended.
-    if !lumap_session::state::Editor::finish_phone_writes(PHONE_WRITES_AT_CLOSE) {
-        log::warn!("phones: closing before the list of phones was saved");
-    }
+    finish_after_the_app();
     ran?;
     let made = made.borrow_mut().take();
     let asked = told.borrow().as_ref().is_some_and(|t| t.closing.get());

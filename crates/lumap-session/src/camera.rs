@@ -3,6 +3,7 @@
 
 pub use lumap_sources::camera_hub::*;
 
+pub mod keep;
 pub mod upright;
 
 use lumap_sources::Frame;

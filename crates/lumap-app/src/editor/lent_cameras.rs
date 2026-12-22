@@ -1,8 +1,11 @@
-//! Which camera a feature may open, and which are lent to another app meanwhile.
+//! Which camera a feature may open, which are lent to another app meanwhile, and a camera's own
+//! settings while a scan holds others.
 
 use super::super::camera::Lent;
 use super::super::LumapApp;
 use super::BUSY;
+use lumap_session::camera::keep;
+use std::path::PathBuf;
 
 impl LumapApp {
     /// Returns true when all cameras are busy or the specific `id_or_device` is marked busy.
@@ -57,6 +60,35 @@ impl LumapApp {
             }
         }
         self.lend_cameras();
+    }
+
+    /// Where a scan keeps the camera's own settings while it holds others; `None` when the
+    /// person wants the camera left alone.
+    pub(crate) fn own_camera_settings(&self) -> Option<PathBuf> {
+        self.settings.set_camera_for_scan.then(keep::path).flatten()
+    }
+
+    /// What comes before anything opens a camera: which are lent, and settings to put back.
+    pub(super) fn lend_and_put_back(&mut self) {
+        self.lend_cameras();
+        self.put_camera_back_after_a_crash();
+    }
+
+    /// Puts a camera's own settings back that a lumap which crashed during a scan could not:
+    /// when lumap has started, and when a camera is no longer lent, which nothing could be put
+    /// back on before. On a thread. A show that lumap starts with goes first.
+    fn put_camera_back_after_a_crash(&mut self) {
+        let live = &self.live;
+        let done = (live.camera_put_back.as_ref())
+            .is_some_and(|(all, keys)| *all == live.camera_busy && *keys == live.busy_cameras);
+        let scanning = self.scan.as_ref().is_some_and(|scan| !scan.finished());
+        if done || scanning || self.editor.show_mode {
+            return;
+        }
+        self.live.camera_put_back = Some((self.live.camera_busy, self.live.busy_cameras.clone()));
+        if let Some(path) = keep::path() {
+            keep::put_leftovers_back(self.camera.controls(), path);
+        }
     }
 
     /// The show's camera (its choice, or the first one), if there is a camera at all. `None`

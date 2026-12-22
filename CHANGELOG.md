@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- On Windows, a scan sets the webcam's focus, exposure, gain and white balance before the first photo, only where that makes a better picture than the camera's own, and puts the camera's own settings back afterwards, also after a crash.
 - Room effects have a **Big moment now** button: press it, or `E`, and the wall does its best thing at once, also from the phone, MIDI, OSC, a rule or a cue.
 - After a scan, one press on *Use these* puts a named surface on everything it found; tap anything to leave it out, and one Undo takes them all away.
 - A missing or broken file no longer puts a magenta pattern on the wall: the surface keeps its last picture or stays empty, lumap says what is wrong on your screen, and the picture returns by itself.

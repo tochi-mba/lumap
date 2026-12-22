@@ -98,6 +98,9 @@ pub struct LiveState {
     pub(super) desk: Option<Vision>,
     /// Watches the room through a camera that is there for the people in it.
     pub(super) people: Option<Vision>,
+    /// Which cameras were lent (all of them, or these) when settings a crash left on a camera
+    /// were last put back; `None` until that was done.
+    pub(super) camera_put_back: Option<(bool, std::collections::BTreeSet<String>)>,
     /// How far behind the wall the camera's picture ran in the last scan.
     pub camera_lag: Option<Duration>,
     /// Whether the camera has moved since the scans.
@@ -397,7 +400,8 @@ impl LumapApp {
         self.scan = Some(
             ScanSession::start(kind, &self.editor, &ids, &device, root, now)
                 .carefully(careful)
-                .behind(self.editor.seen_delay(&device)),
+                .behind(self.editor.seen_delay(&device))
+                .set_the_camera(self.own_camera_settings()),
         );
         self.live.outcome = None;
         self.live.settled = false;
@@ -560,6 +564,7 @@ impl LumapApp {
                     "careful": session.carefully_scanned(),
                     "warnings": self.live.warnings,
                     "notes": session.notes(),
+                    "camera": session.camera_told(),
                 }))
             }
             Phase::Failed(e) => {
@@ -684,7 +689,7 @@ impl LumapApp {
     /// content, and the camera picture panels asked for.
     pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
         // Before anything opens a camera: one lent to another app stays closed.
-        self.lend_cameras();
+        self.lend_and_put_back();
         if self.live.camera_busy {
             // Turned off in lumap: no picture of the room stays on screen or in memory.
             panels::steps::camera_slots::forget_pictures(

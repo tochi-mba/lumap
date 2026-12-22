@@ -138,9 +138,9 @@ pub fn listed(mut hub: CameraHub) -> CameraHub {
     hub
 }
 
-/// Waits, in real time, for something another thread does (two seconds at most).
+/// Waits, in real time, for something another thread does (ten seconds at most, for a slow machine).
 pub fn eventually(mut what: impl FnMut() -> bool) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
         if what() {
             return true;

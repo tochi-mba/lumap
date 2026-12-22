@@ -25,7 +25,9 @@
 //! it: a picture that stopped changing is not an empty room.
 
 use crate::live_input::camera::actioncam::needs_restart;
-use crate::live_input::camera::{self, CameraBackend, CameraInfo, CameraStream, Reopener, LOOK};
+use crate::live_input::camera::{
+    self, CameraBackend, CameraControls, CameraInfo, CameraStream, Reopener, LOOK,
+};
 use crate::Frame;
 use std::collections::BTreeSet;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -168,6 +170,9 @@ pub struct CameraHub {
     /// Who uses which camera now, by the key it is opened by.
     users: Vec<(String, User)>,
 }
+
+/// Gives what can be set on the camera opened by a key.
+pub type ControlsOf = Box<dyn Fn(&str) -> Option<Arc<dyn CameraControls>> + Send>;
 
 /// Which cameras are lent to another app (a phone taking a call, a webcam in a video meeting).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -376,6 +381,19 @@ impl CameraHub {
     #[must_use]
     pub fn is_lent(&self, device: &str) -> bool {
         self.lent.has(device)
+    }
+
+    /// Finds what can be set on a camera, for use on another thread: `None` for one that cannot
+    /// be set and for one lent to another app now.
+    #[must_use]
+    pub fn controls(&self) -> ControlsOf {
+        let (backend, lent) = (Arc::clone(&self.backend), self.lent.clone());
+        Box::new(move |device: &str| {
+            if lent.has(device) {
+                return None;
+            }
+            backend.controls(device)
+        })
     }
 
     /// The camera a show that names none means, as far as it is known without listing the

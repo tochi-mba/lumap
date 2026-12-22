@@ -1,7 +1,10 @@
 //! A stand-in camera for tests and the app's UI tests: frames come from a function of the frame
 //! number, either on a timer or only when the test asks.
 
-use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
+use super::{
+    camera_error, lock, CameraBackend, CameraControls, CameraInfo, CameraStream, CaptureSettings,
+    FakeControls, Slot,
+};
 use crate::{Frame, SourceError};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -36,6 +39,8 @@ pub struct FakeCamera {
     closes: Arc<AtomicUsize>,
     /// What opening says while it refuses to.
     refusal: Mutex<Option<String>>,
+    /// What can be set on its cameras, when anything can.
+    controls: Option<Arc<FakeControls>>,
 }
 
 impl FakeCamera {
@@ -92,7 +97,15 @@ impl FakeCamera {
             opens: AtomicUsize::new(0),
             closes: Arc::new(AtomicUsize::new(0)),
             refusal: Mutex::new(None),
+            controls: None,
         }
+    }
+
+    /// The same cameras, which can be set through `controls`.
+    #[must_use]
+    pub fn with_controls(mut self, controls: Arc<FakeControls>) -> Self {
+        self.controls = Some(controls);
+        self
     }
 
     /// Current simulated elapsed time for [`FakeCamera::stepped_timed`].
@@ -201,6 +214,11 @@ impl CameraBackend for FakeCamera {
         lock(&self.streams).push(Arc::downgrade(&stream));
         self.opens.fetch_add(1, Ordering::AcqRel);
         Ok(stream)
+    }
+
+    fn controls(&self, _device: &str) -> Option<Arc<dyn CameraControls>> {
+        let controls = Arc::clone(self.controls.as_ref()?);
+        Some(controls)
     }
 }
 

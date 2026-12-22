@@ -346,6 +346,8 @@ fn scan_story(scan: &crate::editor::scan::ScanSession) -> Value {
         "lag_ms": scan.lag().map(|l| l.as_millis()),
         "aiming": scan.aim_view().map(lumap_vision::framing::Framing::good),
         "dimmed": scan.dimmed(),
+        "camera_setting": scan.camera_setting(),
+        "camera": scan.camera_told(),
     })
 }
 

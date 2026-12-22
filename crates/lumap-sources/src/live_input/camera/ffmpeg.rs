@@ -8,7 +8,10 @@
 use super::parse::{explain, parse_avfoundation, parse_dshow, parse_v4l2, Banner};
 use super::reap::{self, Ending};
 use super::PREFERRED_SIZE;
-use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
+use super::{
+    camera_error, lock, CameraBackend, CameraControls, CameraInfo, CameraStream, CaptureSettings,
+    Slot,
+};
 use crate::camera_hub::health::{NONE_AT_ALL, NO_SUCH, SILENT, STOPPED};
 use crate::video::Tools;
 use crate::{Frame, SourceError};
@@ -329,6 +332,19 @@ impl CameraBackend for FfmpegCamera {
             }
         }
         Err(camera_error(&camera.name, explain(&reason)))
+    }
+
+    /// `DirectShow` cameras can be set, on Windows itself. The first camera, unnamed, cannot:
+    /// which one that is may change before it is set back.
+    fn controls(&self, device: &str) -> Option<Arc<dyn CameraControls>> {
+        #[cfg(target_os = "windows")]
+        {
+            if self.api == Some(Api::Dshow) && !device.is_empty() {
+                return Some(Arc::new(super::controls_win::controls(device)));
+            }
+        }
+        let _ = device;
+        None
     }
 }
 

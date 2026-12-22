@@ -52,6 +52,9 @@ fn pixels(v: f64) -> String {
 
 /// What the scan knows so far, in one line.
 fn headline_text(session: &ScanSession) -> String {
+    if let Some(setting) = session.camera_setting() {
+        return setting.into();
+    }
     match session
         .preview()
         .and_then(lumap_session::scan::preview::Preview::precision)
@@ -432,6 +435,13 @@ const DIMMED: &str = "The wall came out pure white in the camera's photo, so lum
 fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
     if progress.phase != Phase::Showing {
         return None;
+    }
+    if session.camera_setting().is_some() {
+        return Some(
+            "lumap finds the focus and exposure that suit this wall. The camera gets its own \
+             settings back after the scan."
+                .into(),
+        );
     }
     if session.camera_starting() {
         return Some(match session.camera_problem() {

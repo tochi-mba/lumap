@@ -86,6 +86,8 @@ pub struct Settings {
     pub scan_closeups: bool,
     /// Before a scan, check that the camera sees the projectors' light.
     pub prove_camera: bool,
+    /// For a scan, hold a webcam's focus and exposure, and put its own settings back after it.
+    pub set_camera_for_scan: bool,
     /// Power, battery, and OS Energy Saver efficiency preferences.
     pub power: PowerSettings,
     /// AI Assistant panel, budget, model, and photo-sending consent preferences.
@@ -669,6 +671,7 @@ impl Default for Settings {
             record_folder: String::new(),
             scan_closeups: true,
             prove_camera: true,
+            set_camera_for_scan: true,
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,

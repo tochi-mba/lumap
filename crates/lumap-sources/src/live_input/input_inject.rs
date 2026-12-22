@@ -400,6 +400,13 @@ pub fn parse_desktop_reply(line: &str) -> DesktopSecurityState {
     }
 }
 
+/// A hidden `PowerShell` that runs `script` and answers one line with one line. It ends with
+/// what is returned, and with lumap.
+#[cfg(target_os = "windows")]
+pub(super) fn line_helper(script: &str) -> Result<Box<dyn LineHelper>, String> {
+    Ok(Box::new(win_helper::Worker::spawn_script(script)?))
+}
+
 #[cfg(target_os = "windows")]
 mod win_helper {
     use std::io::{BufRead, BufReader, Write};
@@ -525,7 +532,7 @@ public static class LumapInput {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()
-                .map_err(|e| format!("Could not start Windows input helper: {e}"))?;
+                .map_err(|e| format!("Could not start a Windows helper: {e}"))?;
             let stdin = child.stdin.take().ok_or("No helper stdin")?;
             let stdout = BufReader::new(child.stdout.take().ok_or("No helper stdout")?);
             Ok(Self {

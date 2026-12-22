@@ -26,6 +26,9 @@ mod actioncam_opening_tests;
 mod actioncam_rtp;
 mod actioncam_tally;
 mod actioncam_wire;
+mod controls;
+#[cfg(target_os = "windows")]
+mod controls_win;
 mod fake;
 mod ffmpeg;
 mod jpeg_facts;
@@ -54,6 +57,7 @@ pub use actioncam::{
     ActionCamBackend, ActionCamConfig, RtpJpegReassembler, ACTIONCAM_AWAY_MSG, ACTIONCAM_BUSY_MSG,
     ACTIONCAM_SIZE, ACTIONCAM_SPENT_ADVICE,
 };
+pub use controls::{CameraControls, Control, ControlKind, FakeControls, HelperControls};
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
 pub use names::without_names;
@@ -163,6 +167,11 @@ pub trait CameraBackend: Send + Sync {
         device: &str,
         settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError>;
+    /// What can be set on the camera opened by `device`; `None` when this way of reaching
+    /// cameras cannot set any. Asks nothing yet and returns at once.
+    fn controls(&self, _device: &str) -> Option<Arc<dyn CameraControls>> {
+        None
+    }
 }
 
 /// The platform's cameras as one backend: a Wi-Fi action camera (`actioncam://host:port`, or
@@ -275,6 +284,13 @@ impl CameraBackend for CompositeCameraBackend {
             self.actioncam
                 .open(&format!("actioncam://{device}"), settings)
         }
+    }
+
+    fn controls(&self, device: &str) -> Option<Arc<dyn CameraControls>> {
+        if is_netcam_key(device) || is_actioncam_key(device) {
+            return None;
+        }
+        self.devices.controls(device)
     }
 }
 

@@ -22,6 +22,9 @@ impl ScanSession {
             self.fail(editor, BLACKOUT_STOPPED);
             return;
         }
+        if hub.is_lent(&self.camera) {
+            self.camera_set.lent();
+        }
         match self.phase {
             Phase::Showing => self.show(editor, hub, now),
             Phase::Decoding => self.collect_workers(editor),
@@ -32,6 +35,10 @@ impl ScanSession {
             // Keep the camera running so the sheet can show what it sees while aiming.
             Phase::Adjust(_) => self.aim(hub, now),
             Phase::Done | Phase::Failed(_) | Phase::Cancelled => {}
+        }
+        // The camera gets its own settings back with the last photo, not with the last result.
+        if !matches!(self.phase, Phase::Showing | Phase::Adjust(_)) {
+            self.camera_set.give_back();
         }
     }
 
@@ -102,6 +109,9 @@ impl ScanSession {
         }
         if seen > 0 {
             self.live_since.get_or_insert(now);
+        }
+        if self.setting_camera(editor, hub, stream.as_ref(), (id.as_str(), w, h), now) {
+            return;
         }
         let leading = !self.shown
             && self.frame == 0

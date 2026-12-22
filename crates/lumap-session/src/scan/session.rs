@@ -259,6 +259,8 @@ pub struct ScanSession {
     story: story::Story,
     /// The projector's light, turned down when it burns the camera's picture.
     dimming: dimming::Dimming,
+    /// The camera's focus and exposure, held for the scan.
+    camera_set: camera_set::CameraSet,
     workers: Vec<Receiver<WorkerResult>>,
     purpose: Purpose,
     scans: Vec<ScanData>,
@@ -362,6 +364,7 @@ impl ScanSession {
             preview: None,
             story: story::Story::default(),
             dimming: dimming::Dimming::default(),
+            camera_set: camera_set::CameraSet::default(),
             workers: Vec::new(),
             purpose: Purpose::Room,
             scans: Vec::new(),
@@ -451,6 +454,7 @@ impl ScanSession {
             self.framing = None;
             self.preview = None;
             self.dimming.again();
+            self.set_camera_again();
         }
     }
 
@@ -611,6 +615,7 @@ impl ScanSession {
     }
 
     fn restore(&mut self, editor: &mut Editor) {
+        self.camera_set.give_back();
         editor.scan_pattern = None;
         editor.open_outputs.clone_from(&self.restore_open);
     }
@@ -626,6 +631,8 @@ impl Drop for ScanSession {
 #[path = "adopt.rs"]
 mod adopt;
 pub use adopt::viewpoints_left;
+#[path = "camera_set.rs"]
+mod camera_set;
 #[path = "careful.rs"]
 pub mod careful;
 #[path = "checks.rs"]
