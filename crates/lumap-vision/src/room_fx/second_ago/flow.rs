@@ -5,7 +5,7 @@
 //! shows a time of its own.
 
 use super::figures::{line, Canon, Wall};
-use super::panes::Pane;
+use super::panes::{Pane, Panes};
 use crate::image::Rgba;
 use crate::paint::light;
 use crate::room_fields::RoomFields;
@@ -98,14 +98,11 @@ struct Strand {
 }
 
 impl Flow {
-    pub fn new(fields: &RoomFields, wall: &super::panes::Panes) -> Self {
+    pub fn new(fields: &RoomFields, wall: &Panes) -> Self {
         let (w, h) = (fields.width as usize, fields.height as usize);
         let steps = fields.steps_proj.data.len() == w * h;
-        let seams = (0..if fields.edge_dt.data.len() == w * h {
-            w * h
-        } else {
-            0
-        })
+        let known = fields.edge_dt.data.len().min(w * h);
+        let seams = (0..known)
             .filter_map(|i| {
                 let step = if steps {
                     fields.steps_proj.data[i]

@@ -112,7 +112,7 @@ fn a_raised_hand_reaches_each_figure_a_step_later_than_the_one_before() {
             }
         }
     }
-    let [now, one, two] = first.map(|t| t.unwrap());
+    let [now, one, two] = first.map(Option::unwrap);
     let step = f64::from(STEP);
     assert!(now < 0.3, "round the person it is there at once: {now}");
     assert!(
