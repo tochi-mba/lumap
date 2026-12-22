@@ -116,8 +116,8 @@ see [Widgets](https://tochi-mba.github.io/lumap/docs/design/widgets.html) and [C
 - **Build projection-mapped games (Unity / Godot over Spout + the Complete Game Kit):** Export
   `stage.json` (v2: flat corners, masks, roles, room features, readable places, the controller),
   `stage_template.png`, each projector's baked warp, and Unity Built-in / URP / HDRP, Godot 4
-  and TouchDesigner starter packs via **Interactive → Game Mode → For game developers → Export Complete Game
-  Kit...** (or `lumap export-stage show.lumap.toml --out Assets/StreamingAssets --complete`;
+  and TouchDesigner starter packs via **Interactive → Game Mode → For game developers → Export
+  Complete Game Kit...** (or `lumap export-stage show.lumap.toml --out Assets/StreamingAssets --complete`;
   see [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html)). Render your game to a flat
   sRGB Spout texture over pure `#000000` black - lumap handles all projector `source_quad` warps,
   focus protection (`keep_game_focus`), Ambient fallback, camera Vision OSC events

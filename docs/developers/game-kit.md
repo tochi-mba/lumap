@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 related: [unity.md, ../interactive/game-mode.md, film-kit.md]
 ---
 # The game kit
