@@ -703,3 +703,64 @@ fn a_rename_still_reaches_every_place_a_delete_does() {
     );
     assert!(errors(&p).is_empty(), "{:?}", errors(&p));
 }
+
+#[test]
+fn a_forgotten_lamp_goes_from_the_cues_and_the_ones_after_it_keep_their_looks() {
+    let mut p = demo_project();
+    for (id, red) in [("a", 1), ("b", 2), ("c", 3)] {
+        p.game
+            .set_pad_role(id, crate::haptics::ControllerRole::RoomLamp, None);
+        p.game.lamp_mut(id).rgb = Some([red, 0, 0]);
+    }
+    p.cues.push(Cue {
+        role: None,
+        wait_for_go: false,
+        id: CUE.into(),
+        name: "Opening".into(),
+        fade_seconds: 0.0,
+        follow_seconds: None,
+        values: crate::cues::capture(&p),
+    });
+    p.midi.mappings = vec![
+        midi(1, "/game/lamp/2/brightness"),
+        midi(2, "/game/lamp/3/brightness"),
+    ];
+    p.rules = vec![rule(
+        "lamps",
+        RuleTrigger::RoomActive,
+        vec![
+            param("/game/lamp/1/brightness"),
+            param("/game/lamp/2/brightness"),
+        ],
+    )];
+    let kept = |p: &Project, n: usize| {
+        let value = p.cues[0].values.get(&format!("/game/lamp/{n}/rgb"));
+        value.cloned()
+    };
+    let text = |t: &str| Some(ParamValue::Text(t.into()));
+    p.forget_pad("b");
+    assert_eq!(p.game.lamp_number("c"), Some(2));
+    assert_eq!(kept(&p, 1), text("#010000"));
+    assert_eq!(
+        kept(&p, 2),
+        text("#030000"),
+        "c's own, under its new number"
+    );
+    assert_eq!((kept(&p, 3), p.cues[0].lamps()), (None, 2));
+    assert_eq!(p.midi.mappings, [midi(2, "/game/lamp/2/brightness")]);
+    assert_eq!(p.rules[0].actions, [param("/game/lamp/1/brightness")]);
+
+    // The same controller under its own name at last: nothing is lost. One with a part of its
+    // own already: what was kept for the other goes.
+    p.same_pad("a", "d");
+    assert_eq!(p.game.lamp_number("d"), Some(1));
+    assert_eq!(
+        (kept(&p, 1), kept(&p, 2)),
+        (text("#010000"), text("#030000"))
+    );
+    p.same_pad("d", "c");
+    assert_eq!(p.game.lamp_number("c"), Some(1));
+    assert_eq!((kept(&p, 1), kept(&p, 2)), (text("#030000"), None));
+    p.forget_pad("nobody");
+    assert_eq!(p.cues[0].lamps(), 1);
+}

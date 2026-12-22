@@ -199,6 +199,18 @@ impl GameConfig {
             .map(|(i, l)| (i + 1, l))
     }
 
+    /// What a cue keeps of every lamp, by address: its colour (`room` while it follows the
+    /// room's) and its brightness. One that is being played with keeps its record, so it is here
+    /// too. Where a lamp stands, which controller it is and whether it buzzes are no part of a look.
+    pub(crate) fn lamp_looks(&self) -> impl Iterator<Item = (String, ParamValue)> + '_ {
+        self.lamps.iter().enumerate().flat_map(|(i, lamp)| {
+            ["rgb", "brightness"].into_iter().filter_map(move |what| {
+                let value = lamp.param(&[what])?;
+                Some((format!("/game/lamp/{}/{what}", i + 1), value))
+            })
+        })
+    }
+
     /// Gives the controller `id` a role. `room_pad` is the controller feeding the room now: the
     /// first time a lamp is chosen, the place kept for "the controller" becomes that lamp's if
     /// it is the same one.
@@ -219,10 +231,13 @@ impl GameConfig {
     }
 
     /// Forgets everything the show keeps about the controller `id`: its role, and its place,
-    /// colour and buzz as a lamp.
-    pub fn forget_pad(&mut self, id: &str) {
+    /// colour and buzz as a lamp. Returns the number of the lamp that went: those after it have
+    /// moved up one, so call [`crate::project::Project::forget_pad`], which tells the cues.
+    pub(crate) fn forget_pad(&mut self, id: &str) -> Option<usize> {
+        let gone = self.lamp_number(id);
         self.controller_roles.retain(|b| b.id != id);
         self.lamps.retain(|l| l.id != id);
+        gone
     }
 
     /// Two controllers turned out to be each other (Windows gave them each other's places):
@@ -243,14 +258,15 @@ impl GameConfig {
     }
 
     /// The controller known as `old` until now is `new`: its part and its place in the room are
-    /// that one's, unless `new` has a part of its own already.
-    pub fn same_pad(&mut self, old: &str, new: &str) {
+    /// that one's, unless `new` has a part of its own already. Returns the number of a lamp that
+    /// went, as [`Self::forget_pad`] does.
+    pub(crate) fn same_pad(&mut self, old: &str, new: &str) -> Option<usize> {
         if self.controller_roles.iter().any(|r| r.id == new) {
-            self.forget_pad(old);
-            return;
+            return self.forget_pad(old);
         }
-        self.lamps.retain(|l| l.id != new);
+        let gone = self.forget_pad(new);
         self.swap_pads(old, new);
+        gone
     }
 
     /// Where the controller `id` stands in the room: a lamp's own place, or, while no lamp is

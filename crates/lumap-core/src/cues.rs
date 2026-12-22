@@ -1,12 +1,13 @@
 //! Cues: stored looks, and the runner that crossfades between them.
 //!
-//! A cue is a snapshot of live parameters (opacities, visibility, levels, blackout,
-//! transport). GO fades from the current values to the cue's values over the cue's fade time:
-//! numbers interpolate, booleans switch half way. A cue with a follow time sends the next cue
-//! by itself that many seconds after its own GO, so a list of them plays as a show with nobody
-//! at the keyboard. The runner is pure: it is fed the clock and yields patches, so it is tested
-//! without a window.
+//! A cue is a snapshot of live parameters (opacities, visibility, levels, transport, the light
+//! of the room and of each of its lamps). GO fades from the current values to the cue's values
+//! over the cue's fade time: numbers interpolate, booleans switch half way, a lamp's own colour
+//! goes through the colours between. A cue with a follow time sends the next cue by itself that
+//! many seconds after its own GO, so a list of them plays as a show with nobody at the keyboard.
+//! The runner is pure: it is fed the clock and yields patches, so it is tested without a window.
 
+use crate::haptics::LightbarConfig;
 use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::project::Project;
 use serde::{Deserialize, Serialize};
@@ -96,6 +97,15 @@ impl Cue {
             }
         }
     }
+
+    /// How many of the room's lamps this cue keeps the colour of.
+    #[must_use]
+    pub fn lamps(&self) -> usize {
+        self.values
+            .keys()
+            .filter(|a| a.starts_with("/game/lamp/") && a.ends_with("/rgb"))
+            .count()
+    }
 }
 
 /// Addresses a cue captures, for one project.
@@ -120,6 +130,7 @@ pub fn live_addresses(project: &Project) -> Vec<String> {
     for p in ["r", "g", "b", "brightness"] {
         out.push(format!("/lightbar/{p}"));
     }
+    out.extend(project.game.lamp_looks().map(|(address, _)| address));
     out
 }
 
@@ -158,6 +169,7 @@ pub fn capture(project: &Project) -> BTreeMap<String, ParamValue> {
         "/lightbar/brightness".into(),
         Number(f64::from(lb.brightness) / 100.0),
     );
+    out.extend(project.game.lamp_looks());
     out
 }
 
@@ -264,21 +276,62 @@ pub(crate) fn follow_wait(cue: &Cue) -> Option<f64> {
         .map(|w| w.max(0.0))
 }
 
-/// A parsed parameter address with where a fade takes it from (when that is known) and to.
-type Entry = (ParamAddress, Option<ParamValue>, ParamValue);
+/// The colours a lamp's light fades between, each channel `0..=255`.
+type Shades = ([f64; 3], [f64; 3]);
+/// A parsed parameter address with where a fade takes it from (when that is known) and to, and
+/// for a lamp's own colour, which is text, the light it shows at both ends.
+type Entry = (ParamAddress, Option<ParamValue>, ParamValue, Option<Shades>);
 /// What one fade moves.
 type Entries = Vec<Entry>;
 
 /// The patch that puts one faded parameter `t` of the way from where it was.
-fn faded((address, from, to): &Entry, t: f64) -> ParamPatch {
-    let value = match from {
-        Some(start) => blend_value(start, to, t),
-        None => to.clone(),
+fn faded((address, from, to, shades): &Entry, t: f64) -> ParamPatch {
+    let value = match (shades, from) {
+        (Some((a, b)), _) if t < 1.0 => {
+            let [r, g, b] = [0_usize, 1, 2].map(|i| (a[i] + (b[i] - a[i]) * t).round() as u8);
+            ParamValue::Text(format!("#{r:02x}{g:02x}{b:02x}"))
+        }
+        (_, Some(start)) => blend_value(start, to, t),
+        (_, None) => to.clone(),
     };
     ParamPatch {
         address: address.clone(),
         value,
     }
+}
+
+/// The light a lamp shows at both ends of a fade of its own colour from `from` to `goal`. A lamp
+/// that follows the room shows the room's light: the one the fade starts in, or the one the
+/// cue's values `to` bring the room to. `None` for any other address, and when nothing changes.
+fn lamp_shades(
+    project: &Project,
+    to: &BTreeMap<String, ParamValue>,
+    address: &ParamAddress,
+    from: &ParamValue,
+    goal: &ParamValue,
+) -> Option<Shades> {
+    let [game, lamp, _, what] = address.segments() else {
+        return None;
+    };
+    if game != "game" || lamp != "lamp" || what != "rgb" || from == goal {
+        return None;
+    }
+    let shade = |value: &ParamValue, room: &LightbarConfig| match value {
+        ParamValue::Text(t) if t.trim().eq_ignore_ascii_case("room") => {
+            let level = f64::from(room.brightness.min(100)) / 100.0;
+            Some(room.rgb.map(|c| f64::from(c) * level))
+        }
+        ParamValue::Text(t) => LightbarConfig::parse_spec(t).map(|(rgb, _, _)| rgb.map(f64::from)),
+        _ => None,
+    };
+    let now = project.game.lightbar;
+    let mut then = now;
+    for part in ["r", "g", "b", "brightness"] {
+        if let Some(value) = to.get(&format!("/lightbar/{part}")) {
+            then.apply(&[part], value);
+        }
+    }
+    Some((shade(from, &now)?, shade(goal, &then)?))
 }
 
 /// Drives cue playback.
@@ -332,7 +385,10 @@ impl CueRunner {
                 from.insert(k.clone(), sv.clone());
             }
             if let Some(addr) = addr {
-                entries.push((addr, start, v.clone()));
+                let shades = start
+                    .as_ref()
+                    .and_then(|from| lamp_shades(project, &to, &addr, from, v));
+                entries.push((addr, start, v.clone(), shades));
             }
         }
         self.under = if cue.is_hit() {
@@ -343,7 +399,7 @@ impl CueRunner {
                 self.fade.take().map(|fade| (fade, entries))
             };
             if let Some((_, theirs)) = &mut under {
-                theirs.retain(|(address, _, _)| !cue.values.contains_key(&address.to_string()));
+                theirs.retain(|(address, ..)| !cue.values.contains_key(&address.to_string()));
             }
             under
         } else {

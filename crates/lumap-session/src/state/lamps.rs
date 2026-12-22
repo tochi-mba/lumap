@@ -406,7 +406,10 @@ impl Editor {
     /// Forgets everything the show and this computer keep about a controller that is not here.
     pub fn forget_pad(&mut self, id: &str) -> bool {
         let name = self.pad_name(id);
-        if !self.game_settings(|g| g.forget_pad(id)) {
+        let game = &self.project.game;
+        let known = game.lamp(id).is_some() || game.controller_roles.iter().any(|b| b.id == id);
+        // The whole show, not only its game: the cues know the lamps after it by their numbers.
+        if !known || !self.edit_named("Forget a controller", |p| p.forget_pad(id)) {
             return false;
         }
         // Its name stays on this computer: Undo brings back the lamp, and it is still "Shelf".

@@ -220,3 +220,16 @@ fn storyboard_capture_shot_when_requested() {
     }
     img.save(path).unwrap();
 }
+
+#[test]
+fn a_cue_says_how_many_lamps_it_keeps() {
+    let mut e = Editor::new(demo_project(), None);
+    e.store_moment();
+    assert_eq!(kept_lamps(&e.project.cues[0]), "");
+    e.game_settings(|g| g.lamp_mut("shelf").rgb = Some([0, 0, 255]));
+    e.store_moment();
+    assert_eq!(kept_lamps(&e.project.cues[1]), ". Also keeps 1 lamp");
+    e.game_settings(|g| g.lamp_mut("door").brightness = 50);
+    e.store_moment();
+    assert_eq!(kept_lamps(&e.project.cues[2]), ". Also keeps 2 lamps");
+}

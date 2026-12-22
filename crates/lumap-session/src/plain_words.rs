@@ -32,6 +32,10 @@ pub fn address(address: &str) -> String {
         ["ambient", "on"] => "Ambient".into(),
         ["record", "toggle"] => "Record on or off".into(),
         ["lightbar", rest @ ..] => format!("lamp {}", colour(&plain(rest))),
+        ["game", "lamp", number, "rgb"] => format!("lamp {number} colour"),
+        ["game", "lamp", number, rest @ ..] if !rest.is_empty() => {
+            format!("lamp {number} {}", plain(rest))
+        }
         ["surface" | "output" | "source", id, rest @ ..] if !rest.is_empty() => {
             format!("{id} {}", plain(rest))
         }
@@ -92,6 +96,8 @@ mod tests {
         assert_eq!(address("/surface/logo/opacity"), "logo opacity");
         assert_eq!(address("/show/master"), "Master");
         assert_eq!(address("/lightbar/g"), "lamp green");
+        assert_eq!(address("/game/lamp/2/rgb"), "lamp 2 colour");
+        assert_eq!(address("/game/lamp/2/brightness"), "lamp 2 brightness");
         assert_eq!(address("/cue/go"), "GO the next cue");
         // What the MIDI card offers by name is called the same here.
         for preset in lumap_core::midimap::learn_presets(&demo_project()) {

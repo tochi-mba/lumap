@@ -432,12 +432,12 @@ impl Editor {
                 places.push(place.clone());
             }
             // Undo may bring the part back under the old name.
-            let game = &mut self.project.game;
+            let project = &mut self.project;
             if roster.same_as.get(&place) == Some(&id)
-                && game.controller_roles.iter().any(|b| b.id == place)
+                && project.game.controller_roles.iter().any(|b| b.id == place)
                 && devices.iter().all(|d| d.id() != place)
             {
-                game.same_pad(&place, &id);
+                project.same_pad(&place, &id);
             }
         }
         places

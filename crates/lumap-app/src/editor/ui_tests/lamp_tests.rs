@@ -169,3 +169,45 @@ fn light_bridge_tile_description_matches_canonical_terms_list() {
         Some(expected)
     );
 }
+
+#[test]
+fn a_cue_kept_in_perform_brings_a_lamps_own_colour_back() {
+    use crate::editor::panels::steps::pad_card::{lamp_label, more_label};
+    use crate::editor::panels::steps::pad_more::follow_label;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    let pads = [pad_cards_tests::sony(0), pad_cards_tests::sony(1)];
+    let shelf = pads[1].id();
+    h.state_mut().editor.set_pads(&pads);
+    settle(&mut h);
+    click(&mut h, &lamp_label("Pad 2"));
+    h.state_mut().editor.set_pads(&pads);
+    settle(&mut h);
+    click(&mut h, &more_label("Pad 2", false));
+    click(&mut h, &follow_label("Pad 2"));
+    let own = |h: &Harness<'static, LumapApp>| {
+        let lamp = h.state().editor.project.game.lamp(&shelf);
+        lamp.and_then(|l| l.rgb)
+    };
+    let first = own(&h);
+    assert!(first.is_some(), "a colour of its own");
+
+    cue_list(&mut h);
+    let field = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Cue name");
+    field.focus();
+    field.type_text("shelf glow");
+    settle(&mut h);
+    click(&mut h, "Keep this look as a new cue");
+    h.state_mut()
+        .editor
+        .game_settings(|g| g.lamp_mut(&shelf).rgb = Some([1, 2, 3]));
+    settle(&mut h);
+    assert_eq!(own(&h), Some([1, 2, 3]));
+    click(&mut h, "GO shelf glow");
+    if let Some(fade) = h.state_mut().editor.cues.fade.as_mut() {
+        fade.duration = 0.0;
+    }
+    settle(&mut h);
+    assert_eq!(own(&h), first);
+}

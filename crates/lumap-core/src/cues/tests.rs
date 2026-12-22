@@ -584,3 +584,231 @@ fn show_countdown_omits_defaults_and_round_trips() {
     let parsed = Project::from_toml(&toml_custom).unwrap();
     assert_eq!(parsed.countdown, custom.countdown);
 }
+
+/// A room with two lamps: number 1 has a colour of its own, number 2 follows the room.
+fn two_lamps() -> Project {
+    let mut p = demo_project();
+    for id in ["shelf", "door"] {
+        p.game
+            .set_pad_role(id, crate::haptics::ControllerRole::RoomLamp, None);
+    }
+    p.game.lamp_mut("shelf").rgb = Some([0, 0, 255]);
+    p.game.lightbar.rgb = [255, 255, 255];
+    p
+}
+
+/// The live look of `p` as a cue that takes `fade_seconds`.
+fn look(p: &Project, fade_seconds: f64) -> Cue {
+    Cue {
+        role: None,
+        wait_for_go: false,
+        id: "look".into(),
+        name: String::new(),
+        fade_seconds,
+        follow_seconds: None,
+        values: capture(p),
+    }
+}
+
+/// Applies what the runner moves at `now`, as the editor does: a patch for a thing that is gone
+/// is passed over.
+fn play(p: &mut Project, r: &mut CueRunner, now: f64) {
+    for patch in r.tick(now) {
+        let _ = p.apply_patch(&patch);
+    }
+}
+
+#[test]
+fn a_cue_fades_one_lamp_while_another_follows_the_room() {
+    let mut p = two_lamps();
+    let blue = look(&p, 0.0);
+    assert_eq!(blue.lamps(), 2);
+    p.game.lamp_mut("shelf").rgb = Some([255, 0, 0]);
+    p.game.lamp_mut("shelf").brightness = 50;
+    p.game.lightbar.rgb = [0, 0, 0];
+    let red = look(&p, 2.0);
+
+    let mut r = CueRunner::default();
+    r.go(&p, &blue, 0, 0.0);
+    play(&mut p, &mut r, 0.0);
+    assert_eq!(p.game.lamps[0].rgb, Some([0, 0, 255]));
+    assert_eq!(p.game.lamps[0].brightness, 100);
+
+    r.go(&p, &red, 1, 10.0);
+    play(&mut p, &mut r, 11.0);
+    assert_eq!(p.game.lamps[0].rgb, Some([128, 0, 128]), "half way");
+    assert_eq!(p.game.lamps[0].brightness, 75);
+    assert_eq!(p.game.lamps[1].rgb, None, "it follows the room");
+    assert!((126..=129).contains(&p.game.lightbar.rgb[0]));
+    play(&mut p, &mut r, 12.0);
+    assert_eq!(p.game.lamps[0].rgb, Some([255, 0, 0]));
+    assert_eq!(p.game.lamps[0].brightness, 50);
+    assert_eq!(p.game.lamps[1].rgb, None);
+    assert!(!r.is_fading());
+}
+
+#[test]
+fn a_lamp_fades_into_the_rooms_light_and_out_of_it() {
+    let mut p = two_lamps();
+    p.game.lamp_mut("shelf").rgb = Some([255, 0, 0]);
+    let own = look(&p, 2.0);
+    p.game.lamp_mut("shelf").rgb = None;
+    p.game.lightbar.rgb = [0, 200, 0];
+    p.game.lightbar.brightness = 50;
+    let room = look(&p, 2.0);
+
+    let mut r = CueRunner::default();
+    r.go(&p, &own, 0, 0.0);
+    play(&mut p, &mut r, 0.0);
+    assert_eq!(
+        p.game.lamps[0].rgb,
+        Some([0, 100, 0]),
+        "it starts in the light the room gave it"
+    );
+    play(&mut p, &mut r, 2.0);
+    assert_eq!(p.game.lamps[0].rgb, Some([255, 0, 0]));
+
+    r.go(&p, &room, 1, 10.0);
+    play(&mut p, &mut r, 11.0);
+    assert_eq!(p.game.lamps[0].rgb, Some([128, 50, 0]), "on its way there");
+    play(&mut p, &mut r, 12.0);
+    assert_eq!(p.game.lamps[0].rgb, None, "it follows the room again");
+}
+
+#[test]
+fn a_cue_leaves_alone_a_lamp_added_after_it_and_where_every_lamp_stands() {
+    let mut p = two_lamps();
+    let cue = look(&p, 0.0);
+    assert!(cue.values.keys().all(|a| !a.ends_with("/rumble")));
+    p.game
+        .set_pad_role("new", crate::haptics::ControllerRole::RoomLamp, None);
+    p.game.lamp_mut("new").rgb = Some([1, 2, 3]);
+    p.game.lamp_mut("new").brightness = 30;
+    p.game.lamp_mut("shelf").rumble = false;
+    p.game.lamp_mut("shelf").rgb = Some([9, 9, 9]);
+    let mut want = p.game.lamps.clone();
+    want[0].rgb = Some([0, 0, 255]);
+    let mut r = CueRunner::default();
+    r.go(&p, &cue, 0, 0.0);
+    play(&mut p, &mut r, 0.0);
+    assert_eq!(p.game.lamps, want);
+}
+
+/// A show saved before a cue kept anything of a lamp, word for word: one lamp blue at 40 %, one
+/// that follows the room.
+const OLD_LAMP_SHOW: &str = r#"
+schema_version = 2
+name = "Old lamps"
+
+[[outputs]]
+id = "o"
+width = 1280
+height = 720
+
+[[sources]]
+id = "white"
+kind = "solid"
+color = [1.0, 1.0, 1.0, 1.0]
+
+[[surfaces]]
+id = "wall"
+output = "o"
+source = "white"
+
+[game.lightbar]
+rgb = [0, 0, 255]
+brightness = 100
+
+[[game.controller_roles]]
+id = "mac:020000000001"
+role = "room_lamp"
+
+[[game.controller_roles]]
+id = "mac:020000000002"
+role = "room_lamp"
+
+[[game.lamps]]
+id = "mac:020000000001"
+rgb = [0, 0, 255]
+brightness = 40
+
+[[game.lamps]]
+id = "mac:020000000002"
+
+[[cues]]
+id = "red"
+name = "Red room"
+fade_seconds = 2.0
+
+[cues.values]
+"/lightbar/b" = 0.0
+"/lightbar/brightness" = 0.5
+"/lightbar/g" = 0.0
+"/lightbar/r" = 1.0
+"/surface/wall/opacity" = 0.0
+"/surface/wall/visible" = true
+
+[[cues]]
+id = "back"
+name = "Back"
+fade_seconds = 0.0
+
+[cues.values]
+"/lightbar/b" = 1.0
+"/lightbar/r" = 0.0
+"/surface/wall/opacity" = 1.0
+"#;
+
+/// What the runner sends at `now`, word for word, applied to `p` on the way.
+fn sent(p: &mut Project, r: &mut CueRunner, now: f64) -> Vec<(String, ParamValue)> {
+    let patches = r.tick(now);
+    for patch in &patches {
+        p.apply_patch(patch).unwrap();
+    }
+    patches
+        .into_iter()
+        .map(|patch| (patch.address.to_string(), patch.value))
+        .collect()
+}
+
+#[test]
+fn an_old_shows_cues_open_and_replay_exactly_as_before() {
+    use ParamValue::{Bool, Number};
+    let mut p = Project::from_toml(OLD_LAMP_SHOW).unwrap();
+    let lamps = p.game.lamps.clone();
+    assert_eq!(lamps.len(), 2);
+    assert_eq!((p.cues[0].values.len(), p.cues[1].values.len()), (6, 3));
+    assert_eq!((p.cues[0].lamps(), p.cues[1].lamps()), (0, 0));
+    // Saved again, the cues are what they were: opening a show writes nothing into them.
+    let text = p.to_toml().unwrap();
+    assert!(!text.contains("/game/lamp/"), "{text}");
+    assert_eq!(Project::from_toml(&text).unwrap().cues, p.cues);
+
+    let step = |b: f64, level: f64, r: f64, opacity: f64| {
+        vec![
+            ("/lightbar/b".to_string(), Number(b)),
+            ("/lightbar/brightness".to_string(), Number(level)),
+            ("/lightbar/g".to_string(), Number(0.0)),
+            ("/lightbar/r".to_string(), Number(r)),
+            ("/surface/wall/opacity".to_string(), Number(opacity)),
+            ("/surface/wall/visible".to_string(), Bool(true)),
+        ]
+    };
+    let mut r = CueRunner::default();
+    assert_eq!(r.go_next(&p, 10.0), Some(0));
+    assert_eq!(sent(&mut p, &mut r, 10.0), step(1.0, 1.0, 0.0, 1.0));
+    assert_eq!(sent(&mut p, &mut r, 11.0), step(0.5, 0.75, 0.5, 0.5));
+    assert_eq!(sent(&mut p, &mut r, 12.0), step(0.0, 0.5, 1.0, 0.0));
+    assert!(sent(&mut p, &mut r, 13.0).is_empty());
+    assert_eq!(p.game.lamps, lamps, "its lamps are left alone");
+    assert_eq!(r.go_next(&p, 20.0), Some(1));
+    assert_eq!(
+        sent(&mut p, &mut r, 20.0),
+        [
+            ("/lightbar/b".to_string(), Number(1.0)),
+            ("/lightbar/r".to_string(), Number(0.0)),
+            ("/surface/wall/opacity".to_string(), Number(1.0)),
+        ]
+    );
+    assert_eq!(p.game.lamps, lamps);
+}

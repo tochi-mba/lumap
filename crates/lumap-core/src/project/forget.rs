@@ -51,6 +51,50 @@ impl Project {
         }
     }
 
+    /// Forgets everything the show keeps about the controller `id`. The lamps after it move up a
+    /// number, and what names a lamp by its number (cue values, MIDI and camera mappings, rule
+    /// actions) moves with them; what named the lamp that went goes.
+    pub fn forget_pad(&mut self, id: &str) {
+        let gone = self.game.forget_pad(id);
+        self.renumber_lamps(gone);
+    }
+
+    /// The controller known as `old` until now is `new`: its part and its place in the room are
+    /// that one's, unless `new` has a part of its own already. Lamp numbers as in
+    /// [`Project::forget_pad`].
+    pub fn same_pad(&mut self, old: &str, new: &str) {
+        let gone = self.game.same_pad(old, new);
+        self.renumber_lamps(gone);
+    }
+
+    /// Lamp `gone` left the list: every address of a lamp after it names the number before.
+    fn renumber_lamps(&mut self, gone: Option<usize>) {
+        let Some(gone) = gone else {
+            return;
+        };
+        let went = |address: &mut String| {
+            let lamp = address.strip_prefix("/game/lamp/");
+            let Some((number, rest)) = lamp.and_then(|a| a.split_once('/')) else {
+                return false;
+            };
+            let Ok(number) = number.parse::<usize>() else {
+                return false;
+            };
+            if number > gone {
+                *address = format!("/game/lamp/{}/{rest}", number - 1);
+            }
+            number == gone
+        };
+        self.walk_addresses(went);
+        self.prune_rules(
+            |_| false,
+            |action| match action {
+                RuleAction::Param { address, .. } => went(address),
+                _ => false,
+            },
+        );
+    }
+
     /// The projector of a wall that still shows the source `id`, read after a deleted
     /// projector's walls went: a wall showing it, an ambient piece (or one of its layers)
     /// showing it on a wall, a follower slot fed by it that may still land on a wall, else the

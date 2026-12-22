@@ -151,9 +151,9 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/game/hello` | A game's answer to `/lumap/hello`: it hears lumap | 1 | `/game/hello 1` | no |
 | `/game/sound/place` | Play a game sound from a place in the room on the room's speakers | text: sound, x, y (0 to 1) and gain | `/game/sound/place "brick 0.2 0.5 1"` | no |
 | `/game/lightbar` | The controller's light while a game runs; release hands it back | a colour name, #RRGGBB, r,g,b, r,g,b,on,off, or release | `/game/lightbar #E86F2C` | no |
-| `/game/lamp/<number>/rgb` | One lamp's own colour: #RRGGBB, r,g,b or a name; room follows the room again | text | `/game/lamp/2/rgb #FF8428` | no |
+| `/game/lamp/<number>/rgb` | One lamp's own colour: #RRGGBB, r,g,b or a name; room follows the room again | text | `/game/lamp/2/rgb #FF8428` | yes |
 | `/game/lamp/<number>/follow` | That lamp glows with the room's colour | 0 or 1 | `/game/lamp/2/follow 1` | no |
-| `/game/lamp/<number>/brightness` | That lamp's brightness, of the room's | 0 to 1 | `/game/lamp/2/brightness 0.5` | no |
+| `/game/lamp/<number>/brightness` | That lamp's brightness, of the room's | 0 to 1 | `/game/lamp/2/brightness 0.5` | yes |
 | `/game/lamp/<number>/rumble` | That lamp may buzz when an arc strikes it | 0 or 1 | `/game/lamp/2/rumble 0` | no |
 
 ## /lightbar

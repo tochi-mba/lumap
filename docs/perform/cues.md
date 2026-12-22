@@ -9,6 +9,12 @@ Keep a look as a cue, and fade from one to the next.
 A **cue** is a snapshot of every live parameter (opacities, visibility, master, blackout,
 output levels, blend widths, transport) plus a fade time.
 
+It keeps the light of [controllers used as lamps](../ambient/controller-lamps.md) too: the room's
+colour, and for each lamp its own colour and brightness, or that it glows with the room. GO fades
+one lamp while another follows the room. Point at a cue's name to see how many lamps it keeps. A
+cue leaves alone a lamp that was added after it, and never moves a lamp's place. Cues from an older
+show keep nothing of the lamps until you press *Save what is on now into this cue*.
+
 - **Keep this look as a new cue** (Perform, *Cues*) keeps the live look as a new cue after the selected
   one, with the name and fade typed above it (in [a list that runs itself](self-running-list.md),
   where the show is). Cues are cards: click one to select it, then

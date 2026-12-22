@@ -298,12 +298,21 @@ fn handle_keyboard_nav(ui: &mut egui::Ui, editor: &mut Editor, scene_indices: &[
     }
 }
 
+/// The end of a cue's hover text: the lamps whose colour it keeps, when it keeps any.
+pub(super) fn kept_lamps(cue: &Cue) -> String {
+    match cue.lamps() {
+        0 => String::new(),
+        n => format!(". Also keeps {n} {}", if n == 1 { "lamp" } else { "lamps" }),
+    }
+}
+
 struct CardInfo<'a> {
     i: usize,
     pos: usize,
     id: &'a str,
     name: &'a str,
     fade: f64,
+    kept: String,
     at: Option<f64>,
     current: bool,
     selected: bool,
@@ -334,6 +343,7 @@ fn moment_card(
         id: &cue.id,
         name: &cue_name,
         fade: cue.fade_seconds,
+        kept: kept_lamps(&cue),
         at,
         current,
         selected,
@@ -436,7 +446,10 @@ fn card_title_row(
             let r = ui
                 .push_id(("sb-card-sel", c.i), |ui| ui.add(btn))
                 .inner
-                .on_hover_text("Click to select, double-click to rename, right-click for more");
+                .on_hover_text(format!(
+                    "Click to select, double-click to rename, right-click for more{}",
+                    c.kept
+                ));
             if r.double_clicked() && !c.locked {
                 ui.data_mut(|d| d.insert_temp(rename_id, true));
             } else if r.clicked() {

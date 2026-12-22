@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 use super::*;
+use lumap_core::params::ParamValue;
 use lumap_core::project::demo_project;
 use lumap_sources::live_input::gamepad::{
     ControllerDevice, ControllerKey, GamepadButtons, GamepadSource,
@@ -483,4 +484,63 @@ fn a_lamp_chosen_before_its_address_was_read_stays_a_lamp() {
     e.set_pads(&now);
     let role = e.game.pads.find(&known.id()).unwrap().role;
     assert_eq!(role, ControllerRole::Player2);
+}
+
+#[test]
+fn a_stored_cue_brings_each_lamps_own_colour_back() {
+    let (mut e, _) = room(3, &[1, 2]);
+    let own = |e: &Editor, n: u8| e.project.game.lamp(&id(n)).and_then(|l| l.rgb);
+    e.game_settings(|g| g.lamp_mut(&id(1)).rgb = Some([0, 0, 255]));
+    e.store_cue("Blue", 0.0);
+    e.game_settings(|g| g.lamp_mut(&id(1)).rgb = Some([255, 0, 0]));
+    e.store_cue("Red", 2.0);
+    assert!(e.cue_go(0, 10.0));
+    e.tick_cues(10.0);
+    assert_eq!((own(&e, 1), own(&e, 2)), (Some([0, 0, 255]), None));
+    assert!(e.cue_go(1, 20.0));
+    e.tick_cues(21.0);
+    assert_eq!((own(&e, 1), own(&e, 2)), (Some([128, 0, 128]), None));
+    // A blackout puts it out in the middle of its fade, and the fade runs on under it.
+    e.project.blackout = true;
+    assert_eq!(lights(&mut e, &Lighting::Room(ROOM))[&1].0, [0, 0, 0]);
+    e.tick_cues(22.0);
+    assert_eq!(lights(&mut e, &Lighting::Room(ROOM))[&1].0, [0, 0, 0]);
+    e.project.blackout = false;
+    assert_eq!(lights(&mut e, &Lighting::Room(ROOM))[&1].0, [255, 0, 0]);
+
+    // Overwriting a cue with the look of now is one step.
+    let steps = e.history.undo_len();
+    assert!(e.update_cue(0));
+    assert_eq!(e.history.undo_len(), steps + 1);
+    let kept = |e: &Editor, n: u8| {
+        let value = e.project.cues[0].values.get(&format!("/game/lamp/{n}/rgb"));
+        value.cloned()
+    };
+    let text = |t: &str| Some(ParamValue::Text(t.into()));
+    assert_eq!((kept(&e, 1), kept(&e, 2)), (text("#ff0000"), text("room")));
+    e.undo();
+    assert_eq!(kept(&e, 1), text("#0000ff"));
+}
+
+#[test]
+fn forgetting_a_lamp_takes_it_out_of_the_cues_and_undo_brings_both_back() {
+    let (mut e, _) = room(3, &[1, 2]);
+    e.game_settings(|g| g.lamp_mut(&id(2)).rgb = Some([0, 0, 255]));
+    e.store_cue("Blue", 0.0);
+    let before = e.project.clone();
+    assert!(!e.forget_pad("nobody"));
+    assert!(e.forget_pad(&id(1)));
+    assert_eq!(e.project.cues[0].lamps(), 1);
+    e.game_settings(|g| g.lamp_mut(&id(2)).rgb = Some([255, 0, 0]));
+    assert!(e.cue_go(0, 10.0));
+    e.tick_cues(10.0);
+    let lamp = e.project.game.lamp(&id(2)).unwrap();
+    assert_eq!(lamp.rgb, Some([0, 0, 255]), "the lamp that is left");
+
+    let (mut e, _) = room(3, &[1, 2]);
+    e.project = before.clone();
+    assert!(e.forget_pad(&id(1)));
+    e.undo();
+    assert_eq!(e.project.game, before.game);
+    assert_eq!(e.project.cues, before.cues);
 }

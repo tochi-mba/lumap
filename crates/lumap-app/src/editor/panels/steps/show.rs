@@ -407,14 +407,17 @@ fn card(
 ) {
     let Row { i, current, at, .. } = row;
     let wait = editor.cue_wait(i).filter(|_| editor.cue_goes_on(i));
-    let Some((cue_id, name, fade_seconds, lamp_rgb)) = editor.project.cues.get(i).map(|cue| {
-        (
-            cue.id.clone(),
-            title(cue).to_string(),
-            cue.fade_seconds,
-            cue_lamp_rgb(cue),
-        )
-    }) else {
+    let Some((cue_id, name, fade_seconds, lamp_rgb, kept)) =
+        editor.project.cues.get(i).map(|cue| {
+            (
+                cue.id.clone(),
+                title(cue).to_string(),
+                cue.fade_seconds,
+                cue_lamp_rgb(cue),
+                storyboard::kept_lamps(cue),
+            )
+        })
+    else {
         return;
     };
     let selected = editor.selected_cue == Some(i);
@@ -463,7 +466,7 @@ fn card(
                     RichText::new(&name)
                 };
                 let r = ui.selectable_label(selected, text).on_hover_text(format!(
-                    "Cue {}, id {} (OSC /cue/{}/go)",
+                    "Cue {}, id {} (OSC /cue/{}/go){kept}",
                     i + 1,
                     cue_id,
                     cue_id
