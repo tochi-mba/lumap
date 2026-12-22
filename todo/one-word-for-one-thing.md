@@ -90,3 +90,5 @@ claim it, say so, and do the stay-until-seen message as a separate, earlier chan
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D10 decided and written into the list: 'Wall apps'; 'Co-Pilot' is the helper in the editor and 'companion' the character in the room ('Assistant' goes); 'Room' means the physical room and a saved spot is a 'Place'. Also added from the audit (C3, section 7): 'Beam dimming' and 'Blackout'. rooms-each-room-keeps-its-own uses Room for the physical room, which agrees.
+
+Note (2026-12-22, worktree-agent-aebd73051f5855884): Seen in pictures on 2026-12-22: moment and cue are one thing with two names in Perform, and a cue that is on wears a pill 'live' while nothing is live: one-way-to-keep-a-moment takes both. 'Room Calibration Studio' goes in scan-sheet-in-plain-words-and-its-own-size, 'Asset browser' and 'Room FX' in library-leaves-room-for-its-tiles, 'Source' in names-on-screen-not-ids. Put their words in the one list here.

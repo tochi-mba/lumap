@@ -41,3 +41,5 @@ Size: one change.
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: the smallest window is 640x400 and is tested at 683x384 in fits-a-small-laptop-at-150-percent; quiet-screen-until-you-ask tests 1280 and 1536 only and should test the small size too.
+
+Note (2026-12-22, worktree-agent-aebd73051f5855884): Seen in pictures at 911 x 512 points on 2026-12-22 (the real editor, drawn): the go-live check, the unsaved question and the palette fit; Keyboard shortcuts runs off both sides (shortcut-list-is-a-proper-sheet), the right panel breaks words by letter and scrolls sideways (words-never-stack-letter-by-letter), Perform's lists get no height (cue-list-and-storyboard-get-the-height), and with 'Camera on' in the top bar the Starter button is cut by the ? before it (shell.rs top_controls_items). Do those three first; the UI test here then covers them.

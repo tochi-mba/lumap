@@ -94,3 +94,5 @@ Split when taken (it touches six files and two other to-dos' words):
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: the smallest window is 640x400 and is tested at 683x384 in fits-a-small-laptop-at-150-percent; quiet-screen-until-you-ask tests 1280 and 1536 only and should test the small size too.
+
+Note (2026-12-22, worktree-agent-aebd73051f5855884): Seen in pictures on 2026-12-22: the status bar's own words are cut at 911 x 512 ('saved yet' without its start), and snap has two names on one screen ('Snap' over the canvas, 'Snap corners' in the status bar). The bar over the canvas is canvas-toolbar-tidy-at-every-width; the status bar's half stays here.
