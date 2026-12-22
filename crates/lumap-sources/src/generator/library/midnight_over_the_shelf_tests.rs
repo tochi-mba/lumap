@@ -119,6 +119,22 @@ fn the_pace_changes_only_while_its_rockets_are_dark() {
     }
 }
 
+#[test]
+fn a_second_round_every_change_of_pace_is_dark_wherever_the_dial_is() {
+    // Every ten minutes from eleven to midnight, and the end of the finale: two bursts of
+    // different paces are never lit within a second of each other.
+    let changes = (1..=6).map(|tenth| 23.0 * HOUR + 600.0 * f64::from(tenth));
+    for change in changes.chain([FINALE]) {
+        for hundredth in -49..=49 {
+            let clock = LEAD + change + f64::from(hundredth) * 0.01;
+            for dial in 2..=60 {
+                let p = pace(clock, f64::from(dial));
+                assert_eq!(p.light, 0.0, "{clock} s, {dial} apart: {p:?}");
+            }
+        }
+    }
+}
+
 /// When each burst starts over `secs` seconds with the look at `speed` and its dial at its
 /// least, `clock` giving the seconds since midnight.
 fn starts(secs: f64, speed: f64, clock: impl Fn(f64) -> f64) -> Vec<f64> {

@@ -169,3 +169,57 @@ paces. A clock held in the finale shows still rockets. Speed 0 holds the frame, 
 **A build is most likely to reject:** closures and inferred numbers in the tests, a pedantic lint in them.
 
 Verdict: ready for the proving lane, after a third agent has read the new logic.
+
+## Third reading
+
+Read 2026-12-22, line by line, with `crew5/base` (the half-second settle wait) merged in. Nothing was built
+or run. Numbers are from a new Python copy of the arithmetic, which is not proof of the Rust. The claim read
+against: no two bursts start within a second of each other in any case.
+
+**Broken once, and fixed.** Where the pace changes (every ten minutes from eleven) the steady rockets of the
+two paces are on different grids. They faded to nought only at the very moment of the change, so with the
+dial at 4 and speed 1.5 two bursts at 5 % and 2 % of their light started 0.67 s apart (0.33 s if any light
+at all is counted). Nearly dark, so no flash, but not the claim. Now `DARK`: they have no light for half a
+second on either side of a change. In the copy the least distance is then 1.0 s over dials 2 to 60, speeds
+0.5, 1 and 1.5 and five offsets of the look's clock. New test:
+`a_second_round_every_change_of_pace_is_dark_wherever_the_dial_is`.
+
+- (a) Steady: holds. 2 s at speed 1.5 is 1.33 s. All three places that set the look's speed in `GeneratorSource`
+  (`new`, `configure`, a changed pattern) go through `safe_speed`. The Library's tile does not, but draws
+  at the look's own speed, 1. Without the arm in `flashing.rs` the cap would be 10 and bursts 0.2 s apart:
+  `no_two_bursts_start_within_a_second` pins the cap at 1.5.
+- (b) Strike: holds. The first burst is 1.6 s after the hour's start and the steady ones are dark from 0.5 s
+  before it; they come back 1.9 s after the last burst.
+- (c) Finale: holds. The last stroke bursts at 18.1 s, the finale's first lit burst is at 21 s, its last at 119 s,
+  and the steady ones are dark until 120.5 s.
+- (d) Two clocks: holds. `pace` gives one train or the other, never both, and no light during a strike, so
+  however the clocks drift only bursts of one clock are lit.
+- (e) The hour told late, or put to mid-finale: one cut to at most four lit bursts, together one rise, then the
+  next burst up to a second later. At most two rises in a second, once. The app tells the hour before each poll.
+- (f) Dial dragged: holds with the settle wait. Held at a tenth of its light until still for half a second, then
+  up over two seconds of its clock. In the finale the dial changes nothing. In the copy the drag test's
+  places rise by 0.05 at most once a second.
+- (g) **A clock held or swept: the claim does NOT hold for a sweep.** Each new held hour inside the finale or a
+  strike cuts to other bursts. A sweep through 23:00 to 24:00 cuts at each change of spacing (seven at most,
+  and none at the shortest dial): done within two seconds that is more than three a second. In plain
+  brightness one cut can lift about 17 % of the picture by a tenth (26 % from dark); in the
+  luminance `flash_tests.rs` counts, about 9 %, under its quarter. Only the lab's `hour` (`Editor::hold_hour`) can
+  do it, there is no slider: **do not sweep the held hour with people in the room; wait a second between
+  changes.** A guard belongs in `hold_hour`, for every look that knows the hour, not here.
+
+**Sparks.** Left as they are. A spark is about 1.4 pixels of 256 in radius, up to 0.74 bright, 80 to a burst;
+near the middle of a burst many cross one pixel. In the finale 0.6 % of single pixels brighten by a tenth more
+than three times in a second (five at most, at 60 pictures a second). No one constant ends it: dimmer
+(0.35), slower to open (1.6) or larger (0.013) all leave some pixels at four or five, and larger ones light three times
+as much of the wall. They are single pixels each at its own time; places an eighth across rise at most twice.
+
+**Tests.** Read as a compiler: the `SourceKind::Generator` literal has all seven fields. Against the writer's
+version the spacing, song and drag tests and the dim start would fail. The clock put forward or back
+passes there too in part (it guards, it does not prove the fix). They measure the brightest channel of places
+an eighth across, not the luminance of `flash_tests.rs` (private to that file); a wash at a quarter of full
+light is only 0.05 of luminance, so theirs is the stricter measure here.
+
+**Left as risks.** The sweep in (g). Several of this look on one wall with different dials do not know of each
+other. Frame time is not measured.
+
+Verdict: ready for the proving lane, with (g) written down as something an operator must not do.

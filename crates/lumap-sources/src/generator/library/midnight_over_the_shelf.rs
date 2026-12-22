@@ -14,10 +14,14 @@
 //! never gives more than a quarter of full light however many overlap, and no two bursts start
 //! within a second of each other. Those of the hour are a second or more apart by the clock,
 //! the others two seconds of the look's clock, which is held to one and a half times its usual
-//! speed (`flashing.rs` in `lumap-core`). No song moves that clock: the look has no
-//! [`GeneratorKind::cycle`], because a look held on a beat is cut to another moment when a song
-//! starts or jumps, and each cut would be one more burst. When the dial moves it starts again
-//! ([`GeneratorKind::dial_sets_its_length`]), and it starts dim ([`FIRST_LIGHT`]).
+//! speed (`flashing.rs` in `lumap-core`), and where the pace changes they are dark for a second
+//! ([`DARK`]). That is for a clock that runs: an hour held by hand cuts to another moment each
+//! time it is changed, and changing it many times a second would flash.
+//!
+//! No song moves the look's clock: it has no [`GeneratorKind::cycle`], because a look held on a
+//! beat is cut to another moment when a song starts or jumps, and each cut would be one more
+//! burst. When the dial moves it starts again ([`GeneratorKind::dial_sets_its_length`]), and it
+//! starts dim ([`FIRST_LIGHT`]).
 
 use super::super::canvas::{smoothstep, Canvas};
 use super::super::{hash, scratch};
@@ -56,6 +60,9 @@ const HOUR: f64 = 3600.0;
 const LEAD: f64 = 3.0;
 /// How long the steady rockets take to fade out before their pace changes, and in after.
 const EASE: f64 = 3.0;
+/// How long they are all dark on either side of a change of pace: two bursts of different
+/// paces, however faint, start a second or more apart too.
+const DARK: f64 = 0.5;
 /// Seconds between the rockets of the strike.
 const STRIKE_EVERY: f64 = 1.5;
 /// From eleven: how far apart the rockets are in each ten minutes, as a share of the dial's
@@ -233,7 +240,8 @@ fn pace(seconds: f64, every: f64) -> Pace {
     };
     Pace {
         every,
-        light: smoothstep(from, from + EASE, since) * (1.0 - smoothstep(to - EASE, to, since)),
+        light: smoothstep(from + DARK, from + EASE, since)
+            * (1.0 - smoothstep(to - EASE, to - DARK, since)),
         finale,
     }
 }
