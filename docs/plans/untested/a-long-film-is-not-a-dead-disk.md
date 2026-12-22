@@ -237,3 +237,45 @@ New to-dos: `a-sleep-ends-no-encoder`, `a-stuck-recording-lets-the-camera-go`,
 `a-dead-disk-late-in-a-long-film-is-said-sooner`.
 
 Verdict: needs one more reading, of the second commit only; then ready for the proving lane.
+
+## Last reading
+
+Read 2026-12-22 by someone who wrote neither commit. Read only: nothing was built or run. No code
+was changed.
+
+- **A permit is no guard.** `Alive::step` returns a `bool` and lets go of its lock before the step
+  begins, so no lock on the signs is held over the disk. The recorder's poll waits only for locks
+  held for work in memory. `Vital::look` holds the lock on the encoder's handle while it ends the
+  encoder; only the writer waits for that one.
+- **A refused permit leads to nothing more.** `finish` returns `None`, or the part file's own name
+  when it was refused in `renamed`; `close` asks once more after it and returns before the mark, the
+  report or another file is touched. `settle_marked` returns `Left` or skips its removal, `leftovers`
+  stops at the next name, `open_in` returns an error and `open`, `broke` and `end` each see that the
+  writer was given up. Nobody tries again. What is left is the film with its mark, which the next
+  recording in the folder finishes.
+- **When the permit is refused after a whole copy**, both films stay, and the next recording makes a
+  second whole one, `(recovered)`. When it is refused in `renamed` or `give_back`, an empty `.mp4`
+  stays under the finished name for good. Neither loses a film.
+- **`fill`**: nothing feeds it through a queue; it takes the camera's newest picture. A slot is
+  counted only after its write came back.
+- **`close`**: the handle is gone before the encoder is told to finish, so a forced ending never
+  meets one that has finished. A frame between the sign and that line can still end the encoder of a
+  writer that came back at that instant, 15 s or more after the stop: the same as a frame a moment
+  earlier. For the same reason `Killer::kill` cannot meet `Run::end_unless` on this encoder, so the
+  wait that `a-given-up-copy-is-stopped` fears on the frame loop does not arise from here.
+- **Whoever looks seldom gives up late.** A look adds a second at most, so a dead disk takes at least
+  fifteen looks after the first, however long lies between them (and one more for each second of a
+  step's own time). Someone who looks once a minute needs a quarter of an hour, and someone who stops
+  looking never gives up. Today only the app holds a `Recorder`, and it asks for frames for as long as
+  a recording is active, so 15 s hold there. Anything else that uses one has to look every second.
+- **The two hung-disk tests** hold, by reading: `killer` is set and its encoder was started before the
+  stop, so at 15 s the plain clock ends it. Every later poll is at that same moment and adds no quiet.
+- **`alive_tests.rs`**: no assert is weaker. Quiet comes from the tests' own clock; real sleeps only
+  wait for something to happen, for ten seconds at most. The minute-long film takes about a second and
+  a half, the others well under one.
+- **What no test reaches**, more exactly than above: `finish` after a copy and the loop in `leftovers`
+  are reached with a refused permit, but the code before the second reading would pass those too. The
+  refusals in `renamed` and `give_back`, for an empty part file, and all in `settle_marked`, and the
+  check in `fill`, are reached by none.
+
+Verdict: ready for the proving lane. Nothing here is proved until it is built and its tests are run.
