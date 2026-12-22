@@ -33,7 +33,7 @@ pub(super) use close::{OutSink, Stopper};
 pub(super) use pump::pump_system_sink;
 #[cfg(test)]
 pub(super) use pump::pump_with;
-pub use watch::{SOUND_LOST, STALL};
+pub use watch::{NO_SPEAKERS, SOUND_LOST, STALL};
 
 /// Decoded interleaved stereo `f32` PCM clip at [`SAMPLE_RATE`].
 #[derive(Debug, Clone, PartialEq)]

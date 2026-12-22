@@ -340,10 +340,21 @@ impl Editor {
         };
     }
 
+    /// Says once that the room's sounds stopped reaching the speakers, as the music does.
+    fn say_room_sound_trouble(&mut self) {
+        let why = with_audio_rt(self.session_id, |rt| {
+            rt.mixed.as_ref().and_then(|out| out.take_decode_trouble())
+        });
+        if let Some(why) = why {
+            self.problem(format!("Room audio: {why}"));
+        }
+    }
+
     /// Sets the wall loop voices again when the show's loops, where they are, a custom sound
-    /// decoded or the room's audio environment changed since they were last set. The frame
-    /// calls it (from `tick_ambient`).
+    /// decoded or the room's audio environment changed since they were last set, and says when
+    /// the room's sounds were lost. The frame calls it (from `tick_ambient`).
     pub(crate) fn keep_wall_loops_in_step(&mut self) {
+        self.say_room_sound_trouble();
         if !self.wall_loops_in_step() {
             self.sync_soundboard_audio();
         }

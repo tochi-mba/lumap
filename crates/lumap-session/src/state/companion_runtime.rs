@@ -85,6 +85,9 @@ impl Editor {
         );
         self.companion.voice.set_place(v_place, v_lp);
         self.companion.voice_tick = self.companion.voice.tick();
+        if let Some(why) = self.companion.voice.take_trouble() {
+            self.problem(why);
+        }
         let duck = self.companion.voice.ducking();
         self.jukebox.set_voice_duck(duck);
         self.ambient_sound.set_voice_duck(duck);

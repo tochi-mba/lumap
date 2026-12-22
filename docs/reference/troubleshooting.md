@@ -165,7 +165,14 @@ player*.
    switched off, or a wireless one out of range). Plug them back in or switch them on: lumap
    tries again every second or so and the sound comes back without reopening the show. The
    show's picture and cues go on meanwhile, and closing lumap or opening another show is
-   never held up by it.
+   never held up by it. *Room audio:* or *The companion's voice:* in front says that it was
+   those sounds that were lost.
+5. *lumap cannot reach the speakers and keeps trying. Check that they are on and chosen in the
+   computer's sound settings.* means `ffplay`, which plays lumap's sound, would not start or
+   closed at once. Switch the speakers on and choose them there: lumap tries again every second
+   or so while something plays, and the sound comes by itself. If it does not, look at item 1:
+   `ffplay` may be gone or blocked. With no sound output at all, lumap may say the sentence of
+   item 4 instead.
 
 ### The show stutters
 
