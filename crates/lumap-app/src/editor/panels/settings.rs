@@ -11,6 +11,8 @@ use eframe::egui::{self, RichText};
 pub mod settings_claude;
 #[path = "speakers_card.rs"]
 pub mod speakers_card;
+#[path = "speakers_start.rs"]
+pub mod speakers_start;
 
 /// The setting that reads a scan's unsure places again close up.
 pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
