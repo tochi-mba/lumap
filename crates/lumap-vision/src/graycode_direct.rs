@@ -11,6 +11,7 @@
 //! middle readings undecided rather than guessing. Wide pairs whose sign opposes neighbouring
 //! reached pixels are flagged as bounced-light glow (skipping pure blur tiles).
 
+use crate::exposure::CLIPPED;
 use crate::{Gray, Rgba};
 
 /// Finest Gray-code bit included in the 8 to 64 px direct-light estimate (`bit 2` = 8 px stripes).
@@ -31,8 +32,6 @@ pub(crate) const MIN_DIRECT_PAIRS: usize = 3;
 const NOISE_FLOOR: f32 = 0.5;
 /// Upper clamp for estimated noise (levels) to avoid pathological scenes disabling decoding.
 const NOISE_CEIL: f32 = 16.0;
-/// Raw pixel brightness at or above which a sensor pixel is considered clipped.
-const CLIPPED: u8 = 250;
 /// Camera-space tile side used when distinguishing blur from bounced-light sign reversal.
 const BLUR_TILE: u32 = 32;
 /// Minimum reached neighbour count required to call a wide-pair sign reversal.

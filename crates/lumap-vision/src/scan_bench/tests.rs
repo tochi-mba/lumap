@@ -228,3 +228,46 @@ fn a_random_room_makes_a_table_worth_reading() {
     assert!(table.read * 10 > table.lit * 9, "{table}");
     assert!(table.misread * 5 < table.read, "{table}");
 }
+
+/// Scans [`Room::cupboard`]: how many camera pixels see its right side in the projector's light,
+/// how many of them the scan read, and how many of those over 8 projector pixels off.
+fn read_the_side(gloss: f64) -> (u32, u32, u32) {
+    let room = Room::cupboard(Sizes::TINY, gloss);
+    let map = scan(&Shoot::new(&room, Camera::PERFECT)).map;
+    let (w, h) = room.camera.size;
+    let (mut lit, mut read, mut wrong) = (0, 0, 0);
+    for y in 0..h {
+        for x in 0..w {
+            let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            let side = room
+                .seen(p)
+                .filter(|hit| room.faces[hit.face].normal[0] > 0.5);
+            let Some(truth) = side.and_then(|hit| room.lit(&hit)) else {
+                continue;
+            };
+            lit += 1;
+            if let Some(got) = map.get(x, y) {
+                read += 1;
+                wrong += u32::from(got.distance(truth) > 8.0);
+            }
+        }
+    }
+    println!("gloss {gloss}: {lit} lit, {read} read, {wrong} wrong");
+    (lit, read, wrong)
+}
+
+/// A fault of today's scan, kept in sight: a glossy side mirrors the stripes on the wall beside
+/// it, sharp enough to pass for direct light, and is read as if it lay where the mirrored light
+/// fell. The decision on what should catch it is in `docs/plans/one-scan.md` ("A sharp
+/// reflection"). When it is caught, turn the last assertion round: few wrong readings are left.
+#[test]
+fn a_glossy_side_is_read_where_its_reflection_lies_and_a_matt_one_is_not() {
+    let (lit, read, wrong) = read_the_side(0.0);
+    assert!(lit > 400, "only {lit} pixels see the side");
+    assert!(read * 20 >= lit * 19, "{read} of {lit} read on a matt side");
+    assert!(wrong * 50 <= read, "{wrong} of {read} wrong on a matt side");
+
+    let (_, read, wrong) = read_the_side(0.35);
+    assert!(read > 100, "only {read} read on the glossy side");
+    assert!(wrong * 4 >= read, "only {wrong} of {read} wrong");
+}

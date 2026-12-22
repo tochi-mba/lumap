@@ -104,7 +104,7 @@ Several studies found the same thing from different sides. Each is built once:
   number, photographed with new noise in every frame, scanned by the real decoder and finder and scored against the
   known sides. `cargo xtask scan-bench` prints the table; run it before and after a change with the same numbers
   (`--help` lists the options, `--clean` leaves the camera's faults out). The test run scans three tiny rooms and
-  guards only the easy one. Still to build: the faults a video stream adds, bounced light and gloss, more kinds of
+  guards only the easy one. Still to build: the faults a video stream adds, bounced light, gloss in the random rooms, more kinds of
   things, the saved baseline CI compares with, and the full-size nightly run. What it does not draw is listed at the
   top of `scan_bench/mod.rs`: a change to one of those cannot be judged by it.
 
@@ -113,6 +113,41 @@ Several studies found the same thing from different sides. Each is built once:
   camera settings; `ScanSession::read_again` puts them through the same `workers::read` as a scan, so the same lumap
   gives the same readings bit for bit and a changed one can be compared on a real room. Not kept: the frames a
   photo is the median of, and what extra cameras saw.
+
+## A sharp reflection (decided 2026-12-22)
+
+*Direct light decides* takes light that switches with 8 to 64 px stripes for direct light. That is right for light
+bounced off a wall, which is smooth, and wrong for a glossy side that mirrors the stripes. The bench room for it is
+`Room::cupboard` (`scan_bench/room.rs`): a white cupboard whose side, a strip about 15 camera pixels wide, mirrors the
+wall beside it. The question was what should catch it: the glow check, or another set of stripe pairs.
+
+The numbers are from a throwaway copy of the decoder in Python, without its sub-pixel step, not from lumap. The side has
+772 camera pixels in the light and a gloss of 0.35; wrong is over 8 projector px off. "Lost" is what a rule takes from the
+17,373 readings of the wall in the same photos.
+
+| Rule | Side: read | of them wrong | Wall: lost |
+| --- | --- | --- | --- |
+| The same side matt, today's rule | 772 | 2 | - |
+| Today, and the glow check as it is | 394 | 220 | 0 |
+| The glow check without its "enough bounced light" gate | 326 | 214 | 3,171 |
+| Direct light from the 8 and 16 px stripes only | 394 | 205 | 2 |
+| Direct light from the 8 to 256 px stripes | 394 | 220 | 0 |
+| **A wide stripe far from its edge must swing like the rest** | 265 | 106 | 2 |
+
+- **Not the glow check.** The mirrored light is counted as direct, so no bounced rest is left (0 of 255 in the middle)
+  and the check never looks there. Looking everywhere costs a fifth of the wall at this size and catches next to nothing.
+- **Not another set of pairs for the direct light.** Wider ones change nothing, finer ones hardly anything, and the
+  finest are what a soft lens loses first.
+- **The swing check.** Where the paint's light and the mirrored light disagree on a stripe, that pair swings by their
+  difference and the others by their sum. On plain paint a wide pair swings less only close to its own edge. So: a
+  pair of 32 px or wider that swings under three quarters of the direct light, over 12 projector px from that pair's nearest
+  edge at the place read, makes the reading unsure. On a plain wall it cost nothing up to a lens blur of 7 px, and at
+  11 px a third of the few readings left.
+- **What it leaves** are readings where the mirrored light swamps the paint, or agrees with it on every stripe. One pixel
+  cannot tell those from direct light. Their neighbours can: a mirrored picture runs the other way.
+
+It marks a reading unsure and does not remove it: where the paint is brighter than the reflection the reading is right and
+the swings look the same. Not built: `wide-stripes-swing-alike`.
 
 ## Build order
 

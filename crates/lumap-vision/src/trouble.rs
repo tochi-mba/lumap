@@ -13,12 +13,11 @@
 //! top: nothing is clipped and nothing blurs, the stripes are just too faint to read. Those
 //! areas are named as washed out, with the room's light to blame.
 
+pub use crate::exposure::CLIPPED;
 use crate::Gray;
 
 /// The side of the squares the picture is looked at in, in camera pixels.
 pub const CELL: u32 = 32;
-/// A camera pixel at or above this under the white pattern is clipped.
-pub const CLIPPED: u8 = 250;
 /// A square is clipped when this share of its lit pixels are.
 pub const CLIPPED_SHARE: f64 = 0.3;
 /// A square is blurred when this many more of its finest stripe pairs went unread than is

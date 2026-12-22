@@ -15,6 +15,7 @@
 
 use std::cell::OnceCell;
 
+pub(crate) use crate::exposure::CLIPPED;
 use crate::focus::{BLUR_LEVELS, BLUR_SIGMAS, BLUR_TILE};
 
 /// Step size in projector pixels for the template lookup tables and search grid.
@@ -37,8 +38,6 @@ const SWITCH_SPAN: f32 = 0.05;
 const PERIODIC_MAX_BIT: usize = 5;
 /// Fraction of direct contrast below which a switching pair counts as carrying grey information.
 const SATURATED_RATIO: f32 = 0.95;
-/// Raw pixel brightness at or above which a sensor pixel is considered clipped.
-pub(crate) const CLIPPED: u8 = 250;
 /// Minimum samples needed before trusting a tile's local pixel-width slope.
 const MIN_SLOPE_SAMPLES: usize = 8;
 

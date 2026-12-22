@@ -1,7 +1,7 @@
 //! Photographs of a drawn [`Room`]: what each camera pixel sees is worked out once, and every
 //! photo is then a lookup in the picture the projector shows.
 
-use super::room::{Rng, Room};
+use super::room::{Hit, Rng, Room};
 use crate::testroom::{dot, sub, unit};
 use crate::{Gray, Rgba};
 use lumap_core::geom::Vec2;
@@ -61,6 +61,11 @@ const FRAMES: usize = 3;
 /// Places looked at in a pixel, across and down: inside a face, and where two meet.
 const PLAIN: u32 = 2;
 const EDGE: u32 = 6;
+/// Mirrored rays followed from one place of a glossy face, across and down.
+const RAYS: u32 = 5;
+/// How far they spread: gloss is a soft mirror, sharp close to what it shows and softer further
+/// off.
+const ROUGH: f64 = 0.2;
 
 /// One place in a camera pixel, and what lights it.
 #[derive(Debug, Clone, Copy)]
@@ -136,6 +141,27 @@ impl<'a> Shoot<'a> {
             marks[(y * w + x) as usize]
         };
         let mut sigmas = Vec::new();
+        // The light of the place `hit` in the camera's pixel `pixel`, of which it is `share`.
+        let mut put = |pixel: u32, hit: &Hit, share: f32| {
+            let face = &room.faces[hit.face];
+            let way = sub(room.projector.at, hit.at);
+            let far = dot(way, way);
+            let lit = room.lit(hit);
+            // Full on the wall straight ahead of the projector; less when far or slanting.
+            let direct = lit.map_or(0.0, |_| dot(unit(way), face.normal) * square * square / far);
+            let from = lit.unwrap_or(Vec2::ZERO);
+            let facing = dot(room.window, face.normal).max(0.0);
+            sigmas.push(room.blur + room.defocus * (far.sqrt() - room.focus_at).abs());
+            self.samples.push(Sample {
+                pixel,
+                face: hit.face as u32,
+                from: [from.x as f32, from.y as f32],
+                direct: direct as f32,
+                ambient: (room.daylight * (0.5 + 0.5 * facing)) as f32,
+                soft: 0.0,
+                share,
+            });
+        };
         for pixel in 0..w * h {
             let (x, y) = (i64::from(pixel % w), i64::from(pixel / w));
             let here = mark(x, y);
@@ -149,25 +175,19 @@ impl<'a> Shoot<'a> {
                 let Some(hit) = room.seen(p) else {
                     continue;
                 };
-                let face = &room.faces[hit.face];
-                let way = sub(room.projector.at, hit.at);
-                let far = dot(way, way);
-                let lit = room.lit(&hit);
-                // Full on the wall straight ahead of the projector; less when far or slanting.
-                let direct =
-                    lit.map_or(0.0, |_| dot(unit(way), face.normal) * square * square / far);
-                let from = lit.unwrap_or(Vec2::ZERO);
-                let facing = dot(room.window, face.normal).max(0.0);
-                sigmas.push(room.blur + room.defocus * (far.sqrt() - room.focus_at).abs());
-                self.samples.push(Sample {
-                    pixel,
-                    face: hit.face as u32,
-                    from: [from.x as f32, from.y as f32],
-                    direct: direct as f32,
-                    ambient: (room.daylight * (0.5 + 0.5 * facing)) as f32,
-                    soft: 0.0,
-                    share: 1.0 / (n * n) as f32,
-                });
+                let share = 1.0 / (n * n) as f32;
+                put(pixel, &hit, share);
+                let gloss = room.faces[hit.face].gloss as f32;
+                if gloss <= 0.0 {
+                    continue;
+                }
+                let tilt = |k: u32| ROUGH * ((f64::from(k) + 0.5) * 2.0 / f64::from(RAYS) - 1.0);
+                for ray in 0..RAYS * RAYS {
+                    let turned = [tilt(ray % RAYS), tilt(ray / RAYS)];
+                    if let Some(there) = room.mirrored(&hit, turned) {
+                        put(pixel, &there, share * gloss / (RAYS * RAYS) as f32);
+                    }
+                }
             }
         }
         let least = sigmas.iter().copied().fold(f64::MAX, f64::min);

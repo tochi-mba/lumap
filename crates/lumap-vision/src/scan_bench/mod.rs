@@ -16,7 +16,8 @@
 //!
 //! **Not drawn yet**, so the bench says nothing about it: compression and its ghosts, sharpening,
 //! late and frozen frames, a picture that slides or an exposure that follows it, light bounced
-//! between things, gloss, patterned paint, round things, a side wall, a lamp's own shadows.
+//! between things, patterned paint, round things, a side wall, a lamp's own shadows. Gloss is only
+//! in [`Room::cupboard`]: the random rooms have none.
 //!
 //! **Scored** ([`score`]): the outlines `find::from_camera` offers, after the decoder and the
 //! map's median filter, as `ScanData::build` runs them. Not the careful scan, close-ups, a

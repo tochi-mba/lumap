@@ -135,6 +135,8 @@ pub struct Face {
     pub normal: P3,
     /// Its colour.
     pub paint: Paint,
+    /// The share of light it mirrors, on top of what its paint gives back: 0 is matt.
+    pub gloss: f64,
     /// The thing it belongs to, by number; the wall is 0.
     pub thing: usize,
 }
@@ -147,6 +149,7 @@ impl Face {
             up,
             normal: unit(cross(across, up)),
             paint,
+            gloss: 0.0,
             thing,
         }
     }
@@ -264,10 +267,8 @@ impl Room {
         }
     }
 
-    /// A white wall with a dark panel painted on it and a grey box, seen by a camera to the
-    /// right of the projector: a room every scan should get right.
-    #[must_use]
-    pub fn plain(sizes: Sizes) -> Self {
+    /// A bare white wall, seen by a camera to the right of the projector.
+    fn white(sizes: Sizes) -> Self {
         let target = [0.0, 1.3, 0.0];
         let odd = Oddity {
             lean: 0.02,
@@ -280,7 +281,14 @@ impl Room {
             ..Oddity::default()
         };
         let camera = Eye::new([0.3, 1.5, 3.0], target, 3.1, sizes.camera, odd);
-        let mut room = Self::new([0.8; 3], projector, camera);
+        Self::new([0.8; 3], projector, camera)
+    }
+
+    /// A white wall with a dark panel painted on it and a grey box, seen by a camera to the
+    /// right of the projector: a room every scan should get right.
+    #[must_use]
+    pub fn plain(sizes: Sizes) -> Self {
+        let mut room = Self::white(sizes);
         room.put(Thing::Panel {
             at: [-0.55, 1.0],
             size: [0.6, 0.7],
@@ -292,6 +300,23 @@ impl Room {
             turn: 0.0,
             paint: [0.3; 3],
         });
+        room
+    }
+
+    /// A deep white cupboard on a white wall. The camera sees its right side as a narrow strip,
+    /// which the projector lights at a slant and which mirrors the wall beside it by `gloss`.
+    #[must_use]
+    pub fn cupboard(sizes: Sizes, gloss: f64) -> Self {
+        let mut room = Self::white(sizes);
+        room.put(Thing::Box {
+            at: [-0.75, 0.95],
+            size: [0.3, 0.7, 0.5],
+            turn: 0.0,
+            paint: [0.8; 3],
+        });
+        for face in room.faces.iter_mut().filter(|f| f.normal[0] > 0.5) {
+            face.gloss = gloss;
+        }
         room
     }
 
@@ -358,6 +383,17 @@ impl Room {
     #[must_use]
     pub fn seen(&self, p: Vec2) -> Option<Hit> {
         self.hit(self.camera.at, self.camera.ray(p))
+    }
+
+    /// What the camera sees mirrored at `hit`, when the mirror there is turned so that the ray
+    /// leaves by `tilt` more along the face's two sides.
+    #[must_use]
+    pub fn mirrored(&self, hit: &Hit, tilt: [f64; 2]) -> Option<Hit> {
+        let face = &self.faces[hit.face];
+        let way = unit(sub(hit.at, self.camera.at));
+        let back = add(way, face.normal, -2.0 * dot(way, face.normal));
+        let back = add(back, unit(face.across), tilt[0]);
+        self.hit(hit.at, add(back, unit(face.up), tilt[1]))
     }
 
     /// Where in the projector's picture the light on `hit` comes from: `None` where the picture
