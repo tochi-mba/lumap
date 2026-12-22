@@ -47,9 +47,12 @@ picture is set (*turned 90 degrees, black bars cut*). Once a projector is scanne
 which way its top is in the camera's picture: when that is not the picture's top, the card
 offers *Rotate to match the projector*. The turn is kept in the show (`[camera.view]`: `turn`,
 `mirror`, `crop`) and applied the moment camera pictures come into lumap, so the Camera step,
-the room view, scans, checks, lab photos and recordings all see the room upright. A scan is
-made in the upright picture, so turning the camera puts the scans taken the other way out of
-use (the card says *scan again*); they stay on disk, and turning back brings them back.
+the room view, scans, checks, lab photos and recordings all see the room upright.
+
+Turning, flipping or cutting the picture here never costs a scan. Every scan turns along in a
+moment, with the names you gave, and your surfaces stay where they are. Turning the camera itself
+by hand is another matter: see
+[When a scan no longer fits](scan-details.md#when-a-scan-no-longer-fits).
 
 ## More cameras
 

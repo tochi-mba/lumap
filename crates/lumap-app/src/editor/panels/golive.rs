@@ -339,6 +339,9 @@ fn apply(
             actions.scan = Some((kind, None));
             state.golive = false;
         }
+        Fix::CutBars => {
+            editor.cut_bars_again();
+        }
         Fix::CheckPosition => {
             actions.check_placed = true;
         }

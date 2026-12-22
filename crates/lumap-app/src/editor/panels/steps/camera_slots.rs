@@ -479,7 +479,8 @@ fn turned_since_scan(editor: &Editor, slot: &CameraSlot) -> bool {
     })
 }
 
-/// Sets `slot`'s turn and mirror, its live picture, and any auxiliary scan map it holds.
+/// Sets `slot`'s turn and mirror, in one undo step, and its live picture. What the scans hold of
+/// it follows by itself.
 pub fn set_slot_view(editor: &mut Editor, slot: &CameraSlot, view: CameraView) {
     lumap_sources::live_input::camera::set_view(&slot.hub_key(), view);
     let sid = slot.id.clone();
@@ -488,22 +489,6 @@ pub fn set_slot_view(editor: &mut Editor, slot: &CameraSlot, view: CameraView) {
             v.view = view;
         }
     });
-    for scan in editor.scans.ready() {
-        let Some(aux) = scan.views.get(&slot.id) else {
-            continue;
-        };
-        if lumap_session::scan::reorient::can_reorient(
-            aux.stats.view,
-            view,
-            (aux.corr.cam_w, aux.corr.cam_h),
-        ) {
-            if let Ok(updated) =
-                lumap_session::scan::reorient::reorient_scan_aux(&scan, &slot.id, view)
-            {
-                editor.scans.put(updated);
-            }
-        }
-    }
 }
 
 /// A camera's problem without the "cannot play video (its address):" in front of it.
@@ -843,6 +828,11 @@ mod tests {
             ..CameraView::default()
         };
         set_slot_view(&mut editor, &slot, turned);
+        let until = Instant::now() + Duration::from_secs(20);
+        while editor.scans.any_loading() && Instant::now() < until {
+            editor.scans.receive();
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let updated_slot = editor
             .project
             .camera

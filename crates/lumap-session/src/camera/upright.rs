@@ -6,6 +6,7 @@
 //! upright picture and turned along when the view changes (see `scan::reorient`).
 
 use super::CameraHub;
+use crate::scan::Misfit;
 pub use lumap_core::camview::CameraView;
 use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
@@ -99,6 +100,27 @@ impl crate::state::Editor {
             }
             p.camera.view = view;
         });
+    }
+}
+
+impl crate::state::Editor {
+    /// Cuts the camera's black bars as they were when the room was scanned, in one undo step,
+    /// so that a scan that waits for them is used again. Returns whether there was one.
+    pub fn cut_bars_again(&mut self) -> bool {
+        let cut = self.project.outputs.iter().find_map(|o| {
+            (self.scans.unfit(&o.id) == Some(Misfit::BarsBack))
+                .then(|| self.scans.as_taken(&o.id)?.stats.view.crop)?
+        });
+        let Some(cut) = cut else {
+            return false;
+        };
+        let view = CameraView {
+            crop: Some(cut),
+            ..self.project.camera.view
+        };
+        self.set_camera_view(view, self.scans.raw_size());
+        self.status = "The black bars are cut again, and the scan fits.".into();
+        true
     }
 }
 

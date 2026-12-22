@@ -387,3 +387,18 @@ fn a_scan_keeps_a_lamp_placed_by_hand_where_it_was_put() {
     assert!(again.by_hand);
     assert!(describe_place("Shelf", &again).starts_with("Shelf placed by hand"));
 }
+
+/// A light at 30.6 pixels across is on pixel 30, not on 31: a picture turned half round, where
+/// it is at `w - 30.6`, reads the very same pixel.
+#[test]
+fn a_light_is_read_at_the_pixel_it_is_on_whichever_way_the_picture_is_turned() {
+    let scan = crate::scan::leaning_scan("left");
+    let (w, h) = (scan.corr.cam_w, scan.corr.cam_h);
+    let share = |x: f64, y: f64| Vec2::new(x / f64::from(w), y / f64::from(h));
+    let there = lookup_corr(&scan.corr, share(80.6, 45.7)).unwrap();
+    assert_eq!(Some(there), scan.corr.get(80, 45));
+    let half = lumap_core::camview::CameraView::default().turned(180);
+    let turned = crate::scan::reorient::reorient_scan(&scan, half).unwrap();
+    let at = share(f64::from(w) - 80.6, f64::from(h) - 45.7);
+    assert_eq!(lookup_corr(&turned.corr, at), Some(there));
+}

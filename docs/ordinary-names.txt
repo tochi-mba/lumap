@@ -502,6 +502,7 @@ Customize
 Cut
 Cut (0 s)
 Cut it out of
+Cut the bars again
 Cyan
 Cycle through stacked surfaces under the pointer
 Dark
@@ -2191,6 +2192,7 @@ Turn the wall off
 Turn the wall on
 Turn this projector off
 Turn this projector on
+Turning the scan too...
 Turns the camera's picture a quarter
 Turns the camera's picture a quarter anticlockwise
 Turns the camera's picture a quarter clockwise

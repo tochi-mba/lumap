@@ -38,6 +38,7 @@ impl Rig {
         let camera = &mut app.editor.project.camera;
         if camera.device.is_empty() && camera.view.is_plain() {
             camera.view = self.view;
+            app.editor.scans.follow_cameras(&app.editor.project.camera);
         }
         let project = &app.editor.project;
         let windows: Vec<String> = self

@@ -75,7 +75,11 @@ impl Wanted {
     pub fn of(camera: &lumap_core::project::CameraSetup, raw: Option<(u32, u32)>) -> Self {
         Self {
             main: camera.view,
-            sides: camera.views.iter().map(|s| (s.id.clone(), s.view)).collect(),
+            sides: camera
+                .views
+                .iter()
+                .map(|s| (s.id.clone(), s.view))
+                .collect(),
             raw,
         }
     }
@@ -300,13 +304,11 @@ impl Step {
         LensInfo {
             cx: middle.x,
             cy: middle.y,
-            rule: lens
-                .rule
-                .map(|rule| lumap_vision::homography::TwoViewRule {
-                    f: Mat3(rule.f).mul(&back).0,
-                    s: Mat3(rule.s).mul(&back).0,
-                    ..rule
-                }),
+            rule: lens.rule.map(|rule| lumap_vision::homography::TwoViewRule {
+                f: Mat3(rule.f).mul(&back).0,
+                s: Mat3(rule.s).mul(&back).0,
+                ..rule
+            }),
             ..lens
         }
     }
@@ -487,11 +489,7 @@ impl Step {
 /// How large the whole picture was that `cut` was cut from: as noted at the scan, or what the
 /// camera sends now when the cut leaves as much on either side of it, as a phone's black bars
 /// do.
-fn whole(
-    cut: [u32; 4],
-    noted: Option<(u32, u32)>,
-    live: Option<(u32, u32)>,
-) -> Option<(u32, u32)> {
+fn whole(cut: [u32; 4], noted: Option<(u32, u32)>, live: Option<(u32, u32)>) -> Option<(u32, u32)> {
     let [l, t, r, b] = cut;
     let even = |before: u32, after: u32, side: u32| before.abs_diff(after) <= side / 50 + 4;
     noted.filter(|(w, h)| r <= *w && b <= *h).or_else(|| {
@@ -581,7 +579,13 @@ impl ScanData {
         if kept.view == self.stats.view {
             return None;
         }
-        Step::between(&kept, kept.camera_size, self.stats.view, self.stats.raw_size).ok()
+        Step::between(
+            &kept,
+            kept.camera_size,
+            self.stats.view,
+            self.stats.raw_size,
+        )
+        .ok()
     }
 
     /// The scan's colour photo (`camera.png`), set upright as the scan is.

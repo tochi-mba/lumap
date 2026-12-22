@@ -237,16 +237,11 @@ impl Editor {
         }
         if let Some(missing) = self.scan_missing() {
             push("scan_error", missing, CameraFreeFix::Readiness(Fix::Rescan));
-        } else if self
-            .project
-            .outputs
-            .iter()
-            .any(|o| self.scans.error(&o.id).is_some_and(|w| w == scan::TURNED))
-        {
+        } else if let Some((why, fix)) = self.scan_unfit() {
             push(
                 "scan_turned",
-                scan::TURNED.into(),
-                CameraFreeFix::Readiness(Fix::Rescan),
+                why.told().into(),
+                CameraFreeFix::Readiness(fix),
             );
         } else if scan::home::waits(&self.project) {
             push(

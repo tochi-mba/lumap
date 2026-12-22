@@ -14,6 +14,7 @@
 //! `{"do": "scan_closer"}`) reads one surface, or one box, the same way. Never during a show.
 
 mod run;
+pub(crate) use run::TURNED;
 pub mod sheet;
 
 #[cfg(test)]
@@ -621,7 +622,7 @@ impl LumapApp {
             let outcome = match rx.try_recv() {
                 Err(TryRecvError::Empty) => return,
                 Ok(Ok((data, note))) => {
-                    self.editor.scans.put(data);
+                    self.editor.scans.put_again(data);
                     Ok(note)
                 }
                 Ok(Err(e)) => Err(e),
@@ -637,6 +638,11 @@ impl LumapApp {
             return;
         }
         if self.live.closer.run.is_none() {
+            let next = &self.live.closer.queue[self.live.closer.at];
+            if self.editor.scans.loading(&next.projector) {
+                // The scan is being turned as the camera's picture was: a moment.
+                return;
+            }
             match self.make_run() {
                 Ok(run) => self.live.closer.run = Some(run),
                 Err(e) => {
@@ -681,7 +687,8 @@ impl LumapApp {
 
     /// Merges what a place read into its projector's scan, on a thread of its own.
     fn merge(&mut self, run: &Run, read: run::Read) {
-        let Some(scan) = self.editor.scans.get(&run.projector) else {
+        // In the picture the photos were taken in, when the camera was turned after the last one.
+        let Some(scan) = self.editor.scans.seen_as(&run.projector, run.view()) else {
             self.live
                 .closer
                 .record(Err(format!("{}'s scan went away.", run.projector)));

@@ -49,7 +49,7 @@ impl Eye<'_> {
 /// Whether the camera a scan wrote down as `saved` is the one the hub opens by `key`. An
 /// action camera's key also says which Wi-Fi adapter it is reached through, which an older
 /// scan, and a second camera's, left out.
-fn is_camera(saved: &str, key: &str) -> bool {
+pub(super) fn is_camera(saved: &str, key: &str) -> bool {
     let plain = |name: &str| {
         let name = name.strip_prefix("actioncam://").unwrap_or(name);
         let name = name.split_once('?').map_or(name, |(address, _)| address);

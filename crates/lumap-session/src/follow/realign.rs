@@ -687,7 +687,7 @@ pub fn apply_put_back_reviving(
         raw_size: scan.stats.raw_size,
         names: names::areas(scan),
     };
-    editor.scans.put(carried.scan);
+    editor.scans.put_again(carried.scan);
     BumpedRealignReport {
         verdict: RealignVerdict::Repaired(res),
         refitted_surfaces: refitted,
@@ -732,7 +732,7 @@ pub fn restore_with_scan(editor: &mut Editor, applied_edit: bool, scan: ScanData
         editor.status = "The picture could not be taken back now: nothing changed".into();
         return false;
     }
-    editor.scans.put(scan);
+    editor.scans.put_again(scan);
     editor.status = "Restored pre-realignment surfaces and scan".into();
     true
 }

@@ -7,7 +7,7 @@ use super::vision::{ShadowInput, Vision};
 use super::{panels, Editor, LumapApp};
 use eframe::egui;
 use lumap_core::cammap::{CamEvent, Presses};
-use lumap_core::project::CameraKind;
+use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
 use lumap_core::style_pack::{PackStyle, RoomColour};
 use lumap_core::words::count;
 use lumap_sources::live_input::awake::Awake;
@@ -707,6 +707,11 @@ impl LumapApp {
     /// that was chosen.
     fn set_up_cameras(&mut self) {
         let setup = &self.editor.project.camera;
+        // The extra cameras first: the main one's own turn wins when a slot is the same camera.
+        let extra = |s: &&CameraSlot| s.role != CameraRole::Main;
+        for slot in setup.views.iter().filter(extra) {
+            lumap_sources::live_input::camera::set_view(&slot.hub_key(), slot.view);
+        }
         self.camera.show_view(&setup.device, setup.view);
         for slot in &setup.views {
             if let CameraKind::ActionCam { exposure, .. } = slot.kind {
@@ -755,6 +760,12 @@ impl LumapApp {
             }
         }
         self.watch_camera(now);
+        if let Some(device) = cam_dev.as_deref().filter(|_| {
+            !self.editor.show_mode && !self.live.camera_busy && !self.optical_scan_active()
+        }) {
+            let scans = &mut self.editor.scans;
+            scans.watch_camera(&self.camera, device, now);
+        }
         self.followed_camera();
         self.tick_vision(now);
         self.tick_beams(now);

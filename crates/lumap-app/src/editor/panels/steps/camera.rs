@@ -152,7 +152,7 @@ fn card_body(
         ui.add(egui::Label::new(RichText::new(pair).small()).wrap());
     }
     camera_aim::controls(ui, editor, hub, state, &device, &health);
-    super::turn::row(ui, editor, hub, &device);
+    super::turn::row(ui, editor, hub, &device, actions);
     seldom(ui, editor, state, &device, actions);
     controller_scan_controls(ui, editor, state, actions);
     super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, &names);

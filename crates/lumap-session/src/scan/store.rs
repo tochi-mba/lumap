@@ -4,8 +4,9 @@
 pub mod room_model_io;
 
 use super::data::ScanData;
-use super::reorient::{self, Misfit, Wanted};
+use super::fits::Fits;
 use super::names;
+use super::reorient::{self, Misfit, Wanted};
 use super::times::{CameraTimes, How, Timing};
 use lumap_core::camview::CameraView;
 use lumap_core::project::CameraSetup;
@@ -136,6 +137,15 @@ enum Slot {
 }
 
 impl Slot {
+    /// The scan as it was taken.
+    fn taken(&self) -> Option<&Arc<ScanData>> {
+        match self {
+            Self::Ready(kept) => Some(kept.taken()),
+            Self::Turning(scan) | Self::Unfit(scan, _) => Some(scan),
+            Self::Loading(_) | Self::Failed(_) => None,
+        }
+    }
+
     /// Whether it is, or would be, the scan in `folder`.
     fn is_in(&self, folder: &Path) -> bool {
         match self {
@@ -188,6 +198,8 @@ pub struct ScanStore {
     inbox: Option<(Sender<Made>, Receiver<Made>)>,
     /// How the show's cameras are set upright now.
     wanted: Wanted,
+    /// Whether the main camera still sends the picture the scans were taken in.
+    fits: Fits,
     /// Names the user gave found surfaces this session, by projector and place in its list.
     names: HashMap<(String, usize), String>,
     /// The found surfaces a person switched on or off for mapping, for as long as their scan is
@@ -374,7 +386,9 @@ impl ScanStore {
         } = made;
         let slot = self.slots.get(&id);
         let awaited = match &from {
-            Origin::Turned(taken) => matches!(slot, Some(Slot::Turning(t)) if Arc::ptr_eq(t, taken)),
+            Origin::Turned(taken) => {
+                matches!(slot, Some(Slot::Turning(t)) if Arc::ptr_eq(t, taken))
+            }
             Origin::Files | Origin::Moved(_) => {
                 matches!(slot, Some(Slot::Loading(p)) if *p == folder)
             }
@@ -536,6 +550,7 @@ impl ScanStore {
     /// The loaded scan of `projector` is kept in `folder` from now on: it need not load again.
     /// One that is in use this very moment does.
     pub fn relocate(&mut self, projector: &str, folder: &Path) {
+        self.fits.forget(projector);
         self.named.insert(folder.to_path_buf());
         let scans = match self.slots.get_mut(projector) {
             Some(Slot::Ready(kept)) => vec![Some(&mut kept.now), kept.taken.as_mut()],
@@ -567,11 +582,14 @@ impl ScanStore {
         self.follow(data.projector.clone(), data);
     }
 
-    /// Adopts the projector's scan made again with more read into it (a close-up): what a
-    /// person said of its areas stays.
+    /// Adopts the projector's scan made again: with more read into it (a close-up), or moved
+    /// along with what it shows (a projector put back). What a person said of its areas stays.
     pub fn put_again(&mut self, data: ScanData) {
         if let Some(before) = self.as_taken(&data.projector) {
             self.carry_areas(&before, &data);
+        }
+        if data.room.get().is_some() {
+            self.read_names(&data);
         }
         self.named.insert(data.folder.clone());
         self.follow(data.projector.clone(), Arc::new(data));
@@ -646,11 +664,12 @@ impl ScanStore {
 
     /// The projector's scan as it was taken or put in, whatever way it is turned for use now.
     pub fn as_taken(&self, projector: &str) -> Option<Arc<ScanData>> {
-        match self.slots.get(projector)? {
-            Slot::Ready(kept) => Some(Arc::clone(kept.taken())),
-            Slot::Turning(scan) | Slot::Unfit(scan, _) => Some(Arc::clone(scan)),
-            Slot::Loading(_) | Slot::Failed(_) => None,
-        }
+        self.slots.get(projector)?.taken().cloned()
+    }
+
+    /// Every scan there is, as it was taken.
+    pub(super) fn all_as_taken(&self) -> impl Iterator<Item = Arc<ScanData>> + '_ {
+        self.slots.values().filter_map(|s| s.taken().cloned())
     }
 
     /// The projector's scan with the main camera's picture set upright as `view`, to compare
@@ -661,11 +680,13 @@ impl ScanStore {
             .or_else(|| reorient::seen_as(&self.as_taken(projector)?, view))
     }
 
-    /// Why a projector's scan does not fit the camera's picture and is not used.
+    /// Why a projector's scan does not fit the camera's picture. One that cannot be turned as
+    /// the picture is now is not in use; one the camera itself seems to have turned away from
+    /// (see [`ScanStore::look_at`]) still is.
     pub fn unfit(&self, projector: &str) -> Option<Misfit> {
-        match self.slots.get(projector) {
-            Some(Slot::Unfit(_, why)) => Some(*why),
-            _ => None,
+        match self.slots.get(projector)? {
+            Slot::Unfit(_, why) => Some(*why),
+            slot => self.fits.told(slot.taken()?),
         }
     }
 

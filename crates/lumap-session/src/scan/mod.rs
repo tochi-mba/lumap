@@ -12,6 +12,7 @@ pub mod data;
 pub mod detail;
 pub mod extra_cams;
 pub mod eyes;
+mod fits;
 pub mod folders;
 pub mod guard_spots;
 pub mod home;
@@ -202,3 +203,5 @@ mod tests {
         assert!(root.ends_with("gala.scan"), "{}", root.display());
     }
 }
+#[cfg(test)]
+mod turn_tests;

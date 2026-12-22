@@ -99,7 +99,12 @@ fn in_model(model: &RoomModel, found: &[Suggestion]) -> BTreeMap<usize, String> 
         let Some(i) = same_area(&area, found) else {
             continue;
         };
-        match edit.text.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        match edit
+            .text
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        {
             Some(name) => names.insert(i, name.to_string()),
             None => names.remove(&i),
         };
@@ -213,7 +218,11 @@ mod tests {
         let which = |area: &[Vec2]| same_place(area, areas.iter().map(Vec::as_slice));
         assert_eq!(which(&boxed(10.0, 10.0, 42.0, 61.0)), Some(2));
         assert_eq!(which(&boxed(103.0, 12.0, 58.0, 38.0)), Some(0));
-        assert_eq!(which(&boxed(200.0, 100.0, 40.0, 40.0)), None, "only inside the big one");
+        assert_eq!(
+            which(&boxed(200.0, 100.0, 40.0, 40.0)),
+            None,
+            "only inside the big one"
+        );
         assert_eq!(which(&[]), None);
         // The other way round the outline is the same place.
         let mut back = areas[0].clone();

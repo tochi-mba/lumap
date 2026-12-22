@@ -149,7 +149,8 @@ impl LumapApp {
     pub(super) fn keep_repairs(&mut self) {
         let mut kept = std::mem::take(&mut self.live.put_back.kept);
         kept.retain_mut(|k| {
-            let Some(now) = self.editor.scans.get(&k.projector) else {
+            // As it was put in: turned with the camera's picture since, it is still that scan.
+            let Some(now) = self.editor.scans.as_taken(&k.projector) else {
                 return false;
             };
             // Scanned again, or re-aligned another way: what was followed is history.
