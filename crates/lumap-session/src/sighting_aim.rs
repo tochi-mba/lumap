@@ -217,10 +217,16 @@ impl AimSession {
 
         let primary_guide = &self.status.primary;
         if self.last_draw != Some((shade, self.status.change_seq)) {
+            let redrawn = self
+                .last_draw
+                .is_some_and(|(_, seq)| seq != self.status.change_seq);
             self.last_draw = Some((shade, self.status.change_seq));
             let overlay = primary_guide.kind != AimKind::Searching;
             for w in &mut self.watching {
                 w.judge.set_overlay_active(overlay);
+                if redrawn {
+                    w.judge.redrawn(at);
+                }
             }
             show_aim(
                 editor,

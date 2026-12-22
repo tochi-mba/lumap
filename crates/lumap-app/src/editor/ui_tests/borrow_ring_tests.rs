@@ -90,6 +90,9 @@ impl Rig {
             if let Some(wall) = shown(self.editor()) {
                 *self.seen.lock().unwrap() = Bench::default().picture(wall, held.as_ref());
             }
+            if let Some(f) = shown(self.editor()) {
+                eprintln!("BRWDBG wall t={:.3} {}x{} mid={:?}", self.editor().sources.time(), f.width, f.height, f.pixel(i64::from(f.width / 2), i64::from(f.height / 2)));
+            }
             self.camera.advance();
             self.h.step();
             std::thread::sleep(Duration::from_millis(30));
@@ -118,6 +121,11 @@ fn the_tile_puts_a_ring_up_and_the_thing_held_in_it_colours_the_wall() {
     let asks = r.editor().borrow.words();
     assert!(asks.starts_with("Hold something with a colour"), "{asks}");
     settle(&mut r.h);
+    // The status line says it too, as a toast for a few seconds: with that put away, the one
+    // that is left is the card's.
+    assert_eq!(r.editor().status, asks, "the status line says it");
+    r.h.state_mut().panels.toasts.clear();
+    settle(&mut r.h);
     assert!(r.h.query_by_label(&asks).is_some(), "the card says it");
     assert_eq!(r.borrowed(), None);
 
@@ -129,6 +137,7 @@ fn the_tile_puts_a_ring_up_and_the_thing_held_in_it_colours_the_wall() {
         shown(e).is_some_and(|f| blue(f.pixel(i64::from(f.width / 2), i64::from(f.height / 2))))
     });
 
+    eprintln!("BRWDBG RESHAPE");
     // Another shape of the same wall keeps the colour: it does not go back to a yellow one.
     r.h.state_mut().editor.edit(|p| {
         let mut half = Quad::full_frame();

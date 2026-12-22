@@ -290,6 +290,10 @@ impl BorrowColourSource {
         if let Some(wall) = &self.wall {
             paint(wall, &shown, &mut Arc::make_mut(&mut self.frame).rgba);
         }
+        {
+            let i = ((h / 2 * w + w / 2) * 4) as usize;
+            eprintln!("BRWDBG draw {:p} t={t:.3} {w}x{h} spill={:?} secs={secs:?} ring={:?} spot={spot:?} edges={} lights={:?} mid={:?}", &raw const self.settings, self.told.spill, self.told.ring, self.told.edges.is_some(), self.settings.lights, &self.frame.rgba[i..i + 4]);
+        }
         let alone = secs.unwrap_or(t);
         self.next = if runs.is_some() {
             Some(RUNS)

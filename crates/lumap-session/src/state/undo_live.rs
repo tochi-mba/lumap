@@ -10,6 +10,11 @@
 //! like any other. When the undone step changed the very value that is kept, the status line
 //! says that it stays.
 //!
+//! What a cue set goes with the cue: when Undo takes away the cue that moved a value last (Make
+//! the show undone after the show was run), the value goes back with it, as the step says, and is
+//! not left where a cue nobody has any more had put it. Which cue that was is remembered here,
+//! while the show is open, and never in the show's file.
+//!
 //! A value of something that goes away with the step (a surface whose adding is undone) waits
 //! aside, and comes back with it. A renamed surface keeps its live values under its other name.
 
@@ -17,7 +22,7 @@ use super::rule_steps::carry_restarts;
 use super::Editor;
 use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::project::Project;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// What was changed live since the show was opened.
 #[derive(Debug, Clone, Default)]
@@ -25,6 +30,8 @@ pub(super) struct LiveSet {
     /// The addresses moved. Only ones the show has are noted, so nothing sent from outside
     /// makes this grow past the show.
     touched: HashSet<ParamAddress>,
+    /// Those of them a cue moved last, not a hand, with that cue's id.
+    by_cue: HashMap<ParamAddress, String>,
     /// Live values of things a step took away, for when a step brings them back.
     aside: Vec<ParamPatch>,
     /// [`lumap_core::undo::History::recorded`] when they were put aside: after a new edit the
@@ -39,6 +46,8 @@ impl Editor {
         patches: impl IntoIterator<Item = &'a ParamPatch>,
     ) {
         for patch in patches {
+            // A hand on it since: it is no longer where a cue left it.
+            self.live_set.by_cue.remove(&patch.address);
             let known = self.live_set.touched.contains(&patch.address);
             // Game Mode is switched whole, with its receiver: Undo switches it back whole.
             if !known
@@ -46,6 +55,17 @@ impl Editor {
                 && patch.address.to_string() != super::game::switch::ENABLED
             {
                 self.live_set.touched.insert(patch.address.clone());
+            }
+        }
+    }
+
+    /// Notes values the cue `id` moved: live values like any other, that go with their cue.
+    pub(super) fn note_cue_values(&mut self, id: &str, patches: &[ParamPatch]) {
+        self.note_live_values(patches);
+        for patch in patches {
+            if self.live_set.touched.contains(&patch.address) {
+                let address = patch.address.clone();
+                self.live_set.by_cue.insert(address, id.to_string());
             }
         }
     }
@@ -81,7 +101,7 @@ impl Editor {
             None => return true,
         }
         self.bring_back_aside(now);
-        let said = self.keep_live_values(now, &left);
+        let said = self.keep_live_values(now, &left, back);
         if !said.is_empty() {
             self.status = format!(
                 "{}. {} stays as it was set live.",
@@ -94,9 +114,22 @@ impl Editor {
 
     /// Puts the live values of `now` that are not as the step `left` them into the show.
     /// Returns, in words, those the step would have changed itself.
-    fn keep_live_values(&mut self, now: &Project, left: &Project) -> Vec<String> {
+    fn keep_live_values(&mut self, now: &Project, left: &Project, back: bool) -> Vec<String> {
         let mut said = Vec::new();
         let mut renamed = Vec::new();
+        // Redo of a step that deletes a cue leaves the wall as it is, as deleting it did.
+        if back {
+            let LiveSet {
+                touched, by_cue, ..
+            } = &mut self.live_set;
+            by_cue.retain(|address, id| {
+                let stays = self.project.cues.iter().any(|c| c.id == *id);
+                if !stays {
+                    touched.remove(address);
+                }
+                stays
+            });
+        }
         for address in &self.live_set.touched {
             let Some(value) = now.get_param(address) else {
                 continue;
@@ -255,7 +288,8 @@ mod tests {
     #[test]
     fn a_value_edited_and_then_moved_live_stays_and_undo_says_so() {
         let mut e = editor();
-        edit(&mut e, LOGO, 0.8);
+        // The demo's logo is at 0.8: an edit to anything else is a step.
+        edit(&mut e, LOGO, 0.6);
         live(&mut e, LOGO, 0.2);
         assert!(e.undo());
         assert_eq!(at(&e, LOGO), 0.2);
@@ -277,6 +311,77 @@ mod tests {
         assert!(e.undo());
         assert_ne!(e.project.name, "Friday");
         assert_eq!(at(&e, LOGO), 0.25, "the cue on the wall is not taken back");
+    }
+
+    #[test]
+    fn what_a_cue_set_goes_back_when_the_step_that_made_the_cue_is_undone() {
+        let mut e = editor();
+        edit(&mut e, LOGO, 0.25);
+        e.store_cue("low", 0.0);
+        e.commit();
+        // Back up by hand, a step of its own after the cue's.
+        edit(&mut e, LOGO, 1.0);
+        assert!(e.cue_go(0, 10.0));
+        e.tick_cues(10.0);
+        assert_eq!(at(&e, LOGO), 0.25);
+        // The edit goes, the cue is still there: what it set stays.
+        assert!(e.undo());
+        assert_eq!(at(&e, LOGO), 0.25);
+        // The cue goes: so does what it set, and the show is as before it.
+        assert!(e.undo());
+        assert!(e.project.cues.is_empty());
+        assert_eq!(at(&e, LOGO), 0.25, "as the person had edited it");
+        assert!(e.undo());
+        assert_eq!(at(&e, LOGO), 0.8, "nothing of the cue is left on the wall");
+        // A hand on it after the cue: that is kept, cue or no cue.
+        assert!(e.redo() && e.redo());
+        assert!(e.cue_go(0, 20.0));
+        e.tick_cues(20.0);
+        live(&mut e, LOGO, 0.4);
+        assert!(e.undo());
+        assert!(e.project.cues.is_empty());
+        assert_eq!(at(&e, LOGO), 0.4);
+    }
+
+    #[test]
+    fn what_a_cue_set_goes_with_that_cue_though_another_names_it_and_its_surface_is_renamed() {
+        let mut e = editor();
+        e.store_cue("mine", 0.0);
+        e.commit();
+        e.edit(|p| {
+            let mut low = p.cues[0].clone();
+            low.id = "low".into();
+            low.values.insert(LOGO.into(), ParamValue::Number(0.25));
+            p.cues.push(low);
+        });
+        e.rename("logo", "badge").unwrap();
+        assert!(e.cue_go(1, 10.0));
+        e.tick_cues(10.0);
+        assert_eq!(at(&e, "/surface/badge/opacity"), 0.25);
+        // The name goes back: "low" is still there, and so is what it set.
+        assert!(e.undo());
+        assert_eq!(at(&e, LOGO), 0.25);
+        // "low" goes, and what it set with it, though "mine" names the logo too.
+        assert!(e.undo());
+        assert_eq!(e.project.cues.len(), 1);
+        assert_eq!(at(&e, LOGO), 0.8);
+    }
+
+    #[test]
+    fn deleting_a_cue_again_by_redo_leaves_the_wall_as_deleting_it_did() {
+        let mut e = editor();
+        edit(&mut e, LOGO, 0.25);
+        e.store_cue("low", 0.0);
+        e.commit();
+        edit(&mut e, LOGO, 0.6);
+        e.edit(|p| p.cues.clear());
+        assert!(e.undo());
+        assert!(e.cue_go(0, 10.0));
+        e.tick_cues(10.0);
+        assert_eq!(at(&e, LOGO), 0.25);
+        assert!(e.redo());
+        assert!(e.project.cues.is_empty());
+        assert_eq!(at(&e, LOGO), 0.25, "the wall does not jump");
     }
 
     #[test]

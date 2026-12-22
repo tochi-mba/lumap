@@ -284,7 +284,7 @@ impl Judge {
             if now < ROUND + best.delay {
                 return None;
             }
-            match place::lay(&best, &self.patchwork, self.aspect) {
+            match place::lay(&best, &self.patchwork, self.aspect, None) {
                 Found::Laid(found) => {
                     return Some(Sighting {
                         answer: found.answer(),

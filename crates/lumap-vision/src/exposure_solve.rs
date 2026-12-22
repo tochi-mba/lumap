@@ -5,13 +5,20 @@
 //! the picture, with one `S` for all pairs: `S` is their median, and each photo's gain is fitted
 //! to it in turn until nothing moves.
 //!
-//! Three things make that hold for a dim room and a noisy camera:
+//! These things make that hold for a dim room and a noisy camera:
 //!
 //! - It works on tiles, whose noise is a fraction of a pixel's, and takes what noise is left
 //!   out of the fit. A plain fit takes noise for contrast and pulls the gains of weak photos down
 //!   by a third or more.
 //! - Stripes finer than a tile look the same in `P` and `Q`, so the rule cannot tell their two
 //!   gains apart. There both photos are equally bright instead (`Solver::balance`).
+//! - A stripe wider than the picture leaves one photo dark all over and the other lit all over.
+//!   The rule cannot tell their gains apart either, and they are not equally bright: the dark one
+//!   is as bright as the dark side of the stripes that show, the lit one as their lit side
+//!   (`Solver::read_whole_stripes`).
+//! - Stripes that show put each photo of a pair above the other somewhere. A fit that leaves
+//!   one of them the brighter all over took something else for exposure, and is left out
+//!   (`Places::each_brighter_somewhere`).
 //! - Black takes part only once, with white. How well the picture ties it down is worked out and
 //!   told in `Exposure::spread`.
 
@@ -35,6 +42,12 @@ const USUAL: f64 = 2.0;
 const PARTS: usize = 8;
 /// Tiles along each side of a cell, in which white and black are compared with the sum.
 const CELL: usize = 4;
+/// A photo of a stripe wider than the picture is nearer its own side than the other in this
+/// share of the tiles.
+const WHOLE: f64 = 0.8;
+/// How much further than the fitted photos' gains lie apart the other reading of such a pair
+/// has to put its two gains.
+const BEYOND: f64 = 1.25;
 
 /// The usual size of `residuals` (their spread, as a standard deviation), never under a
 /// twentieth of a level: whole levels leave none at all.
@@ -143,6 +156,15 @@ impl Places {
         })
     }
 
+    /// Whether, with the factors `a` and `b`, each photo is the brighter one in a fiftieth of
+    /// the places at least. A pattern and its inverse light different stripes, so with the
+    /// right factors neither is brighter everywhere, unless one stripe covers the picture.
+    fn each_brighter_somewhere(&self, a: f64, b: f64) -> bool {
+        let first = self.rows().filter(|(p, q, _)| a * p > b * q).count();
+        let second = self.rows().filter(|(p, q, _)| a * p < b * q).count();
+        first.min(second) * 50 >= self.len()
+    }
+
     /// The factor that brings `first + ratio * second` to the sum.
     fn fit_scale(&self, ratio: f64) -> Option<f64> {
         let light = |p: f64, q: f64| p + ratio * q;
@@ -186,6 +208,8 @@ struct Solver {
     rows: usize,
     /// The pattern of each pair that is there; its inverse is the next photo.
     pairs: Vec<usize>,
+    /// Whether the sum told the two gains of each of `pairs` apart in the last round.
+    told: Vec<bool>,
     gains: Vec<f64>,
 }
 
@@ -226,6 +250,7 @@ impl Solver {
             tiles,
             cols: (w / side) as usize,
             rows: (h / side) as usize,
+            told: vec![false; pairs.len()],
             pairs,
             gains,
         }
@@ -318,22 +343,157 @@ impl Solver {
         })
     }
 
-    /// Fits the pair at `pair` to `sums`.
-    fn fit_pair(&mut self, pair: usize, sums: &[f64], balance: Option<Balance>) {
+    /// Fits the pair at `pair` to `sums`. True when the sum told its two gains apart.
+    fn fit_pair(&mut self, pair: usize, sums: &[f64], balance: Option<Balance>) -> bool {
         let places = self.places(pair, sums);
         let fit = places.fit((1.0 / self.gains[pair], 1.0 / self.gains[pair + 1]));
         let noise = fit.as_ref().map_or(1.0, |f| f.noise);
         // The noisier the fit, the less the parts have to agree to be the better answer.
         let even = balance.filter(|b| noise > CLEAR && b.parts < (2.0 * noise).max(0.04));
-        let ratio = match (even, fit) {
-            (Some(even), _) => even.ratio,
-            (None, Some(fit)) => fit.b / fit.a,
-            (None, None) => return,
+        let (ratio, told) = match (even, fit) {
+            (Some(even), _) => (even.ratio, false),
+            (None, Some(fit)) if places.each_brighter_somewhere(fit.a, fit.b) => {
+                (fit.b / fit.a, true)
+            }
+            // A fit that leaves one photo the brighter all over the picture read something
+            // else than exposure (stripes a little fainter in one photo than in the other, on
+            // a wall the room lights far more than the projector does): the pair keeps the
+            // gains it came with.
+            (None, Some(_)) => (self.gains[pair] / self.gains[pair + 1], false),
+            (None, None) => return false,
         };
         if let Some(scale) = places.fit_scale(ratio) {
             self.gains[pair] = 1.0 / scale;
             self.gains[pair + 1] = 1.0 / (scale * ratio);
         }
+        told
+    }
+
+    /// The dark and the lit side of the stripes of `pairs` in every tile, at an even exposure;
+    /// `None` where none of them shows a clear stripe.
+    fn sides(&self, pairs: &[usize], sums: &[f64]) -> Vec<Option<(f64, f64)>> {
+        let residuals = pairs.iter().flat_map(|&p| {
+            let left = move |(i, s): (usize, &f64)| self.even(p, i) + self.even(p + 1, i) - s;
+            sums.iter().enumerate().map(left).filter(|r| r.is_finite())
+        });
+        let clear = 3.0 * usual(residuals);
+        let side = |(i, sum): (usize, &f64)| {
+            if !sum.is_finite() {
+                return None;
+            }
+            let sides: Vec<(f64, f64)> = pairs
+                .iter()
+                .map(|&p| (self.even(p, i), self.even(p + 1, i)))
+                .filter(|(p, q)| p.is_finite() && q.is_finite())
+                .map(|(p, q)| (p.min(q), p.max(q)))
+                .collect();
+            let most = sides.iter().map(|(lo, hi)| hi - lo).fold(0.0, f64::max);
+            if most <= clear {
+                return None;
+            }
+            // A tile on a stripe's edge has a bit of both sides.
+            let whole = sides.iter().filter(|(lo, hi)| hi - lo >= 0.8 * most);
+            let (mut low, mut high, mut n) = (0.0f64, 0.0f64, 0.0f64);
+            for (lo, hi) in whole {
+                (low, high, n) = (low + lo, high + hi, n + 1.0);
+            }
+            Some((low / n, high / n))
+        };
+        sums.iter().enumerate().map(side).collect()
+    }
+
+    /// Gives the pairs whose stripe is wider than the picture their gains. One photo of such a
+    /// pair is dark all over and the other lit all over, so the sum cannot tell their gains
+    /// apart, and the parts of the picture agree as they do for stripes too fine to see. The
+    /// order tells the two: the stripes of an axis get finer from pair to pair, so a pair before
+    /// the first whose stripes show has the wider ones. `axes` is the photo each axis starts at.
+    fn read_whole_stripes(&mut self, sums: &[f64], axes: &[usize]) {
+        let pairs = self.pairs.iter().copied().zip(self.told.iter().copied());
+        let told: Vec<usize> = pairs.clone().filter_map(|(p, t)| t.then_some(p)).collect();
+        let mut fitted: Vec<f64> = told
+            .iter()
+            .flat_map(|&p| [self.gains[p], self.gains[p + 1]])
+            .collect();
+        let (Some(least), Some(usual), Some(most)) = (
+            quantile(&mut fitted, 0.0),
+            quantile(&mut fitted, 0.5),
+            quantile(&mut fitted, 1.0),
+        ) else {
+            return;
+        };
+        let sides = self.sides(&told, sums);
+        let all: Vec<(usize, bool)> = pairs.collect();
+        for (axis, &from) in axes.iter().enumerate() {
+            let to = axes.get(axis + 1).copied().unwrap_or(usize::MAX);
+            let of_axis = all.iter().filter(|(p, _)| (from..to).contains(p));
+            if !of_axis.clone().any(|(_, told)| *told) {
+                continue;
+            }
+            for &(pair, _) in of_axis.take_while(|(_, told)| !*told) {
+                if let Some((first, second)) = self.whole(pair, &sides, usual, most / least) {
+                    (self.gains[pair], self.gains[pair + 1]) = (first, second);
+                }
+            }
+        }
+    }
+
+    /// The gains of the pair at `pair` if one of its photos is the dark side (`sides.0`) all
+    /// over and the other the lit side. `usual` is the gain of a photo with nothing in it, and
+    /// `swing` how far the gains of the fitted photos lie apart. `None` when the photos are not
+    /// the two sides, or when the camera's swing could have made them either way round.
+    fn whole(
+        &self,
+        pair: usize,
+        sides: &[Option<(f64, f64)>],
+        usual: f64,
+        swing: f64,
+    ) -> Option<(f64, f64)> {
+        let tiles: Vec<[f64; 4]> = sides
+            .iter()
+            .enumerate()
+            .filter_map(|(i, side)| {
+                let (low, high) = (*side)?;
+                let (p, q) = (self.level(pair, i), self.level(pair + 1, i));
+                (p.is_finite() && q.is_finite()).then_some([p, q, low, high])
+            })
+            .collect();
+        if tiles.len() < 16 {
+            return None;
+        }
+        let middle = |of: fn(&[f64; 4]) -> f64| {
+            let mut each: Vec<f64> = tiles.iter().map(of).collect();
+            quantile(&mut each, 0.5).filter(|m| m.is_finite() && *m > 0.0)
+        };
+        // Half a level is as dark as a photo gets: it is cut at zero and rounded.
+        let dark_first = (middle(|t| t[0] / t[2].max(0.5))?, middle(|t| t[1] / t[3])?);
+        let lit_first = (middle(|t| t[0] / t[3])?, middle(|t| t[1] / t[2].max(0.5))?);
+        let apart = |(p, q): (f64, f64)| (p / q).ln().abs();
+        let first_is_dark = apart(dark_first) <= apart(lit_first);
+        let (taken, other) = if first_is_dark {
+            (dark_first, lit_first)
+        } else {
+            (lit_first, dark_first)
+        };
+        if apart(other) <= (BEYOND * swing).ln() {
+            return None;
+        }
+        // A dark side with nothing in it has no exposure to find: it gets the usual one.
+        let nothing = middle(|t| t[2]).is_none_or(|low| low < 1.0);
+        let (first, second) = match (nothing, first_is_dark) {
+            (true, true) => (usual, taken.1),
+            (true, false) => (taken.0, usual),
+            (false, _) => taken,
+        };
+        let own = tiles.iter().filter(|[p, q, low, high]| {
+            let (dark, lit) = if first_is_dark {
+                (p / first, q / second)
+            } else {
+                (q / second, p / first)
+            };
+            let half = 0.5 * (high - low);
+            (dark - low).abs() <= half && (lit - high).abs() <= half
+        });
+        (own.count() as f64 >= WHOLE * tiles.len() as f64).then_some((first, second))
     }
 
     /// Averages white, black and `sums` over cells of tiles: they have no stripes in them, so
@@ -388,39 +548,17 @@ impl Solver {
     /// how far off it may be.
     fn read_wide_stripes(&mut self, sums: &[f64]) -> f64 {
         let wide: Vec<usize> = self.pairs.iter().copied().take(3).collect();
-        let residuals = wide.iter().flat_map(|&p| {
-            let solver = &*self;
-            let left = move |(i, s): (usize, &f64)| solver.even(p, i) + solver.even(p + 1, i) - s;
-            sums.iter().enumerate().map(left).filter(|r| r.is_finite())
-        });
-        let clear = 3.0 * usual(residuals);
         let (mut white, mut lit, mut black, mut dark) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         let mut count = 0usize;
-        for (i, sum) in sums.iter().enumerate() {
+        for (i, side) in self.sides(&wide, sums).into_iter().enumerate() {
             let (w, b) = (self.level(0, i), self.level(1, i));
-            if !(w.is_finite() && b.is_finite() && sum.is_finite()) {
+            let Some((low, high)) = side.filter(|_| w.is_finite() && b.is_finite()) else {
                 continue;
-            }
-            let sides: Vec<(f64, f64)> = wide
-                .iter()
-                .map(|&p| (self.even(p, i), self.even(p + 1, i)))
-                .filter(|(p, q)| p.is_finite() && q.is_finite())
-                .map(|(p, q)| (p.min(q), p.max(q)))
-                .collect();
-            let most = sides.iter().map(|(lo, hi)| hi - lo).fold(0.0, f64::max);
-            if most <= clear {
-                continue;
-            }
-            // A tile on a stripe's edge has a bit of both sides.
-            let whole = sides.iter().filter(|(lo, hi)| hi - lo >= 0.8 * most);
-            let (mut low, mut high, mut n) = (0.0f64, 0.0f64, 0.0f64);
-            for (lo, hi) in whole {
-                (low, high, n) = (low + lo, high + hi, n + 1.0);
-            }
+            };
             white += w;
             black += b;
-            lit += high / n;
-            dark += low / n;
+            lit += high;
+            dark += low;
             count += 1;
         }
         if count < 16 || white <= 0.0 || lit <= 0.0 {
@@ -475,14 +613,15 @@ impl Solver {
 
     /// Fits every photo to the common sum. Gives how far off black's gain may be, as
     /// [`Self::fit_white_and_black`] does.
-    fn run(&mut self) -> f64 {
+    fn run(&mut self, axes: &[usize]) -> f64 {
         let balances: Vec<Option<Balance>> = self.pairs.iter().map(|&p| self.balance(p)).collect();
         let few = self.pairs.len() < 3;
         for _ in 0..ROUNDS {
             let before = self.gains.clone();
             let sums = self.sums();
-            for (at, balance) in self.pairs.clone().into_iter().zip(&balances) {
-                self.fit_pair(at, &sums, *balance);
+            for (k, balance) in balances.iter().enumerate() {
+                let told = self.fit_pair(self.pairs[k], &sums, *balance);
+                self.told[k] = told;
             }
             if few {
                 self.fit_white_and_black(&sums);
@@ -496,6 +635,8 @@ impl Solver {
                 break;
             }
         }
+        let sums = self.sums();
+        self.read_whole_stripes(&sums, axes);
         let sums = self.sums();
         self.fit_white_and_black(&sums)
     }
@@ -512,9 +653,11 @@ fn mean(values: &[f64]) -> f64 {
 
 /// Solves relative exposure gains `g_k` for every photo in `photos` (`0` = white, `1` = black,
 /// followed by pattern/inverse pairs). `balanced[k]` says which patterns light half the projector,
-/// for the fallback that only compares how bright a pattern and its inverse are.
+/// for the fallback that only compares how bright a pattern and its inverse are. `axes` is the
+/// photo at which the pairs of each axis start, widest stripes first: an axis left out is read
+/// as if every one of its stripes showed in the picture.
 #[must_use]
-pub fn solve(photos: &[Option<Gray>], balanced: &[bool]) -> Exposure {
+pub fn solve(photos: &[Option<Gray>], balanced: &[bool], axes: &[usize]) -> Exposure {
     let nothing = |gains: Vec<f64>| Exposure {
         gains,
         anchor_fraction: 0.0,
@@ -539,7 +682,7 @@ pub fn solve(photos: &[Option<Gray>], balanced: &[bool]) -> Exposure {
             .unwrap_or(1.0);
         return nothing(gains);
     }
-    let black_error = solver.run();
+    let black_error = solver.run(axes);
     let broken = solver.sum_spread(&solver.sums());
     let anchor_fraction = solver.unlit_share();
     let fallback = anchor_fraction < MIN_ANCHOR_FRACTION && broken > MAX_NO_ANCHOR_SPREAD;

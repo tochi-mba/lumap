@@ -450,13 +450,16 @@ impl Editor {
         let part = before.and_then(|i| part_of(&self.project.cues, i));
         let look: Vec<_> = self.project.cues[part.or(before).unwrap_or(index)..index]
             .iter()
-            .flat_map(|cue| cue.values.clone())
+            .flat_map(|cue| {
+                let each = cue.values.clone().into_iter();
+                each.map(|(address, value)| (cue.id.clone(), address, value))
+            })
             .collect();
-        for (address, value) in look {
+        for (id, address, value) in look {
             if let Ok(address) = ParamAddress::parse(&address) {
                 let patch = ParamPatch { address, value };
                 if self.project.apply_patch(&patch).is_ok() {
-                    self.note_live_values(std::iter::once(&patch));
+                    self.note_cue_values(&id, std::slice::from_ref(&patch));
                 }
             }
         }
@@ -514,7 +517,12 @@ impl Editor {
     /// Applies the running fade at `at`. Returns how many parameters moved.
     fn apply_fade(&mut self, at: f64) -> usize {
         let patches = self.cues.tick(at);
-        self.note_live_values(&patches);
+        let live = self.cues.current.and_then(|i| self.project.cues.get(i));
+        if let Some(id) = live.map(|c| c.id.clone()) {
+            self.note_cue_values(&id, &patches);
+        } else {
+            self.note_live_values(&patches);
+        }
         let mut n = 0;
         for patch in &patches {
             if self.project.apply_patch(patch).is_ok() {

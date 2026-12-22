@@ -19,6 +19,9 @@ pub const GLOW: [f32; 4] = [0.86, 0.52, 0.26, 1.0];
 const GLOW_ID: &str = "warm-light";
 /// The most things offered beside the whole wall.
 const MOST_THINGS: usize = 4;
+/// How much of a projector's picture a place covers to be as good as the whole wall: what a new
+/// scan takes for the wall itself too (`WHOLE_PICTURE` in `scan/rematch.rs`).
+const WHOLE_PICTURE: f64 = 0.9;
 /// The size of a projector that is not there: what most of them show.
 const PRACTICE: (u32, u32) = (1920, 1080);
 
@@ -161,11 +164,17 @@ pub fn to_fit(p: &Project) -> Option<String> {
 #[must_use]
 pub fn things(editor: &Editor) -> Vec<Thing> {
     let walls = walls(&editor.project);
-    let whole = |p: &Place| matches!(&p.standing, Standing::InShow(id) if walls.iter().any(|(_, w)| w == id));
+    // The wall's own surface is on it, or it is most of the picture of a projector that has
+    // one: a surface over the whole picture counts as on no one place, so the scan does not say.
+    let whole = |p: &Place, has_wall: bool| {
+        matches!(&p.standing, Standing::InShow(id) if walls.iter().any(|(_, w)| w == id))
+            || (has_wall && polygon_area(&p.outline) > WHOLE_PICTURE)
+    };
     let mut found: Vec<(f64, Thing)> = Vec::new();
     for o in &editor.project.outputs {
+        let has_wall = walls.iter().any(|(projector, _)| *projector == o.id);
         for p in map_room::places(editor, &o.id) {
-            if p.doubt.is_none() && p.standing != Standing::Off && !whole(&p) {
+            if p.doubt.is_none() && p.standing != Standing::Off && !whole(&p, has_wall) {
                 let thing = Thing {
                     projector: o.id.clone(),
                     index: p.index,

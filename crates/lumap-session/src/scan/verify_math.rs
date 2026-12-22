@@ -258,7 +258,8 @@ pub(super) fn pair_gains(
     photos.push(Some(p.gray.clone()));
     photos.push(Some(q.gray.clone()));
     bal.extend([balanced, balanced]);
-    let exp = exposure::solve(&photos, &bal);
+    // These are pairs as they came, of no one axis: nothing says which has the wider stripes.
+    let exp = exposure::solve(&photos, &bal, &[]);
     let n = exp.gains.len();
     let (gp, gq) = (
         exp.gains.get(n.saturating_sub(2)).copied().unwrap_or(1.0),

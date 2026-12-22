@@ -353,7 +353,7 @@ fn page_never_builds_markup_from_names() {
         }
     }
     // Nothing runs inline, so the page's scripts are only its external files.
-    assert_eq!(PAGE.matches("<script").count(), 22);
+    assert_eq!(PAGE.matches("<script").count(), 23);
     assert!(!PAGE.contains("<style") && !PAGE.contains(" style=\""));
 }
 

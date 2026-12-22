@@ -41,6 +41,8 @@ const MOTION_LINGER: f64 = 0.45;
 const MIN_SETTLED_FRAMES: usize = 10;
 /// Minimum seconds between successive re-judgements while aiming.
 const REJUDGE_EVERY: f64 = 0.25;
+/// Seconds, after the camera's delay, until a new drawing is in its pictures for certain.
+const REDRAWN: f64 = 0.1;
 
 /// Camera-perspective arrow drawn on the wall, camera preview, and phone page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -379,6 +381,9 @@ pub struct AimJudge {
     motion_deltas: VecDeque<(f64, f32)>,
     moving_until: f64,
     still_since: Option<f64>,
+    /// When what lumap itself draws over the squares last changed.
+    redrawn_at: f64,
+    bare_wall: bool,
     last_judged_at: f64,
     last_guide: AimGuide,
     raw_turn: Option<Turn>,
@@ -396,6 +401,8 @@ impl AimJudge {
             motion_deltas: VecDeque::new(),
             moving_until: -1.0,
             still_since: None,
+            redrawn_at: f64::NEG_INFINITY,
+            bare_wall: false,
             last_judged_at: -1.0,
             last_guide: AimGuide::searching(),
             raw_turn: None,
@@ -406,6 +413,20 @@ impl AimJudge {
     /// spots are left out of the rhythm sum.
     pub fn set_overlay_active(&mut self, active: bool) {
         self.overlay_active = active;
+    }
+
+    /// Tells the judge that the dots, rings, words or border on the wall are others from `at`
+    /// on. Drawing them lights and darkens the wall out of step with the rhythm, so a settled
+    /// answer is worked out from pictures of one drawing only, never from before and after.
+    pub fn redrawn(&mut self, at: f64) {
+        self.redrawn_at = at;
+    }
+
+    /// True while nothing may be drawn over the squares: one that did not send its light back
+    /// lies where the words go, and only a bare wall says whether it does now.
+    #[must_use]
+    pub fn wants_bare_wall(&self) -> bool {
+        self.bare_wall
     }
 
     /// Adds a new camera picture (`width * height * 4` RGBA) at `at` seconds.
@@ -508,7 +529,12 @@ impl AimJudge {
         let best = series.best_up_to(cap);
         let floor = best.floor();
         if best.both_ways() && now >= FIRST_WINDOW + best.delay {
-            match place::lay(&best, &self.judge.patchwork, self.judge.aspect) {
+            match place::lay(
+                &best,
+                &self.judge.patchwork,
+                self.judge.aspect,
+                self.last_guide.squares.as_ref(),
+            ) {
                 Found::Laid(laid) => {
                     self.known_delay = Some(best.delay);
                     self.first_settled = true;
@@ -539,7 +565,8 @@ impl AimJudge {
     }
 
     fn judge_settled(&mut self, now: f64, skip: &[bool]) -> Option<AimGuide> {
-        let still_start = self.still_since?;
+        let redrawn = self.redrawn_at + self.known_delay.unwrap_or(0.0) + REDRAWN;
+        let still_start = self.still_since?.max(redrawn);
         let span = now - still_start;
         if span < SETTLE_WINDOW {
             return (self.last_guide.kind != AimKind::Searching).then(|| self.last_guide.clone());
@@ -571,7 +598,12 @@ impl AimJudge {
         let floor = best.floor();
         let ready_for_no_delay = self.known_delay.is_some() || span >= FIRST_WINDOW + best.delay;
         if best.both_ways() && ready_for_no_delay {
-            if let Found::Laid(laid) = place::lay(&best, &self.judge.patchwork, self.judge.aspect) {
+            if let Found::Laid(laid) = place::lay(
+                &best,
+                &self.judge.patchwork,
+                self.judge.aspect,
+                self.last_guide.squares.as_ref(),
+            ) {
                 if self.known_delay.is_none() {
                     self.known_delay = Some(best.delay);
                 }
@@ -634,48 +666,53 @@ impl AimJudge {
     /// Spots covered by steady wall overlays (dots, rings, arrow, words) so they are left out of
     /// the rhythm sum.
     fn skip_mask(&self) -> Vec<bool> {
-        let mut skip = vec![false; SPOTS];
-        if !self.overlay_active {
-            return skip;
+        if self.overlay_active {
+            drawn_over(&self.last_guide)
+        } else {
+            vec![false; SPOTS]
         }
-        let Some(corners) = self.last_guide.corners else {
-            return skip;
-        };
-        let Ok(map) = Homography::unit_square_to(corners) else {
-            return skip;
-        };
-        let has_squares = self.last_guide.squares.is_some();
-        let has_banner =
-            !self.last_guide.words.is_empty() || self.last_guide.arrow != AimArrow::None;
-        for (spot, slot) in skip.iter_mut().enumerate().take(SPOTS) {
-            let cam_p = Vec2::new(
-                ((spot % ACROSS) as f64 + 0.5) / ACROSS as f64,
-                ((spot / ACROSS) as f64 + 0.5) / DOWN as f64,
-            );
-            let Some(proj) = map.unmap(cam_p) else {
-                continue;
-            };
-            if !(0.0..=1.0).contains(&proj.x) || !(0.0..=1.0).contains(&proj.y) {
-                continue;
-            }
-            if has_banner && (0.24..=0.76).contains(&proj.x) && (0.38..=0.62).contains(&proj.y) {
-                *slot = true;
-                continue;
-            }
-            if has_squares {
-                let col = (proj.x * COLS as f64).floor().clamp(0.0, (COLS - 1) as f64);
-                let row = (proj.y * ROWS as f64).floor().clamp(0.0, (ROWS - 1) as f64);
-                let cx = (col + 0.5) / COLS as f64;
-                let cy = (row + 0.5) / ROWS as f64;
-                let dx = (proj.x - cx) * COLS as f64;
-                let dy = (proj.y - cy) * ROWS as f64;
-                if dx.hypot(dy) <= 0.24 {
-                    *slot = true;
-                }
-            }
-        }
-        skip
     }
+}
+
+/// The spots of the picture that the dots, rings, arrow and words of `guide` fall on.
+fn drawn_over(guide: &AimGuide) -> Vec<bool> {
+    let mut skip = vec![false; SPOTS];
+    let Some(corners) = guide.corners else {
+        return skip;
+    };
+    let Ok(map) = Homography::unit_square_to(corners) else {
+        return skip;
+    };
+    let has_squares = guide.squares.is_some();
+    let has_banner = !guide.words.is_empty() || guide.arrow != AimArrow::None;
+    for (spot, slot) in skip.iter_mut().enumerate().take(SPOTS) {
+        let cam_p = Vec2::new(
+            ((spot % ACROSS) as f64 + 0.5) / ACROSS as f64,
+            ((spot / ACROSS) as f64 + 0.5) / DOWN as f64,
+        );
+        let Some(proj) = map.unmap(cam_p) else {
+            continue;
+        };
+        if !(0.0..=1.0).contains(&proj.x) || !(0.0..=1.0).contains(&proj.y) {
+            continue;
+        }
+        if has_banner && (0.24..=0.76).contains(&proj.x) && (0.38..=0.62).contains(&proj.y) {
+            *slot = true;
+            continue;
+        }
+        if has_squares {
+            let col = (proj.x * COLS as f64).floor().clamp(0.0, (COLS - 1) as f64);
+            let row = (proj.y * ROWS as f64).floor().clamp(0.0, (ROWS - 1) as f64);
+            let cx = (col + 0.5) / COLS as f64;
+            let cy = (row + 0.5) / ROWS as f64;
+            let dx = (proj.x - cx) * COLS as f64;
+            let dy = (proj.y - cy) * ROWS as f64;
+            if dx.hypot(dy) <= 0.24 {
+                *slot = true;
+            }
+        }
+    }
+    skip
 }
 
 fn median_spot_delta(a: &[f32], b: &[f32], skip: &[bool]) -> f32 {

@@ -477,3 +477,227 @@ fn a_judge_learns_what_its_copy_worked_out_and_keeps_its_own_pictures() {
     assert!((judge.known_delay.unwrap() - 0.4).abs() < 0.2);
     assert_eq!(judge.last_guide.kind, AimKind::GotIt);
 }
+
+/// One aiming run as the app does it: every answer is drawn on the wall, over the squares, and
+/// the camera sees it there `delay` seconds later.
+struct Aiming {
+    wall: [Vec2; 4],
+    delay: f64,
+    /// A square something stands before, and until when.
+    before_square: Option<(usize, f64)>,
+    /// What was said of the squares before the run.
+    said_before: Option<[Square; SQUARES]>,
+}
+
+/// What was said, each time it changed, and when; and the squares lumap's drawing ever hid.
+struct Said {
+    words: Vec<(f64, String)>,
+    hid: [bool; SQUARES],
+    /// When the wall was first left bare.
+    bare_at: Option<f64>,
+}
+
+impl Said {
+    fn got_it(&self) -> Option<f64> {
+        let got = self.words.iter().find(|(_, w)| w == "Got it");
+        got.map(|(at, _)| *at)
+    }
+
+    fn words(&self) -> Vec<&str> {
+        self.words.iter().map(|(_, w)| w.as_str()).collect()
+    }
+}
+
+impl Aiming {
+    fn at(wall: [Vec2; 4], delay: f64) -> Self {
+        Self {
+            wall,
+            delay,
+            before_square: None,
+            said_before: None,
+        }
+    }
+
+    /// The camera's picture `at` seconds of a wall that shows `guide` over the squares.
+    fn picture(&self, at: f64, guide: Option<&AimGuide>, rng: &mut Rng) -> Vec<u8> {
+        let then = at - self.delay;
+        let lit = render_aim(
+            &Patchwork::for_output(0),
+            state(then),
+            GENTLE_LEVEL,
+            guide,
+            640,
+            360,
+        );
+        let map = Homography::unit_square_to(self.wall).unwrap();
+        let mut cam = Vec::with_capacity((W * H * 4) as usize);
+        for (x, y) in (0..H).flat_map(|y| (0..W).map(move |x| (x, y))) {
+            let (px, py) = ((f64::from(x) + 0.5) / 128.0, (f64::from(y) + 0.5) / 72.0);
+            let mut v = 60.0 + 30.0 * (px * 14.0).sin() * (py * 10.0).cos();
+            let on_wall = map
+                .unmap(Vec2::new(px, py))
+                .filter(|p| (0.0..1.0).contains(&p.x) && (0.0..1.0).contains(&p.y));
+            if let Some(p) = on_wall.filter(|_| then >= 0.0) {
+                let square = (p.y * ROWS as f64) as usize * COLS + (p.x * COLS as f64) as usize;
+                let hidden = self
+                    .before_square
+                    .is_some_and(|(s, until)| s == square && at < until);
+                if !hidden {
+                    let lit = lit.get((p.x * 640.0) as u32, (p.y * 360.0) as u32);
+                    v += f64::from(lit[1]) * 0.5;
+                }
+            }
+            let v = (v + rng.range(-2.0, 2.0)).round().clamp(0.0, 255.0) as u8;
+            cam.extend_from_slice(&[v, v, v, 255]);
+        }
+        cam
+    }
+
+    fn run(&self, seconds: f64) -> Said {
+        let mut judge = AimJudge::new(Patchwork::for_output(0));
+        let mut rng = Rng::new(7);
+        let mut drawn: Vec<(f64, Option<AimGuide>)> = vec![(-9.0, None)];
+        if let Some(squares) = self.said_before {
+            // The run goes on from an answer that is on the wall.
+            judge.known_delay = Some(self.delay);
+            judge.first_settled = true;
+            judge.last_guide = AimGuide {
+                kind: AimKind::Guided,
+                words: "Turn it left".into(),
+                squares: Some(squares),
+                corners: Some(self.wall),
+                ..AimGuide::searching()
+            };
+            judge.set_overlay_active(true);
+            drawn.push((-8.0, Some(judge.last_guide.clone())));
+        }
+        let mut said = Said {
+            words: Vec::new(),
+            hid: [false; SQUARES],
+            bare_at: None,
+        };
+        let mut asked = 0.0;
+        for step in 0..(seconds * 15.0) as u32 {
+            let at = f64::from(step) / 15.0;
+            let on = drawn.iter().rev().find(|(t, _)| *t <= at - self.delay);
+            let cam = self.picture(at, on.and_then(|(_, g)| g.as_ref()), &mut rng);
+            judge.push((W, H), &cam, at);
+            if at - asked < 0.4 {
+                continue;
+            }
+            asked = at;
+            let Some(guide) = judge.verdict() else {
+                continue;
+            };
+            let bare = judge.wants_bare_wall();
+            if bare {
+                said.bare_at.get_or_insert(at);
+            }
+            if said.words.last().is_none_or(|(_, w)| *w != guide.words) {
+                said.words.push((at, guide.words.clone()));
+            }
+            let draw = (!bare).then_some(guide);
+            let same = |a: &Option<AimGuide>| {
+                a.as_ref().map(|g| (&g.words, g.squares))
+                    == draw.as_ref().map(|g| (&g.words, g.squares))
+            };
+            if !drawn.last().is_some_and(|(_, on)| same(on)) {
+                drawn.push((at, draw));
+                judge.set_overlay_active(!bare);
+                judge.redrawn(at);
+            }
+            let hid = place::covered(&self.wall, &judge.skip_mask());
+            for (ever, now) in said.hid.iter_mut().zip(hid) {
+                *ever |= now;
+            }
+        }
+        said
+    }
+}
+
+/// A wall over half of the picture each way, and the middle square that the words hide on it.
+fn wall_with_a_square_under_the_words() -> ([Vec2; 4], usize) {
+    let steps = (0..16).flat_map(|x| (0..16).map(move |y| (x, y)));
+    let found = steps
+        .map(|(x, y)| (0.2 + f64::from(x) / 256.0, 0.2 + f64::from(y) / 144.0))
+        .find_map(|(l, t)| {
+            let wall = quad(l, t, l + 0.5, t + 0.5);
+            let guide = AimGuide {
+                words: "Got it".into(),
+                squares: Some([Square::Seen; SQUARES]),
+                corners: Some(wall),
+                ..AimGuide::searching()
+            };
+            let hid = place::covered(&wall, &drawn_over(&guide));
+            hid.iter().position(|h| *h).map(|square| (wall, square))
+        });
+    found.expect("a placement whose middle square the words hide")
+}
+
+#[test]
+fn an_answer_drawn_on_the_wall_does_not_change_the_answer() {
+    let small = quad(0.25, 0.25, 0.75, 0.75);
+    let large = quad(0.1, 0.1, 0.9, 0.9);
+    let (over_a_square, _) = wall_with_a_square_under_the_words();
+    for wall in [small, quad(0.15, 0.15, 0.85, 0.85), large, over_a_square] {
+        for delay in [0.1, 0.4, 0.9] {
+            let said = Aiming::at(wall, delay).run(14.0);
+            assert_eq!(
+                said.words(),
+                ["Got it"],
+                "{wall:?}, {delay} s late: {:?}",
+                said.words
+            );
+        }
+    }
+}
+
+#[test]
+fn something_in_the_light_where_the_words_go_is_said_until_it_is_gone() {
+    let (wall, square) = wall_with_a_square_under_the_words();
+    let gone = 14.0;
+    let delay = 0.4;
+    let run = Aiming {
+        before_square: Some((square, gone)),
+        ..Aiming::at(wall, delay)
+    };
+    let said = run.run(22.0);
+    assert_eq!(
+        said.words(),
+        ["Something in the light", "Got it"],
+        "{:?}",
+        said.words
+    );
+    // Once it is gone the answer comes within one settle window, asked every 0.4 s.
+    let got = said.got_it().unwrap();
+    let latest = gone + delay + SETTLE_WINDOW + 0.4;
+    assert!((gone..=latest).contains(&got), "{got}");
+    assert!(
+        said.hid[square],
+        "the words lie over it once they are drawn"
+    );
+}
+
+#[test]
+fn a_square_under_the_words_that_was_out_of_view_is_read_before_got_it() {
+    let (wall, square) = wall_with_a_square_under_the_words();
+    let mut squares = [Square::Seen; SQUARES];
+    squares[square] = Square::OutOfView;
+    // It comes into view with something before it: that is never all of the wall.
+    let run = Aiming {
+        before_square: Some((square, f64::INFINITY)),
+        said_before: Some(squares),
+        ..Aiming::at(wall, 0.4)
+    };
+    let said = run.run(14.0);
+    assert!(said.hid[square], "the words lie over it");
+    assert_eq!(said.got_it(), None, "{:?}", said.words);
+    // With nothing before it, the wall is bared, the square read, and then it is.
+    let run = Aiming {
+        said_before: Some(squares),
+        ..Aiming::at(wall, 0.4)
+    };
+    let said = run.run(14.0);
+    let (bare, got) = (said.bare_at.unwrap(), said.got_it().unwrap());
+    assert!(got >= bare + SETTLE_WINDOW, "{bare} {got}");
+}
