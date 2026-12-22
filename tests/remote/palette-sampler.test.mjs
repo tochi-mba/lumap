@@ -129,7 +129,7 @@ test('secure context opens rear camera with reticle and stops tracks cleanly on 
   const sampleBtn = findById(host, 'palette-sample-btn');
   assert.equal(vf.hidden, false);
   assert.ok(reticle);
-  assert.equal(sampleBtn.textContent, 'Sample');
+  assert.equal(sampleBtn.textContent, 'Take these colours');
 
   // Closing stops tracks.
   sampler.stopCamera();

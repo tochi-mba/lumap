@@ -106,7 +106,7 @@
     card.className = 'card sb-card';
 
     const heading = doc.createElement('h2');
-    heading.textContent = 'Spatial soundboard';
+    heading.textContent = 'Sounds from a wall';
 
     const bannerEl = doc.createElement('div');
     bannerEl.className = 'notice sb-banner';
@@ -121,14 +121,14 @@
     loopModeBtn.type = 'button';
     loopModeBtn.id = 'sb-mode-loops';
     loopModeBtn.className = 'chip sb-touch-target lit';
-    loopModeBtn.textContent = 'Place loops';
+    loopModeBtn.textContent = 'Keep playing';
     loopModeBtn.setAttribute('aria-pressed', 'true');
 
     const sfxModeBtn = doc.createElement('button');
     sfxModeBtn.type = 'button';
     sfxModeBtn.id = 'sb-mode-sfx';
     sfxModeBtn.className = 'chip sb-touch-target';
-    sfxModeBtn.textContent = 'Tap to throw SFX';
+    sfxModeBtn.textContent = 'Play once';
     sfxModeBtn.setAttribute('aria-pressed', 'false');
     modeRow.append(loopModeBtn, sfxModeBtn);
 
@@ -139,7 +139,7 @@
     const depthRow = doc.createElement('div');
     depthRow.className = 'row sb-depth-row';
     const depthLbl = doc.createElement('label');
-    depthLbl.textContent = 'Wall depth';
+    depthLbl.textContent = 'How far away';
     const depthSlider = doc.createElement('input');
     depthSlider.type = 'range';
     depthSlider.id = 'sb-depth';
@@ -223,7 +223,7 @@
       if (!surfaces.length) {
         const empty = doc.createElement('div');
         empty.className = 'empty';
-        empty.textContent = 'Map a wall surface first to throw sound.';
+        empty.textContent = 'There is no wall yet. Map one in lumap on the computer.';
         redraw(mapHost, 'none', () => [empty]);
         return;
       }
@@ -296,7 +296,7 @@
       if (!loops.length) {
         const empty = doc.createElement('div');
         empty.className = 'empty';
-        empty.textContent = 'Tap a loop above, then tap a wall to place spatial audio.';
+        empty.textContent = 'Choose a sound, then tap the wall it should come from.';
         redraw(activeList, 'none', () => [empty]);
         return;
       }

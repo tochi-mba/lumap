@@ -270,7 +270,7 @@
     const card = doc.createElement('div');
     card.className = 'card cast-card';
     const heading = doc.createElement('h2');
-    heading.textContent = 'Cast to wall';
+    heading.textContent = 'Send to a wall';
     const kindRow = doc.createElement('div');
     kindRow.className = 'chips cast-kinds';
     const kinds = [
@@ -284,20 +284,26 @@
     input.type = 'text';
     input.id = 'cast-payload-input';
     input.placeholder = 'https://... or note text';
-    input.setAttribute('aria-label', 'Cast link or note');
+    input.setAttribute('aria-label', 'Link or note for the wall');
 
     const fileInput = doc.createElement('input');
     fileInput.type = 'file';
     fileInput.id = 'cast-file-input';
     fileInput.accept = 'image/*,video/*';
     fileInput.hidden = true;
-    fileInput.setAttribute('aria-label', 'Choose photo or video to cast');
+    fileInput.setAttribute('aria-label', 'Choose a photo or a film');
     const fileBtn = doc.createElement('button');
     fileBtn.type = 'button';
     fileBtn.className = 'chip wide';
     fileBtn.id = 'cast-file-btn';
-    fileBtn.textContent = 'Choose photo / video';
+    fileBtn.textContent = 'Choose a photo or a film';
     fileBtn.hidden = true;
+    // What was chosen, seen before it goes: choosing a file sends nothing.
+    const preview = doc.createElement('div');
+    preview.className = 'photo-view';
+    preview.id = 'cast-preview';
+    preview.hidden = true;
+    let previewUrl = null;
 
     const wallChips = doc.createElement('div');
     wallChips.className = 'chips cast-walls';
@@ -323,7 +329,7 @@
     undoBtn.type = 'button';
     undoBtn.className = 'chip';
     undoBtn.id = 'cast-undo-btn';
-    undoBtn.textContent = 'Undo cast (5s)';
+    undoBtn.textContent = 'Take it off again';
     undoBtn.hidden = true;
     const pinBtn = doc.createElement('button');
     pinBtn.type = 'button';
@@ -332,10 +338,37 @@
     pinBtn.textContent = 'Keep in room';
     pinBtn.hidden = true;
 
+    const nameOf = id => (getSurfaces().find(s => s.id === id) || {}).name || id;
+
+    function showChosen() {
+      const file = fileInput.files?.[0];
+      const urls = typeof URL === 'function' && typeof URL.createObjectURL === 'function' ? URL : null;
+      if (previewUrl && urls) urls.revokeObjectURL(previewUrl);
+      previewUrl = file && urls ? urls.createObjectURL(file) : null;
+      const isMedia = selectedKind === 'image' || selectedKind === 'video';
+      preview.hidden = !isMedia || !file;
+      const parts = [];
+      if (previewUrl && isMedia) {
+        const pic = doc.createElement(selectedKind === 'video' ? 'video' : 'img');
+        if (selectedKind === 'video') pic.setAttribute('controls', '');
+        else pic.setAttribute('alt', 'The photo you chose');
+        pic.src = previewUrl;
+        parts.push(pic);
+      }
+      if (file) {
+        const name = doc.createElement('div');
+        name.className = 'muted';
+        name.textContent = file.name;
+        parts.push(name);
+      }
+      preview.replaceChildren(...parts);
+      fileBtn.textContent = file ? 'Choose another' : 'Choose a photo or a film';
+    }
+
     function refreshWallLabel() {
-      const target = selectedSurface || getAimSurface();
+      const target = nameOf(selectedSurface || getAimSurface());
       sendBtn.textContent = target ? `Send to ${target}` : 'Pick a wall above';
-      flickPad.textContent = target ? `Flick up to throw to ${target}` : 'Aim or tap a wall to flick';
+      flickPad.textContent = target ? `Or flick up here to throw it to ${target}` : 'Pick a wall first';
     }
 
     function renderWalls() {
@@ -345,7 +378,9 @@
         chip.type = 'button';
         chip.className = 'chip';
         chip.textContent = s.occupant ? `${s.name} (${s.occupant})` : s.name;
-        if (selectedSurface === s.id) chip.setAttribute('aria-pressed', 'true');
+        const on = selectedSurface === s.id;
+        chip.classList.toggle('lit', on);
+        chip.setAttribute('aria-pressed', String(on));
         chip.addEventListener('click', () => {
           selectedSurface = s.id;
           renderWalls();
@@ -366,7 +401,7 @@
       if (selectedKind === 'image' || selectedKind === 'video') {
         const file = fileInput.files?.[0];
         if (!file) {
-          statusLine.textContent = 'Choose a photo or video first.';
+          statusLine.textContent = 'Choose a photo or a film first.';
           onToast(statusLine.textContent, 'bad');
           return { ok: false };
         }
@@ -389,7 +424,7 @@
         undoBtn.hidden = false;
         pinBtn.hidden = !lastCastId;
         setTimeout(() => { undoBtn.hidden = true; }, UNDO_TOAST_MS);
-        statusLine.textContent = `Uploaded to ${surface}.`;
+        statusLine.textContent = `Sent to ${nameOf(surface)}.`;
         return up;
       }
       if (selectedKind === 'url') {
@@ -407,7 +442,7 @@
         flick: flickData || undefined,
       });
       if (!res.ok) {
-        statusLine.textContent = res.data?.error || 'Could not cast.';
+        statusLine.textContent = res.data?.error || 'It was not sent.';
         onToast(statusLine.textContent, 'bad');
         return res;
       }
@@ -416,7 +451,7 @@
       undoBtn.hidden = false;
       pinBtn.hidden = !lastCastId;
       setTimeout(() => { undoBtn.hidden = true; }, UNDO_TOAST_MS);
-      statusLine.textContent = `Sent to ${surface}.`;
+      statusLine.textContent = `Sent to ${nameOf(surface)}.`;
       return res;
     }
 
@@ -429,7 +464,9 @@
       if (selectedKind === 'url') input.placeholder = 'https://...';
       else if (selectedKind === 'text_note') input.placeholder = 'Write a note for the wall...';
       else if (selectedKind === 'ambient_preset') input.placeholder = 'Ambient preset name...';
-      fileInput.accept = selectedKind === 'video' ? 'video/*' : 'image/*';
+      fileInput.accept = selectedKind === 'video'
+        ? 'video/mp4,video/quicktime,video/webm' : 'image/png,image/jpeg,image/webp,image/gif';
+      showChosen();
       kindButtons.forEach(({ btn, kind }) => {
         const active = kind === selectedKind;
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -444,6 +481,7 @@
       btn.setAttribute('aria-pressed', k === selectedKind ? 'true' : 'false');
       if (k === selectedKind) btn.classList.add('lit');
       btn.addEventListener('click', () => {
+        if (k !== selectedKind) fileInput.value = ''; // a film is no photo
         selectedKind = k;
         refreshKindUi();
       });
@@ -451,10 +489,7 @@
       kindRow.appendChild(btn);
     });
     fileBtn.addEventListener('click', () => fileInput.click?.());
-    fileInput.addEventListener('change', () => {
-      const f = fileInput.files?.[0];
-      if (f) submitCast(null, null);
-    });
+    fileInput.addEventListener('change', showChosen);
 
     const tracker = createFlickTracker(
       () => selectedSurface || getAimSurface(),
@@ -472,22 +507,28 @@
     sendBtn.addEventListener('click', () => submitCast(null, null));
     pageBtn.addEventListener('click', () => deps.openPage(input.value, selectedSurface || getAimSurface()));
     undoBtn.addEventListener('click', async () => {
-      await fetchImpl('/api/cast/undo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
       undoBtn.hidden = true;
-      statusLine.textContent = 'Cast undone.';
+      const res = await fetchImpl('/api/cast/undo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+        .catch(() => null);
+      statusLine.textContent = res && res.ok !== false
+        ? 'Taken off again. Look at the wall.' : 'It may still be up: lumap did not answer. Look at the wall.';
     });
     pinBtn.addEventListener('click', async () => {
       if (!lastCastId) return;
-      await fetchImpl('/api/cast/pin', {
+      const res = await fetchImpl('/api/cast/pin', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ cast_id: lastCastId }),
-      });
+      }).catch(() => null);
+      if (!res || res.ok === false) {
+        statusLine.textContent = 'lumap did not answer, so it may still go by itself.';
+        return;
+      }
       pinBtn.hidden = true;
-      statusLine.textContent = 'Kept in room.';
+      statusLine.textContent = 'It stays in the room.';
     });
 
-    card.append(heading, kindRow, wallChips, input, fileInput, fileBtn, flickPad, sendBtn, pageBtn, statusLine, undoBtn, pinBtn);
+    card.append(heading, kindRow, wallChips, input, preview, fileInput, fileBtn, flickPad, sendBtn, pageBtn, statusLine, undoBtn, pinBtn);
     container.appendChild(card);
     renderWalls();
 

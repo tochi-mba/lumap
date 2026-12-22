@@ -16,11 +16,11 @@ pub const PAGE_DOCK_HTML: &str = r##"<!doctype html>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<title>lumap nightstand dock</title>
+<title>lumap bedside screen</title>
 <link rel="stylesheet" href="/remote.css">
 </head>
 <body class="oled-dock-body" data-mode="nightstand-dock">
-<main id="nightstand-dock-root" aria-label="Bedside Nightstand Dock"></main>
+<main id="nightstand-dock-root" aria-label="Bedside screen"></main>
 <script src="/remote.js"></script>
 <script src="/remote-dock.js"></script>
 </body>

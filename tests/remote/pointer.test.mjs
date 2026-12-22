@@ -76,7 +76,7 @@ test('HTTPS secure link pill over plain HTTP and iOS requestPermission gating on
   assert.equal(httpPage.$('pointer-secure-link').attrs.href, 'https://192.168.1.20:8443/');
   httpPage.tap(httpPage.$('pointer-mode-gyro'));
   await settle();
-  assert.match(httpPage.$('pointer-gyro-note').textContent, /Touchpad mode/);
+  assert.match(httpPage.$('pointer-gyro-note').textContent, /aim with a finger/);
   assert.equal(httpPage.page('window.lumapPointerMath.getState().mode'), 'touchpad');
 
   // Over HTTPS with iOS requestPermission: never prompts on load, only on user tap.
@@ -94,7 +94,7 @@ test('HTTPS secure link pill over plain HTTP and iOS requestPermission gating on
   ios.tap(ios.$('pointer-mode-gyro'));
   await settle();
   assert.equal(ios.page('window.__permCalls'), 1);
-  assert.match(ios.$('pointer-gyro-note').textContent, /Motion permission blocked/);
+  assert.match(ios.$('pointer-gyro-note').textContent, /may not use the motion sensor/);
   assert.equal(ios.page('window.lumapPointerMath.getState().mode'), 'touchpad');
 
   ios.page(`window.__permReply = 'granted';`);
@@ -102,7 +102,7 @@ test('HTTPS secure link pill over plain HTTP and iOS requestPermission gating on
   await settle();
   assert.equal(ios.page('window.__permCalls'), 2);
   assert.equal(ios.page('window.lumapPointerMath.getState().mode'), 'gyro');
-  assert.equal(ios.$('pointer-mode-pill').textContent, 'Gyro');
+  assert.equal(ios.$('pointer-mode-pill').textContent, 'Moving the phone');
 });
 
 test('touchpad drag coalesces at ~30 Hz with monotonic seq, flushes on release, and supports gestures', async () => {

@@ -98,10 +98,10 @@ test('mountShortcutsPanel creates shortcuts, auto-shows Write NFC Tag on HTTPS, 
   assert.equal(panel.supportsWebNfc(), true);
 
   // Copy Webhook, Copy NFC, Write NFC Tag, Pin to Home Screen link all present
-  const copyHook = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Copy Webhook / iOS Shortcut URL')[0];
-  const copyNfc = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Copy NFC NDEF URL')[0];
-  const writeNfc = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Write NFC Tag')[0];
-  const pinLink = walk(host, el => el.tagName === 'A' && el.textContent === 'Pin to Home Screen')[0];
+  const copyHook = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Copy the link for an iPhone shortcut')[0];
+  const copyNfc = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Copy the link for a tag')[0];
+  const writeNfc = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Write it to a tag')[0];
+  const pinLink = walk(host, el => el.tagName === 'A' && el.textContent === 'Put it on the home screen')[0];
 
   assert.ok(copyHook && copyNfc && writeNfc && pinLink);
   assert.equal(pinLink.attrs.href, 'https://192.168.1.20:3001/api/shortcut/welcome-home/pin?k=tok-123');
@@ -115,14 +115,14 @@ test('mountShortcutsPanel creates shortcuts, auto-shows Write NFC Tag on HTTPS, 
   assert.equal(written[0].records[0].data, 'https://192.168.1.20:3001/go/welcome-home?k=tok-123');
 
   // Revoke disables copy/write buttons on re-render
-  const revokeBtn = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Revoke key')[0];
+  const revokeBtn = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'End this link')[0];
   clickEl(revokeBtn);
   await new Promise(r => setTimeout(r, 15));
-  const revokedCopy = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Copy NFC NDEF URL')[0];
+  const revokedCopy = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Copy the link for a tag')[0];
   assert.equal(revokedCopy.disabled, true);
 
   // Regenerate re-enables and rotates token
-  const regenBtn = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Regenerate key')[0];
+  const regenBtn = walk(host, el => el.tagName === 'BUTTON' && el.textContent === 'Make a new link')[0];
   clickEl(regenBtn);
   await new Promise(r => setTimeout(r, 15));
   const freshPreview = walk(host, el => el.classList.contains('shortcut-url-preview'))[0];

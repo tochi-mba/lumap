@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { descendants, fire, load, parse, select, settle, showState } from './harness.mjs';
+import { descendants, fire, load, parse, select, settle, showState, shown } from './harness.mjs';
 
 const asset = name => fs.readFileSync(
   fileURLToPath(new URL(`../../crates/lumap-control/assets/${name}`, import.meta.url)),
@@ -102,6 +102,8 @@ test('strict web hygiene: no inline JS/CSS, no HTML sinks, no en/em dashes', () 
       '/remote-companion.js',
       '/remote-play.js',
       '/remote-window.js',
+      '/remote-photo.js',
+      '/remote-home.js',
       '/remote-pointer.js',
       '/remote-wall.js',
       '/remote-cast.js',
@@ -299,7 +301,7 @@ test('save room atmosphere inline control and guest / offline guards', async () 
   // Guest guard
   const guest = loadWall({ search: '?role=guest' });
   await guest.push('state', sampleRoomState({ role: 'guest' }));
-  assert.equal(guest.$('wall-guest-note').hidden, false);
+  assert.equal(shown(guest.$('wall-inventory-card')), false, 'a guest is not shown what a guest cannot use');
 
   // Offline guard dims inventory
   h.stream.fail();

@@ -215,7 +215,7 @@
     if (!active.length) {
       const empty = doc.createElement('div');
       empty.className = 'empty';
-      empty.textContent = 'Phone Pocket is empty. Tap Take with me on any wall card or note.';
+      empty.textContent = 'Nothing here yet. Open something on a wall and choose Take with me.';
       redraw(container, 'none', () => [empty]);
       return;
     }
@@ -296,8 +296,8 @@
       const empty = doc.createElement('div');
       empty.className = 'empty';
       empty.textContent = inboxData && inboxData.keep_personal
-        ? 'Private Second Screen is on. Personal notes and full replies appear here only.'
-        : 'Turn on Keep personal on phone to hold personal notices off shared walls.';
+        ? 'Personal messages and full answers appear here only, not on the walls.'
+        : 'Turn on Keep personal messages here, and they stay off the walls.';
       container.replaceChildren(empty);
       return;
     }

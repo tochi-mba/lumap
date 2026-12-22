@@ -1,5 +1,5 @@
 // lumap phone remote: the Companion tab (its face, moods, words, cards, the wall pad and the
-// live view). It loads after remote.js, whose state, sending and drawing helpers it uses, and
+// live view, and the question it is waiting on). It loads after remote.js, whose state, sending and drawing helpers it uses, and
 // before remote-ask.js, which starts the page.
 'use strict';
 
@@ -222,14 +222,15 @@ function renderAmbient() {
   const saveAtmoRow = $('ambient-save-atmo-row');
   if (saveAtmoRow) saveAtmoRow.hidden = !a;
   $('ambient-empty').hidden = !!a;
+  $('scene-more-card').hidden = !a;
   $('ambient-presence-row').hidden = !(a && (a.presence_state || a.cannot_see));
   const presWord = a && a.cannot_see ? 'cannot see' : (a && a.presence_state) || '';
   const seeingSuffix = a && a.seeing_someone ? ' · I see someone' : '';
   $('ambient-presence').textContent = presWord ? `Presence: ${presWord}${seeingSuffix}` : '';
   $('ambient-override-row').hidden = !(a && a.override);
   $('ambient-override-line').textContent = a && a.override
-    ? (a.override_line || 'Manual override active -- automation paused.') : '';
-  $('ambient-state').textContent = a ? (a.showing ? 'live' : 'idle') : '';
+    ? (a.override_line || 'You changed the scene by hand, so it does not change by itself.') : '';
+  $('ambient-state').textContent = a ? (a.showing ? 'on the walls' : 'off') : '';
   if (typeof renderPointer === 'function') renderPointer();
   if (typeof renderWallInventory === 'function') renderWallInventory();
   if (!a) return;
@@ -246,15 +247,15 @@ function renderAmbient() {
   showField($('ambient-style-pack'), a.style_pack || 'none');
   showRange('ambient-level', 'ambient-level-pct', '/ambient/level', a.level ?? 1);
   if (sound) {
-    setLit($('ambient-sound'), a.sound);
-    setButtonText($('ambient-sound'), a.sound ? 'Ambient sound: On' : 'Ambient sound: Muted');
+    setButtonText($('ambient-sound'), a.sound ? 'Mute' : 'Sound on');
     showRange('ambient-sound-level', 'ambient-sound-level-pct', '/ambient/sound_level', a.sound_level ?? 0.8);
   }
   setLit($('ambient-night'), !!a.night_active);
   // While a live show has the wall the wind-down waits for its end, and says so.
   const waits = String(a.night_phase || '').includes('waiting');
-  const nightOn = waits ? a.night_phase : 'Wind-down: On';
-  setButtonText($('ambient-night'), a.night_active ? nightOn : 'Evening wind-down');
+  setButtonText($('ambient-night'), a.night_active ? 'Good night: on' : 'Good night');
+  const nightOn = waits ? 'Starts when the show ends' : 'Press again to end it';
+  setText($('night-says'), a.night_active ? nightOn : 'Warm, dim walls');
   if (a.has_followers) {
     setLit($('ambient-follower-pin'), !!a.followers_pinned);
     setButtonText($('ambient-follower-pin'), a.followers_pinned ? 'Screens pinned' : 'Pin screens here');
@@ -294,12 +295,13 @@ function renderPins() {
     : (Array.isArray(state.surface_names) ? state.surface_names : []);
   card.hidden = !mp || (!active.length && !surfaces.length);
   if (card.hidden) return;
-  showOptions($('pin-surface'), (surfaces.length ? surfaces : ['']).map(s => [s, s || 'First wall']));
+  const wallNamed = id => ((state.room_surfaces || []).find(s => s.id === id) || {}).name || id;
+  showOptions($('pin-surface'), (surfaces.length ? surfaces : ['']).map(s => [s, wallNamed(s) || 'First wall']));
   $('pins-count').textContent = active.length ? String(active.length) : '';
   const rows = active.length ? active : [null];
   syncList($('pins-list'), rows, view => (view ? `pin:${view.pin.id}` : 'none'), makePin, (row, view) => {
     if (!view) return;
-    setText(row.children[0], `${view.pin.text} (${view.pin.surface_id})${pinTimer(view)}`);
+    setText(row.children[0], `${view.pin.text} (${wallNamed(view.pin.surface_id)})${pinTimer(view)}`);
     row.children[1].setAttribute('aria-label', `Dismiss note ${view.pin.text}`);
   });
 }
@@ -334,8 +336,9 @@ function renderMoments() {
   const moments = Array.isArray(state.moments) ? state.moments : [];
   const card = $('moments-card');
   // A show operator's link has no Room tab: the card stands on the Show tab for it.
-  const home = $(state.role === 'show' ? 'tab-show' : 'tab-room');
-  if (card.parentNode !== home) home.insertBefore(card, state.role === 'show' ? $('put-back-card') : null);
+  const [home, before] = state.role === 'show'
+    ? [$('tab-show'), $('put-back-card')] : [$('edges-card').parentNode, $('edges-card')];
+  if (card.parentNode !== home) home.insertBefore(card, before);
   syncList($('moments'), moments, m => m.id, (now, first) => {
     const row = document.createElement('div');
     row.className = 'row';
@@ -441,6 +444,57 @@ function renderCompanionTurns(c) {
   });
 }
 
+// ---- the question it is waiting on ------------------------------------------------------
+
+const ASKS = /Say yes, or tap Yes in lumap\.$/; // how lumap ends a question (companion_rights.rs)
+const ASK_LAPSES_MS = 60000; // lumap gives the question up after a minute
+const ASK_SETTLE_MS = 800; // a thumb already on its way down does not answer a question that just came
+const question = { key: null, at: 0, answered: false, timer: null };
+
+// The turn lumap waits for an answer to: only ever the last one. Anything said after it, by lumap
+// or by a person, settles it or changes what a yes would mean.
+function openQuestion() {
+  const c = state.companion;
+  const turns = c && Array.isArray(c.turns) ? c.turns : [];
+  const last = turns[turns.length - 1];
+  return last && last.speaker !== 'you' && ASKS.test(String(last.text || '')) ? last : null;
+}
+
+function renderQuestion() {
+  const box = $('companion-question');
+  const turn = openQuestion();
+  const key = turn ? `${turn.id ?? ''}:${turn.text}` : null;
+  if (key !== question.key) {
+    if (question.timer !== null) clearTimeout(question.timer);
+    Object.assign(question, { key, at: Date.now(), answered: false, timer: null });
+    if (key) question.timer = setTimeout(render, ASK_LAPSES_MS + 20);
+  }
+  const waits = !!turn && !question.answered && Date.now() - question.at < ASK_LAPSES_MS;
+  box.hidden = !waits;
+  $('companion-dot').hidden = !waits;
+  if (!waits) return;
+  // Only a phone lumap knows by name may say yes; lumap decides, this only spares a wasted tap.
+  const known = typeof phoneIsKnown === 'function' ? phoneIsKnown() : null;
+  setText($('companion-question-text'), String(turn.text).replace(/ ?Say yes, or tap Yes in lumap\.$/, ''));
+  $('companion-question-buttons').hidden = known === false;
+  $('companion-question-why').hidden = known !== false;
+}
+
+async function answerQuestion(yes, btn) {
+  const { key } = question;
+  if (!key || question.answered || Date.now() - question.at < ASK_SETTLE_MS) return;
+  if (Date.now() - question.at >= ASK_LAPSES_MS) {
+    render();
+    return;
+  }
+  question.answered = true;
+  const went = await sendCompanionTellText(yes ? 'yes' : 'no', btn);
+  if (went || question.key !== key) return;
+  question.answered = false;
+  toast('Your answer did not arrive. lumap still waits for one.', 'bad');
+  render();
+}
+
 function makeTurn(_now, t) {
   const item = document.createElement('div');
   item.className = `ask-msg ${t.speaker === 'you' ? 'ask-you' : 'ask-ai'}`;
@@ -459,6 +513,7 @@ function renderCompanion() {
   setButtonText(enable, c.enabled ? 'Companion: On' : 'Companion: Off');
   $('companion-placement').textContent = c.placement || '';
   renderCompanionTurns(c);
+  renderQuestion();
 
   const line = $('companion-listener-line');
   if (line) {
@@ -527,6 +582,8 @@ function syncViewTimer() {
 
 function bindCompanion() {
   ensureCompanionTellDom();
+  onTap($('companion-yes'), () => answerQuestion(true, $('companion-yes')));
+  onTap($('companion-no'), () => answerQuestion(false, $('companion-no')));
   const tell = async () => {
     const input = $('companion-tell-text');
     const send = $('companion-tell-send');
@@ -684,4 +741,6 @@ function bindRoom() {
   });
   if (typeof bindPointer === 'function') bindPointer();
   if (typeof bindWallInventory === 'function') bindWallInventory();
+  bindHome();
+  bindPhoto();
 }

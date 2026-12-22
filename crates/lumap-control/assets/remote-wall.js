@@ -566,9 +566,7 @@
     if (!card) return;
     const surfaces = wallSurfaces();
     const items = wallItems();
-    const guest = state.role === 'guest' || state.role === 'game';
 
-    if ($('wall-guest-note')) $('wall-guest-note').hidden = !guest;
     if ($('wall-offline-note')) $('wall-offline-note').hidden = sync.online;
     card.classList.toggle('dimmed', !sync.online);
     if ($('wall-item-count')) $('wall-item-count').textContent = items.length ? String(items.length) : '';
@@ -605,6 +603,12 @@
       if (typeof wall.roomWalkHandle.setRole === 'function') wall.roomWalkHandle.setRole(state.role);
       if (typeof wall.roomWalkHandle.setSecurePort === 'function') wall.roomWalkHandle.setSecurePort(state.secure_port);
       if (typeof wall.roomWalkHandle.setSurfaces === 'function') wall.roomWalkHandle.setSurfaces(surfaces);
+    }
+    // Once for every time the page gets in touch: the phone may have been named, paired or
+    // forgotten on the computer meanwhile.
+    if (wall.identityHandle && sync.online && wall.identityFor !== (sync.clientId || 'page')) {
+      wall.identityFor = sync.clientId || 'page';
+      wall.identityHandle.load();
     }
     if (globalThis.LumapPocket) {
       renderPocketList();
@@ -832,6 +836,9 @@
         document,
         fetch: pageFetch,
         toast,
+        pair: pairWith,
+        onPaired: () => connect(), // the stream has to be opened again under the new name
+        onChange: () => renderCompanion(),
       });
     }
     const rwSlot = $('room-walk-slot');
@@ -935,6 +942,8 @@
       return !!found;
     },
     close: closeItemSheet,
+    // Whether lumap knows this phone by name: true, false, or null while it has not said.
+    phoneKnown: () => (wall.identityHandle ? wall.identityHandle.known() : null),
     registerWidgetDeck(kind, fn) {
       if (typeof kind === 'string' && typeof fn === 'function') widgetDecks.set(kind, fn);
     },

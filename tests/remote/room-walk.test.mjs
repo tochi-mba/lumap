@@ -151,7 +151,7 @@ test('Walk the Room hides for guest/show/game and runs all 3 steps for room/full
   assert.equal(findById(host, 'walk-step-2').hidden, false);
   fire(findById(host, 'walk-preset-cozy_lamp'), 'click');
   await settle();
-  assert.match(findById(host, 'walk-light-readout').textContent, /60 lux.*SafeMap min 35%.*Wind-down max 50%/);
+  assert.match(findById(host, 'walk-light-readout').textContent, /60 lux.*Never darker than 35%.*Wind-down max 50%/);
 
   fire(findById(host, 'walk-light-sensor-btn'), 'click');
   await settle();
@@ -272,5 +272,5 @@ test('Phone identity UI renames remembered phone and completes 2-digit Allow pol
   fire(findById(host, 'phone-name-save'), 'click');
   await settle();
   assert.deepEqual(calls.at(-1), ['/api/phones/me', { name: 'Booth tablet' }]);
-  assert.match(findById(host, 'phone-identity-status').textContent, /Remembered as Booth tablet/);
+  assert.match(findById(host, 'phone-identity-status').textContent, /"Booth tablet"/);
 });

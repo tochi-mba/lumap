@@ -17,7 +17,8 @@ export const CSS = asset('remote.css');
 // `load({ panels: ['remote-pocket.js'] })` runs those panels too.
 export const PAGE_SCRIPTS = [
   'remote.js', 'remote-live.js', 'remote-link.js', 'remote-show.js', 'remote-companion.js',
-  'remote-play.js', 'remote-window.js', 'remote-ask.js',
+  'remote-play.js', 'remote-window.js', 'remote-photo.js', 'remote-home.js',
+  'remote-ask.js',
 ];
 export const JS = asset('remote.js');
 export const COMPANION_JS = asset('remote-companion.js');
@@ -470,7 +471,8 @@ export function load(options = {}) {
     requests.push({
       url: String(url),
       method: init.method || 'GET',
-      body: init.body ? JSON.parse(init.body) : null,
+      body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body || null, // a file goes as it is
+      headers: init.headers || {},
       contentType: init.headers ? init.headers['content-type'] : undefined,
       action: init.headers ? init.headers['x-lumap-action-id'] : undefined, // what `done` names
       get dropped() { return !!(init.signal && init.signal.aborted); },

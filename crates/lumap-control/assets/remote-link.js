@@ -156,6 +156,7 @@ function lock(reason) {
   cancelAllHolds();
   globalThis.lumapWallMenu?.close();
   forgetWindows();
+  closePhoto();
   showCompanionView = false;
   syncViewTimer();
   letSleep();

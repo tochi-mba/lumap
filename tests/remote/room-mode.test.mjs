@@ -43,7 +43,8 @@ test('Room Mode toggles (wind-down, follower pins, grab) sync state and send par
   assert.equal(night.hidden, false);
   assert.equal(pin.hidden, false);
   assert.equal(grab.hidden, false);
-  assert.equal(night.textContent, 'Evening wind-down');
+  assert.equal(night.children[0].textContent, 'Good night');
+  assert.equal(h.$('night-says').textContent, 'Warm, dim walls');
   assert.equal(pin.textContent, 'Pin screens here');
   assert.equal(grab.textContent, 'Grab: Idle');
 
@@ -68,7 +69,8 @@ test('Room Mode toggles (wind-down, follower pins, grab) sync state and send par
       },
     },
   });
-  assert.equal(night.textContent, 'Wind-down: On');
+  assert.equal(night.children[0].textContent, 'Good night: on');
+  assert.equal(h.$('night-says').textContent, 'Press again to end it');
   assert.equal(night.getAttribute('aria-pressed'), 'true');
   assert.equal(pin.textContent, 'Screens pinned');
   assert.equal(pin.getAttribute('aria-pressed'), 'true');
@@ -84,7 +86,8 @@ test('Room Mode toggles (wind-down, follower pins, grab) sync state and send par
       },
     },
   });
-  assert.equal(night.textContent, 'Wind-down: On, waiting for the show to end');
+  assert.equal(night.children[0].textContent, 'Good night: on');
+  assert.equal(h.$('night-says').textContent, 'Starts when the show ends');
   assert.equal(night.getAttribute('aria-pressed'), 'true');
 });
 

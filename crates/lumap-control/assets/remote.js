@@ -1,6 +1,7 @@
 // lumap phone remote: live sync, roles, tabs, the thumb bar and the Show and Room tabs.
 // remote-live.js (how an update meets a person's hands), remote-companion.js (the Companion and
-// Game tabs) and remote-window.js (web pages and shared windows) load after this file, then
+// Game tabs), remote-window.js (web pages and shared windows), remote-photo.js (a photo for a wall)
+// and remote-home.js (what the Room tab shows first) load after this file, then
 // remote-ask.js, which adds the Ask tab and starts the page with boot().
 // No framework and no build step: lumap-control serves this file as it is.
 'use strict';
@@ -606,6 +607,8 @@ function render() {
   renderGame();
   renderWindow();
   if (typeof renderAsk === 'function') renderAsk();
+  renderPhoto();
+  renderHome(); // last: it goes by what the others left to see
 }
 
 // ---- blackout: held, never brushed ---------------------------------------------------

@@ -81,7 +81,7 @@
     }
     const sketch = stateObj?.sketch || {};
     if (!sketch.allow_guest_sketch) {
-      return { allowed: false, reason: 'Guest sketching is turned off by the host.' };
+      return { allowed: false, reason: 'The host has not opened drawing for guests.' };
     }
     const whitelist = Array.isArray(sketch.allowed_surfaces) ? sketch.allowed_surfaces : [];
     if (whitelist.length > 0 && surfaceId && !whitelist.includes(surfaceId)) {
@@ -197,11 +197,11 @@
 
     const header = doc.createElement('h2');
     const titleSpan = doc.createElement('span');
-    titleSpan.textContent = 'Wall sketchpad';
+    titleSpan.textContent = 'Draw on a wall';
     const accentBadge = doc.createElement('span');
     accentBadge.id = 'sketch-accent-badge';
     accentBadge.className = 'role-tag';
-    accentBadge.textContent = 'Your ink';
+    accentBadge.textContent = 'Your colour';
     header.append(titleSpan, accentBadge);
 
     const guestNote = doc.createElement('div');
@@ -226,12 +226,12 @@
     const laserBtn = doc.createElement('button');
     laserBtn.id = 'sketch-mode-laser';
     laserBtn.className = 'chip lit';
-    laserBtn.textContent = 'Laser Ink';
+    laserBtn.textContent = 'Fades away';
     applyTouchTargetSize(laserBtn);
     const keepBtn = doc.createElement('button');
     keepBtn.id = 'sketch-mode-keep';
     keepBtn.className = 'chip';
-    keepBtn.textContent = 'Keep Sketch';
+    keepBtn.textContent = 'Stays';
     applyTouchTargetSize(keepBtn);
     modeRow.append(laserBtn, keepBtn);
 
@@ -331,7 +331,7 @@
     const guestToggleBtn = doc.createElement('button');
     guestToggleBtn.id = 'sketch-guest-toggle';
     guestToggleBtn.className = 'chip';
-    guestToggleBtn.textContent = 'Allow guests to sketch';
+    guestToggleBtn.textContent = 'Let guests draw';
     applyTouchTargetSize(guestToggleBtn);
     hostRow.appendChild(guestToggleBtn);
 
@@ -635,7 +635,7 @@
         await sendJson('/api/sketch/stroke', draftKeepStroke);
         draftKeepStroke = null;
       }
-      statusLine.textContent = 'Sketch saved on wall.';
+      statusLine.textContent = 'Your drawing is on the wall.';
     });
     undoBtn.addEventListener('click', async () => {
       if (!selectedSurfaceId || !canGuestSketch(remoteState, selectedSurfaceId).allowed) return;
@@ -647,7 +647,7 @@
       await sendJson('/api/sketch/clear', { surface: selectedSurfaceId });
       localLaserStrokes.length = 0;
       renderLaserPreview(nowFn());
-      statusLine.textContent = 'Wall sketch cleared.';
+      statusLine.textContent = 'The wall is clear again.';
     });
     guestToggleBtn.addEventListener('click', async () => {
       const next = !Boolean(remoteState?.sketch?.allow_guest_sketch);
