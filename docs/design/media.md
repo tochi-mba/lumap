@@ -59,11 +59,16 @@ films in it, unless it holds 25 or more pictures numbered in a row: that is a fi
 | To do this | Do this | Where it goes |
 |---|---|---|
 | Choose files in a window | *Add media...* | On the selected surfaces. With a projector selected, on a new surface over its whole picture. With nothing selected, into the Library, or over the first projector's whole picture when it has no surfaces yet. |
-| Paste a picture or files you copied | `Ctrl+V`, or *Paste a picture or files* | The same. It works on Windows only for now. |
+| Paste a picture or files you copied | `Ctrl+V`, or *Paste a picture or files* | The same. It works on Windows and Linux. It has not been tried on a Mac yet. |
 | Add a folder of numbered pictures as a film | *Add frame folder...*, also in the Library under *+ Add* > *Advanced* | The same |
 | Point content at another file | *Relink file...* in the content's menu | A photo can become a film |
 
 Hold the pointer over *Add media...* to read where the files will go.
+
+On Linux, lumap reads what you copied through a small free program: `wl-paste` (the package
+`wl-clipboard`) on a Wayland desktop, `xclip` (the package `xclip`) on an X11 one. When it is
+missing, lumap says which one to install. Files that are not on this computer, such as those on a
+network address, are not fetched: save them here first.
 
 A pasted picture is kept as a PNG file in a folder named `pasted`, beside the show. For a show that was
 never saved it is beside lumap's settings.
