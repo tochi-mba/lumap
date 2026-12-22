@@ -142,6 +142,14 @@ pub struct Settings {
     /// Last night's show, open windows, and room state for one-click welcome resume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_night: Option<crate::recover::LastNight>,
+    /// How late each sound output is heard, in thousandths of a second, by the output's name
+    /// (the empty name is the computer's default output). Read through
+    /// [`lumap_sources::audio::delay::light_waits`].
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sound_delays_ms: std::collections::BTreeMap<String, u32>,
+    /// How late the projector shows a picture, in thousandths of a second.
+    #[serde(default)]
+    pub projector_delay_ms: u32,
 }
 
 /// Which shows are recorded without anyone pressing *Record now*.
@@ -699,6 +707,8 @@ impl Default for Settings {
             utc_offset: None,
             window: None,
             last_night: None,
+            sound_delays_ms: std::collections::BTreeMap::new(),
+            projector_delay_ms: 0,
         }
     }
 }
