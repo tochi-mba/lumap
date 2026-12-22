@@ -5,6 +5,7 @@
 //! Every one of them is a fixed-size simulation: its buffers are sized when it is made, from
 //! the frame's size and the scan's fields, and a step or a picture never allocates.
 
+use super::fx_kit::CALLED;
 use super::Lamps;
 use crate::image::{Gray, Rgba};
 use crate::room_fields::RoomFields;
@@ -29,7 +30,8 @@ pub struct Drive<'a> {
     pub beat: f32,
     /// The beat itself: 1 the moment it lands, dying away after, whatever the show's
     /// `audio_react` (0 only when that is 0, or nothing plays). It says *when* something
-    /// happens; `beat` says how big it is. Read it through [`Drive::hit`].
+    /// happens; `beat` says how big it is. [`CALLED`] on the frame somebody asked for the big
+    /// moment. Read it through [`Drive::hit`].
     pub raw_beat: f32,
     /// How strong the effect is (the show's `intensity`).
     pub intensity: f32,
@@ -55,9 +57,13 @@ impl<'a> Drive<'a> {
     }
 
     /// How freshly a beat landed, 0 to 1: what a big moment waits for (`hit() > 0.6`). The
-    /// raw beat, or the sized one where that is all a caller gives.
+    /// raw beat, or the sized one where that is all a caller gives. On the one frame somebody
+    /// asked for the big moment it is [`CALLED`], a little over 1.
     #[must_use]
     pub fn hit(&self) -> f32 {
+        if self.raw_beat > 1.0 {
+            return CALLED;
+        }
         share(self.raw_beat).max(share(self.beat))
     }
 

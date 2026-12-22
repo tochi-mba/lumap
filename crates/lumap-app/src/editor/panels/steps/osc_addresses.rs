@@ -105,6 +105,12 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "Seconds a doubled GO is ignored",
         "/show/go_guard 0.5",
     ),
+    command(
+        "/show/moment",
+        "Every room effect on the wall does its big moment now",
+        PRESS,
+        "/show/moment 1",
+    ),
     value("/music/volume", "How loud the songs are", "/music/volume 0.7"),
     value(
         "/music/outside",
@@ -417,6 +423,12 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "A film from its start; a look with a beginning starts again",
         "nothing, or any value",
         "/source/clip/restart",
+    ),
+    command(
+        "/source/<id>/moment",
+        "A room effect does its big moment now",
+        PRESS,
+        "/source/arcs/moment 1",
     ),
     value(
         "/source/<id>/audio_reactive",

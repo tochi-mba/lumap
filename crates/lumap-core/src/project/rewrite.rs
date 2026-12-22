@@ -352,6 +352,7 @@ impl Project {
                 (RuleAction::FlashSurface { surface, .. }, IdKind::Surface) => ids.hit(surface),
                 (RuleAction::PathLight { surfaces, .. }, IdKind::Surface) => ids.list(surfaces),
                 (RuleAction::CreatureAct { creature, .. }, IdKind::Source) => ids.hit(creature),
+                (RuleAction::EffectMoment { effect }, IdKind::Source) => ids.hit(effect),
                 (RuleAction::CueGo { cue }, IdKind::Cue) => ids.hit(cue),
                 (RuleAction::Param { address, .. }, _) => ids.address(kind, address),
                 _ => false,

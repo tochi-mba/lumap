@@ -189,6 +189,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("A", "Show or hide the ambient scene"),
             ("M", "Ambient sound on and off"),
             ("R", "Record the show (twice to stop when live)"),
+            ("E", "Big moment now: every room effect on the wall"),
             ("? / F1", "This list"),
         ],
     ),

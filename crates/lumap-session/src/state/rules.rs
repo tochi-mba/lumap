@@ -880,6 +880,10 @@ impl Editor {
                     self.rule_param(format!("/source/{id}/pose"), value, now_s, notes);
                 }
             }
+            RuleAction::EffectMoment { effect } => {
+                let address = super::big_moment::address_of(effect);
+                self.rule_param(address, ParamValue::Bool(true), now_s, notes);
+            }
             RuleAction::CallWebhook {
                 target_id,
                 service,

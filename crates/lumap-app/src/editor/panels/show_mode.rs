@@ -221,8 +221,9 @@ fn recorder(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
     }
 }
 
-/// The right-hand console of a live show: the ambient scene and its sound, the playlist, and
-/// the phone remote. Nothing here edits the show, and nothing clicked elsewhere replaces it.
+/// The right-hand console of a live show: the ambient scene and its sound, the room effects'
+/// big moments, the playlist, and the phone remote. Nothing here edits the show, and nothing
+/// clicked elsewhere replaces it.
 fn console(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -243,6 +244,7 @@ fn console(
                     crate::theme::section_header(ui, "Ambient & sound");
                     steps::ambient::live_room(ui, editor, actions, false);
                     param_slider(ui, editor, "Ambient level", "/ambient/level", 0.0..=1.0);
+                    steps::room::moment::live(ui, editor);
                     playlist(ui, editor, clock);
                     steps::live_setlist::section(ui, state, actions);
                     remote(ui, editor, state, actions);

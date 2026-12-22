@@ -2,7 +2,7 @@
 
 use eframe::egui;
 use lumap_core::cammap::Gesture;
-use lumap_core::project::Project;
+use lumap_core::project::{Project, SourceKind};
 
 /// Known weekday names matching `RuleTrigger::Schedule::weekday`.
 pub use lumap_core::rules::watch::WEEKDAYS;
@@ -18,6 +18,8 @@ pub struct RulePickContext {
     pub pieces: Vec<String>,
     /// Pet source ids.
     pub pets: Vec<String>,
+    /// Room effects that have a big moment, as `(id, display_label)`.
+    pub moments: Vec<(String, String)>,
     /// Configured smart home targets as `(id, display_label, is_home_assistant)`.
     pub smart_home_targets: Vec<(String, String, bool)>,
     /// Configured inbound webhooks as `(id, display_label)`.
@@ -71,8 +73,18 @@ impl RulePickContext {
         let pets = project
             .sources
             .iter()
-            .filter(|s| matches!(s.kind, lumap_core::project::SourceKind::Pet(_)))
+            .filter(|s| matches!(s.kind, SourceKind::Pet(_)))
             .map(|s| s.id.clone())
+            .collect();
+        let moments = project
+            .sources
+            .iter()
+            .filter_map(|s| match &s.kind {
+                SourceKind::Room { effect, .. } if effect.moment().is_some() => {
+                    Some((s.id.clone(), format!("{} ({})", effect.label(), s.id)))
+                }
+                _ => None,
+            })
             .collect();
         let smart_home_targets = project
             .smart_home
@@ -108,6 +120,7 @@ impl RulePickContext {
             params,
             pieces,
             pets,
+            moments,
             smart_home_targets,
             inbound_hooks,
         }
@@ -408,6 +421,33 @@ pub fn pet_picker(
         })
         .response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Pet"));
+}
+
+/// Picks which room effect does its big moment (`""` = every one on the wall).
+pub fn moment_picker(
+    ui: &mut egui::Ui,
+    id_salt: (&str, &str, usize),
+    effect: &mut String,
+    ctx: &RulePickContext,
+) {
+    const EVERY: &str = "Every effect on the wall";
+    let known = ctx.moments.iter().find(|(id, _)| id == effect.trim());
+    let selected = match known {
+        Some((_, label)) => label.clone(),
+        None if effect.trim().is_empty() => EVERY.to_string(),
+        None => effect.clone(),
+    };
+    egui::ComboBox::from_id_salt(id_salt)
+        .selected_text(selected)
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(effect, String::new(), EVERY);
+            for (id, label) in &ctx.moments {
+                ui.selectable_value(effect, id.clone(), label.as_str());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Room effect"));
 }
 
 /// Picks the pet's pose.

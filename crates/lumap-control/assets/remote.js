@@ -32,6 +32,7 @@ const blankState = () => ({
   role: 'full', name: '', output_names: {}, surface_names: {}, has_lamp: undefined,
   params: {}, cues: [], current: null, go: undefined, recording: false,
   transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null, room_edges: null,
+  moments: null,
   memory_pins: null, window: null,
   secure_port: null, wall: '',
 });
@@ -393,6 +394,7 @@ function applyState(s) {
   state.assistant = s.assistant || null;
   state.style_packs = s.style_packs || null;
   state.room_edges = s.room_edges || null;
+  state.moments = s.moments || null;
   state.memory_pins = s.memory_pins || null;
   state.window = s.window || null;
   state.secure_port = s.secure_port || null;
@@ -598,6 +600,7 @@ function render() {
   renderAmbient();
   if (typeof renderPins === 'function') renderPins();
   renderEdges();
+  renderMoments();
   renderLamp();
   renderCompanion();
   renderGame();

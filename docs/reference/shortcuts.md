@@ -20,6 +20,7 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 | `A` | Show or hide the ambient scene |
 | `M` | Ambient sound on and off |
 | `R` | Record the show (twice to stop when live) |
+| `E` | Big moment now: every room effect on the wall |
 | `?` / `F1` | This list |
 
 ## Rig

@@ -31,6 +31,7 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/show/blackout` | Every projector black | 0 or 1 | `/show/blackout 1` | no |
 | `/show/master` | Brightness of the whole show | 0 to 1 | `/show/master 0.8` | no |
 | `/show/go_guard` | Seconds a doubled GO is ignored | 0 to 5 | `/show/go_guard 0.5` | no |
+| `/show/moment` | Every room effect on the wall does its big moment now | nothing, or 1; 0 is ignored | `/show/moment 1` | no |
 
 ## /music
 
@@ -124,6 +125,7 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/source/<id>/loop` | A film starts again at its end | 0 or 1 | `/source/clip/loop 1` | yes |
 | `/source/<id>/speed` | How fast it plays; 1 is as filmed | 0 to 16 | `/source/clip/speed 0.5` | yes |
 | `/source/<id>/restart` | A film from its start; a look with a beginning starts again | nothing, or any value | `/source/clip/restart` | no |
+| `/source/<id>/moment` | A room effect does its big moment now | nothing, or 1; 0 is ignored | `/source/arcs/moment 1` | no |
 | `/source/<id>/audio_reactive` | A look moves with the music | 0 or 1 | `/source/look/audio_reactive 1` | no |
 | `/source/<id>/beats_per_cycle` | A look with a pulse keeps the song's beat: beats to a round; 0 runs at its own speed | 0 to 64 | `/source/look/beats_per_cycle 4` | no |
 | `/source/<id>/dial` | A look with a dial of its own sets it, such as how many stars the night sky has | 0 to 1 | `/source/sky/dial 0.75` | no |

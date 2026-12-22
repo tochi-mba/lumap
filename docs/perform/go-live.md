@@ -27,8 +27,10 @@ What stays live:
   Storing and editing wait for the unlock.*;
 - the right-hand console: *Ambient & sound* with *Ambient level*, the *Playlist* of songs (read
   only), the *Setlist*, and *Phone remote* (its address, PIN and QR code, or *Start remote*);
+- **Big moments** in that console, when a room effect on the wall has one: a button each
+  ([Big moment now](../design/room-effects.md#big-moment-now));
 - **Record show** (`R`, twice to stop) and **Wall Sim** on the lock bar;
-- the keys `Space`, `B`, `A`, `M`, `R`, `?` and `Ctrl+S`.
+- the keys `Space`, `B`, `A`, `M`, `R`, `E`, `?` and `Ctrl+S`.
 
 If a film, a picture or a Spout sender stops while the show is live, the wall does not say it: the
 surface keeps its last picture, or shows nothing if it had none. The console tells you instead,

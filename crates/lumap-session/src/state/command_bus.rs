@@ -441,14 +441,7 @@ impl Editor {
                         | Actor::Mcp
                         | Actor::Assistant
                 ) || self.show_mode
-                    || address.starts_with("/cue/")
-                    || address.starts_with("/ambient/")
-                    || address.starts_with("/game/")
-                    || address.starts_with("/lightbar/")
-                    || address.starts_with("/companion/")
-                    || address.starts_with("/notify")
-                    || address.starts_with("/record/")
-                    || address.starts_with("/paint/");
+                    || super::control::is_never_an_edit(&address);
                 if by_controller && !edits {
                     changed = self.handle_control(
                         &ParamPatch {

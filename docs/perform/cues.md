@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 related: [self-running-list.md, console.md]
 ---
 # Cues and GO
@@ -14,7 +14,8 @@ output levels, blend widths, transport) plus a fade time.
   where the show is). Cues are cards: click one to select it, then
   rename it (its id, used by OSC, stays), change its fade, **Save what is on now into this cue** with the live look (point at it for what would change),
   or delete it. Drag a card by its six dots to reorder; right-click for GO, update, move and
-  delete.
+  delete, and for **Big moment with this cue**: the room effects on the wall do their
+  [big moment](../design/room-effects.md#big-moment-now) once the cue has faded in.
 - **GO** (`Space`, the big GO on the bar across the top of Perform, a cue's own GO button,
   `/cue/go`, `/cue/<id>/go`, a MIDI button, the phone) fades to the next cue: numbers
   interpolate, booleans switch half way. Beside GO, *Next* names the cue it will fade to; the

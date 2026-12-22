@@ -4,8 +4,9 @@
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::rules_pickers::{
-    atmosphere_picker, cue_picker, param_picker, pet_picker, piece_picker, pose_picker,
-    rumble_picker, smart_home_target_picker, style_pack_picker, surface_picker, RulePickContext,
+    atmosphere_picker, cue_picker, moment_picker, param_picker, pet_picker, piece_picker,
+    pose_picker, rumble_picker, smart_home_target_picker, style_pack_picker, surface_picker,
+    RulePickContext,
 };
 use eframe::egui::{self, RichText};
 use lumap_core::haptics::LampMode;
@@ -67,6 +68,15 @@ fn add_action_buttons(ui: &mut egui::Ui, actions: &mut Vec<RuleAction>, ctx: &Ru
             actions.push(RuleAction::CreatureAct {
                 creature: String::new(),
                 pose: "greet".into(),
+            });
+        }
+        if ui
+            .small_button("+ Big moment")
+            .on_hover_text("Ask a room effect for the thing that makes people look up")
+            .clicked()
+        {
+            actions.push(RuleAction::EffectMoment {
+                effect: String::new(),
             });
         }
     });
@@ -180,7 +190,8 @@ fn edit_action_row(
         RuleAction::AmbientPreset { .. }
         | RuleAction::StylePack { .. }
         | RuleAction::AmbientPieceVisible { .. }
-        | RuleAction::CreatureAct { .. } => edit_ambient_action(ui, rule_id, i, action, ctx),
+        | RuleAction::CreatureAct { .. }
+        | RuleAction::EffectMoment { .. } => edit_ambient_action(ui, rule_id, i, action, ctx),
         RuleAction::Blackout { on } => {
             ui.checkbox(on, "Blackout room");
         }
@@ -364,7 +375,8 @@ fn edit_webhook_action(
     }
 }
 
-/// The Ambient studio's actions: an Atmosphere, a style pack, one piece, the pet.
+/// The Ambient studio's actions (an Atmosphere, a style pack, one piece, the pet) and a room
+/// effect's big moment.
 fn edit_ambient_action(
     ui: &mut egui::Ui,
     rule_id: &str,
@@ -386,6 +398,10 @@ fn edit_ambient_action(
         RuleAction::CreatureAct { creature, pose } => {
             pet_picker(ui, ("rule-pet", rule_id, i), creature, ctx);
             pose_picker(ui, ("rule-pose", rule_id, i), pose);
+        }
+        RuleAction::EffectMoment { effect } => {
+            ui.label("Big moment of");
+            moment_picker(ui, ("rule-moment", rule_id, i), effect, ctx);
         }
         _ => {}
     }

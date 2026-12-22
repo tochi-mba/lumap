@@ -141,7 +141,13 @@ pub(super) fn render(
         lamps: lamps.collect(),
         trigger: signals.trigger_pulse.max(signals.trigger_held),
         audio: signals.audio_drive(react),
-        beat: signals.beat_pulse * react,
+        // The wave tank's drop is as big as the beat that brings it. A press brings one as big
+        // as the biggest, in silence too.
+        beat: if signals.called && look.effect == RoomEffect::AcousticRipples {
+            1.0
+        } else {
+            signals.beat_pulse * react
+        },
         raw_beat: signals.raw_beat(react),
         intensity: look.tuning.intensity,
         respect_clutter: look.tuning.respect_clutter,

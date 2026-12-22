@@ -220,12 +220,22 @@ const MUSIC_KEEPS: f32 = 2.0;
 const BAR_WAIT: f32 = 5.0;
 /// The beats in a bar, counted from the first one heard.
 const BAR: u32 = 4;
+/// What `drive.hit()` is on the one frame somebody asked for the big moment: a beat is never
+/// more than 1, so this can only be a person's call. An effect that sizes something by the hit
+/// may use it as it is.
+pub const CALLED: f32 = 1.001;
+/// How long after a moment the next one that is called may come, in the effect's own seconds:
+/// one called sooner waits until then, so a hammered button never makes a flicker.
+pub const CALL_REST: f32 = 3.0;
 
 /// When an effect's big moment comes: the one thing now and then that makes people look up.
 ///
 /// In silence, every so many seconds (a seeded number between the two it is made with; the
 /// same twice for a steady interval). With music, on the first bar after that. Never two
 /// closer together than the least interval, and the same seed gives the same moments.
+///
+/// Somebody can also call for one ([`CALLED`]): it comes on that frame, or as soon as the last
+/// one is over ([`CALL_REST`]), and the next one by itself is counted from it.
 #[derive(Debug, Clone)]
 pub struct BigMoments {
     least: f32,
@@ -236,6 +246,7 @@ pub struct BigMoments {
     beats: u32,
     since_beat: f32,
     on_beat: bool,
+    called: bool,
     rng: Rng,
 }
 
@@ -262,6 +273,7 @@ impl BigMoments {
             beats: 0,
             since_beat: f32::INFINITY,
             on_beat: false,
+            called: false,
             rng: Rng::new(seed),
         };
         out.left = out.next();
@@ -273,14 +285,17 @@ impl BigMoments {
         self.least + (self.most - self.least) * self.rng.unit() as f32
     }
 
-    /// Moves the clock on by `dt` seconds; `hit` is the frame's beat (`drive.hit()`). True on
-    /// the one frame the moment comes.
+    /// Moves the clock on by `dt` seconds; `hit` is the frame's beat, or a person's call
+    /// (`drive.hit()`). True on the one frame the moment comes.
     pub fn step(&mut self, dt: f32, hit: f32) -> bool {
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
         self.since += dt;
         self.since_beat += dt;
         self.left -= dt;
-        let over = hit > 0.6;
+        // A call is no beat of the music: the bars are counted as if it had not come.
+        let call = hit > 1.0;
+        self.called |= call;
+        let over = if call { self.on_beat } else { hit > 0.6 };
         let beat = over && !self.on_beat;
         self.on_beat = over;
         let mut bar = false;
@@ -292,15 +307,17 @@ impl BigMoments {
             self.beats = self.beats.wrapping_add(1);
             self.since_beat = 0.0;
         }
-        if self.left > 0.0 {
+        let answers = self.called && self.since >= CALL_REST;
+        if self.left > 0.0 && !answers {
             return false;
         }
         self.waited += dt;
         let music = self.since_beat <= MUSIC_KEEPS;
-        if music && !bar && self.waited < BAR_WAIT {
+        if music && !bar && !answers && self.waited < BAR_WAIT {
             return false;
         }
         self.left = self.next();
+        self.called = false;
         self.waited = 0.0;
         self.since = 0.0;
         true

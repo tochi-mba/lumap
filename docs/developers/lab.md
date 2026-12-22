@@ -427,7 +427,7 @@ triggers (notifications, cues, ambient changes, sun events, weekday/time schedul
 low, Wi-Fi lost, room empty, someone comes in, presence, music changes, projector moved,
 camera/controller inputs), optional `IF` conditions (including `sun_is`), `run_during_show` (off
 by default during a running show), `Blackout` / `ShowSurface` / `FlashSurface` /
-`AmbientPreset` / `StylePack` / `AmbientPieceVisible` / `CreatureAct` actions, and each rule's
+`AmbientPreset` / `StylePack` / `AmbientPieceVisible` / `CreatureAct` / `EffectMoment` actions, and each rule's
 Live Trace line (`trace`: `"Fired 2m ago"`, `"Blocked: After sunset false (just now)"`). A
 `preset` is fitted to the show (its surface, cue and zone names) the way the card's blueprint
 buttons fit it. Use `{"do": "rule", "preset":

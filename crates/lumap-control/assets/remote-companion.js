@@ -326,6 +326,41 @@ function renderEdges() {
   $('edges-card').hidden = !edges.length;
 }
 
+const MOMENT_WAITS = 'It is happening now. Press again when it is over.';
+
+// The room effects on the wall that have a big moment: each a button with what will happen.
+// While it happens the button says so, and a tap says why nothing more comes of it.
+function renderMoments() {
+  const moments = Array.isArray(state.moments) ? state.moments : [];
+  const card = $('moments-card');
+  // A show operator's link has no Room tab: the card stands on the Show tab for it.
+  const home = $(state.role === 'show' ? 'tab-show' : 'tab-room');
+  if (card.parentNode !== home) home.insertBefore(card, state.role === 'show' ? $('put-back-card') : null);
+  syncList($('moments'), moments, m => m.id, (now, first) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const b = document.createElement('button');
+    b.className = 'wide';
+    const word = document.createElement('span');
+    word.className = 'tap-word';
+    const more = document.createElement('small');
+    more.className = 'tap-more';
+    b.append(word, more);
+    onTap(b, () => setParam(`/source/${first.id}/moment`, true, b));
+    row.append(b);
+    return row;
+  }, (row, m) => {
+    const b = row.children[0];
+    setButtonText(b, m.name);
+    setText(b.children[1], m.busy ? 'Happening now' : m.says);
+    b.setAttribute('aria-label', `Big moment of ${m.name}. ${m.says}`);
+    setOff(b, m.busy ? MOMENT_WAITS : '');
+  });
+  $('moments-all').hidden = moments.length < 2;
+  setOff($('moments-all'), moments.every(m => m.busy) ? MOMENT_WAITS : '');
+  card.hidden = !moments.length;
+}
+
 // The lamp's colour as #rrggbb: the one value lumap publishes, or its three channels.
 function lampHex(p) {
   const rgb = p['/lightbar/rgb'];
@@ -582,6 +617,7 @@ function bindCompanion() {
 }
 
 function bindRoom() {
+  onTap($('moments-all'), () => setParam('/show/moment', true, $('moments-all')));
   const ambient = key => !!(state.ambient && state.ambient[key]);
   onTap($('ambient'), () => setParam('/ambient/on', !ambient('showing'), $('ambient')));
   onTap($('ambient-hold'), () => setParam('/ambient/hold', !ambient('held'), $('ambient-hold')));

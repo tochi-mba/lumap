@@ -328,6 +328,8 @@ pub struct Editor {
     said_trouble: content_trouble::SaidTrouble,
     /// What the show's room views have been handed (see [`super::room_view`]).
     pub room_views: super::room_view::RoomViews,
+    /// When each room effect was last asked for its big moment.
+    pub moments: big_moment::Asked,
     /// The show's music, playing.
     pub jukebox: super::jukebox::Jukebox,
     /// The ambient scene's sounds, playing.
@@ -632,6 +634,7 @@ impl Editor {
             arriving,
             said_trouble: content_trouble::SaidTrouble::default(),
             room_views: super::room_view::RoomViews::default(),
+            moments: big_moment::Asked::default(),
             jukebox: super::jukebox::Jukebox::default(),
             ambient_sound: super::ambient_sound::AmbientSound::default(),
             pulse: super::pulse::PulseFollower::default(),
@@ -830,6 +833,7 @@ pub mod ambient_studio;
 pub mod av_sync;
 mod beat;
 pub mod bedside_dock;
+pub mod big_moment;
 mod camera_zones;
 pub mod cast;
 mod cast_qr;

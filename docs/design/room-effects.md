@@ -143,6 +143,30 @@ any *Audio reactivity* above 0. That setting decides how big they are.
 *Perching fireflies* flash one after another across the room, and each lights the ledge it sits on.
 About every twenty seconds a ring of light runs out through all of them, on the bar when music plays.
 
+### Big moment now
+
+You do not have to wait for the big moment. Choose a room effect that is on the wall and press **Big
+moment now** in its controls. The line under the button says what will happen, and the wall does it
+within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent overgrowth*,
+*Room wave tank* and *Perching fireflies* have the button; an effect with no such moment has none.
+
+| From | How |
+|---|---|
+| The keyboard | `E` asks every room effect on the wall, also while the show is live |
+| A live show | **Big moments** in the console on the right |
+| The phone | *Big moment now* on the Room tab, or on the Show tab of a *Show operator* link. A guest's link does not have it |
+| MIDI | *MIDI* beside the button, then press the control you want |
+| OSC and other apps | `/source/<id>/moment`, or `/show/moment` for every effect on the wall |
+| A rule | **+ Big moment** ([Automations](../ambient/automations.md#actions)) |
+| A cue | **Big moment with this cue** in the cue's right-click menu ([Cues](../perform/cues.md)). It comes when the fade is over, so the wall is there to see it |
+
+- While it happens the button is grey and says *Happening now.* A second press, or a controller that
+  sends a hundred a second, starts nothing new. The same effect answers again after about 3 seconds,
+  so the wall never flashes more than three times a second.
+- An effect on several surfaces, or on several projectors, does it on all of them together.
+- An effect that nothing shows, or a wall that is blacked out, says so and saves no moment for later.
+- It changes nothing in the show: there is nothing to undo and nothing to save.
+
 ## For developers: see every effect without a projector
 
 This draws the effects in a drawn test room and writes one picture for each effect and scene (silent,
@@ -161,6 +185,11 @@ included by itself, and nothing of the tool is in a release.
 
 What the effects share (glow, light on real edges, afterglow, easing, the clock of big moments) is in
 `room_fx/fx_kit.rs` and `paint/light.rs` in `crates/lumap-vision/src`.
+
+A new effect gets the button by a sentence in `crates/lumap-core/src/project/room_moment.rs`. A press
+reaches the effect as a trigger pulse and as a beat of `fx_kit::CALLED`, which `BigMoments::step`
+answers whatever its own clock says. A test in `lumap-session` fails when an effect with a sentence
+does nothing on a press, or when one without a sentence answers.
 
 ## Hidden Strip Lights
 

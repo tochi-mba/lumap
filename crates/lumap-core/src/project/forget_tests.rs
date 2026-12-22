@@ -229,6 +229,9 @@ fn every_place() -> Project {
                     creature: SPARE.into(),
                     pose: "greet".into(),
                 },
+                RuleAction::EffectMoment {
+                    effect: SPARE.into(),
+                },
                 RuleAction::CueGo { cue: CUE.into() },
                 RuleAction::FlashSurface {
                     surface: "logo".into(),
@@ -667,6 +670,9 @@ fn a_rename_still_reaches_every_place_a_delete_does() {
     assert!(p.rules[2].actions.contains(&RuleAction::CreatureAct {
         creature: "glow-r".into(),
         pose: "greet".into(),
+    }));
+    assert!(p.rules[2].actions.contains(&RuleAction::EffectMoment {
+        effect: "glow-r".into(),
     }));
     p.rename_surface(WALL, "door-pine").unwrap();
     assert!(mentions(&p, WALL).is_empty(), "{:?}", mentions(&p, WALL));

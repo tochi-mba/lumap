@@ -417,4 +417,9 @@ fn new_summaries_read_plainly() {
         .summary(),
         "Pet mote sit"
     );
+    let moment = |effect: &str| RuleAction::EffectMoment {
+        effect: effect.into(),
+    };
+    assert_eq!(moment("").summary(), "Big moment now");
+    assert_eq!(moment("arcs").summary(), "Big moment of arcs");
 }

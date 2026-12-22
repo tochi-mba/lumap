@@ -31,6 +31,11 @@ pub enum RemoteRole {
     Game,
 }
 
+/// Whether `address` asks a room effect on the wall for its big moment.
+fn is_big_moment(address: &str) -> bool {
+    address == "/show/moment" || (address.starts_with("/source/") && address.ends_with("/moment"))
+}
+
 impl RemoteRole {
     /// Every role, the full one first.
     pub const ALL: [Self; 5] = [Self::Full, Self::Show, Self::Room, Self::Guest, Self::Game];
@@ -104,7 +109,9 @@ impl RemoteRole {
                 "/record/",
             ]),
             Self::Room => {
-                address == "/show/blackout" || under(&["/ambient/", "/lightbar/", "/companion/"])
+                address == "/show/blackout"
+                    || is_big_moment(address)
+                    || under(&["/ambient/", "/lightbar/", "/companion/"])
             }
             Self::Guest => address == GAME_DIFFICULTY || under(&["/lightbar/"]),
             Self::Game => address == GAME_DIFFICULTY,
@@ -456,12 +463,16 @@ mod tests {
     #[test]
     fn each_role_sets_only_its_own_parameters() {
         use RemoteRole::{Full, Game, Guest, Room, Show};
-        let table: [(&str, &[RemoteRole]); 10] = [
+        let table: [(&str, &[RemoteRole]); 13] = [
             ("/show/master", &[Full, Show]),
             ("/show/blackout", &[Full, Show, Room]),
             ("/surface/wall/opacity", &[Full, Show]),
             ("/output/left/brightness", &[Full, Show]),
             ("/record/active", &[Full, Show]),
+            // It changes nothing of the show, so the room's own link has it; a guest's not.
+            ("/source/arcs/moment", &[Full, Show, Room]),
+            ("/show/moment", &[Full, Show, Room]),
+            ("/source/arcs/speed", &[Full, Show]),
             ("/ambient/level", &[Full, Room]),
             ("/companion/enabled", &[Full, Room]),
             ("/lightbar/rgb", &[Full, Room, Guest]),

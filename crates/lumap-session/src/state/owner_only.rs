@@ -53,6 +53,7 @@ impl Editor {
     pub(super) fn go_noting_owner_only(&mut self, cue: &Cue, index: usize, at: f64) {
         self.cues.go(&self.project, cue, index, at);
         self.note_owner_only_cue(cue);
+        self.moments.come_with(cue);
     }
 
     /// Says on the status line, once per GO, that `cue` stores a widget's file, folder or place

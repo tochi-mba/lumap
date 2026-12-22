@@ -62,6 +62,9 @@ pub struct RemoteState {
     /// The room's edges the scans found and whether each is lit, as the library lists them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub room_edges: Vec<RemoteEdge>,
+    /// The room effects on the wall that have a big moment to ask for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moments: Vec<RemoteMoment>,
     /// Live Game Mode snapshot for the phone gamepad view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<RemoteGame>,
@@ -184,6 +187,19 @@ pub struct RemoteEdge {
     pub on: bool,
     /// Lit by a surface a person made: not switched here.
     pub yours: bool,
+}
+
+/// A room effect on the wall whose big moment the page can ask for (`/source/<id>/moment`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteMoment {
+    /// The source to ask.
+    pub id: String,
+    /// The effect's name.
+    pub name: String,
+    /// What will happen on the wall, in a sentence.
+    pub says: String,
+    /// It is happening now: a press does nothing until it is over.
+    pub busy: bool,
 }
 
 /// The ambient scene (what the room shows between shows) as the page sees it.

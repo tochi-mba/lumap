@@ -248,3 +248,67 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
         );
     }
 }
+
+/// Puts source `id` on the first wall of the show.
+fn on_a_wall(h: &mut Harness<'static, LumapApp>, id: &str) {
+    let editor = &mut h.state_mut().editor;
+    assert!(editor.edit(|p| p.surfaces[0].source = id.to_string()));
+}
+
+#[test]
+fn big_moment_now_is_a_button_on_effects_that_have_one() {
+    use crate::editor::panels::steps::room::moment::NOW;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let arcs = h.state_mut().editor.add_source(room(RoomEffect::RoomArcs));
+    h.state_mut().editor.selection = Selection::Source(arcs.clone());
+    settle(&mut h);
+    set_test_preview(&mut h, &arcs);
+    // On no wall it says so, and the press goes nowhere.
+    assert!(h
+        .query_by_label_contains("Nothing on the wall shows this effect now")
+        .is_some());
+    click(&mut h, NOW);
+    assert_eq!(h.state().editor.moments.asked_at(&arcs), None);
+
+    on_a_wall(&mut h, &arcs);
+    settle(&mut h);
+    set_test_preview(&mut h, &arcs);
+    let says = RoomEffect::RoomArcs.moment().unwrap();
+    assert!(h.query_by_label(says).is_some(), "what will happen");
+    let learn = format!("MIDI learn /source/{arcs}/moment");
+    assert!(h.query_by_label(&learn).is_some());
+    let steps = h.state().editor.history.undo_len();
+    click(&mut h, NOW);
+    let editor = &h.state().editor;
+    assert!(editor.moments.asked_at(&arcs).is_some());
+    assert_eq!(editor.history.undo_len(), steps, "nothing to undo");
+    assert_eq!(editor.status, "The big moment is on its way.");
+
+    // An effect with nothing of the kind has no button.
+    let plain = RoomEffect::ALL.into_iter().find(|e| e.moment().is_none());
+    if let Some(plain) = plain {
+        let id = h.state_mut().editor.add_source(room(plain));
+        h.state_mut().editor.selection = Selection::Source(id);
+        settle(&mut h);
+        assert!(h.query_by_label(NOW).is_none());
+    }
+}
+
+#[test]
+fn a_live_show_has_the_big_moments_and_the_key() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let arcs = h.state_mut().editor.add_source(room(RoomEffect::RoomArcs));
+    on_a_wall(&mut h, &arcs);
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    click(&mut h, "Big moment of Tesla arcs");
+    assert!(h.state().editor.moments.asked_at(&arcs).is_some());
+    // The key asks every effect on the wall, live too.
+    h.state_mut().editor.moments = lumap_session::state::big_moment::Asked::default();
+    h.key_press(Key::E);
+    settle(&mut h);
+    assert!(h.state().editor.moments.asked_at(&arcs).is_some());
+    assert!(h.state().editor.show_mode);
+}

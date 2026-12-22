@@ -9,12 +9,13 @@
 //! beat and follows the song's bars instead of guessing from the level meter.
 
 use lumap_core::beatmap::SongBeat;
+use lumap_vision::room_fx::fx_kit::CALLED;
 use lumap_vision::room_fx::{Lamp, Lamps};
 
 /// How long a beat's pulse takes to fall to a third of itself, in seconds.
 const BEAT_TAU: f64 = 0.15;
 /// How long a trigger's pulse takes to fall to a third of itself, in seconds.
-const TRIGGER_TAU: f64 = 0.25;
+pub(super) const TRIGGER_TAU: f64 = 0.25;
 /// How long the ear's running mean of the level remembers, in seconds: what a beat stands
 /// above.
 const MEAN_TAU: f64 = 1.0;
@@ -71,6 +72,9 @@ pub struct LiveSignals {
     /// The Simulated Wall's pointer on this source's projector: where (0 to 1 across and
     /// down) and whether it is a light (true) or a shadow (false).
     pub sim_pointer: Option<([f32; 2], bool)>,
+    /// Somebody asked for the effect's big moment, and this is the one frame that brings it
+    /// (see [`super::moments`]).
+    pub called: bool,
 }
 
 impl LiveSignals {
@@ -113,9 +117,14 @@ impl LiveSignals {
     /// The beat as it lands for an effect set to react by `audio_react`: 1 at once, dying
     /// away, not scaled down by the react, so a big moment comes on the beat at any setting
     /// but 0 (which hears nothing). [`Self::audio_drive`] is how big it should be.
+    ///
+    /// On the frame somebody asked for the big moment it is [`CALLED`], at any setting: a
+    /// person's press is no sound.
     #[must_use]
     pub fn raw_beat(&self, audio_react: f32) -> f32 {
-        if audio_react > 0.0 && self.beat_pulse.is_finite() {
+        if self.called {
+            CALLED
+        } else if audio_react > 0.0 && self.beat_pulse.is_finite() {
             self.beat_pulse.clamp(0.0, 1.0)
         } else {
             0.0
@@ -124,7 +133,7 @@ impl LiveSignals {
 }
 
 /// `e` to the minus `since / tau`: 1 now, a third after `tau`, 0 for anything not a number.
-fn decay(since: f64, tau: f64) -> f32 {
+pub(super) fn decay(since: f64, tau: f64) -> f32 {
     let v = (-since.max(0.0) / tau).exp();
     if v.is_finite() {
         v as f32
@@ -525,6 +534,11 @@ mod tests {
         };
         assert_eq!(loud.raw_beat(0.5), 1.0, "not scaled down by the react");
         assert_eq!((loud.raw_beat(0.0), loud.raw_beat(f32::NAN)), (0.0, 0.0));
+        let called = LiveSignals {
+            called: true,
+            ..LiveSignals::default()
+        };
+        assert!(called.raw_beat(0.0) > 1.0, "a press is no sound");
         let mut s = LiveSignals {
             sim_pointer: Some(([0.5, 0.5], true)),
             room_rgb: [1.0, 0.5, 0.0],

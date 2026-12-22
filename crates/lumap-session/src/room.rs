@@ -27,6 +27,7 @@ pub mod fields;
 mod hand_pen;
 pub mod light_fx;
 mod listening;
+pub mod moments;
 mod nature;
 pub(crate) mod shadows;
 pub mod signals;
@@ -74,6 +75,8 @@ pub struct Inputs {
     pub pad_spots: Vec<lumap_core::pad_pointer::PadSpot>,
     /// The wipe whose paint was brought back last (see [`bring_paint_back`]).
     pub paint_back: u64,
+    /// When the effect was last asked for its big moment, or is to have it.
+    pub moment: Option<Instant>,
 }
 
 /// The size room content draws at for `scan`: a third of its projector, at least 16 pixels
@@ -228,6 +231,7 @@ fn render_loop(
     let started = Instant::now();
     let mut last = started;
     let mut state = State::default();
+    let mut calls = moments::Calls::default();
     while !stop.load(Ordering::Relaxed) {
         let drawn = latest
             .lock()
@@ -250,6 +254,7 @@ fn render_loop(
             .clone();
         let (wipe, back) = wipes.now();
         inputs.paint_back = back;
+        calls.hand(&mut inputs, now);
         let frame = render(&kind, &inputs, &mut state, dt, t, wipe);
         if matches!(kind, SourceKind::Paint { .. }) {
             wipes.drawn(state.strokes());
@@ -848,6 +853,7 @@ impl Runtime {
                 signals,
                 pad_spots: editor.pad_paint_spots(&projector),
                 paint_back: 0,
+                moment: editor.moments.asked_at(&id),
             };
             let same_kind = self
                 .attached

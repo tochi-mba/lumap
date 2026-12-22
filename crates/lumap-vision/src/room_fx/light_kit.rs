@@ -6,6 +6,7 @@
 //! [`Drive`] each frame, keeps every buffer it needs from one frame to the next, and draws
 //! light on true black: a pixel it does not light is transparent black.
 
+use super::fx_kit::CALLED;
 use super::Lamps;
 use crate::image::Gray;
 use crate::room_fields::RoomFields;
@@ -23,7 +24,8 @@ pub struct Drive<'a> {
     pub audio: f32,
     /// The beat itself: 1 the moment it lands, dying away after, whatever the show's
     /// `audio_react` (0 only when that is 0, or nothing plays). It says *when* something
-    /// happens; `audio` says how big it is. Read it through [`Drive::hit`].
+    /// happens; `audio` says how big it is. [`CALLED`] on the frame somebody asked for the big
+    /// moment. Read it through [`Drive::hit`].
     pub raw_beat: f32,
     /// Keep the light off the clutter the scan marked to keep dark.
     pub respect_clutter: bool,
@@ -59,9 +61,13 @@ impl Default for Drive<'_> {
 
 impl Drive<'_> {
     /// How freshly a beat landed, 0 to 1: what a big moment waits for (`hit() > 0.7`). The
-    /// raw beat, or the sound's own size where that is all a caller gives.
+    /// raw beat, or the sound's own size where that is all a caller gives. On the one frame
+    /// somebody asked for the big moment it is [`CALLED`], a little over 1.
     #[must_use]
     pub fn hit(&self) -> f32 {
+        if self.raw_beat > 1.0 {
+            return CALLED;
+        }
         unit(self.raw_beat).max(unit(self.audio))
     }
 

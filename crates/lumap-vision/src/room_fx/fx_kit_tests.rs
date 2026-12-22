@@ -128,6 +128,65 @@ fn big_moments_keep_apart_and_land_on_the_bar() {
     assert!((0..100).all(|_| !clock.step(f32::NAN, 0.0)));
 }
 
+/// When the moments of `secs` seconds come, thirty frames a second, with the hit `hit` says.
+fn moments(clock: &mut BigMoments, secs: usize, hit: impl Fn(usize) -> f32) -> Vec<usize> {
+    (0..secs * 30)
+        .filter(|&i| clock.step(1.0 / 30.0, hit(i)))
+        .collect()
+}
+
+#[test]
+fn a_called_moment_comes_on_its_frame_and_a_second_waits_for_the_first() {
+    let call_at = |at: &'static [usize]| move |i| if at.contains(&i) { CALLED } else { 0.0 };
+    // Long before the clock would bring one by itself, and the next is counted from it.
+    let mut clock = BigMoments::new(5, 20.0, 20.0);
+    assert_eq!(moments(&mut clock, 15, call_at(&[45])), [45]);
+    let mut clock = BigMoments::new(5, 20.0, 20.0);
+    let two = moments(&mut clock, 25, call_at(&[45]));
+    assert!(two.len() == 2 && two[1].abs_diff(645) <= 1, "{two:?}");
+    // Called again while it runs: one more, as soon as it is over, however often.
+    let mut clock = BigMoments::new(5, 20.0, 20.0);
+    let two = moments(&mut clock, 15, call_at(&[45, 60, 61, 90]));
+    assert!(two.len() == 2 && two[1].abs_diff(135) <= 1, "{two:?}");
+    // Held down for ten seconds it never comes faster than that.
+    let mut clock = BigMoments::new(5, 20.0, 20.0);
+    let held = moments(&mut clock, 10, |_| CALLED);
+    assert_eq!(held.len(), 4, "{held:?}");
+}
+
+#[test]
+fn a_call_is_no_beat_of_the_music_and_a_beat_is_no_call() {
+    // The bars go on where they were: a call between two beats moves none of them.
+    let music = |i: usize| if i.is_multiple_of(15) { 1.0 } else { 0.0 };
+    let mut clock = BigMoments::new(5, 8.0, 8.0);
+    let called = moments(&mut clock, 20, |i| if i == 100 { CALLED } else { music(i) });
+    assert_eq!(called[0], 100);
+    assert!(called[1..].iter().all(|i| i % 60 == 0), "{called:?}");
+    let mut clock = BigMoments::new(5, 8.0, 8.0);
+    let alone = moments(&mut clock, 7, music);
+    assert!(alone.is_empty(), "a beat waits for the clock: {alone:?}");
+
+    let calm = LightDrive::default();
+    let loud = LightDrive {
+        raw_beat: 1.0,
+        audio: f32::INFINITY,
+        ..calm
+    };
+    assert!(calm.hit() == 0.0 && loud.hit() <= 1.0);
+    let pressed = LightDrive {
+        raw_beat: CALLED,
+        ..calm
+    };
+    assert!(pressed.hit() > 1.0);
+    let (fields, people) = (wall(), Gray::new(8, 8));
+    let quiet = Drive::quiet(&fields, &people, 1.0);
+    let pressed = Drive {
+        raw_beat: CALLED,
+        ..quiet
+    };
+    assert_eq!((quiet.hit(), pressed.hit()), (0.0, CALLED));
+}
+
 /// What the app hands an effect on a beat at the default `audio_react` of 0.5: the raw beat,
 /// and half of it as the size.
 const HALF: f32 = 0.5;

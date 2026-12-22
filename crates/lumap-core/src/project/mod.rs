@@ -877,6 +877,7 @@ mod repair;
 mod repair_walk;
 mod rewrite;
 mod rewrite_extra;
+mod room_moment;
 mod room_tuning;
 mod source_types;
 mod validate;

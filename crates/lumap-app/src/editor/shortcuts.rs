@@ -41,6 +41,7 @@ struct Shortcuts {
     ambient: bool,
     mute: bool,
     record: bool,
+    moment: bool,
     identify: bool,
     grid: bool,
     snap: bool,
@@ -380,9 +381,9 @@ impl LumapApp {
         if typing {
             return;
         }
-        // Show mode answers only GO, blackout, record, help and Escape Escape: everything else could
-        // change, close or label what the audience is looking at. In Design, Space is reserved for
-        // Space+drag canvas panning.
+        // Show mode answers only GO, blackout, record, the big moment, help and Escape Escape (and
+        // the ambient scene's keys): everything else could change, close or label what the
+        // audience is looking at. In Design, Space is reserved for Space+drag canvas panning.
         if k.go && (live || self.panels.workspace == panels::shell::Workspace::Perform) {
             let clock = self.editor.sources.time();
             self.editor.cue_go_with_countdown(None, clock);
@@ -408,6 +409,9 @@ impl LumapApp {
         }
         if k.record {
             self.record_key(now);
+        }
+        if k.moment {
+            self.editor.press_moment(None, now);
         }
         if k.help {
             self.panels.help = !self.panels.help;
@@ -598,6 +602,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         ambient: i.consume_key(Modifiers::NONE, Key::A),
         mute: i.consume_key(Modifiers::NONE, Key::M),
         record: i.consume_key(Modifiers::NONE, Key::R),
+        moment: i.consume_key(Modifiers::NONE, Key::E),
         identify: i.consume_key(Modifiers::NONE, Key::I),
         grid: i.consume_key(Modifiers::NONE, Key::G),
         snap: i.consume_key(Modifiers::NONE, Key::S),

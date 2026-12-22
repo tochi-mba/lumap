@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [presence.md, notifications.md]
 ---
 # Automations
@@ -178,7 +178,8 @@ Rumble, flash the controller's LED, the Room Lamp's mode, a *Wall toast* (a shor
 shows on the wall for a few seconds and goes), a cue GO, any
 parameter with *+ Change setting* (a number, on or off, or text), the ambient scene on or off (*Send ambient away*), blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
-bright pulse over a mapped surface on the projector (*Flash surface*), an Atmosphere, a style
+bright pulse over a mapped surface on the projector (*Flash surface*), a room effect's
+[big moment](../design/room-effects.md#big-moment-now) (**+ Big moment**: one effect, or *Every effect on the wall*), an Atmosphere, a style
 pack, one ambient piece, the room pet's pose, and **Call webhook / Home Assistant** (sending a
 service call or JSON payload to a configured local target without stalling the frame loop).
 

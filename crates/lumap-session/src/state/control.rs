@@ -17,6 +17,22 @@ fn plain(value: &ParamValue) -> String {
     }
 }
 
+/// Whether `address` is something the show does rather than a value it keeps: whoever sends it,
+/// it goes live at once and leaves no step in Undo.
+pub(super) fn is_never_an_edit(address: &str) -> bool {
+    const STARTS: [&str; 8] = [
+        "/cue/",
+        "/ambient/",
+        "/game/",
+        "/lightbar/",
+        "/companion/",
+        "/notify",
+        "/record/",
+        "/paint/",
+    ];
+    STARTS.iter().any(|start| address.starts_with(start)) || super::big_moment::is_moment(address)
+}
+
 impl Editor {
     /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
     /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/cue/back`, `/cue/pause`, `/cue/resume` and
@@ -29,6 +45,10 @@ impl Editor {
             .iter()
             .map(String::as_str)
             .collect();
+        // Changes nothing of the show: no step in Undo, nothing to save, no hand on a value.
+        if let Some(handled) = self.moment_control(&segs, &patch.value) {
+            return handled;
+        }
         // A controller on the Master fader stops a timed Master fade where it is.
         if segs.as_slice() == ["show", "master"] {
             self.cancel_master_fade();
@@ -855,6 +875,7 @@ impl Editor {
             transport: self.remote_transport(now),
             ambient: self.remote_ambient(),
             room_edges: self.remote_room_edges(),
+            moments: self.remote_moments(),
             companion,
             companion_zones,
             companion_events,

@@ -8,6 +8,7 @@ use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 
+pub mod moment;
 mod tuning;
 
 /// Picks the projector to use for a room/paint effect: `preferred` if valid, else the first
@@ -311,6 +312,7 @@ pub fn controls(
                     }
                 });
             }
+            moment::button(ui, editor, id);
             tint_and_speed(ui, editor, id, *color, *speed);
             tuning::controls(ui, editor, id, *effect, *tuning);
         }

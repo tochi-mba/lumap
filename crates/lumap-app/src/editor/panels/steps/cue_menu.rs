@@ -15,6 +15,8 @@ pub const REMIX: &str = "Remix look";
 pub const QUICK_FADE: &str = "Quick fade";
 /// Makes the show wait for GO after the cue or not, as "Then go on by itself" does unticked.
 pub const WAIT: &str = "Wait here for GO";
+/// Makes the room effects do their big moment when the cue stands, or not.
+pub const MOMENT: &str = "Big moment with this cue";
 /// Copies the cue to just after it.
 pub const DUPLICATE: &str = "Duplicate this cue";
 /// Overwrites the cue with the live look, as "Save what is on now into this cue" does.
@@ -76,6 +78,18 @@ pub fn cue(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
         .clicked()
     {
         editor.toggle_cue_follow(i);
+        ui.close();
+    }
+    let mut moment = editor.cue_brings_moment(i);
+    if ui
+        .checkbox(&mut moment, MOMENT)
+        .on_hover_text(
+            "Every room effect on the wall does the thing that makes people look up, as soon as \
+             this cue has faded in",
+        )
+        .clicked()
+    {
+        editor.set_cue_brings_moment(i, moment);
         ui.close();
     }
     ui.separator();

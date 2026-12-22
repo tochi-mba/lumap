@@ -118,6 +118,7 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
             .map_or(Value::Null, wire_assistant),
         "style_packs": if room { style_packs() } else { Value::Null },
         "room_edges": if room { json!(state.room_edges) } else { Value::Null },
+        "moments": if show || room { json!(state.moments) } else { Value::Null },
         "memory_pins": state.memory_pins.as_ref().filter(|_| room).map_or(Value::Null, Clone::clone),
         "room_surfaces": if room { wire_room_surfaces(&state.room_surfaces) } else { Value::Null },
         "wall_items": if room { json!(state.wall_items) } else { Value::Null },
@@ -551,6 +552,7 @@ mod tests {
                 "go",
                 "has_lamp",
                 "memory_pins",
+                "moments",
                 "name",
                 "output_names",
                 "params",
@@ -648,6 +650,14 @@ mod tests {
         );
         assert_eq!(room["game"], Value::Null);
         assert_eq!(room["assistant"], Value::Null);
+        // Whoever may ask for a big moment is told which there are.
+        assert_eq!(
+            (&show["moments"], &room["moments"]),
+            (&json!([]), &json!([]))
+        );
+        for role in [RemoteRole::Guest, RemoteRole::Game] {
+            assert_eq!(wire_state(&state, role)["moments"], Value::Null);
+        }
         assert!(room["params"].get("/show/master").is_none());
         assert!(room["params"].get("/show/blackout").is_some());
 
@@ -681,7 +691,7 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 32);
+        assert_eq!(wire.as_object().unwrap().len(), 33);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["memory_pins"], Value::Null);

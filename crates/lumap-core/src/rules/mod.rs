@@ -501,6 +501,12 @@ pub enum RuleAction {
         #[serde(default = "default_pose")]
         pose: String,
     },
+    /// Ask a room effect for its big moment (`/source/<id>/moment`).
+    EffectMoment {
+        /// The effect's source id (`""` = every room effect on the wall, `/show/moment`).
+        #[serde(default)]
+        effect: String,
+    },
     /// Call a configured Home Assistant service or local JSON webhook target.
     CallWebhook {
         /// Id of the smart home target.
@@ -606,6 +612,10 @@ impl RuleAction {
                 format!("Pet {pose}")
             }
             Self::CreatureAct { creature, pose } => format!("Pet {creature} {pose}"),
+            Self::EffectMoment { effect } if effect.trim().is_empty() => {
+                "Big moment now".to_string()
+            }
+            Self::EffectMoment { effect } => format!("Big moment of {effect}"),
             Self::CallWebhook {
                 target_id, service, ..
             } => {

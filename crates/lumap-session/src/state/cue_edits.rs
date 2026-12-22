@@ -2,6 +2,7 @@
 //! times ([`lumap_core::timeline`]), so a made show stays on its music while it is worked on,
 //! playing or not.
 
+use super::big_moment::is_moment;
 use super::Editor;
 use lumap_core::autoshow::{is_made, Score, MAX_SECONDS};
 use lumap_core::cues::{capture, part_after, part_of, start_times, Cue};
@@ -149,7 +150,9 @@ impl Editor {
         let values = capture(&self.project);
         self.edit_named("Update cue", move |p| {
             if let Some(c) = p.cues.get_mut(index) {
-                c.values = values;
+                // What it asks for as it goes is no part of the look.
+                c.values.retain(|address, _| is_moment(address));
+                c.values.extend(values);
             }
         })
     }

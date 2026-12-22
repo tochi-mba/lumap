@@ -483,6 +483,11 @@ impl Editor {
                 };
                 Ok(())
             }
+            RuleAction::EffectMoment { effect } => self.dispatch_menu_param(
+                super::big_moment::address_of(effect),
+                ParamValue::Bool(true),
+                now_s,
+            ),
             RuleAction::FlashSurface { .. } | RuleAction::CreatureAct { .. } => Ok(()),
             RuleAction::PathLight { .. } => {
                 self.trigger_path_light_from_rule(action, now_s);

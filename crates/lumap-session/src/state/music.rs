@@ -74,6 +74,7 @@ impl Editor {
         // A GO by hand is the show's: a try running now must not stop it when it ends.
         self.note_live_touch();
         self.note_owner_only_cue(&cue);
+        self.moments.come_with(&cue);
         self.ambient.activity(now, true);
         self.selected_cue = Some(index);
         self.start_music(index, now);
@@ -300,6 +301,7 @@ impl Editor {
         self.countdown = None;
         self.av_sync.clear_hold();
         self.cues.stop();
+        self.moments.come_with_none();
         self.jukebox.stop();
         let now = self.sources.time();
         self.ambient.activity(now, false);
@@ -517,6 +519,9 @@ impl Editor {
                     fb.send(patch);
                 }
             }
+        }
+        if !self.cues.is_fading() {
+            self.call_cued_moments();
         }
         n
     }
