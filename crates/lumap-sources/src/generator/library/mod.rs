@@ -5,6 +5,7 @@
 mod midnight_over_the_shelf;
 
 use super::canvas::Canvas;
+use super::helpers::Tuning;
 use crate::{AudioPulse, Frame};
 use lumap_core::project::GeneratorKind;
 
@@ -20,4 +21,39 @@ pub(super) fn render(
         GeneratorKind::MidnightOverTheShelf => midnight_over_the_shelf::draw(t, c, color, pulse),
         _ => return None,
     })
+}
+
+/// Renders a look of this folder that has a dial ([`GeneratorKind::dial`]) with the dial set
+/// at `dial` (0 to 1), or `None` for a kind that has no dial here. A look with a dial adds its
+/// arm here as well as in [`render`], which draws it at the dial's default.
+pub(super) fn render_dialled(
+    kind: GeneratorKind,
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+) -> Option<Frame> {
+    // No look here has a dial yet: the first replaces this with a `match kind` like `render`'s.
+    let _ = (kind, t, c, color, pulse, dial);
+    None
+}
+
+/// Renders a look of this folder that is told something besides the time, the tint and the
+/// music: its dial, the hour of the show, or both ([`Tuning`]). `None` for a kind that uses
+/// neither here. A look that reads the hour adds its arm here; one with only a dial adds it in
+/// [`render_dialled`].
+pub(super) fn render_told(
+    kind: GeneratorKind,
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    tuning: Tuning,
+) -> Option<Frame> {
+    // No look here reads the hour yet: the first puts a `match kind` round this, with this
+    // line as its `_` arm.
+    tuning
+        .dial
+        .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial))
 }
