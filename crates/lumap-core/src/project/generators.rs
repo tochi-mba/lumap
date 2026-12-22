@@ -139,6 +139,15 @@ impl GeneratorKind {
         }
     }
 
+    /// Whether the look's dial sets how long its round lasts (seconds to burn, minutes between
+    /// corners). Moving such a dial while the look runs would cut the picture to an unrelated
+    /// moment of another round at every step, which on a wall is a flash; the look starts again
+    /// from its beginning instead. A look named here must begin calmly.
+    #[must_use]
+    pub fn dial_sets_its_length(self) -> bool {
+        false
+    }
+
     /// Whether the look has a beginning worth seeing again: Start again
     /// (`/source/<id>/restart`) runs it from there. Every other look is the same wherever it
     /// starts, and shows no Start again.
