@@ -338,6 +338,8 @@
           <li class="level-3"><a href="#action-camera">action camera</a></li>
           <li class="level-3"><a href="#usb-tether">USB tether</a></li>
           <li class="level-3"><a href="#exposure">exposure</a></li>
+          <li class="level-3"><a href="#rtsp">RTSP</a></li>
+          <li class="level-3"><a href="#onvif">ONVIF</a></li>
           <li class="level-3"><a href="#clipped">clipped</a></li>
           <li class="level-3"><a href="#washed-out">washed out</a></li>
           <li class="level-3"><a href="#glare">glare</a></li>
@@ -1308,7 +1310,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>The Windows app that links your phone to the computer. lumap reads the phone's battery through it.</p>
 <p>More about it: <a href="../design/status-and-now-playing.html#more-on-device-status">Device status and now playing</a>.</p>
 <h3 id="action-camera">action camera <a class="heading-link" href="#action-camera" aria-label="Link to: action camera"><span aria-hidden="true">#</span></a></h3>
-<p>A small sports camera that makes its own Wi-Fi network. lumap can use its picture.</p>
+<p>A small sports camera that makes its own Wi-Fi network. Those called ActionCam or Sightline give their picture once each time they are switched on.</p>
 <p>More about it: <a href="../rig/action-camera.html">Wi-Fi cameras</a>.</p>
 <p class="used-on">Used on: <a href="../rig/camera.html">The camera</a>, <a href="../rig/several-cameras.html">Several cameras</a>, <a href="../rig/scan.html">Scan the room</a>, <a href="../interactive/hands.html">Paint and grab with your hand</a>, <a href="../perform/recording.html">Record the show</a>, <a href="requirements.html">System requirements</a>.</p>
 <details>
@@ -1327,6 +1329,14 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <summary>and 1 more</summary>
 <p><a href="platforms.html">Platforms</a>.</p>
 </details>
+<h3 id="rtsp">RTSP <a class="heading-link" href="#rtsp" aria-label="Link to: RTSP"><span aria-hidden="true">#</span></a></h3>
+<p>The usual way for a camera to send its picture over a network. Its address starts with rtsp://.</p>
+<p>More about it: <a href="../rig/action-camera.html#which-camera-do-i-have">Wi-Fi cameras</a>.</p>
+<p class="used-on">Used on: <a href="../rig/camera.html">The camera</a>, <a href="troubleshooting.html">Troubleshooting</a>.</p>
+<h3 id="onvif">ONVIF <a class="heading-link" href="#onvif" aria-label="Link to: ONVIF"><span aria-hidden="true">#</span></a></h3>
+<p>How network cameras answer when a program asks which cameras are there. lumap finds them by it.</p>
+<p>More about it: <a href="../rig/action-camera.html#which-camera-do-i-have">Wi-Fi cameras</a>.</p>
+<p class="used-on">Used on: <a href="troubleshooting.html">Troubleshooting</a>.</p>
 <h3 id="clipped">clipped <a class="heading-link" href="#clipped" aria-label="Link to: clipped"><span aria-hidden="true">#</span></a></h3>
 <p>So bright in a photo that it is plain white, with nothing left to read.</p>
 <p>More about it: <a href="../rig/scan-details.html#how-the-scan-checks-itself">How a scan works</a>.</p>
@@ -2135,7 +2145,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="from-the-top">From the top <a class="heading-link" href="#from-the-top" aria-label="Link to: From the top"><span aria-hidden="true">#</span></a></h3>
 <p>Sends the first cue again: the show and its music start from the beginning.</p>
 <p>More about it: <a href="../perform/self-running-list.html">A list that runs itself</a>.</p>
-<p class="used-on">Used on: <a href="../perform/console.html">The Perform console</a>.</p>
+<p class="used-on">Used on: <a href="../perform/console.html">The Perform console</a>, <a href="../developers/shelf.html">The Shelf</a>.</p>
 <h3 id="go-guard">GO guard <a class="heading-link" href="#go-guard" aria-label="Link to: GO guard"><span aria-hidden="true">#</span></a></h3>
 <p>The seconds after a GO during which another GO is ignored, so a doubled press does not skip a cue.</p>
 <p>More about it: <a href="../perform/cues.html">Cues and GO</a>.</p>
@@ -2244,11 +2254,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="qr-code">QR code <a class="heading-link" href="#qr-code" aria-label="Link to: QR code"><span aria-hidden="true">#</span></a></h3>
 <p>The square of dots you point a phone's camera at to open the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>.</p>
 <p>More about it: <a href="../interactive/phone-remote.html">Phone remote</a>.</p>
-<p class="used-on">Used on: <a href="../get-started/window.html">The window</a>, <a href="../design/screens.html">Screens and windows</a>, <a href="../interactive/players.html">Players and their controllers</a>, <a href="../perform/go-live.html">Go live</a>, <a href="requirements.html">System requirements</a>, <a href="troubleshooting.html">Troubleshooting</a>.</p>
-<details>
-<summary>and 1 more</summary>
-<p><a href="platforms.html">Platforms</a>.</p>
-</details>
+<p class="used-on">Used on: <a href="../design/screens.html">Screens and windows</a>, <a href="../interactive/players.html">Players and their controllers</a>, <a href="../perform/go-live.html">Go live</a>, <a href="requirements.html">System requirements</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="platforms.html">Platforms</a>.</p>
 <h3 id="pin-1">PIN <a class="heading-link" href="#pin-1" aria-label="Link to: PIN"><span aria-hidden="true">#</span></a></h3>
 <p>A number you type into the phone when you cannot scan the code. (A point marked on a surface is a pin.)</p>
 <p>Also: Pairing PIN.</p>
@@ -2605,7 +2611,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>Guided Android and iPhone webcam setup in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> -&gt; Camera with an automatic arrival watcher for newly connected phone cameras.</p>
 <p>Also: Use this phone camera.</p>
 <p>More about it: <a href="../rig/camera.html#use-my-phone">The camera</a>.</p>
-<p class="used-on">Used on: <a href="../rig/phone-camera.html">A phone as the camera</a>, <a href="../rig/action-camera.html">Wi-Fi cameras</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>.</p>
+<p class="used-on">Used on: <a href="../rig/phone-camera.html">A phone as the camera</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>.</p>
 <h2 id="control-and-connections-5">Control and connections <a class="heading-link" href="#control-and-connections-5" aria-label="Link to: Control and connections"><span aria-hidden="true">#</span></a></h2>
 <h3 id="room-shortcuts--nfc-tags">Room shortcuts &amp; NFC tags <a class="heading-link" href="#room-shortcuts--nfc-tags" aria-label="Link to: Room shortcuts &amp; NFC tags"><span aria-hidden="true">#</span></a></h3>
 <p>Revocable local deep links (<code>/go/&lt;slug&gt;?k=&lt;secret&gt;</code>) for writing NFC tags or pinning Home-Screen one-tap room triggers without exposing master <a class="term" data-term="token" href="../developers/lab.html">tokens</a>.</p>
@@ -2614,7 +2620,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p class="used-on">Used on: <a href="whats-new/0-16.html">What's new in lumap 0.16</a>.</p>
 <h2 id="the-camera-and-the-room-1">The camera and the room <a class="heading-link" href="#the-camera-and-the-room-1" aria-label="Link to: The camera and the room"><span aria-hidden="true">#</span></a></h2>
 <h3 id="wi-fi-camera">Wi-Fi camera <a class="heading-link" href="#wi-fi-camera" aria-label="Link to: Wi-Fi camera"><span aria-hidden="true">#</span></a></h3>
-<p>A wireless camera connected over its own Wi-Fi hotspot, ONVIF LAN discovery, or an RTSP or <a class="term" data-term="http" href="../developers/lab.html">HTTP</a> stream URL.</p>
+<p>A camera with no cable to this computer: one that makes its own Wi-Fi network, or one with an address on your network.</p>
 <p>Also: Wi-Fi cameras, Camera hotspot (Wi-Fi), Network camera / URL.</p>
 <p>More about it: <a href="../rig/action-camera.html">Wi-Fi cameras</a>.</p>
 <h2 id="perform-1">Perform <a class="heading-link" href="#perform-1" aria-label="Link to: Perform"><span aria-hidden="true">#</span></a></h2>

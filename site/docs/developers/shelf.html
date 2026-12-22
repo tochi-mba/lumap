@@ -194,7 +194,9 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#what-is-in-the-folder">What is in the folder</a></li>
           <li class="level-2"><a href="#thingtoml">thing.toml</a></li>
-          <li class="level-2"><a href="#make-the-page">Make the page</a></li>
+          <li class="level-2"><a href="#the-page-of-a-thing">The page of a thing</a></li>
+          <li class="level-2"><a href="#take-a-thing-down">Take a thing down</a></li>
+          <li class="level-2"><a href="#make-the-pages">Make the pages</a></li>
           <li class="level-2"><a href="#indexjson">index.json</a></li>
         </ul>
       </nav>
@@ -204,7 +206,8 @@
 <p>How a thing gets onto the Shelf, the page of the website where people find things to add to lumap.</p>
 <p><a href="https://tochi-mba.github.io/lumap/shelf/">The Shelf</a> is empty today: this page is the form
 that the first things will take. Each thing is a folder in the repository, <code>shelf/&lt;id&gt;/</code>, and one
-command makes the page from those folders. Nothing runs on a server.</p>
+command makes the pages from those folders: the list, and a page for each thing at
+<code>shelf/&lt;id&gt;/</code>. Nothing runs on a server.</p>
 <h2 id="what-is-in-the-folder">What is in the folder <a class="heading-link" href="#what-is-in-the-folder" aria-label="Link to: What is in the folder"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: What is in the folder"><table class="api-table">
 <thead><tr><th scope="col">File</th><th scope="col">What it is</th></tr></thead>
@@ -218,17 +221,22 @@ command makes the page from those folders. Nothing runs on a server.</p>
 so it never changes. Anything else in the folder, such as what the film was made from, is left alone.</p>
 <h2 id="thingtoml">thing.toml <a class="heading-link" href="#thingtoml" aria-label="Link to: thing.toml"><span aria-hidden="true">#</span></a></h2>
 
-<div class="code-block"><button class="copy-button" type="button" data-copy="name = &quot;Paper lanterns&quot;&#10;kind = &quot;room-effect&quot;&#10;line = &quot;Lanterns drift up your wall and gather round a lamp.&quot;&#10;alt = &quot;Paper lanterns rising over a dark wall&quot;&#10;needs = [&quot;lamps&quot;]&#10;heavy = false&#10;flashes = false&#10;made_by = &quot;lumap&quot;&#10;licence = &quot;CC0-1.0&quot;&#10;version = 1&#10;needs_lumap = &quot;0.17.0&quot;&#10;added = &quot;2026-12-22&quot;&#10;file = &quot;paper-lanterns.toml&quot;&#10;sha256 = &quot;&lt;the SHA-256 of that file, 64 letters and digits&gt;&quot;">Copy</button><pre tabindex="0"><code class="language-toml">name = &quot;Paper lanterns&quot;
+<div class="code-block"><button class="copy-button" type="button" data-copy="name = &quot;Paper lanterns&quot;&#10;kind = &quot;room-effect&quot;&#10;line = &quot;Lanterns drift up your wall and gather round a lamp.&quot;&#10;about = &quot;Paper lanterns rise slowly from the floor. They like the light and stay near it.&quot;&#10;alt = &quot;Paper lanterns rising over a dark wall&quot;&#10;needs = [&quot;lamps&quot;]&#10;without = { lamps = &quot;The lanterns drift by themselves.&quot; }&#10;uses = []&#10;does = [&quot;Gathers round a lamp&quot;]&#10;settings = [&quot;Colour&quot;, &quot;How many&quot;]&#10;heavy = false&#10;flashes = false&#10;made_by = &quot;lumap&quot;&#10;licence = &quot;CC0-1.0&quot;&#10;version = 1&#10;needs_lumap = &quot;0.16.0&quot;&#10;added = &quot;2026-12-22&quot;&#10;file = &quot;paper-lanterns.toml&quot;&#10;sha256 = &quot;&lt;the SHA-256 of that file, 64 letters and digits&gt;&quot;">Copy</button><pre tabindex="0"><code class="language-toml">name = &quot;Paper lanterns&quot;
 kind = &quot;room-effect&quot;
 line = &quot;Lanterns drift up your wall and gather round a lamp.&quot;
+about = &quot;Paper lanterns rise slowly from the floor. They like the light and stay near it.&quot;
 alt = &quot;Paper lanterns rising over a dark wall&quot;
 needs = [&quot;lamps&quot;]
+without = { lamps = &quot;The lanterns drift by themselves.&quot; }
+uses = []
+does = [&quot;Gathers round a lamp&quot;]
+settings = [&quot;Colour&quot;, &quot;How many&quot;]
 heavy = false
 flashes = false
 made_by = &quot;lumap&quot;
 licence = &quot;CC0-1.0&quot;
 version = 1
-needs_lumap = &quot;0.17.0&quot;
+needs_lumap = &quot;0.16.0&quot;
 added = &quot;2026-12-22&quot;
 file = &quot;paper-lanterns.toml&quot;
 sha256 = &quot;&lt;the SHA-256 of that file, 64 letters and digits&gt;&quot;</code></pre></div>
@@ -238,14 +246,18 @@ sha256 = &quot;&lt;the SHA-256 of that file, 64 letters and digits&gt;&quot;</co
 <tr><td><code>name</code></td><td>The name on the card, at most 40 letters</td></tr>
 <tr><td><code>kind</code></td><td><code>look</code>, <code>room-effect</code>, <code>mask</code>, <code>wall-app</code>, <code>game</code>, <code>widget</code>, <code>tool</code>, <code>light</code>, <code>companion</code>, <code>media-treatment</code> or <code>show</code></td></tr>
 <tr><td><code>line</code></td><td>What it is, in one plain line of at most 120 letters</td></tr>
+<tr><td><code>about</code></td><td>What it is in two or three plain sentences, at most 400 letters</td></tr>
 <tr><td><code>alt</code></td><td>What the still picture shows, for people who cannot see it</td></tr>
 <tr><td><code>needs</code></td><td>Any of <code>camera</code>, <code>scan</code>, <code>lamps</code> and <code>music</code>; an empty list when a projector is enough</td></tr>
+<tr><td><code>without</code></td><td>For each of <code>needs</code>, what happens without it, in one line of at most 120 letters. Leave it out when <code>needs</code> is empty</td></tr>
+<tr><td><code>uses</code></td><td>What it may use while it runs: any of <code>camera</code>, <code>microphone</code> and <code>time</code>, or an empty list. A thing that needs the camera uses it. <code>network</code> is refused for now</td></tr>
 <tr><td><code>heavy</code></td><td><code>true</code> when a slow computer has to run it smaller</td></tr>
-<tr><td><code>flashes</code></td><td><code>true</code> when it flashes; the card then says so and its film plays only when asked</td></tr>
+<tr><td><code>flashes</code></td><td><code>true</code> when it flashes; the card and the page then say so, and its film plays only when asked</td></tr>
 <tr><td><code>made_by</code></td><td>Who made it</td></tr>
 <tr><td><code>licence</code></td><td><code>CC0-1.0</code>, <code>CC-BY-4.0</code> or <code>PolyForm-Noncommercial-1.0.0</code></td></tr>
-<tr><td><code>version</code></td><td>A whole number: 1, and one more each time the thing changes</td></tr>
-<tr><td><code>needs_lumap</code></td><td>The oldest lumap it works in</td></tr>
+<tr><td><code>version</code></td><td>A whole number: 1, and one more each time the thing changes. It is not in quotes and has no point: <code>1</code>, not <code>&quot;1.0&quot;</code></td></tr>
+<tr><td><code>changed</code></td><td>What is new in this version, in one line. It has to be there from version 2 on</td></tr>
+<tr><td><code>needs_lumap</code></td><td>The oldest lumap it works in, never newer than the one in this repository</td></tr>
 <tr><td><code>added</code></td><td>The day it was first listed</td></tr>
 <tr><td><code>file</code></td><td>The name of the file a person gets, in the same folder</td></tr>
 <tr><td><code>sha256</code></td><td>The checksum of that file</td></tr>
@@ -254,28 +266,47 @@ sha256 = &quot;&lt;the SHA-256 of that file, 64 letters and digits&gt;&quot;</co
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: thing.toml"><table class="api-table">
 <thead><tr><th scope="col">Key</th><th scope="col">What it says</th></tr></thead>
 <tbody>
+<tr><td><code>does</code></td><td>What it does with what it needs, a list of lines of at most 120 letters</td></tr>
+<tr><td><code>settings</code></td><td>What a person can change after adding it, a list of names of at most 40 letters</td></tr>
+<tr><td><code>still</code></td><td><code>true</code> when it does not move: it then has no <code>clip.mp4</code>, and its page shows the picture alone</td></tr>
 <tr><td><code>words</code></td><td>More words to find it by, as a list; each at most 40 letters</td></tr>
 <tr><td><code>picked</code></td><td><code>true</code> when it goes first under Picked by us</td></tr>
-<tr><td><code>remix</code></td><td><code>true</code> when others may open and change it; the card then links to its folder</td></tr>
+<tr><td><code>remix</code></td><td><code>true</code> when others may open and change it; the card and the page then link to its folder</td></tr>
 <tr><td><code>[film]</code></td><td>How its still picture and film are made</td></tr>
 </tbody></table></div>
 <p>Every other key has to be there, and a key that is not listed here is refused.</p>
-<h2 id="make-the-page">Make the page <a class="heading-link" href="#make-the-page" aria-label="Link to: Make the page"><span aria-hidden="true">#</span></a></h2>
+<p>All of it is shown as plain text: nothing in it becomes HTML or a link, and a line break or a tab is
+refused.</p>
+<h2 id="the-page-of-a-thing">The page of a thing <a class="heading-link" href="#the-page-of-a-thing" aria-label="Link to: The page of a thing"><span aria-hidden="true">#</span></a></h2>
+<p>Its address, <code>shelf/&lt;id&gt;/</code>, never changes, also when the thing does. <a class="term" data-term="from-the-top" href="../perform/self-running-list.html">From the top</a> it has the film
+or the picture, the name, the kind, who made it, what was checked, the button for the file, three
+steps, and then what <code>thing.toml</code> says. A warning stands before the film of a thing that flashes, and no film
+starts by itself. Up to three others of the same kind, or with the same needs, are listed below.</p>
+<h2 id="take-a-thing-down">Take a thing down <a class="heading-link" href="#take-a-thing-down" aria-label="Link to: Take a thing down"><span aria-hidden="true">#</span></a></h2>
+<p>Do not delete its folder: its page would be gone, and a link to it would find nothing. Leave only these
+three keys in its <code>thing.toml</code>; the other files in the folder can go.</p>
+
+<div class="code-block"><button class="copy-button" type="button" data-copy="name = &quot;Paper lanterns&quot;&#10;removed = &quot;2026-12-22&quot;&#10;why = &quot;It flashed and did not say so.&quot;">Copy</button><pre tabindex="0"><code class="language-toml">name = &quot;Paper lanterns&quot;
+removed = &quot;2026-12-22&quot;
+why = &quot;It flashed and did not say so.&quot;</code></pre></div>
+<p>It leaves the list and <code>index.json</code>, and its page says on what day it was removed and why.</p>
+<h2 id="make-the-pages">Make the pages <a class="heading-link" href="#make-the-pages" aria-label="Link to: Make the pages"><span aria-hidden="true">#</span></a></h2>
 <div class="code-block"><button class="copy-button" type="button" data-copy="cargo xtask shelf">Copy</button><pre tabindex="0"><code class="language-sh">cargo xtask shelf</code></pre></div>
 <p>writes everything in <code>site/shelf/</code>; commit it with the thing. <code>cargo xtask check-shelf</code>, which is part
-of <code>cargo xtask ci</code>, fails when the page is out of date, and names everything that is wrong with
+of <code>cargo xtask ci</code>, fails when a page is out of date or missing, and names everything that is wrong with
 a thing: a missing picture, film or licence, a checksum that does not fit, or a show that does
 not open. It does not look inside the file of any other kind yet, so a person has to.</p>
-<p>The card links to the file on the release with the tag <code>shelf</code> of this repository, under the
+<p>The button on a thing's page links to the file on the release with the tag <code>shelf</code> of this repository, under the
 thing's id and version: <code>paper-lanterns-1.toml</code>. Put the file there before the page is published.
 Make that release a pre-release. The website's download button and lumap's updater both take the
 repository's latest release, and that has to stay lumap itself.</p>
 <h2 id="indexjson">index.json <a class="heading-link" href="#indexjson" aria-label="Link to: index.json"><span aria-hidden="true">#</span></a></h2>
 <p><code>https://tochi-mba.github.io/lumap/shelf/index.json</code> is the same list for programs. It has
 <code>version</code>, the version of its shape (1 today), and <code>things</code>, newest first. A thing has the keys of
-<code>thing.toml</code> but <code>alt</code> and <code>[film]</code>, its <code>id</code>, the <code>size</code> of its file in bytes, and <code>poster</code>, <code>clip</code>
-and <code>file</code> as whole addresses. New keys may be added without a new version, so ignore the ones you do
-not know.</p>
+<code>thing.toml</code> but <code>about</code>, <code>alt</code>, <code>changed</code>, <code>does</code>, <code>settings</code>, <code>still</code>, <code>uses</code>, <code>without</code> and
+<code>[film]</code>; its <code>id</code>; the <code>size</code> of its file in bytes; and <code>page</code>, <code>poster</code>, <code>clip</code> and <code>file</code> as
+whole addresses. One that does not move has no <code>clip</code>. New keys may be added without a new version,
+so ignore the ones you do not know.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

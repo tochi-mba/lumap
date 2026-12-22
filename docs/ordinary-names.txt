@@ -938,7 +938,6 @@ Its role
 Its sharpening
 Its sounds heard
 Its window fills its display
-Join (network)
 Jump to pin
 Just now
 Kaleidoscope
@@ -2488,7 +2487,6 @@ Protocol
 Re-test stream
 Remember it on this computer
 Remembered
-RTSP
 Save changes
 Scan nearby Wi-Fi
 Scanning Wi-Fi...

@@ -1236,7 +1236,7 @@ More about it: [Device status and now playing](../design/status-and-now-playing.
 
 ### action camera
 
-A small sports camera that makes its own Wi-Fi network. lumap can use its picture.
+A small sports camera that makes its own Wi-Fi network. Those called ActionCam or Sightline give their picture once each time they are switched on.
 
 More about it: [Wi-Fi cameras](../rig/action-camera.md).
 
@@ -1271,6 +1271,22 @@ Used on: [The camera](../rig/camera.md), [A phone as the camera](../rig/phone-ca
 [Platforms](platforms.md).
 
 </details>
+
+### RTSP
+
+The usual way for a camera to send its picture over a network. Its address starts with rtsp://.
+
+More about it: [Wi-Fi cameras](../rig/action-camera.md#which-camera-do-i-have).
+
+Used on: [The camera](../rig/camera.md), [Troubleshooting](troubleshooting.md).
+
+### ONVIF
+
+How network cameras answer when a program asks which cameras are there. lumap finds them by it.
+
+More about it: [Wi-Fi cameras](../rig/action-camera.md#which-camera-do-i-have).
+
+Used on: [Troubleshooting](troubleshooting.md).
 
 ### clipped
 
@@ -2873,7 +2889,7 @@ Sends the first cue again: the show and its music start from the beginning.
 
 More about it: [A list that runs itself](../perform/self-running-list.md).
 
-Used on: [The Perform console](../perform/console.md).
+Used on: [The Perform console](../perform/console.md), [The Shelf](../developers/shelf.md).
 
 ### GO guard
 
@@ -3088,14 +3104,7 @@ The square of dots you point a phone's camera at to open the phone remote.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [The window](../get-started/window.md), [Screens and windows](../design/screens.md), [Players and their controllers](../interactive/players.md), [Go live](../perform/go-live.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
-
-<details>
-<summary>and 1 more</summary>
-
-[Platforms](platforms.md).
-
-</details>
+Used on: [Screens and windows](../design/screens.md), [Players and their controllers](../interactive/players.md), [Go live](../perform/go-live.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [Platforms](platforms.md).
 
 ### PIN
 
@@ -3805,7 +3814,7 @@ Also: Use this phone camera.
 
 More about it: [The camera](../rig/camera.md#use-my-phone).
 
-Used on: [A phone as the camera](../rig/phone-camera.md), [Wi-Fi cameras](../rig/action-camera.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [A phone as the camera](../rig/phone-camera.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## Control and connections
 
@@ -3823,7 +3832,7 @@ Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Wi-Fi camera
 
-A wireless camera connected over its own Wi-Fi hotspot, ONVIF LAN discovery, or an RTSP or HTTP stream URL.
+A camera with no cable to this computer: one that makes its own Wi-Fi network, or one with an address on your network.
 
 Also: Wi-Fi cameras, Camera hotspot (Wi-Fi), Network camera / URL.
 
