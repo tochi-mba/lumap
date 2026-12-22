@@ -8,6 +8,13 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- New look *Wheels that turn*: a panel of still wheels that seem to turn at the edge of your sight and stop when you look straight at them. Film it: the film stands still.
+- New look *Mirror ball spots*: soft spots of warm light sweep slowly over a wall or a door, as if a mirror ball were turning in front of it.
+- New look *The lift*: a lift whose doors open on somewhere else every time, and now and then on somebody already standing there, which may startle. For a door or a tall panel.
+- New look *The door is a loudspeaker*: the door turns into a stack of speakers whose cones move in and out with the bass. For a door or a cupboard front.
+- New look *Written in the steam*: a finger nobody has draws a heart, a smile and a flower on fogged glass, until the mist creeps back and it starts again.
+- New look *Two birds on a wire*: two small birds, far apart at dusk, shuffle together over half an hour until one falls asleep on the other.
+- New look *Colours you made up*: stare at the dot, and a grey picture turns to colour that is not there. For a plain pale wall.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.

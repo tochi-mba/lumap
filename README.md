@@ -98,7 +98,7 @@ Built-in animated content, architectural scenes, and optical illusions that need
 one on the welcome screen (*Try a look*), from Design's *Library*, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. The
 **built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
 *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*,
-*Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), seven
+*Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), nine
 view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*,
 *Stepping feet*, *Lilac chaser*, *Waterfall drift*), architectural and kinetic graphics (*Topo contours*, *Bauhaus grid*,
 *Sun shafts*, *CRT phosphor*, *Kinetic moire*), the hearth and the sky (*Hearth embers*, *Solar
