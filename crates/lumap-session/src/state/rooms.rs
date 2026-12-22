@@ -13,6 +13,7 @@ use crate::scan::folders::is_plain_name;
 use crate::settings::write_whole_bytes;
 use lumap_core::project::Project;
 use serde::{Deserialize, Serialize};
+use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 
 /// What the first room is called until its person names it.
@@ -44,8 +45,9 @@ pub struct RoomsHere {
     pub dir: Option<PathBuf>,
     /// The room the open show is in.
     pub room: Option<Room>,
-    /// The open show is a file that names no room while there are several: it may be another
-    /// room's, so its ambient scene goes to no room's file until it is saved here.
+    /// The open show has no room chosen: it is a file that names none while there are several,
+    /// or it names one this computer does not know (a friend's). Its ambient scene goes to no
+    /// room's file. `room` is then only the room lumap is in.
     pub waits: bool,
     /// The new room that could not be made (its name, and why), for the sheet that asked.
     pub refused: Option<(String, String)>,
@@ -81,7 +83,7 @@ pub fn scene_file(dir: &Path, id: &str) -> PathBuf {
     dir.join(id).join(SCENE)
 }
 
-/// A folder name from a room's name: lower-case letters and digits with single dashes.
+/// The start of a room's id, from its name: lower-case letters and digits with single dashes.
 fn slug(name: &str) -> String {
     let mut out = String::new();
     for c in name.trim().chars() {
@@ -92,12 +94,34 @@ fn slug(name: &str) -> String {
         }
     }
     out.truncate(48);
-    let out = out.trim_end_matches('-');
-    // `con` and its like are devices on Windows, never folders.
-    if out.is_empty() || is_plain_name(out) {
-        out.to_string()
-    } else {
-        format!("room-{out}")
+    match out.trim_end_matches('-') {
+        "" => "room".into(),
+        out => out.into(),
+    }
+}
+
+/// How many letters and digits at the end of an id make it this room's alone.
+const OWN: usize = 6;
+
+/// The end of a new room's id, so that two computers never call two rooms the same: letters
+/// and digits from the system's randomness (what seeds the standard library's hash maps),
+/// mixed with this process, the time and a count.
+fn own_letters() -> String {
+    const LETTERS: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    let mut n = RandomState::new().hash_one(crate::autosave::writer_id());
+    let mut out = String::with_capacity(OWN);
+    for _ in 0..OWN {
+        out.push(char::from(LETTERS[(n % 36) as usize]));
+        n /= 36;
+    }
+    out
+}
+
+/// The part of `id` that came from the room's name.
+fn named_part(id: &str) -> &str {
+    match id.rsplit_once('-') {
+        Some((name, own)) if own.len() == OWN => name,
+        _ => id,
     }
 }
 
@@ -108,9 +132,9 @@ fn valid_id(id: &str) -> bool {
     id.len() <= 64 && id.bytes().all(plain) && !id.starts_with('-') && is_plain_name(id)
 }
 
-/// A name for a room known only by its id (a show from another computer).
+/// A name for a room known only by its folder (the list of rooms was lost).
 fn name_of(id: &str) -> String {
-    let words = id.replace('-', " ");
+    let words = named_part(id).replace('-', " ");
     let mut chars = words.chars();
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()
@@ -147,11 +171,7 @@ impl Index {
         found.sort();
         for id in found {
             if index.room(&id).is_none() {
-                let name = if id == slug(FIRST_ROOM) {
-                    FIRST_ROOM.to_string()
-                } else {
-                    name_of(&id)
-                };
+                let name = name_of(&id);
                 index.rooms.push(Room { id, name });
             }
         }
@@ -179,16 +199,12 @@ impl Index {
         self.rooms.iter().find(|r| r.name.to_lowercase() == name)
     }
 
-    /// A new room called `name`, with an id no other room has.
+    /// A new room called `name`, with an id no other room has, here or on another computer.
     fn add(&mut self, name: &str) -> Room {
-        let base = Some(slug(name))
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "room".into());
-        let mut id = base.clone();
-        let mut n = 2;
+        let base = slug(name);
+        let mut id = format!("{base}-{}", own_letters());
         while self.room(&id).is_some() {
-            id = format!("{base}-{n}");
-            n += 1;
+            id = format!("{base}-{}", own_letters());
         }
         let room = Room {
             id,
@@ -198,20 +214,8 @@ impl Index {
         room
     }
 
-    /// The room a show that names `named` is in: that room (known from now on when it was
-    /// not), else the room that is here, else the first, else a first room made now.
-    fn room_of_show(&mut self, named: Option<&str>) -> Room {
-        if let Some(id) = named.filter(|id| valid_id(id)) {
-            if let Some(room) = self.room(id) {
-                return room.clone();
-            }
-            let room = Room {
-                id: id.to_string(),
-                name: name_of(id),
-            };
-            self.rooms.push(room.clone());
-            return room;
-        }
+    /// The room that is here, else the first, else a first room made now.
+    fn room_here(&mut self) -> Room {
         let here = self.here.as_deref().and_then(|id| self.room(id));
         match here.or_else(|| self.rooms.first()) {
             Some(room) => room.clone(),
@@ -251,7 +255,8 @@ fn free_name(beside: &Path) -> PathBuf {
 /// half done finishes it:
 ///
 /// 1. nothing is copied over a scene any room already has;
-/// 2. the old file is copied into the first room's folder, whole or not at all;
+/// 2. the old file is copied into the first room's folder, whole or not at all (a folder an
+///    earlier try left empty is used again, so its id stays);
 /// 3. what lies beside it is copied where the room has none;
 /// 4. only then is the old file renamed where it lies, to a name nothing has. It is never
 ///    deleted, and nothing in the rooms folder is.
@@ -273,8 +278,9 @@ fn bring_old_file(dir: &Path) -> Result<Option<PathBuf>, String> {
         }
         _ => {}
     }
+    let mut index = Index::load(dir);
     let mut kept = false;
-    for room in &Index::load(dir).rooms {
+    for room in &index.rooms {
         kept |= holds_scene(&dir.join(&room.id))?;
     }
     let bytes = match std::fs::read(&old) {
@@ -285,13 +291,21 @@ fn bring_old_file(dir: &Path) -> Result<Option<PathBuf>, String> {
         }
         Err(e) => return Err(format!("{}: {e}", old.display())),
     };
-    let home = dir.join(slug(FIRST_ROOM));
-    let scene = home.join(SCENE);
     if !kept {
-        write_whole_bytes(&scene, &bytes)?;
+        let first = slug(FIRST_ROOM);
+        let begun = index.rooms.iter().find(|r| named_part(&r.id) == first);
+        let id = match begun {
+            Some(room) => room.id.clone(),
+            None => index.add(FIRST_ROOM).id,
+        };
+        write_whole_bytes(&scene_file(dir, &id), &bytes)?;
     }
-    let is_first_room = std::fs::read(&scene).is_ok_and(|there| there == bytes);
-    if is_first_room {
+    // The room it became, by what is in it: its id is not known beforehand.
+    let holds_it =
+        |r: &&Room| std::fs::read(scene_file(dir, &r.id)).is_ok_and(|there| there == bytes);
+    let became = index.rooms.iter().find(holds_it);
+    if let Some(room) = became {
+        let home = dir.join(&room.id);
         for name in BESIDE {
             let (from, to) = (beside.join(name), home.join(name));
             if !from.is_file() || to.exists() {
@@ -311,7 +325,7 @@ fn bring_old_file(dir: &Path) -> Result<Option<PathBuf>, String> {
         log::warn!("rooms: the old room file stays as it is: {e}");
         return Ok(None);
     }
-    Ok((!is_first_room).then_some(aside))
+    Ok(became.is_none().then_some(aside))
 }
 
 impl Editor {
@@ -335,16 +349,24 @@ impl Editor {
             }
         };
         let mut index = Index::load(&dir);
-        let room = index.room_of_show(self.project.room.as_deref());
+        let named = self.project.room.as_deref();
+        let known = named.and_then(|id| index.room(id)).cloned();
+        let room = known.unwrap_or_else(|| index.room_here());
         index.here = Some(room.id.clone());
         self.keep_rooms_list(&index, &dir);
+        // The folder too: a list that is lost then loses the room's name, not the room.
+        if let Err(e) = std::fs::create_dir_all(dir.join(&room.id)) {
+            log::warn!("rooms: {}: {e}", dir.join(&room.id).display());
+        }
         let file = scene_file(&dir, &room.id);
         self.rooms = RoomsHere {
             dir: Some(dir),
             room: Some(room),
             ..RoomsHere::default()
         };
-        let taken = self.use_room_file(file);
+        // Sees to a show that names a room this computer does not know.
+        self.go_to_the_shows_room();
+        let taken = !self.rooms.waits && self.use_room_file(file);
         self.wait_for_a_room();
         self.say_it_waits();
         if let Some(aside) = set_aside {
@@ -376,10 +398,47 @@ impl Editor {
             return;
         }
         let name = self.room().map(|r| r.name.clone()).unwrap_or_default();
-        self.say_as_well(&format!(
-            "This show names no room yet: changes to its ambient scene are not kept for {name} \
-             until you save it here."
-        ));
+        let says = if self.from_elsewhere() {
+            format!(
+                "This show is from a room this computer does not know, so no room is chosen and \
+                 changes to its ambient scene are kept in the show only. To choose one: Menu > \
+                 Put this show in {name}."
+            )
+        } else {
+            format!(
+                "This show names no room yet: changes to its ambient scene are not kept for \
+                 {name} until you save it here."
+            )
+        };
+        self.say_as_well(&says);
+    }
+
+    /// True when this show names a room this computer does not know: saving it keeps that name,
+    /// and only [`Self::put_show_in`] gives it a room here.
+    pub(super) fn from_elsewhere(&self) -> bool {
+        let named = self.project.room.as_deref().filter(|id| valid_id(id));
+        self.rooms.waits && named.is_some_and(|id| self.room().is_none_or(|r| r.id != id))
+    }
+
+    /// The person's choice for a show with no room chosen: it is in the known room `id` from
+    /// now on, takes that room's scene in when it has none, and its changes are kept there.
+    /// False for a room this computer does not know, and during a live show.
+    pub fn put_show_in(&mut self, id: &str) -> bool {
+        let Some(dir) = self.rooms.dir.as_deref().filter(|_| !self.show_mode) else {
+            return false;
+        };
+        let Some(room) = Index::load(dir).room(id).cloned() else {
+            return false;
+        };
+        self.project.room = Some(room.id);
+        self.go_to_the_shows_room();
+        self.dirty = true;
+        self.status.clear();
+        if let Some(file) = self.scene_here() {
+            self.use_room_file(file);
+        }
+        self.say_as_well(&format!("This show is in {} now.", room.name));
+        true
     }
 
     /// The scene file of the room this show is in.
@@ -388,7 +447,8 @@ impl Editor {
     }
 
     /// Goes to the room the show names, when it names one: its file is the one written from
-    /// now on. Nothing is read.
+    /// now on. One this computer does not know is never made from a show's word: the show then
+    /// has no room chosen, and writes no room's file. Nothing is read.
     pub(super) fn go_to_the_shows_room(&mut self) {
         let Some(dir) = self.rooms.dir.clone() else {
             return;
@@ -403,7 +463,11 @@ impl Editor {
             return;
         }
         let mut index = Index::load(&dir);
-        let room = index.room_of_show(Some(&id));
+        let Some(room) = index.room(&id).cloned() else {
+            self.rooms.waits = true;
+            self.room_file = None;
+            return;
+        };
         index.here = Some(room.id.clone());
         self.keep_rooms_list(&index, &dir);
         self.room_file = Some(scene_file(&dir, &room.id));
@@ -419,6 +483,9 @@ impl Editor {
         }
         let was = self.rooms.room.clone();
         self.go_to_the_shows_room();
+        if self.from_elsewhere() {
+            self.say_it_waits();
+        }
         if self.rooms.room == was {
             return;
         }

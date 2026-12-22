@@ -89,7 +89,9 @@ start-up apps (see [Keep the room running](../ambient/after-a-restart.md)).
 
 Beside `settings.toml` is the folder `rooms`: one folder for each room lumap has been used in,
 with that room's ambient scene (`rooms/<room>/ambient-room.toml`), and `rooms.toml`, the list of
-their names. A show file names its room (`room = "living-room"`). See
+their names. A show file names its room (`room = "living-room-7f3k2a"`). The six
+letters and digits at the end make the room this computer's own, so a friend's *Living room* is
+never taken for yours. See
 [One scene for each room](../ambient/room-switch.md#one-scene-for-each-room).
 
 If a value in `settings.toml` cannot be read, only that setting goes back to lumap's own; every

@@ -40,7 +40,7 @@ Summary lines of tests really run: none.
 ## To check by hand in the app
 
 - With an `ambient-room.toml` from an older lumap (keep a copy first): start, see the scene, find it
-  in `rooms/my-room/` and the old file as `ambient-room.before-rooms.toml`.
+  in `rooms/my-room-xxxxxx/` (six random letters and digits) and the old file as `ambient-room.before-rooms.toml`.
 - Menu > This is a new room..., a name, Enter; then Escape on a second try. The Menu shows the room.
 - Open a show of the first room again; the status line says which room.
 
@@ -97,20 +97,19 @@ By an agent that did not write it. Read only: nothing was compiled or run, but r
 
 | Done so far | On the disk | The next start |
 |---|---|---|
-| nothing, or the folder | the old file | moves it |
-| part of the copy | the old file, and a stray `.ambient-room.toml.<pid>.tmp` | moves it; the stray stays |
-| the copy renamed into place | the old file and a whole copy | copies what is beside it, renames the old file |
+| nothing, or the folder `my-room-7f3k2a` | the old file | moves it, into that same folder |
+| part of the copy | the old file, and a stray `.ambient-room.toml.<pid>.tmp` | moves it into the same folder; the stray stays |
+| the copy renamed into place | the old file and a whole copy | finds the room by its bytes, copies what is beside it, renames the old file |
 | the files beside it | the same | renames the old file |
 | the old file renamed | the room, and the original as `before-rooms` | nothing left to do |
 
 A read-only folder or a full disk leaves the old file in use, says so, and tries again at the next
-start. Rooms with scenes already there are never copied over. Two lumaps started together each place
-a whole file; if one is edited in the moment before the other's rename, that edit is lost.
+start. Rooms with scenes already there are never copied over. Two lumaps started for the first time
+in the same instant can each make a *My room* with a whole copy: nothing is torn or lost, but there
+are then two.
 
 **Not decided by reading**
 
-- Every computer's first room is `my-room`, so a friend's show from their *My room* is this one's
-  here, and an edit writes this computer's file. In the to-do as point 7: it needs a decision.
 - The folder itself is not flushed after a rename (as everywhere in lumap): after a power cut the
   order of the two renames is the file system's promise.
 - If the list of rooms is lost or locked, which room was last here is lost with it: an untitled
@@ -132,3 +131,17 @@ and in lumap-app `a_room_that_cannot_be_made_starts_nothing_and_asks_again_with_
 
 Most likely not to compile: the `inspect_err` closure in `Editor::make_room`; `Index::load`'s
 `..Self::default()` with the two `#[serde(skip)]` fields; the borrow of `dir` in `wait_for_a_room`.
+
+**A room's id is its own on every computer** (the lead's decision, 2026-12-22, by the second reader;
+not compiled either). An id is the name's slug, a hyphen and six of a-z0-9, from
+`std::hash::RandomState` (seeded by the system) over `autosave::writer_id()` (process, time, count): no
+new dependency. The first room's too, so the move finds a half-done room by its folder (`my-room-` and
+six) or by the bytes in it. d5389e9d made a room out of an unknown id in a show file; now such a show
+has no room chosen, takes nothing in and writes no room's file, through edits and saves, until
+**Menu > Put this show in ...** (`Editor::put_show_in`). Undoing past that choice takes it back, and says so.
+Reserved names no longer need `room-` in front: `con-7f3k2a` is an ordinary folder.
+
+New tests: `two_computers_never_give_two_rooms_the_same_id`,
+`a_friends_show_writes_no_room_of_this_computer_until_one_is_chosen`, and in lumap-app
+`a_friends_show_is_put_in_a_room_from_the_menu`. Most likely not to compile here: the `holds_it` closure
+and the `begun` borrow in `bring_old_file`, and `remove_temp::<String>` in `room_ask::sheet`.

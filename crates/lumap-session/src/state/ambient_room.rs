@@ -421,7 +421,9 @@ impl Editor {
         self.join_rooms_of(previous);
         // What was open and named no room may have been another room's: its scene is not taken
         // for this one's.
-        if self.in_another_room_than(previous) || previous.rooms.waits {
+        if self.from_elsewhere() {
+            // No room is chosen: nothing of the one that was open belongs in it.
+        } else if self.in_another_room_than(previous) || previous.rooms.waits {
             self.come_into_room();
         } else {
             if self.rules.watch.room_note.is_none() {
@@ -698,9 +700,9 @@ mod tests {
     fn a_new_show_in_the_same_room_keeps_the_room_and_its_projector() {
         let tmp = tempfile::tempdir().unwrap();
         let rooms = tmp.path().join("rooms");
-        let file = super::super::rooms::scene_file(&rooms, "my-room");
         let mut prev = Editor::new(demo_project(), None);
-        prev.use_rooms(rooms);
+        prev.use_rooms(rooms.clone());
+        let file = super::super::rooms::scene_file(&rooms, &prev.room().unwrap().id);
         let target = prev.project.surfaces[0].id.clone();
         prev.ambient_put(put_clock(&target, "hall-clock")).unwrap();
 
@@ -723,14 +725,14 @@ mod tests {
         own.preserve_room_ambient_from(&prev);
         assert_eq!(own.project.ambient.pieces.len(), 1);
         assert_eq!(own.project.ambient.pieces[0].id, "own-clock");
-        // A show of another room gets neither the scene nor the projector, and the room file
-        // it writes is its own (`rooms_tests.rs` goes there and back).
+        // A show of a room this computer does not know gets neither the scene nor the
+        // projector, and writes no room's file (`rooms_tests.rs` goes to known ones and back).
         let mut elsewhere = Editor::new(Project::default(), None);
-        elsewhere.project.room = Some("garage".into());
+        elsewhere.project.room = Some("garage-7f3k2a".into());
         elsewhere.preserve_room_ambient_from(&prev);
         assert!(elsewhere.project.ambient.pieces.is_empty());
         assert!(elsewhere.project.outputs.is_empty());
-        assert_ne!(elsewhere.room_file, prev.room_file);
+        assert_eq!(elsewhere.room_file, None);
     }
 
     #[test]

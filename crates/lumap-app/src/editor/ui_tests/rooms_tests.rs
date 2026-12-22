@@ -2,7 +2,7 @@
 //! it was, and the new one starts with an empty show.
 
 use super::*;
-use crate::editor::panels::shell::room_ask::{FIELD, LEAVE, MENU, USE};
+use crate::editor::panels::shell::room_ask::{put_in, FIELD, LEAVE, MENU, NONE_CHOSEN, USE};
 use lumap_session::state::ambient::{Content, Put};
 use lumap_session::state::rooms::{scene_file, NO_NAME};
 
@@ -32,8 +32,9 @@ fn this_is_a_new_room_starts_empty_and_leaves_the_first_rooms_file_alone() {
     let _lock = settings_guard();
     let tmp = tempfile::tempdir().unwrap();
     let rooms = tmp.path().join("rooms");
-    let mut h = harness(bedroom(tmp.path()));
-    let first = scene_file(&rooms, "my-room");
+    let editor = bedroom(tmp.path());
+    let first = scene_file(&rooms, &editor.room().unwrap().id);
+    let mut h = harness(editor);
     let bytes = std::fs::read(&first).unwrap();
 
     click(&mut h, "Menu");
@@ -113,9 +114,11 @@ fn a_room_that_cannot_be_made_starts_nothing_and_asks_again_with_the_reason() {
     let _lock = settings_guard();
     let tmp = tempfile::tempdir().unwrap();
     let mut h = harness(bedroom(tmp.path()));
-    // A file where the room's folder should be.
-    let in_the_way = tmp.path().join("rooms/den");
-    std::fs::write(&in_the_way, "in the way").unwrap();
+    // A folder where the list of rooms should be: the new room cannot be written down.
+    let list = tmp.path().join("rooms/rooms.toml");
+    let names = std::fs::read(&list).unwrap();
+    std::fs::remove_file(&list).unwrap();
+    std::fs::create_dir(&list).unwrap();
     let open = h.state().editor.project.clone();
     menu(&mut h, "Menu", MENU);
     let field = h.get_by_role_and_label(Role::TextInput, FIELD);
@@ -129,9 +132,29 @@ fn a_room_that_cannot_be_made_starts_nothing_and_asks_again_with_the_reason() {
     assert_eq!(h.state().editor.room().unwrap().name, "My room");
 
     // The name is still there: with the way clear, the same button makes the room.
-    std::fs::remove_file(&in_the_way).unwrap();
+    std::fs::remove_dir(&list).unwrap();
+    std::fs::write(&list, names).unwrap();
     click(&mut h, USE);
     settle(&mut h);
     assert_eq!(h.state().editor.room().unwrap().name, "Den");
     assert!(h.query_by_role_and_label(Role::TextInput, FIELD).is_none());
+}
+
+#[test]
+fn a_friends_show_is_put_in_a_room_from_the_menu() {
+    let _lock = settings_guard();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut editor = Editor::new(demo_project(), None);
+    editor.project.room = Some("their-room-7f3k2a".into());
+    editor.use_rooms(tmp.path().join("rooms"));
+    let mut h = harness(editor);
+    click(&mut h, "Menu");
+    h.get_by_label(NONE_CHOSEN);
+    click(&mut h, &put_in("My room"));
+    settle(&mut h);
+    let editor = &h.state().editor;
+    assert!(!editor.rooms.waits);
+    assert_eq!(editor.project.room, editor.room().map(|r| r.id.clone()));
+    click(&mut h, "Menu");
+    h.get_by_label("Room: My room");
 }

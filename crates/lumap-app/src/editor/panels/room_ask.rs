@@ -13,6 +13,8 @@ pub const FIELD: &str = "What do you call this room?";
 pub const USE: &str = "Use this name";
 /// The button that leaves everything as it is, and what Escape does.
 pub const LEAVE: &str = "Not a new room";
+/// What the menu says of a show with no room chosen.
+pub const NONE_CHOSEN: &str = "Room: none chosen";
 /// Why the entry is greyed out during a show.
 pub const NOT_LIVE: &str = "Stop the show first: the room does not change while it is live.";
 
@@ -27,12 +29,37 @@ fn id() -> egui::Id {
     egui::Id::unique("lumap-new-room-ask")
 }
 
+fn choice() -> egui::Id {
+    egui::Id::unique("lumap-put-show-in-room")
+}
+
+/// What puts a show with no room chosen in the room called `name`.
+pub fn put_in(name: &str) -> String {
+    format!("Put this show in {name}")
+}
+
 /// The File menu's lines: the room this show is in, and the way to say it is a new one.
 pub fn menu(ui: &mut egui::Ui, editor: &Editor) {
     let Some(room) = editor.room() else {
         return;
     };
-    ui.weak(format!("Room: {}", room.name));
+    if editor.rooms.waits {
+        ui.weak(NONE_CHOSEN);
+        for room in editor.known_rooms() {
+            let put = ui
+                .add_enabled(!editor.show_mode, egui::Button::new(put_in(&room.name)))
+                .on_hover_text(
+                    "This show's ambient scene is then that room's, and changes to it are kept there",
+                )
+                .on_disabled_hover_text(NOT_LIVE);
+            if put.clicked() {
+                ui.ctx().data_mut(|d| d.insert_temp(choice(), room.id));
+                ui.close();
+            }
+        }
+    } else {
+        ui.weak(format!("Room: {}", room.name));
+    }
     let entry = ui
         .add_enabled(!editor.show_mode, egui::Button::new(MENU))
         .on_hover_text(
@@ -63,6 +90,9 @@ pub fn close(ctx: &egui::Context) {
 
 /// The sheet that asks the new room's name. Never on a projector: it is a modal of the editor.
 pub fn sheet(ctx: &egui::Context, editor: &mut Editor, actions: &mut Actions) {
+    if let Some(room) = ctx.data_mut(|d| d.remove_temp::<String>(choice())) {
+        editor.put_show_in(&room);
+    }
     // A room that could not be made: the same question again, with the reason.
     if let Some((name, why)) = editor.rooms.refused.take() {
         let problem = Some(why);

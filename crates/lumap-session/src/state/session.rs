@@ -595,6 +595,10 @@ impl Editor {
                 for more in off.into_iter().chain(self.here_opening()) {
                     self.status = format!("{}. {more}", self.status.trim_end_matches('.'));
                 }
+                if self.from_elsewhere() {
+                    self.status.push('.');
+                    self.say_it_waits();
+                }
                 true
             }
             Err(e) => {

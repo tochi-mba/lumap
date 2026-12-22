@@ -13,7 +13,7 @@ The first part is written (2026-12-22) but **not built, not run and not reviewed
 ## What is there now
 
 - `crates/lumap-session/src/state/rooms.rs`: `Room {id, name}`, the list `<settings>/rooms/rooms.toml`, the scene of each in `<settings>/rooms/<id>/ambient-room.toml` (with its `.last.toml`, `ambient-override.toml` and `kept-casts` beside it). `Editor::use_rooms` (the app's start), `join_rooms_of` (in `adopt_services`, so every New and Open), `make_room` and `enter_new_room`, `room_name_problem`, `room`, `known_rooms`.
-- A show names its room: `room = "<id>"`, optional, no schema bump. It is written when the show is saved, or by *This is a new room*. An id that is not one lumap could have made (`../x`) is no room.
+- A show names its room: `room = "<id>"`, optional, no schema bump. It is written when the show is saved, or by *This is a new room*. An id that is not one lumap could have made (`../x`) is no room. An id is the name's slug and six random letters and digits (`my-room-7f3k2a`), its own on every computer. A show naming an id this computer does not know has no room chosen, writes no room's file, and is given one by **Menu > Put this show in ...** (`put_show_in`).
 - The old single `ambient-room.toml` became the room *My room* by a one-time copy; the old file is renamed `ambient-room.before-rooms.toml`, never deleted. A move that fails leaves the old file in use and is tried again.
 - The scene carries only between shows of the same room (`preserve_room_ambient_from`). A show of another room gets that room's file and the status line *This show is in Living room. Its own ambient scene is back.*
 - A show that has a file and takes the room's scene in is marked unsaved and says *My room's ambient scene was added to this show, which now has unsaved changes.* (`take_room_ambient`). A show with no file yet is not marked.
@@ -28,8 +28,7 @@ The first part is written (2026-12-22) but **not built, not run and not reviewed
 4. **Ways to another show that do not read the room's file.** A playlist entry, the demo, *Start from a spot*, First light and the lab's `new` with `keep: "outputs"` go through `adopt_services` only: the show is in the right room and writes the right file, but its room's scene is not read (no merge, no "This show is in ..." line). Decide for each whether it should be.
 5. **Kept casts of the first room** made before rooms stay in `<settings>/kept-casts` (their sources name them by full path, so they play); new ones go to `rooms/<id>/kept-casts`. Nothing removes a room or its folder yet.
 6. `docs/terms.json`: "room" as a place lumap is used in (the phone link's *Room* role and *Room Mode* are other things).
-7. **The same id on two computers.** Every computer's first room is `my-room`, and ids come from names, so a friend's show saved in their *My room* opens here as this computer's *My room*, and a change to its ambient scene is written there. Decide: a short random part in each id (`my-room-7f3a`), or a mark of the computer beside `room` in the show, with a show from another computer waiting as one that names no room does.
-8. This writes a person's files: it still needs a reviewer who did not write it (CONTRIBUTING.md), who reads the tests named above.
+7. This writes a person's files: it still needs a reviewer who did not write it (CONTRIBUTING.md), who reads the tests named above.
 
 The asking card ("Is this still Bedroom?", the known rooms as a list, the start page grouped by room) is rooms-notice-a-new-room-and-ask.
 

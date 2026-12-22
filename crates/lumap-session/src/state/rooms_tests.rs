@@ -8,6 +8,7 @@ use super::ambient_room::RoomAmbient;
 use super::rooms::{scene_file, Room, FIRST_ROOM, NO_NAME};
 use super::Editor;
 use lumap_core::project::{demo_project, ClockFace, Project, SourceKind};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 fn clock(surface: &str, id: &str) -> Put {
@@ -71,6 +72,36 @@ fn open(old: &mut Editor, path: &Path) -> Editor {
     opened
 }
 
+/// The id of the room `e` is in.
+fn id(e: &Editor) -> String {
+    e.room().unwrap().id.clone()
+}
+
+/// True for `name`, a hyphen and six letters or digits.
+fn is_own(id: &str, name: &str) -> bool {
+    let own = id
+        .strip_prefix(name)
+        .and_then(|rest| rest.strip_prefix('-'));
+    own.is_some_and(|own| {
+        let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+        own.len() == 6 && own.bytes().all(plain)
+    })
+}
+
+/// Every file under `dir`, with what is in it.
+fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut all = BTreeMap::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            all.extend(files(&path));
+        } else {
+            all.insert(path.clone(), std::fs::read(path).unwrap());
+        }
+    }
+    all
+}
+
 fn pieces(e: &Editor) -> Vec<&str> {
     let pieces = &e.project.ambient.pieces;
     pieces.iter().map(|p| p.id.as_str()).collect()
@@ -87,10 +118,10 @@ fn the_bedroom_is_byte_for_byte_what_it_was_after_an_evening_in_the_living_room(
     bedroom.save_as(&bedroom_show).unwrap();
     assert_eq!(
         Project::load(&bedroom_show).unwrap().room.as_deref(),
-        Some("my-room"),
+        Some(id(&bedroom).as_str()),
         "a saved show names the room it was saved in"
     );
-    let bedroom_file = scene_file(&rooms, "my-room");
+    let bedroom_file = scene_file(&rooms, &id(&bedroom));
     let bedroom_scene = std::fs::read(&bedroom_file).unwrap();
     let bedroom_show_bytes = std::fs::read(&bedroom_show).unwrap();
 
@@ -111,7 +142,7 @@ fn the_bedroom_is_byte_for_byte_what_it_was_after_an_evening_in_the_living_room(
     let wall = living.project.surfaces[0].id.clone();
     living.ambient_put(clock(&wall, "sofa-clock")).unwrap();
     living.ambient_settings(|a| a.level = 0.5);
-    let living_file = scene_file(&rooms, "living-room");
+    let living_file = scene_file(&rooms, &id(&living));
     let kept = RoomAmbient::load_from_path(&living_file).unwrap();
     assert_eq!(kept.ambient.pieces[0].id, "sofa-clock");
     assert_eq!(
@@ -178,7 +209,8 @@ fn the_single_room_file_of_an_older_lumap_becomes_the_first_room_and_is_kept() {
     assert!(now.use_rooms(rooms.clone()), "the scene is taken in");
     assert_eq!(pieces(&now), ["hall-clock"]);
     assert_eq!(now.room().unwrap().name, FIRST_ROOM);
-    let moved = scene_file(&rooms, "my-room");
+    assert!(is_own(&id(&now), "my-room"), "{}", id(&now));
+    let moved = scene_file(&rooms, &id(&now));
     assert_eq!(now.room_file.as_deref(), Some(moved.as_path()));
     assert_eq!(std::fs::read(&moved).unwrap(), bytes);
     assert!(moved.with_extension("last.toml").is_file());
@@ -236,8 +268,8 @@ fn a_move_the_power_cut_short_is_finished_at_the_next_start() {
         std::fs::write(tmp.path().join("ambient-override.toml"), "why = \"x\"\n").unwrap();
 
         let rooms = tmp.path().join("rooms");
-        let scene = scene_file(&rooms, "my-room");
-        std::fs::create_dir_all(rooms.join("my-room")).unwrap();
+        let scene = scene_file(&rooms, "my-room-7f3k2a");
+        std::fs::create_dir_all(rooms.join("my-room-7f3k2a")).unwrap();
         match done {
             Done::Folder => {}
             Done::PartOfTheCopy => {
@@ -247,7 +279,8 @@ fn a_move_the_power_cut_short_is_finished_at_the_next_start() {
             Done::Scene | Done::SceneAndList => std::fs::write(&scene, &bytes).unwrap(),
         }
         if done == Done::SceneAndList {
-            let list = "here = \"my-room\"\n\n[[room]]\nid = \"my-room\"\nname = \"My room\"\n";
+            let list = "here = \"my-room-7f3k2a\"\n\n[[room]]\nid = \"my-room-7f3k2a\"\n\
+                        name = \"My room\"\n";
             std::fs::write(rooms.join("rooms.toml"), list).unwrap();
         }
 
@@ -259,7 +292,9 @@ fn a_move_the_power_cut_short_is_finished_at_the_next_start() {
         let kept = tmp.path().join("ambient-room.before-rooms.toml");
         assert_eq!(std::fs::read(kept).unwrap(), bytes, "{done:?}");
         assert!(!old.exists(), "{done:?}");
-        assert!(rooms.join("my-room/ambient-override.toml").is_file());
+        assert!(scene.with_file_name("ambient-override.toml").is_file());
+        assert_eq!(id(&e), "my-room-7f3k2a", "{done:?}: the room already begun");
+        assert_eq!(e.known_rooms().len(), 1, "{done:?}");
         assert!(!e.status.contains("older lumap"), "{done:?}: {}", e.status);
     }
 }
@@ -277,10 +312,11 @@ fn a_show_that_names_no_room_writes_no_rooms_file_until_it_is_saved_here() {
 
     // With one room there is no other it could be of: it joins it, as ever.
     let mut bedroom = started_with_a_clock(tmp.path(), "bedside-clock");
-    let bedroom_scene = std::fs::read(scene_file(&rooms, "my-room")).unwrap();
+    let bedroom_file = scene_file(&rooms, &id(&bedroom));
+    let bedroom_scene = std::fs::read(&bedroom_file).unwrap();
     let mut only = open(&mut bedroom, &old_show);
     assert!(!only.rooms.waits);
-    assert_eq!(only.room_file, Some(scene_file(&rooms, "my-room")));
+    assert_eq!(only.room_file, Some(bedroom_file.clone()));
 
     // Opened in the living room, it might be the bedroom's.
     let mut living = new_room(&mut only, "Living room");
@@ -291,7 +327,7 @@ fn a_show_that_names_no_room_writes_no_rooms_file_until_it_is_saved_here() {
         }
     });
     living.ambient_put(clock(&wall, "sofa-clock")).unwrap();
-    let living_file = scene_file(&rooms, "living-room");
+    let living_file = scene_file(&rooms, &id(&living));
     let living_scene = std::fs::read(&living_file).unwrap();
     let mut opened = open(&mut living, &old_show);
     assert_eq!(pieces(&opened), ["old-clock"]);
@@ -302,10 +338,7 @@ fn a_show_that_names_no_room_writes_no_rooms_file_until_it_is_saved_here() {
     );
     opened.ambient_settings(|a| a.level = 0.5);
     assert_eq!(std::fs::read(&living_file).unwrap(), living_scene);
-    assert_eq!(
-        std::fs::read(scene_file(&rooms, "my-room")).unwrap(),
-        bedroom_scene
-    );
+    assert_eq!(std::fs::read(&bedroom_file).unwrap(), bedroom_scene);
     // A new show after it is the living room's, with the living room's scene.
     let next = new_show(&mut opened);
     assert_eq!(pieces(&next), ["sofa-clock"]);
@@ -318,7 +351,7 @@ fn a_show_that_names_no_room_writes_no_rooms_file_until_it_is_saved_here() {
     assert_eq!(std::fs::read(&living_file).unwrap(), living_scene);
     // Saved here, it is this room's and its changes are kept.
     started.save().unwrap();
-    assert_eq!(started.project.room.as_deref(), Some("living-room"));
+    assert_eq!(started.project.room, Some(id(&living)));
     started.ambient_settings(|a| a.level = 0.75);
     let kept = RoomAmbient::load_from_path(&living_file).unwrap();
     assert_eq!(kept.ambient.pieces[0].id, "old-clock");
@@ -329,7 +362,7 @@ fn what_brings_another_rooms_show_back_goes_to_that_rooms_file() {
     let tmp = tempfile::tempdir().unwrap();
     let rooms = tmp.path().join("rooms");
     let mut bedroom = started_with_a_clock(tmp.path(), "bedside-clock");
-    let bedroom_file = scene_file(&rooms, "my-room");
+    let bedroom_file = scene_file(&rooms, &id(&bedroom));
     let bedroom_scene = std::fs::read(&bedroom_file).unwrap();
     let mut living = new_room(&mut bedroom, "Living room");
     living.edit(|p| {
@@ -344,7 +377,7 @@ fn what_brings_another_rooms_show_back_goes_to_that_rooms_file() {
     let draft = tmp.path().join("draft.lumap.toml");
     living.project.save(&draft).unwrap();
     let mut e = Editor::new(demo_project(), None);
-    e.project.room = Some("my-room".into());
+    e.project.room = Some(id(&bedroom));
     e.use_rooms(rooms.clone());
     assert_eq!(e.room().unwrap().name, FIRST_ROOM);
     e.recovery = Some(draft);
@@ -352,7 +385,7 @@ fn what_brings_another_rooms_show_back_goes_to_that_rooms_file() {
     assert_eq!(e.room().unwrap().name, "Living room");
     e.ambient_settings(|a| a.level = 0.5);
     assert_eq!(std::fs::read(&bedroom_file).unwrap(), bedroom_scene);
-    let kept = RoomAmbient::load_from_path(&scene_file(&rooms, "living-room")).unwrap();
+    let kept = RoomAmbient::load_from_path(&scene_file(&rooms, &id(&living))).unwrap();
     assert!((kept.ambient.level - 0.5).abs() < 1e-9);
 }
 
@@ -360,17 +393,95 @@ fn what_brings_another_rooms_show_back_goes_to_that_rooms_file() {
 fn a_room_that_cannot_be_made_changes_nothing() {
     let tmp = tempfile::tempdir().unwrap();
     let e = started_with_a_clock(tmp.path(), "bedside-clock");
-    // A file where the room's folder should be.
-    std::fs::write(tmp.path().join("rooms/den"), "in the way").unwrap();
-    let list = std::fs::read(tmp.path().join("rooms/rooms.toml")).unwrap();
+    // A folder where the list of rooms should be: the new room cannot be written down.
+    let list = tmp.path().join("rooms/rooms.toml");
+    std::fs::remove_file(&list).unwrap();
+    std::fs::create_dir(&list).unwrap();
+    let before = files(&tmp.path().join("rooms"));
     let why = e.make_room("Den").unwrap_err();
     assert!(why.contains("could not be kept"), "{why}");
     assert_eq!(e.room().unwrap().name, FIRST_ROOM);
-    assert_eq!(e.known_rooms().len(), 1);
-    assert_eq!(
-        std::fs::read(tmp.path().join("rooms/rooms.toml")).unwrap(),
-        list
+    assert_eq!(files(&tmp.path().join("rooms")), before);
+    assert_eq!(e.known_rooms().len(), 1, "no folder of it is left");
+}
+
+#[test]
+fn two_computers_never_give_two_rooms_the_same_id() {
+    let (mine, theirs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut ids = Vec::new();
+    for settings in [&mine, &theirs] {
+        let mut e = Editor::new(demo_project(), None);
+        e.use_rooms(settings.path().join("rooms"));
+        assert!(is_own(&id(&e), "my-room"), "{}", id(&e));
+        ids.push(id(&e));
+        // The next start is in the same room.
+        let mut next = Editor::new(demo_project(), None);
+        next.use_rooms(settings.path().join("rooms"));
+        assert_eq!(id(&next), id(&e));
+    }
+    assert_ne!(ids[0], ids[1]);
+}
+
+#[test]
+fn a_friends_show_writes_no_room_of_this_computer_until_one_is_chosen() {
+    let (mine, theirs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let rooms = mine.path().join("rooms");
+    let show = mine.path().join("friend.lumap.toml");
+    let mut friend = started_with_a_clock(theirs.path(), "friend-clock");
+    friend.save_as(&show).unwrap();
+    let their_room = id(&friend);
+
+    let mut bedroom = started_with_a_clock(mine.path(), "bedside-clock");
+    let my_room = id(&bedroom);
+    let before = files(&rooms);
+    let mut opened = open(&mut bedroom, &show);
+    assert!(opened.rooms.waits);
+    assert_eq!(opened.room_file, None);
+    assert_eq!(pieces(&opened), ["friend-clock"]);
+    assert!(!opened.dirty);
+    assert!(
+        opened.status.contains("does not know")
+            && opened.status.contains("Menu > Put this show in My room"),
+        "{}",
+        opened.status
     );
+    // Neither a change nor a save is the choice: the show keeps its friend's room.
+    opened.ambient_settings(|a| a.level = 0.5);
+    opened.save().unwrap();
+    opened.ambient_settings(|a| a.level = 0.6);
+    assert_eq!(opened.project.room.as_deref(), Some(their_room.as_str()));
+    assert_eq!(files(&rooms), before);
+    // One with no scene of its own takes nothing of this computer's room.
+    let bare = mine.path().join("bare.lumap.toml");
+    let mut project = demo_project();
+    project.room = Some(their_room.clone());
+    project.save(&bare).unwrap();
+    let bare = open(&mut opened, &bare);
+    assert!(pieces(&bare).is_empty() && !bare.dirty);
+    assert_eq!(files(&rooms), before);
+
+    // The same at the app's start.
+    let mut started = Editor::open(&show).unwrap();
+    assert!(!started.use_rooms(rooms.clone()));
+    assert!(started.status.contains("does not know"));
+    started.ambient_settings(|a| a.level = 0.4);
+    assert_eq!(files(&rooms), before);
+    // A new show after it is in this computer's room, with that room's scene.
+    let fresh = new_show(&mut started);
+    assert_eq!(pieces(&fresh), ["bedside-clock"]);
+    assert_eq!(fresh.room_file, Some(scene_file(&rooms, &my_room)));
+
+    // The choice: only a room there is, and then its file is written.
+    let mut chosen = Editor::open(&show).unwrap();
+    chosen.use_rooms(rooms.clone());
+    assert!(!chosen.put_show_in(&their_room));
+    assert!(!chosen.put_show_in("../elsewhere"));
+    assert!(chosen.put_show_in(&my_room));
+    assert!(chosen.dirty && !chosen.rooms.waits);
+    assert_eq!(chosen.project.room.as_deref(), Some(my_room.as_str()));
+    chosen.ambient_settings(|a| a.level = 0.3);
+    let kept = RoomAmbient::load_from_path(&scene_file(&rooms, &my_room)).unwrap();
+    assert_eq!(kept.ambient.pieces[0].id, "friend-clock");
 }
 
 #[test]
@@ -396,7 +507,10 @@ fn an_old_file_that_cannot_be_moved_stays_the_room_and_is_tried_again() {
     std::fs::remove_file(&rooms).unwrap();
     let mut next = Editor::new(demo_project(), None);
     assert!(next.use_rooms(rooms.clone()));
-    assert_eq!(std::fs::read(scene_file(&rooms, "my-room")).unwrap(), bytes);
+    assert_eq!(
+        std::fs::read(scene_file(&rooms, &id(&next))).unwrap(),
+        bytes
+    );
 }
 
 #[test]
@@ -450,31 +564,34 @@ fn a_show_that_takes_the_rooms_scene_in_is_marked_unsaved_and_says_so() {
 fn a_show_from_another_room_takes_nothing_of_the_room_that_was_open() {
     let tmp = tempfile::tempdir().unwrap();
     let rooms = tmp.path().join("rooms");
-    // A show made in an attic this computer has never seen, with no scene of its own.
-    let attic_show = tmp.path().join("attic.lumap.toml");
-    let mut attic = demo_project();
-    attic.room = Some("attic".into());
-    attic.save(&attic_show).unwrap();
+    // A show of the bedroom and one of the attic, neither with a scene of its own.
+    let mut bedroom = started_with_a_clock(tmp.path(), "bedside-clock");
+    let mut there = new_room(&mut bedroom, "Attic");
+    let attic_room = id(&there);
+    let show_in = |file: &str, room: String| {
+        let path = tmp.path().join(file);
+        let mut show = demo_project();
+        show.room = Some(room);
+        show.save(&path).unwrap();
+        path
+    };
+    let attic_show = show_in("attic.lumap.toml", attic_room.clone());
+    let bedroom_show = show_in("bedroom.lumap.toml", id(&bedroom));
     let bytes = std::fs::read(&attic_show).unwrap();
 
-    let mut bedroom = started_with_a_clock(tmp.path(), "bedside-clock");
+    let mut bedroom = open(&mut there, &bedroom_show);
+    assert_eq!(pieces(&bedroom), ["bedside-clock"]);
     let mut opened = open(&mut bedroom, &attic_show);
     assert_eq!(opened.room().unwrap().name, "Attic");
     assert!(pieces(&opened).is_empty(), "the bedroom's clock came along");
     assert!(!opened.dirty);
     assert_eq!(opened.status, "This show is in Attic.");
-    assert_eq!(opened.room_file, Some(scene_file(&rooms, "attic")));
+    assert_eq!(opened.room_file, Some(scene_file(&rooms, &attic_room)));
     assert_eq!(std::fs::read(&attic_show).unwrap(), bytes);
     // The attic's own scene, once it has one, comes back with it and is said.
     let wall = opened.project.surfaces[0].id.clone();
     opened.ambient_put(clock(&wall, "attic-clock")).unwrap();
-    let mut bedroom = open(&mut opened, &{
-        let path = tmp.path().join("bedroom.lumap.toml");
-        let mut show = demo_project();
-        show.room = Some("my-room".into());
-        show.save(&path).unwrap();
-        path
-    });
+    let mut bedroom = open(&mut opened, &bedroom_show);
     assert_eq!(pieces(&bedroom), ["bedside-clock"]);
     assert!(bedroom
         .status
@@ -529,26 +646,30 @@ fn a_show_file_cannot_name_a_folder_outside_the_rooms() {
         "com\u{b9}",
         long.as_str(),
     ];
+    let mut first = Editor::new(demo_project(), None);
+    first.use_rooms(rooms.clone());
+    let room = id(&first);
     for (n, bad) in bad.into_iter().enumerate() {
         let mut show = demo_project();
         show.room = Some(bad.into());
         let mut e = Editor::new(show, None);
         e.use_rooms(rooms.clone());
-        assert_eq!(e.room().unwrap().id, "my-room", "{bad}");
+        assert_eq!(id(&e), room, "{bad}");
         e.ambient_settings(|a| a.enabled = true);
-        assert!(scene_file(&rooms, "my-room").is_file());
+        assert!(scene_file(&rooms, &room).is_file());
         // And as a show opened later.
         let mut next = Editor::new(Project::default(), None);
         next.project.room = Some(bad.into());
         next.adopt_services(&mut e);
         next.preserve_room_ambient_from(&e);
-        assert_eq!(next.room().unwrap().id, "my-room", "{bad}");
+        assert_eq!(id(&next), room, "{bad}");
         // Saving it puts the name right.
         let file = tmp.path().join(format!("settings/odd-{n}.lumap.toml"));
         next.save_as(&file).unwrap();
         let saved = Project::load(&file).unwrap();
-        assert_eq!(saved.room.as_deref(), Some("my-room"), "{bad}");
+        assert_eq!(saved.room.as_deref(), Some(room.as_str()), "{bad}");
     }
+    assert_eq!(first.known_rooms().len(), 1);
     let made: Vec<_> = std::fs::read_dir(tmp.path()).unwrap().flatten().collect();
     assert_eq!(made.len(), 1, "only the settings folder: {made:?}");
     assert!(!tmp.path().join("elsewhere").exists());
@@ -576,26 +697,30 @@ fn a_new_room_needs_a_name_of_its_own_and_waits_for_the_show_to_stop() {
     assert_eq!(e.room().unwrap().name, FIRST_ROOM);
     e.show_mode = false;
     // Names that make the same folder name get folders of their own.
-    assert_eq!(begin(&mut e, " Living room ").id, "living-room");
-    assert_eq!(begin(&mut e, "Living-Room!").id, "living-room-2");
-    assert_eq!(begin(&mut e, "...").id, "room");
-    assert_eq!(e.project.room.as_deref(), Some("room"));
+    let living = begin(&mut e, " Living room ").id;
+    let other = begin(&mut e, "Living-Room!").id;
+    assert!(is_own(&living, "living-room") && is_own(&other, "living-room"));
+    assert_ne!(living, other);
+    let dots = begin(&mut e, "...").id;
+    assert!(is_own(&dots, "room"), "{dots}");
+    assert_eq!(e.project.room, Some(dots));
     assert_eq!(e.known_rooms().len(), 4);
     assert_eq!(e.known_rooms()[0].name, "...");
     // A device's name on Windows and a very long name make folders that are found again.
-    assert_eq!(begin(&mut e, "Con").id, "room-con");
+    assert!(is_own(&begin(&mut e, "Con").id, "con"));
     let long = format!("{} hall", "a".repeat(47));
     for name in [long.clone(), format!("{long} two")] {
         let room = begin(&mut e, &name);
         assert_eq!(e.known_rooms()[0], room);
     }
     assert_eq!(e.known_rooms().len(), 7);
-    assert_eq!(begin(&mut e, "...!").id, "room-2");
     // A list of rooms that was lost loses names, never rooms.
+    let den = begin(&mut e, "Den (upstairs)").id;
     e.ambient_settings(|a| a.enabled = true);
     std::fs::write(tmp.path().join("rooms/rooms.toml"), [0xff, 0xfe]).unwrap();
     let mut next = Editor::new(demo_project(), None);
-    next.project.room = Some("room-2".into());
+    next.project.room = Some(den);
     assert!(next.use_rooms(tmp.path().join("rooms")));
-    assert_eq!(next.room().unwrap().name, "Room 2");
+    assert_eq!(next.room().unwrap().name, "Den upstairs");
+    assert_eq!(next.known_rooms().len(), 8);
 }
