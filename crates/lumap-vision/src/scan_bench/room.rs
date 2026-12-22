@@ -300,8 +300,9 @@ impl Room {
         let id = self.faces.last().map_or(0, |f| f.thing) + 1;
         match thing {
             Thing::Panel { at, size, paint } => self.faces.push(Face::new(
-                // A millimetre off the wall, so that it is what a ray meets first.
-                [at[0] - size[0] / 2.0, at[1], 0.001],
+                // A hair off the wall, so that it is what a ray meets first; less than `lit`
+                // takes for something in the way, because paint throws no shadow.
+                [at[0] - size[0] / 2.0, at[1], 0.0001],
                 [size[0], 0.0, 0.0],
                 [0.0, size[1], 0.0],
                 paint,
