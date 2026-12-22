@@ -110,7 +110,7 @@ Counts and shared tests: `cargo nextest run -p lumap-core looks project::` and
   speed 1.03, below what the tests in `flashing.rs` ask of every kind. See *Second reading*.
 - `HEARD` is 0.06 because a kind with a rate over 1 is told the music `softened` (bass at most
   0.075). It means quiet music rings the weights as fully as loud music.
-- `no_place_brightens...` draws 720 pictures and the drag test 240, of 96x96: about a second is hoped for.
+- `no_place_brightens...` draws 720 pictures of 96x96 and the drag test 240 of 192x192: about a second is hoped for.
 - Compiler doubts: the `f64 as u32..right` range in `hang`; closures passed as `fn(&[u8]) -> bool` in
   the shapes test; `g.size` set from a grandchild module (private field, should be visible).
 - 8 ms at 960x540 is not measured.
@@ -284,3 +284,37 @@ tenth of full light, "crowded" a fourth rise of one pixel within a second.
 - `set` was changed again here, so its last lines have been read by nobody but their author.
 
 Verdict: ready for the proving lane by reading and by count, once someone has read the new lines of `set`.
+
+## Last reading
+
+Verdict: **READY for the proving lane.** Read by a fourth agent, who changed no code and no test. Nothing
+was built or run in Rust; the numbers come from a small numpy copy, not in the repository.
+
+- **As a compiler.** The new lines of `set` agree with their types (all `f64`, the count `usize`),
+  borrow nothing that outlives them, and trip no lint the workspace leaves on: the casts are allowed
+  in `Cargo.toml`. `rustfmt --check` is clean.
+- **A weight does not depend on the count.** `whole` and `room` read only the longest string and the
+  weight's own swings, never the list. The copy of `set`, for every count from 6 to 18 at six string
+  lengths (0.945 for a square and anything wider, up to 3.945 for 1:4): string, swings and size
+  are equal at every count. The tint is not: see below.
+- **Room.** No size is zero or negative and no arc touches another. The closest two are 0.001 of the short
+  side apart (square, 17 to 18 swings), which is less than a pixel, so both can light one pixel's edge.
+  That is no extra rise: such a pixel is at most half covered by one of the two at a time, under a tenth of
+  full light. Every weight keeps `MARGIN` from the sides and the bottom at every shape.
+- **The smallest weight** (17.5 swings) is 0.004 on a square and wider, 0.020 on 1:2 and 0.025 on 1:4. On
+  64x64 it is under a pixel: its brightest pixel has a quarter of its light on average and at times almost
+  none. No test draws more than twelve that small. Those that do draw more: the dial test at 256x256 (2860,
+  3503 and 4953 lit pixels with 6, 12 and 18; every line assert holds), the speed test at 96x96 (13403
+  rises, none crowded) and the drag test at 192x192.
+- **The two changed tests.** The one for one weight more fails on the old `set` by reading (the weight of 17
+  swings shrinks when the one of 17.5 comes) and passes on the new. The drag test: 6 crowded with the
+  old `set`, 0 of 45692 with the new, and 0 from five other moments. No assert was loosened.
+
+### Still open
+
+- Thirteen to eighteen weights have never been seen by anybody, in the app or on a wall, and the smallest
+  extras may be hard to see.
+- Under twelve weights the tints move with the count, more than the comment's "a little": 6 to 12 at once
+  changes one weight's light by up to 0.16 of full light, one step by 0.06 at most. A drag adds no fourth
+  rise by the counts above. OSC or a hand throwing the dial from end to end more than three times a second
+  is held by nothing, as the second reading says.
