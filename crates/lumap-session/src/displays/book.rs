@@ -104,7 +104,8 @@ pub struct DisplayBook {
     /// The display each projector was last put on: during a show it may stay there, and goes on
     /// no other monitor without a person.
     on: Vec<On>,
-    /// The displays that came during a show and are still being read, by their names.
+    /// The displays that came since the show went live, by their names: one the system says
+    /// nothing of may be another monitor under an old name.
     pub(super) came: Vec<String>,
     /// The open projectors whose display was missing before the last change, until what came of
     /// it can be told.
@@ -168,10 +169,21 @@ impl DisplayBook {
                 .iter()
                 .any(|m| same_name(&m.name, &s.name) && before.contains(m))
         });
-        let new = listed.iter().filter(|m| !before.contains(m));
-        self.came.extend(new.map(|m| m.name.clone()));
+        for new in listed.iter().filter(|m| !before.contains(m)) {
+            // Only the name said that a picture was on it, and the name may be another's now.
+            self.on
+                .retain(|on| on.identity.is_some() || !same_name(&on.name, &new.name));
+            if !self.has_come(&new.name) {
+                self.came.push(new.name.clone());
+            }
+        }
         self.answer = None;
         self.state = State::Looking(now);
+    }
+
+    /// True when the display `name` came since the show went live.
+    pub(super) fn has_come(&self, name: &str) -> bool {
+        self.came.iter().any(|came| same_name(came, name))
     }
 
     /// The display projector `output` was last put on.

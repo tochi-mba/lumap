@@ -9,7 +9,8 @@
 //! 4. Failing that, its window waits, even when another display carries its old name.
 //!
 //! During a show, 2 and 3 wait for a person as well: the projector's own monitor is the only one
-//! its picture comes back on by itself, and a picture stays on the display it is already on.
+//! its picture comes back on by itself, and a picture stays on the display it is already on. While
+//! the displays are being read, or when the system does not say which is which, it is dark too.
 //!
 //! Nothing here is a guess onto the computer's own screen, a display made by a program, or the
 //! display the editor is on: a projector is only ever there because somebody put it there. A
@@ -49,7 +50,7 @@ enum Found {
     Held(usize),
     /// Not known yet.
     Looking,
-    /// Not known yet, and the display in its place came during a show.
+    /// Not known yet, and its picture was on none of them: during a show it stays dark.
     Unsure,
     /// It is none of them.
     Away,
@@ -196,40 +197,62 @@ impl Desk<'_> {
             .map_or(Found::Away, |(index, _)| Found::At(index, How::Same))
     }
 
-    /// The display `output` is on already, when it is still there and no other projector has it.
-    fn already_on(&self, output: &Output, taken: &[usize]) -> Option<usize> {
+    /// The display `output` was last put on, when it is still there.
+    fn last_display(&self, output: &Output) -> Option<usize> {
         let on = self.book.last_on(&output.id)?;
-        self.open_ones(taken)
-            .find(|(i, m)| match &on.identity {
-                Some(was) => self.identity(*i) == Some(was),
-                None => same_name(&on.name, &m.name),
-            })
-            .map(|(i, _)| i)
+        let still = |(i, m): (usize, &MonitorInfo)| match (&on.identity, self.identity(i)) {
+            (Some(was), Some(is)) => was == is,
+            (Some(_), None) => same_name(&on.name, &m.name) && !self.book.has_come(&m.name),
+            (None, _) => same_name(&on.name, &m.name),
+        };
+        self.monitors.iter().enumerate().position(still)
     }
 
-    /// True when the display where `output` was came during the show and is not known yet.
-    fn just_came(&self, output: &Output) -> bool {
-        placement(output).is_some_and(|placed| {
-            self.monitors.iter().any(|m| {
-                Fits::of(output, placed, m).by_place()
-                    && self.book.came.iter().any(|name| same_name(name, &m.name))
-            })
-        })
+    /// True when `found`, the display at `index`, was only taken for the display of `output`: by
+    /// its model or its place, or by its name when lumap knows the projector's own monitor or
+    /// the display came during the show.
+    fn may_be_another(&self, output: &Output, found: Found, index: usize) -> bool {
+        matches!(found, Found::At(_, how) if how != How::Same)
+            || output.display_mark().is_some_and(|m| m.identity.is_some())
+            || self
+                .monitors
+                .get(index)
+                .is_some_and(|m| self.book.has_come(&m.name))
     }
 
     /// `found`, but during a show no display is taken for a projector's own that may be another
-    /// one: it stays where it is, or stays dark until a person says so.
+    /// one: the picture stays where it is, or stays dark until a person says so. That holds
+    /// while the displays are being read, and when the system does not say which is which.
     fn unless_live(&self, output: &Output, found: Found, taken: &[usize]) -> Found {
-        match found {
-            Found::At(index, how) if self.live && how != How::Same => {
-                match self.already_on(output, taken) {
-                    Some(on) if on == index => found,
-                    Some(on) => Found::At(on, How::NewDisplay),
-                    None => Found::Held(index),
-                }
+        if !self.live || self.own(output).is_some() {
+            return found;
+        }
+        let on = self.last_display(output);
+        let index = match found {
+            Found::Looking => {
+                return on.map_or(Found::Unsure, |on| Found::At(on, How::NewDisplay));
             }
-            Found::Looking if self.live && self.just_came(output) => Found::Unsure,
-            _ => found,
+            Found::At(index, _) => index,
+            Found::AsPlaced => match best_fit(output, self.monitors.iter().enumerate()) {
+                Some((index, _)) => index,
+                None => return found,
+            },
+            Found::Held(_) | Found::Unsure | Found::Away => return found,
+        };
+        if on == Some(index) || !self.may_be_another(output, found, index) {
+            return found;
+        }
+        let for_a_projector = |i: usize| {
+            self.monitors
+                .get(i)
+                .is_some_and(|m| self.for_a_projector(m))
+        };
+        match on {
+            Some(on) if !taken.contains(&on) && for_a_projector(on) => {
+                Found::At(on, How::NewDisplay)
+            }
+            _ if for_a_projector(index) => Found::Held(index),
+            _ => Found::Away,
         }
     }
 
@@ -448,7 +471,7 @@ impl Editor {
         let looking = self.screens.displays.looking(now);
         let live = self.show_mode;
         let mut book = std::mem::take(&mut self.screens.displays);
-        if !(live && looking) {
+        if !live {
             book.came.clear();
         }
         // Until it is known, the first display, as `free_displays_excluding` takes it.
@@ -596,6 +619,8 @@ impl Editor {
         });
         o.display = None;
         (o.width, o.height) = (m.width, m.height);
+        // A person said so, whatever the system says of that display.
+        self.screens.displays.is_on(id, &m.name);
         self.dirty = true;
         true
     }
@@ -620,6 +645,9 @@ impl Editor {
             .collect();
         for (id, m) in new.iter().zip(&free) {
             self.place_output(id, Some(m));
+            if !self.show_mode {
+                self.screens.displays.is_on(id, &m.name);
+            }
         }
         new.len().min(free.len())
     }

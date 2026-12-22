@@ -494,6 +494,89 @@ fn during_a_show_the_projectors_own_display_is_used_once_it_is_known() {
     assert_eq!(doubt(&e), None);
 }
 
+/// The helper that reads the displays may be blocked or slow: a name and a place are not enough.
+#[test]
+fn during_a_show_with_no_answer_the_wall_stays_dark_and_a_person_is_asked() {
+    let late = Instant::now() + Duration::from_mins(1);
+    for size in [HD, (2560, 1440)] {
+        let came = [monitor(1, 0, SMALL), monitor(2, 1366, size)];
+        let mut e = replugged_live(&came);
+        e.settle_displays(&came, late);
+        assert_eq!(on(&e, "left", &came), None, "{size:?}");
+        assert_eq!(
+            doubt(&e),
+            Some(Doubt::NotHere { free: name(2) }),
+            "{size:?}"
+        );
+        // Its own after all, once the answer comes.
+        let mut answered = replugged_live(&came);
+        answered.settle_displays(&came, late);
+        answered.screens.displays.heard(vec![
+            seen(1, LAPTOP, Kind::BuiltIn),
+            seen(2, PROJECTOR, Kind::Plain),
+        ]);
+        answered.settle_displays(&came, late);
+        assert_eq!(on(&answered, "left", &came), Some(name(2)), "{size:?}");
+        // Or the press, which holds with no answer at all, and while the next change is read.
+        let ask = e.screens.displays.asks()[0].clone();
+        assert!(e.answer_display(&ask));
+        e.settle_displays(&came, late);
+        assert_eq!(on(&e, "left", &came), Some(name(2)), "{size:?}");
+        assert_eq!(doubt(&e), None, "{size:?}");
+        let mut more = came.to_vec();
+        more.push(monitor(3, 5000, HD));
+        e.screens.displays.changed(&came, &more, late);
+        e.settle_displays(&more, late);
+        assert_eq!(on(&e, "left", &more), Some(name(2)), "{size:?}");
+    }
+}
+
+/// `e` is started again and is live from its first frame, with `monitors` still being read.
+fn live_from_the_start(e: &mut Editor, monitors: &[MonitorInfo], t: Instant) {
+    let text = e.project.to_toml().unwrap();
+    e.project = Project::from_toml(&text).unwrap();
+    e.screens.displays = DisplayBook::default();
+    e.screens.displays.heard(Vec::new());
+    e.show_mode = true;
+    e.screens.displays.changed(monitors, monitors, t);
+    e.settle_displays(monitors, t);
+    assert_eq!(on(e, "left", monitors), None, "it is not known yet");
+}
+
+#[test]
+fn a_show_live_from_its_first_frame_is_dark_until_the_displays_are_known() {
+    let t = Instant::now();
+    let late = t + Duration::from_mins(1);
+    let two = laptop_and_projector();
+    let mut e = mapped();
+    live_from_the_start(&mut e, &two, t);
+    e.settle_displays(&two, late);
+    assert_eq!(on(&e, "left", &two), None, "no answer");
+    assert_eq!(doubt(&e), Some(Doubt::NotHere { free: name(2) }));
+    e.screens.displays.heard(vec![
+        seen(1, LAPTOP, Kind::BuiltIn),
+        seen(2, PROJECTOR, Kind::Plain),
+    ]);
+    e.settle_displays(&two, late);
+    assert_eq!(on(&e, "left", &two), Some(name(2)));
+    assert_eq!(doubt(&e), None);
+
+    // The editor's own display, alone, with the projector's name and place: never by itself.
+    let mut e = mapped();
+    let alone = [monitor(2, 1366, HD)];
+    e.screens.editor_monitor = Some(name(2));
+    live_from_the_start(&mut e, &alone, t);
+    e.settle_displays(&alone, late);
+    assert_eq!(on(&e, "left", &alone), None);
+    assert_eq!(doubt(&e), None);
+
+    // A show with no mark has nothing but the name and the place to go by, as before.
+    let mut e = editor();
+    live_from_the_start(&mut e, &two, t);
+    e.settle_displays(&two, late);
+    assert_eq!(on(&e, "left", &two), Some(name(2)));
+}
+
 /// Going live, or plugging something else in, never darkens a picture that is on the wall.
 #[test]
 fn during_a_show_a_picture_stays_on_the_display_it_is_on() {

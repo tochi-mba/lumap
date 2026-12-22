@@ -98,9 +98,8 @@ pub(crate) fn best_fit<'m>(
 
 /// Returns `(index, monitor)` for the display `output` was placed on: the best fit by name, place
 /// and size. While lumap is reading which display is which, only one that fits by its place counts, and none
-/// does once lumap knows that the projector's own is not there, or while a display that came
-/// during a show is being read (see
-/// [`crate::state::Editor::settle_displays`]).
+/// does once lumap knows that the projector's own is not there, or during a show while that is
+/// being read and its picture is on none of them (see [`crate::state::Editor::settle_displays`]).
 pub fn placed_on_index<'m>(
     output: &Output,
     monitors: &'m [MonitorInfo],

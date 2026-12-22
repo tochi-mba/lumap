@@ -73,3 +73,71 @@ own display still gets its picture back by itself: `live_safety_tests.rs` pins t
 ## Left on the to-do
 
 Nothing here: neither to-do has a file on this base, so there was none to note this on.
+
+## Second reading 2026-12-22
+
+Read only: not built, not run. This replaces what is said above of "no answer after 12 seconds" and
+of a show live from its first frame.
+
+**Found and fixed: three ways another display was still lit by itself, live.**
+
+1. No answer from the helper. Another monitor of the projector's size in its place was held already,
+   but one of another size under its name (`AsPlaced`), and any when no display was known
+   (`by_name`), were lit. Now a display that is not the projector's own by its mark is held when the
+   show has a mark, or when the display came during the show. A late answer still lights the own one.
+2. Live from the first frame (a start-up show, or lumap started again after a crash). While the
+   displays were read, the place decided. Now a projector stays dark unless its picture was already
+   on a display that is still there.
+3. A party with a free display. `follow_a_late_projector` leaves show mode for a moment to place a
+   projector, and settled the displays then: a lost projector took another monitor. Each caller now
+   settles before that.
+
+A press is remembered as "the picture is on this display", so it holds with no answer from the
+system. The memory by name alone is dropped when a display of that name comes afresh.
+
+**Still by itself, live, and not decided here**
+
+- A show with no mark (never opened while Windows answered) that is live from its first frame goes
+  by name and place once reading is over. Nothing else is known of its projector.
+- A party puts a projector that never had a display on the first free one. That is its feature.
+- A swap within the two seconds between two looks at the displays, to a monitor with the same name,
+  place, size and scale, is not noticed.
+- The mark is the model and the connection, with no serial number. Another projector of the same
+  model on the same connection is the same one to lumap. Two of one model on two connections are told
+  apart by the connection: if their cables change places at the computer, the pictures do too.
+- A playlist's next show keeps a picture on the display the last show had it on, when both name the
+  projector alike.
+
+**The delay.** After a replug the wall shows the Windows desktop: up to 2 s until the displays are
+looked at, then 2 to 3 s of reading (at most 12). lumap has no window on a display it does not know,
+so this is not black, as D6 asks. After a crash in a show the same wait now comes before the picture.
+
+**The editor's display.** Alone and live, with the projector's name and place too: dark. No question,
+as there is no other display to offer; the strip says the projector is unplugged.
+
+**The helper** runs on a thread, in a show too, and is ended after 20 s. The frame only looks in a
+channel. With no PowerShell the thread answers "nothing" at once. It is in `live_input`, one of the
+three platform places.
+
+**Outside a show** the base's behaviour is harmless: a person is setting up, and is asked after.
+When a show ends with a projector held dark, its picture goes on that other display at once.
+
+`live_safety_tests.rs` never has the displays read, so names decide there as before: it holds as
+written. `during_a_show_a_picture_stays_on_the_display_it_is_on` passes on the base: a fair guard.
+
+**Tests added**
+
+- `during_a_show_with_no_answer_the_wall_stays_dark_and_a_person_is_asked`: fails before this at the
+  2560x1440 case.
+- `a_show_live_from_its_first_frame_is_dark_until_the_displays_are_known`: fails before this at "it
+  is not known yet".
+- `a_party_takes_no_other_display_for_a_projector_that_is_lost`: fails when `place_the_party`
+  settles.
+
+**For the lane, first**
+
+- `cargo nextest run -p lumap-session --all-features -E 'test(/displays::/)'`
+- `WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features -E 'test(/display_ask|party_tests|live_safety/)'`
+
+Most likely not to compile: the closure given to `position` in `last_display`; the or-pattern in
+`find_all`; `open_ones(&spoken_for)`. The pages in `site/docs` need `cargo xtask docs`.

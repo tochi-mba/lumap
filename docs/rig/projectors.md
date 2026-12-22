@@ -50,6 +50,10 @@ picture back when it returns. Another projector, another connection, or one of t
 same stays dark until you press **Put ... on ...** on the live bar. A picture that is already on a
 display stays there.
 
+lumap needs a few seconds to read which display is which. Until then nothing of lumap is on a
+display that has just come, so its Windows desktop shows. If Windows does not say which display it
+is, lumap waits for your press.
+
 A display that comes back smaller or larger in the same shape needs nothing: the picture still
 fits, and lumap says so. While a show runs, a press that would move a picture waits until the show
 is stopped. Putting a dark projector on a free display always works.

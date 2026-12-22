@@ -283,6 +283,7 @@ impl LumapApp {
         self.panels.home = false;
         self.panels.workspace = Workspace::Perform;
         self.canvas.reset_view();
+        self.editor.settle_displays(&self.monitors, now);
         self.party_goes_live(&was);
         if self.party.guests {
             self.let_guests_in();
@@ -316,12 +317,13 @@ impl LumapApp {
     }
 
     /// Puts the party's projectors that have no display on free ones. One whose own display
-    /// lumap knows and does not find waits for it, or for a person's answer.
+    /// lumap knows and does not find waits for it, or for a person's answer. Where each display
+    /// stands is settled by the caller: here a party that is on is not live for a moment, and
+    /// settled now it would take another display for a projector that waits.
     fn place_the_party(&mut self, was: &[Output]) {
         let here = self.editor_monitor.clone();
         let monitors = &self.monitors;
         self.editor.as_the_party(|e| {
-            e.settle_displays(monitors, Instant::now());
             e.place_new_projectors(monitors, here.as_deref());
         });
         self.windows_follow(was);

@@ -364,6 +364,51 @@ fn a_late_projector_waits_until_lumap_knows_which_display_it_is() {
     assert_eq!(e.party_changes(), None, "nobody changed anything");
 }
 
+/// A party stops being live for a moment to place a projector: that takes no other display for
+/// one that waits.
+#[test]
+fn a_party_takes_no_other_display_for_a_projector_that_is_lost() {
+    let _settings = settings_guard();
+    let laptop = || seen("DISPLAY1", "00000000000000aa", Kind::BuiltIn);
+    let mut h = welcome(my_room());
+    let app = h.state_mut();
+    app.monitors.truncate(1);
+    app.editor.screens.displays.heard(vec![laptop()]);
+    settle(&mut h);
+    click(&mut h, PARTY_NOW);
+    click(&mut h, PLAYING);
+    h.state_mut().take_displays(monitors());
+    let projector = seen("DISPLAY2", "00000000000000bb", Kind::Plain);
+    let known = vec![laptop(), projector];
+    h.state_mut().editor.screens.displays.heard(known);
+    settle(&mut h);
+    let on_it = |o: &&lumap_core::project::Output| o.placement.is_some();
+    let outputs = &h.state().editor.project.outputs;
+    let first = outputs.iter().find(on_it).unwrap().id.clone();
+    assert!(outputs.iter().any(|o| o.placement.is_none()), "one waits");
+
+    // It goes, and another monitor comes in its place, with a second one beside it.
+    let mut three = monitors();
+    let alone = vec![three[0].clone()];
+    let mut beside = three[1].clone();
+    (beside.name, beside.x) = ("DISPLAY3".into(), 5000);
+    three.push(beside);
+    h.state_mut().take_displays(alone);
+    h.state_mut().editor.screens.displays.heard(vec![laptop()]);
+    settle(&mut h);
+    h.state_mut().take_displays(three);
+    h.state_mut().editor.screens.displays.heard(vec![
+        laptop(),
+        seen("DISPLAY2", "00000000000000cc", Kind::Plain),
+        seen("DISPLAY3", "00000000000000dd", Kind::Plain),
+    ]);
+    settle(&mut h);
+    let app = h.state();
+    assert!(app.editor.show_mode);
+    let lost = app.editor.project.output(&first).unwrap();
+    assert!(crate::editor::displays::placed_on(lost, &app.monitors).is_none());
+}
+
 #[test]
 fn without_a_projector_it_says_so_and_moves_there_when_one_comes() {
     let _settings = settings_guard();
