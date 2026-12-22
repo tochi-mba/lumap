@@ -4,7 +4,7 @@
 
 use super::{countdown_settings, title, CueDrag};
 use crate::editor::panels::missing::{self, Step};
-use crate::editor::panels::steps::cue_menu;
+use crate::editor::panels::steps::{beat_strip, cue_menu};
 use crate::editor::panels::{draft_field, Actions, PanelState};
 use crate::editor::Editor;
 use crate::theme::icons::{paint_icon, Icon};
@@ -45,7 +45,8 @@ pub fn transition_label(fade_seconds: f64) -> String {
     }
 }
 
-/// Plain-English timing pill text for moment `i`.
+/// Plain-English timing pill text for moment `i`, which starts `at` seconds into the show. On a
+/// show made on a song it is when the moment starts and the part of the song it is on.
 #[must_use]
 pub fn timing_label(editor: &Editor, i: usize, at: Option<f64>) -> String {
     let cues = &editor.project.cues;
@@ -57,14 +58,27 @@ pub fn timing_label(editor: &Editor, i: usize, at: Option<f64>) -> String {
     }
     let has_music = !editor.project.soundtrack.is_empty();
     let has_next_part = part_after(cues, i).is_some();
-    if has_music && is_made(&cue.id) && at.is_some() && has_next_part {
-        return "Until next song part".to_string();
+    if let Some(at) = at.filter(|_| has_music && is_made(&cue.id) && has_next_part) {
+        // A moment starts on the bar nearest its part, which can be a little before the part
+        // does: the part it is on is the one half way through it.
+        let middle = at + editor.cue_wait(i).unwrap_or(0.0) / 2.0;
+        let start = clock(at);
+        return match beat_strip::part_name_at(editor, middle) {
+            Some(part) => format!("At {start} - {part}"),
+            None => format!("At {start}"),
+        };
     }
     match editor.cue_wait(i) {
         Some(wait) if (wait - wait.round()).abs() < 0.05 => format!("Stay for {wait:.0} s"),
         Some(wait) => format!("Stay for {wait:.1} s"),
         None => "Wait for my click".to_string(),
     }
+}
+
+/// `m:ss.t` for a number of seconds: the pill's time to a tenth, for its hover text.
+fn clock_to_a_tenth(seconds: f64) -> String {
+    let tenths = (seconds.max(0.0) * 10.0).round() as u64;
+    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
 }
 
 /// Renders Perform's Storyboard view.
@@ -452,7 +466,7 @@ fn timing_pill(ui: &mut egui::Ui, editor: &mut Editor, c: &CardInfo<'_>) {
         PillTone::Neutral
     };
     let hover = match c.at {
-        Some(t) => format!("Starts at {} - click to change timing", clock(t)),
+        Some(t) => format!("Starts at {} - click to change timing", clock_to_a_tenth(t)),
         None => "Click to choose when the next moment begins".to_string(),
     };
     if c.locked {

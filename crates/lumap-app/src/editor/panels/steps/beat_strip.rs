@@ -380,6 +380,14 @@ pub fn moment_at(cues: &[Cue], at: f64) -> Option<usize> {
     part_of(cues, index)
 }
 
+/// What the part of the song that is on at `at` seconds of the show's timeline is called: during
+/// a crossfade, of the song coming in. `None` when no song plays then or its parts are not known.
+pub(super) fn part_name_at(editor: &Editor, at: f64) -> Option<&'static str> {
+    let segments = editor.project.soundtrack.segments();
+    let segment = segments.iter().rev().find(|s| s.sounds_at(at))?;
+    parts::name_at(editor, segment, at)
+}
+
 /// Selects the moment on at `at` and asks the Storyboard to bring its card into view.
 fn peek_moment(ctx: &egui::Context, editor: &mut Editor, at: f64) {
     if let Some(i) = moment_at(&editor.project.cues, at) {

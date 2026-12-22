@@ -1,6 +1,6 @@
 ---
 id: storyboard-pill-names-the-song-part-and-keys
-title: A moment's timing pill says 'At 0:42 - Chorus drop', and the cards answer the keyboard
+title: A moment's timing pill says 'At 0:42 - Big', and the cards answer the keyboard
 status: open
 priority: 3
 area: ui
@@ -8,42 +8,39 @@ files: [crates/lumap-app/src/editor/panels/steps/storyboard.rs]
 depends: []
 added: 2026-12-20
 ---
-Left from show-simple-storyboard-and-song-timeline. On a show made on a song the timing pill says only 'Until next song part' and the time is in the hover: name the start time and the song part (start_times and the beat map's phrases have both). Up, Down and Enter on a focused card work but have no test, and Space on a focused card does nothing of its own (Space is GO). The Practice wall follows a drag along the song strip only on release; Editor::scrub_preview_at exists but pauses the cues. Done when the pill names time and part in a test, and a kittest walks the cards by keyboard.
+Left from show-simple-storyboard-and-song-timeline. Three things were wanted; the third (the
+Practice wall follows a drag along the song strip) is now its own to-do,
+practice-wall-follows-the-strip-drag.
 
-Where it lives (checked 2026-12-22): the pill's words come from `timing_label(editor, i, at)` in
-crates/lumap-app/src/editor/panels/steps/storyboard.rs (it returns "Until next song part", "Stay
-for N s" or "Wait for my click"); the same words are a choice in the pill's menu further down
-that file. `Editor::scrub_preview_at` is in crates/lumap-session/src/state/cue_edits.rs. The
-storyboard's UI tests are in crates/lumap-app/src/editor/ui_tests/music_tests.rs.
-docs/perform/cues.md describes the pill ("Until next song part").
-`show-simple-storyboard-and-song-timeline` is no longer on the list.
+1. **The pill: written, not built or run** (docs/plans/untested/storyboard-pill-names-the-song-part-and-keys.md).
+   On a made show with a song it says "At 0:42 - Big", or "At 0:42" when the song has no parts;
+   the hover has the time to a tenth. lumap's own part names are used (Start, Quiet, Steady,
+   Rising, Big, Break, End): it does not know a "Chorus drop".
 
-Three small things, in this order:
-1. The pill on a made show says when and what: "At 0:42 - Chorus drop". The time is the moment's
-   start; the part's name is the beat map's phrase name.
-2. A kittest walks the cards with Up, Down and Enter.
-3. The Practice wall follows a drag along the song strip while dragging, not only on release.
+2. **The cards and the keyboard: left, because it changes what keys do** (a live key is built,
+   tested and reviewed, never written first). This to-do said "Up, Down and Enter on a focused
+   card work but have no test". Read from the code on 2026-12-22, they do not:
+   `handle_keyboard_nav` in crates/lumap-app/src/editor/panels/steps/storyboard.rs can never get
+   past its first checks.
+   - It returns at once when `egui_wants_keyboard_input()` is true, and in egui 0.37 that is true
+     whenever anything has the focus, a card too. `text_edit_focused()` is the check it wants.
+   - It then compares the focus with `Id::unique(("sb-card-sel", i))`, but the card's name is a
+     button inside `push_id(("sb-card-sel", i), ..)`, whose own id is another one. Keep the
+     button's `Response::id` and use that for both the check and `request_focus`.
+   - egui also moves the focus by itself on an arrow key, to the nearest control in that
+     direction. The focused card has to keep the up and down arrows, as `keep_arrows` in
+     beat_strip.rs does for left and right.
+   What Enter does has to be settled first: the code means it to play the moment (a GO), this
+   to-do asks for it to open the card. On a focused button Enter is a click, which selects the
+   card. Whichever it is, a wrong GO in front of people is worse than a missing shortcut.
 
-Done looks like: a UI test in music_tests.rs makes a show on a song, finds the pill by its
-accessible name "At 0:42 - Chorus drop" (the exact time of the fixture), and a second test
-focuses the first card, presses Down, Down, Up, Enter and checks which card is selected and
-opened. A session test shows a drag of the strip moving the Practice picture without pausing the
-cues. docs/perform/cues.md says the new words.
-
-UI/UX: the pill is on each moment's card in the storyboard (Perform). Words: "At 0:42 - Chorus
-drop" when both are known; "At 0:42" when the part has no name; never an empty dash. Keep "Stay
-for 8 s" and "Wait for my click" as they are. The hover keeps the exact time to a tenth for the
-expert. The pill's accessible name is the same sentence, so a screen reader says it. Keyboard:
-Up and Down move between cards, Enter opens the focused card; Space stays GO everywhere (do not
-give Space a second meaning on a card: a wrong GO in front of people is worse than a missing
-shortcut) and say so in docs/reference/shortcuts.md. Focus must be visible on the card by an
-outline, not by colour alone. During a live show a drag on the song strip must not move the real
-wall: it moves the Practice wall only, and when the show is live the strip says "Live: the wall
-follows the show" instead of scrubbing. CHANGELOG line under Changed.
-
-Size: one change. If the drag turns out to need a new preview clock, split it off as its own
-to-do and finish 1 and 2 here.
+Done looks like: a kittest focuses the first card, presses Down, Down, Up, Enter, and checks which
+card is selected and what Enter did. Space stays GO everywhere; docs/reference/shortcuts.md says
+so. Focus is visible on the card by an outline, not by colour alone. docs/perform/cues.md says
+today that Up, Down and Enter work: make it true, or take it out.
 
 ## Docs & ADRs to update
 
-- docs/perform/cues.md or docs/perform/music.md where a person would notice; docs/terms.json for new names; CHANGELOG.md.
+- docs/perform/cues.md (the keys), docs/reference/shortcuts.md, CHANGELOG.md.
+
+Note (2026-12-22, w4/storyboard-pill-names-the-song-part-and-keys): Written 2026-12-22, not built or run: see docs/plans/untested/storyboard-pill-names-the-song-part-and-keys.md
