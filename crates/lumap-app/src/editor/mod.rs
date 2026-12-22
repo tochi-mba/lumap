@@ -195,6 +195,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let told = Rc::new(RefCell::new(None));
     let tell = Rc::clone(&told);
     clean_unsaved_scans(&settings);
+    panels::settings::speakers_start::use_saved_speakers();
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
     launch_for_app.show &= editor.path.is_some();

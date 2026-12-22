@@ -316,6 +316,9 @@ impl LumapApp {
         if actions.put_back {
             self.ask_put_back(None);
         }
+        if actions.realign {
+            self.ask_realign();
+        }
         if actions.camera_release_hold {
             self.live.camera_hold = None;
         } else if actions.camera_hold_toggle {

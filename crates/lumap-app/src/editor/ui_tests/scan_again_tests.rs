@@ -248,6 +248,19 @@ fn a_running_show_and_escape_keep_the_scan_out() {
 }
 
 #[test]
+fn realign_is_refused_while_a_review_waits_and_leaves_it_open() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = reviewing(dir.path());
+    h.state_mut().ask_realign();
+    let app = h.state();
+    assert!(!app.live.put_back.busy(), "not kept for later");
+    let said = app.live.put_back.said.clone().unwrap();
+    assert!(said.contains("Review surface positions"), "{said}");
+    assert!(app.review_open().is_some() && app.panels.scan_sheet);
+}
+
+#[test]
 fn a_waiting_review_leaves_the_keys_to_the_show_and_nothing_loses_it() {
     let _settings = settings_guard();
     let dir = tempfile::tempdir().unwrap();

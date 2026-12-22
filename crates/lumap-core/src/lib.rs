@@ -14,6 +14,7 @@
 //! - [`soundtrack`]: the songs a show plays along its cue list, and when each one sounds.
 //! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
 //! - [`beatmap`]: what was heard in the songs, kept so the show can be made again.
+//! - [`camlearn`]: teaching the camera which zone or sign of the hand drives a parameter.
 //! - [`camview`]: the camera's picture cropped, turned and flipped upright.
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
 //! - [`mapping`]: reusable projector placements, surface warps, masks and scans ("room spots").
@@ -33,6 +34,7 @@ pub mod bedside_dock;
 pub mod behind_door;
 pub mod blend;
 pub mod borrow_colour;
+pub mod camlearn;
 pub mod cammap;
 pub mod camview;
 pub mod cast_rules;

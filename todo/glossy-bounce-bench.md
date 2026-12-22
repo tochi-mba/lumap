@@ -23,3 +23,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 ## Docs & ADRs to update
 
 - docs/plans/one-scan.md, docs/rig/scan.md or scan-details.md where a person would notice; CHANGELOG.md.
+
+Note (2026-12-22, crew4-glossy-bounce-bench): Written 2026-12-22, not built or run: see docs/plans/untested/glossy-bounce-bench.md

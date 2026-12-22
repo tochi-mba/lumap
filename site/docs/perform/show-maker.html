@@ -183,14 +183,37 @@
 <h1 id="the-show-maker">The show maker</h1>
 <p>Let lumap build a whole show from your surfaces and your songs.</p>
 <p><strong>Make the show</strong> on the Show maker card builds a whole show from what is mapped. Every surface
-gets a stack of looks, a scanned projector gets effects that follow its real room (the room's
-edges traced in light, snow that settles on them, marbles that roll down them), and a <a class="term" data-term="cue" href="cues.html">cue</a> list
+but those best kept dark gets a stack of looks, a scanned projector gets effects that follow its
+real room (the room's edges traced in light, snow that settles on them, marbles that roll down them), and a <a class="term" data-term="cue" href="cues.html">cue</a> list
 that runs itself brings them in and out, ending in the dark.</p>
 <p>A surface the scan found out of the projector's focus (a box close to the lens, say) gets
 broad looks only: chases, outlines, wireframes, windows and stars blur away there, so the show
 maker puts aurora on it instead. The surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> and Design's <strong><a class="term" data-term="library" href="../design/library.html">Library</a></strong> say so
 in red (&quot;box is out of focus: no text or thin lines&quot;), and also name a surface the scan read
 badly over (<a class="term" data-term="clipped" href="../rig/scan-details.html#how-the-scan-checks-itself">clipped</a>, washed out by daylight, or soft); hover for the whole story.</p>
+<p>Every surface has a <strong>part</strong>, and its inspector says which: <em>Part in a made show: Star</em>.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The show maker"><table class="api-table">
+<thead><tr><th scope="col">Part</th><th scope="col">What gets it</th><th scope="col">What a made show does with it</th></tr></thead>
+<tbody>
+<tr><td>Stage</td><td>The wall, or a big surface with none like it</td><td>Carries the big looks</td></tr>
+<tr><td>Star</td><td>A door, or else the biggest thing with a name of its own (<em>guitar</em>, <em>logo</em>)</td><td>Gets no looks of its own until the first big part, then comes in; with no big part, or alone on its projector, it is lit from the start</td></tr>
+<tr><td>Chorus</td><td>Two or more of like size and shape</td><td>Smaller looks</td></tr>
+<tr><td>Line</td><td>Something long and thin: a shelf, an edge</td><td>Smaller looks</td></tr>
+<tr><td>Reading place</td><td>Something wide, and high enough for words</td><td>Smaller looks</td></tr>
+<tr><td>Spark</td><td>Any other small thing</td><td>Smaller looks</td></tr>
+<tr><td>Keep dark</td><td>A hidden surface, or one called <em>cables</em>, <em>switch</em>, <em>socket</em> or <em>mirror</em></td><td>No looks of its own</td></tr>
+</tbody></table></div>
+<p>A door that is the biggest thing gets the hits of light as softly as a wall does.</p>
+<p>A look on a wall behind a surface kept dark, and the effects that follow a scanned room, still cross it.</p>
+<p>lumap guesses the part from the surface's name, what you typed in <strong>Also called</strong>, its size and
+its shape. It knows English words only, and the sizes it goes by are first guesses. The last word of
+a name counts: a <em>light switch</em> is kept dark, a <em>cable car</em> is not. A name with <em>mirror</em>, <em>cot</em>, <em>crib</em> or
+<em>exit</em> as a word anywhere in it (but not <em>panel by the mirror</em>) is kept dark, as light there can dazzle somebody or hide the way out. This is a
+guess from a name, not a safety check: look at what the light falls on before people come in. A <em>clock</em> or a
+<em>radiator</em> is lit like any small thing and is never the Star. If every surface is one lumap keeps
+dark, it makes no show and names them. You cannot choose a part yet. To change a
+part, change the name: call a box <em>the door</em> and it is the Star. A show you made before keeps what it has until
+you make it again.</p>
 <p>With songs in the Music card the show is a choreography. lumap listens to each song for its
 <strong>tempo</strong> (how fast it is, in beats per minute or <strong>BPM</strong>), its beats, its <strong>bars</strong> (groups of
 beats: four in most songs, three in a waltz) and how loud each stretch is. It follows a song that

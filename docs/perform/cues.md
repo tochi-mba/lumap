@@ -37,10 +37,13 @@ glance. A moment is one cue that is a part of the show (the hits of a made show 
 they hide behind the moment they flash in). Each card has a small picture of the room with the
 surfaces this moment lights in its colours, the moment's name (double-click it to rename), and two pills.
 
-- The timing pill says when the next moment begins: *Until next song part* (a made show on a
-  song), *Stay for 10 s* or *Stay for 20 s*, any other length under *Custom seconds...*, or
-  *Wait for my click* (pick **Wait for my click (Next)**: the show holds until GO). Point at the
-  pill to see when the moment starts in the show.
+- The timing pill says when the moment comes or how long it stays. On a made show with a song it
+  says when the moment starts and which part of the song it is on, such as "At 0:42 - Big", or
+  only "At 0:42" when lumap heard no parts in the song. Otherwise it says how long the moment
+  stays, or that it waits for you. Click it to choose *Until next song part*, *Stay for 10 s*,
+  *Stay for 20 s*, any other length under *Custom seconds...*, or *Wait for my click* (pick
+  **Wait for my click (Next)**: the show holds until GO). Point at the pill for the start time to
+  a tenth of a second.
 - The transition pill says how the moment comes in: **Snap on the beat** (no fade), **Smooth fade
   (1 s)**, **Slow melt (3 s)** or *Flash blackout* (a fast 0.15 s fade). Another fade length shows
   as its seconds.

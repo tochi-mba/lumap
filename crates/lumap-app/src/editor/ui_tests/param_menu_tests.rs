@@ -113,8 +113,12 @@ fn a_faders_menu_arms_camera_learn_and_clears_its_zones() {
     menu_on(&mut h, Role::Slider, "Master");
     item(&mut h, CAMERA_LEARN);
     assert_eq!(
-        h.state().editor.cam_learn,
-        Some(("/show/master".to_string(), MidiMode::Fader))
+        h.state()
+            .editor
+            .cam_learn
+            .as_ref()
+            .map(|l| (l.address.as_str(), l.mode)),
+        Some(("/show/master", MidiMode::Fader))
     );
     h.state_mut().editor.cam_learn = None;
 

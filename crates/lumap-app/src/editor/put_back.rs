@@ -12,7 +12,9 @@
 //!
 //! It runs only when somebody asks: *Put it back* on the moved-projector bar, beside the
 //! position check's line and last night's note, the go-live sheet's *Re-align*, the live
-//! screen, and the phone remote. Never under Blackout (the dots are light), never while a
+//! screen, and the phone remote. *Re-align* in *It looks wrong* asks for it too
+//! (`ask_realign`), and there a "scan again" offers the re-align scan as a button: no scan ever
+//! starts by itself. Never under Blackout (the dots are light), never while a
 //! show runs (the surfaces cannot move then), and the wall is given back at once when either
 //! comes in the middle of it. While a put-back is asked for or under way no other check or scan
 //! puts its own picture up, and a put-back waits, saying for what, while one has the wall.
@@ -91,8 +93,9 @@ pub(crate) struct PutBack {
     kept: Vec<keep::Kept>,
     /// Writes scans to their folders, one writer a folder.
     writer: keep::ScanWriter,
-    /// The projectors whose last put-back said to scan again, with the scan it was about.
-    scan_again: Vec<(String, usize)>,
+    /// The projectors whose last put-back said to scan again, with the scan it was about and
+    /// what it said.
+    scan_again: Vec<(String, usize, String)>,
     /// What the put-back asked for waits for, once said.
     waiting: Option<&'static str>,
     /// What the last put-back found, in a sentence.
@@ -118,15 +121,23 @@ impl PutBack {
     /// The projectors whose last put-back could not tell and said to scan again, while their
     /// scan is still the one it was about: the go-live check offers the scan for them.
     pub(crate) fn said_scan_again(&self, editor: &super::Editor) -> Vec<String> {
+        self.scan_again_said(editor)
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect()
+    }
+
+    /// The same projectors, each with what its put-back said.
+    fn scan_again_said(&self, editor: &super::Editor) -> Vec<(String, String)> {
         self.scan_again
             .iter()
-            .filter(|(p, id)| {
+            .filter(|(p, id, _)| {
                 editor
                     .scans
                     .get(p)
                     .is_some_and(|s| Arc::as_ptr(&s) as usize == *id)
             })
-            .map(|(p, _)| p.clone())
+            .map(|(p, _, said)| (p.clone(), said.clone()))
             .collect()
     }
 }
@@ -164,6 +175,36 @@ fn sentence(projector: &str, report: &follow::BumpedRealignReport) -> String {
 }
 
 impl LumapApp {
+    /// *Re-align* in *It looks wrong*: the two photos, now or not at all. While something else
+    /// has the wall it is refused, not kept for later. When the photos cannot tell, the window
+    /// says so and offers *Scan again*; no scan starts without that press.
+    pub(crate) fn ask_realign(&mut self) {
+        if refused(self).is_none() {
+            if self.live.put_back.busy() {
+                self.put_back_said(PUT_BACK_BUSY.into(), Instant::now());
+                return;
+            }
+            // Asked for by somebody: a Set up tool is not waited for.
+            self.editor.exit_tool_stage();
+            if let Some(what) = self.wall_taken_by() {
+                self.put_back_said(
+                    format!(
+                        "The picture cannot be put back now: {what}. Press Re-align again when \
+                         the wall is free."
+                    ),
+                    Instant::now(),
+                );
+                return;
+            }
+        }
+        self.ask_put_back(None);
+        if self.live.put_back.busy() {
+            // The results it was pressed in make room; the answer comes in the window.
+            self.close_scan();
+            self.panels.looks_wrong.open = true;
+        }
+    }
+
     /// Somebody asked to put the picture back: of `projector`; else of the scanned projectors
     /// with their window open that the position check found moved, or of all of them when it
     /// found none. Says why when it cannot be now.
@@ -257,8 +298,15 @@ impl LumapApp {
         self.live.put_back.said = Some(text);
     }
 
-    /// Moves the put-back on, every frame: the phone's ask, the photos, the solve, the repair.
+    /// Moves the put-back on, every frame, and tells *It looks wrong* where it is.
     pub(crate) fn tick_put_back(&mut self, now: Instant) {
+        self.move_put_back_on(now);
+        self.panels.looks_wrong.putting_back = self.live.put_back.busy();
+        self.panels.looks_wrong.scan_again = self.live.put_back.scan_again_said(&self.editor);
+    }
+
+    /// One frame of it: the phone's ask, the photos, the solve, the repair.
+    fn move_put_back_on(&mut self, now: Instant) {
         if std::mem::take(&mut self.editor.stage.put_back_asked) {
             self.ask_put_back(None);
         }
@@ -519,11 +567,12 @@ impl LumapApp {
             self.put_back_settled(&projector);
             self.give_alert_back(run);
         } else {
-            // It could not tell: the go-live check offers the scan for this projector now.
+            // It could not tell: the go-live check and It looks wrong offer the scan for this
+            // projector now.
             let id = Arc::as_ptr(&run.scan) as usize;
             let again = &mut self.live.put_back.scan_again;
-            again.retain(|(p, _)| *p != projector);
-            again.push((projector.clone(), id));
+            again.retain(|(p, ..)| *p != projector);
+            again.push((projector.clone(), id, text.clone()));
             self.give_alert_back(run);
         }
         self.put_back_said(text, now);
@@ -545,7 +594,7 @@ impl LumapApp {
         self.live
             .put_back
             .scan_again
-            .retain(|(p, _)| p != projector);
+            .retain(|(p, ..)| p != projector);
     }
 }
 

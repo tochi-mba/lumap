@@ -8,6 +8,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Pass it on, a new room game for one controller: hand it round while it ticks faster and faster, and whoever holds it at the bang is out.
+- Every surface has a part (Stage, Star, Chorus, Line, Spark, Reading place or Keep dark), shown in its inspector: a made show keeps the Star, such as a door, dark until the first big part of the music, and puts no looks on what is best kept dark.
+- *Re-align* in *It looks wrong* puts a bumped projector's picture back from two photos; when they cannot tell it says why and offers *Scan again*, and no scan starts until you press it.
+- The AI Companion card has a list, *What it remembers*, of the names and named spots it knows from this show.
+- A piece's sound can be put where you want it: *From here...* under *Piece sound* opens a small picture of the room where you drag it along the wall and farther away.
+- On a show made on a song, a moment's timing pill says when it starts and which part of the song it is on, with the time to a tenth when you point at it.
 - New look *Wheels that turn*: a panel of still wheels that seem to turn at the edge of your sight and stop when you look straight at them. Film it: the film stands still.
 - New look *Mirror ball spots*: soft spots of warm light sweep slowly over a wall or a door, as if a mirror ball were turning in front of it.
 - New look *The lift*: a lift whose doors open on somewhere else every time, and now and then on somebody already standing there, which may startle. For a door or a tall panel.
@@ -227,6 +233,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- Looks that move with the music never answer more than three beats a second, also with music from other apps and when one show follows another, and what they take from the bass swells and fades instead of stepping.
+- *Put it back* is much less often misled by a cabinet or another thing that was moved in the room; when it cannot tell what moved, it changes nothing and says why. Something that fills a quarter of the picture or more can still mislead it.
+- A scan works out how blurred the projector is in finer steps, so on a softly focused surface it places its readings, and says how far off they may be, more truly.
+- An extra camera's lens bend is now checked against the straight edges in its own photo, as the main camera's is.
+- Camera learn no longer takes the first thing that moves: say whether it is a hand sign or a zone, do it three times, and nothing is tied to it until you say yes.
+- Security: the companion's live camera picture now leaves lumap only for 30 seconds after a person asks a connected AI something, by voice, in lumap or on a paired phone; a program that only polls gets none.
 - Every room effect now starts in a colour of its own instead of white, and Fireflies glow, light the shelves they land on, and send a ring of light across the room now and then. Shows you saved keep their colours.
 - Double-clicking a show file while lumap is already open now opens that show in the open lumap and brings its window forward (asking about unsaved changes first); during a live show, or while lumap is waiting for you to answer a question, it opens nothing and says why.
 - Game Mode now switches on and off whole from OSC (`/game/enabled`), the phone and the lab. During a show the switch lasts only until you leave show mode and is never saved, and a cue GO never ends a game the show has on. A game message lumap can't use is refused with a short reason on the status line and on OSC feedback.
@@ -248,6 +260,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Calibrated surround speakers are in use from the start, opening Settings no longer puts them back to plain stereo, and the Speakers card says when your saved speakers were not found.
 - Room effects no longer speed up or stop after days of running: fireflies still circle a lamp, the wave tank's lamp still hums and Shadow portals' glow still moves after a month. Relief contours' bright lines no longer jump every 12 seconds, fireflies wander up and down as well as sideways (the same at any frame rate), and the outline round someone standing still no longer fizzes in Shadow portals or Wave tank.
 - With a camera on, lumap no longer copies each scan's camera pictures twenty times a second while it draws.
 - *Bioluminescent overgrowth* spreads over most of the wall and then breathes: each vine glows for most of a minute and withers before its place is used again, where the oldest was painted over at full glow after a few seconds and the plant stayed one patch. It also keeps growing the same however long the room is left running.

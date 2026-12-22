@@ -255,7 +255,7 @@ impl LumapApp {
         out
     }
 
-    /// Zones and gestures: learn the next one when asked, otherwise send what changed.
+    /// Zones and gestures: while one is taught it is only counted, otherwise what changed is sent.
     pub(super) fn camera_events(&mut self, seen: &vision::Seen) {
         let mut events: Vec<CamEvent> = seen
             .zones
@@ -266,21 +266,22 @@ impl LumapApp {
             })
             .collect();
         events.extend(self.signs(seen, Instant::now()));
-        if let Some((address, mode)) = self.editor.cam_learn.clone() {
-            if let Some(e) = events.iter().find(|e| e.value >= 0.5) {
-                let key = e.key.clone();
-                let label = key.label();
-                self.editor
-                    .edit(move |p| p.camera.map.learn(key, &address, mode));
-                self.editor.status = format!("Learned: {label}");
-                self.editor.cam_learn = None;
+        // Heard while something is taught too: a sign still held at its end is not pressed anew.
+        let pressed = self.live.presses.tick(&events, &seen.staying);
+        if self.editor.show_mode {
+            // A live show answers people; the card that ends the teaching is not on the screen.
+            self.editor.cam_learn = None;
+        }
+        if let Some(learn) = &mut self.editor.cam_learn {
+            let picture = self.live.hands.picture(seen, Instant::now());
+            if learn.hear(&pressed, picture) {
+                self.editor.status = panels::steps::camera_learn::ASKS.into();
             }
             self.live.previous = events;
             return;
         }
         let clock = self.editor.sources.time();
         // The automations hear of every press, tied to something with Camera learn or not.
-        let pressed = self.live.presses.tick(&events, &seen.staying);
         self.editor.dispatch_camera_rules(&pressed, clock);
         self.editor.note_room_levels(&events, clock);
         self.send_camera_patches(&events, &pressed, clock);

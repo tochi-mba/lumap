@@ -1,6 +1,6 @@
 ---
 id: game-lamp-games
-title: Lamp games: Keep the flame, Hot and cold, Pass it on, with a controller as the only lamp
+title: Lamp games: Keep the flame, and Hot and cold, with a controller as the only lamp
 status: open
 priority: 3
 area: game
@@ -58,11 +58,27 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 
 **Done looks like, besides the test above:** `every_built_in_game_has_a_tile_that_plays_it` covers the three tiles; a UI test sees the greyed tile and its reason with an Xbox pad only; docs/interactive/each-game.md has the three; CHANGELOG.md has a line.
 
-**Split when taken:**
-1. *Pass it on* (no camera).
-2. `Beacon::locate_one` for a running game, with its test (never while carried, found again in under 2.5 s).
-3. *Keep the flame*, with a plain round glow.
-4. *Hot and cold*.
+**Written 2026-12-22, part 1: *Pass it on*** (crates/lumap-core/src/arcade/pass_it_on.rs). One
+controller goes round; whoever is handed it presses to take it, which is how lumap knows who holds
+it. It needs no camera, no light bar and no motion sensing. After a bang the next round waits for
+that press, and no press changes the wall within 0.6 s of the last change.
+
+**What is left, in this order:**
+1. `BeaconScan` finds one lamp for a running game (`locate_one(id)`), with its test: never while
+   the controller is carried, found again in under 2.5 s with a 0.5 s camera. Read in the code
+   2026-12-22: finding a controller today turns every light bar off, not only one
+   (`Lighting::Only`), is refused while `show_mode` is on (`beacon::tick`), and the projectors are
+   already wholly black while it runs (`beacon_running` in crates/lumap-app/src/editor/outputs.rs).
+   So for audit C27 the one behaviour is the one that exists, a black wall for the two looks: a
+   game needs no dimming of its own, only to say "The lamp is taking root" on the laptop. This
+   part changes light and what the wall shows in a show: build and review it, never written-first.
+   Nothing may be lit by the camera's search but the light bar, and it is full white for up to 2 s:
+   weigh a softer light for a controller in somebody's hand.
+2. *Keep the flame*, with a plain round glow. Whether the controller was lifted comes from
+   crates/lumap-session/src/state/pad_carried.rs; it takes 3 s of lying still before it counts as
+   standing there (`STANDS_AFTER`), not the half second the plan above assumes.
+3. *Hot and cold*.
+4. For 2 and 3: the greyed tile with its reason when no controller with a light bar is on.
 
 ## Docs & ADRs to update
 
@@ -79,3 +95,7 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: Find the controller 'blacks out the wall' in what-this-camera-is-good-for and locate_one(id) runs 'with the wall dimmed' in game-lamp-games; both are scan/beacon.rs. One behaviour: say which.
+
+Note (2026-12-22, crew4-game-lamp-games): Written 2026-12-22, not built or run: see docs/plans/untested/game-lamp-games.md
+
+Note (2026-12-22, crew4-game-lamp-games): Reworked after the second reading 2026-12-22, not built or run: see the last section of docs/plans/untested/game-lamp-games.md

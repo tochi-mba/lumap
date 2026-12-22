@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [room-games.md, game-mode.md, ../rig/controllers.md]
 ---
 # Players and their controllers
@@ -14,8 +14,8 @@ controller: orange, blue, green, pink, and others after that. What a game shows 
 hit, a win) shows on Player 1's controller too, also while the room has lamps.
 
 A built-in game takes up to eight players, the controllers in the first seats, each from its first
-press. Only Room Breaker is for one. With more players than a game has places for, a line over the
-cards says who plays, and the others take over when a place is free. What the others do in each
+press. Room Breaker is for one, and Pass it on is one controller that goes round. With more players
+than a game has places for, a line over the cards says who plays, and the others take over when a place is free. What the others do in each
 game: [the room games, one by one](each-game.md).
 
 When every controller is a lamp or runs the show, nobody plays with one. The keyboard still does:

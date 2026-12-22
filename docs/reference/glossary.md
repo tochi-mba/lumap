@@ -2233,7 +2233,7 @@ Also: room canvas.
 
 More about it: [Pieces and the room canvas](../ambient/pieces.md#the-room-canvas).
 
-Used on: [The ambient scene](../ambient/room-switch.md).
+Used on: [The ambient scene](../ambient/room-switch.md), [Ambient sound](../ambient/sound.md).
 
 ### Backdrop
 
@@ -2489,6 +2489,14 @@ More about it: [Ambient sound](../ambient/sound.md).
 
 Used on: [The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md).
 
+### From here...
+
+Opens a small picture of the room where you drag the sound of a piece along the wall or farther away, set its place as two numbers, or put it back on its piece.
+
+Also: Sound across, Sound far away, Back to the piece.
+
+More about it: [Ambient sound](../ambient/sound.md).
+
 ### drone
 
 One long, steady note under everything else. The tanpura is an Indian string instrument that plays it.
@@ -2725,6 +2733,14 @@ A built-in game played to the beat of the music.
 More about it: [The room games, one by one](../interactive/each-game.md#beat-catch).
 
 Used on: [The built-in room games](../interactive/room-games.md), [A game night](../interactive/game-night.md), [What's new in lumap 0.15](whats-new/0-15.md).
+
+### Pass it on
+
+A built-in game for one controller: hand it round while it ticks, and whoever has it at the bang is out.
+
+More about it: [The room games, one by one](../interactive/each-game.md#pass-it-on).
+
+Used on: [Controllers](../rig/controllers.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md).
 
 ### Mote Fetch
 
@@ -3024,9 +3040,9 @@ More about it: [Go live](../perform/go-live.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Wall Sim](../get-started/wall-sim.md), [Files, settings and updates](../get-started/files.md), [Test patterns](../rig/test-patterns.md), [The camera](../rig/camera.md).
 
 <details>
-<summary>and 21 more</summary>
+<summary>and 22 more</summary>
 
-[Scan the room](../rig/scan.md), [The canvas](../design/canvas.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Power and battery](../ambient/power.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [OSC and MIDI](../perform/control.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
+[Scan the room](../rig/scan.md), [Check the alignment](../rig/alignment.md), [The canvas](../design/canvas.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Power and battery](../ambient/power.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [OSC and MIDI](../perform/control.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
 
 </details>
 
@@ -3947,7 +3963,7 @@ Checks what is stopping the picture without a camera, or lets you pick what you 
 
 More about it: [Scan the room](../rig/scan.md#it-looks-wrong).
 
-Used on: [How a scan works](../rig/scan-details.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [How a scan works](../rig/scan-details.md), [Check the alignment](../rig/alignment.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## Perform
 

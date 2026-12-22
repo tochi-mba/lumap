@@ -50,7 +50,7 @@ fn hartley_params<'a>(pts: impl Iterator<Item = &'a Vec2>) -> Option<(f64, f64, 
 
 /// Smallest eigenvector of an `N x N` symmetric matrix via Jacobi rotations.
 /// Returns `(min_eig, second_eig, max_eig, min_vec)`.
-fn jacobi_smallest_n<const N: usize>(
+pub(crate) fn jacobi_smallest_n<const N: usize>(
     mut a: [[f64; N]; N],
     sweeps: usize,
 ) -> (f64, f64, f64, [f64; N]) {

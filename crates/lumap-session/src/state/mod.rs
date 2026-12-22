@@ -8,6 +8,7 @@ use lumap_control::OscServer;
 use lumap_core::project::{Crop, Fit, Playback, Project, SourceKind};
 use lumap_core::undo::{Command, History};
 use lumap_core::{
+    camlearn::CamLearn,
     cues::CueRunner,
     mask::Mask,
     midimap::{MidiEvent, MidiMode},
@@ -265,8 +266,8 @@ pub struct Editor {
     pub hand_cursor: std::collections::HashMap<String, (lumap_core::geom::Vec2, bool)>,
     /// Whether hands are followed, and the paint a wipe took off.
     pub hands: hands::Hands,
-    /// A camera zone or gesture waiting to be learned: the address and the mode.
-    pub cam_learn: Option<(String, MidiMode)>,
+    /// The camera zone or gesture being taught, and what it is for.
+    pub cam_learn: Option<CamLearn>,
     /// Bumped whenever every source is reopened, so the app can attach live room content.
     pub sources_epoch: u64,
     /// The films and pictures of the show just opened that are still on their way.
@@ -865,6 +866,7 @@ mod steps;
 use steps::SetSourceKind;
 pub use steps::Snapshot;
 pub mod stick_rest;
+mod surface_parts;
 pub mod text_places;
 pub mod tool_stage;
 pub mod try_out;

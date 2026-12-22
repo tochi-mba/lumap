@@ -463,7 +463,8 @@ rule each time. A second term (k2), and a bend centre off the middle of the pict
 only when they lower the misfit by more than chance (an F-test at 1 %). When the photo has long
 straight edges, the k1 that makes them straightest is weighed with the light's: if the two
 differ by more than 3 errors, the edges win only when three or more of them lie in different
-parts of the picture.</li>
+parts of the picture. An extra camera's bend is checked the same way, on its own photo of the
+white.</li>
 <li>The gate: the rule is kept only when the middle reading lies within its own error of its
 line, and more than 10 % of the cells stand off the main plane by 3 errors. A flat wall, or a
 camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
@@ -535,16 +536,16 @@ shadows: one number for a photo is then only right on average.</p>
 <h2 id="reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values <a class="heading-link" href="#reading-sub-pixel-positions-from-grey-values" aria-label="Link to: Reading sub-pixel positions from grey values"><span aria-hidden="true">#</span></a></h2>
 <p>After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines
 that position from the exposure-normalized pair differences <code>P_b/g_b - Q_b/h_b</code>. For each 32 px
-camera tile and axis, <code>focus::TileContrast</code> estimates the local Gaussian blur (from eight levels)
-from how fast contrast drops between coarse and fine stripes, while local slope sets the width of
-a one-camera-pixel box. Quarter-pixel template correlation (<code>graycode_softread.rs</code>) scores
-switching, unclipped pairs weighted by <code>1 / noise^2</code> within <code>max(0.75 * band, 12)</code> projector px
-of the rough reading, then fits a parabola through the best three steps. A refined reading is kept
-only when its positive correlation exceeds <code>0.9</code>, no competing peak more than 4 px away comes
-close, and it agrees with the rough bits; otherwise the rough reading stays marked coarse.
-<a class="term" data-term="close-up" href="#how-the-scan-checks-itself">Close-up</a> scans reuse the same reader, and <code>Correspondence::sample</code> / <code>ProjectorMap::sample</code>
-interpolate bilinearly between pixel centres while falling back to the containing pixel across
-depth jumps, holes, and borders.</p>
+camera tile and axis, <code>focus::TileContrast</code> estimates the local Gaussian blur (from levels under
+0.2 px apart up to 4.5 px of blur, wider beyond) from how fast contrast drops between coarse and
+fine stripes, while local slope sets the width of a one-camera-pixel box. Quarter-pixel template
+correlation (<code>graycode_softread.rs</code>) scores switching, unclipped pairs weighted by <code>1 / noise^2</code>
+within <code>max(0.75 * band, 12)</code> projector px of the rough reading, then fits a parabola through the
+best three steps. A refined reading is kept only when its positive correlation exceeds <code>0.9</code>, no
+competing peak more than 4 px away comes close, and it agrees with the rough bits; otherwise the
+rough reading stays marked coarse. <a class="term" data-term="close-up" href="#how-the-scan-checks-itself">Close-up</a> scans reuse the same reader, and
+<code>Correspondence::sample</code> / <code>ProjectorMap::sample</code> interpolate bilinearly between pixel centres
+while falling back to the containing pixel across depth jumps, holes, and borders.</p>
 <h2 id="how-far-off-each-reading-may-be">How far off each reading may be <a class="heading-link" href="#how-far-off-each-reading-may-be" aria-label="Link to: How far off each reading may be"><span aria-hidden="true">#</span></a></h2>
 <p>Every reading the decoder makes carries two errors, across and down in projector pixels, and a
 chance of being plain wrong (off by over four of its errors and over 2 px). They are saved as

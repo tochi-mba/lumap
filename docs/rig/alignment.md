@@ -51,12 +51,14 @@ what moved:
   dots, the camera's move taken out, sit within a camera pixel of where the scan saw them, the
   projector has not moved and is left alone.
 - **One object** (only its dots disagree): nothing changes, and the message names the surface to
-  fit again. A thing that moved never moves the picture.
+  fit again. lumap checks that a thing that moved is not taken for a bumped
+  projector, but it can still be misled, most of all by something that fills a quarter of the
+  picture or more: after moving that, scan again. If a repair looks wrong, **Undo** takes it back.
 - **Nothing** (under one camera pixel): nothing changes.
 
 When the photos cannot tell (half the dots unread, somebody standing in most of the picture, a
-fit that is not clearly better than what is there, a room that looks too different from the scan
-to believe the camera's move, or a projector move larger or more slanted than a knock gives)
+fit that is not clearly better than what is there, something big that moved or stands in the
+picture, a room so dim or plain that the camera's own move cannot be told, or a projector move larger or more slanted than a knock gives)
 nothing changes, and the message says why and to scan again. A scan made before lumap kept these places has them chosen from its own
 photos at the moment of the check, which works the same.
 
@@ -69,6 +71,13 @@ wall (a scan, its *Review surface positions* sheet, Place by light), the status 
 *Put it back* waits for, and the bar stays up until it starts; nothing else lights the wall
 meanwhile. When the photos could not tell, the go-live check's **Re-align** line offers *Scan
 again* instead.
+
+**Re-align** in [It looks wrong](scan.md#it-looks-wrong) takes the same two photos, and the window
+stays open for the answer. When they could not tell, it says why and offers **Scan again**: that
+scans the projector and moves its surfaces to follow. The scan puts bright patterns on the wall, so
+it starts only when you press that button, never by itself, and not under **Blackout** or in show
+mode. While something else has the wall, *Re-align* says what, and does nothing later: press it
+again when the wall is free.
 
 A show that was saved before the repair is saved with it. If it had other changes nobody saved,
 lumap saves nothing by itself: the message ends *Save to keep it.*, and the repaired scan is

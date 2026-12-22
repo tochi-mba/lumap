@@ -54,7 +54,7 @@ own settings stay with the owner in lumap, so over HTTP `vision` and `surfaces` 
 | Method & Path | Payload | Purpose |
 |---|---|---|
 | `GET /api/companion` | - | Returns live `position`, `target`, `mood`, `placement`, `camera_person`, `surfaces`, `vision`, `surface_policy`, `permissions`, `dead_zones`, and `safe_spots`. |
-| `GET /api/companion/view.png` | - | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). |
+| `GET /api/companion/view.png` | - | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). In `live_camera` mode there is a picture only for 30 s after a person's message went to an outside AI (`user_message` with `answered_by: outside_ai`, sent by voice, in lumap or from a paired phone); before and after that it answers `503`, and polling does not change it. Wait for the event, then ask, and ask again after a moment: the first answer may come before the picture is drawn. |
 | `GET /api/companion/zones` | - | Returns per-surface legibility stats (`SurfaceZoneStats`), blurry/shadow/clutter/unmapped rect clusters, scanned `room_features`, and active policies. |
 | `GET /api/companion/events` | `?since=<seq>` | Returns incremental room/companion events (`person_entered`, `person_left`, `placement_clamped`, `notification`, `speech_finished`, `vision_changed`, `ambient_changed`, `user_message`). |
 | `POST /api/companion/vision` | `{"mode"?: "simulated_wall", "mask_blurry_zones"?: true, "mask_fill"?: "transparent", ...}` | Refused to an outside AI ("... The owner changes this in lumap, on the AI Companion card."): the owner sets what the AI sees in lumap. |
@@ -106,7 +106,7 @@ The same requests are MCP tools in the `companion` profile (`companion_ambient`,
 
 `POST /api/companion/mcp` (Streamable HTTP, `?token=` or `Authorization: Bearer`) and `lumap mcp-companion --remote <host:port> --token <key> [--profile companion|show|studio]` (stdio) serve the same tools. The key is the one Connect AI copies for a profile, and it decides the tools: `--profile` may only ask for fewer (see [MCP](mcp.md)). The `companion` profile has:
 
-- reading: `companion_state`, `companion_zones`, `companion_view` (PNG), `companion_events`, `companion_ambient`;
+- reading: `companion_state`, `companion_zones`, `companion_view` (PNG; the live camera only for 30 s after a person's message to you, as `view.png` above), `companion_events`, `companion_ambient`;
 - acting: `companion_move`, `companion_say`, `companion_card`, `companion_mood`, `companion_ambient_change`;
 - setting up (the same bodies as the `POST /api/companion/*` routes): `companion_avatar`, `companion_avatar_rig`, `companion_vision`, `companion_surfaces`, `companion_dead_zones`.
 

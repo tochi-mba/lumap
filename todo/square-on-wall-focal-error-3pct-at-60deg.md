@@ -36,3 +36,5 @@ Size: one change.
 ## Docs & ADRs to update
 
 - The page that describes it under docs/, docs/terms.json for new names, CHANGELOG.md.
+
+Note (2026-12-22, crew-four): Crew four tried a capped one-wall correction of the focal length (branch not landed): with level edges it gains about 0.4 % on the mean aspect error, and with crooked edges about nothing, so it does not reach 3 % at 60 degrees. One wall alone does not hold enough to polish the focal length; this likely needs a second wall or the phone's own focal length (the-phones-focal-length). Given back.

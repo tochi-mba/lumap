@@ -211,3 +211,35 @@ fn a_song_that_cannot_be_heard_says_why_and_a_live_show_changes_nothing() {
     settle(&mut h);
     assert!(h.get_by_label(TRY_AGAIN).accesskit_node().is_disabled());
 }
+
+#[test]
+fn a_made_moments_pill_says_when_it_starts_and_the_part_of_the_song() {
+    let mut h = with_dropped(&["sunrise.flac"]);
+    click(&mut h, "Make the show");
+    wait(&mut h);
+    click(&mut h, "Storyboard");
+    let pills: Vec<String> = h
+        .query_all_by_label_contains("Timing for ")
+        .filter_map(|n| n.accesskit_node().label())
+        .collect();
+    let pill = |says: &str| pills.iter().find(|p| p.ends_with(&format!(": {says}")));
+    for says in [
+        "At 0:00 - Start",
+        "At 0:16 - Big",
+        "At 0:32 - Break",
+        "At 0:40 - Big",
+    ] {
+        assert!(pill(says).is_some(), "{says} is not in {pills:?}");
+    }
+    // Pointed at, it gives the time to a tenth.
+    let big = pill("At 0:16 - Big").unwrap();
+    h.get_by_label(big).scroll_to_me();
+    h.run_steps(20);
+    h.get_by_label(big).hover();
+    // Half a second of a still pointer brings a tooltip up; a step is a quarter of one.
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label_contains("Starts at 0:16.0").count() >= 1,
+        "the hover text has the exact time"
+    );
+}

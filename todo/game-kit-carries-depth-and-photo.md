@@ -31,3 +31,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, lane-next): Written and read on a branch of the fourth crew (w4/game-kit-carries-depth-and-photo, in the backup branch), then built by the lane and SENT BACK: ui_tests::game_tests::the_photo_of_the_room_is_asked_about_and_no_leaves_it_out_of_the_kit fails at its first check, the photo is not in the kit after a yes. One test needed egui_kittest's NodeT trait in scope. A builder starts from that test.

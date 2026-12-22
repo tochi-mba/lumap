@@ -286,6 +286,9 @@ impl Editor {
         self.midi = old.midi.take();
         self.feedback = old.feedback.take();
         self.edit_on_wall = old.edit_on_wall;
+        // Music from other apps plays on into the next show, so its first beat still keeps its
+        // distance from this one's last.
+        self.pulse = old.pulse;
         if self.room_file.is_none() {
             self.room_file.clone_from(&old.room_file);
         }

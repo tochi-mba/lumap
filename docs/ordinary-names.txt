@@ -32,6 +32,8 @@ A colour for each app
 A desk
 A film plays or is held
 A film starts again at its end
+A hand sign
+A light you changed
 A line under the flower
 A line under the timer
 A look moves with the music
@@ -1194,6 +1196,7 @@ Move with the music
 Moved since the scan: P1 (12 px)
 Movement or presence in a camera zone
 Movie night
+Moving in a zone
 Moving item
 Multi-controller harmony
 Music
@@ -1368,6 +1371,7 @@ Palette
 Panel
 PanelState
 Parked
+Part in a made show: Star
 Part of the day
 Participating cameras
 Party
@@ -2807,7 +2811,6 @@ The camera was moved, not P1: ...
 Type the place the weather is for
 What the film would show
 # opens a paragraph of a guide: the guide's own words, no name in the app
-A light you changed
 A second camera
 A tile's menu
 After a new scan

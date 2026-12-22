@@ -46,8 +46,9 @@ impl Editor {
         self.companion.turn_clock = now_secs;
         // The camera view never starts on a yes that was not ticked.
         self.only_ticks_turn_on();
-        // A withdrawn permission (an undo, the lab, a consent) takes the picture down at once.
-        self.withdraw_companion_view_unless_allowed();
+        // A withdrawn permission (an undo, the lab, a consent), or the end of the time a person's
+        // ask gave the camera's picture, takes the picture down at once.
+        self.withdraw_companion_view_unless_allowed(now_inst);
         self.expire_companion_ask(now_secs);
         self.tick_companion_open_hand_hush(now_secs, seen);
         self.tick_memory_pins_from_seen(seen);

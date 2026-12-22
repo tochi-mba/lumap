@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [pieces.md, ../perform/music.md]
 ---
 # Ambient sound
@@ -20,6 +20,16 @@ A sound can follow a track (where a character is at each moment of its film), so
 moves with what is seen and goes muffled while the character is behind a door. This is called
 **spatial sound**. *Near to far* on a piece sets the distance by hand: 0 is close to the wall, 1 is
 quiet and muffled.
+
+**Place a sound by hand.** Pick the piece on the room canvas and press *From here...* under
+*Piece sound*. A small picture opens: the wall is the line, the seat is in front of it, and the space
+above the line is farther away. Drag the dot sideways along the wall and up to send it away. With
+the scene on the wall and its sounds on, you hear it move. The other sounds of the same projector
+are the grey dots, each with the name of its piece. Near the middle of the piece the dot stays on
+the piece and moves with it from then on; *Back to the piece* does the same. The arrow keys move the
+dot too (a tenth at a time with Shift), and *Sound across* and *Sound far away* are the same place
+as numbers. One drag is one undo step. A sound cannot be put beside or behind you yet, and one that
+follows a track has no dot, because the track says where it is.
 
 lumap has six sounds of its own, such as *Rain on the window* and *Night garden*. A **drone** is one
 long, steady note under everything else; the *Tanpura drone* is the sound of the tanpura, an Indian
