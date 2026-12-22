@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details open><summary>Get started</summary><ul>
+            <li><a href="first-light.html">Light up your wall</a></li>
             <li><a href="window.html" aria-current="page">The window</a></li>
             <li><a href="top-bar.html">The top bar and the command palette</a></li>
             <li><a href="wall-sim.html">Wall Sim</a></li>
@@ -143,6 +144,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -200,11 +202,16 @@
 <h1 id="the-window">The window</h1>
 <p>The welcome screen, the five <a class="term" data-term="workspace" href="#the-workspaces">workspaces</a>, and what each side of the window is for.</p>
 <h2 id="the-welcome-screen">The welcome screen <a class="heading-link" href="#the-welcome-screen" aria-label="Link to: The welcome screen"><span aria-hidden="true">#</span></a></h2>
-<p>The welcome screen offers three paths: <strong>Try it</strong> (<em>Start from the demo</em>, or tick <em>One projector
+<p>On a computer that has no shows yet the first card is <strong><a class="term" data-term="light-up-my-wall" href="first-light.html">Light up my wall</a></strong>: the guided way to a
+first show, one question a page (<a href="first-light.html">Light up your wall</a>). Once you have shows it is a plain
+row under <em>Set up my room</em>.</p>
+<p>Below it the welcome screen offers three paths: <strong>Try it</strong> (<em>Start from the demo</em>, or tick <em>One projector
 only</em>; with no projector plugged in it plays in the <a class="term" data-term="practice-wall" href="wall-sim.html">Wall Sim</a> preview), <strong>Set up my room</strong>
 (projector, scan, effect, with a row that shows which steps the open show has done, and what
 each action needs beside it) and <strong>Open a show</strong>. It lists the displays it found once, with
 one <em>Rescan displays</em>.</p>
+<p>At the top is <strong>Party now</strong>: people are at the door, and the mapped room dances to your songs or to
+what is playing on this computer. See <a href="../perform/party.html">A party right now</a>.</p>
 <h2 id="the-workspaces">The workspaces <a class="heading-link" href="#the-workspaces" aria-label="Link to: The workspaces"><span aria-hidden="true">#</span></a></h2>
 <p>Every workspace has a left rail, the canvas in the middle and a right rail. Both rails can be
 dragged wider.</p>
@@ -264,13 +271,16 @@ it. Where lumap can do what is missing, the reason stands under it with a button
 <tbody>
 <tr><td><strong>Scan this projector</strong>, <strong>Scan the room</strong></td><td>Starts the scan with your camera. With no camera, it opens the <em><a class="term" data-term="calibration-studio" href="../rig/calibration-studio.html">Calibration Studio</a></em>, which says what is missing</td></tr>
 <tr><td><strong>Add a projector</strong></td><td>Adds one and leaves you where you are. Pick its display in <a class="term" data-term="rig" href="#rig">Rig</a> later</td></tr>
-<tr><td><strong>Turn on Speak aloud</strong>, <strong>Avoid blurry zones</strong> and others like them</td><td>Ticks the box the control waits for, in place</td></tr>
+<tr><td><strong>Add a surface</strong></td><td>Adds one as large as the projector's picture and leaves you where you are. Fit its corners in Design later</td></tr>
+<tr><td><strong>Unlock this surface</strong>, <strong>Copy the selected surface</strong>, <strong>Select the surface</strong></td><td>Does that one thing from the canvas's menus, and then offers what you were after</td></tr>
+<tr><td><strong>End blackout</strong></td><td>Brings the picture back on every projector</td></tr>
+<tr><td><strong>Turn on Speak aloud</strong>, <strong>Turn on Vibration</strong>, <strong>Avoid blurry zones</strong> and others like them</td><td>Ticks the box the control waits for, in place</td></tr>
 </tbody></table></div>
 <p>lumap remembers what you were about to do. When the scan is done or the projector is there, one
 line says so and offers it, for example <em>The scan is done.</em> with <strong>Check on the wall</strong>. A press
 takes you back to where you were and does it. Nothing happens by itself: <strong>Not now</strong> puts the line
 away, and so does calling the scan off. The buttons work with the keyboard and by touch. While a
-show runs they are not there.</p>
+show runs, none of them changes it: they are not there, or are greyed out and say so.</p>
 <h2 id="starter-and-studio">Starter and Studio <a class="heading-link" href="#starter-and-studio" aria-label="Link to: Starter and Studio"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Starter</strong> (the default) and <strong>Studio</strong> are remembered between runs. Neither hides a <a class="term" data-term="workspace" href="#the-workspaces">workspace</a>
 or a card. Studio opens a few sections that Starter leaves folded: <em>OSC addresses</em> in Perform's
@@ -296,12 +306,14 @@ round</em>). Profiles save automatically per computer and audio device configura
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
+            <li><a href="first-light.html">Light up your wall</a><span>From opening lumap for the first time to something beautiful on your wall, one question a page.</span></li>
             <li><a href="top-bar.html">The top bar and the command palette</a><span>What every button along the top does, and how to jump to anything by typing its name.</span></li>
             <li><a href="../rig/projectors.html">Projectors and displays</a><span>Tell lumap which projector is plugged into which display.</span></li>
             <li><a href="../design/surfaces.html">Surfaces</a><span>Add a surface and set how strong, how bright and how much of its content shows.</span></li>
             <li><a href="../perform/console.html">The Perform console</a><span>Every button you run the show with, and why one is greyed out.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="first-light.html"><span>Previous</span>Light up your wall</a>
             <a class="next" rel="next" href="top-bar.html"><span>Next</span>The top bar and the command palette</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/window.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20window&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwindow.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>

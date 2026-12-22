@@ -2,6 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://tochi-mba.github.io/lumap/</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/first-light.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/window.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/top-bar.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/wall-sim.html</loc></url>
@@ -79,6 +80,7 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/show-maker.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/control.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/go-live.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/perform/party.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/setlists.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/recording.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/beat-cut.html</loc></url>

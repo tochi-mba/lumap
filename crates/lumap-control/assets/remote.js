@@ -37,6 +37,9 @@ const blankState = () => ({
   moments: null,
   memory_pins: null, window: null,
   secure_port: null, wall: '',
+  room_surfaces: [], wall_items: [], phone_pointers: [],
+  sketch: null, soundboard: null, shortcuts: null, private_inbox: null, screens: [],
+  allow_phone_pointer: false, allow_remote_keyboard: false, auto_locked: false,
 });
 const state = blankState();
 const sync = {
@@ -401,6 +404,17 @@ function applyState(s) {
   state.window = s.window || null;
   state.secure_port = s.secure_port || null;
   state.wall = s.wall || '';
+  state.room_surfaces = s.room_surfaces || [];
+  state.wall_items = s.wall_items || [];
+  state.phone_pointers = s.phone_pointers || [];
+  state.sketch = s.sketch || null;
+  state.soundboard = s.soundboard || null;
+  state.shortcuts = s.shortcuts || null;
+  state.private_inbox = s.private_inbox || null;
+  state.screens = s.screens || [];
+  state.allow_phone_pointer = !!s.allow_phone_pointer;
+  state.allow_remote_keyboard = !!s.allow_remote_keyboard;
+  state.auto_locked = !!s.auto_locked;
   applyRole(s.role);
   playFromState(state.game);
   watchRoomLight();

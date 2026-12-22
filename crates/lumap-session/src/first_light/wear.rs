@@ -121,6 +121,7 @@ fn add_projector(show: &mut Project, (width, height): (u32, u32), on: Option<&Mo
             x: d.x,
             y: d.y,
         }),
+        display: None,
         overlay: None,
         scan: None,
     });

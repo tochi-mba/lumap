@@ -20,7 +20,8 @@ fn rig() -> Rig {
 impl Rig {
     fn photo(&self, name: &str) -> PathBuf {
         let path = self.dir.path().join(name);
-        image::RgbaImage::from_pixel(40, 30, image::Rgba([9, 80, 200, 255]))
+        // No alpha: a JPEG cannot be written with one.
+        image::RgbImage::from_pixel(40, 30, image::Rgb([9, 80, 200]))
             .save(&path)
             .unwrap();
         path
@@ -202,7 +203,7 @@ fn one_on_each_starts_where_they_were_let_go_and_goes_from_left_to_right() {
     assert!(r.e.project.source("c").is_some(), "in the Library");
     assert_eq!(
         r.e.status,
-        "3 files are on 2 surfaces. The other one is in the Library."
+        "2 files are on 2 surfaces. The other one is in the Library."
     );
     assert!(r.e.undo());
     assert!(r.e.project.source("a").is_none(), "one step");

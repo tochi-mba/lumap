@@ -44,6 +44,7 @@ test('the page is five tabs, a thumb bar for each, and no inline code', () => {
       '/remote.js',
       '/remote-live.js',
       '/remote-link.js',
+      '/remote-invite.js',
       '/remote-show.js',
       '/remote-companion.js',
       '/remote-play.js',
@@ -628,6 +629,7 @@ test('the Room tab: ambient, the style pack, the lamp and a notice', async () =>
   assert.equal(h.$('ambient').textContent, 'Scene comes back in 12 s: now');
   assert.equal(h.$('ambient-state').textContent, 'off');
   assert.equal(h.$('ambient-sound').textContent, 'Mute');
+  assert.equal(h.$('ambient-sound').getAttribute('aria-pressed'), 'false', 'it sounds');
   assert.equal(h.$('ambient-sound-level-pct').textContent, '50%');
   assert.equal(h.$('ambient-style-pack').value, 'none');
   assert.equal(h.$('room-dot').hidden, true);

@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -143,6 +144,7 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html" aria-current="page">Go live</a></li>
+            <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
             <li><a href="beat-cut.html">Takes and beat cut</a></li>
@@ -184,6 +186,7 @@
           <li class="level-2"><a href="#in-short">In short</a></li>
           <li class="level-2"><a href="#a-film-made-in-another-program">A film made in another program</a></li>
           <li class="level-2"><a href="#the-displays-stay-on">The displays stay on</a></li>
+          <li class="level-2"><a href="#if-the-computer-sleeps">If the computer sleeps</a></li>
           <li class="level-2"><a href="#show-clock-and-buffer-wait">Show clock and buffer wait</a></li>
         </ul>
       </nav>
@@ -240,6 +243,16 @@ a show that runs on <a class="term" data-term="cue" href="cues.html">cues</a>, <
 it. The hold ends when the last projector window closes. This works on Windows and macOS; on
 Linux turn screen blanking off yourself for the show. A lock that a company policy forces after
 a fixed time is not lumap's to prevent.</p>
+<h2 id="if-the-computer-sleeps">If the computer sleeps <a class="heading-link" href="#if-the-computer-sleeps" aria-label="Link to: If the computer sleeps"><span aria-hidden="true">#</span></a></h2>
+<p>A lid closed by mistake does not run the show without you. While the computer sleeps, or
+something holds lumap up for more than two seconds, the show stands still. When lumap draws again
+the show goes on from where it was: the look, the film, the fade, the song, the <a class="term" data-term="cue" href="cues.html">cue</a> that follows by
+itself and any countdown. The status line says for how long nothing was drawn. If a song played on
+through such a hold-up, the show goes on where the song is.</p>
+<p>What belongs to a time of day keeps to the clock: clocks on the wall, quiet hours, the parts of the
+day, timed rules and <em>for 10 minutes</em> in a rule. A computer screen shown on the wall is covered when
+the computer wakes; uncover it when you want it seen.</p>
+<p>To move on, press <strong><a class="term" data-term="go" href="cues.html">GO</a></strong>, or drag the bar of the running show to where it should be.</p>
 <h2 id="show-clock-and-buffer-wait">Show clock and buffer wait <a class="heading-link" href="#show-clock-and-buffer-wait" aria-label="Link to: Show clock and buffer wait"><span aria-hidden="true">#</span></a></h2>
 <p>In live shows with a soundtrack, audio is the authoritative clock for <a class="term" data-term="cue" href="cues.html">cues</a> and surface videos
 (see <a href="music.html">Music</a>). Under <strong>Audio and video sync</strong> on the Music card, choose <strong><a class="term" data-term="keep-audio-and-video-locked-wait-on-buffer" href="music.html#audio-and-video-sync">Keep audio and video locked (wait on buffer)</a></strong> (default) to
@@ -257,7 +270,7 @@ up and re-seeks.</p>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="control.html"><span>Previous</span>OSC and MIDI</a>
-            <a class="next" rel="next" href="setlists.html"><span>Next</span>Setlists</a>
+            <a class="next" rel="next" href="party.html"><span>Next</span>A party right now</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/go-live.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Go%20live&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fgo-live.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>

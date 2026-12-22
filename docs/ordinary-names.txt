@@ -236,7 +236,6 @@ Bind Quick Pin
 Black
 Blend
 Blend check (white)
-Blends need two projectors that overlap
 Blink
 Blink every (s)
 Block surface
@@ -811,6 +810,8 @@ Glowing orb
 Go here next
 Go live anyway
 Go live now
+Go on lighting up my wall
+Go on without a camera
 Goes at
 Gold
 Good spot - take the photo
@@ -895,6 +896,7 @@ How solid a surface is
 How solid one piece is
 How strongly they vibrate
 Hz
+I have no projector here
 I heard nothing
 I see someone
 Idle
@@ -1083,8 +1085,10 @@ Locked while the show is live
 Lon
 Look & Feel
 Look again
+Look at my wall
 Look closer
 Look closer with the camera
+Look for a camera again
 Look for cameras again
 Look for displays again
 Look for newly connected phone webcams now
@@ -1426,6 +1430,7 @@ Picture brightness
 Picture size
 Piece all day
 Fill
+Plug in your projector
 Put back
 Put back as left.take-back
 Read this scan again
@@ -1611,7 +1616,6 @@ Remote: off
 Remote: on
 Remove
 Remove cast rule
-Remove entry from playlist
 Remove from ambient
 Remove from group
 Remove from show
@@ -2125,6 +2129,8 @@ That lamp's brightness, of the room's
 That player's colour
 The camera
 The camera did not see
+The camera does not see the light
+The camera is not ready
 The camera missed this side
 The camera moved since the scan
 The computer is busy
@@ -2133,6 +2139,7 @@ The music has lost a file: ...
 The phone game pad's launch button
 The phone game pad's restart button
 The phone game pad's stick
+The projector is gone
 The room notices whether somebody is there
 The room through this extra camera
 The same corner, down the picture
@@ -2148,6 +2155,7 @@ Their Cross (A)
 Their left stick, when it changes
 THEN DO
 Then go on by itself
+They are all projectors
 Thinking
 This file is missing
 This list
@@ -2208,6 +2216,7 @@ Try a look
 Try again
 Try again carefully (slower, for daylight)
 Try an effect on the wall
+Try another display
 Try bounce
 Try it
 Try it for real
@@ -2225,6 +2234,7 @@ Turn piece off
 Turn piece on
 Turn rule off
 Turn rule on
+Turn the camera a little
 Turn the camera off
 Turn the camera on again
 Turn the camera's picture

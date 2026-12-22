@@ -172,10 +172,12 @@ fn a_bare_wall_or_no_scan_gives_a_guess_that_says_so() {
     let s = made(&[bare_wall()], &wall, &l);
     assert_eq!(s.shape_guess(), Some(ShapeGuess::AsSeen));
     assert_eq!(s.masks.len(), 1);
-    // The outline is on two walls at once: no one rectangle, so the box as it always was.
-    let left = Face::new([-1.5, 0.2, 3.0], 45.0, 0.0, [1.5, 3.0], 200);
-    let right = Face::new([0.6, 0.2, 3.0], -45.0, 0.0, [1.5, 3.0], 150);
-    let across: Vec<Vec2> = [(0.19, 0.4), (0.42, 0.42), (0.4, 0.62), (0.21, 0.65)]
+    // The outline is on two walls at once, one two metres before the other: no one rectangle, so
+    // the box as it always was. (Across the corner of a room this small, one plane fits both
+    // walls within what a scan can tell.)
+    let left = Face::new([-1.5, 0.2, 4.6], 0.0, 0.0, [2.5, 3.0], 200);
+    let right = Face::new([1.7, 0.2, 2.4], 0.0, 0.0, [1.5, 3.0], 150);
+    let across: Vec<Vec2> = [(0.3, 0.4), (0.59, 0.42), (0.57, 0.62), (0.32, 0.65)]
         .map(|(x, y)| Vec2::new(x, y))
         .to_vec();
     let (mut editor, output) = scanned(&[left, right]);

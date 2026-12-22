@@ -41,7 +41,10 @@ fn the_library_names_a_lost_file_and_its_button_brings_the_picture_back() {
     fake(&mut h, move |d| d.media = vec![chosen]);
     click(&mut h, "Relink file of poster");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while h.query_by_label("No picture: poster").is_some() {
+    // The words go first and the picture is read on its own thread: wait for both.
+    while h.query_by_label("No picture: poster").is_some()
+        || h.state().editor.sources.frame("poster").is_none()
+    {
         assert!(std::time::Instant::now() < deadline, "it never came back");
         settle(&mut h);
         std::thread::sleep(std::time::Duration::from_millis(5));

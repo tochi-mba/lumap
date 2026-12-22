@@ -98,6 +98,7 @@ test('strict web hygiene: no inline JS/CSS, no HTML sinks, no en/em dashes', () 
       '/remote.js',
       '/remote-live.js',
       '/remote-link.js',
+      '/remote-invite.js',
       '/remote-show.js',
       '/remote-companion.js',
       '/remote-play.js',

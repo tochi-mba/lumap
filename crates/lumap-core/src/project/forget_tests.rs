@@ -384,8 +384,28 @@ fn deleting_a_wall_takes_it_out_of_every_typed_place() {
         ["zone_rule", "cue_rule", "mixed", "nothing_yet"]
     );
     let mixed = &p.rules[2].actions;
-    assert_eq!(mixed.len(), 7);
-    assert_eq!(mixed[0], path_light(&["logo"]));
+    assert_eq!(
+        *mixed,
+        [
+            path_light(&["logo"]),
+            param(&format!("/output/{BEAM}/gamma")),
+            param(&format!("/source/{SPARE}/speed")),
+            param("/ambient/piece/halo/layer/glowlayer/opacity"),
+            RuleAction::CreatureAct {
+                creature: SPARE.into(),
+                pose: "greet".into(),
+            },
+            RuleAction::EffectMoment {
+                effect: SPARE.into(),
+            },
+            RuleAction::CueGo { cue: CUE.into() },
+            RuleAction::FlashSurface {
+                surface: "logo".into(),
+                rgb: [0, 255, 0],
+                duration_ms: 500,
+            },
+        ]
+    );
     // Nothing acts on more walls than before: an emptied list never becomes "every wall".
     assert!(!p.companion.enabled, "its only allowed wall went");
     assert_eq!(p.companion.blocked_surfaces, ["logo"]);

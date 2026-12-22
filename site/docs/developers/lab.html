@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -143,6 +144,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -510,7 +512,7 @@ client with <code>--help</code> for its commands.</p>
 <tr><td><code>step</code>, <code>select</code></td><td>the step tabs; clicking a projector, surface, content or cue (<code>&quot;what&quot;: &quot;cue&quot;</code> picks it in the cue list)</td></tr>
 <tr><td><code>map_room</code></td><td>the finished scan's and the canvas strip's &quot;Use these&quot;: optional <code>&quot;projector&quot;</code> (every scanned one without it) and <code>&quot;leave_out&quot;: [&quot;door&quot;]</code>; answers <code>surfaces</code> and <code>said</code>. <code>GET /lab/found/&lt;projector&gt;</code> says how each place stands (<code>name</code>, <code>map</code>: <code>on</code>, <code>off</code> or <code>in_show</code>, <code>surface</code>, <code>left_out_because</code>)</td></tr>
 <tr><td><code>add_surface</code>, <code>rename_surface</code>, <code>straight_screen</code>, <code>outline_surface</code></td><td>&quot;+ surface&quot; (accepts optional <code>&quot;name&quot;</code> and <code>&quot;corners&quot;</code>); Rename surface (both also work live when idle); Map's &quot;+ Add&quot; ▸ &quot;<a class="term" data-term="straight-screen" href="../design/whole-room.html#map-with-the-wall">Straight screen</a>&quot;; &quot;Tools&quot; ▸ &quot;Pick Surface&quot;</td></tr>
-<tr><td><code>set_corners</code>, <code>square_surface</code>, <code>snap_edges</code>, <code>make_level</code>, <code>pin</code>, <code>unpin</code></td><td>dragging corners; the surface inspector's &quot;<a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Fit to scan</a>&quot; ▸ &quot;Square to the object&quot;, &quot;Snap to edges&quot;, &quot;Make level&quot;; &quot;Tools&quot; ▸ &quot;Pin a point&quot;</td></tr>
+<tr><td><code>set_corners</code>, <code>square_surface</code>, <code>snap_edges</code>, <code>make_level</code>, <code>pin</code>, <code>unpin</code></td><td>dragging corners; the surface inspector's &quot;<a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Fit to scan</a>&quot; ▸ &quot;Square to the object&quot;, &quot;Snap to edges&quot; (answers <code>moved</code>, and <code>said</code>: which sides it left alone and why), &quot;Make level&quot;; &quot;Tools&quot; ▸ &quot;Pin a point&quot;</td></tr>
 <tr><td><code>room_edge</code></td><td>the library's &quot;Light on the room's edges&quot;: a row's switch and its look, &quot;All on&quot;, &quot;All off&quot;</td></tr>
 <tr><td><code>align_check</code></td><td>&quot;Check alignment of all surfaces&quot;; a surface inspector's &quot;Check alignment&quot;; the sheet's &quot;Apply corrections&quot;</td></tr>
 <tr><td><code>scan_closer</code></td><td>a surface's &quot;Scan closer&quot;; the sheet's &quot;Skip the close-up checks&quot;</td></tr>

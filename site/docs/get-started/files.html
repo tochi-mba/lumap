@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details open><summary>Get started</summary><ul>
+            <li><a href="first-light.html">Light up your wall</a></li>
             <li><a href="window.html">The window</a></li>
             <li><a href="top-bar.html">The top bar and the command palette</a></li>
             <li><a href="wall-sim.html">Wall Sim</a></li>
@@ -143,6 +144,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
@@ -182,6 +184,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#show-files">Show files</a></li>
           <li class="level-2"><a href="#earlier-versions">Earlier versions</a></li>
+          <li class="level-3"><a href="#a-show-from-a-newer-lumap">A show from a newer lumap</a></li>
           <li class="level-2"><a href="#settings">Settings</a></li>
           <li class="level-2"><a href="#one-lumap-at-a-time">One lumap at a time</a></li>
           <li class="level-2"><a href="#larger-text-and-screen-readers">Larger text and screen readers</a></li>
@@ -241,6 +244,17 @@ through and the status bar says there may be nothing to go back to. <code>lumap 
 <code>lumap import-mapping</code> and <code>lumap new --force</code> keep a copy too before they write over a show.</p>
 <p>A show file that no longer opens at all: copy the newest file from its <code>.history</code> folder to
 beside the show, and open that.</p>
+<h3 id="a-show-from-a-newer-lumap">A show from a newer lumap <a class="heading-link" href="#a-show-from-a-newer-lumap" aria-label="Link to: A show from a newer lumap"><span aria-hidden="true">#</span></a></h3>
+<p>A newer lumap can write settings that an older one does not know. Such a show opens, and the status
+line names what this lumap does not know. Nothing is lost by opening it, only by saving over it, so
+<strong>Save</strong> asks first:</p>
+<ul>
+<li><strong>Save as a copy…</strong> puts your work in a new file and goes on there. The first file stays as it is,
+and a newer lumap opens it with everything in it.</li>
+<li><strong>Save and drop them</strong> saves over the file without the parts it named.</li>
+</ul>
+<p>During a show nothing asks: Save puts a copy beside the show and says where. What you change live is
+not written into the first file by itself either; it stays in this window until you save. <code>lumap migrate</code> wants a file of its own to write to (<code>--out</code>). Updating lumap is the other way out.</p>
 <h2 id="settings">Settings <a class="heading-link" href="#settings" aria-label="Link to: Settings"><span aria-hidden="true">#</span></a></h2>
 <p>Preferences live in <code>settings.toml</code> in the OS config directory (<code>%APPDATA%\lumap</code> on
 Windows; <code>LUMAP_CONFIG_DIR</code> overrides): recent files, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> port, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> port, OSC feedback

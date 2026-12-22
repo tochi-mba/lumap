@@ -59,6 +59,11 @@ pub(super) struct Taken {
 }
 
 impl Taken {
+    /// When the photos were done, in seconds since 1970.
+    pub(super) fn when(&self) -> u64 {
+        self.end.taken
+    }
+
     /// Ends the list, with whether the scan was laid over the one before. Waits for the disk.
     pub(super) fn keep(mut self, merged: bool) {
         self.end.merged = merged;

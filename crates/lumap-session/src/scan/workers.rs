@@ -81,6 +81,9 @@ impl ScanSession {
                             data.views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
                             // On the disk, or given up, before the folder may be moved.
                             if let Some(taken) = taken {
+                                // One time for the scan and its photos: read again, they give
+                                // the same scan.
+                                data.stats.taken = taken.when();
                                 taken.keep(data.stats.merged);
                             }
                             save_whole(&data, &color, spot).map(|()| landed(data))

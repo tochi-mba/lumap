@@ -56,6 +56,7 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -143,6 +144,7 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html" aria-current="page">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
+            <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
             <li><a href="beat-cut.html">Takes and beat cut</a></li>
@@ -182,6 +184,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#osc">OSC</a></li>
           <li class="level-2"><a href="#midi-learn">MIDI learn</a></li>
+          <li class="level-2"><a href="#undo-and-what-is-moved-live">Undo and what is moved live</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -251,6 +254,14 @@ wall snapshot</em> and <em>Master to 0%</em>) have <em>Fade master to black</em>
 down over three seconds and back to where it was, live in <a class="term" data-term="show-mode" href="go-live.html">show mode</a>, stopped wherever it is by
 a hand on the fader. The <a class="term" data-term="output-pill" href="../get-started/top-bar.html">output pill</a> has <em>Open all placed windows</em>, <em>Identify all</em> and <em>Stage
 Layout</em>.</p>
+<h2 id="undo-and-what-is-moved-live">Undo and what is moved live <a class="heading-link" href="#undo-and-what-is-moved-live" aria-label="Link to: Undo and what is moved live"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Undo takes back what you edited. A value that a controller, a phone, the desk or a cue has moved
+since stays where it is now.</strong> Redo does the same.</p>
+<p>So you can undo a surface you added an hour ago, and the faders of this evening stay where the hands
+on them left them. If you set a value yourself and a controller moved it after that, Undo leaves it
+too, and the status line says so: <em>Undone. Logo opacity stays as it was set live.</em> If you set it after
+the controller did, it is your edit, and Undo puts it back to where the controller had it. A film
+that plays goes on playing.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -261,7 +272,7 @@ Layout</em>.</p>
             <a class="prev" rel="prev" href="show-maker.html"><span>Previous</span>The show maker</a>
             <a class="next" rel="next" href="go-live.html"><span>Next</span>Go live</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/control.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20and%20MIDI&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcontrol.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/control.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20and%20MIDI&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcontrol.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

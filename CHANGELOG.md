@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Camera content follows the show's main camera; the button that stops a phone, the choices after a web page fails and the whole Menu stay in reach; the candle-coloured light is now called Candle glow.
+- Wire cube can no longer flash more than three times a second, and moving the camera right after a scan no longer loses the move.
 - Open lumap for the first time and press **Light up my wall**: it lights your projector, looks at the wall through your camera and saves a show, one question a page.
 - *Snap to edges* now moves a side only when the scan shows which edge you meant, says which sides it left alone and why, and is in the surface's right-click menu.
 - A running setlist can be changed, Undo leaves what was moved live, a show from a newer lumap is never saved over unasked, and after the computer sleeps the show goes on from where it was.
