@@ -1,9 +1,10 @@
 //! The engine starter packs inside the Complete Game Kit: the Unity scripts and shaders for the
-//! Built-in, URP and HDRP pipelines, and the Godot 4 scripts and shader. The files are the ones
-//! in `examples/unity-starter` and `examples/godot-starter`, built in, so the kit and the
-//! examples never drift apart.
+//! Built-in, URP and HDRP pipelines, the Godot 4 scripts and shader, and the `TouchDesigner`
+//! script. The files are the ones in `examples/unity-starter`, `examples/godot-starter` and
+//! `examples/touchdesigner-starter`, built in, so the kit and the examples never drift apart.
 
 use lumap_core::game::{StageKit, UNITY_BAKED_WARP_SHADER};
+use std::path::Path;
 
 /// Which parts of the Complete Game Kit to write beside `stage.json` and `stage_template.png`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,6 +20,8 @@ pub struct KitPacks {
     pub unity_hdrp: bool,
     /// Godot 4.
     pub godot: bool,
+    /// The script that builds a network in `TouchDesigner`.
+    pub touchdesigner: bool,
 }
 
 impl KitPacks {
@@ -29,6 +32,7 @@ impl KitPacks {
         unity_urp: true,
         unity_hdrp: true,
         godot: true,
+        touchdesigner: true,
     };
     /// `stage.json` and the template only.
     pub const NONE: Self = Self {
@@ -37,6 +41,7 @@ impl KitPacks {
         unity_urp: false,
         unity_hdrp: false,
         godot: false,
+        touchdesigner: false,
     };
 
     /// True when any Unity pipeline is chosen (the shared scripts come with each).
@@ -108,6 +113,30 @@ const GODOT_FILES: [(&str, &str); 4] = [
     ),
 ];
 
+/// The `TouchDesigner` script, by its path in the kit.
+const TOUCHDESIGNER_SCRIPT: (&str, &str) = (
+    "touchdesigner/lumap_touchdesigner.py",
+    include_str!("../../../../examples/touchdesigner-starter/lumap_touchdesigner.py"),
+);
+/// The `TouchDesigner` starter's guide.
+const TOUCHDESIGNER_README: &str =
+    include_str!("../../../../examples/touchdesigner-starter/README.md");
+/// The line of the script that names the kit's folder.
+const TOUCHDESIGNER_KIT_LINE: &str = "\nKIT = \"\"\n";
+
+/// The `TouchDesigner` script for the kit in `dir`, which it is told of, so that nobody types a
+/// path. A JSON string is a Python one too, with its backslashes doubled.
+#[must_use]
+pub fn touchdesigner_script(dir: &Path) -> String {
+    let dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let named = serde_json::Value::from(&*dir.to_string_lossy());
+    TOUCHDESIGNER_SCRIPT.1.replace("\r\n", "\n").replacen(
+        TOUCHDESIGNER_KIT_LINE,
+        &format!("\nKIT = {named}\n"),
+        1,
+    )
+}
+
 /// The URP baked warp shader.
 const URP_SHADER: &str =
     include_str!("../../../../examples/unity-starter/urp/LumapBakedWarpURP.shader");
@@ -118,9 +147,9 @@ const HDRP_SHADER: &str =
 const UNITY_README: &str = include_str!("../../../../examples/unity-starter/README.md");
 
 /// Every starter file `packs` asks for, as `(path in the kit, contents)`, the kit's own
-/// `README.md` (written for `kit`) first.
+/// `README.md` (written for `kit`) first. `dir` is the folder the kit goes to.
 #[must_use]
-pub fn pack_files(packs: KitPacks, kit: &StageKit) -> Vec<(String, String)> {
+pub fn pack_files(packs: KitPacks, kit: &StageKit, dir: &Path) -> Vec<(String, String)> {
     let mut files = vec![("README.md".to_string(), readme(packs, kit))];
     if packs.unity() {
         files.push(("unity/README.md".into(), UNITY_README.into()));
@@ -163,6 +192,13 @@ pub fn pack_files(packs: KitPacks, kit: &StageKit) -> Vec<(String, String)> {
             lumap_core::game::godot_spatial_audio_helper().to_string(),
         ));
     }
+    if packs.touchdesigner {
+        files.push((TOUCHDESIGNER_SCRIPT.0.into(), touchdesigner_script(dir)));
+        files.push((
+            "touchdesigner/README.md".into(),
+            TOUCHDESIGNER_README.into(),
+        ));
+    }
     if packs.unity() || packs.godot {
         files.push((
             "unreal/LumapStageAdapter.h".into(),
@@ -200,6 +236,13 @@ fn readme(packs: KitPacks, kit: &StageKit) -> String {
     }
     if packs.godot {
         parts.push("- `godot/`: Godot 4 scripts and shader (see `godot/README.md`).".to_string());
+    }
+    if packs.touchdesigner {
+        parts.push(
+            "- `touchdesigner/`: a script that builds the network in TouchDesigner, for this \
+             folder (see `touchdesigner/README.md`)."
+                .to_string(),
+        );
     }
     let roles: Vec<String> = kit
         .surfaces

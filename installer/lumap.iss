@@ -57,7 +57,7 @@ ChangesAssociations=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-SelectTasksLabel2=Choose how {#AppName} should be set up, then click Next.%n%nIt installs for you only, without administrator rights, and brings its own ffmpeg for video, the user guides (docs folder) and the Unity and Godot game starter packs (examples folder).
+SelectTasksLabel2=Choose how {#AppName} should be set up, then click Next.%n%nIt installs for you only, without administrator rights, and brings its own ffmpeg for video, the user guides (docs folder) and the Unity, Godot and TouchDesigner starter packs (examples folder).
 FinishedHeadingLabel=Ready for the wall
 FinishedLabelNoIcons={#AppName} is installed. Plug in the projector, switch it on and start lumap. The welcome page does the rest.
 FinishedLabel={#AppName} is installed. Plug in the projector, switch it on and start lumap. The welcome page does the rest.

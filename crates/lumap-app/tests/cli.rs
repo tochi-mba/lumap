@@ -407,6 +407,9 @@ fn export_stage_complete_writes_the_whole_game_kit() {
         .join("unity/hdrp/LumapBakedWarpHDRP.shader")
         .exists());
     assert!(kit_dir.join("godot/lumap_stage.gd").exists());
+    let script =
+        std::fs::read_to_string(kit_dir.join("touchdesigner/lumap_touchdesigner.py")).unwrap();
+    assert!(!script.contains("\nKIT = \"\"\n"), "it knows its folder");
 }
 
 #[test]

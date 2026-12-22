@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [game-kit.md, ../reference/osc.md]
 ---
 # Unity, step by step
@@ -97,8 +97,8 @@ walls.
 
 ## Other engines
 
-Godot, Unreal, TouchDesigner or your own program work the same way, if it can publish a Spout sender
-on Windows and read JSON:
+TouchDesigner has [a page and a script of its own](touchdesigner.md). Godot, Unreal or your own
+program work the same way, if it can publish a Spout sender on Windows and read JSON:
 
 - read the canvas size and each surface's `bounds` and `aspect_ratio` from `stage.json`, or line
   things up on `stage_template.png`;

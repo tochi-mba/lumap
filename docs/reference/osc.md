@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [../perform/control.md, cli.md]
 ---
 # OSC addresses
@@ -213,6 +213,9 @@ While Game Mode is on, lumap sends what the camera sees, the players and the pho
 | `/lumap/stage/touch/<id>` | Somebody staying in a camera zone, sent as a touch at the middle of the stage (x and y are 0.5) | x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released) | `/lumap/stage/touch/door 0.50 0.50 0.8 1` |
 | `/lumap/stage/viewer/0` | Planned, not sent yet: a viewer's eye position and head aim from a depth sensor | x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost) | `/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1` |
 | `/lumap/stage/pointer/<n>` | Gyro controller pointer n (0 to 7) on the stage with trigger state and player lightbar colour | x, y (0 to 1), aiming (1 or 0), trigger (1 or 0), r, g, b (0 to 1) | `/lumap/stage/pointer/0 0.50 0.45 1 1 0.91 0.44 0.17` |
+| `/lumap/stage/audio/beat` | The beat of the song that plays, when lumap has listened to that song | 1 on the beat, down to 0 in a quarter of a second | `/lumap/stage/audio/beat 0.8` |
+| `/lumap/stage/audio/energy` | How loud the show's songs or the ambient sound are now | 0 to 1 | `/lumap/stage/audio/energy 0.6` |
+| `/lumap/stage/audio/bands` | How loud the low, middle and high notes are now | low, middle, high, each 0 to 1 | `/lumap/stage/audio/bands 0.8 0.5 0.3` |
 | `/lumap/player/<seat>/here` | A controller took that player's seat, or left it | 1 or 0 | `/lumap/player/2/here 1` |
 | `/lumap/player/<seat>/colour` | That player's colour | red, green, blue, each 0 to 1 | `/lumap/player/1/colour 0.91 0.44 0.17` |
 | `/lumap/player/<seat>/move` | Their left stick, when it changes | across and up, each -1 to 1 | `/lumap/player/2/move 0.5 -1` |

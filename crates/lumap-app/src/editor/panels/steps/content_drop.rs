@@ -155,6 +155,15 @@ pub(super) fn spout_fold(ui: &mut egui::Ui, editor: &mut Editor, sender: &mut St
                     }
                 }
             });
+            ui.label(
+                RichText::new(
+                    "This puts the picture on one surface. To draw on the whole room from \
+                     TouchDesigner or a game engine, start with the kit in Interactive, Game \
+                     Mode, For game developers.",
+                )
+                .weak()
+                .small(),
+            );
         });
 }
 

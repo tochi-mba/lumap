@@ -21,7 +21,7 @@ if ($setup.ExitCode -ne 0) {
     throw "The installer exited with $($setup.ExitCode)."
 }
 
-foreach ($needed in @("lumap.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt", "models\LICENSE-APACHE.txt", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "assets\library\SOURCES.md", "assets\library\blender_aurora_portal.mp4", "docs\manual.md", "docs\get-started\window.md", "docs\rig\scan.md", "docs\reference\osc.md", "examples\unity-starter\LumapStage.cs", "examples\godot-starter\lumap_stage.gd", "unins000.exe")) {
+foreach ($needed in @("lumap.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt", "models\LICENSE-APACHE.txt", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "assets\library\SOURCES.md", "assets\library\blender_aurora_portal.mp4", "docs\manual.md", "docs\get-started\window.md", "docs\rig\scan.md", "docs\reference\osc.md", "examples\unity-starter\LumapStage.cs", "examples\godot-starter\lumap_stage.gd", "examples\touchdesigner-starter\lumap_touchdesigner.py", "unins000.exe")) {
     if (-not (Test-Path (Join-Path $app $needed))) { throw "$needed was not installed." }
 }
 

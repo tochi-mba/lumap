@@ -115,9 +115,9 @@ see [Widgets](https://tochi-mba.github.io/lumap/docs/design/widgets.html) and [C
 
 - **Build projection-mapped games (Unity / Godot over Spout + the Complete Game Kit):** Export
   `stage.json` (v2: flat corners, masks, roles, room features, readable places, the controller),
-  `stage_template.png`, each projector's baked warp, and Unity Built-in / URP / HDRP and Godot 4
-  starter packs via **Interactive → Game Mode → For game developers → Export Complete Game
-  Kit...** (or `lumap export-stage show.lumap.toml --out Assets/StreamingAssets --complete`;
+  `stage_template.png`, each projector's baked warp, and Unity Built-in / URP / HDRP, Godot 4
+  and TouchDesigner starter packs via **Interactive → Game Mode → For game developers → Export
+  Complete Game Kit...** (or `lumap export-stage show.lumap.toml --out Assets/StreamingAssets --complete`;
   see [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html)). Render your game to a flat
   sRGB Spout texture over pure `#000000` black - lumap handles all projector `source_quad` warps,
   focus protection (`keep_game_focus`), Ambient fallback, camera Vision OSC events
@@ -217,7 +217,7 @@ See `examples/two-projector-demo.lumap.toml` and `examples/atelier-room-game.lum
 - [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html), [Scan the room](https://tochi-mba.github.io/lumap/docs/rig/scan.html), [The content library](https://tochi-mba.github.io/lumap/docs/design/library.html), [The ambient scene](https://tochi-mba.github.io/lumap/docs/ambient/room-switch.html), [The built-in room games](https://tochi-mba.github.io/lumap/docs/interactive/room-games.html), [Go live](https://tochi-mba.github.io/lumap/docs/perform/go-live.html)
 - [Keyboard shortcuts](https://tochi-mba.github.io/lumap/docs/reference/shortcuts.html), [OSC addresses](https://tochi-mba.github.io/lumap/docs/reference/osc.html) and [Command line](https://tochi-mba.github.io/lumap/docs/reference/cli.html), written from the code
 - [Troubleshooting](https://tochi-mba.github.io/lumap/docs/reference/troubleshooting.html), [System requirements](https://tochi-mba.github.io/lumap/docs/reference/requirements.html) and [Glossary](https://tochi-mba.github.io/lumap/docs/reference/glossary.html)
-- For developers: [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html), [Unity, step by step](https://tochi-mba.github.io/lumap/docs/developers/unity.html), [The companion API](https://tochi-mba.github.io/lumap/docs/developers/companion.html), [MCP](https://tochi-mba.github.io/lumap/docs/developers/mcp.html), [The lab](https://tochi-mba.github.io/lumap/docs/developers/lab.html), and the [Unity](examples/unity-starter/README.md) and [Godot](examples/godot-starter/README.md) starters
+- For developers: [The game kit](https://tochi-mba.github.io/lumap/docs/developers/game-kit.html), [Unity, step by step](https://tochi-mba.github.io/lumap/docs/developers/unity.html), [TouchDesigner, step by step](https://tochi-mba.github.io/lumap/docs/developers/touchdesigner.html), [The companion API](https://tochi-mba.github.io/lumap/docs/developers/companion.html), [MCP](https://tochi-mba.github.io/lumap/docs/developers/mcp.html), [The lab](https://tochi-mba.github.io/lumap/docs/developers/lab.html), and the [Unity](examples/unity-starter/README.md) and [Godot](examples/godot-starter/README.md) starters
 - [How to write a docs page](docs/STYLE.md)
 - [Changelog](CHANGELOG.md)
 

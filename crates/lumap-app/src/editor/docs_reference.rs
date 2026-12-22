@@ -427,6 +427,62 @@ mod tests {
         }
     }
 
+    /// The `TouchDesigner` starter's script.
+    const TOUCHDESIGNER: &str =
+        include_str!("../../../../examples/touchdesigner-starter/lumap_touchdesigner.py");
+
+    #[test]
+    fn the_touchdesigner_script_hears_what_lumap_sends_number_for_number() {
+        let heard: Vec<(&str, usize)> = TOUCHDESIGNER
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("'/lumap/"))
+            .filter_map(|l| l.strip_suffix("',")?.split_once("': '"))
+            .map(|(address, names)| (address, names.split_whitespace().count()))
+            .collect();
+        assert!(heard.len() >= 17, "{heard:?}");
+        for (address, names) in heard {
+            let address = format!("/lumap/{address}");
+            let sent = VISION_OSC
+                .iter()
+                .find(|o| o.address == address)
+                .unwrap_or_else(|| panic!("lumap sends no {address}"));
+            assert!(!sent.what.starts_with("Planned"), "{address}");
+            let numbers = sent.example.split_whitespace().count() - 1;
+            assert_eq!(names, numbers, "{address}");
+        }
+    }
+
+    #[test]
+    fn the_touchdesigner_script_and_its_guide_send_what_lumap_answers() {
+        let guide = include_str!("../../../../docs/developers/touchdesigner.md");
+        for (text, least) in [(TOUCHDESIGNER, 1), (guide, 2)] {
+            let sent: Vec<&str> = text
+                .split("sendOSC('")
+                .skip(1)
+                .filter_map(|rest| rest.split('\'').next())
+                .collect();
+            assert!(sent.len() >= least, "{sent:?}");
+            for address in sent {
+                assert!(
+                    OSC_ADDRESSES.iter().any(|o| o.address == address),
+                    "lumap answers no {address}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_touchdesigner_script_starts_from_the_same_name_and_ports() {
+        use lumap_core::game::{DEFAULT_OSC_PORT, DEFAULT_SPOUT_SENDER};
+        for said in [
+            format!("or '{DEFAULT_SPOUT_SENDER}'"),
+            format!("or {DEFAULT_OSC_PORT})"),
+            "port=9000".to_string(),
+        ] {
+            assert!(TOUCHDESIGNER.contains(&said), "{said}");
+        }
+    }
+
     #[test]
     fn every_command_has_an_example_that_parses_and_shows_in_its_help() {
         let all = all_commands();

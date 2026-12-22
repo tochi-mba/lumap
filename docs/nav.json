@@ -551,6 +551,11 @@
           "description": "Send your Unity game to lumap and draw on the real walls."
         },
         {
+          "file": "developers/touchdesigner.md",
+          "title": "TouchDesigner, step by step",
+          "description": "Put your TouchDesigner picture on the mapped wall, and bring the room into TouchDesigner."
+        },
+        {
           "file": "developers/companion.md",
           "title": "The companion API",
           "description": "Put your own AI character on the wall over HTTP, OSC or MCP."
