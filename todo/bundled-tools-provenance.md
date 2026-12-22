@@ -39,4 +39,4 @@ Note (2026-12-21, claude/lumap-todos-1f7576): 2026-12-21: done in 02455c6e: unus
 
 Note (2026-12-22, lumap-todos): 2026-12-22: left open on purpose. The owner must confirm that the ffmpeg download (GitHub org FFmpeg-Builds, tag autobuild-2026-10-31-12-59, d9c28235) is BtbN's or re-pin it, and decide whether ffmpeg's source is attached to releases; the Python 3.12.8 embeddable zip's LICENSE.txt is unverified.
 
-Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D14 decided: the unused Python runtime leaves the installer (wire-or-remove-what-nothing-reads item 3), so this to-do covers ffmpeg and what else stays; the Python LICENSE.txt check falls away once it is gone. Waits on the owner: confirming the ffmpeg build's source and licence, and D4 (the scene art's licence).
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D14 decided: the unused Python runtime leaves the installer (installer-leaves-python-out), so this to-do covers ffmpeg and what else stays; the Python LICENSE.txt check falls away once it is gone. Waits on the owner: confirming the ffmpeg build's source and licence, and D4 (the scene art's licence).
