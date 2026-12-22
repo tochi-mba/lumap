@@ -31,3 +31,5 @@ Part 2 of hands-off-switch-while-live. It touches Blackout, GO and recording: bu
 - docs/interactive/hands.md, docs/interactive/zones-and-gestures.md, docs/ambient/automations.md, docs/reference/osc.md if the tick box gets an address.
 - docs/ordinary-names.txt for the tick box; rebuild the site pages.
 - An ADR: what a hand sign may do in a live show, and why.
+
+Note (2026-12-22, w4/hands-off-switch-while-live): Third reading of hands-off-switch-while-live: hands on again while the fist is still closed blacks out a wall somebody had lit with B, and opening it then ends the blackout that hands off had kept. The sign has to be made anew.
