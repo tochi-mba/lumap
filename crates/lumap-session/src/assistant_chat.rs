@@ -30,6 +30,9 @@ const DAY_LIMIT_START: &str = "The Co-Pilot has reached its limit for today";
 struct Question {
     prompt: String,
     fix_scan: bool,
+    /// Asked under somebody else's limit (a companion's hand-over): the day's whole cost it may
+    /// reach, asked again or not.
+    until_usd: Option<f64>,
     /// What Claude answered (as far as it got, when the run failed).
     answer: Option<String>,
 }
@@ -75,12 +78,14 @@ impl Chat {
         });
     }
 
-    /// A new question is being asked.
-    pub(crate) fn begin(&mut self, prompt: &str, fix_scan: bool) {
+    /// A new question is being asked; `until_usd` is the day's cost it may reach when a limit
+    /// other than the Co-Pilot's own holds it.
+    pub(crate) fn begin(&mut self, prompt: &str, fix_scan: bool, until_usd: Option<f64>) {
         self.file_now();
         self.now = Some(Question {
             prompt: prompt.to_string(),
             fix_scan,
+            until_usd,
             answer: None,
         });
     }
@@ -199,9 +204,25 @@ const IN_SETTINGS: [&str; 3] = [DAY_LIMIT_START, "Budget limit reached", "Only $
 /// What an Anthropic account with nothing left to spend is told.
 const NO_MONEY: &str = "The Anthropic account your key belongs to is out of credit or at a limit set there. Look under Billing at platform.claude.com.";
 
-/// What is said once the Co-Pilot has spent its `limit_usd` for the day.
+/// The Co-Pilot's own day limit in US dollars, or `None` when it is set to exactly zero (no
+/// limit). One that makes no sense (below zero, not a number, endless) lets nothing be spent:
+/// a damaged settings file never takes the limit away.
 #[must_use]
-pub fn day_limit_sentence(limit_usd: f64) -> String {
+pub fn copilot_day_limit(settings: &AssistantSettings) -> Option<f64> {
+    let limit = settings.copilot_day_limit_usd;
+    if limit == 0.0 {
+        None
+    } else if limit.is_finite() {
+        Some(limit.max(0.0))
+    } else {
+        Some(0.0)
+    }
+}
+
+/// What is said once the Co-Pilot has spent its limit for the day.
+#[must_use]
+pub fn day_limit_sentence(settings: &AssistantSettings) -> String {
+    let limit_usd = copilot_day_limit(settings).unwrap_or(0.0);
     format!(
         "{DAY_LIMIT_START} (${limit_usd:.2}). Raise it in Settings, under Companion / AI, or go on tomorrow."
     )
@@ -211,12 +232,9 @@ impl AssistantState {
     /// What the Co-Pilot may still spend today; no end to it when the limit is zero.
     #[must_use]
     pub fn copilot_left_today(&self, settings: &AssistantSettings) -> f64 {
-        let limit = settings.copilot_day_limit_usd;
-        if limit > 0.0 {
+        copilot_day_limit(settings).map_or(f64::INFINITY, |limit| {
             (limit - self.today_cost_usd).max(0.0)
-        } else {
-            f64::INFINITY
-        }
+        })
     }
 
     /// The run ended (or never started) because of `why`. A Co-Pilot question keeps as much of
@@ -254,13 +272,17 @@ impl AssistantState {
             && self.chat.failed == self.last_error
     }
 
-    /// Asks the question that failed once more.
+    /// Asks the question that failed once more, under the same limits.
     pub fn try_again(&mut self, editor: &Editor, settings: &AssistantSettings) {
         if !settings.enabled || !self.can_try_again() {
             return;
         }
+        self.roll_to_today();
         if let Some(q) = self.chat.now.take() {
-            self.start_capped(editor, settings, &q.prompt, q.fix_scan, None);
+            let cap_usd = q
+                .until_usd
+                .map(|until| (until - self.today_cost_usd).max(0.0));
+            self.start_capped(editor, settings, &q.prompt, q.fix_scan, cap_usd);
         }
     }
 

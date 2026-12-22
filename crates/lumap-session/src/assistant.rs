@@ -577,13 +577,13 @@ impl AssistantState {
         self.last_summary = None;
         self.last_error = None;
         self.companion = super::assistant_companion::CompanionRun::default();
-        self.chat.begin(&trimmed, fix_scan);
+        let until_usd = cap_usd.map(|cap| self.today_cost_usd + cap);
+        self.chat.begin(&trimmed, fix_scan, until_usd);
         self.record_phone_event("prompt", "Asked", &trimmed);
         self.roll_to_today();
         let left = self.copilot_left_today(settings);
         if left <= 0.0 {
-            let limit = settings.copilot_day_limit_usd;
-            self.run_failed(super::assistant_chat::day_limit_sentence(limit));
+            self.run_failed(super::assistant_chat::day_limit_sentence(settings));
             return;
         }
         self.last_undone_steps = 0;

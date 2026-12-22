@@ -121,10 +121,10 @@ fn a_follow_up_is_sent_with_what_came_before_until_new_chat() {
 fn a_long_chat_sends_only_its_newest_part() {
     let mut chat = Chat::default();
     for i in 0..CHAT_MAX + 3 {
-        chat.begin(&format!("question {i}"), false);
+        chat.begin(&format!("question {i}"), false, None);
         chat.answered(&"\u{e9}".repeat(CLIP_CHARS * 2));
     }
-    chat.begin("the newest", false);
+    chat.begin("the newest", false, None);
     assert_eq!(chat.earlier().count(), CHAT_MAX);
     let history = chat.history();
     let chars: usize = history.iter().map(|m| m.content.chars().count()).sum();
@@ -233,6 +233,47 @@ fn the_day_limit_stops_a_run_with_words_and_caps_the_one_before_it() {
     wait(&mut s);
     let max_tokens = bodies.lock().unwrap()[0]["max_tokens"].as_u64().unwrap();
     assert!(max_tokens <= 10_000, "{max_tokens}");
+}
+
+#[test]
+fn a_limit_that_makes_no_sense_stops_the_co_pilot_and_never_frees_it() {
+    let s = AssistantState::default();
+    let left = |limit: f64| {
+        s.copilot_left_today(&AssistantSettings {
+            copilot_day_limit_usd: limit,
+            ..AssistantSettings::default()
+        })
+    };
+    for limit in [-5.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(left(limit).abs() < 1e-12, "{limit}");
+    }
+    assert!((left(2.0) - 2.0).abs() < 1e-12);
+    assert!(left(0.0).is_infinite(), "zero is the choice of no limit");
+}
+
+#[test]
+fn trying_a_companions_hand_over_again_stays_under_the_companions_limit() {
+    let editor = Editor::new(demo_project(), None);
+    let settings = AssistantSettings {
+        companion_day_limit_usd: 0.25,
+        copilot_day_limit_usd: 5.0,
+        max_budget_usd: 1.0,
+        ..AssistantSettings::default()
+    };
+    let (mut s, bodies) = copilot(vec![
+        Err("could not reach the Claude API: no route".into()),
+        answer("Lined up."),
+    ]);
+    s.start_hand_over_run(&editor, &settings, "line up the logo")
+        .unwrap();
+    wait(&mut s);
+    assert!(s.can_try_again());
+    s.try_again(&editor, &settings);
+    wait(&mut s);
+    assert_eq!(s.last_summary.as_deref(), Some("Lined up."));
+    // 25 cents at $20 a million out is 12 500 tokens at most; the run budget would pay for more.
+    let max_tokens = bodies.lock().unwrap()[1]["max_tokens"].as_u64().unwrap();
+    assert!(max_tokens <= 12_500, "{max_tokens}");
 }
 
 #[test]

@@ -79,8 +79,8 @@ fn apply(settings: &mut Settings, name: &str, today: u64) {
             settings.assistant.copilot_day_limit_usd = CAUTIOUS_COPILOT_DAY_LIMIT_USD;
         }
         "assistant.today_cost_usd" | "assistant.today_day" => {
-            // Today counts as spent up to the daily limit, so nothing more is spent before
-            // midnight. A limit of nothing is the person's own choice of no daily limit.
+            // Today counts as spent up to the companion's daily limit, so it spends nothing more
+            // before midnight (the Co-Pilot may still go up to its own). A limit of nothing is the person's own choice of no daily limit.
             let limit = settings.assistant.companion_day_limit_usd;
             settings.assistant.today_day = today;
             settings.assistant.today_cost_usd = if limit.is_finite() && limit > 0.0 {

@@ -49,7 +49,8 @@ model*. Re-read cached input is billed at its cached tier price, and new questio
 phone's Ask tab while a run is active wait in a visible queue (five at most) instead of dropping the
 run in flight. The drawer shows what Claude has cost today, the Co-Pilot's day limit and the most one
 question may cost. There is one count for the day: the companion and the Co-Pilot each stop once the
-whole of it reaches their own limit.
+whole of it reaches their own limit. `lumap assistant chat` in a terminal is not in that count: it has
+only its own `--max-budget-usd`.
 
 The budget and the day limit are checked before each question goes to Claude, never after: an
 answer Claude has already written (and that has been paid for) is always shown, and it is the next

@@ -9,7 +9,7 @@ use crate::settings::Settings;
 use crate::theme::{INFO, LIVE, MUTED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText};
 use lumap_core::words::count;
-use lumap_session::assistant_chat::trouble;
+use lumap_session::assistant_chat::{copilot_day_limit, trouble};
 use lumap_session::assistant_notes as saved_notes;
 
 /// Where a person makes a Claude key.
@@ -424,11 +424,7 @@ fn cost_line(ui: &mut egui::Ui, assistant: &AssistantState, settings: &Settings)
     let a = &settings.assistant;
     let today =
         crate::editor::panels::settings::settings_claude::format_usd(assistant.today_cost_usd);
-    let of = if a.copilot_day_limit_usd > 0.0 {
-        format!(" of ${:.2}", a.copilot_day_limit_usd)
-    } else {
-        String::new()
-    };
+    let of = copilot_day_limit(a).map_or_else(String::new, |limit| format!(" of ${limit:.2}"));
     ui.label(
         RichText::new(format!(
             "Claude today: {today}{of}. One question costs at most ${:.2}.",

@@ -25,7 +25,7 @@ Written, not built: nothing here has been compiled or run (only `rustfmt`).
 
 ## Tests written
 
-- `cargo nextest run -p lumap-session --all-features -E 'test(/assistant_chat/)'`: 7 tests.
+- `cargo nextest run -p lumap-session --all-features -E 'test(/assistant_chat/)'`: 9 tests.
 - `cargo nextest run -p lumap-session --all-features -E 'test(/the_copilots_day_limit_is_kept/)'`
 - `cargo nextest run -p lumap-app --all-features -E 'test(/copilot_first_use/)'`: 5 tests.
 - Changed: `cargo nextest run -p lumap-app --all-features -E 'test(/settings_claude_key_and_companion_card/)'`
@@ -60,3 +60,58 @@ Nothing: it draws nothing on the wall. The companion speaks the new words when a
 
 Design from prompt's card and undo, undo across a whole chat, the CLI and *Test* with the saved key,
 a fence round query results, and an unreadable day's spend against the new limit.
+
+## Second reading
+
+By an agent that did not write it. Read against the source; nothing built or run (only `rustfmt`).
+
+Checked: names, signatures, imports, visibility, borrows, struct literals (all of
+`AssistantSettings` use `..default()`; the container's `serde(default)` fills the new setting for old
+files), file lengths (`assistant.rs` 985, `settings.rs` 983), the callers of `start_capped`, the
+queue, the history as sent, the loop's budget sizing, the UI tests' helpers. The model, price and
+API client files (`assistant_prices.rs`, `assistant_anthropic.rs`, `assistant_request_size.rs`) are
+untouched.
+
+- Chat memory: cut by characters, never by byte; whole question-and-answer pairs only, so the turns
+  alternate; text only (no pictures, tool results or key); *New chat* empties it. Every way to
+  queue goes through `start_capped`, so five is the most.
+- `lumap assistant chat` exiting 1 on a cut-off answer: nothing in CI, `scripts/`, `xtask`, the
+  skills, the installer or the tests runs it.
+- The changed assertion in `settings_claude_key_and_companion_card_cost_and_queue_are_visible` did
+  pin the fault: Settings set the whole day's cost against the companion's limit. The companion
+  card's own line is still asserted.
+
+Fixed:
+
+- A day limit below zero, not a number or endless in the settings file took the limit away. Now
+  only exactly 0 means no limit; the rest let nothing be spent (`copilot_day_limit`). Test:
+  `a_limit_that_makes_no_sense_stops_the_co_pilot_and_never_frees_it`.
+- *Try again* on a question the companion handed over dropped the companion's day limit and could
+  spend a whole run budget. The question now keeps that limit. Test:
+  `trying_a_companions_hand_over_again_stays_under_the_companions_limit`.
+- A comment in `settings_cautious.rs` said nothing more is spent that day, which is not so for the
+  Co-Pilot; the guide now says terminal runs are not in the day's count.
+
+Doubts:
+
+- `assistant_chat.rs` `trouble`: an empty or capped account is told from a phrase. "usage limits" is
+  in Anthropic's errors page (read 2026-12-22), which says not to match it but to read
+  `error.details.error_code` (`enforced_spend_limit_reached`); `assistant_anthropic.rs` `event` drops
+  that field. "credit balance" is from memory, not found on that page. If a phrase misses, a 400
+  shows Anthropic's own sentence and a 429 says to wait a minute, which would be wrong advice.
+  Everything else rests on documented error types or lumap's own sentences.
+- `settings_claude.rs`: the slider starts at $0.50 and egui clamps, so opening Settings turns a
+  hand-written 0 (no limit) into $0.50, and more than $20 into $20. Safe side, but silent. The
+  companion's slider does the same. A large finite number in the file is obeyed until then.
+- A hand-over from the companion joins the drawer's chat, so what was asked in the drawer is sent
+  along with it and its answer may be said aloud in the room.
+- With the day limit reached or a refused key, waiting questions fail one after another and only the
+  last can be tried again.
+
+To build and test before it lands (spending and a saved setting are not written-first): the day
+limit and its test, both new tests above, *Try again*, the settings round trip and the cautious side,
+the cut-off answer in `assistant_loop.rs`, and the history in the request. Run all of
+`test(/assistant|settings/)` in lumap-session, then the UI tests listed above. The drawer's words and
+layout can follow the usual lane.
+
+Verdict: ready to build. Not to be merged before those pass.
