@@ -1,7 +1,7 @@
 # 0009: A bumped projector is put back from two photos of guard dots
 
 - **Status:** Accepted
-- **Date:** 2026-12-20 (updated 2026-12-20: undo by the history, saving, the wall while asked)
+- **Date:** 2026-12-20 (updated 2026-12-20: undo by the history, saving, the wall while asked; 2026-12-22: the room votes on the camera's move)
 - **Related todo / PR:** `bumped-put-it-back` / PR #56
 
 ## Context
@@ -50,8 +50,8 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
    *ObjectMoved* (nothing changes; the surface is named) or *ScanAgain* with the reason (the
    room now does not match the scan's photos, as with somebody in most of the picture; fewer
    than half the dots read; a fit worse than 2.5 camera pixels; or a fit that does not improve
-   the error by 10 %; a camera move of a camera pixel or more measured with an ECC correlation
-   under 0.75, when the dots do not show a thing that moved; or a projector move no knock
+   the error by 10 %; a camera move of a camera pixel or more measured with an ECC correlation under 0.75, or a
+   camera's measure that only part of the room agrees with, when the dots do not show a thing that moved; or a projector move no knock
    gives: a corner moved by more than 15 % of the picture's width, the area changed by more
    than 15 % or a side by more than 8 %). A fit that moves neither the projector nor the camera
    by a camera pixel is *Unchanged*, whatever dots it left out. The projector counts as still
@@ -71,8 +71,20 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
    its own by parallax in the middle of the picture, which no single homography gives, so it
    is still named. A thing pulled out drags the
    camera's ECC with it (the room's photo correlates at about 0.6 with the scan's, against
-   0.98 for a knocked camera): such a move is not believed, the camera is taken as still, and
-   from that only *Unchanged* or *ObjectMoved* may follow, never a repair. Only a scan whose photos have too little texture
+   0.98 for a knocked camera): a move of a camera pixel or more measured
+   under 0.75 is not believed; the camera is taken as still, and from that only *Unchanged* or
+   *ObjectMoved* may follow, never a repair. A thing that moved by less (5 to 30 cm) drags the
+   measure by several camera pixels too, at correlations of 0.75 to 0.95, so the whole
+   picture's correlation is not enough: a camera move of a camera pixel or more is believed
+   only when at least three in four of the picture's tiles (eight across), each asked on its
+   own, match better with it than where the scan saw them (`realign/room_vote.rs`). A knocked
+   camera moves the whole room and wins nearly all of them; a moved cabinet wins at most two in
+   three on the drawn rooms with a cabinet of 0.55 by 0.80 m. A pulled cabinet can also leave the
+   measure under a camera pixel, which looks like a still camera, with a correlation under 0.75.
+   A dim or plain room scores as low with nothing moved, and a bumped projector there has to be
+   put back, so the correlation alone does not refuse it. Two things do: the tiles, asked in the
+   same way, or dots that show that the projector stayed (the still dots above, with no one move
+   that explains the rest) when the fit would move the projector all the same. Only a scan whose photos have too little texture
    to measure the camera at all (a bare wall) has the camera taken as still. Only *Repaired* moves anything, always as one undo step called *Put the
    picture back* (`Editor::edit_repair`).
 6. **Only when asked.** `editor/put_back.rs` starts only from a person: *Put it back* on the
@@ -142,6 +154,10 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
 - An object pulled out from the wall is seen only through its dots' parallax: the drawn rooms
   put the projector and the camera a metre apart and pull the cabinet 30 to 45 cm out. A thing
   slid along the wall moves no dot and is not seen.
+- A moved thing can still win the tiles and be repaired for as a bump: 16 of 986 drawn rooms with
+  cabinets 0.4 to 1.6 m wide, nearly all of them over a quarter of the picture (measured in a
+  Python port of the bench, 2026-12-22). A bumped projector in a dim or plain room is refused
+  when noise puts the camera's measure at a camera pixel or more under 0.75.
 - A repair of a show with other unsaved edits is not saved by itself; the person saves when they
   choose, and until then the scan folder holds the scan their saved file goes with. The autosave
   (crash recovery) can still hold moved surfaces beside the old scan until that save.

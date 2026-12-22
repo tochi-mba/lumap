@@ -13,7 +13,8 @@ use crate::testroom::{Pinhole, P3};
 
 const CAM: (u32, u32) = (128, 72);
 const PROJ: (u32, u32) = (256, 144);
-/// The cabinet's face, before it is moved: x and y extent, and how far it stands off the wall.
+/// The cabinet's face in most rooms, before it is moved: x and y extent, and how far it stands
+/// off the wall.
 const BOX_X: (f64, f64) = (-0.70, -0.15);
 const BOX_Y: (f64, f64) = (0.70, 1.50);
 const BOX_Z: f64 = 0.35;
@@ -47,6 +48,12 @@ impl Dice {
 #[derive(Clone, Copy)]
 struct Room {
     phase: [f64; 5],
+    /// How strongly the wall and the cabinet are painted: 1, or less in a plain room.
+    paint: f64,
+    /// The camera's noise in this room's light, in grey levels either way.
+    noise: f64,
+    box_x: (f64, f64),
+    box_y: (f64, f64),
     box_z: f64,
 }
 
@@ -58,6 +65,10 @@ impl Room {
         }
         Self {
             phase,
+            paint: 1.0,
+            noise: 2.0,
+            box_x: BOX_X,
+            box_y: BOX_Y,
             box_z: BOX_Z,
         }
     }
@@ -80,12 +91,12 @@ impl Room {
     }
 
     /// Whether `(x, y)` at the cabinet's depth is on its face.
-    fn on_box(x: f64, y: f64) -> bool {
-        (BOX_X.0..=BOX_X.1).contains(&x) && (BOX_Y.0..=BOX_Y.1).contains(&y)
+    fn on_box(&self, x: f64, y: f64) -> bool {
+        (self.box_x.0..=self.box_x.1).contains(&x) && (self.box_y.0..=self.box_y.1).contains(&y)
     }
 
     /// The first thing a ray from `origin` along `dir` (towards the wall) meets, and how much
-    /// light it gives back.
+    /// light its paint gives back.
     fn hit(&self, origin: P3, dir: P3) -> Option<(P3, f64)> {
         if dir[2] >= -1e-9 {
             return None;
@@ -93,7 +104,7 @@ impl Room {
         let tb = (self.box_z - origin[2]) / dir[2];
         if tb > 0.0 {
             let p = [origin[0] + dir[0] * tb, origin[1] + dir[1] * tb, self.box_z];
-            if Self::on_box(p[0], p[1]) {
+            if self.on_box(p[0], p[1]) {
                 return Some((p, self.cabinet(p[0], p[1])));
             }
         }
@@ -110,7 +121,7 @@ impl Room {
         let s = (self.box_z - from[2]) / (w[2] - from[2]);
         let x = from[0] + (w[0] - from[0]) * s;
         let y = from[1] + (w[1] - from[1]) * s;
-        (0.0..1.0).contains(&s) && Self::on_box(x, y)
+        (0.0..1.0).contains(&s) && self.on_box(x, y)
     }
 }
 
@@ -119,6 +130,8 @@ impl Room {
 struct View {
     albedo: Vec<f64>,
     proj: Vec<Option<Vec2>>,
+    /// The room's [`Room::noise`].
+    noise: f64,
 }
 
 /// The ray through each camera pixel, as the bench test finds it: the pixel's place on a plane
@@ -156,7 +169,7 @@ fn view(room: &Room, proj: &Pinhole, cam: &Pinhole) -> View {
             let Some((w, a)) = room.hit(cam.at, ray(cx, cy)) else {
                 continue;
             };
-            albedo[i] = a;
+            albedo[i] = 0.5 + (a - 0.5) * room.paint;
             lit[i] = proj
                 .pixel(w)
                 .filter(|p| {
@@ -168,7 +181,11 @@ fn view(room: &Room, proj: &Pinhole, cam: &Pinhole) -> View {
                 .filter(|_| !room.shadowed(proj.at, w));
         }
     }
-    View { albedo, proj: lit }
+    View {
+        albedo,
+        proj: lit,
+        noise: room.noise,
+    }
 }
 
 /// The scan's map of a view.
@@ -206,7 +223,7 @@ fn photo(v: &View, pat: Option<&Gray>, day: Daylight, seed: u64) -> Gray {
         let room = (35.0 * day.amb + day.window * f64::from(x) / f64::from(cw)) * a;
         let light = v.proj[i].map_or(0.0, |p| pat.map_or(0.0, |g| g.sample(p.x, p.y)) * 0.72 * a);
         let mut d = Dice(seed ^ (u64::from(x) << 32) ^ u64::from(y).wrapping_mul(0x51_7CC1));
-        let noise = d.between(-2.0, 2.0);
+        let noise = d.between(-v.noise, v.noise);
         (room + light + noise).clamp(0.0, 255.0) as u8
     })
 }
@@ -245,10 +262,10 @@ fn scan(room: Room, seed: u64) -> Scanned {
     );
     let corr = map_of(&v);
     let face: Vec<[f64; 2]> = [
-        [BOX_X.0, BOX_Y.1],
-        [BOX_X.1, BOX_Y.1],
-        [BOX_X.1, BOX_Y.0],
-        [BOX_X.0, BOX_Y.0],
+        [room.box_x.0, room.box_y.1],
+        [room.box_x.1, room.box_y.1],
+        [room.box_x.1, room.box_y.0],
+        [room.box_x.0, room.box_y.0],
     ]
     .iter()
     .filter_map(|&[x, y]| proj.pixel([x, y, BOX_Z]).map(|p| [p.x, p.y]))
@@ -390,6 +407,126 @@ fn what_moved_is_named_right_in_95_percent_of_rooms_first_twenty() {
 fn what_moved_is_named_right_in_95_percent_of_rooms_second_twenty() {
     let (right, wrong) = trials(0x0B0E_D002, 20);
     assert!(right >= 19, "{right} of 20 right: {wrong:#?}");
+}
+
+/// Neither the projector nor the camera moved in any of these rooms, only the cabinet, by 5 to
+/// 30 cm: too little to spoil the whole picture's correlation (0.79 to 0.94 in most), so the
+/// camera's measure followed the cabinet by 1 to 7 camera pixels and was believed, and the
+/// "projector" was then put back by as much. Half the rooms have the cabinet mapped, half have
+/// no surface on it.
+#[test]
+fn a_cabinet_moved_by_a_little_never_moves_the_picture() {
+    let mut dice = Dice(0x0B0E_D003);
+    let (proj, cam) = rig();
+    let mut wrong = Vec::new();
+    for i in 0..16 {
+        let seed = dice.next();
+        let mut s = scan(Room::new(&mut dice), seed);
+        if i % 2 == 1 {
+            for spot in &mut s.spots {
+                spot.face_id = None;
+            }
+        }
+        let by = dice.sign() * dice.between(0.05, 0.30);
+        let day = Daylight {
+            amb: dice.between(0.6, 1.5),
+            window: dice.between(0.0, 20.0),
+        };
+        let verdict = check(&s, &proj, &cam, BOX_Z + by, day, seed);
+        let moves_the_projector = match &verdict {
+            RealignVerdict::Repaired(_) => true,
+            RealignVerdict::ObjectMoved(r) => r.projector_shift_px > 0.0,
+            RealignVerdict::Unchanged(_) | RealignVerdict::ScanAgain { .. } => false,
+        };
+        if moves_the_projector {
+            wrong.push(format!("room {i}, cabinet moved {by:.2} m: {verdict:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Two cabinets nobody mapped, pulled out so that the camera's measure comes out under a camera
+/// pixel (0.8, and none at all) with a correlation of 0.67 and 0.53: it looks like a still
+/// camera, and the "projector" was then put back by 8.6 and 15.9 projector pixels (in a port of
+/// this bench, 2026-12-22). The room's tiles say otherwise.
+#[test]
+fn a_pulled_cabinet_that_leaves_the_camera_looking_still_never_moves_the_picture() {
+    let (proj, cam) = rig();
+    for (state, box_x, box_y, by) in [
+        (0xE162_C272_4DA9_803F, BOX_X, BOX_Y, 0.301),
+        (
+            0xB54C_DA59_3010_6184,
+            (-0.524, 1.069),
+            (0.628, 1.640),
+            0.218,
+        ),
+    ] {
+        let mut dice = Dice(state);
+        let seed = dice.next();
+        let room = Room {
+            box_x,
+            box_y,
+            ..Room::new(&mut dice)
+        };
+        let mut s = scan(room, seed);
+        for spot in &mut s.spots {
+            spot.face_id = None;
+        }
+        let day = Daylight {
+            amb: dice.between(0.6, 1.5),
+            window: dice.between(0.0, 20.0),
+        };
+        let verdict = check(&s, &proj, &cam, BOX_Z + by, day, seed);
+        assert!(
+            matches!(verdict, RealignVerdict::ScanAgain { .. }),
+            "cabinet pulled {by} m: {verdict:?}"
+        );
+    }
+}
+
+/// A plain room (a third of the paint) under little light (more than twice the noise) scores
+/// under 0.75 although nothing in it moved. A projector bumped there is still put back in these
+/// rooms, where the camera's measure stays under a camera pixel; noise that takes it over one is
+/// refused, as before the room was asked.
+#[test]
+fn a_projector_bumped_in_a_dim_plain_room_is_put_back() {
+    let (proj, cam) = rig();
+    for state in [
+        0x0D1A_0009,
+        0x0D1A_000C,
+        0x0D1A_000F,
+        0x0D1A_0013,
+        0x0D1A_0015,
+    ] {
+        let mut dice = Dice(state);
+        let seed = dice.next();
+        let room = Room {
+            paint: 0.3,
+            noise: 5.2,
+            ..Room::new(&mut dice)
+        };
+        let s = scan(room, seed);
+        let day = Daylight {
+            amb: dice.between(0.6, 1.5),
+            window: dice.between(0.0, 20.0),
+        };
+        let turn = dice.between(0.6, 1.0).to_radians().tan() * 2.84;
+        let aim = aside(&mut dice, [0.0, 1.2, 0.0], turn);
+        let bumped = Pinhole::new(proj.at, aim, 2.4, PROJ, 0.0);
+        let verdict = check(&s, &bumped, &cam, BOX_Z, day, seed);
+        let RealignVerdict::Repaired(r) = &verdict else {
+            panic!("room {state:#x}: expected a repair, got {verdict:?}");
+        };
+        assert_eq!(r.subject, MovedSubject::Projector, "room {state:#x}");
+        assert!(r.camera_score < 0.75, "not a dim room: {}", r.camera_score);
+        // The repair is the bump: places on the wall are lit by the pixels it says.
+        for place in [[-0.9, 0.7, 0.0], [0.9, 0.7, 0.0], [0.0, 1.7, 0.0]] {
+            let was = proj.pixel(place).unwrap();
+            let off = r.projector_move.map(was).unwrap();
+            let off = off.distance(bumped.pixel(place).unwrap());
+            assert!(off < 1.5, "room {state:#x}: {off:.2} projector pixels off");
+        }
+    }
 }
 
 /// `rooms` unmoved rooms from `seed`, each checked under `days` different daylights (lamp
