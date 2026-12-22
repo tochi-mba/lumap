@@ -1,9 +1,10 @@
 //! The drawn rooms' wanted faces followed through the finder, and whether each could have been
 //! found at all: how much of it is in plain sight, and how strongly its sides show.
 
+use super::closed;
+use super::lines::{self, Order};
 use super::shape::{corner_miss, inside, share};
 use super::steps::{Made, HEAD};
-use super::{closed, lines};
 use lumap_core::geom::Vec2;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::find::{self, FindSettings, Suggestion};
@@ -97,18 +98,20 @@ fn tally(list: &[Suggestion], keys: &[Vec<Vec2>], [found, close, spare]: &mut [u
         .count();
 }
 
-/// What is scored on the drawn rooms: the finder, two experiments, and all three together.
-const NAMES: [&str; 4] = [
+/// What is scored on the drawn rooms: the finder and the experiments.
+const NAMES: [&str; 6] = [
     "today's finder",
-    "crossing lines",
+    "crossing lines, large first",
+    "crossing lines, sides that show first",
     "inside closed edges",
-    "all three",
+    "lines backed by closed edges",
+    "the first six of those",
 ];
 
 pub fn run(rooms: u64, clean: bool, each: bool) {
     let mut lost: BTreeMap<&str, [usize; 4]> = BTreeMap::new();
     let mut faces = 0;
-    let mut tried = [[0usize; 3]; 4];
+    let mut tried = [[0usize; 3]; 6];
     println!("{HEAD}   in sight%, sides asked, grey steps");
     for seed in 1..=rooms {
         let Some((room, camera)) = Room::random(seed, Sizes::SMALL) else {
@@ -119,14 +122,13 @@ pub fn run(rooms: u64, clean: bool, each: bool) {
         let made = Made::new(&color, &map);
         let offered = find::from_camera(&color, &map, &FindSettings::default());
         let grey = Gray::from_rgba(&color);
-        let crossed = lines::offered(&[&grey], &map, 12, &|_| None);
-        let inside_edges = closed::offered(&[&grey], &map, 12, &|_| None);
-        let mut all = crossed.clone();
-        for s in inside_edges.iter().chain(&offered) {
-            if !all.iter().any(|a| share(&a.points, &s.points) > 0.75) {
-                all.push(s.clone());
-            }
-        }
+        let none = |_| None;
+        let photos = [&grey];
+        let large = lines::offered(&photos, &map, 12, Order::Large, &none);
+        let shown = lines::offered(&photos, &map, 12, Order::Shown, &none);
+        let ground = closed::offered(&photos, &map, 12, &none);
+        let agreed = lines::agreed(&photos, &map, 12, &none);
+        let few: Vec<Suggestion> = agreed.iter().take(6).cloned().collect();
         let mut keys = Vec::new();
         for want in score::wanted(&room) {
             let corners: Vec<Vec2> = room.faces[want.face]
@@ -158,7 +160,7 @@ pub fn run(rooms: u64, clean: bool, each: bool) {
                 );
             }
         }
-        for (list, sum) in [&offered, &crossed, &inside_edges, &all]
+        for (list, sum) in [&offered, &large, &shown, &ground, &agreed, &few]
             .iter()
             .zip(&mut tried)
         {

@@ -11,7 +11,7 @@
 //! person is offered. The key is a show whose four-corner surfaces were put on the real edges.
 //! `--bench` follows every wanted face of the drawn rooms (`lumap_vision::scan_bench`) through
 //! the same steps. `--lines` and `--closed` score an experiment instead of the finder (see the
-//! modules of those names), both together what either gives. Keep a scan of a real home, and any picture of it, out of the repository.
+//! modules of those names), both together the lines backed by the ground. Keep a scan of a real home, and any picture of it, out of the repository.
 #![allow(clippy::print_stdout)]
 
 mod bench;
@@ -21,6 +21,7 @@ mod shape;
 mod steps;
 
 use anyhow::{bail, Context, Result};
+use lines::Order;
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::Project;
 use lumap_core::warp::WarpKind;
@@ -89,20 +90,12 @@ fn main() -> Result<()> {
             }
             best.1
         };
-        let mut found = Vec::new();
-        if asked.lines {
-            found.extend(lines::offered(&photos, &scan.corr, asked.most, &bridged));
-        }
-        if asked.closed {
-            for s in closed::offered(&photos, &scan.corr, asked.most, &bridged) {
-                if !found
-                    .iter()
-                    .any(|f: &find::Suggestion| share(&f.points, &s.points) > 0.75)
-                {
-                    found.push(s);
-                }
-            }
-        }
+        let corr = &scan.corr;
+        let found = match (asked.lines, asked.closed) {
+            (true, false) => lines::offered(&photos, corr, asked.most, Order::Shown, &bridged),
+            (false, _) => closed::offered(&photos, corr, asked.most, &bridged),
+            (true, true) => lines::agreed(&photos, corr, asked.most, &bridged),
+        };
         scan.stretch = vec![None; found.len()];
         scan.found = found;
     }

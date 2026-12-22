@@ -18,6 +18,7 @@ const SIDE: f64 = 0.35;
 const ALL: f64 = 0.6;
 
 /// A shape in the camera's picture and how much of its sides show.
+#[derive(Clone)]
 pub struct Shape {
     pub corners: [Vec2; 4],
     pub shown: f64,
@@ -192,9 +193,44 @@ pub fn lit(corr: &Correspondence) -> Option<(f64, f64)> {
     Some((across, (0.002 * picture).min(0.004 * across * across)))
 }
 
+/// How shapes are put in order.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Order {
+    /// Large first, as the first experiment did.
+    Large,
+    /// Those whose sides show from end to end first, size counting little.
+    Shown,
+}
+
+impl Order {
+    fn worth(self, s: &Shape) -> f64 {
+        match self {
+            Self::Large => s.area.sqrt() * s.shown.powi(3),
+            Self::Shown => s.area.powf(0.125) * s.shown.powi(12),
+        }
+    }
+}
+
 /// The shapes worth offering, the best first, in projector pixels: `most` of them. `bridged`
 /// carries a corner where neither the shape nor what is around it was read.
 pub fn offered(
+    photos: &[&Gray],
+    corr: &Correspondence,
+    most: usize,
+    order: Order,
+    bridged: &dyn Fn(Vec2) -> Option<Vec2>,
+) -> Vec<Suggestion> {
+    let Some((across, least)) = lit(corr) else {
+        return Vec::new();
+    };
+    let found = distinct(shapes(photos, across, least), order, 300);
+    carry(&found, corr, most, bridged)
+}
+
+/// The lines' shapes with the ground inside closed edges to back them: a shape both ways of
+/// looking agree on comes first, on the lines' corners, and ground no line shape covers is
+/// added by its own.
+pub fn agreed(
     photos: &[&Gray],
     corr: &Correspondence,
     most: usize,
@@ -203,26 +239,72 @@ pub fn offered(
     let Some((across, least)) = lit(corr) else {
         return Vec::new();
     };
-    carry(shapes(photos, across, least), corr, most, bridged)
+    let crossed = distinct(shapes(photos, across, least), Order::Shown, 300);
+    let ground = distinct(super::closed::shapes(photos, least), Order::Shown, 100);
+    let backed = |s: &Shape, by: &[Shape]| {
+        by.iter()
+            .map(|g| share(&g.corners, &s.corners))
+            .fold(0.0, f64::max)
+    };
+    let mut all: Vec<(f64, Shape)> = crossed
+        .iter()
+        .map(|s| {
+            let more = if backed(s, &ground) > 0.7 { 2.0 } else { 1.0 };
+            (more * Order::Shown.worth(s), s.clone())
+        })
+        .collect();
+    let alone = ground.iter().filter(|g| backed(g, &crossed) <= 0.7);
+    all.extend(alone.map(|g| (Order::Shown.worth(g), g.clone())));
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let all: Vec<Shape> = all.into_iter().map(|(_, s)| s).collect();
+    carry(&all, corr, most, bridged)
 }
 
-/// Ranks shapes of the camera's picture and carries them to the projector.
+/// Whether two shapes are nearly the same. Their upright boxes are compared first: nearly all
+/// pairs differ there already.
+fn same(a: &[Vec2; 4], b: &[Vec2; 4]) -> bool {
+    let bounds = |c: &[Vec2; 4]| {
+        c.iter().fold((c[0], c[0]), |(lo, hi), p| {
+            (
+                Vec2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Vec2::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        })
+    };
+    let ((alo, ahi), (blo, bhi)) = (bounds(a), bounds(b));
+    let wide = (ahi.x.min(bhi.x) - alo.x.max(blo.x)).max(0.0);
+    let high = (ahi.y.min(bhi.y) - alo.y.max(blo.y)).max(0.0);
+    let one = (ahi.x - alo.x) * (ahi.y - alo.y);
+    let two = (bhi.x - blo.x) * (bhi.y - blo.y);
+    wide * high > 0.5 * one.max(two) && share(a, b) > 0.75
+}
+
+/// The best `most` of the shapes, each place once, in their order.
+pub fn distinct(mut found: Vec<Shape>, order: Order, most: usize) -> Vec<Shape> {
+    found.sort_by(|a, b| order.worth(b).total_cmp(&order.worth(a)));
+    let mut kept: Vec<Shape> = Vec::new();
+    for s in found {
+        if kept.len() == most {
+            break;
+        }
+        if !kept.iter().any(|k| same(&k.corners, &s.corners)) {
+            kept.push(s);
+        }
+    }
+    kept
+}
+
+/// Carries shapes of the camera's picture to the projector, in their order.
 pub fn carry(
-    mut found: Vec<Shape>,
+    found: &[Shape],
     corr: &Correspondence,
     most: usize,
     bridged: &dyn Fn(Vec2) -> Option<Vec2>,
 ) -> Vec<Suggestion> {
     let size = Vec2::new(f64::from(corr.proj_w), f64::from(corr.proj_h));
     let whole = size.x * size.y;
-    let worth = |s: &Shape| s.area.sqrt() * s.shown.powi(3);
-    found.sort_by(|a, b| worth(b).total_cmp(&worth(a)));
-    let mut kept: Vec<Shape> = Vec::new();
-    let mut out = Vec::new();
+    let mut out: Vec<Suggestion> = Vec::new();
     for s in found {
-        if kept.iter().any(|k| share(&k.corners, &s.corners) > 0.75) {
-            continue;
-        }
         let map = plane(corr, &s.corners);
         let carried: Vec<Vec2> = s
             .corners
@@ -240,7 +322,6 @@ pub fn carry(
             score: s.shown,
             label: "Four lines".into(),
         });
-        kept.push(s);
         if out.len() == most {
             break;
         }

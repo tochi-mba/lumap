@@ -2,7 +2,7 @@
 //! outside of every connected edge, so a panel whose edge touches another's is never seen by
 //! itself. Here the ground between the edges is traced instead, by the same edges and sizes.
 
-use super::lines::{carry, lit, Shape};
+use super::lines::{carry, distinct, lit, Order, Shape};
 use lumap_core::geom::Vec2;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::features::{self, convex_hull, order_quad, polygon_area};
@@ -50,6 +50,12 @@ pub fn offered(
     let Some((_, least)) = lit(corr) else {
         return Vec::new();
     };
+    let found = distinct(shapes(photos, least), Order::Large, 100);
+    carry(&found, corr, most, bridged)
+}
+
+/// Four-cornered ground between edges in the camera's picture, each place perhaps twice.
+pub fn shapes(photos: &[&Gray], least: f64) -> Vec<Shape> {
     let mut found = Vec::new();
     for photo in photos {
         // A soft and a hard setting: a faint side closes only in the first.
@@ -70,6 +76,12 @@ pub fn offered(
                     continue;
                 }
                 if let Some((corners, fill)) = quad(&outline).filter(|q| q.1 > 0.85) {
+                    // The outline runs through the middles of ground pixels beside the edge's.
+                    let middle = corners.iter().fold(Vec2::ZERO, |a, &c| a + c) * 0.25;
+                    let corners = corners.map(|c| {
+                        let out = c - middle;
+                        c + Vec2::new(out.x.signum(), out.y.signum()) * 1.2
+                    });
                     found.push(Shape {
                         corners,
                         shown: fill.min(1.0),
@@ -79,5 +91,5 @@ pub fn offered(
             }
         }
     }
-    carry(found, corr, most, bridged)
+    found
 }
