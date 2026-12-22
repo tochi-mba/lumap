@@ -52,6 +52,8 @@ pub struct CamerasUiState {
     pub bring_card: bool,
     /// What to do about the black bars in the main camera's picture, when it has any.
     pub bars: Option<String>,
+    /// The one camera whose part *Who sees what* shows, by hub key; all of them when `None`.
+    pub who_sees_only: Option<String>,
     /// Extra cameras being looked through, by slot id.
     pub looking: std::collections::BTreeSet<String>,
     /// Wi-Fi cameras: nearby hotspots, gateway probing, and network stream URLs.
