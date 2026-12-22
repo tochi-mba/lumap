@@ -43,3 +43,7 @@ The asking card ("Is this still Bedroom?", the known rooms as a list, the start 
 - User documentation pages: `docs/ambient/room-switch.md`, `docs/get-started/files.md`.
 - UI copy, glossary & validation: `docs/terms.json` ("room"), and rebuild `site/` (`cargo xtask docs`).
 - Architecture Decision Record (ADR / Plans): none expected.
+
+Note (2026-12-22, worktree-agent-a5b06cb20e87a7155): Decided by the lead, to do later: keep dated copies of a room's scene in place of the single ambient-room.last.toml, which the next start or opening writes over, so a scene replaced by another show's is still there days later.
+
+Note (2026-12-22, worktree-agent-a5b06cb20e87a7155): Decided by the lead, to do later: at start, tell the person when ambient-room.before-rooms.toml exists and no room has a scene (a power cut can leave it so), and where that file is.

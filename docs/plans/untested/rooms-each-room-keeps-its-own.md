@@ -219,3 +219,28 @@ test of two lumaps at once, nor of an older lumap reading `room` (only the gener
 
 **For the lane:** the commands of the second reading stand. Most likely not to compile here: moving
 `safety_sources` out of the boxed room in `keep_room_ambient`, and the `read` match in `bring_old_file`.
+
+## The last reading 2026-12-22
+
+Only b43971de, by somebody who did not write it. Read, not built and not run. No code was changed; the two
+things the lead put off are on the to-do now.
+
+**This stops the change from landing:** put a show in a room, save, undo once, and the room's scene is gone.
+A show with a file that names no room and has no scene, two rooms known: *Put this show in My room* brings the
+room's scene in, as part of the undo step. Saving clears `rooms.chosen` (`session.rs`, `write_and_adopt`).
+Undo then takes the scene and the room's name out of the show, but `follow_the_shows_room` (`rooms.rs`) no longer
+makes it wait, so `room_file` is still the room's, and `undo` (`reconcile.rs`), seeing another ambient scene,
+calls `keep_room_ambient`: an empty scene goes over the room's `ambient-room.toml`. The person sees only
+their show without the scene. Redo brings it back, and until the next start or opening `ambient-room.last.toml`
+has it; then the empty room is copied over that too. A friend's show is safe: it names an unknown room and
+waits again. The new test undoes only before a save, so it does not see this.
+
+Can wait:
+- Undo then Redo of an unsaved choice writes the room's file when the scene came in with it: the show's scene
+  as it was at the choice, with the show's own night mode, followers and so on in it. The choice writes nothing.
+- With a scene of its own in the show, an edit after the choice replaces the room's scene, and undoing both
+  does not put the room's back: it is in `ambient-room.last.toml` only (the dated copies on the to-do).
+- `keep_room_ambient` and `read_room_file` rename a damaged file to the one name `ambient-room.unreadable.toml`:
+  a second damaged file replaces the first. A rename that fails writes nothing over the damaged file.
+- When `keep_room_ambient` sets a damaged file aside, its words do not say that the last good scene is in
+  `ambient-room.last.toml`, and the next start writes over that.
