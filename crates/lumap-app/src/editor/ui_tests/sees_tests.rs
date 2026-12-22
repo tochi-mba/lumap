@@ -65,6 +65,29 @@ fn a_scan_checks_the_camera_first_and_can_be_told_not_to() {
     assert!(!h.state().optical_scan_active());
 }
 
+/// Blackout while the camera is checked ends the check, and the scan that waited for it with it:
+/// nothing is left to start when the Blackout is lifted.
+#[test]
+fn blackout_during_the_check_drops_the_scan_that_waited_for_it() {
+    let _settings = settings_guard();
+    let mut h = with_camera("Camera checked into the dark (ui test)");
+    scan(&mut h);
+    assert!(h.state().live.sight.waits(), "the scan waits for the check");
+    h.state_mut().editor.project.blackout = true;
+    h.run_steps(1);
+    let app = h.state();
+    assert!(!app.live.sight.waits(), "dropped, not kept");
+    assert!(app.scan_session().is_none() && app.editor.scan_pattern.is_none());
+    let why = app.panels.error.clone().unwrap_or_default();
+    assert!(why.contains("blacked out"), "{why}");
+    h.state_mut().panels.error = None;
+    h.state_mut().editor.project.blackout = false;
+    h.run_steps(30);
+    let app = h.state();
+    assert!(!app.live.sight.waits() && app.scan_session().is_none());
+    assert!(app.editor.scan_pattern.is_none());
+}
+
 #[test]
 fn a_camera_that_watches_the_room_is_never_scanned_with_by_mistake() {
     let _settings = settings_guard();
