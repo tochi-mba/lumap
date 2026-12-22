@@ -44,6 +44,9 @@ pub const ALLOWED: &[(&str, &str)] = &[
     ),
     (
         "crates/lumap-vision/examples/follow_bench.rs",
+        "the hand-following bench: the numbers it prints are its output",
+    ),
+    (
         "crates/lumap-vision/examples/scan_bench.rs",
         "the scan bench: the table it prints is its output",
     ),
