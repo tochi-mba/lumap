@@ -6,6 +6,7 @@ use super::*;
 use crate::editor::opening::{self, NotOpened};
 use crate::editor::panels::start;
 use crate::settings::Settings;
+use egui_kittest::kittest::NodeT;
 use lumap_session::versions::{self, Store, Why};
 use std::path::Path;
 
