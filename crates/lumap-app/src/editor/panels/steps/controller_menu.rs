@@ -6,7 +6,7 @@
 use super::super::super::scan::beacon::BeaconView;
 use super::super::super::Editor;
 use super::super::Actions;
-use super::locate_ui::{CONTROLLER_OFF, PLACE_HELP};
+use super::locate_ui::{projector_first, CONTROLLER_OFF, PLACE_HELP};
 use super::pad_card::{clear_place, show_runs, CLEAR_PLACE, PLACE_IT};
 use eframe::egui;
 use lumap_core::game::RumblePulse;
@@ -149,6 +149,9 @@ fn place_items(ui: &mut egui::Ui, editor: &mut Editor, pad: Option<&PadView>) {
         .clicked()
     {
         editor.start_placing(&id);
+        ui.close();
+    }
+    if projector_first(ui, editor, "place this one on it") {
         ui.close();
     }
     let clear_why = if editor.project.game.place_of(&id).is_none() {

@@ -32,7 +32,8 @@ curve* / *Back to four corners*, *Match source aspect*, *Look closer with the ca
 the room edge* and *Pin this corner*; on a cut-out point *Delete this cut-out point* and
 turning the cut-out inside out; on a pin *Remove this pin*; on empty canvas *+ Add surface
 here*, *+ Pick surface here (Magic Wand)*, *Paste surface here*, the grid, snap and scan
-overlays, the views and *Fit the view*. On the stage, a projector offers its window,
+overlays, the views and *Fit the view*. Items that need a scan have **Scan this projector** under
+them until there is one. On the stage, a projector offers its window,
 *Identify this projector*, *Put on a display*, *Scan it with the camera*, blends and *Lights
 up in show mode*; empty stage offers *+ Add a projector*, *Make one projector per display*
 and blends for every projector. In Rig a projector's card has the same menu plus a name

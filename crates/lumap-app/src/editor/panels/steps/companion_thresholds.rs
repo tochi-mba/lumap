@@ -3,6 +3,7 @@
 //! limit and the light floor themselves.
 
 use super::super::super::Editor;
+use super::super::missing;
 use eframe::egui::{self, RichText};
 use lumap_core::companion::{strictness_of, strictness_thresholds};
 
@@ -62,6 +63,19 @@ pub fn thresholds(
     }
 }
 
+/// The step under a threshold that sets nothing: the box above that makes it count.
+const AVOID_BLUR: (&str, &str, &str) = (
+    "It does not keep off blurry places yet.",
+    "Avoid blurry zones",
+    "Ticks Auto-avoid blurry zones above.",
+);
+/// See [`AVOID_BLUR`].
+const AVOID_SHADOWS: (&str, &str, &str) = (
+    "It does not keep off dark places yet.",
+    "Avoid shadows",
+    "Ticks Auto-avoid shadows above.",
+);
+
 /// One slider over both thresholds; returns whether a drag finished.
 fn simple(ui: &mut egui::Ui, editor: &mut Editor, enabled: bool) -> bool {
     let cfg = &editor.project.companion;
@@ -75,6 +89,9 @@ fn simple(ui: &mut egui::Ui, editor: &mut Editor, enabled: bool) -> bool {
         )
         .on_hover_text("Left keeps it almost anywhere; right only on sharp, bright places")
         .on_disabled_hover_text("Tick an Auto-avoid box to set how strict it is.");
+    if !enabled && missing::fix(ui, editor.show_mode, AVOID_BLUR, "set how strict it is") {
+        editor.companion_settings(|c| c.auto_avoid_blur = true);
+    }
     if r.changed() {
         let (blur, light) = strictness_thresholds(s);
         editor.companion_settings_live(false, |c| {
@@ -109,6 +126,9 @@ fn studio(ui: &mut egui::Ui, editor: &mut Editor, blur_on: bool, shadow_on: bool
     blur_resp.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Slider, true, "Maximum blur threshold")
     });
+    if !blur_on && missing::fix(ui, editor.show_mode, AVOID_BLUR, "set how much is allowed") {
+        editor.companion_settings(|c| c.auto_avoid_blur = true);
+    }
     if blur_resp.changed() {
         editor.companion_settings_live(false, |c| c.max_blur_px = max_blur);
     }
@@ -119,6 +139,9 @@ fn studio(ui: &mut egui::Ui, editor: &mut Editor, blur_on: bool, shadow_on: bool
             egui::Slider::new(&mut min_light, 0.05..=0.80).text("Min light"),
         )
         .on_disabled_hover_text("Tick Auto-avoid shadows to set how much light is needed.");
+    if !shadow_on && missing::fix(ui, editor.show_mode, AVOID_SHADOWS, "set the least light") {
+        editor.companion_settings(|c| c.auto_avoid_shadows = true);
+    }
     if light_resp.changed() {
         editor.companion_settings_live(false, |c| c.min_light = min_light);
     }

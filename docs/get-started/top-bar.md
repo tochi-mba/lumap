@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-22
 related: [window.md, ../reference/shortcuts.md]
 ---
 # The top bar and the command palette
@@ -87,7 +87,9 @@ Studio mode* ...), canvas overlays, actions (*Go live (Show Mode)*, *Blackout*, 
 show*, the Wall Sim views, ambient presets, room effects), every surface (*Select surface S1*),
 every cue (*GO cue ...*) and every saved room spot. Arrow keys move, `Enter` runs, `Esc` closes.
 
-A greyed-out line says why on the right: *Add a projector first*, *Add a surface first*, *Select a
-surface first*, *Engage Hold Wall first*, *Scan a projector first*. Picking a cue opens Perform
+A greyed-out line says why on the right: *Add a surface first*, *Select a
+surface first*, *Engage Hold Wall first*. Where lumap can do what is missing, the line has a
+button instead, such as **Add a projector** or **Scan the room**
+([A control that is greyed out](window.md#a-control-that-is-greyed-out)). Picking a cue opens Perform
 and GOes that cue; picking a surface opens Design. The palette does not open while the
 show is live.

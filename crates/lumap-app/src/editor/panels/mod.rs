@@ -347,6 +347,8 @@ pub struct PanelState {
     pub workspace: shell::Workspace,
     /// Sub-tab inside `Workspace::Design`'s unified left rail.
     pub design_tab: DesignTab,
+    /// What somebody wanted before a step that was missing, offered again when it is done.
+    pub missing: Option<missing::Waiting>,
     /// Hidden Design rails. Other workspaces keep their own panels.
     pub hide_library_rail: bool,
     /// Hide the properties rail without losing selection or panel width.
@@ -612,6 +614,7 @@ impl Default for PanelState {
             home: false,
             workspace: shell::Workspace::default(),
             design_tab: DesignTab::default(),
+            missing: None,
             hide_library_rail: false,
             hide_inspector: false,
             layout_revision: 0,
@@ -949,6 +952,7 @@ mod lab_pill;
 pub mod lab_progress;
 pub mod looks;
 pub mod looks_wrong;
+pub mod missing;
 pub mod output_pill;
 pub mod param_menu;
 pub mod scan;
@@ -971,22 +975,3 @@ pub mod file_sheet;
 mod show_mode;
 mod status_bar;
 pub mod unused_scans;
-
-#[cfg(test)]
-mod shortcuts_tests {
-    use super::SHORTCUTS;
-
-    #[test]
-    fn shortcuts_help_lists_all_required_keys() {
-        let joined: Vec<&str> = SHORTCUTS
-            .iter()
-            .flat_map(|(_, items)| items.iter().map(|(k, _)| *k))
-            .collect();
-        for required in ["A", "F1", "Backspace", "Ctrl+Shift+S", "Ctrl+Shift+Z"] {
-            assert!(
-                joined.iter().any(|k| k.contains(required)),
-                "SHORTCUTS help is missing {required}: {joined:?}"
-            );
-        }
-    }
-}

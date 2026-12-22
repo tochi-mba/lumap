@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [library.md, ../interactive/audience-view.md]
 ---
 # Mote and 3D illusions
@@ -15,9 +15,9 @@ stands along its path), *Scale*, *Pet colour*, *Path waypoints* (*+ Waypoint*, *
 and y per point, and a button that says *Remove waypoint* for each; with none it walks a flat ledge near the bottom), and *Patrol speed* (in the
 *Walk* pose it walks the path and back by itself; 0 walks on the spot). After a scan, *Snap path
 to scanned ledge* puts its path on the longest ledge under its surface, *Roam every ledge* walks
-them all, and *Ledge to walk* picks one (*Choose a ledge* until you do). Without a scan or a ledge the button is greyed out and
-says why (*Scan this projector in Rig first, ...*, *The scan found no ledge under the surface
-Mote is on.*). Addresses: `/source/<id>/pose`, `mood` (by name), `position`, `scale`, `patrol`.
+them all, and *Ledge to walk* picks one (*Choose a ledge* until you do). Without a scan the button is greyed out, with
+**Scan this projector** under it; without a ledge it says *The scan found no ledge under the surface
+Mote is on.* Addresses: `/source/<id>/pose`, `mood` (by name), `position`, `scale`, `patrol`.
 
 ## 3D illusions
 

@@ -3,6 +3,7 @@
 
 use super::super::super::canvas::CanvasState;
 use super::super::super::{Editor, Selection};
+use super::super::missing::{self, Step, Want};
 use super::super::{Actions, PanelState};
 pub use super::content_drop::canvas_drop;
 pub(super) use super::content_drop::grid;
@@ -140,6 +141,8 @@ pub struct LibraryState {
     pub(super) paused: bool,
     pub(super) missing: bool,
     pressed: Option<Pressed>,
+    /// The tile pressed while the show had no projector: offered again once it has one.
+    asked: Option<Tile>,
     prior_sources: HashMap<String, (String, lumap_core::project::Fit)>,
 }
 
@@ -528,13 +531,12 @@ fn render_library_header(
     let scope = crate::theme::notice(ui, &apply_to_text, color)
         .on_hover_text("Drag onto the canvas to target one surface.");
     crate::editor::ghost_overlay::Destination::Library.point(&scope);
-    if editor.project.outputs.is_empty()
-        && ui
-            .small_button("Go to Rig")
-            .on_hover_text("Add a projector in Rig first")
-            .clicked()
-    {
-        actions.open_stage_view = true;
+    if editor.project.outputs.is_empty() {
+        let wants = state.library.asked.iter().cloned().map(Want::Tile);
+        let wants = wants.collect();
+        missing::row(ui, editor, Step::AddProjector, "put content on it", wants);
+    } else {
+        state.library.asked = None;
     }
     super::content_features::warnings_summary(ui, editor, &target_ids);
     super::content_features::best_text_hint(ui, editor);
@@ -748,14 +750,22 @@ fn render_creatures_section(
     (true, clicked)
 }
 
+/// What a tile pressed in a show without a projector says: the button is above the tiles.
+pub const NO_PROJECTOR: &str = "Add a projector first: the button is at the top of the Library.";
+
 /// Puts tile `t` where the line at the top says, or takes it off again; Set up patterns open
 /// pixel-for-pixel on the Tool stage without modifying the show.
-pub(super) fn press_tile(
+pub(in crate::editor) fn press_tile(
     editor: &mut Editor,
     canvas: &CanvasState,
     library: &mut LibraryState,
     t: Tile,
 ) {
+    if editor.project.outputs.is_empty() {
+        library.asked = Some(t);
+        editor.problem(NO_PROJECTOR);
+        return;
+    }
     if let Tile::Pattern(pattern) = t {
         let preferred = super::map::current_projector(editor, canvas);
         let projector = super::room::target_projector(editor, preferred.as_deref());
@@ -763,7 +773,7 @@ pub(super) fn press_tile(
             Some(projector) => {
                 editor.toggle_tool_stage(&projector, ToolKind::Pattern(pattern));
             }
-            None => editor.problem("Add a projector in Rig first."),
+            None => editor.problem(NO_PROJECTOR),
         }
         return;
     }
@@ -799,7 +809,7 @@ pub(super) fn press_tile(
             let Some(sid) = super::room::target_projector(editor, preferred.as_deref())
                 .and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
             else {
-                editor.problem("Add a projector in Rig first.");
+                editor.problem(NO_PROJECTOR);
                 return;
             };
             if lumap_session::room::whole::hidden_strip_for_surface(&editor.project, &sid).is_some()
@@ -843,7 +853,7 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
     match t {
         Tile::Room(_) | Tile::Paint(_) => {
             let Some(p) = proj else {
-                return editor.problem("Add a projector in Rig first.");
+                return editor.problem(NO_PROJECTOR);
             };
             let res = match t {
                 Tile::Room(e) => super::room::apply_room_effect(editor, &p, e),
@@ -860,7 +870,7 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
                     apply_tile_to_surfaces(editor, &Tile::LastLight, &[sid]);
                 }
             }
-            None => editor.problem("Add a projector in Rig first."),
+            None => editor.problem(NO_PROJECTOR),
         },
         Tile::Screen => {
             let mut surfaces = targets(editor, canvas);
@@ -872,7 +882,7 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
                 }
             }
             if surfaces.is_empty() {
-                editor.problem("Add a projector in Rig first.");
+                editor.problem(NO_PROJECTOR);
             } else {
                 editor.open_screen_picker(surfaces, None, None);
             }
@@ -887,7 +897,7 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
                 }
             }
             if surfaces.is_empty() {
-                editor.problem("Add a projector in Rig first.");
+                editor.problem(NO_PROJECTOR);
             } else {
                 apply_tile_to_surfaces(editor, &other, &surfaces);
             }

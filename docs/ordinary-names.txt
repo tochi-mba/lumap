@@ -566,7 +566,6 @@ DISCONNECTED
 Dismiss
 Dismiss this note (undoable)
 Dismissed pins
-Displays (add a projector first)
 Distance
 Do it again
 Do something when somebody moves here
@@ -2684,3 +2683,15 @@ The computer
 The scene
 This phone
 This screen
+
+# The button beside a control that waits, and what is offered after it: each says what it does
+Avoid shadows
+Check on the wall
+Not now, put this offer away
+Pick what I pointed at
+Put it on the wall
+Put it over the room
+Show what it found
+Switch to Ask first
+Turn on Speak aloud
+Unmute the microphone

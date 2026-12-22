@@ -113,6 +113,10 @@ pub fn canvas_toolbar(
     super::steps::map::toolbar(ui, editor, canvas, state, actions, ws);
     active_wall_mode_bar_in(ui, editor, Some(state), ws);
     wall_sim_prompt_bar(ui, state, actions);
+    // With the scan's sheet open the offer stands there, where the news is.
+    if !state.scan_sheet {
+        super::missing::offer(ui, state.missing.as_ref(), editor.show_mode);
+    }
 }
 
 /// What is on the wall and why, with the button for what stands in its way.

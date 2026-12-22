@@ -157,6 +157,7 @@ fn sheet_body(
     if session.finished() && closer.is_none() && matches!(progress.phase, Phase::Done) {
         studio::studio_tabs(ui, state);
         ui.add_space(6.0);
+        super::missing::offer(ui, state.missing.as_ref(), editor.show_mode);
         if state.scan_ui.tab == StudioTab::Verify {
             studio::verify_tab(ui, editor, hub, state, actions);
             return;

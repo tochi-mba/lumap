@@ -46,7 +46,7 @@ pub(super) fn toggle_snow_dome_off(
         let Some(sid) = super::room::target_projector(editor, preferred.as_deref())
             .and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
         else {
-            editor.problem("Add a projector in Rig first.");
+            editor.problem(super::content::NO_PROJECTOR);
             return true;
         };
         if snow_dome_for_surface(&editor.project, &sid).is_some() {

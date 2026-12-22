@@ -5,6 +5,7 @@
 
 use super::canvas::{CanvasState, CanvasView, Tool};
 use super::handles::{self, Handle, Mapping, GRAB_RADIUS};
+use super::panels::missing::{self, Step, Want};
 use super::panels::steps::map_actions::{curve_toggled, surface_context_menu};
 use super::panels::steps::map_views::{apply_choice, SeenFrom};
 use super::panels::Actions;
@@ -85,6 +86,8 @@ pub const PASTE_HERE: &str = "Paste surface here";
 /// The empty-canvas item that fits the projector picture in the canvas. The toolbar's own
 /// button says "Fit view".
 pub const FIT: &str = "Fit the view";
+/// Why a point cannot snap although there is a scan.
+const NO_EDGE_NEAR: &str = "No real corner or edge of the room is near this point.";
 /// How far (screen points) "Snap to the room edge" looks for a real corner or edge.
 const MENU_SNAP_RADIUS: f32 = 40.0;
 /// Half the size of a surface "+ Add surface here" makes, as a share of the picture.
@@ -242,7 +245,6 @@ fn surface_menu(
         ui.label("This surface is gone.");
         return;
     };
-    let scanned = editor.scans.get(&s.output).is_some();
     if ui
         .button(ZOOM_TO)
         .on_hover_text("Zoom the projector picture onto the selected surfaces")
@@ -281,30 +283,7 @@ fn surface_menu(
         editor.align(id, AlignOp::MatchSourceAspect);
         ui.close();
     }
-    if ui
-        .add_enabled(scanned, egui::Button::new(LOOK_CLOSER))
-        .on_hover_text("Re-scan just this surface's area in fine detail")
-        .on_disabled_hover_text("Scan this projector in Rig first: this looks with the camera.")
-        .clicked()
-    {
-        actions.scan_closer = Some(id.to_string());
-        ui.close();
-    }
-    if ui
-        .add_enabled(scanned, egui::Button::new(CHECK_ON_WALL))
-        .on_hover_text(
-            "Project this surface's outline, photograph it, and measure how far each side is \
-             from the real edge",
-        )
-        .on_disabled_hover_text("Scan this projector in Rig first: the check needs the camera.")
-        .clicked()
-    {
-        actions.align = Some(super::scan::align::Ask::Start {
-            surfaces: vec![id.to_string()],
-            auto: false,
-        });
-        ui.close();
-    }
+    camera_items(ui, editor, actions, id, &s.output);
     if ui
         .button(COPY)
         .on_hover_text("Keep a copy to paste with a right-click on empty canvas")
@@ -316,6 +295,50 @@ fn surface_menu(
     }
     ui.separator();
     surface_context_menu(ui, editor, id, s.locked);
+}
+
+/// What the camera can do for surface `id` on projector `output`; without a scan, the way to
+/// one.
+fn camera_items(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions, id: &str, output: &str) {
+    let scanned = editor.scans.get(output).is_some();
+    let closer = missing::waiting(
+        ui,
+        scanned,
+        egui::Button::new(LOOK_CLOSER),
+        "Scan this projector first: this looks with the camera.",
+    )
+    .on_hover_text("Re-scan just this surface's area in fine detail");
+    if closer.clicked() {
+        actions.scan_closer = Some(id.to_string());
+        ui.close();
+    }
+    let check = missing::waiting(
+        ui,
+        scanned,
+        egui::Button::new(CHECK_ON_WALL),
+        "Scan this projector first: the check needs the camera.",
+    )
+    .on_hover_text(
+        "Project this surface's outline, photograph it, and measure how far each side is \
+         from the real edge",
+    );
+    if check.clicked() {
+        actions.align = Some(super::scan::align::Ask::Start {
+            surfaces: vec![id.to_string()],
+            auto: false,
+        });
+        ui.close();
+    }
+    if !scanned {
+        let wants = vec![
+            Want::LookCloser(id.to_string()),
+            Want::CheckOnWall(id.to_string()),
+        ];
+        let step = Step::Scan(output.to_string());
+        if missing::row(ui, editor, step, "look closer or check this surface", wants) {
+            ui.close();
+        }
+    }
 }
 
 /// Where point `i` of `warp` goes back to: a corner to the picture's corner, a curve point to
@@ -370,6 +393,19 @@ fn move_point(editor: &mut Editor, surface: &str, i: usize, to: Vec2) {
     }
 }
 
+/// Snaps point `i` of `surface` onto the room's nearest edge, on a canvas `width` points wide,
+/// or says that there is none near.
+pub fn snap_point(editor: &mut Editor, surface: &str, i: usize, width: f32) {
+    let to = editor.project.surface(surface).and_then(|s| {
+        let at = s.warp.points().get(i).copied()?;
+        room_edge_near(&editor.scans.get(&s.output)?, width, at)
+    });
+    match to {
+        Some(to) => move_point(editor, surface, i, to),
+        None => editor.problem(NO_EDGE_NEAR),
+    }
+}
+
 /// A handle's menu: reset, snap or pin a corner; delete a cut-out point or turn the cut-out
 /// inside out.
 #[allow(clippy::too_many_arguments)]
@@ -412,9 +448,9 @@ fn handle_menu(
                 )
                 .on_hover_text("Move it onto the nearest real corner or edge the scan found")
                 .on_disabled_hover_text(if scan.is_some() {
-                    "No real corner or edge of the room is near this point."
+                    NO_EDGE_NEAR
                 } else {
-                    "Scan this projector in Rig first: the edges come from the scan."
+                    "Scan this projector first: the edges come from the scan."
                 })
                 .clicked()
             {
@@ -422,6 +458,16 @@ fn handle_menu(
                     move_point(editor, surface, i, to);
                 }
                 ui.close();
+            }
+            if scan.is_none() {
+                let want = Want::SnapPoint {
+                    surface: surface.to_string(),
+                    point: i,
+                };
+                let step = Step::Scan(s.output.clone());
+                if missing::row(ui, editor, step, "snap to the room edge", vec![want]) {
+                    ui.close();
+                }
             }
             if ui
                 .button(format!("Pin this {word}"))
@@ -557,11 +603,31 @@ fn empty_menu(
         });
     }
     ui.separator();
-    view_items(ui, editor, state);
+    view_items(ui, editor, state, at.is_none());
     if at.is_some() && ui.button(FIT).on_hover_text("Shortcut: 0 (zero)").clicked() {
         state.reset_view();
         ui.close();
     }
+}
+
+/// Grows an outline from the wall photo of `scan` at `at`, as a click with Pick a thing in the
+/// photo does.
+pub fn pick_here(editor: &mut Editor, state: &mut CanvasState, scan: &ScanData, at: Vec2) {
+    let size = (f64::from(scan.photo.width), f64::from(scan.photo.height));
+    let px = Vec2::new(at.x * size.0, at.y * size.1);
+    state.tool = Tool::Pick;
+    state.wand_seed = Some(px);
+    state.picked = lumap_vision::wand::pick(&scan.photo, px, state.wand_tolerance)
+        .map(|o| lumap_vision::wand::trim_outline(&o, state.wand_trim_px, size.0, size.1));
+    if state.picked.is_none() {
+        editor.problem("Nothing to pick there: right-click inside an object.");
+    }
+}
+
+/// Whether any projector of the show has a scan.
+fn any_scan(editor: &Editor) -> bool {
+    let mut outputs = editor.project.outputs.iter();
+    outputs.any(|o| editor.scans.get(&o.id).is_some())
 }
 
 /// Add, pick or paste a surface at `at`.
@@ -583,24 +649,32 @@ fn here_items(
         }
         ui.close();
     }
-    if ui
-        .add_enabled(scan.is_some(), egui::Button::new(PICK_HERE))
-        .on_hover_text("Grow an outline from the wall photo at this spot")
-        .on_disabled_hover_text("Scan this projector in Rig first: this works on the wall photo.")
-        .clicked()
-    {
+    let pick = missing::waiting(
+        ui,
+        scan.is_some(),
+        egui::Button::new(PICK_HERE),
+        "Scan this projector first: this works on the wall photo.",
+    )
+    .on_hover_text("Grow an outline from the wall photo at this spot");
+    if pick.clicked() {
         if let Some(scan) = scan {
-            let size = (f64::from(scan.photo.width), f64::from(scan.photo.height));
-            let px = Vec2::new(at.x * size.0, at.y * size.1);
-            state.tool = Tool::Pick;
-            state.wand_seed = Some(px);
-            state.picked = lumap_vision::wand::pick(&scan.photo, px, state.wand_tolerance)
-                .map(|o| lumap_vision::wand::trim_outline(&o, state.wand_trim_px, size.0, size.1));
-            if state.picked.is_none() {
-                editor.problem("Nothing to pick there: right-click inside an object.");
-            }
+            pick_here(editor, state, scan, at);
         }
         ui.close();
+    }
+    if scan.is_none() {
+        // One way to a scan is enough for this menu: it brings the room's view too.
+        let mut wants = vec![Want::PickHere {
+            output: output.to_string(),
+            at,
+        }];
+        if !any_scan(editor) {
+            wants.push(Want::SeeRoom);
+        }
+        let step = Step::Scan(output.to_string());
+        if missing::row(ui, editor, step, "pick things or see the room", wants) {
+            ui.close();
+        }
     }
     if ui
         .add_enabled(
@@ -620,13 +694,10 @@ fn here_items(
     }
 }
 
-/// Switch between the projector picture, the whole room and the stage.
-fn view_items(ui: &mut egui::Ui, editor: &Editor, state: &mut CanvasState) {
-    let any_scan = editor
-        .project
-        .outputs
-        .iter()
-        .any(|o| editor.scans.get(&o.id).is_some());
+/// Switch between the projector picture, the whole room and the stage. `offer_scan` adds the
+/// way to a scan, where the menu has none yet.
+fn view_items(ui: &mut egui::Ui, editor: &Editor, state: &mut CanvasState, offer_scan: bool) {
+    let any_scan = any_scan(editor);
     if ui
         .add_enabled(
             state.view != CanvasView::Projector,
@@ -643,11 +714,21 @@ fn view_items(ui: &mut egui::Ui, editor: &Editor, state: &mut CanvasState) {
             any_scan && state.view != CanvasView::WholeRoom,
             egui::Button::new("See the whole room"),
         )
-        .on_disabled_hover_text("Scan a projector in Rig first: the room is drawn from a scan.")
+        .on_disabled_hover_text(if any_scan {
+            "This is the view you are in."
+        } else {
+            "Scan a projector first: the room is drawn from a scan."
+        })
         .clicked()
     {
         apply_choice(state, SeenFrom::MainCamera);
         ui.close();
+    }
+    if offer_scan && !any_scan {
+        let step = Step::for_scan(editor, None);
+        if missing::row(ui, editor, step, "see the room", vec![Want::SeeRoom]) {
+            ui.close();
+        }
     }
     if ui
         .button("See the stage")

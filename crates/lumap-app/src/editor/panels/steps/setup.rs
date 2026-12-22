@@ -3,6 +3,7 @@
 //! blending, calibration, and the precise numbers tucked away until wanted.
 
 use super::super::super::{Editor, MonitorInfo, Selection};
+use super::super::missing::{self, Step, Want};
 use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::project::{Output, Overlay, Placement};
@@ -516,6 +517,11 @@ fn colour_and_white_balance_section(
                     if let Err(err) = editor.measure_output_color_gain(id) {
                         state.error = Some(err);
                     }
+                }
+                if !scanned {
+                    let wants = vec![Want::MeasureWhite(id.to_string())];
+                    let step = Step::Scan(id.to_string());
+                    missing::row(ui, editor, step, "measure its white", wants);
                 }
                 // Named for what it resets: the three gains, and nothing else in this section.
                 if !unit_gain

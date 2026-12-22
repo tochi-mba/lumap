@@ -221,6 +221,9 @@ fn a_camera_turned_since_its_scan_or_held_off_lets_no_light_through() {
     assert!(h
         .query_by_label_contains(&format!("{projector} is not protected"))
         .is_some());
+    assert!(h
+        .query_by_label_contains("Scan the room, to protect eyes with")
+        .is_some());
 }
 
 #[test]

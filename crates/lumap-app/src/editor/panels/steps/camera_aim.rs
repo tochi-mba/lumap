@@ -3,6 +3,7 @@
 
 use super::super::super::camera::{CameraHub, CameraStatus};
 use super::super::super::Editor;
+use super::super::missing::{self, Step};
 use super::super::PanelState;
 use eframe::egui::{self, Color32, RichText, Stroke};
 use lumap_core::geom::{Homography, Vec2};
@@ -34,6 +35,37 @@ impl Default for AimUiState {
             saw_squares: None,
             last_was_got_it: false,
         }
+    }
+}
+
+/// Why Aim it does nothing during a blackout.
+const DARK: &str = "Blackout is on, so the projector cannot light the wall.";
+/// Why Aim it does nothing in a show without a projector.
+const NO_PROJECTOR: &str = "Aiming needs a projector to light the wall.";
+
+/// Under the reason aiming did not start: the button that does something about it. True once
+/// the reason is gone.
+fn aim_fix(ui: &mut egui::Ui, editor: &mut Editor, note: &str) -> bool {
+    match note {
+        DARK if editor.project.blackout => {
+            let words = (
+                "The projectors are black.",
+                "End blackout",
+                "Every projector shows its picture again.",
+            );
+            let pressed = missing::fix_button(ui, editor.show_mode, words, "aim the camera");
+            if pressed {
+                let now = ui.input(|i| i.time);
+                editor.toggle_blackout(now);
+            }
+            pressed
+        }
+        NO_PROJECTOR if editor.project.outputs.is_empty() => {
+            missing::row_button(ui, editor, Step::AddProjector, "aim the camera", Vec::new());
+            false
+        }
+        DARK | NO_PROJECTOR => true,
+        _ => false,
     }
 }
 
@@ -123,9 +155,10 @@ pub(super) fn controls(
                 ui_state.saw_squares = None;
             }
         });
-    } else if let Some(note) = &ui_state.inline_note {
-        if !still_aiming {
-            ui.label(RichText::new(note).color(crate::theme::LIVE).small());
+    } else if let Some(note) = ui_state.inline_note.clone().filter(|_| !still_aiming) {
+        ui.label(RichText::new(&note).color(crate::theme::LIVE).small());
+        if aim_fix(ui, editor, &note) {
+            ui_state.inline_note = None;
         }
     }
 
@@ -163,8 +196,7 @@ fn start_aim_from_card(
         return;
     }
     if editor.project.blackout {
-        ui_state.inline_note =
-            Some("Blackout is on: turn it off so the projector can light the wall.".into());
+        ui_state.inline_note = Some(DARK.into());
         return;
     }
     let enabled: Vec<_> = editor
@@ -174,7 +206,11 @@ fn start_aim_from_card(
         .filter(|o| o.enabled)
         .collect();
     if enabled.is_empty() {
-        ui_state.inline_note = Some("Add a projector above before aiming the camera.".into());
+        ui_state.inline_note = Some(if editor.project.outputs.is_empty() {
+            NO_PROJECTOR.into()
+        } else {
+            "Every projector is off: turn one on in its card, then aim.".into()
+        });
         return;
     }
     let placed: Vec<String> = enabled

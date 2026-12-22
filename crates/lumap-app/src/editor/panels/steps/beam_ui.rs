@@ -1,6 +1,8 @@
 //! The *Eye-safe beam dimming* switch on a second-view camera's card, and what it does now.
 
+use super::super::super::beams::UNPROTECTED;
 use super::super::super::Editor;
+use super::super::missing::{self, Step};
 use eframe::egui::{self, RichText};
 use lumap_core::project::{CameraRole, CameraSlot};
 
@@ -29,7 +31,14 @@ pub fn beam_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
     if !slot.beam_dimming {
         return;
     }
+    let mut unprotected = false;
     for note in editor.beam_notes.get(&slot.id).into_iter().flatten() {
         ui.add(egui::Label::new(RichText::new(note).weak().small()).wrap());
+        unprotected |= note.ends_with(UNPROTECTED);
+    }
+    if unprotected {
+        // Every projector is scanned, with every camera that looks: this one's too.
+        let aim = format!("protect eyes with {}", slot.id);
+        missing::row_button(ui, editor, Step::ScanRoom, &aim, Vec::new());
     }
 }
