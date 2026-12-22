@@ -17,6 +17,9 @@ use std::time::Instant;
 const LOCKED: &str = "Locked while the show is live. The ring and its colours still work.";
 const NOTHING_IN_IT: &str = "There is nothing in the ring that can be taken.";
 const NOTHING_YET: &str = "Nothing has been borrowed yet.";
+const MAY_SEE_NO_COLOUR: &str =
+    "There is no colour in the camera's picture just now. If what you hold in the ring has one, \
+     turn the camera's night light off, or choose another camera.";
 /// The colour the picker starts at.
 const FIRST_PICK: [u8; 3] = [230, 70, 60];
 
@@ -211,6 +214,9 @@ fn notes(editor: &Editor) -> Vec<String> {
     let mut notes = Vec::new();
     if let Some(why) = &editor.borrow.no_camera {
         notes.push(format!("{why} {WITHOUT_CAMERA}"));
+    }
+    if editor.borrow.may_see_no_colour {
+        notes.push(MAY_SEE_NO_COLOUR.into());
     }
     if editor.borrow_on_the_wall().is_none() {
         notes.push("It is on no surface now. Press its tile to put it on one.".into());

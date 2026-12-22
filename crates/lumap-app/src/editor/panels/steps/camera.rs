@@ -130,6 +130,7 @@ fn card_body(
         if health.reason != Reason::Idle {
             camera_light::pill(ui, &health);
         }
+        camera_light::night_pill(ui, hub.night_vision(&device));
     });
     super::camera_slots::main_wifi_status_row(ui, editor, &device);
     if health.reason.is_trouble() {
