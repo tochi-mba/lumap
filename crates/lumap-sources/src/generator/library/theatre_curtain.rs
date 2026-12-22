@@ -3,12 +3,15 @@
 //! behind feels for the gap. It starts closed, and for a minute in every three its two halves
 //! draw aside and the middle is clear (alpha 0), so what lies beneath shows through.
 //!
-//! What keeps it safe to look at. The folds never run past a place: they stir by less than a
-//! third of a fold, and as a half draws back they close up by at most one, so nothing on the
-//! cloth brightens by a tenth of full light more than three times a second even at speed 10. The sweep
-//! takes [`SWEEP`] seconds, a second at that speed. A beat lifts the light by [`SWELL`], under
-//! the tenth that counts as a flash. The music does not pull the curtain: its level comes and
-//! goes in one frame, and a picture that remembers nothing would cut from shut to open with it.
+//! What keeps it safe to look at, up to speed 10, the fastest anything runs. The folds never
+//! run past a place: they stir by less than a third of a fold, and slowly, and as a half draws
+//! back they close up by at most [`GATHER`] of one. Its leading edge is evenly bright, so it
+//! does not go dark and light again just before it uncovers what is beneath, and nobody feels
+//! along the cloth while it moves. So a place brightens at most twice in a second: once as a
+//! fold goes by, once as it is uncovered (that sweep takes [`SWEEP`] seconds, one second at
+//! speed 10). A beat lifts the light by under [`SWELL`], and swells: it starts from nothing on
+//! the beat itself. The music does not pull the curtain: its level comes and goes in one frame,
+//! and a picture that remembers nothing would cut from shut to open with it.
 //!
 //! What it costs: the folds are worked out once a column and the hem once a row.
 
@@ -33,25 +36,37 @@ const FOLD: f64 = 0.13;
 /// How far the folds stir each way, as a share of a fold, and how fast, in radians a second.
 /// Twice [`SWAY`] stays under half a fold: a place sees one side of one fold go by, not many.
 const SWAY: f64 = 0.15;
-const SWAY_RATE: f64 = 0.28;
+const SWAY_RATE: f64 = 0.14;
+/// How far the folds of a half close up as it draws back, in folds, at its leading edge.
+const GATHER: f64 = 0.3;
 /// How wide the bunched cloth along each half's leading edge is.
 const BUNCH: f64 = 0.06;
+/// How bright that cloth is at its two sides, as a share of its middle: under a tenth of full
+/// light apart, or its passing would count as a flash.
+const ROLL: f64 = 0.92;
 /// How tall the fringe is, and the braid it hangs from.
 const FRINGE: f64 = 0.08;
 const BRAID: f64 = 0.014;
-/// How long somebody takes to feel their way along the back of it, in seconds.
-const WANDER: f64 = 30.0;
+/// How long somebody takes to feel their way along the back of it, in seconds. They go across
+/// and back at the end of every [`EVERY`] seconds, once it has closed.
+const WANDER: f64 = 45.0;
 
 /// How bright the top of a fold is: near full, and never full white whatever the tint.
 const TOP: f64 = 0.85;
-/// How much brighter the cloth is on a beat.
-const SWELL: f64 = 0.08;
+/// The most a beat could brighten the cloth.
+const SWELL: f64 = 0.05;
 /// The fringe's own colour.
 const GOLD: [f64; 3] = [1.0, 0.76, 0.32];
 
 /// Draws the curtain at time `t`.
 pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    hang(t, c, color, f64::from(pulse.beat_hit), HOW_FAR)
+    hang(t, c, color, swell(pulse), HOW_FAR)
+}
+
+/// How far a beat lifts the light now, from 0 to 1. `beat_hit` is whole in the very frame of the
+/// beat; this comes up from nothing over the first quarter of it, then dies away with it.
+fn swell(pulse: AudioPulse) -> f64 {
+    f64::from(pulse.beat_hit) * smoothstep(0.0, 0.25, f64::from(pulse.beat_phase))
 }
 
 /// How far open the curtain is at time `t`, from 0 (closed) to 1.
@@ -73,25 +88,25 @@ fn folds(t: f64, c: &Canvas, across: &[f64]) -> Vec<f64> {
             let side = if x * 2 < across.len() { 0.0 } else { 1.7 };
             let uneven = 0.35 * (9.0 * d + side).sin();
             let sway = SWAY * (SWAY_RATE * t + 3.0 * d + side).sin();
-            let fold = d / FOLD + uneven + sway + open * d / half;
+            let fold = d / FOLD + uneven + sway + GATHER * open * d / half;
             (0.5 - 0.5 * (TAU * fold).cos()).powf(1.5)
         })
         .collect()
 }
 
 /// The bulge of somebody behind it at time `t`: how much it fills the folds at each column and
-/// at each row. It goes from one side to the other, back the next time, and is gone at both
-/// ends and while the curtain is open.
+/// at each row. It goes from one side to the other and back, and is gone at both ends and until
+/// the curtain has closed.
 fn bulge(t: f64, c: &Canvas) -> (Vec<f64>, Vec<f64>) {
-    let turn = t / WANDER;
+    let turn = (t.rem_euclid(EVERY) - (EVERY - 2.0 * WANDER)) / WANDER;
     let p = turn - turn.floor();
-    let there = smoothstep(0.0, 0.2, p) * smoothstep(1.0, 0.8, p) * (1.0 - opening(t));
-    let along = 0.15 + 0.7 * smoothstep(0.1, 0.9, p);
-    let u0 = if turn.floor().rem_euclid(2.0) < 1.0 {
-        along
+    let there = if turn < 0.0 {
+        0.0
     } else {
-        1.0 - along
+        smoothstep(0.0, 0.2, p) * smoothstep(1.0, 0.8, p)
     };
+    let along = 0.15 + 0.7 * smoothstep(0.1, 0.9, p);
+    let u0 = if turn < 1.0 { along } else { 1.0 - along };
     let v0 = 0.5 - 0.4 * p * (1.0 - p);
     let near = |d: f64, wide: f64| (-(d / wide) * (d / wide)).exp();
     let columns = (0..c.w)
@@ -103,9 +118,9 @@ fn bulge(t: f64, c: &Canvas) -> (Vec<f64>, Vec<f64>) {
     (columns, rows)
 }
 
-/// The curtain at time `t`, lifted by a beat `hit`, its halves drawing aside by `far` (0 to 1)
-/// of their width when it is open.
-fn hang(t: f64, c: Canvas, color: [f32; 4], hit: f64, far: f64) -> Frame {
+/// The curtain at time `t`, its light lifted by a beat by `lift` (0 to 1, see [`swell`]), its
+/// halves drawing aside by `far` (0 to 1) of their width when it is open.
+fn hang(t: f64, c: Canvas, color: [f32; 4], lift: f64, far: f64) -> Frame {
     let px = c.px;
     let half = 0.5 * c.ax;
     let across: Arc<Vec<f64>> = Arc::new(
@@ -141,22 +156,25 @@ fn hang(t: f64, c: Canvas, color: [f32; 4], hit: f64, far: f64) -> Frame {
     let tint = [0, 1, 2].map(|i: usize| f64::from(color[i].clamp(0.0, 1.0)));
     // Gold on velvet of any colour, and still nothing in a part the tint has none of.
     let gold = [0, 1, 2].map(|i: usize| GOLD[i] * (6.0 * tint[i]).min(1.0));
-    let top = TOP * (1.0 + SWELL * hit);
+    let top = TOP * (1.0 + SWELL * lift);
 
     let (columns, rows) = (Arc::clone(&across), Arc::clone(&ends));
     let mut frame = c.paint([1.0, 1.0, 1.0, color[3]], move |x, y| {
         let v = c.uv(x, y).1;
         let (x, y) = (x as usize, y as usize);
         let from_end = rows[y] - columns[x];
-        if from_end <= -0.5 * px {
+        // The cloth's colour runs a pixel past its edge, where it is clear: a picture is read
+        // between its pixels, and black there would draw a dark line down the edge.
+        if from_end <= -1.5 * px {
             return [0.0; 3];
         }
         let mut cloth = velvet[x];
         if from_end < BUNCH {
-            // The leading edge, gathered in one round roll.
+            // The leading edge, gathered in one round roll, nearly as bright at its sides.
             let r = (from_end / BUNCH).max(0.0);
             let roll = smoothstep(1.0, 0.6, r);
-            cloth = cloth * (1.0 - roll) + 4.0 * r * (1.0 - r) * roll;
+            let round = ROLL + (1.0 - ROLL) * 4.0 * r * (1.0 - r);
+            cloth = cloth * (1.0 - roll) + round * roll;
         }
         cloth += (0.75 - cloth) * push[x] * reach[y];
         // A little more light from below, as footlights give.
@@ -189,6 +207,7 @@ fn hang(t: f64, c: Canvas, color: [f32; 4], hit: f64, far: f64) -> Frame {
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
+    use crate::generator::flash_tests::light;
     use crate::generator::{render_live, render_sized};
     use lumap_core::project::GeneratorKind;
 
@@ -293,7 +312,7 @@ mod tests {
         let loud = AudioPulse {
             env: 1.0,
             bass: 1.0,
-            beat_phase: 0.0,
+            beat_phase: 0.25,
             beat_hit: 1.0,
         };
         for (w, h) in SHAPES {
@@ -328,7 +347,7 @@ mod tests {
         let beat = AudioPulse {
             env: 0.6,
             bass: 0.5,
-            beat_phase: 0.0,
+            beat_phase: 0.25,
             beat_hit: 1.0,
         };
         let still = render_sized(KIND, 5.0, WHITE, 96, 96);
@@ -337,13 +356,19 @@ mod tests {
         assert_eq!(lifted, render_live(KIND, 5.0, WHITE, 96, 96, beat));
         assert!(mean(&lifted) > mean(&still));
         for (a, b) in still.rgba.iter().zip(&lifted.rgba) {
-            assert!(b >= a && b - a < 25, "{a} to {b}");
+            assert!(b >= a && b - a < 14, "{a} to {b}");
         }
+        // In the frame of the beat itself nothing has changed yet: it swells from there.
+        let struck = AudioPulse {
+            beat_phase: 0.0,
+            ..beat
+        };
+        assert_eq!(still, render_live(KIND, 5.0, WHITE, 96, 96, struck));
     }
 
     /// The most times `lit` rises by a tenth of full light or more in any `rate` pictures on end.
-    fn rises(lit: &[u8], rate: usize) -> usize {
-        const STEP: u8 = 26;
+    fn rises(lit: &[f64], rate: usize) -> usize {
+        const STEP: f64 = 0.1;
         let (mut low, mut high, mut up) = (lit[0], lit[0], false);
         let mut at = Vec::new();
         for (i, &v) in lit.iter().enumerate() {
@@ -367,34 +392,47 @@ mod tests {
     }
 
     #[test]
-    fn no_place_brightens_more_than_three_times_a_second_at_the_fastest_speed() {
+    fn no_place_brightens_more_than_twice_a_second_at_the_fastest_speed() {
         const RATE: usize = 60;
-        let speed = 10.0;
-        assert_eq!(
-            rises(&[0, 90, 0, 90, 0, 90, 0, 90], RATE),
-            4,
-            "it can count"
-        );
-        // Opening; then closing and somebody feeling their way along it. A beat every 1/3 s.
-        for (from, seconds) in [(0.0, 3), (60.0, 7)] {
-            let mut places = vec![Vec::new(); 48 * 3];
-            for i in 0..RATE * seconds {
+        /// Beats a second: the most the looks are ever told of.
+        const BEATS: f64 = 3.0;
+        let speed = f64::from(KIND.fastest_safe_speed());
+        assert_eq!(speed, 10.0, "the fastest any address may run it");
+        let blink = [0.0, 0.4, 0.0, 0.4, 0.0, 0.4, 0.0, 0.4];
+        assert_eq!(rises(&blink, RATE), 4, "it can count");
+        // How much light a place gives with black, or full white, on the surface beneath.
+        let over = |p: [u8; 4], beneath: f64| {
+            let there = f64::from(p[3]) / 255.0;
+            let part = |v: u8| (f64::from(v) * there + beneath * (1.0 - there)).round() as u8;
+            light([part(p[0]), part(p[1]), part(p[2]), 255])
+        };
+        // All three minutes of it, and into the next.
+        let pictures = ((EVERY / speed + 2.0) * RATE as f64) as usize;
+        for (w, h) in [(48, 48), (72, 40), (24, 54)] {
+            let wide = w as usize;
+            let rows = [h / 8, h / 2, h - 2];
+            let mut places = vec![[Vec::new(), Vec::new()]; wide * rows.len()];
+            for i in 0..pictures {
                 let real = i as f64 / RATE as f64;
+                let since = real % (1.0 / BEATS);
                 let pulse = AudioPulse {
                     env: 0.8,
                     bass: 0.8,
-                    beat_phase: 0.0,
-                    beat_hit: (-(real % (1.0 / 3.0)) / 0.15).exp() as f32,
+                    beat_phase: (since * BEATS) as f32,
+                    beat_hit: (-since / 0.15).exp() as f32,
                 };
-                let f = render_live(KIND, from + real * speed, WHITE, 48, 48, pulse);
-                for (n, place) in places.iter_mut().enumerate() {
-                    let y = [6, 22, 46][n / 48];
-                    place.push(f.pixel((n % 48) as i64, y)[0]);
+                let f = render_live(KIND, real * speed, WHITE, w, h, pulse);
+                for (n, [black, white]) in places.iter_mut().enumerate() {
+                    let p = f.pixel((n % wide) as i64, i64::from(rows[n / wide]));
+                    black.push(over(p, 0.0));
+                    white.push(over(p, 255.0));
                 }
             }
-            for (n, place) in places.iter().enumerate() {
-                let n_rises = rises(place, RATE);
-                assert!(n_rises <= 3, "{n_rises} at place {n} from {from} s");
+            for (n, beneath) in places.iter().enumerate() {
+                for lit in beneath {
+                    let most = rises(lit, RATE);
+                    assert!(most <= 2, "{most} rises at place {n} of {w}x{h}");
+                }
             }
         }
     }

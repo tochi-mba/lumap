@@ -35,7 +35,7 @@ Counts that go stale and are not mine to change: "fifty-nine" looks, and the pat
 - `it_is_never_white_and_its_folds_are_dark_between` (every channel under 240, mean under half)
 - `the_velvet_is_red_and_the_fringe_gold`
 - `the_same_moment_draws_the_same_picture_and_a_beat_is_a_swell_not_a_flash`
-- `no_place_brightens_more_than_three_times_a_second_at_the_fastest_speed`
+- `no_place_brightens_more_than_twice_a_second_at_the_fastest_speed` (the second reader's)
 
 `cargo nextest run -p lumap-render --test theatre_curtain`:
 - `open_the_middle_is_the_picture_beneath_and_shut_none_of_it_shows`
@@ -44,6 +44,8 @@ Counts that go stale and are not mine to change: "fifty-nine" looks, and the pat
 - `the_theatre_curtain_goes_on_the_chosen_surface_and_one_undo_takes_it_away`
 
 ### The four safety checks
+
+As the writer left them. Points 1 and 2 are replaced by the second reading's, below.
 
 1. Rises. The folds never travel: they stir 0.15 of a fold each way, under half a fold in all, at
    0.28 radians a second (0.45 Hz at speed 10, the most any address allows), so a place sees at
@@ -90,7 +92,7 @@ Counts that go stale and are not mine to change: "fifty-nine" looks, and the pat
 - Nothing here was compiled. Likeliest to be refused: the type of `[0, 1, 2].map(|i: usize| ...)`,
   and `hang` against clippy's hundred lines.
 - The alpha is written after `Canvas::paint`, as `Canvas` gives one alpha to the whole picture.
-  Half-covered edge pixels are dark, so the leading edge may show a thin dark line. No other
+  (The thin dark line this could leave down the edge: see the second reading.) No other
   look here leaves part of its picture clear, so the graphics card's drawing of it against the
   reference is worth a look: `parity_all_content` only sees it shut.
 - `Look::apply` replaces what a surface showed. "Put it on top of another look" therefore needs a
@@ -129,3 +131,68 @@ curtain half open" (the tile runs on the clock).
 ## Line for the looks page
 
 **Theatre curtain**: red velvet with gold fringe that draws aside for a minute in every three and shows whatever is on the surface beneath it.
+
+## Second reading
+
+By an agent that did not write it. Read, not built or run. `rustfmt` was run on the look's file
+and `scripts/todo.py check` passes; nothing else.
+
+**Fixed, all in `generator/library/theatre_curtain.rs` unless named:**
+- The flash count (below): `SWAY_RATE` 0.28 to 0.14; new `GATHER` 0.3 (the folds closed up by a
+  whole fold); new `ROLL` 0.92 (the leading edge went to black at both sides of its roll); `bulge`
+  now goes across and back in the 90 s after it has closed, never while it moves (`WANDER` 45).
+- The beat: `beat_hit` is whole in the frame of the beat, so 8 % came in one frame. New `swell`
+  brings it up from nothing over the first quarter of the beat (`beat_phase`); `SWELL` 0.08 to 0.05.
+- The cloth's colour runs on for a pixel past its edge, where alpha is 0, so reading between
+  pixels does not mix in black.
+- The rise test counts light as `flash_tests.rs` does (its `light` is now `pub(super)`, its only
+  change), over the whole three minutes at the real top speed, on a square, a wall and a door, with
+  black and with full white on the surface beneath, with a beat, and allows 2, not 3.
+- Two tests gave a pulse with `beat_phase` 0, which now lifts nothing: they give 0.25, and one
+  checks that the frame of the beat itself is the still picture.
+
+**The four checks**
+1. FLASH. Top speed is 10: `params.rs` clamps the address there and `safe_speed` holds a kind with
+   no rate of its own at 10. The app's own slider stops at 4. In a Python copy (not the Rust) what
+   the writer left rose **4** times in a second by a tenth of full light over a bright picture, and
+   3 times over black; the cause was fold, dark edge, bright roll, dark edge, then the picture
+   beneath, one after the other as it opens, with sway and bulge on top. Now the worst place rises
+   **2** times, over black or white, at 48x48, 72x40, 24x54 and 160x16, with or without a beat.
+   Counting rises of a twentieth it is 2 without a beat; with one, 3 at a thousandth of the places
+   of one shape, 2 elsewhere. Averaged over places as `flash_tests.rs` does it: at most 2.
+   The beat finders report up to 195 a minute (live) and 210 (a listened song), and 300 can be set
+   by hand; `pulse.rs` answers at most three beats a second (`BEAT_GAP_LEAST`). Each lifts the light
+   by 3 % at most, as a swell.
+   Opening at speed 10 uncovers a bright look beneath in 1 s: at each place a single rise, the edge
+   easing across. Acceptable. What the look beneath does in the gap is its own to answer for.
+2. WHITE. 0.85 x 1.05 = 0.893 of full, 228 of 255, with a white tint; the test asserts under 240,
+   and a mean under half.
+3. EASING. Opening, closing and the bulge are smooth steps; it is shut at both ends of its round
+   and the bulge is gone there too. The sway does not repeat in 180 s and does not need to: it runs on `t`.
+4. LOOPS. `every_generator_is_deterministic_and_consistent` (opaque at 1.25 s, alpha 128 and no red
+   for that tint: shut then), `silence_draws_every_look_as_it_always_has`, `wall_tests` seams at 12
+   and 20 s, `flash_tests`, `parity_all_content` (drawn shut), `looks_tests` and `flashing.rs` were
+   read against it. The opaque one holds only because it looks at 1.25 s.
+
+**The clear middle.** A frame's alpha is straight. `software.rs` (`draw_surface`) and
+`surface.wgsl` both multiply colour by alpha, then `Normal` puts it over what is there, and neither
+treats a look as opaque; `gpu_draw.rs` has the matching blend. So clear is right and the colours
+do not fringe. No test asks the graphics card for the curtain open.
+**What a person must do to see anything through the gap:** make a second surface in the same place,
+put the other look on it, and keep it below the curtain in the order. Putting the curtain on a
+surface takes away what that surface showed (`Look::apply`), so with one surface the gap is black.
+
+**Category.** Party is not counted by any test: no "Party (" in `crates/`; only "Romance (2)" is
+pinned. The new render test uses the APIs as its neighbours do and needs no new dependency.
+
+**Changed to look at:** the bright edges mean the gap no longer shows as a dark line while it is shut;
+the halves slide aside more than they bunch up; the sway is half as fast, so at speed 1 it may
+look nearly still. All three were the price of the flash count.
+
+**Likeliest to be refused by a build:** the `[black, white]` pattern over `iter_mut` in the rise
+test, and the UI test's click if the Party group is not on screen.
+
+More than thirty lines of this are the second reader's own logic (`swell`, `bulge`, the roll, the rise
+test): a third agent should read them.
+
+Verdict: ready for the proving lane, once that third reading is done.

@@ -17,7 +17,7 @@ const PLACES: usize = 8;
 const POINTS: usize = 4;
 
 /// How much light a pixel gives, 0 to 1 (WCAG's relative luminance).
-fn light(p: [u8; 4]) -> f64 {
+pub(super) fn light(p: [u8; 4]) -> f64 {
     let part = |c: u8| {
         let c = f64::from(c) / 255.0;
         if c <= 0.040_45 {
