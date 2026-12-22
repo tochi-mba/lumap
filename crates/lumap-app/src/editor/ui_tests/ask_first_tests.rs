@@ -130,7 +130,8 @@ fn closing_a_live_show_takes_two_presses() {
     assert!(h.state().editor.show_mode);
     assert_eq!(
         h.state().editor.status,
-        "The show is running. Close again to stop it."
+        "The show is running. Close again to stop it: the wall then starts dark next time, until \
+         you press B."
     );
     let asked = h.state().live.close_of_show;
     assert!(matches!(asked, crate::editor::live::CloseOfShow::Asked(_)));

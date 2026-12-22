@@ -24,8 +24,9 @@ pub const OLD: u64 = 86_400;
 /// How often a mark that stands is written again, so its time is about when lumap stopped.
 const REFRESH: Duration = Duration::from_secs(600);
 
-/// The pause before a mark is changed, taken away or tried again after a failure: a Blackout
-/// that a controller switches many times a second does not write to the disk each time.
+/// How long after the last write a mark may be changed, taken away or tried again after a
+/// failure: a Blackout that a controller switches many times a second does not write to the disk
+/// each time. A mark last written longer ago than this is taken away at once.
 pub const SETTLE: Duration = Duration::from_secs(2);
 
 /// Said on the laptop while the mark cannot be written: the promise is not kept then.
@@ -127,14 +128,16 @@ impl Keeper {
         (self.failed && self.on_disk.is_none()).then_some(NOT_KEPT)
     }
 
-    /// Makes the file say `want` (`None`: no file). A first mark and a Blackout are on the disk
-    /// when this returns; the rest waits [`SETTLE`]. `unix` is the time in seconds since 1970.
-    /// Returns how soon to call again when something waits.
+    /// Makes the file say `want` (`None`: no file). A first mark and a Blackout are written before
+    /// this returns, however long the disk takes, unless the last write failed; the rest waits
+    /// until [`SETTLE`] after the last write. `unix` is the time in seconds since 1970. Returns
+    /// how soon to call again when something waits.
     pub fn keep(&mut self, want: Option<Why>, now: Instant, unix: u64) -> Option<Duration> {
         let path = self.path.as_deref()?;
         let wait = match (self.on_disk, want) {
             (None, None) => return None,
-            // Blackout ends only after SETTLE, so one that flickers is written once in that time.
+            // It is taken off the disk only SETTLE after the last write, so one that flickers is
+            // written once in that time.
             (None, Some(_)) | (Some(Why::Show), Some(Why::Blackout)) if !self.failed => {
                 Duration::ZERO
             }

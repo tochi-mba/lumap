@@ -793,7 +793,9 @@ impl LumapApp {
                 self.live.close_of_show = live::CloseOfShow::Asked(now);
                 self.panels.live_close_open = true;
                 self.panels.live_close_dont_ask = false;
-                self.editor.status = "The show is running. Close again to stop it.".into();
+                self.editor.status = "The show is running. Close again to stop it: the wall then \
+                                      starts dark next time, until you press B."
+                    .into();
                 true
             }
         }

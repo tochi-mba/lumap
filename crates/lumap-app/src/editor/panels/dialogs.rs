@@ -370,7 +370,8 @@ fn live_close_modal(ctx: &egui::Context, state: &mut PanelState, actions: &mut A
             ui.add_space(4.0);
             ui.label(
                 "Closing lumap will stop the live show. You can also press close again within \
-                 3 seconds to exit right away.",
+                 3 seconds to exit right away: the wall then starts dark next time, until you \
+                 press B or Bring the light back.",
             );
             ui.add_space(6.0);
             ui.checkbox(

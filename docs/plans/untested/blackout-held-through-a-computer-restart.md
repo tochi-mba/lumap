@@ -76,3 +76,76 @@ Most likely to fail to compile: the `nothing_owed` closure after `event_loop::ru
 Not sure by reading: that the restored demo stays unsaved-free in the new close test (`ask_first_tests` relies on the same).
 
 **Not decided here:** D6 says the laptop asks "Carry on from here?"; this says "Press B to bring the light back" (the to-do's own words) and asks only after a day.
+
+## Last reading 2026-12-22
+
+**STOP.** Read, not built, not run. No behaviour was changed by this reading.
+
+**Why it stops: the press that darkens waits for the disk.** `LumapApp::frame` calls `mark_the_black` (`editor/frame.rs:819`) before `outputs::show_output_windows` (`frame.rs:820`). `Keeper::keep` (`held_black.rs`, the arm `(None, Some(_)) | (Some(Show), Some(Blackout))`) then runs `write_whole` on the frame thread: create the folder, open, write, `sync_all`, rename (`settings_spend.rs:89` and `:115`), with no limit on time. The projectors show the old picture until it returns: some milliseconds on a good disk, as long as the system waits on a network folder or a failing disk. In a live show the guard restarts lumap after 20 s in one part of a frame (`watchdog.rs`, `LIVE_LIMIT`). A `B` pressed in a projector's own window is read after that window was painted, so it too is dark only after the next frame's write.
+- In a live show the write buys nothing: the mark `Show` is on the disk already and holds the wall by itself.
+- The same write stands in the frame every 10 minutes of a live show, and every 2 s while it fails.
+- What the next writer needs: dark first, then the mark, for a wall that goes dark. The mark before the light is right only for a wall about to be lit (going live).
+
+| Press | Step 1 | Step 2 | Stopped before 1 / between / after 2 |
+| --- | --- | --- | --- |
+| On, not live | mark written | dark | lit, unmarked / lit, marked (safe) / dark, marked |
+| On, in a live show | mark rewritten, `Show` to `Blackout` | dark | marked throughout |
+| On, the write fails | tried, then dark | tried again every 2 s | dark, **unmarked** until a write succeeds; the laptop says so |
+| Off, not live, last write 2 s ago or more | mark removed | light, same frame | dark, marked / dark, unmarked, for less than the frame / light, unmarked |
+| Off, not live, last write under 2 s ago | light | mark removed when 2 s have passed | light, marked in between (safe) |
+| Off, in a live show | as Off, but the mark becomes `Show` | | marked throughout |
+
+The file is a temporary one, flushed, then renamed: never half a mark. An empty, damaged or unreadable one is held and asks; only `NotFound` is not held. The folder itself is not flushed after the rename, so a power cut right after a first mark may lose it.
+
+**Who lifts a held black.** Open, all at this computer, all refused while the lab's or a phone's hands may be on it (`state/held_black.rs:91`):
+
+| Way | Where |
+| --- | --- |
+| `B`, in lumap and in a projector's window | `blackout_key.rs:131`, `shortcuts.rs:489` |
+| **Bring the light back** on the line | `editor/held_black.rs:90` |
+| **Blackout** in the top bar, its menu, the live bus | `shell.rs:347`, `param_menu.rs:513`, `steps/bus.rs:220` |
+| The buttons that offer to end it | `missing.rs:578`, `camera_aim.rs:59`, `golive.rs:349`, `looks_wrong.rs:474`, `shell_chrome.rs:149` |
+| The command palette | `command_bus.rs:495`, actor `Palette` |
+
+Closed:
+
+| Way | Where |
+| --- | --- |
+| A phone's switch in every role, OSC, MIDI, a rule's or a wall button's value | `control.rs:83`, `editor_ops.rs:296` |
+| Rules, lab, MCP, AI, companion, phone and `Actor::Shortcut` as a command | `held_black.rs:150` |
+| Dock, room shortcut | `control_room_ext.rs:178`, `shortcuts.rs:282` |
+| A cue, Undo, a recovered draft | they write the show; `stage.rs:331` and `outputs.rs:371` do not ask it |
+| Playlist | `playlist.rs:446` adopts before the show is put on the wall, before its first cue |
+| Party, both ways | `new_show/party.rs:100` and `:201` |
+| Open, New, room, demo, First light, lab | `opening.rs:274`, `mod.rs:688` and `:745`, `frame_actions.rs:807` and `:848`, `first_light.rs:334`, `lab/act.rs:83`, `lab/rig.rs:113` |
+
+A refused MIDI button leaves "Only somebody at this computer can bring the light back" on the status line. It does not say that a MIDI button does not count, which its owner may expect.
+
+**What can be heard while it is held.**
+
+| Sound | |
+| --- | --- |
+| Songs, a rule's or a restart's cue too | silent: `music.rs:481`, before the player's tick at `:559` |
+| The ambient scene | silent: `ambient.rs:421` |
+| Films | silent: no sound is ever taken from one (`video/mod.rs:116`, `-an`) |
+| Companion | silent: `companion.rs:323`, `:334`, `:786`; stopped at `companion_runtime.rs:64` |
+| Built-in game; game sounds over OSC | silent: `editor/shortcuts.rs:211`; `game_dev.rs:475` |
+| Chimes, timers, countdown pins, one-shot sounds | silent: `room_audio.rs:444` makes the gain 0 |
+| Notifications | make no sound; the banner is held back at `notify.rs:729` |
+| Wall loops | **open in one case**, below |
+| A phone's speaker knock, bell walk and test chime; previews and speaker tests in lumap | heard, but only when a person asks: `phones.rs:336`, `:402`, `room_audio.rs:526`, `:556` |
+
+- **The open one.** Everything but the songs and the ambient scene asks the show's Blackout and not the held black. A cue that carries Blackout off (an older or hand-written file; lumap stores none) writes it off on every frame of the second half of its fade (`music.rs:520`), and `keep_wall_loops_in_step` (`ambient.rs`) runs in the same `tick_show`, before `whose_hands` puts Blackout back. Outside a live show the wall loops are then audible for that half fade, and a rule or OSC can send the cue. In a live show `show_running` keeps them silent but for the last frame of the fade. The cure is for `effective_audio_env` to ask `wall_held_black` too.
+- **What a crash leaves behind.** Not after a power cut. A web page's browser stays open and plays on, and by reading a song or loop on the fallback `ffplay` (one for each, no pipe to lumap: `audio/player.rs:206`) does too. Neither was tried.
+- The companion, game and room gates rest on the show's Blackout being kept on. A merge that lets sound play under Blackout (live keys) must give each of them `wall_held_black()`.
+
+**The first frame.** `LumapApp::new` can go live and list windows, and starts no sound (`Jukebox::play` only notes the place). `wake_in_the_dark` follows it at `mod.rs:222`, inside the creator, and is the only start (`main.rs:346`). Projector windows are made only at `frame.rs:820`. Fails open:
+- a settings folder that is not there yet (a network profile not mounted): `NotFound`, so not held, and nothing says so;
+- no settings folder at all: only the log says so;
+- the last mark could not be written: said on the laptop before the stop, not after it.
+
+A folder that is there and may not be read is held.
+
+**As compiler.** Nothing found that would not compile. `LumapApp::frame` has 100 lines of code and `run` 98: under the limit. The new tests for Undo, the recovered draft, the dock, the party, the sound and the close can each fail if their guard is taken out. Most likely to fail: the `nothing_owed` closure in `mod.rs`, the guarded or-pattern in `Keeper::keep`, the `RemoteCommand::Dock` comparison in `state/held_black_tests.rs`.
+
+**Changed here, words only.** The status line and the question that offer a second X now say the wall starts dark next time, with their test and two guide pages; the guide no longer says that nothing at all is heard; two comments on `SETTLE` and `keep` said a removal waits 2 s after the lift, where it waits 2 s after the last write. `cargo xtask docs` is owed.

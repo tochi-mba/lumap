@@ -50,7 +50,8 @@ that only somebody at the computer can.
 - **To bring the light back**, press `B`, **Blackout** or **Bring the light back** at the
   computer. That is one press, and Blackout is ordinary again from then on.
 - **Nothing else lights the wall.** Not a phone, OSC, MIDI, a cue, a rule, a shortcut, the
-  playlist or an AI. The show itself goes on behind the black, and nothing is heard.
+  playlist or an AI. The show itself goes on behind the black, without its music. A test
+  sound that somebody asks for on the phone or in lumap is still heard.
 - **After more than a day** lumap asks instead: **Keep it black** or **Bring the light back**. The
   wall is black until you answer.
 
