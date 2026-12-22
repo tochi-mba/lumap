@@ -8,9 +8,44 @@ use lumap_vision::paint::Canvas;
 use std::sync::PoisonError;
 use std::time::Instant;
 
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "groundwork: app-endless-canvas starts it")
+)]
+mod endless;
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "groundwork: app-endless-canvas starts it")
+)]
+mod endless_hands;
+
 /// A pinch that lasts less than this, in seconds, was not meant to draw. A quick dot is longer:
 /// closing and parting the fingers on purpose takes about a sixth of a second.
 const MEANT: f64 = 0.1;
+
+/// What a hand's pen draws on.
+pub(crate) trait Paper {
+    /// Moves the pen at time `t`: `Some` is down at a pixel, `None` lifts it.
+    fn pen(&mut self, pos: Option<Vec2>, t: f64);
+    /// A mark for [`Paper::take_back`]: every stroke started from now on comes after it.
+    fn mark(&self) -> u64;
+    /// Removes the strokes started since `mark` and lifts the pen.
+    fn take_back(&mut self, mark: u64);
+}
+
+impl Paper for Canvas {
+    fn pen(&mut self, pos: Option<Vec2>, t: f64) {
+        Canvas::pen(self, pos, t);
+    }
+
+    fn mark(&self) -> u64 {
+        Canvas::mark(self)
+    }
+
+    fn take_back(&mut self, mark: u64) {
+        Canvas::take_back(self, mark);
+    }
+}
 
 /// A hand's pen on one canvas.
 #[derive(Debug, Default)]
@@ -38,7 +73,7 @@ impl HandPen {
     pub(crate) fn draw(
         &mut self,
         inputs: &Inputs,
-        canvas: &mut Canvas,
+        canvas: &mut impl Paper,
         size: (u32, u32),
         t: f64,
     ) -> Option<Vec2> {
@@ -75,7 +110,7 @@ impl HandPen {
     }
 
     /// Ends the line, and takes it back when it was too short to be meant.
-    fn lift(&mut self, canvas: &mut Canvas, t: f64) {
+    fn lift(&mut self, canvas: &mut impl Paper, t: f64) {
         canvas.pen(None, t);
         self.lit = None;
         if let Some(line) = self.line.take() {

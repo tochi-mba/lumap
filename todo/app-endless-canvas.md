@@ -85,3 +85,7 @@ test; 3. hands: draw, two-hand zoom, open-hand drag; 4. the phone page; 5. "play
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D10 decided: the name 'Wall apps' is settled; the helper in the editor is 'Co-Pilot', the character in the room is 'companion'.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 5: 'Tony Stark' is the owner's words in the brief only; keep the name off every screen and page.
+
+Note (2026-12-22, worktree-agent-ae93f7bfb1d03bb6d): Written 2026-12-22, not built or run: see docs/plans/untested/app-endless-canvas.md
+
+Note (2026-12-22, worktree-agent-ae93f7bfb1d03bb6d): Written so far is only the drawing and its hands in crates/lumap-session/src/room/hand_pen/; the app cannot reach it. Left: the tile, card and cue (wait for wall-apps-a-third-kind); telling one person's hands from two people's (waits for hands-no-false-signs-in-a-full-room); saving, undo and clear, the 50,000-stroke frame time, the arrow, mouse, phone page and guide (wait for nobody).
