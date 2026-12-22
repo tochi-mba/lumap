@@ -773,6 +773,7 @@ impl Editor {
 
     pub(super) fn companion_voice_silenced(&self, now_secs: f64) -> bool {
         self.focus_should_mute_voice()
+            || self.is_silent(lumap_core::quiet::RoomKind::Voice)
             || self.companion.tell.is_quiet()
             || self.companion.tell.focus_mode
             || with_manners(self.session_id, |m| {

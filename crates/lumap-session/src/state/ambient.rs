@@ -506,6 +506,7 @@ impl Editor {
             self.ambient.toggle(now)
         } else {
             self.ambient_show(true);
+            self.scene_asked_for_by_hand();
             self.ambient.asked_for()
         }
     }

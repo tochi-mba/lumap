@@ -415,8 +415,9 @@ impl Editor {
                 Ok(())
             }
             RuleAction::LightbarFlash { rgb, blink, .. } => {
-                let (on, off) = if *blink { (22, 22) } else { (0, 0) };
-                self.set_lightbar(*rgb, on, off);
+                let (rgb, blink) = self.lamp_flash_allowed(*rgb, *blink, false);
+                let (on, off) = if blink { (22, 22) } else { (0, 0) };
+                self.set_lightbar(rgb, on, off);
                 Ok(())
             }
             RuleAction::LampMode { mode } => {

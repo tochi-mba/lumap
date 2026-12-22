@@ -344,6 +344,7 @@ fn set_param_right(address: &str, value: &ParamValue, ctx: &RightContext) -> Com
         "/ambient/style_pack",
         "/ambient/piece",
         "/ambient/night",
+        "/ambient/quiet",
         "/lightbar",
         "/timer",
         "/pins",

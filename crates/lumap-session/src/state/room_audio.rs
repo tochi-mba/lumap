@@ -9,6 +9,7 @@ use lumap_core::piece_audio::{
     AudioGateState, PieceAudioConfig, PieceAudioScheduler, PieceSoundEvent,
 };
 use lumap_core::project::{Project, SourceKind, WidgetKind};
+use lumap_core::quiet::RoomKind;
 use lumap_core::room_clock::Reading;
 use lumap_core::room_sound::{place_on_wall, Place};
 use lumap_core::spatial_grab::SpatialSoundEvent;
@@ -456,8 +457,9 @@ impl Editor {
         }
     }
 
-    /// Plays `clip` through [`MixedAudioOut`] spatially placed at `surface_id` + `local_uv`.
-    pub fn play_surface_clip(
+    /// Plays `clip` through [`MixedAudioOut`] spatially placed at `surface_id` + `local_uv`,
+    /// quiet hours or not ([`Self::play_surface_clip`] asks them first).
+    pub(super) fn play_surface_clip_anyway(
         &mut self,
         surface_id: Option<&str>,
         local_uv: Option<[f64; 2]>,
@@ -594,11 +596,18 @@ impl Editor {
             step_pieces_into_rt(rt, &pieces, now_s, reading, gate, &mut queued_clips);
         });
 
-        self.collect_due_pin_clips(now_s, &mut queued_clips);
+        let mut pin_clips: Vec<QueuedAudioClip> = Vec::new();
+        self.collect_due_pin_clips(now_s, &mut pin_clips);
 
         let mut played = 0;
         for (surf, uv, clip, vol, mute_in_focus) in queued_clips {
             if self.play_surface_clip(Some(&surf), uv, &clip, vol, 0.0, mute_in_focus) {
+                played += 1;
+            }
+        }
+        // A countdown somebody set rings in the quiet hours too: it was asked for.
+        for (surf, uv, clip, vol, mute) in pin_clips {
+            if self.play_surface_clip_anyway(Some(&surf), uv, &clip, vol, 0.0, mute) {
                 played += 1;
             }
         }
@@ -711,7 +720,8 @@ impl Editor {
     /// Samples live controller gyro pointer state once per frame and feeds [`Self::tick_gyro_audio`].
     pub fn tick_gyro_audio_frame(&mut self, now_s: f64) -> Option<Place> {
         let cfg = self.grab_config().gyro_audio;
-        if cfg.style == lumap_core::spatial_grab::GyroAudioStyle::Off {
+        let off = cfg.style == lumap_core::spatial_grab::GyroAudioStyle::Off;
+        if off || self.is_silent(RoomKind::Sound) {
             return None;
         }
         let view = self.controller_pointers().into_iter().next()?;
@@ -782,6 +792,8 @@ impl Editor {
                     });
                 });
             }
+        } else {
+            self.say_sound_held();
         }
         played
     }

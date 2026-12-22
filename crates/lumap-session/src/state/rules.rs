@@ -12,6 +12,7 @@ use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::params::ParamValue;
 use lumap_core::project::{Project, SourceKind};
+use lumap_core::quiet::RoomKind;
 use lumap_core::rules::held::{HeldChange, HeldTarget, HeldValue};
 use lumap_core::rules::remap::RuleTargets;
 use lumap_core::rules::{
@@ -69,6 +70,8 @@ pub struct SurfaceFlash {
     pub from: f64,
     /// Show-clock seconds it ends.
     pub until: f64,
+    /// Whether it comes at full light in quiet hours (a safety alert, or the one let through).
+    pub through: bool,
 }
 
 /// Live IFTTT runtime state stored on [`Editor`].
@@ -86,6 +89,8 @@ pub struct RuleRuntime {
     pub last_fired_ui: HashMap<String, Instant>,
     /// Surface flashes on the wall (or about to end).
     pub flashes: Vec<SurfaceFlash>,
+    /// What the quiet hours remember (`quiet.rs`).
+    pub(crate) quiet: super::quiet::QuietRuntime,
     /// Re-entrancy guard preventing rule actions from triggering recursive rule storms.
     pub(super) dispatching: bool,
     /// True while a firing (or a try) is being recorded as one undo step (`rule_steps.rs`).
@@ -304,11 +309,13 @@ impl Editor {
             .engine
             .evaluate_with_context(&rules, &event, &ctx, now_s);
         let now = Instant::now();
+        self.note_what_comes(Some(&event));
         for f in &fired {
             self.rules.last_fired_ui.insert(f.rule_id.clone(), now);
             self.rules.active_spells.insert(f.rule_id.clone());
             self.execute_rule_actions(f, now_s, now);
         }
+        self.note_what_comes(None);
         self.rules.dispatching = false;
         self.end_rules_for_event(&event, now_s);
         fired.len()
@@ -681,7 +688,9 @@ impl Editor {
     ) {
         match action {
             RuleAction::Rumble { spec } => {
-                self.game_rumble_control(&ParamValue::Text(spec.clone()));
+                if self.rule_buzz_allowed(fired, notes) {
+                    self.game_rumble_control(&ParamValue::Text(spec.clone()));
+                }
             }
             RuleAction::LightbarFlash {
                 rgb,
@@ -692,9 +701,10 @@ impl Editor {
                 *toast_accent = colour;
                 if !self.project.blackout {
                     let ms = u64::from((*duration_ms).clamp(200, 15_000));
+                    let (colour, blink) = self.rule_lamp_flash((colour, *blink), fired, notes);
                     self.rules.notice_lightbar =
-                        Some((colour, *blink, now + Duration::from_millis(ms)));
-                    let (on, off) = if *blink { (22, 22) } else { (0, 0) };
+                        Some((colour, blink, now + Duration::from_millis(ms)));
+                    let (on, off) = if blink { (22, 22) } else { (0, 0) };
                     self.set_lightbar(colour, on, off);
                 }
             }
@@ -723,7 +733,24 @@ impl Editor {
                     let ms = u64::from((*duration_ms).clamp(500, 15_000));
                     self.rules.wall_toast =
                         Some((msg, *toast_accent, now, now + Duration::from_millis(ms)));
+                    self.rule_toast_shown(now, fired, notes);
                 }
+            }
+            RuleAction::FlashSurface {
+                surface,
+                rgb,
+                duration_ms,
+            } => {
+                let seconds = f64::from((*duration_ms).clamp(200, 15_000)) / 1000.0;
+                let through = self.rule_comes_through(RoomKind::Flash, fired, notes);
+                let flash = SurfaceFlash {
+                    surface: surface.clone(),
+                    rgb: *rgb,
+                    from: now_s,
+                    until: now_s + seconds,
+                    through,
+                };
+                self.flash_surface(&flash, notes);
             }
             RuleAction::Blackout { on } => {
                 *blackout_set = Some(*on);
@@ -782,14 +809,9 @@ impl Editor {
         self.persist_held();
     }
 
-    /// Lights up what `surface` names in `rgb` from the first of `time` to the second.
-    fn flash_surface(
-        &mut self,
-        surface: &str,
-        rgb: [u8; 3],
-        time: (f64, f64),
-        notes: &mut Vec<String>,
-    ) {
+    /// Lights up every surface that `flash` names.
+    fn flash_surface(&mut self, flash: &SurfaceFlash, notes: &mut Vec<String>) {
+        let surface = flash.surface.as_str();
         if self.project.blackout {
             notes.push("the room is blacked out".into());
             return;
@@ -802,16 +824,13 @@ impl Editor {
             self.rules.flashes.retain(|f| f.surface != id);
             self.rules.flashes.push(SurfaceFlash {
                 surface: id,
-                rgb,
-                from: time.0,
-                until: time.1,
+                ..flash.clone()
             });
         }
         self.invalidate_frame_scenes();
     }
 
-    /// The actions that change the room's pictures: surfaces, flashes, atmospheres, pieces
-    /// and the pet.
+    /// The actions that change the room's pictures: surfaces, atmospheres, pieces and the pet.
     fn execute_room_action(
         &mut self,
         action: &RuleAction,
@@ -847,14 +866,6 @@ impl Editor {
                 if !is_surface && pieces.is_empty() {
                     notes.push(format!("there is no surface or piece called \"{id}\""));
                 }
-            }
-            RuleAction::FlashSurface {
-                surface,
-                rgb,
-                duration_ms,
-            } => {
-                let seconds = f64::from((*duration_ms).clamp(200, 15_000)) / 1000.0;
-                self.flash_surface(surface, *rgb, (now_s, now_s + seconds), notes);
             }
             // Through the bus, so a show that has the room refuses it as it refuses the
             // companion's changes, and a manual override keeps rules away from the scene.
