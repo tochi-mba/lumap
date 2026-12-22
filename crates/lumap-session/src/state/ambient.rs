@@ -179,13 +179,45 @@ impl Editor {
         if self.held_hour.is_none() {
             if let Some(t) = &self.presence.takeover {
                 if let super::ambient_presence::TakeoverKind::Scene { pinned_hour, .. } = &t.kind {
-                    return pinned_hour.or(self.ambient_time);
+                    return self.pinned_drawn_hour(t, *pinned_hour);
                 }
             }
         }
         self.ambient_last_drawn
             .filter(|_| self.ambient.showing() && self.ambient.look().light > 0.0)
             .or(self.ambient_time)
+    }
+
+    /// The hour drawn while a change by hand holds the scene as it was at `pinned`: its pieces
+    /// in full, never stopped half way through a crossfade. A hold that ends at the very change
+    /// the clock is crossing to crosses with it, so its end is not a cut.
+    fn pinned_drawn_hour(
+        &self,
+        hold: &super::ambient_presence::Takeover,
+        pinned: Option<f64>,
+    ) -> Option<f64> {
+        let Some(pinned) = pinned else {
+            return self.ambient_time;
+        };
+        let (p, sun) = (&self.project, self.today_sun());
+        if let (Some(now), Some(until)) = (self.ambient_time, hold.until_unix_secs) {
+            let left = until - self.wall_utc_secs();
+            let ends_there = p.day_part_crossing(now, sun).is_some_and(|(_, to, _)| {
+                // Within a second: the two are worked out from two readings of the clock.
+                ((to - now).rem_euclid(24.0) * 3600.0 - left).abs() < 1.0
+            });
+            let ids = |hour| -> Vec<&str> {
+                let pieces = p.ambient_pieces_at_with_sun(Some(hour), sun);
+                pieces.into_iter().map(|(p, _)| p.id.as_str()).collect()
+            };
+            if ends_there && ids(now) == ids(pinned) {
+                return Some(now);
+            }
+        }
+        Some(
+            p.day_part_crossing(pinned, sun)
+                .map_or(pinned, |(from, ..)| from),
+        )
     }
 
     /// Why the wall is dark while it is the scene's, in words for the card; `None` while there
@@ -885,6 +917,21 @@ impl Editor {
             .map(|(piece, _)| piece.source.as_str())
             .collect()
     }
+
+    /// The sources of the pieces on their way in while one part of the day crosses into the
+    /// next, on the wall or in a previewed hour: run before their hour strikes, or
+    /// what fades in is a picture that has stood still since they were last shown.
+    pub(super) fn ambient_arriving_sources(&self) -> Vec<String> {
+        let sun = self.today_sun();
+        let on_wall = self.ambient_drawn_hour().filter(|_| self.ambient.showing());
+        [on_wall, self.preview_hour]
+            .into_iter()
+            .flatten()
+            .filter_map(|hour| self.project.day_part_crossing(hour, sun))
+            .flat_map(|(_, to, _)| self.project.ambient_pieces_at_with_sun(Some(to), sun))
+            .map(|(piece, _)| piece.source.clone())
+            .collect()
+    }
 }
 
 pub use super::ambient_atmosphere::{AmbientPreset, Season, When};
@@ -892,103 +939,5 @@ pub use super::ambient_presets::shape_of;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod takeover_persistence_tests {
-    use super::*;
-    use crate::state::ambient_presence::TakeoverEnd;
-    use crate::state::ambient_studio::RoomMode;
-    use lumap_core::project::{day_part, demo_project};
-
-    #[test]
-    fn manual_override_survives_restart_and_expires_at_evening_or_on_relaunch() {
-        let dir = tempfile::tempdir().unwrap();
-        let room_file = dir.path().join("ambient-room.toml");
-
-        let mut p1 = demo_project();
-        let surf = p1.surfaces[0].id.clone();
-        let src = p1.sources[0].id.clone();
-        p1.ambient.pieces.clear();
-        let mut e1 = Editor::new(p1, None);
-        e1.use_room_file(room_file.clone());
-        e1.ambient_put(Put {
-            id: "evening".into(),
-            hours: Some(Some(day_part("evening").unwrap().hours)),
-            ..Put {
-                id: String::new(),
-                surface: surf,
-                content: Content::Source(src),
-                opacity: None,
-                blend: None,
-                hours: None,
-                sound: None,
-            }
-        })
-        .unwrap();
-        e1.ambient_settings(|a| a.enabled = true);
-        e1.fixed_clock_secs = Some(12.0 * 3600.0);
-        e1.tick_show(0.0);
-        assert!(e1.ambient_settings(|a| a.level = 0.35));
-        assert_eq!(e1.takeover_view().unwrap().yours, "Yours until Evening");
-
-        // Relaunch at 15:00: override is kept, level is still 0.35.
-        let mut p2 = demo_project();
-        p2.ambient.pieces.clear();
-        let mut e2 = Editor::new(p2, None);
-        e2.fixed_clock_secs = Some(15.0 * 3600.0);
-        e2.use_room_file(room_file.clone());
-        e2.tick_show(0.0);
-        assert!(e2.presence.takeover.is_some());
-        assert_eq!(e2.project.ambient.level, 0.35);
-        assert_eq!(e2.takeover_view().unwrap().yours, "Yours until Evening");
-
-        // Relaunch at 20:30 (past Evening): override expired while closed, restores level and Evening.
-        let mut p3 = demo_project();
-        p3.ambient.pieces.clear();
-        let mut e3 = Editor::new(p3, None);
-        e3.fixed_clock_secs = Some(20.5 * 3600.0);
-        e3.use_room_file(room_file);
-        e3.tick_show(0.0);
-        assert!(e3.presence.takeover.is_none());
-        assert_eq!(e3.project.ambient.level, 1.0);
-        assert_eq!(e3.current_ambient_pieces()[0].0.id, "evening");
-    }
-
-    #[test]
-    fn off_override_returns_to_auto_at_next_part_and_atmosphere_respects_end_choice() {
-        let mut e = Editor::new(demo_project(), None);
-        let surf = e.project.surfaces[0].id.clone();
-        let src = e.project.sources[0].id.clone();
-        e.ambient_put(Put {
-            id: "evening".into(),
-            hours: Some(Some(day_part("evening").unwrap().hours)),
-            ..Put {
-                id: String::new(),
-                surface: surf,
-                content: Content::Source(src),
-                opacity: None,
-                blend: None,
-                hours: None,
-                sound: None,
-            }
-        })
-        .unwrap();
-        e.ambient_settings(|a| a.enabled = true);
-        e.fixed_clock_secs = Some(12.0 * 3600.0);
-        e.tick_show(0.0);
-        assert!(e.set_room_mode(RoomMode::Off));
-        assert!(!e.project.ambient.enabled);
-        assert_eq!(e.takeover_view().unwrap().yours, "Yours until Evening");
-
-        e.fixed_clock_secs = Some(20.0 * 3600.0);
-        e.tick_show(1.0);
-        assert!(e.presence.takeover.is_none());
-        assert!(e.project.ambient.enabled);
-        assert_eq!(e.room_mode(), RoomMode::Auto);
-
-        // Picking Sunlit loft (Day + Night) pins day pieces until Dusk without freezing clock.
-        e.fixed_clock_secs = Some(12.0 * 3600.0);
-        assert!(e.apply_ambient_preset(AmbientPreset::LivingLoft));
-        assert_eq!(e.takeover_view().unwrap().end, TakeoverEnd::UntilNextPart);
-        e.tick_show(2.0);
-        assert_eq!(e.ambient_time, Some(12.0));
-    }
-}
+#[path = "ambient_takeover_tests.rs"]
+mod takeover_persistence_tests;
