@@ -410,7 +410,6 @@ pub fn show_output_windows(
             !blackout && editor.edit_on_wall_active() && scan.is_none() && revealed.is_none();
         let mut child_touched = false;
         let mut child_escape = false;
-        let mut child_blackout = false;
         let mut child_go = false;
         let mut child_close_all = false;
         let mut child_game_input: Option<lumap_core::arcade::ArcadeInput> = None;
@@ -581,13 +580,9 @@ pub fn show_output_windows(
                 if i.consume_key(shift_cmd, egui::Key::D) {
                     child_close_all = true;
                 }
-                // A held key counts once here too: its repeats would strobe the wall.
-                let press = super::shortcuts::consume_press;
-                if press(i, egui::Modifiers::NONE, egui::Key::Escape) {
+                // A held key counts once here too.
+                if super::shortcuts::consume_press(i, egui::Modifiers::NONE, egui::Key::Escape) {
                     child_escape = true;
-                }
-                if press(i, egui::Modifiers::NONE, egui::Key::B) {
-                    child_blackout = true;
                 }
                 if let Some(game) = editor.builtin_game_kind() {
                     let up_launches = game.up_launches();
@@ -616,6 +611,7 @@ pub fn show_output_windows(
                     child_go = super::shortcuts::projector_go(i, editor.show_mode);
                 }
             });
+            super::blackout_key::heed(ui.ctx(), editor);
             // A backend without native viewports embeds the output as an egui window; its
             // rect inside the editor is still a useful "position" for the placement button.
             outer = if class == egui::ViewportClass::Immediate {
@@ -641,10 +637,6 @@ pub fn show_output_windows(
             } else {
                 editor.press_escape(now, Duration::from_secs(2));
             }
-        }
-        if child_blackout {
-            let clock = editor.sources.time();
-            editor.toggle_blackout(clock);
         }
         if child_go {
             let clock = editor.sources.time();

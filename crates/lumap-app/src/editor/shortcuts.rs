@@ -220,18 +220,12 @@ impl LumapApp {
         }
         // A sheet closes itself on Escape, as its Cancel does: the key is left for it.
         let sheet = self.sheet_open(ctx);
-        let mut k = ctx.input_mut(|i| read_keys(i, typing, game_active, sheet));
         if self.editor.show_mode {
             // Before every way out below: whatever is open, asked or focused, the wall can go
             // dark. `typing` is true of a focused button and a number box too.
-            if typing {
-                k.blackout = ctx.input_mut(take_blackout);
-            }
-            if std::mem::take(&mut k.blackout) {
-                let clock = self.editor.sources.time();
-                self.editor.toggle_blackout(clock);
-            }
+            super::blackout_key::heed(ctx, &mut self.editor);
         }
+        let k = ctx.input_mut(|i| read_keys(i, typing, game_active, sheet));
         let paste = ctx.input(|i| self.files.paste_keys.heard(i, now));
         let live = self.editor.show_mode;
         let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
@@ -767,15 +761,6 @@ pub(super) fn consume_press(
         _ => true,
     });
     fresh
-}
-
-/// Blackout in a live show, also while a box or a button has the keyboard. The letter goes with
-/// it: the boxes a live show has take numbers.
-pub(super) fn take_blackout(i: &mut egui::InputState) -> bool {
-    let pressed = consume_press(i, egui::Modifiers::NONE, egui::Key::B);
-    i.events
-        .retain(|e| !matches!(e, egui::Event::Text(t) if t.eq_ignore_ascii_case("b")));
-    pressed
 }
 
 /// Space in a projector window: GO belongs to a running show. While the show is being made it is

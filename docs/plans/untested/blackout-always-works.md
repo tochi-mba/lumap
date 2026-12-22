@@ -44,8 +44,7 @@ cargo clippy -p lumap-app -p lumap-core -p lumap-session --all-features --all-ta
 
 - `sheet_open` asks egui for `top_modal_layer()`, which is the previous frame's: a key in the very
   frame a sheet opens still reaches the show.
-- `consume_press` trusts egui's `repeat` flag. A key that really bounces (down, up, down) is two
-  presses and still switches Blackout twice.
+- `consume_press` trusts egui's `repeat` flag. For `B` a bounce is answered in `blackout_key.rs`.
 - The confirm-delete sheet is drawn only by Perform's show step.
 - `a_show_started_from_elsewhere...` opens projector windows, which the harness draws inside the
   editor; they may take a key the test means for the editor.
@@ -91,9 +90,8 @@ and egui_kittest 0.37.0 were read in the cargo registry for what the keys really
    reachable: another program or a native file window in front (*Open a setlist* opens one live).
    The guide says so.
 2. Twice from one press: there is no latch of lumap's own. egui sets `repeat` from its set of keys
-   that are down, for each window. Two windows never get the same key event. Two ways remain: a key
-   that bounces, and B held while the focus moves to another lumap window, whose first repeat
-   counts as a press there.
+   that are down, for each window. Two windows never get the same key event. A key that bounces,
+   and B held while the focus moves to another lumap window, are answered by the rule below.
 3. Stuck: egui clears that set when a window loses focus, minimising included, and a dialog inside
    the window does not take key-ups away. A key-up lost with the focus kept (a macro tool that sends
    only key-downs) would leave B dead until its next key-up or a change of focus, not a restart.
@@ -114,13 +112,25 @@ and egui_kittest 0.37.0 were read in the cargo registry for what the keys really
    except the projector Space test, which calls `projector_go` alone, so no test proves
    `outputs.rs` calls it. *B in a text box is a letter* passes without the change: it is a guard.
 
-### To decide: a key that bounces
+### The lead's rule for a key that bounces
 
-Recommended, not written: B always darkens at once, and a B that would bring the light back is
-ignored for 0.3 s after the wall went dark by a key. A bounce, or a held key that changes window,
-then ends dark. The price is that a person who blacks out by mistake waits 0.3 s to undo it. A
-hold-off in both directions is worse: it could refuse the press that darkens. It needs one
-time kept on the editor, set and read by `shortcuts.rs`, `outputs.rs` and `wall_sim.rs`.
+- In a live show `B` darkens at once, whatever came before. A `B` that would bring the light back is
+  ignored for 0.3 s after the wall went dark, by whatever darkened it.
+- 0.3 s alone does not cover a key held for longer while the focus moves to another lumap window,
+  so a press that follows one whose key-up never came does not bring the light back either. The
+  key-up Windows sends to a window that loses the focus is not counted as one. The cost: after `B`
+  is let go in another program, the next `B` may be ignored once when it would lift a blackout.
+- It lives in `crates/lumap-app/src/editor/blackout_key.rs` (`heed`), which the editor's window, the
+  projector windows and the Practice wall window call. What it remembers is in egui's own memory,
+  not in the show. The time is `editor.sources.time()`, which its tests set.
+- Paths. Through `heed`, so held: `B` in those three windows, and a `B` the lab sends as a key.
+  Not held: a phone, OSC, MIDI and a rule (`Editor::dispatch`, `SetParam`, `handle_control`); the
+  Blackout buttons (`toggle_blackout` or the command bus); a home shortcut (`toggle_blackout`,
+  after its own cooldown, which is older than this). Outside a live show nothing is held.
+- Not covered by a test: that the projector and Practice wall windows call `heed`. The window test
+  draws `heed` alone in a second window.
+- Two limits stay: with another program or a native file window in front no key reaches lumap; and
+  while a button has the keyboard, Space presses that button and is not GO.
 
 ### Escape: how this joins the uncommitted change in the main checkout
 
@@ -156,13 +166,14 @@ Run first, then the longer command above:
 
 ```
 cargo check -p lumap-app --all-features --all-targets
-WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features --no-fail-fast -E 'test(/live_safety|sheet_keys|live_space_b|shortcut|projector_window|hold_the_keys|holds_the_keys|film_kit/)'
+WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features --no-fail-fast -E 'test(/blackout_key|live_safety|sheet_keys|scan_again|live_space_b|shortcut|projector_window|hold_the_keys|holds_the_keys|film_kit/)'
 cargo xtask docs
 ```
 
 `cargo xtask docs` is needed: the Markdown changed and `site/docs` was not made again.
 
-Most likely to fail to compile: `consume_press` in `shortcuts.rs` (the pattern inside `retain`);
-`super::shortcuts::take_blackout` passed to `ui.input_mut` in `wall_sim.rs`; the `press` alias
-inside the closure in `outputs.rs`. Most likely to fail when run: the number box test, which finds
+Most likely to fail to compile: `blackout_key.rs` (the closure in `heed` changes `heard` while it
+reads the events, and the tests' `run_ui` borrows `self.editor` beside `self.ctx`); `heed` called
+inside the window closure in `outputs.rs`; `consume_press` in `shortcuts.rs` (the pattern inside
+`retain`). Most likely to fail when run: the number box test, which finds
 the box as a `SpinButton` called *Master*.

@@ -124,6 +124,12 @@ pub(super) fn hold_key(h: &mut Harness<'static, LumapApp>, key: Key, times: usiz
     h.run_steps(1);
 }
 
+/// Lets the show clock run past the time in which `B` does not bring the light back.
+pub(super) fn later(h: &mut Harness<'static, LumapApp>) {
+    h.state_mut().started -= std::time::Duration::from_millis(400);
+    h.run_steps(1);
+}
+
 /// A live show of three cues with no GO guard, so only the key's own rule holds a GO back.
 fn live_with_three_cues() -> Harness<'static, LumapApp> {
     let mut h = harness(Editor::new(demo_project(), None));
@@ -155,6 +161,7 @@ fn blackout_and_go_work_in_a_live_show_with_the_help_sheet_open() {
         .query_by_label("Press B to bring the light back.")
         .is_some());
     assert!(h.state().panels.help, "and the sheet stays open");
+    later(&mut h);
     h.key_press(Key::B);
     settle(&mut h);
     assert!(!h.state().editor.project.blackout, "B again brings it back");
@@ -193,6 +200,7 @@ fn blackout_works_live_while_a_button_or_a_number_box_has_the_keyboard() {
     settle(&mut h);
     assert!(h.state().editor.project.blackout, "a focused button");
 
+    later(&mut h);
     // The number beside a slider is a box once it is clicked.
     let master = h.state().editor.project.master;
     let number = h
@@ -257,6 +265,7 @@ fn a_held_key_blacks_out_once_goes_once_and_cannot_leave_the_show() {
         h.state().editor.project.blackout,
         "one change, not a strobe"
     );
+    later(&mut h);
     hold_key(&mut h, Key::B, 61);
     assert!(!h.state().editor.project.blackout);
 

@@ -505,9 +505,8 @@ fn show_detached_viewport(
             return;
         }
         // Its keys come here while it is in front, not to the editor.
-        if editor.show_mode && ui.input_mut(super::shortcuts::take_blackout) {
-            let clock = editor.sources.time();
-            editor.toggle_blackout(clock);
+        if editor.show_mode {
+            super::blackout_key::heed(ui.ctx(), editor);
         }
         egui::CentralPanel::default()
             .frame(

@@ -2,6 +2,7 @@
 
 mod batch7_sync;
 mod beams;
+mod blackout_key;
 mod camera_use;
 mod canvas;
 mod canvas_arcade;

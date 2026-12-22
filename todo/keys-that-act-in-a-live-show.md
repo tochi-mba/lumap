@@ -33,3 +33,5 @@ It touches the same file as todo/keys-dead-c-and-sheets-that-eat-escape.md and t
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, worktree-agent-a1df391ffb497ee8b): older code still differs from decision D3: M mutes only ambient sound and saves it, Blackout takes the music down, R restarts a game at once
