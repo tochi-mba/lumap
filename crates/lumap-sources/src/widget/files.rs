@@ -96,26 +96,11 @@ impl Disk for RealDisk {
     }
 }
 
-/// Whether `path`'s last part is a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`,
-/// `CONOUT$`, `COM0` to `COM9`, `LPT0` to `LPT9`), with or without an extension and in any
-/// case. Windows opens the device whatever folder it is named in, so it is refused by name
-/// before anything asks the system about it (on every system: a file called `con.txt` is
-/// refused on Linux too, the price of one rule everywhere).
+/// Whether `path`'s last part is a Windows device name, so it is refused by name before
+/// anything asks the system about it (`local_path` says which they are).
 fn device_name(path: &Path) -> bool {
-    let Some(name) = path
-        .file_name()
-        .map(|n| n.to_string_lossy().to_ascii_uppercase())
-    else {
-        return false;
-    };
-    let stem = name.split('.').next().unwrap_or("").trim_end();
-    let numbered = |prefix: &str| {
-        stem.strip_prefix(prefix)
-            .is_some_and(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_digit()))
-    };
-    matches!(stem, "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-        || numbered("COM")
-        || numbered("LPT")
+    path.file_name()
+        .is_some_and(|name| crate::local_path::device_name(&name.to_string_lossy()))
 }
 
 /// Whether `path` is a regular file (a link is followed), so opening and reading it ends: not

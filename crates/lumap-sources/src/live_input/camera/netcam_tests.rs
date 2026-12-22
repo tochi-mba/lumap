@@ -467,3 +467,102 @@ fn a_camera_picture_too_big_is_refused_from_its_header_before_it_is_decoded() {
     let frame = decode_jpeg_to_frame(&sample_jpeg([10, 20, 30, 255])).unwrap();
     assert_eq!((frame.width, frame.height), (16, 12));
 }
+
+/// A backend whose ffmpeg is not there: a camera handed to it fails with words that name it.
+fn without_ffmpeg() -> NetCamBackend {
+    let missing = std::path::PathBuf::from("lumap-test-no-such-ffmpeg");
+    NetCamBackend::with_tools(
+        NetCamConfig {
+            connect_timeout: Duration::from_millis(500),
+            start_timeout: Duration::from_millis(500),
+            ..NetCamConfig::default()
+        },
+        Tools {
+            ffmpeg: missing.clone(),
+            ffprobe: missing,
+        },
+    )
+}
+
+fn why_not(url: &str, protocol: WifiCamProtocol, wakeup: Option<String>) -> String {
+    let device = lumap_core::project::CameraKind::WifiCam {
+        url: url.into(),
+        protocol,
+        adapter: None,
+        wakeup_url: wakeup,
+        username: None,
+    }
+    .stream_key();
+    without_ffmpeg()
+        .open(&device, &CaptureSettings::default())
+        .err()
+        .expect("nothing here gives a picture")
+        .to_string()
+}
+
+#[test]
+fn a_camera_of_an_rtsp_kind_hands_ffmpeg_no_web_address() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // The wake-up names no other place for the picture.
+    let wakes = TcpListener::bind("127.0.0.1:0").unwrap();
+    let wakeup = format!("http://{}/wake", wakes.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut sock in wakes.incoming().flatten() {
+            let _ = sock.read(&mut [0; 1024]);
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        }
+    });
+    for protocol in [
+        WifiCamProtocol::Rtsp,
+        WifiCamProtocol::NovatekRtsp,
+        WifiCamProtocol::ViidureRtsp,
+    ] {
+        for scheme in ["http", "https", "HTTP"] {
+            let url = format!("{scheme}://127.0.0.1:{port}/live");
+            let why = why_not(&url, protocol, Some(wakeup.clone()));
+            assert!(why.contains(NOT_RTSP_MSG), "{protocol:?} {url}: {why}");
+            assert!(listener.accept().is_err(), "{protocol:?} {url} was called");
+        }
+        // The kind's own address is ffmpeg's to open.
+        for scheme in ["rtsp", "rtsps"] {
+            let url = format!("{scheme}://127.0.0.1:{port}/live");
+            let why = why_not(&url, protocol, Some(wakeup.clone()));
+            assert!(why.contains("no-such-ffmpeg"), "{protocol:?} {url}: {why}");
+        }
+    }
+}
+
+#[test]
+fn a_camera_that_gives_a_playlist_says_so_and_what_to_do() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    for (protocol, file) in [
+        (WifiCamProtocol::Auto, "live.m3u8"),
+        (WifiCamProtocol::Auto, "LIVE.M3U8?token=1"),
+        (WifiCamProtocol::HttpMjpeg, "live.mpd"),
+    ] {
+        let url = format!("http://127.0.0.1:{port}/{file}");
+        let why = why_not(&url, protocol, None);
+        assert!(why.contains(PLAYLIST_MSG), "{url}: {why}");
+        assert!(listener.accept().is_err(), "{url} was called for nothing");
+    }
+    // One whose address does not say so is known by its answer.
+    let (port, asked) = one_shot_listener(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: 8\r\nConnection: close\r\n\r\n#EXTM3U\n",
+    );
+    let why = why_not(
+        &format!("http://127.0.0.1:{port}/live"),
+        WifiCamProtocol::Auto,
+        None,
+    );
+    let _ = asked.join();
+    assert!(why.contains(PLAYLIST_MSG), "{why}");
+    // And one that says nothing true of itself, by what ffmpeg says.
+    let said = classify_ffmpeg_failure("[in#0] Format not on whitelist 'mov,mp3'", None);
+    assert_eq!(said, PLAYLIST_MSG);
+    assert!(said.contains("rtsp://") && said.contains("MJPEG"), "{said}");
+}

@@ -358,7 +358,8 @@ fn resolve_avatar_texture_off_thread(ui: &egui::Ui, path: &str) -> Option<egui::
 }
 
 fn decode_circular_avatar_pixels(path: &str) -> Result<egui::ColorImage, String> {
-    let img = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
+    // The show names it: a share or an address is refused before anything touches it.
+    let img = lumap_sources::local_path::open_image(path)?.to_rgba8();
     let (w, h) = img.dimensions();
     let side = w.min(h).max(1);
     let ox = (w - side) / 2;
@@ -932,4 +933,23 @@ pub(super) fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &m
         .weak()
         .small(),
     );
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::decode_circular_avatar_pixels;
+
+    #[test]
+    fn a_face_on_another_machine_is_refused_before_anything_touches_it() {
+        // Refused by lumap's own words: the system's would mean it had been asked.
+        for path in [
+            r"\\host.example.invalid\share\face.png",
+            "//host.example.invalid/share/face.png",
+            "http://host.example.invalid/face.png",
+        ] {
+            let why = decode_circular_avatar_pixels(path).unwrap_err();
+            assert!(why.contains("so lumap did not open it"), "{path}: {why}");
+        }
+    }
 }

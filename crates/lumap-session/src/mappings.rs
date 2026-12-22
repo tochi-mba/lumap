@@ -623,6 +623,36 @@ mod tests {
         assert!(walked.join("spot.toml").is_file());
     }
 
+    /// A room somebody sent names its scan by a path that could as easily be another machine:
+    /// it is there under that name, and is not looked at.
+    #[test]
+    fn a_saved_room_that_names_its_scan_on_another_machine_comes_without_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let scan = tmp.path().join("wall");
+        std::fs::create_dir_all(&scan).unwrap();
+        std::fs::write(scan.join("scan.toml"), "camera = \"cam\"\n").unwrap();
+        let plain = tmp.path().display().to_string().replace('\\', "/");
+        let lead = if plain.starts_with('/') { "/" } else { "//./" };
+        let named = format!("{lead}{plain}/wall/../wall");
+        assert!(Path::new(&named).join("scan.toml").is_file(), "{named}");
+
+        let file = tmp.path().join("sent.lumap-map.toml");
+        let write = |scan: &str| {
+            let exported = export_to(&demo_project(), None, &file, "Sent", "", false).unwrap();
+            let mut map = Mapping::load(&exported.path).unwrap();
+            map.outputs[0].scan = Some(scan.into());
+            map.save(&exported.path).unwrap();
+            exported.path
+        };
+        let path = write(&named);
+        assert!(load_for_apply(&path).unwrap().1.is_empty());
+        let listed = list_in(tmp.path());
+        assert!(listed.len() == 1 && !listed[0].has_scan, "{listed:?}");
+        // Named plainly, the same folder is taken up.
+        let path = write("wall");
+        assert_eq!(load_for_apply(&path).unwrap().1.len(), 1);
+    }
+
     #[test]
     fn save_list_export_apply_and_delete_with_scans() {
         let tmp = tempfile::tempdir().unwrap();

@@ -46,6 +46,9 @@ fn with_extra(id: &str, device: &str, colour: [u8; 4]) -> Harness<'static, Lumap
         beam_dimming: false,
         looks_at: None,
     });
+    // An action camera's address, as if typed here: nothing is asked about it.
+    let kind = editor.project.camera.views[0].kind.clone();
+    editor.camera_typed_here(&kind);
     let mut h = harness(editor);
     h.state_mut().editor.cameras = Arc::clone(&rig) as Arc<_>;
     h.state_mut().camera = listed(CameraHub::new(rig as Arc<_>));
@@ -501,6 +504,7 @@ fn opening_the_checks_does_not_spend_an_action_camera_s_one_picture() {
         FakeCamera::solid(&key, 64, 36, grey),
     ]));
     h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
+    h.state_mut().editor.camera_typed_here(&kind);
     h.state_mut().editor.edit(move |p| {
         p.camera.views.push(CameraSlot {
             id: "den".into(),

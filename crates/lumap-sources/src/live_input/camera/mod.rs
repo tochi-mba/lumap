@@ -26,6 +26,7 @@ mod actioncam_opening_tests;
 mod actioncam_rtp;
 mod actioncam_tally;
 mod actioncam_wire;
+mod allowed;
 mod controls;
 #[cfg(target_os = "windows")]
 mod controls_win;
@@ -51,11 +52,15 @@ mod source;
 #[cfg(test)]
 mod tests;
 mod view;
+mod waiting_card;
 mod watched;
 
 pub use actioncam::{
     ActionCamBackend, ActionCamConfig, RtpJpegReassembler, ACTIONCAM_AWAY_MSG, ACTIONCAM_BUSY_MSG,
     ACTIONCAM_SIZE, ACTIONCAM_SPENT_ADVICE,
+};
+pub use allowed::{
+    addresses_of, addresses_with_announced, allow_only, refusal, refused, WAITING_FOR_YOU,
 };
 pub use controls::{CameraControls, Control, ControlKind, FakeControls, HelperControls};
 pub use fake::{FakeCamera, FakeRig, FrameFn};
@@ -239,12 +244,13 @@ pub fn gives_picture_once(device: &str) -> bool {
     is_actioncam_key(device)
 }
 
-/// True when `device` names a universal network camera (`rtsp://`, `http://`, `https://`, or
-/// `wificam://`).
+/// True when `device` names a universal network camera (`rtsp://`, `rtsps://`, `http://`,
+/// `https://`, or `wificam://`).
 #[must_use]
 pub fn is_netcam_key(device: &str) -> bool {
     let lower = device.trim().to_ascii_lowercase();
     lower.starts_with("rtsp://")
+        || lower.starts_with("rtsps://")
         || lower.starts_with("http://")
         || lower.starts_with("https://")
         || lower.starts_with("wificam://")
@@ -273,7 +279,7 @@ impl CameraBackend for CompositeCameraBackend {
         settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
         if is_netcam_key(device) {
-            return self.netcam.open(device, settings);
+            return self.netcam.open_in(self.scope(), device, settings);
         }
         if !is_actioncam_key(device) {
             return self.devices.open(device, settings);
@@ -430,6 +436,8 @@ fn running_in(scope: u64) -> Vec<(String, Arc<dyn CameraStream>)> {
 /// Starting a camera can take seconds, and callers of the same camera wait for each other so
 /// that it starts once. Callers of different cameras do not: a phone that takes half a minute
 /// to refuse holds up nothing but itself.
+///
+/// A camera at an address nobody at this computer said yes to is not called ([`refusal`]).
 pub fn shared(
     backend: &dyn CameraBackend,
     device: &str,
@@ -454,6 +462,9 @@ pub fn shared(
         device
     };
     names::remember(device);
+    if let Some(why) = allowed::refusal(backend.scope(), device) {
+        return Err(camera_error(&redact_url(device), why));
+    }
     let running = {
         let mut cameras = lock(registry());
         // Forget every camera nothing has open and nothing is opening. A camera being opened
@@ -487,6 +498,9 @@ pub fn shared(
         return Err(refused());
     }
     let opened = view::Viewed::wrap(backend.open(device, settings)?, device);
+    if !allowed::hand_out(backend.scope(), device, &opened) {
+        return Err(camera_error(&redact_url(device), WAITING_FOR_YOU));
+    }
     // The open can take half a minute and the camera can be turned off meanwhile: the stream is
     // shared only if the cameras stayed on, looked at under the lock a turn-off takes, and is
     // stopped at once otherwise.

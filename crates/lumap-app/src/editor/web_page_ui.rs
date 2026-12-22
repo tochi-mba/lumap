@@ -169,8 +169,55 @@ fn meaning(q: &WindowQuestion) -> String {
 }
 
 /// Said under the buttons while a yes could be a phone's own click.
-const PHONE_HANDS: &str = "A phone used this computer a moment ago, so a yes does not count yet. \
+pub(super) const PHONE_HANDS: &str =
+    "A phone used this computer a moment ago, so a yes does not count yet. \
      Wait a second, then answer with the computer's own mouse.";
+
+/// A click or key of this frame can be a phone's.
+#[derive(Clone, Copy)]
+struct PhoneHand(bool);
+
+/// A phone's click met a control it may not answer.
+#[derive(Clone, Copy)]
+struct PhoneRefused;
+
+/// True while a click in the editor can be a phone's that has this computer's pointer: it
+/// arrives like a person's, so no control that takes a yes counts it.
+pub(super) fn is_a_phone(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<PhoneHand>(egui::Id::NULL))
+        .is_some_and(|hand| hand.0)
+}
+
+/// For a control that takes a yes: true when the lab, or a phone, may have pressed it. That is
+/// refused, and said in the lab's answer or on the status line.
+pub(super) fn refuse_all_but_a_person(ctx: &egui::Context) -> bool {
+    if plugin::refuse_the_lab(ctx) {
+        return true;
+    }
+    let phone = is_a_phone(ctx);
+    if phone {
+        ctx.data_mut(|d| d.insert_temp(egui::Id::NULL, PhoneRefused));
+    }
+    phone
+}
+
+/// Says to the controls that take a yes whether a phone's hands are on this computer, before any
+/// of them looks at this frame's clicks.
+pub(super) fn say_whose_hands(ctx: &egui::Context, editor: &mut Editor) {
+    let phone = editor.look_for_phone_hands();
+    let refused = ctx.data_mut(|d| {
+        d.insert_temp(egui::Id::NULL, PhoneHand(phone));
+        let refused = d.get_temp::<PhoneRefused>(egui::Id::NULL).is_some();
+        d.remove::<PhoneRefused>(egui::Id::NULL);
+        refused
+    });
+    if refused {
+        editor.status = PHONE_HANDS.into();
+    }
+    if phone {
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+    }
+}
 
 /// The small print of opening a page.
 const PAGE_CAN: &str = "A web page can reach devices on your network, and lumap does not block \

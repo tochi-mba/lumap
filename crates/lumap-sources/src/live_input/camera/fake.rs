@@ -266,6 +266,10 @@ impl FakeRig {
 }
 
 impl CameraBackend for FakeRig {
+    fn scope(&self) -> u64 {
+        self.cameras.first().map_or(0, FakeCamera::scope)
+    }
+
     fn list(&self) -> Vec<CameraInfo> {
         self.cameras.iter().flat_map(FakeCamera::list).collect()
     }

@@ -283,6 +283,10 @@ impl Reopener {
             }
         }
         let Some(attempt) = &self.attempt else {
+            // Told yes a moment ago: opened at once, not at the end of a failure's pause.
+            if self.waits_for_a_yes() && super::refusal(backend.scope(), &self.device).is_none() {
+                self.pause.hurry();
+            }
             if self.pause.due(now) {
                 let (tx, rx) = channel();
                 let (backend, device) = (Arc::clone(backend), self.device.clone());
@@ -395,6 +399,13 @@ impl Reopener {
         self.error
             .clone()
             .or_else(|| self.stream.as_ref().and_then(|s| s.error()))
+    }
+
+    /// True while the camera's address waits for a person's yes ([`super::WAITING_FOR_YOU`]):
+    /// it is not called, and opens at the first poll after the yes.
+    pub fn waits_for_a_yes(&self) -> bool {
+        self.problem()
+            .is_some_and(|why| why.contains(super::WAITING_FOR_YOU))
     }
 
     /// True while an attempt to open it is under way on another thread.

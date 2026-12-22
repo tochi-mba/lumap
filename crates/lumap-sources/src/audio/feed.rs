@@ -464,14 +464,14 @@ mod tests {
                 .map(|a| a.to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
                 .join("|")
+                .replace(&crate::local_path::ONLY_FILES.join("|"), "ONLY_FILES")
         };
         assert_eq!(
             text(0.0),
-            "-v|error|-nostdin|-protocol_whitelist|file,pipe|-i|songs/a b.flac|-vn|-sn|-ac|2|-ar|48000|-f|f32le|-"
+            "-v|error|-nostdin|ONLY_FILES|-i|songs/a b.flac|-vn|-sn|-ac|2|-ar|48000|-f|f32le|-"
         );
         assert!(
-            text(83.4567)
-                .starts_with("-v|error|-nostdin|-ss|83.457|-protocol_whitelist|file,pipe|-i|"),
+            text(83.4567).starts_with("-v|error|-nostdin|-ss|83.457|ONLY_FILES|-i|"),
             "the seek comes before the file, so ffmpeg jumps there"
         );
         assert!(!text(f64::NAN).contains("-ss"));

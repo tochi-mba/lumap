@@ -584,5 +584,6 @@ fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState)
     {
         editor.game_settings(|g| g.stream_vision = stream_vision);
     }
+    super::smart_home_calls::game_notice(ui, editor);
     super::game_dev_ui::monitor(ui, editor);
 }

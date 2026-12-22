@@ -1,20 +1,24 @@
 //! What a show may do from this computer: the questions a show asks once it is open (a token or
-//! safety alert sources an older file held, the addresses its rules want to call), the same
-//! answers on the Smart Home & Webhooks card, where they can be changed, and the access token's
-//! own row. The rules behind it are `lumap_session::state::private_here`.
+//! safety alert sources an older file held, the addresses its rules want to call, the cameras
+//! and the game it calls by itself), the same answers on the Smart Home & Webhooks card, where
+//! they can be changed, and the access token's own row. The rules behind it are `lumap_session::state::private_here`.
 //!
-//! Only a person's click on these controls answers: the lab's is refused, and its answer says so.
+//! Only a person's click on these controls answers: the lab's is refused, and its answer says so,
+//! and so is one that can be a phone's which has this computer's pointer.
 //! Nothing is asked during a show.
 
 use crate::editor::lab::plugin::{is_the_lab, refuse_the_lab};
+use crate::editor::web_page_ui::{is_a_phone, refuse_all_but_a_person, PHONE_HANDS};
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
 use eframe::egui::{self, RichText};
+use lumap_core::project::CameraKind;
 use lumap_core::rules::Rule;
 use lumap_core::smart_home::SmartHomeTarget;
 use lumap_session::state::private_here::{
-    plain_name, travels_in_clear, Questions, Say, ShowCall, SAFETY,
+    plain_name, travels_in_clear, AskedAddress, Questions, Say, ShowCall, SAFETY,
 };
+use lumap_sources::live_input::camera::redact_url;
 use std::collections::BTreeSet;
 
 const LIVE: &str = "You can change these when the show is over.";
@@ -27,6 +31,14 @@ pub const SAVE: &str = "Save my choices";
 pub const LATER: &str = "Ask me later";
 /// Opens the window again from a rule that waits.
 pub const NOW: &str = "Answer now";
+
+/// Allows what was told no, or nobody has answered about.
+pub const ALLOW: &str = "Allow";
+/// Takes a yes back.
+pub const STOP: &str = "Stop allowing";
+
+/// Said of an answer that is not one show's.
+const EVERY_SHOW: &str = "Your answer counts for every show on this computer.";
 
 /// Said wherever a token would go out of the home over plain http.
 const IN_CLEAR: &str = "It travels there unencrypted, so others on the way can read it: use an \
@@ -73,16 +85,27 @@ pub fn ask(ctx: &egui::Context, editor: &mut Editor, another: bool) {
                 .show(ui, |ui| boxes(ui, &asked, &mut yes));
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
-                save = theme::primary_button(ui, SAVE).clicked();
+                let ready = !is_a_phone(ctx);
+                save = ui
+                    .add_enabled_ui(ready, |ui| theme::primary_button(ui, SAVE).clicked())
+                    .inner;
                 later = ui
                     .button(LATER)
                     .on_hover_text("Everything stays off until you answer.")
                     .clicked();
             });
+            // Below them, so that no button moves under a pointer.
+            if is_a_phone(ctx) {
+                ui.label(PHONE_HANDS);
+            }
         });
-    save = save && !refuse_the_lab(ctx);
+    save = save && !refuse_all_but_a_person(ctx);
     later |= !save && modal.should_close();
-    if save && editor.answer_here(&asked, &yes) || later {
+    if save {
+        // Kept or not, they count now: the status line says for how long.
+        editor.answer_here(&asked, &yes);
+    }
+    if save || later {
         ctx.data_mut(|d| d.remove::<BTreeSet<String>>(ticks));
         if later {
             editor.ask_here_later();
@@ -98,7 +121,9 @@ fn tick(ui: &mut egui::Ui, yes: &mut BTreeSet<String>, key: &str, text: &str, sm
     let mut on = yes.contains(key);
     // The address is part of its name, so two alike are told apart by ear.
     let shown = ui.checkbox(&mut on, text);
-    if theme::named(shown, &format!("{text}. {small}")).changed() && !refuse_the_lab(ui.ctx()) {
+    if theme::named(shown, &format!("{text}. {small}")).changed()
+        && !refuse_all_but_a_person(ui.ctx())
+    {
         if on {
             yes.insert(key.to_string());
         } else {
@@ -111,6 +136,13 @@ fn tick(ui: &mut egui::Ui, yes: &mut BTreeSet<String>, key: &str, text: &str, sm
 }
 
 fn boxes(ui: &mut egui::Ui, asked: &Questions, yes: &mut BTreeSet<String>) {
+    for address in &asked.addresses {
+        let small = format!(
+            "{}. Tick it if this is yours. {EVERY_SHOW}",
+            address.explains
+        );
+        tick(ui, yes, &address.key, &address.does, &small);
+    }
     for call in &asked.calls {
         let small = small_print(call);
         tick(ui, yes, &call.key, &call.does, &small);
@@ -225,35 +257,138 @@ pub fn rule_notice(ui: &mut egui::Ui, editor: &Editor, rule: &Rule) -> bool {
     false
 }
 
+/// Where something the show calls by itself is shown: that it waits for a yes, or was told no,
+/// with the button that changes that. `name` is what it is called there. True while it is not
+/// called, when nothing else need be said of it.
+fn address_notice(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    asked: Option<AskedAddress>,
+    name: &str,
+) -> bool {
+    let Some(asked) = asked.filter(|a| a.say != Say::Yes) else {
+        return false;
+    };
+    let waits = asked.say == Say::Unanswered;
+    let mut pressed = false;
+    ui.horizontal_wrapped(|ui| {
+        if waits {
+            theme::pill_tone(ui, "Waiting for you", PillTone::Warning);
+        } else {
+            theme::pill_tone(ui, "Not allowed", PillTone::Neutral);
+        }
+        if editor.show_mode {
+            let when = if waits {
+                "Nothing is sent to it: lumap asks after the show."
+            } else {
+                "You said no to it. You can change that when the show is over."
+            };
+            ui.label(RichText::new(when).small());
+            return;
+        }
+        let button = if waits { NOW } else { ALLOW };
+        let called = format!("{button}: {}", plain_name(name));
+        pressed = theme::named(ui.small_button(button), &called).clicked();
+    });
+    ui.add(egui::Label::new(RichText::new(&asked.explains).weak().small()).wrap());
+    if pressed && waits {
+        editor.ask_here_now();
+    } else if pressed && !refuse_all_but_a_person(ui.ctx()) {
+        editor.allow_address(&asked);
+    }
+    true
+}
+
+/// [`address_notice`] for the camera opened by the key `device`. Never for one of this
+/// computer's own.
+pub fn camera_notice(ui: &mut egui::Ui, editor: &mut Editor, device: &str, name: &str) -> bool {
+    let asked = editor.asked_camera(device);
+    address_notice(ui, editor, asked, name)
+}
+
+/// [`address_notice`] for where the game's messages go.
+pub fn game_notice(ui: &mut egui::Ui, editor: &mut Editor) -> bool {
+    let asked = editor.asked_game();
+    address_notice(ui, editor, asked, "the game's messages")
+}
+
+/// A camera's address was typed in lumap's own fields, or picked from those it found: a
+/// person's doing is a yes to it, the lab's or a phone's is asked about.
+pub fn camera_typed(ctx: &egui::Context, editor: &mut Editor, camera: &CameraKind) {
+    if is_a_person(ctx) {
+        editor.camera_typed_here(camera);
+    }
+}
+
+/// True when what is typed or picked now is surely a person's doing at this computer.
+pub fn is_a_person(ctx: &egui::Context) -> bool {
+    !is_the_lab(ctx) && !is_a_phone(ctx)
+}
+
+/// `answer`, given by a press on this frame, when it counts: a yes only from a person here, a no
+/// from a phone that has the pointer too.
+fn counts<T>(ctx: &egui::Context, answer: Option<(T, bool)>) -> Option<(T, bool)> {
+    let (about, yes) = answer?;
+    let refused = if yes {
+        refuse_all_but_a_person(ctx)
+    } else {
+        refuse_the_lab(ctx)
+    };
+    (!refused).then_some((about, yes))
+}
+
+/// One address on the card: what a yes does, where it goes, and the buttons that change it.
+fn address_row(ui: &mut egui::Ui, asked: &AskedAddress, answer: &mut Option<(AskedAddress, bool)>) {
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        say_pill(ui, asked.say);
+        ui.label(&asked.does);
+        let button = if asked.say == Say::Yes { STOP } else { ALLOW };
+        let places: Vec<String> = asked.calls.iter().map(|a| redact_url(a)).collect();
+        let name = format!("{button} {}", places.join(" and "));
+        if theme::named(ui.small_button(button), &name).clicked() {
+            *answer = Some((asked.clone(), asked.say != Say::Yes));
+        }
+    });
+    let small = format!("{}. {EVERY_SHOW}", asked.explains);
+    ui.add(egui::Label::new(RichText::new(small).weak().small()).wrap());
+}
+
+fn say_pill(ui: &mut egui::Ui, say: Say) {
+    let (said, tone) = match say {
+        Say::Yes => ("Allowed", PillTone::Signal),
+        Say::No => ("Not allowed", PillTone::Neutral),
+        Say::Unanswered => ("Waiting for you", PillTone::Warning),
+    };
+    theme::pill_tone(ui, said, tone);
+}
+
 /// One call on the card: what it does, where it goes, and the buttons that change the answer.
 fn call_row(ui: &mut egui::Ui, call: &ShowCall, answer: &mut Option<(ShowCall, bool)>) {
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        let (said, tone) = match call.say {
-            Say::Yes => ("Allowed", PillTone::Signal),
-            Say::No => ("Not allowed", PillTone::Neutral),
-            Say::Unanswered => ("Waiting for you", PillTone::Warning),
-        };
-        theme::pill_tone(ui, said, tone);
+        say_pill(ui, call.say);
         ui.label(&call.does);
         let named = |ui: &mut egui::Ui, label: &str| {
             let name = format!("{label} {}. {}", call.call, call.acts_on);
             theme::named(ui.small_button(label), name.trim_end_matches(". ")).clicked()
         };
-        if call.say != Say::Yes && named(ui, "Allow") {
+        if call.say != Say::Yes && named(ui, ALLOW) {
             *answer = Some((call.clone(), true));
         }
-        if call.say == Say::Yes && named(ui, "Stop allowing") {
+        if call.say == Say::Yes && named(ui, STOP) {
             *answer = Some((call.clone(), false));
         }
     });
     ui.add(egui::Label::new(RichText::new(small_print(call)).weak().small()).wrap());
 }
 
-/// On the Smart Home & Webhooks card: every call the show can make, with its answer.
+/// On the Smart Home & Webhooks card: every call the show can make, and every camera and game it
+/// calls by itself, with its answer.
 pub fn section(ui: &mut egui::Ui, editor: &mut Editor) {
     let calls = editor.show_calls();
-    if calls.is_empty() {
+    let addresses = editor.show_addresses();
+    if calls.is_empty() && addresses.is_empty() {
         return;
     }
     theme::section_header(ui, "What this show may call");
@@ -261,19 +396,32 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor) {
         ui.label(RichText::new(LIVE).weak().small());
     }
     let mut answer = None;
+    let mut address = None;
     ui.add_enabled_ui(!editor.show_mode, |ui| {
+        for asked in &addresses {
+            address_row(ui, asked, &mut address);
+        }
         for call in &calls {
             call_row(ui, call, &mut answer);
         }
     })
     .response
     .on_disabled_hover_text(LIVE);
-    match answer.filter(|_| !refuse_the_lab(ui.ctx())) {
+    match counts(ui.ctx(), answer) {
         Some((call, true)) => {
             editor.allow_call(&call);
         }
         Some((call, false)) => {
             editor.refuse_call(&call);
+        }
+        None => {}
+    }
+    match counts(ui.ctx(), address) {
+        Some((asked, true)) => {
+            editor.allow_address(&asked);
+        }
+        Some((asked, false)) => {
+            editor.refuse_address(&asked);
         }
         None => {}
     }
@@ -304,11 +452,11 @@ pub fn token_row(ui: &mut egui::Ui, editor: &mut Editor, target: &SmartHomeTarge
         field.widget_info(move || {
             egui::WidgetInfo::labeled(egui::Role::PasswordInput, true, name.clone())
         });
-        if field.changed() && refuse_the_lab(ui.ctx()) {
+        if field.changed() && refuse_all_but_a_person(ui.ctx()) {
             draft.clear();
         }
         // The lab taking the keyboard away is not the person leaving a token half typed.
-        if field.lost_focus() && !draft.trim().is_empty() && !is_the_lab(ui.ctx()) {
+        if field.lost_focus() && !draft.trim().is_empty() && is_a_person(ui.ctx()) {
             editor.keep_smart_home_token(&target.id, &draft);
             draft.clear();
         }
@@ -325,7 +473,7 @@ pub fn token_row(ui: &mut egui::Ui, editor: &mut Editor, target: &SmartHomeTarge
                 ui.small_button("Forget token"),
                 &format!("Forget token {}", target.id),
             );
-            if forget.clicked() && !refuse_the_lab(ui.ctx()) {
+            if forget.clicked() && !refuse_all_but_a_person(ui.ctx()) {
                 editor.forget_smart_home_token(&target.id);
             }
         }
@@ -359,26 +507,26 @@ pub fn token_row(ui: &mut egui::Ui, editor: &mut Editor, target: &SmartHomeTarge
 }
 
 /// Takes what the card's fields say of `target`: a person's words are a yes to the address they
-/// typed, the lab's are an edit like any other, asked about.
+/// typed, the lab's or a phone's are an edit like any other, asked about.
 pub fn edit_target(
     ctx: &egui::Context,
     editor: &mut Editor,
     commit: bool,
     target: SmartHomeTarget,
 ) {
-    if is_the_lab(ctx) {
-        editor.update_smart_home_target_live(commit, target);
-    } else {
+    if is_a_person(ctx) {
         editor.type_smart_home_target(commit, target);
+    } else {
+        editor.update_smart_home_target_live(commit, target);
     }
 }
 
 /// Adds a target from the card's own button, as [`edit_target`] takes its fields.
 pub fn add_target(ctx: &egui::Context, editor: &mut Editor, target: SmartHomeTarget) {
-    if is_the_lab(ctx) {
-        editor.add_smart_home_target(target);
-    } else {
+    if is_a_person(ctx) {
         editor.add_typed_smart_home_target(target);
+    } else {
+        editor.add_smart_home_target(target);
     }
 }
 

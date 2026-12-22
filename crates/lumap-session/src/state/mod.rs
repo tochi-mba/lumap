@@ -294,8 +294,7 @@ pub struct Editor {
     pub consents: crate::consents::Keeper,
     /// What belongs to this computer and not to the show (see [`private_here`]).
     here: private_here::Here,
-    /// When the projectors' sync flash for a recording began, while it shows
-    /// (`lumap_sources::recorder::multicam::flash_lit`).
+    /// When the projectors' sync flash for a recording began, while it shows.
     pub sync_flash: Option<Instant>,
     /// Phone remote server.
     pub remote: Option<RemoteServer>,
@@ -347,8 +346,7 @@ pub struct Editor {
     pub ambient: lumap_core::ambient::Flow,
     /// Since when the ambient scene has been fully on and nobody has touched anything.
     pub ambient_on_since: Option<f64>,
-    /// The hour of the day (0 to 24) the ambient scene is at: `None` while no piece has hours
-    /// of its own.
+    /// The hour (0 to 24) the ambient scene is at: `None` while no piece has hours of its own.
     pub ambient_time: Option<f64>,
     /// The last hour that had a piece to draw: what fades to dark when its part of the day ends
     /// ([`Editor::ambient_drawn_hour`]).
@@ -559,7 +557,8 @@ impl Editor {
         content: Opening,
     ) -> Self {
         static NEXT_SESSION_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let here = private_here::Here::open(&mut project, path.as_deref(), consent_dir.as_deref());
+        let dir = consent_dir.as_deref();
+        let here = private_here::Here::open(&mut project, path.as_deref(), dir, cameras.scope());
         let file_said = crate::consents::ShowConsents::of(&project);
         let opening = crate::consents::gate(&mut project, path.as_deref(), consent_dir.as_deref());
         let consents = crate::consents::Keeper {

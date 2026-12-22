@@ -137,9 +137,10 @@ fn safety_sources_row(
                  personal on phone on; the words in a notification never count. The list is kept \
                  on this computer, for every show, and is never in a show you send.",
             );
-        // The lab may not say what counts as a safety alert, as it may not answer about one.
+        // The lab, or a phone that has the pointer, may not say what counts as a safety alert, as
+        // it may not answer about one.
         if field.changed() {
-            if crate::editor::lab::plugin::refuse_the_lab(ui.ctx()) {
+            if crate::editor::web_page_ui::refuse_all_but_a_person(ui.ctx()) {
                 // Nor leave words there for a person's next key to keep.
                 draft.clone_from(&before);
             } else {

@@ -4,7 +4,7 @@
 use super::{watch, Session};
 use crate::live_input::camera::TURNED_OFF;
 use crate::Frame;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 fn session() -> Arc<Session> {
@@ -12,6 +12,8 @@ fn session() -> Arc<Session> {
         slot: super::Slot::default(),
         watchers: AtomicUsize::new(0),
         hand_over: Mutex::new(None),
+        called: "actioncam://192.0.2.1:8080".into(),
+        taken_back: AtomicBool::new(false),
     })
 }
 

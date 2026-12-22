@@ -193,12 +193,18 @@ fn slot_row(
                 .weak()
                 .small(),
         );
-        let look = look_row(ui, hub, state, slot);
+        // Nothing opens before the yes, so there is nothing to look through or to put right.
+        let waits = super::smart_home_calls::camera_notice(ui, editor, &slot.hub_key(), &slot.name);
+        let look = !waits && look_row(ui, hub, state, slot);
         if slot.is_actioncam() {
-            actioncam_line(ui, slot, st);
+            if !waits {
+                actioncam_line(ui, slot, st);
+            }
             exposure_row(ui, editor, slot);
         } else {
-            camera_light::trouble(ui, hub, &slot.hub_key(), &slot.name);
+            if !waits {
+                camera_light::trouble(ui, hub, &slot.hub_key(), &slot.name);
+            }
             wifi_edit::edit_retest_row(ui, editor, hub, state, slot);
         }
         if look {
@@ -712,6 +718,7 @@ fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, na
                 };
                 let role = ui_state.draft_role;
                 let name = ui_state.draft_name.trim().to_string();
+                super::smart_home_calls::camera_typed(ui.ctx(), editor, &kind);
                 add_slot_for_role(editor, &name, kind, role);
                 ui_state.adding = false;
                 ui_state.draft_name.clear();

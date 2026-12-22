@@ -462,7 +462,7 @@ pub fn controls(
                     }
                 });
             }
-            camera_standby(ui, editor, id);
+            camera_standby(ui, editor, id, device);
         }
         _ => {}
     }
@@ -508,10 +508,19 @@ fn controller_paint_controls(ui: &mut egui::Ui, editor: &mut Editor) {
 /// Under camera content whose camera is not sending pictures: that it is starting, or why it is
 /// away and that it comes back without being asked. The camera opens, and is tried again, on a
 /// thread of its own, so the content is black (or holds its last picture) meanwhile.
-fn camera_standby(ui: &mut egui::Ui, editor: &Editor, id: &str) {
+fn camera_standby(ui: &mut egui::Ui, editor: &mut Editor, id: &str, device: &str) {
+    let key = if device.is_empty() {
+        editor.project.camera.device.clone()
+    } else {
+        device.to_string()
+    };
+    if super::smart_home_calls::camera_notice(ui, editor, &key, id) {
+        return;
+    }
     match editor.sources.standby(id) {
         None => {}
-        Some(lumap_sources::Standby::Starting) => {
+        // Answered a moment ago: it opens now.
+        Some(lumap_sources::Standby::Starting | lumap_sources::Standby::WaitingForYou) => {
             ui.label(
                 RichText::new("Starting the camera. It is black until its picture arrives.").weak(),
             );

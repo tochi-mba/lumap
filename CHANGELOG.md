@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A show somebody sent you can no longer make your computer call cameras or other addresses in your home when it opens: lumap asks once for each address, remembers your answer for every show on this computer, and shows "Waiting for you" until then. Your own network cameras wait for one yes after this update.
 - *Scan the room* is now at the top of Rig. It tells you how long it really takes, which camera it uses and why, and **Fit all to scan** lines up several surfaces in one step.
 - A scan can keep its photos (off unless you tick it), so a later lumap can read the same scan again without the projector. They stay on your computer, are left out of exports and *Save As*, and can be deleted with one press. When a scan reads too little to tell where the projector's light ends, the result now says so and what helps.
 - lumap shows on the camera's picture that it sees your hand, which sign it makes and what to do when it does not, and *Try your hands* lets you practise without changing the show. The ring that follows a hand stays off the wall in a live show unless you turn it on.

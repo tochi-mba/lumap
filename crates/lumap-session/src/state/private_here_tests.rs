@@ -494,20 +494,78 @@ fn a_sent_show_cannot_list_an_app_as_a_safety_alert() {
 }
 
 #[test]
-fn an_answer_that_cannot_be_kept_changes_nothing_and_says_so() {
+fn an_answer_that_cannot_be_written_counts_until_the_show_is_closed_and_says_so() {
     let place = Place::new();
     let (l, url) = listener();
     place.write(&calls(&url, false, ""));
     let mut e = place.open();
     let call = e.here_questions().calls[0].clone();
-    let held = crate::folders::hold_lock(&place.computer().join(LOCK_FILE)).unwrap();
+    let held = hold(&place);
     assert!(!e.allow_call(&call));
-    assert_eq!(e.status, crate::this_computer::NOT_NOW);
+    assert_eq!(e.status, ONLY_NOW);
+    assert!(e.here_questions().is_empty());
     ring(&mut e, 1.0);
+    heard(&l);
+    // Taken back in the same way.
+    assert!(!e.refuse_call(&call));
+    ring(&mut e, 2.0);
     quiet(&l);
+    assert!(!e.allow_call(&call));
     drop(held);
     assert!(!place.computer().join(FILE_NAME).exists());
-    assert_eq!(e.here_questions().calls.len(), 1);
+    // Another opening knows nothing of it.
+    assert_eq!(place.open().here_questions().calls.len(), 1);
+    // Written after all with the next thing that can be.
+    assert!(e.set_safety_sources(&["Bell".into()]));
+    assert!(place.open().here_questions().is_empty());
+}
+
+#[test]
+fn every_answer_of_the_window_counts_when_none_can_be_written() {
+    for keep in [true, false] {
+        let place = Place::new();
+        old_show(&place);
+        std::fs::create_dir_all(place.computer()).unwrap();
+        let held = hold(&place);
+        let mut e = place.open();
+        let asked = e.here_questions();
+        assert!(!asked.tokens.is_empty() && !asked.safety.is_empty());
+        let yes = asked.tokens.iter().map(|t| t.key.clone());
+        let yes = yes.chain([SAFETY.to_string()]).filter(|_| keep).collect();
+        let start = Instant::now();
+        assert!(!e.answer_here(&asked, &yes));
+        assert!(
+            start.elapsed() < crate::consents::LOCK_WAIT * 2,
+            "one wait is enough"
+        );
+        assert_eq!(e.status, ONLY_NOW);
+        assert!(e.here_questions().is_empty(), "the window closes");
+        let target = e.with_token_here(e.smart_home_target_here("ha").unwrap());
+        assert_eq!(target.has_token(), keep);
+        assert_eq!(e.safety_sources().is_empty(), !keep);
+        // The file is the only place that holds the token yet, so it is not written over.
+        assert!(e.save().unwrap_err().contains("left as it was"));
+        assert!(place.file().contains(TOKEN));
+        drop(held);
+        e.save().unwrap();
+        assert!(!place.file().contains(TOKEN));
+        assert_eq!(place.book().token(HOME), keep.then_some(TOKEN));
+        assert!(place.open().here_questions().is_empty());
+    }
+}
+
+#[test]
+fn a_damaged_file_says_that_cameras_are_asked_about_again() {
+    let place = Place::new();
+    place.write(&calls("http://127.0.0.1:9/sent", false, ""));
+    std::fs::create_dir_all(place.computer()).unwrap();
+    std::fs::write(place.computer().join(FILE_NAME), "tokens = [half").unwrap();
+    let e = place.open();
+    assert!(
+        e.status.contains("every camera at an address"),
+        "{}",
+        e.status
+    );
 }
 
 /// A second lumap holds this computer's file.

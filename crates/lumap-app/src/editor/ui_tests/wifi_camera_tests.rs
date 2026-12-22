@@ -421,6 +421,9 @@ fn a_held_re_test_never_holds_up_a_frame_and_a_second_click_starts_nothing() {
         beam_dimming: false,
         looks_at: None,
     });
+    // As if typed here: nothing is asked about it.
+    let kind = ed.project.camera.views[0].kind.clone();
+    ed.camera_typed_here(&kind);
     let mut h = harness(ed);
     h.state_mut().panels.cameras_ui.wifi.tools = WifiTools {
         probe: probe_viidure_success,

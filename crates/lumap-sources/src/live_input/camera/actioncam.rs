@@ -59,6 +59,9 @@ pub const ACTIONCAM_AWAY_MSG: &str = "This computer is not on the action camera'
 pub const ACTIONCAM_SPENT_ADVICE: &str = "This camera gives its live picture once each time it \
     is switched on: take its battery out, put it back, switch it on and join its Wi-Fi again.";
 
+/// Why the stream of a camera ended whose address may no longer be called.
+const TAKEN_BACK: &str = "Its picture ended because its address was no longer allowed here.";
+
 /// Said of an action camera before its picture is first asked for: what asking costs.
 pub const ACTIONCAM_COST: &str = "This camera gives its live picture once each time it is \
     switched on, and its own buttons stop working once that picture ends. Switch it on and look \
@@ -183,6 +186,11 @@ struct Session {
     /// Set by whoever wants the control channel for the camera's card: the stream ends and the
     /// channel is sent here.
     hand_over: Mutex<Option<SyncSender<Control>>>,
+    /// Where it is, as [`called_at`] writes it.
+    called: String,
+    /// The person took back their yes to that address: the stream ends, and with it everything
+    /// that is sent there.
+    taken_back: AtomicBool,
 }
 
 /// What is known of one camera since lumap started.
@@ -276,6 +284,58 @@ pub(super) fn camera_of(device: &str) -> Option<String> {
     Some(camera_key(&cfg, host))
 }
 
+/// Where lumap connects to for the camera `device` names, written the same way for the same place.
+/// Its second port, for the camera's controls, is named when it is not the usual one.
+///
+/// # Errors
+/// Why that is no address.
+pub(super) fn called_at(device: &str) -> Result<String, String> {
+    let whole = if device.starts_with("actioncam://") {
+        device.to_string()
+    } else {
+        format!("actioncam://{device}")
+    };
+    let cfg = ActionCamBackend::default().resolve_target(&whole);
+    let host: Ipv4Addr = cfg
+        .host
+        .parse()
+        .map_err(|_| format!("invalid action camera host {:?}", cfg.host))?;
+    Ok(written(&cfg, host))
+}
+
+fn written(cfg: &ActionCamConfig, host: Ipv4Addr) -> String {
+    let controls = if cfg.gpsocket_port == ACTIONCAM_GPSOCKET_PORT {
+        String::new()
+    } else {
+        format!("/?gpsocket={}", cfg.gpsocket_port)
+    };
+    format!("actioncam://{host}:{}{controls}", cfg.rtsp_port)
+}
+
+/// Ends the stream of every camera at one of `addresses` (as [`called_at`] writes them), watched
+/// or not: nobody may call it any more, and a stream left running goes on asking the camera how
+/// it is. One being opened now is ended by its opener, which looks again before handing it on.
+pub(super) fn end_at(addresses: &[String]) {
+    if !addresses.iter().any(|a| a.starts_with("actioncam://")) {
+        return;
+    }
+    let known: Vec<_> = lock(cameras())
+        .iter()
+        .map(|(key, camera)| (key.clone(), Arc::clone(camera)))
+        .collect();
+    for (key, camera) in known {
+        // Held for as long as a camera takes to start: never waited for then.
+        if asking::is_opening(&key) {
+            continue;
+        }
+        let known = lock(&camera);
+        let session = known.session.as_ref();
+        if let Some(session) = session.filter(|s| addresses.contains(&s.called)) {
+            session.taken_back.store(true, Ordering::Release);
+        }
+    }
+}
+
 /// What tells one camera from another in [`cameras`]. Two action cameras are both at the same
 /// address, each on its own adapter's network, so the adapter is part of it.
 fn camera_key(cfg: &ActionCamConfig, host: Ipv4Addr) -> String {
@@ -288,7 +348,7 @@ fn camera_key(cfg: &ActionCamConfig, host: Ipv4Addr) -> String {
 }
 
 /// One watcher of an action camera's stream. Stopping or dropping it leaves the stream
-/// running: the camera would not give another. A stopped watcher gives no picture and no
+/// running: the camera would not give another. Only a yes taken back ends it. A stopped watcher gives no picture and no
 /// longer counts as watching, whoever still holds it.
 pub struct ActionCamStream {
     name: String,
@@ -330,8 +390,11 @@ impl CameraStream for ActionCamStream {
     /// watching, so with nobody else watching nothing is decoded and the last picture is
     /// dropped. Whoever asks for the camera next gets a fresh watcher of the same stream, at
     /// once: nothing is closed, because the camera answers one stream connection each time it
-    /// is switched on.
+    /// is switched on. Stopped because nobody may call its address any more, the stream ends.
     fn stop(&self, why: &str) {
+        if why == super::WAITING_FOR_YOU {
+            self.session.taken_back.store(true, Ordering::Release);
+        }
         let mut stopped = lock(&self.stopped);
         if stopped.is_none() {
             *stopped = Some(why.to_string());
@@ -687,6 +750,9 @@ impl Session {
         let mut heard = Instant::now();
         self.take(&mut splitter, &mut joiner, tally, &carried);
         loop {
+            if self.taken_back.load(Ordering::Acquire) {
+                return TAKEN_BACK.to_string().into();
+            }
             if let Some(give) = lock(&self.hand_over).take() {
                 // A channel that is gone is not handed over: dropping `give` says so.
                 return Ended {
@@ -833,6 +899,8 @@ impl CameraBackend for ActionCamBackend {
             slot: Slot::default(),
             watchers: AtomicUsize::new(0),
             hand_over: Mutex::new(None),
+            called: written(&cfg, host),
+            taken_back: AtomicBool::new(false),
         });
         let running = Arc::clone(&session);
         let exposure = Exposure::new(&camera_key(&cfg, host));

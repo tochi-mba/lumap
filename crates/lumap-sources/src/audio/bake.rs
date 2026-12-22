@@ -112,8 +112,8 @@ mod tests {
         })
         .join(" ");
         assert_eq!(
-            args,
-            "-hide_banner -loglevel error -y -stream_loop -1 -protocol_whitelist file,pipe \
+            args.replace(&crate::local_path::ONLY_FILES.join(" "), "ONLY_FILES"),
+            "-hide_banner -loglevel error -y -stream_loop -1 ONLY_FILES \
              -i C:/sounds/birds.ogg -t 48.000 \
              -af aformat=channel_layouts=stereo,afade=t=in:st=0:d=0.03,\
              afade=t=out:st=47.970:d=0.03 -ar 48000 -c:a pcm_s16le ab12.wav"

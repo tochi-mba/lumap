@@ -98,8 +98,8 @@ pub fn decode_ffmpeg(tools: &Tools, path: &Path) -> Result<PcmClip, String> {
     let out = super::run_limited(&mut command, DECODE_TIMEOUT, path, &tools.ffmpeg)
         .map_err(|e| format!("ffmpeg decode failed: {e}"))?;
     if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("ffmpeg decode failed: {}", err.trim()));
+        let err = crate::local_path::plain_words(&String::from_utf8_lossy(&out.stderr));
+        return Err(format!("ffmpeg decode failed: {err}"));
     }
     let mut samples: Vec<f32> = out
         .stdout

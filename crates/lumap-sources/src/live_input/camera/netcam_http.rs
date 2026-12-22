@@ -79,6 +79,14 @@ pub(super) fn is_mjpeg_content_type(ct: Option<&str>) -> bool {
     lower.contains("multipart/x-mixed-replace") || lower.contains("mjpeg")
 }
 
+/// True for the kinds of answer that are a list of other addresses (HLS, DASH).
+pub(super) fn is_playlist_content_type(ct: Option<&str>) -> bool {
+    ct.is_some_and(|ct| {
+        let lower = ct.to_ascii_lowercase();
+        lower.contains("mpegurl") || lower.contains("dash+xml")
+    })
+}
+
 pub(super) fn is_jpeg_content_type(ct: Option<&str>) -> bool {
     let Some(ct) = ct else {
         return false;

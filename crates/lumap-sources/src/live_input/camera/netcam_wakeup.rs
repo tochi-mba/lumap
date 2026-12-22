@@ -146,7 +146,10 @@ pub fn extract_url_host(url: &str) -> Option<String> {
 /// Returns the default CGI wakeup URL for protocols that need one (`ViidureRtsp` / `NovatekRtsp`).
 #[must_use]
 pub fn default_wakeup_url(stream_url: &str, protocol: WifiCamProtocol) -> Option<String> {
-    let host = extract_url_host(stream_url)?;
+    let mut host = extract_url_host(stream_url)?;
+    if host.contains(':') {
+        host = format!("[{host}]");
+    }
     match protocol {
         WifiCamProtocol::ViidureRtsp => Some(format!("http://{host}{VIIDURE_MEDIAINFO_PATH}")),
         WifiCamProtocol::NovatekRtsp => Some(format!("http://{host}{NOVATEK_RTSP_ENABLE_PATH}")),
@@ -596,7 +599,13 @@ fn run_wakeup_target(
     let body_bytes = read_http_body(&mut stream, &head, initial, MAX_WAKEUP_BODY_BYTES, deadline)
         .unwrap_or_default();
     let body_text = String::from_utf8_lossy(&body_bytes);
-    let discovered_rtsp_url = extract_rtsp_url_from_cgi(&parsed.host, &body_text);
+    // As it is written in an address: one with colons in it stands in brackets.
+    let host = if parsed.host.contains(':') {
+        format!("[{}]", parsed.host)
+    } else {
+        parsed.host.clone()
+    };
+    let discovered_rtsp_url = extract_rtsp_url_from_cgi(&host, &body_text);
     let note = if let Some(status) = parse_novatek_status(&body_text) {
         format!("HTTP {} (CGI status {status})", head.status)
     } else {
@@ -737,6 +746,11 @@ mod tests {
                 .as_deref(),
             Some("http://192.168.1.254/?custom=1&cmd=3001&par=1")
         );
+        let six = default_wakeup_url("rtsp://[fd00::7]:5000/", WifiCamProtocol::ViidureRtsp);
+        let six = six.unwrap();
+        assert_eq!(six, "http://[fd00::7]/app/getmediainfo");
+        let read = parse_http_url(&six).unwrap();
+        assert_eq!((read.host.as_str(), read.port), ("fd00::7", 80));
         assert_eq!(
             default_wakeup_url("rtsp://192.168.1.50:554/stream1", WifiCamProtocol::Rtsp),
             None

@@ -234,7 +234,7 @@ fn smart_home_test_controls(
             .on_hover_text("Checks this hub in the background without stalling your show")
             .clicked()
             // It calls the address with the token kept here.
-            && !crate::editor::lab::plugin::refuse_the_lab(ui.ctx())
+            && !crate::editor::web_page_ui::refuse_all_but_a_person(ui.ctx())
         {
             let state = std::sync::Arc::new(std::sync::Mutex::new(None));
             let state_bg = std::sync::Arc::clone(&state);

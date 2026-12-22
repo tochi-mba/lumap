@@ -9,11 +9,16 @@
 //! What counts as a yes: pressing Allow, or typing the address (or the Home Assistant service)
 //! here. A change made another way (the file, Undo, an assistant, the lab adding a rule) is
 //! asked about. A call that was held is never sent later: the yes is for the next time.
+//!
+//! What a show calls by itself, without a rule (its cameras at an address, a game's messages),
+//! is asked about in the same place and kept for the whole computer (`addresses`).
 
+mod addresses;
 mod calls;
 mod store;
 mod words;
 
+pub use addresses::AskedAddress;
 pub use words::{plain_name, travels_in_clear};
 
 use super::readiness::{Check, Fix};
@@ -25,6 +30,7 @@ use lumap_core::project::Project;
 use lumap_core::smart_home::SmartHomeTarget;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// How long what was read of the file is trusted before a call reads it again, so a yes taken
@@ -126,13 +132,18 @@ pub struct Questions {
     pub safety: Vec<String>,
     /// The calls nobody has answered about.
     pub calls: Vec<ShowCall>,
+    /// The cameras at an address, and where a game's messages go, nobody has answered about.
+    pub addresses: Vec<AskedAddress>,
 }
 
 impl Questions {
     /// True when there is nothing to ask.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.tokens.is_empty() && self.safety.is_empty() && self.calls.is_empty()
+        self.tokens.is_empty()
+            && self.safety.is_empty()
+            && self.calls.is_empty()
+            && self.addresses.is_empty()
     }
 }
 
@@ -145,6 +156,14 @@ pub(super) struct Settled {
     /// What was typed here is kept as well.
     pub kept: bool,
 }
+
+/// What an answer changes of what this computer keeps. Making it twice is making it once.
+type Answer = Arc<dyn Fn(&mut ThisComputer) + Send + Sync>;
+
+/// Said of an answer that could not be written.
+const ONLY_NOW: &str = "Your answers count until you close this show. They could not be written \
+                        to this computer's settings (this-computer.toml), so lumap may ask you \
+                        again the next time you open it.";
 
 /// What the editor holds of this computer's own, for the open show.
 #[derive(Default)]
@@ -194,6 +213,12 @@ pub struct Here {
     unread: bool,
     /// A show is running: the file is tried once, not waited for.
     hurry: bool,
+    /// The cameras the open show opens (`addresses`).
+    cameras_scope: u64,
+    /// Answers given here that could not be written: they count for as long as this show is open.
+    unkept: Vec<Answer>,
+    /// An answer was not written, and the person has not been told yet.
+    not_kept: bool,
     /// The person asked to be asked later.
     later: bool,
     /// What opening the show said, once.
@@ -202,8 +227,8 @@ pub struct Here {
 
 /// Said on opening a show while the file cannot be read.
 const UNREAD: &str = "This computer's smart home and safety settings (this-computer.toml) cannot \
-                      be read just now. Nothing is called and no alert counts as a safety alert \
-                      until they can be; lumap keeps trying.";
+                      be read just now. Nothing is called, no camera at an address is opened and \
+                      no alert counts as a safety alert until they can be; lumap keeps trying.";
 
 /// What a yes to `token` is given by, and a no is kept under.
 fn token_key(token: &OfferedToken) -> String {
@@ -259,7 +284,12 @@ impl Editor {
     /// Keeps what belongs to this computer from the settings folder `dir` from now on, for the
     /// show as it is open. A test gives each computer a folder of its own.
     pub fn use_this_computer_in(&mut self, dir: &Path) {
-        self.here = Here::open(&mut self.project, self.path.as_deref(), Some(dir));
+        self.here = Here::open(
+            &mut self.project,
+            self.path.as_deref(),
+            Some(dir),
+            self.cameras.scope(),
+        );
     }
 
     /// The smart home target `id` as this computer calls it, with the address kept here and
@@ -345,7 +375,9 @@ impl Editor {
     /// during the show, once for each, or a file that could not be read.
     pub(super) fn say_held_call(&mut self) {
         self.here.hurry = self.show_mode;
-        if self.here.unread || self.here.moving.is_some() {
+        // A yes to a camera taken back in another window stops the camera here too.
+        let old = || self.here.is_old() && !self.show_addresses().is_empty();
+        if self.here.unread || self.here.moving.is_some() || old() {
             self.here.read_again();
         }
         if let Some(why) = self.here.tell.take() {
@@ -390,6 +422,12 @@ impl Editor {
                 .filter(|c| c.say == Say::Unanswered)
                 .take(MOST_ASKED)
                 .collect(),
+            addresses: self
+                .show_addresses()
+                .into_iter()
+                .filter(|a| a.say == Say::Unanswered)
+                .take(MOST_ASKED)
+                .collect(),
         }
     }
 
@@ -398,7 +436,10 @@ impl Editor {
     pub fn preflight_here(&self) -> Option<Check> {
         let n = {
             let asked = self.unanswered();
-            asked.calls.len() + asked.tokens.len() + usize::from(!asked.safety.is_empty())
+            asked.calls.len()
+                + asked.addresses.len()
+                + asked.tokens.len()
+                + usize::from(!asked.safety.is_empty())
         };
         (n > 0).then(|| Check {
             ok: false,
@@ -413,8 +454,25 @@ impl Editor {
     /// After a start straight into the show: a notice that stays, when something waits.
     pub fn tell_what_waits_live(&mut self) {
         if self.show_mode && !self.unanswered().is_empty() {
-            self.problem(WAITS_LIVE);
+            let what = self.what_waits_live();
+            self.problem(what);
         }
+    }
+
+    /// [`WAITS_LIVE`], naming the cameras that wait, which leave a gap on the wall. Never their
+    /// addresses: the room may read it.
+    fn what_waits_live(&self) -> String {
+        let asked = self.unanswered().addresses;
+        let named: Vec<&str> = asked.iter().take(3).map(|a| a.does.as_str()).collect();
+        if named.is_empty() {
+            return WAITS_LIVE.to_string();
+        }
+        let more = if asked.len() > named.len() {
+            ", and more"
+        } else {
+            ""
+        };
+        format!("{WAITS_LIVE} Not done yet: {}{more}.", named.join("; "))
     }
 
     /// Asks again what is still unanswered: the person pressed *Answer now*.
@@ -423,28 +481,29 @@ impl Editor {
     }
 
     /// The person's answers to everything in `asked` at once: yes to what `yes` holds (a token's
-    /// key, a call's key, [`SAFETY`] for the list), no to the rest.
+    /// key, a call's or an address's key, [`SAFETY`] for the list), no to the rest. False when
+    /// they could not be written: they count until this show is closed.
     pub fn answer_here(&mut self, asked: &Questions, yes: &BTreeSet<String>) -> bool {
-        let calls = &asked.calls;
         // As asked about: an answer in another window does not take one from this answer.
         let offered = self.here.tokens.clone();
-        for c in calls.iter().filter(|c| !yes.contains(&c.key)) {
+        for c in asked.calls.iter().filter(|c| !yes.contains(&c.key)) {
             self.here.typed.remove(&c.key);
         }
-        let done = self.here.change_show(|s| {
-            for c in calls {
-                if yes.contains(&c.key) {
-                    s.refused.remove(&c.key);
-                    s.addresses.insert(c.address.clone());
-                    s.calls.insert(c.key.clone());
-                } else {
-                    s.refused.insert(c.key.clone());
+        if !asked.calls.is_empty() {
+            let (calls, yes) = (asked.calls.clone(), yes.clone());
+            self.here.answer_show(move |s| {
+                for c in &calls {
+                    if yes.contains(&c.key) {
+                        s.refused.remove(&c.key);
+                        s.addresses.insert(c.address.clone());
+                        s.calls.insert(c.key.clone());
+                    } else {
+                        s.refused.insert(c.key.clone());
+                    }
                 }
-            }
-        });
-        if !self.told(done) {
-            return false;
+            });
         }
+        self.answer_asked_addresses(&asked.addresses, yes);
         let mut taken: BTreeSet<&str> = BTreeSet::new();
         for token in &asked.tokens {
             let keep = yes.contains(&token.key);
@@ -452,18 +511,20 @@ impl Editor {
             if keep && !taken.insert(&token.address) {
                 continue;
             }
-            let answered = offered.iter().find(|t| token_key(t) == token.key);
-            if answered.is_some_and(|t| !self.answer_offered(t.clone(), keep)) {
-                return false;
+            if let Some(t) = offered.iter().find(|t| token_key(t) == token.key) {
+                self.take_token_answer(t.clone(), keep);
             }
         }
-        if !asked.safety.is_empty() && !self.answer_safety(yes.contains(SAFETY)) {
-            return false;
+        if !asked.safety.is_empty() {
+            self.take_safety_answer(yes.contains(SAFETY));
         }
-        self.status =
-            "Your answers are kept on this computer. Change them under Smart Home & Webhooks."
-                .into();
-        true
+        let kept = self.answers_kept();
+        if kept {
+            self.status =
+                "Your answers are kept on this computer. Change them under Smart Home & Webhooks."
+                    .into();
+        }
+        kept
     }
 
     /// The person asked to be asked later.
@@ -471,24 +532,28 @@ impl Editor {
         self.here.later = true;
     }
 
-    /// The person's own yes to `call`, for this show on this computer.
+    /// The person's own yes to `call`, for this show on this computer. False when it counts only
+    /// until this show is closed.
     pub fn allow_call(&mut self, call: &ShowCall) -> bool {
-        let done = self.here.change_show(|s| {
+        let call = call.clone();
+        self.here.answer_show(move |s| {
             s.refused.remove(&call.key);
             s.addresses.insert(call.address.clone());
             s.calls.insert(call.key.clone());
         });
-        self.told(done)
+        self.answers_kept()
     }
 
-    /// The person's own no to `call`, or taking a yes back. It is not asked about again.
+    /// The person's own no to `call`, or taking a yes back. It is not asked about again. False
+    /// as for [`Self::allow_call`].
     pub fn refuse_call(&mut self, call: &ShowCall) -> bool {
         self.here.typed.remove(&call.key);
-        let done = self.here.change_show(|s| {
-            s.calls.remove(&call.key);
-            s.refused.insert(call.key.clone());
+        let key = call.key.clone();
+        self.here.answer_show(move |s| {
+            s.calls.remove(&key);
+            s.refused.insert(key.clone());
         });
-        self.told(done)
+        self.answers_kept()
     }
 
     /// The person's answer about the token asked about under `key`. A yes takes the place of any
@@ -498,63 +563,62 @@ impl Editor {
         let Some(token) = token.cloned() else {
             return false;
         };
-        self.answer_offered(token, keep)
+        self.take_token_answer(token, keep);
+        self.answers_kept()
     }
 
-    fn answer_offered(&mut self, token: OfferedToken, keep: bool) -> bool {
+    fn take_token_answer(&mut self, token: OfferedToken, keep: bool) {
         let key = token_key(&token);
         if keep {
             // Kept for good first: should the next step fail it is asked about again, not lost.
-            let done = self
-                .here
-                .change(|c| c.tokens.extend([(token.address, token.token)]));
-            if !self.told(done) {
-                return false;
-            }
+            self.here.answer(move |c| {
+                c.tokens.insert(token.address.clone(), token.token.clone());
+            });
         }
-        let done = self.here.change_show(|s| {
-            s.tokens_offered.retain(|t| token_key(t) != key);
+        let answered = key.clone();
+        self.here.answer_show(move |s| {
+            s.tokens_offered.retain(|t| token_key(t) != answered);
             if keep {
-                s.tokens_refused.remove(&key);
+                s.tokens_refused.remove(&answered);
             } else {
-                s.tokens_refused.insert(key.clone());
+                s.tokens_refused.insert(answered.clone());
             }
         });
-        let kept = self.told(done);
-        if kept {
-            self.here.tokens.retain(|t| token_key(t) != key);
-        }
-        kept
+        self.here.tokens.retain(|t| token_key(t) != key);
     }
 
     /// The person's answer about the safety alert sources the show and the room file listed.
     pub fn answer_safety(&mut self, keep: bool) -> bool {
-        let asked = self.here.safety_asked();
-        let shows = !self.here.offered.is_empty();
-        if keep && !self.add_safety_sources(&asked) {
-            return false;
-        }
+        self.take_safety_answer(keep);
+        self.answers_kept()
+    }
+
+    fn take_safety_answer(&mut self, keep: bool) {
         // Only what was asked about is answered: what another window found since is still asked.
-        let answered = |show: &mut ShowHere| {
-            show.safety_offered.retain(|n| !store::listed(&asked, n));
-        };
-        let done = self.here.change_show(|s| {
-            answered(s);
+        let asked = Arc::new(self.here.safety_asked());
+        let shows = !self.here.offered.is_empty();
+        if keep {
+            let names = Arc::clone(&asked);
+            self.here.answer(move |c| {
+                for name in names.iter() {
+                    if !store::listed(&c.safety_sources, name) {
+                        c.safety_sources.push(name.clone());
+                    }
+                }
+            });
+        }
+        let answered = Arc::clone(&asked);
+        self.here.answer_show(move |s| {
+            s.safety_offered.retain(|n| !store::listed(&answered, n));
             s.safety_answered |= shows;
         });
-        let done = done.and_then(|()| {
-            self.here.change(|c| {
-                if let Some(room) = c.shows.get_mut(ROOM) {
-                    room.safety_answered |= !room.safety_offered.is_empty();
-                    answered(room);
-                }
-            })
+        self.here.answer(move |c| {
+            if let Some(room) = c.shows.get_mut(ROOM) {
+                room.safety_answered |= !room.safety_offered.is_empty();
+                room.safety_offered.retain(|n| !store::listed(&asked, n));
+            }
         });
-        let kept = self.told(done);
-        if kept {
-            self.here.offered.clear();
-        }
-        kept
+        self.here.offered.clear();
     }
 
     /// Keeps `token` on this computer for the address of the target `id`, which the person at

@@ -6,6 +6,7 @@ use crate::editor::scan::times::How;
 use crate::editor::LumapApp;
 use crate::settings::RecordPolicy;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_session::state::private_here::Say;
 use std::time::{Duration, Instant};
 
 /// How long closing lumap waits for a recording's file to be finished.
@@ -210,6 +211,15 @@ impl LumapApp {
             return;
         };
         let address = slot.hub_key();
+        // Its card is read down a connection of its own, which no camera's opening passes.
+        let say = self.editor.camera_say(&address);
+        if say.is_some_and(|say| say != Say::Yes) {
+            self.editor.status = format!(
+                "{name} was not called: nobody has allowed its address on this computer. Answer \
+                 on its card in Rig."
+            );
+            return;
+        }
         let show = self.editor.project.name.clone();
         let take = self.record.last().and_then(|last| {
             let film = last.files.first()?;

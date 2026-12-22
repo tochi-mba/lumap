@@ -1,7 +1,7 @@
 //! What belongs to this computer and never to a show: the smart home's access tokens, the
-//! apps whose notifications count as safety alerts, and which addresses each show's rules may
-//! call. Kept in `this-computer.toml` beside the settings and `consents.toml`, readable by this
-//! user only (`lumap_control::platform::write_owner_only`).
+//! apps whose notifications count as safety alerts, which addresses each show's rules may
+//! call, and which cameras at an address lumap may open. Kept in `this-computer.toml` beside the
+//! settings and `consents.toml`, readable by this user only (`lumap_control::platform::write_owner_only`).
 //!
 //! The file is plain text: whoever can read this user's files can read it, and nothing here
 //! pretends otherwise. On Windows it is as private as its folder
@@ -116,6 +116,14 @@ pub struct ThisComputer {
     /// Access tokens, by the address each is for.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub tokens: BTreeMap<String, String>,
+    /// The addresses of cameras, and of games' messages, a person here said yes to, typed here
+    /// or picked from those found, whatever show is open (`state::private_here`).
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub addresses: BTreeSet<String>,
+    /// Those a person here said no to: not asked about again. One that needs several addresses
+    /// has them all in one line, with a space between.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub addresses_refused: BTreeSet<String>,
     /// What is kept for each show, by [`crate::consents::show_key`].
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shows: BTreeMap<String, ShowHere>,
@@ -130,6 +138,7 @@ impl fmt::Debug for ThisComputer {
         f.debug_struct("ThisComputer")
             .field("safety_sources", &self.safety_sources)
             .field("tokens", &tokens)
+            .field("addresses", &self.addresses.len())
             .field("shows", &self.shows.len())
             .finish_non_exhaustive()
     }
@@ -141,7 +150,8 @@ const ASIDE_NAME: &str = "this-computer.bad.toml";
 /// What is said when the file made no sense and was kept as `{aside}`.
 const SET_ASIDE: &str = "This computer's smart home and safety settings could not be read, so \
                          they were kept as {aside}: enter your access token and safety alert \
-                         sources again. Nothing a show wants to call is allowed until you say so.";
+                         sources again. lumap asks you again about every camera at an address and \
+                         everything else a show wants to call, and calls nothing until you say so.";
 
 /// What is said when the file is there but cannot be read, or cannot be written, just now.
 pub const NOT_NOW: &str = "This computer's smart home and safety settings (this-computer.toml) \

@@ -319,6 +319,20 @@ pub fn known_shows(
             path.display()
         ));
     };
+    // Looking in a show on a share would sign in to that machine because a file said so.
+    let elsewhere = playlist
+        .entries
+        .iter()
+        .find_map(|e| Some((&e.path, lumap_sources::local_path::remote(&e.path)?)));
+    if let Some((show, why)) = elsewhere {
+        return Err(format!(
+            "The setlist {} names the show \"{show}\", which is {}. lumap does not look there, \
+             so it cannot tell which scans that show names. Open another setlist in lumap, then \
+             try again.",
+            path.display(),
+            why.what()
+        ));
+    }
     let playlist = playlist.resolved_from(dir);
     shows.extend(playlist.entries.iter().map(|e| PathBuf::from(&e.path)));
     Ok((shows, None))

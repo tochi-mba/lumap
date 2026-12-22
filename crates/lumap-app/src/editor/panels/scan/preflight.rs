@@ -115,7 +115,8 @@ pub fn recovery_card(
     hub: &mut CameraHub,
     actions: &mut Actions,
 ) {
-    let tone = if recovery.reason == Some(Reason::Starting) {
+    let waits = recovery.reason == Some(Reason::WaitingForYou);
+    let tone = if waits || recovery.reason == Some(Reason::Starting) {
         WARNING
     } else {
         LIVE
@@ -133,6 +134,14 @@ pub fn recovery_card(
                     .color(tone),
             );
             ui.add(egui::Label::new(RichText::new(&recovery.detail).weak().small()).wrap());
+            if waits {
+                super::super::steps::smart_home_calls::camera_notice(
+                    ui,
+                    editor,
+                    in_use,
+                    "the camera",
+                );
+            }
             ui.add_space(4.0);
             let retry = recovery.reason.is_none_or(Reason::retry_helps);
             recovery_actions_row(ui, device_names, in_use, retry, editor, hub, actions);

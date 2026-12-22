@@ -7,7 +7,7 @@ use lumap_core::smart_home::SmartHomeTarget;
 
 /// The longest name, and the most of what is sent, that is shown.
 const LONGEST: usize = 60;
-const MOST_SENT: usize = 300;
+pub(super) const MOST_SENT: usize = 300;
 
 /// True for a character that is not seen but changes how the rest is read: new lines and other
 /// controls, marks that turn the text round, and spaces of no width.
@@ -20,7 +20,7 @@ fn hidden(c: char) -> bool {
 }
 
 /// `text` as a show gave it, safe to put in a sentence: at most `most` characters.
-fn shown(text: &str, most: usize) -> String {
+pub(super) fn shown(text: &str, most: usize) -> String {
     let seen = || text.chars().filter(|c| !hidden(*c));
     let mut out: String = seen().take(most).collect();
     let more = seen().skip(most).count();

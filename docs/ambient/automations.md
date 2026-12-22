@@ -119,11 +119,14 @@ Home Assistant, a phone shortcut or any other service can tell lumap that someth
 ### What a show may call from your computer
 
 A show someone sent you can hold rules and wall buttons that call an address on your home network.
-lumap makes none of those calls until you say yes on this computer. This is about **Call webhook /
-Home Assistant** actions only. Other things in a show can still reach out by themselves: a network
-camera a show names is connected to when its picture is needed, and a widget's *Allow internet
-fetch* has [its own tick](../rig/camera.md#agreed-to-on-this-computer-for-this-show). Open shows
-only from people you trust.
+lumap makes none of those calls until you say yes on this computer. Two things a show calls without
+a rule are asked about in the same window: [a camera at an
+address](../rig/camera.md#a-camera-at-an-address-waits-for-your-yes), and another computer that the
+show's game sends its messages to. For those two, your answer counts for every show on this computer.
+A widget's *Allow internet fetch* has
+[its own tick](../rig/camera.md#agreed-to-on-this-computer-for-this-show). Pictures, films, songs and
+folders on another computer (`\\computer\share`) or at a web address are never opened, and neither is
+a playlist file in place of a film or a song.
 
 - Opening such a show asks once, in one window: *This show asks for your say*. Each call has a box:
   what it does, what it acts on or sends, whether your saved access token goes with it, which rules
@@ -142,10 +145,14 @@ only from people you trust.
 - During a show lumap never asks. The call is not sent, the status line says so once, and the
   question comes when the show is over. A held call is never sent late. A show that starts with the
   computer leaves a notice on the editor's screen when something waits.
+- If lumap cannot write your answers to the settings folder, they count until you close the show.
+  lumap says so, and asks again next time.
 - *What this show may call*, under **Smart home & webhooks**, lists every call with **Allow** and
-  **Stop allowing**. Only the host and path are shown, never what follows a `?`.
+  **Stop allowing**. For a rule's call only the host and path are shown, never what follows a `?`.
+  For a camera the whole address is shown, but for a password in it.
 - Only a person at the computer can answer: the lab's clicks on these controls, and on **Test
-  connection**, are refused.
+  connection**, are refused. So are a phone's while it moves this computer's pointer, except to say
+  no. Wait a moment after the phone was used, then answer here.
 - If your access token would go to an address outside your home network, the question says that it
   travels unencrypted, so others on the way could read it.
 - lumap does not follow a redirect: an answer that sends the call elsewhere counts as a failure.

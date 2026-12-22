@@ -832,6 +832,9 @@ fn wifi_cam_shows_protocol_and_redacted_url_without_battery_pull_copy() {
         beam_dimming: false,
         looks_at: None,
     });
+    // As if typed here: nothing is asked about it.
+    let kind = ed.project.camera.views[0].kind.clone();
+    ed.camera_typed_here(&kind);
     let mut h = harness(ed);
     workspace(&mut h, "Rig");
     h.run_steps(3);

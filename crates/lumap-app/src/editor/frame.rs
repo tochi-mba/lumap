@@ -746,6 +746,7 @@ impl LumapApp {
         }
         self.flight_frame(now);
         let clock = self.tick(&ctx, now);
+        super::web_page_ui::say_whose_hands(&ctx, &mut self.editor);
         self.pace.done(pace::Part::Show, Instant::now());
         self.part("the updater");
         self.update_tick(now);

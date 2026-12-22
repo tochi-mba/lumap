@@ -250,3 +250,40 @@ fn a_camera_that_stops_lets_go_of_what_it_held() {
     app.stop_watching();
     assert!(!black(&app));
 }
+
+#[test]
+fn a_sent_show_s_game_sends_nothing_to_another_computer_before_a_yes() {
+    let mut app = app();
+    let computer = tempfile::tempdir().unwrap();
+    app.editor.use_this_computer_in(computer.path());
+    let heard = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+    heard
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let port = heard.local_addr().unwrap().port();
+    let say = || vec![("/lumap/stage/hand".to_string(), vec![0.5_f32, 0.5])];
+    app.editor.edit(move |p| {
+        p.game.enabled = true;
+        p.game.osc_host = "192.0.2.7".into();
+        p.game.osc_port = port;
+    });
+    app.editor.game.pending_game_osc = say();
+    app.flush_phone_gamepad_osc();
+    assert_eq!(app.editor.game.osc_sent, 0);
+    assert!(app.live.game_osc.is_none(), "not even a socket was opened");
+    assert_eq!(app.editor.here_questions().addresses.len(), 1);
+    assert!(
+        app.editor.game.pending_game_osc.is_empty(),
+        "what waited is not sent later"
+    );
+
+    // To a program on this computer it goes without a question.
+    app.editor
+        .edit(|p| p.game.osc_host = lumap_core::game::DEFAULT_OSC_HOST.into());
+    app.editor.game.pending_game_osc = say();
+    app.flush_phone_gamepad_osc();
+    assert_eq!(app.editor.game.osc_sent, 1);
+    let mut buf = [0u8; 256];
+    let n = heard.recv(&mut buf).unwrap();
+    assert!(buf[..n].starts_with(b"/lumap/stage/hand"));
+}

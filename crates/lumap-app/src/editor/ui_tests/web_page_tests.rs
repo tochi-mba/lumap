@@ -276,6 +276,52 @@ fn a_phone_that_has_the_pointer_cannot_press_the_yes_to_its_own_question() {
 }
 
 #[test]
+fn a_phone_that_has_the_pointer_cannot_answer_for_what_a_show_may_call() {
+    use crate::editor::panels::steps::smart_home_calls::{SAVE, TITLE};
+    use lumap_session::state::private_here::Say;
+    const GARDEN: &str = "http://192.0.2.7/video";
+    let _settings = settings_guard();
+    let (mut h, _desk, _) = rig();
+    let computer = tempfile::tempdir().unwrap();
+    let pointer = FakeDesktop::default();
+    let editor = &mut h.state_mut().editor;
+    editor.use_this_computer_in(computer.path());
+    editor.input_injector = OsInputInjector::with_helper(pointer.starter());
+    editor.set_allow_phone_pointer(true);
+    assert!(editor.edit(|p| {
+        p.sources.push(lumap_core::project::Source {
+            id: "Garden".into(),
+            kind: lumap_core::project::SourceKind::Camera {
+                device: GARDEN.into(),
+            },
+        });
+    }));
+    let phones = tempfile::tempdir().unwrap();
+    let key = paired_phone(&mut h, phones.path());
+    wait(&mut h, "the show's question", |h| {
+        h.query_by_label(TITLE).is_some() && enabled(h, SAVE)
+    });
+    // The person ticks it, and the phone's click lands on the button.
+    h.get_by_label_contains("Open the camera Garden").click();
+    settle(&mut h);
+    let tap = r#"{"client_id":"ann","seq":1,"tap_click":true}"#;
+    let answer = http(&h, Some(&key), "POST", "/api/trackpad", tap);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    h.get_by_label(SAVE).click();
+    h.step();
+    h.step();
+    let say = |h: &Ui| h.state().editor.camera_say(GARDEN);
+    assert_eq!(say(&h), Some(Say::Unanswered), "it said yes");
+    assert!(!enabled(&h, SAVE));
+    assert!(h
+        .query_by_label_contains("A phone used this computer a moment ago")
+        .is_some());
+    // A moment later it is the person's to press again. (Not pressed: that would call it.)
+    wait(&mut h, "the phone's hands off", |h| enabled(h, SAVE));
+    assert_eq!(say(&h), Some(Say::Unanswered));
+}
+
+#[test]
 fn a_phone_stopped_in_show_mode_is_out_of_the_settings_too() {
     let _settings = settings_guard();
     let (mut h, _desk, _) = rig();

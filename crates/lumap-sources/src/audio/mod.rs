@@ -145,7 +145,8 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<SongInfo, SourceError> {
     )
     .map_err(|why| failed(path, why))?;
     if !out.status.success() {
-        return Err(failed(path, String::from_utf8_lossy(&out.stderr).trim()));
+        let said = String::from_utf8_lossy(&out.stderr);
+        return Err(failed(path, crate::local_path::plain_words(&said)));
     }
     SongInfo::parse(&String::from_utf8_lossy(&out.stdout)).map_err(|e| failed(path, e))
 }
@@ -475,6 +476,38 @@ mod tests {
             ear.bpm
         );
         assert!(Ffmpeg.hear(&not_audio).is_err());
+    }
+
+    /// A playlist names other files, which on Windows can be another machine's: whatever it is
+    /// called, neither tool follows it.
+    #[test]
+    fn a_playlist_is_never_followed_whatever_it_is_called() {
+        let tools = Tools::from_env();
+        if !tools.available() {
+            assert!(
+                std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none(),
+                "LUMAP_REQUIRE_FFMPEG is set but ffmpeg does not run"
+            );
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("song.wav"), wav(&[9000; 8000], 8000)).unwrap();
+        assert!(probe(&tools, &dir.path().join("song.wav")).is_ok());
+        let hls = "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nsong.wav\n#EXT-X-ENDLIST\n";
+        let list = "ffconcat version 1.0\nfile 'song.wav'\n";
+        for (name, text) in [("a.m3u8", hls), ("a.ffconcat", list), ("b.wav", list)] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, text).unwrap();
+            let said = [
+                probe(&tools, &path).unwrap_err().to_string(),
+                sink::decode_ffmpeg(&tools, &path).unwrap_err(),
+                crate::video::probe(&tools, &path).unwrap_err().to_string(),
+            ];
+            for why in said {
+                assert!(why.contains("it is a playlist"), "{name}: {why}");
+            }
+            assert!(decode(&tools, &path, LISTEN_RATE).is_err(), "{name}");
+        }
     }
 
     #[test]

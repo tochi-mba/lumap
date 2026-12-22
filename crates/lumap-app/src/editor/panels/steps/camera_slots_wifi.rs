@@ -4,12 +4,14 @@
 use crate::editor::camera::CameraHub;
 use crate::editor::panels::steps::camera_wifi::WifiTools;
 use crate::editor::panels::PanelState;
+use crate::editor::web_page_ui::refuse_all_but_a_person;
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
 use eframe::egui::{self, Color32, RichText};
 use lumap_core::project::{
     redact_url, strip_url_credentials, CameraKind, CameraRole, CameraSlot, WifiCamProtocol,
 };
+use lumap_session::state::private_here::Say;
 use lumap_sources::live_input::camera::{
     get_stream_credentials, set_stream_credentials, stream_metadata, CameraCredentials, ProbeReport,
 };
@@ -277,6 +279,9 @@ pub(super) fn edit_retest_row(
         return;
     }
 
+    // A re-test calls the show's address: a person's press is a yes to that, the lab's or a
+    // phone's is not.
+    let allowed = editor.camera_say(&slot.hub_key()) == Some(Say::Yes);
     let tools = state.cameras_ui.wifi.tools;
     let running = Arc::clone(&state.cameras_ui.retest_running);
     let Some(edit) = &mut state.cameras_ui.editing_wifi else {
@@ -351,6 +356,7 @@ pub(super) fn edit_retest_row(
                     "Enter a stream URL and wait for any current test to finish.",
                 )
                 .clicked()
+                && (allowed || !refuse_all_but_a_person(ui.ctx()))
             {
                 edit.start_test(tools, &running);
             }
@@ -394,7 +400,7 @@ pub(super) fn edit_retest_row(
 
     if save_clicked {
         if let Some(edit) = state.cameras_ui.editing_wifi.take() {
-            apply_wifi_edit(editor, hub, slot, edit);
+            apply_wifi_edit(ui.ctx(), editor, hub, slot, edit);
         }
     } else if close_after {
         state.cameras_ui.editing_wifi = None;
@@ -402,6 +408,7 @@ pub(super) fn edit_retest_row(
 }
 
 fn apply_wifi_edit(
+    ctx: &egui::Context,
     editor: &mut Editor,
     hub: &mut CameraHub,
     slot: &CameraSlot,
@@ -425,6 +432,18 @@ fn apply_wifi_edit(
         wakeup_url,
         username: username.clone(),
     };
+    // Only what the person typed is a yes: not an address they left as the show had it, nor the
+    // one that wakes the camera, which this sheet does not show.
+    if edit.url.trim() != redact_url(slot.kind.device_name()) {
+        let typed = CameraKind::WifiCam {
+            url: clean_url.clone(),
+            protocol: edit.protocol,
+            adapter: None,
+            wakeup_url: None,
+            username: None,
+        };
+        super::smart_home_calls::camera_typed(ctx, editor, &typed);
+    }
     let next_key = next_kind.stream_key();
     let creds = CameraCredentials {
         username: username.unwrap_or_default(),

@@ -7,6 +7,7 @@ use crate::live_input::camera::actioncam::{
     needs_restart, out_of_reach, ACTIONCAM_AWAY_MSG, ACTIONCAM_BUSY_MSG, ACTIONCAM_SPENT_ADVICE,
     CARD_IN_USE,
 };
+use crate::live_input::camera::WAITING_FOR_YOU;
 
 /// Said of a camera another program holds.
 pub(crate) const HELD: &str = "it is connected, but another program is using the camera. Close \
@@ -71,6 +72,8 @@ pub enum Reason {
     ActionCameraTaken,
     /// An action camera whose card lumap is reading.
     CardInUse,
+    /// Nobody at this computer has said yes to calling its address.
+    WaitingForYou,
     /// Something lumap has no name for: its own words say it.
     Other,
 }
@@ -87,6 +90,7 @@ impl Reason {
             return Self::OutOfReach;
         }
         [
+            (WAITING_FOR_YOU, Self::WaitingForYou),
             (CARD_IN_USE, Self::CardInUse),
             (ACTIONCAM_BUSY_MSG, Self::ActionCameraTaken),
             (WENT_PAUSED, Self::PhonePaused),
@@ -128,6 +132,7 @@ impl Reason {
             Self::NeedsRestart => "needs restarting",
             Self::OutOfReach => "out of reach",
             Self::CardInUse => "copying a film",
+            Self::WaitingForYou => "Waiting for you",
             Self::Other => "problem",
         }
     }
@@ -154,6 +159,7 @@ impl Reason {
             Self::OutOfReach => "The action camera cannot be reached",
             Self::ActionCameraTaken => "The action camera is in use",
             Self::CardInUse => "The action camera's card is being read",
+            Self::WaitingForYou => "The camera waits for your yes",
         }
     }
 
@@ -210,6 +216,11 @@ impl Reason {
             Self::CardInUse => {
                 "lumap is copying a film off its card. It gives no picture meanwhile."
             }
+            Self::WaitingForYou => {
+                "The show names this camera's address, and nobody at this computer has allowed \
+                 lumap to call it. Nothing was sent. Answer when lumap asks, or allow it under \
+                 Smart Home & Webhooks."
+            }
             Self::Other => "",
         }
         .to_string()
@@ -227,7 +238,7 @@ impl Reason {
     /// True when opening the camera again now can help.
     #[must_use]
     pub const fn retry_helps(self) -> bool {
-        self.is_trouble() && !matches!(self, Self::NeedsRestart)
+        self.is_trouble() && !matches!(self, Self::NeedsRestart | Self::WaitingForYou)
     }
 }
 
@@ -275,7 +286,7 @@ mod tests {
     use crate::live_input::camera::actioncam::{ACTIONCAM_COST, ACTIONCAM_KEEP};
     use crate::live_input::camera::camera_error;
 
-    const ALL: [Reason; 19] = [
+    const ALL: [Reason; 20] = [
         Reason::Idle,
         Reason::Lent,
         Reason::Starting,
@@ -294,6 +305,7 @@ mod tests {
         Reason::OutOfReach,
         Reason::ActionCameraTaken,
         Reason::CardInUse,
+        Reason::WaitingForYou,
         Reason::Other,
     ];
 
@@ -354,6 +366,7 @@ mod tests {
             Reason::ActionCameraTaken,
         );
         says(CARD_IN_USE, Reason::CardInUse);
+        says(WAITING_FOR_YOU, Reason::WaitingForYou);
         // Advice is no fault.
         for advice in [ACTIONCAM_COST, ACTIONCAM_KEEP] {
             assert_eq!(Reason::of(advice), Reason::Other);

@@ -270,12 +270,12 @@ fn render_url_form(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi) {
             .on_disabled_hover_text("Enter a stream URL first")
             .clicked()
         {
-            add_network_camera(editor, w);
+            add_network_camera(ui.ctx(), editor, w);
         }
     });
 }
 
-fn add_network_camera(editor: &mut Editor, w: &mut WifiUi) {
+fn add_network_camera(ctx: &egui::Context, editor: &mut Editor, w: &mut WifiUi) {
     let raw = w.net_url.trim();
     if raw.is_empty() && w.net_protocol != WifiCamProtocol::Generalplus {
         w.net_error = Some("Enter a stream URL or IP address first.".into());
@@ -333,6 +333,7 @@ fn add_network_camera(editor: &mut Editor, w: &mut WifiUi) {
     } else {
         w.net_name.trim().to_string()
     };
+    super::smart_home_calls::camera_typed(ctx, editor, &kind);
     camera_slots::add_slot_for_role(editor, &name, kind, w.net_role);
     w.net_password.clear();
     w.show_net_password = false;

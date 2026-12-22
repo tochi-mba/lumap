@@ -68,6 +68,11 @@ impl LumapApp {
         if !game.enabled || game.osc_port == 0 || (require_vision_stream && !game.stream_vision) {
             return false;
         }
+        // Before the name is even looked up: a show may name any computer.
+        if !self.editor.game_messages_may_go() {
+            self.live.game_osc = None;
+            return false;
+        }
         let host = game.osc_host.clone();
         let port = game.osc_port;
         let needs_new = self

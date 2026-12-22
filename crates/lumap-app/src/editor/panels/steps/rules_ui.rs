@@ -372,8 +372,8 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
         editor.put_back_rule(&id, Instant::now());
     }
     if let Some(edited) = ops.replace {
-        let lab = crate::editor::lab::plugin::is_the_lab(ui.ctx());
-        if let Some(before) = rules.iter().find(|r| r.id == edited.id && !lab) {
+        let person = super::smart_home_calls::is_a_person(ui.ctx());
+        if let Some(before) = rules.iter().find(|r| r.id == edited.id && person) {
             editor.typed_rule_calls(before, &edited);
         }
         editor.replace_rule(edited);

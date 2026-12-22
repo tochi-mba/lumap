@@ -176,6 +176,49 @@ The addresses a show's rules may call are agreed to in the same way, and kept in
 `this-computer.toml` beside `consents.toml`: see
 [Automations](../ambient/automations.md#what-a-show-may-call-from-your-computer).
 
+### A camera at an address waits for your yes
+
+A network camera, a Wi-Fi camera and an action camera are each an address, and a show file
+someone sent you could name any address in your home. So lumap calls none of them before
+somebody at this computer has said yes to that address.
+
+- Opening such a show asks once, in the window *This show asks for your say*, with a box for
+  each camera and its whole address. The address that wakes a camera is named there too. Tick the
+  ones that are yours and press **Save my choices**.
+- A yes counts for every show on this computer, and lumap does not ask about that camera
+  again. It opens by itself from then on, in a room that starts with the computer too. Typing an
+  address yourself, or adding a camera lumap found on your network, counts as a yes.
+- Your own shows from before this version are asked about once, because lumap cannot tell who
+  made them. Before you leave a room to start by itself, open its show once and answer.
+- Until you answer, the camera says *Waiting for you*, with **Answer now**. Its content on the
+  wall says so too, on a card that names neither the camera nor its address. Nothing is sent to
+  the camera, and everything else in the show plays. If you say no, the content is dark and the
+  camera says *Not allowed*, with **Allow** beside it.
+- During a show lumap never asks. The question comes when the show is over. A room that starts by
+  itself leaves a notice on the editor's screen that names the camera.
+- The address is compared whole. If the port, the path or what follows a `?` changes, lumap
+  asks again. A camera's answer that sends lumap on to another address is not followed, except by
+  an RTSP camera, or with your own ffmpeg if it is too old to be told not to. A camera that says
+  where its picture is when it is woken is not taken at its word either: if that is another port or
+  path, lumap asks you about it first.
+- A playlist address, such as one ending in `.m3u8`, is not opened, because a playlist can send
+  lumap to any address. The camera then says so. Give it the camera's `rtsp://` address instead, or
+  the address of its MJPEG picture.
+- To change an answer, open **Smart Home & Webhooks** in Controllers. *What this show may call*
+  lists each camera with **Allow** and **Stop allowing**, and *Stop allowing* ends its picture at
+  once. For an action camera that ends the connection as well, so to have its picture back you allow
+  it again and restart the camera.
+- Only a person at the computer can answer. The lab's clicks there are refused, and so are a phone's
+  while it moves this computer's pointer.
+- If lumap cannot write your answer to the settings folder, it counts until you close the show. lumap
+  says so, and asks again next time. If the file of answers is found damaged, lumap says that too and
+  asks about every camera again.
+- The answers are kept on this computer and never in the show, so a show you send on takes no
+  yes with it. `lumap render` goes by the same answers: a camera you have not allowed is not
+  opened, and the command says so.
+
+A webcam plugged into this computer has no address, so lumap never asks about it.
+
 ## Standard webcam vs optional dark-room depth sensors
 
 Standard RGB webcams are what lumap uses, and they need no extra drivers, adapters, or sidecars on

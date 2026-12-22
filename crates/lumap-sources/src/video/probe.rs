@@ -648,7 +648,7 @@ pub fn probe_with_timeout(
     if !out.status.success() {
         return Err(SourceError::Video(
             path.to_path_buf(),
-            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            crate::local_path::plain_words(&String::from_utf8_lossy(&out.stderr)),
         ));
     }
     let text = String::from_utf8_lossy(&out.stdout);

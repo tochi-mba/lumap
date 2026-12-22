@@ -23,6 +23,9 @@ show opens at once. In LIVE LOCK the **Setlist** section lists the shows with th
 on marked, says where it is (*Show 2 starts in 5 s*), and has **Play setlist**, **Next show**,
 **Stop setlist** and **Open a setlist**.
 
+A setlist that names a show on another computer (`\\computer\share`) is not opened. Copy that show to
+this computer and make the setlist again with the copy.
+
 ## Fill the list
 
 1. Save your show, open the *Show playlist* card and press *+ Current show*. *+ Add show…* picks

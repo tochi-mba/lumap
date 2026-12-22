@@ -5,7 +5,7 @@
 use anyhow::{bail, Context};
 use clap::Args;
 use lumap_core::private_parts::PrivateParts;
-use lumap_core::project::{demo_project, Project};
+use lumap_core::project::{demo_project, Project, SourceKind};
 use lumap_core::words::count;
 use lumap_render::gpu::{GpuContext, GpuRenderer};
 use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
@@ -81,7 +81,8 @@ fn load_repaired(path: &Path) -> anyhow::Result<(Project, Vec<String>)> {
 /// the made show's prefix) is printed as a warning: the editor opens such a file and says the
 /// same, so it does not fail validation on its own.
 pub fn validate(path: &Path) -> anyhow::Result<ExitCode> {
-    let (project, repaired) = load_repaired(path)?;
+    let (project, mut repaired) = load_repaired(path)?;
+    repaired.extend(files_elsewhere(&project));
     for sentence in &repaired {
         println!("warning: {sentence}");
     }
@@ -104,6 +105,34 @@ pub fn validate(path: &Path) -> anyhow::Result<ExitCode> {
     } else {
         ExitCode::from(1)
     })
+}
+
+/// A sentence for each file `project` names that lumap will not open, because it is on another
+/// machine or no file at all. Only the names are read: nothing here looks for the files.
+fn files_elsewhere(project: &Project) -> Vec<String> {
+    let contents = project
+        .sources
+        .iter()
+        .filter_map(|s| Some((format!("the content {:?}", s.id), s.kind.path()?)));
+    let songs = project
+        .soundtrack
+        .tracks
+        .iter()
+        .map(|t| ("the music".to_string(), t.path.as_str()));
+    let scans = project
+        .outputs
+        .iter()
+        .filter_map(|o| Some((format!("the scan of {:?}", o.id), o.scan.as_deref()?)));
+    contents
+        .chain(songs)
+        .chain(scans)
+        .filter_map(|(what, path)| {
+            let why = lumap_sources::local_path::remote(path)?.what();
+            Some(format!(
+                "{what} names {path:?}, which is {why}, so lumap does not open it"
+            ))
+        })
+        .collect()
 }
 
 /// Refuses to write `target` when it is the show `from` itself and that file holds what lumap
@@ -233,7 +262,45 @@ pub fn output_path(out: Option<&Path>, output_id: &str, single: bool) -> PathBuf
 pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
     let project = load(&args.project)?;
     let base_dir = lumap_sources::local_path::show_folder(Some(args.project.as_path()));
+    let here = lumap_session::consents::default_dir();
+    for why in only_allowed_cameras(&project, here.as_deref()) {
+        eprintln!("warning: {why}");
+    }
     render_project(project, &base_dir, args)
+}
+
+/// Lets a render call only the camera addresses this computer keeps a yes to in its settings
+/// folder `here`, as the app does: a render has nobody to ask. Comes back with a sentence for
+/// each camera content that is not opened for want of one.
+fn only_allowed_cameras(project: &Project, here: Option<&Path>) -> Vec<String> {
+    use lumap_sources::live_input::camera::{
+        allow_only, backend, refusal, refused, WAITING_FOR_YOU,
+    };
+    let answers = here.map(|dir| lumap_session::this_computer::ThisComputer::load(dir).0);
+    let scope = backend().scope();
+    let answers = answers.unwrap_or_default();
+    refused(scope, &answers.addresses_refused);
+    allow_only(scope, &answers.addresses);
+    let mut out = Vec::new();
+    for source in &project.sources {
+        let SourceKind::Camera { device } = &source.kind else {
+            continue;
+        };
+        let device = if device.is_empty() {
+            &project.camera.device
+        } else {
+            device
+        };
+        if refusal(scope, device).as_deref() == Some(WAITING_FOR_YOU) {
+            out.push(format!(
+                "the camera content {:?} was not opened, because nobody at this computer has \
+                 allowed its address. Open the show in lumap and answer its question, then \
+                 render again",
+                source.id
+            ));
+        }
+    }
+    out
 }
 
 /// Polls `sources` again while the widgets' files arrive, for up to [`FILE_WAIT`], so a Photo
@@ -606,8 +673,95 @@ mod tests {
     }
 
     #[test]
+    fn a_render_calls_no_camera_this_computer_has_not_allowed() {
+        use lumap_core::project::Source;
+        use lumap_session::this_computer::ThisComputer;
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = format!("http://{}/snap", listener.local_addr().unwrap());
+        let camera = |id: &str, device: &str| Source {
+            id: id.into(),
+            kind: SourceKind::Camera {
+                device: device.into(),
+            },
+        };
+        let mut project = demo_project();
+        project.sources.push(camera("sent", &address));
+        let here = tempfile::tempdir().unwrap();
+        let said = only_allowed_cameras(&project, Some(here.path()));
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains("\"sent\""), "{said:?}");
+        // A camera starts when its content is asked for a picture, not before.
+        let (mut sources, _) = SourceSet::open(&project, here.path());
+        for _ in 0..40 {
+            sources.poll();
+            std::thread::sleep(Duration::from_millis(25));
+            assert!(
+                listener.accept().is_err(),
+                "the render called the show's address"
+            );
+        }
+        drop(sources);
+        // The yes given in the app counts here too.
+        let calls = lumap_sources::live_input::camera::addresses_of(&address).unwrap();
+        ThisComputer::change(here.path(), |c| c.addresses.extend(calls)).unwrap();
+        // The gate is this whole program's, and a test beside this one may set it in between.
+        assert!((0..100).any(|_| only_allowed_cameras(&project, Some(here.path())).is_empty()));
+        // And with it the same asking does reach the address, so the silence above was the gate's.
+        let (mut sources, _) = SourceSet::open(&project, here.path());
+        let end = Instant::now() + Duration::from_secs(20);
+        while listener.accept().is_err() {
+            assert!(Instant::now() < end, "an allowed camera was never called");
+            only_allowed_cameras(&project, Some(here.path()));
+            sources.poll();
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    #[test]
+    fn validating_a_show_says_which_files_are_on_another_machine() {
+        use lumap_core::project::Source;
+        let image = |id: &str, path: &str| Source {
+            id: id.into(),
+            kind: SourceKind::Image { path: path.into() },
+        };
+        let mut project = demo_project();
+        assert_eq!(files_elsewhere(&project), Vec::<String>::new());
+        project.sources.push(image("near", "clips/a.png"));
+        project
+            .sources
+            .push(image("climbs", "//./C:/../UNC/203.0.113.9/x/a.png"));
+        project
+            .soundtrack
+            .tracks
+            .push(lumap_core::soundtrack::Track {
+                path: "\\\\203.0.113.9\\x\\a.mp3".into(),
+                title: String::new(),
+                seconds: 1.0,
+            });
+        project.outputs[0].scan = Some("//203.0.113.9/x/wall.scan".into());
+        let said = files_elsewhere(&project);
+        assert_eq!(said.len(), 3, "{said:?}");
+        for (sentence, what) in said.iter().zip(["\"climbs\"", "the music", "the scan of"]) {
+            assert!(sentence.contains(what), "{sentence}");
+            assert!(
+                sentence.contains("not a file on this computer"),
+                "{sentence}"
+            );
+        }
+        // They are warnings: the show opens, without those files.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sent.lumap.toml");
+        project.save(&path).unwrap();
+        let ended = validate(&path).unwrap();
+        assert_eq!(format!("{ended:?}"), format!("{:?}", ExitCode::SUCCESS));
+        // Nor do the pictures made for a game engine from it need them.
+        export_stage(&path, &dir.path().join("kit"), false, false).unwrap();
+    }
+
+    #[test]
     fn a_render_waits_for_a_photo_frames_photo() {
-        use lumap_core::project::{Source, SourceKind, WidgetConfig, WidgetKind};
+        use lumap_core::project::{Source, WidgetConfig, WidgetKind};
         let dir = tempfile::tempdir().unwrap();
         let photos = dir.path().join("photos");
         std::fs::create_dir_all(&photos).unwrap();

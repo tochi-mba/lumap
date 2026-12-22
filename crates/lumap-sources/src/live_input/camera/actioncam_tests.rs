@@ -680,6 +680,54 @@ fn a_camera_that_gave_its_picture_away_is_left_alone_until_it_has_been_away() {
     cam.switch_off();
 }
 
+/// How many times the camera was asked how it is.
+fn status_questions(cam: &MockCam) -> usize {
+    let asked = lock(&cam.asked);
+    asked.iter().filter(|a| *a == "GetDeviceStatus").count()
+}
+
+#[test]
+fn a_yes_taken_back_ends_all_that_is_sent_to_the_camera_watched_or_not() {
+    use super::super::{allow_only, shared, CompositeCameraBackend, FakeCamera};
+    use std::collections::BTreeSet;
+    for watched in [true, false] {
+        let cam = MockCam::new(vec![Rtsp::Plays]);
+        let key = format!(
+            "actioncam://127.0.0.1:{}?gpsocket={}",
+            cam.stream.port, cam.control.port
+        );
+        let desk = FakeCamera::solid("Desk Cam (taken back)", 8, 8, [1, 2, 3, 255]);
+        let all = CompositeCameraBackend::new(Box::new(desk), ActionCamBackend::default());
+        let yes = BTreeSet::from([called_at(&key).unwrap()]);
+        allow_only(all.scope(), &yes);
+        let stream = shared(&all, &key, &CaptureSettings::default()).unwrap();
+        first_frame(&stream);
+        wait_for("its first status question", || status_questions(&cam) > 0);
+        // With nobody watching it goes on: the camera would not give another picture.
+        let stream = watched.then_some(stream);
+        assert_eq!(life(&key), Life::Running);
+
+        allow_only(all.scope(), &BTreeSet::new());
+        wait_for("the end of its stream", || life(&key) != Life::Running);
+        let Life::Ended(why) = life(&key) else {
+            panic!("it never ran")
+        };
+        assert!(why.starts_with(TAKEN_BACK) && needs_restart(&why), "{why}");
+        if let Some(stream) = stream {
+            assert!(stream.latest().is_none());
+            assert_eq!(
+                stream.error().as_deref(),
+                Some(super::super::WAITING_FOR_YOU)
+            );
+        }
+        let (asked, before) = (status_questions(&cam), cam.asked());
+        std::thread::sleep(STATUS_EVERY + Duration::from_millis(500));
+        assert_eq!(status_questions(&cam), asked, "it is still asked how it is");
+        assert_eq!(cam.asked(), before, "it was asked for something else");
+        cam.switch_off();
+    }
+}
+
 #[test]
 fn the_card_is_read_down_the_stream_s_own_channel_and_ends_its_picture() {
     use super::super::actioncam_fake::{FakeControl, FakeFile};

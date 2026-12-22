@@ -12,6 +12,8 @@ mod creds;
 mod ffmpeg_transport;
 #[path = "netcam_http.rs"]
 mod http_transport;
+#[path = "netcam_kinds.rs"]
+mod kinds;
 
 use super::actioncam::{ActionCamBackend, ACTIONCAM_DEFAULT_HOST, ACTIONCAM_RTSP_PORT};
 use super::netcam_wakeup::{
@@ -40,9 +42,11 @@ use creds::{
 pub use ffmpeg_transport::build_ffmpeg_args;
 use ffmpeg_transport::{should_retry_rtsp_udp, start_ffmpeg_process};
 use http_transport::{
-    decode_jpeg_to_frame, is_jpeg_content_type, is_mjpeg_content_type, open_http_socket,
-    run_mjpeg_loop, run_snapshot_loop,
+    decode_jpeg_to_frame, is_jpeg_content_type, is_mjpeg_content_type, is_playlist_content_type,
+    open_http_socket, run_mjpeg_loop, run_snapshot_loop,
 };
+
+use kinds::{is_rtsp, names_a_playlist, should_adopt_discovered_rtsp, NOT_RTSP_MSG, PLAYLIST_MSG};
 
 /// Clear authentication error shown when HTTP 401/403 or RTSP 401 occurs.
 pub const AUTH_REQUIRED_MSG: &str = "Camera asked for a username and password";
@@ -83,6 +87,9 @@ pub(super) fn classify_ffmpeg_failure(
     creds: Option<&CameraCredentials>,
 ) -> String {
     let lower = raw_words.to_ascii_lowercase();
+    if lower.contains("not on whitelist") {
+        return PLAYLIST_MSG.to_string();
+    }
     if lower.contains("401 unauthorized")
         || lower.contains("403 forbidden")
         || lower.contains("authorization failed")
@@ -261,7 +268,7 @@ fn hex_val(b: u8) -> Option<u8> {
     }
 }
 
-/// Parses a `wificam://` stream key or direct `rtsp://`/`http://`/`https://` URL.
+/// Parses a `wificam://` stream key or direct `rtsp(s)://`/`http(s)://` URL.
 pub fn parse_target(device: &str) -> Result<NetCamTarget, String> {
     let trimmed = device.trim();
     let lower = trimmed.to_ascii_lowercase();
@@ -318,8 +325,7 @@ pub fn parse_target(device: &str) -> Result<NetCamTarget, String> {
         return Ok(target);
     }
 
-    if lower.starts_with("rtsp://") || lower.starts_with("http://") || lower.starts_with("https://")
-    {
+    if is_rtsp(trimmed) || lower.starts_with("http://") || lower.starts_with("https://") {
         // Checked as written, before the userinfo is stripped: a URL two readers could read
         // differently is refused rather than tidied into one of its readings.
         split_url(trimmed)?;
@@ -492,6 +498,19 @@ impl CameraBackend for NetCamBackend {
         device: &str,
         settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
+        self.open_in(self.scope(), device, settings)
+    }
+}
+
+impl NetCamBackend {
+    /// Opens `device` for the backends of `scope`, whose person said which addresses may be
+    /// called ([`super::allowed`]).
+    pub(super) fn open_in(
+        &self,
+        scope: u64,
+        device: &str,
+        settings: &CaptureSettings,
+    ) -> Result<Arc<dyn CameraStream>, SourceError> {
         let display_name = redact_url(device);
         let inline_creds = extract_inline_credentials(device);
         let mut target = parse_target(device).map_err(|e| camera_error(&display_name, e))?;
@@ -506,7 +525,7 @@ impl CameraBackend for NetCamBackend {
             .map_err(|e| camera_error(&display_name, scrub_secrets(&e, creds.as_ref())))?;
 
         if target.protocol == WifiCamProtocol::Generalplus {
-            let key = build_generalplus_key(&target, bind_addr);
+            let key = generalplus_key(&target, bind_addr);
             return ActionCamBackend::default().open(&key, settings);
         }
 
@@ -529,10 +548,18 @@ impl CameraBackend for NetCamBackend {
                 bind_addr,
                 auth_pair,
             ) {
-                if let Some(rtsp_url) = outcome.discovered_rtsp_url {
-                    if should_adopt_discovered_rtsp(&target) {
-                        target.url = strip_url_credentials(&rtsp_url);
-                    }
+                let named = outcome
+                    .discovered_rtsp_url
+                    .filter(|_| should_adopt_discovered_rtsp(&target))
+                    .filter(|url| parse_camera_url(url).is_ok());
+                // The yes was to the addresses this camera has in the show. Whoever answers the
+                // wake-up names a port and a path of its own choosing on that host, which can be
+                // another device's: a person is asked about it.
+                if !super::allowed::announced(scope, device, named.as_deref()) {
+                    return Err(camera_error(&display_name, super::WAITING_FOR_YOU));
+                }
+                if let Some(rtsp_url) = named {
+                    target.url = strip_url_credentials(&rtsp_url);
                 }
             }
         }
@@ -555,24 +582,6 @@ fn refuse_ambiguous_urls(target: &NetCamTarget) -> Result<(), String> {
     Ok(())
 }
 
-fn should_adopt_discovered_rtsp(target: &NetCamTarget) -> bool {
-    let lower = target.url.to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") {
-        return true;
-    }
-    target.protocol == WifiCamProtocol::ViidureRtsp && url_has_root_path(&target.url)
-}
-
-fn url_has_root_path(url: &str) -> bool {
-    let Some((_, rest)) = url.split_once("://") else {
-        return false;
-    };
-    match rest.find('/') {
-        Some(idx) => rest[idx..] == *"/",
-        None => true,
-    }
-}
-
 fn resolve_bind_addr(target: &NetCamTarget) -> Result<Option<Ipv4Addr>, String> {
     if let Some(ip) = target.bind_addr {
         return Ok(Some(ip));
@@ -591,7 +600,7 @@ fn resolve_bind_addr(target: &NetCamTarget) -> Result<Option<Ipv4Addr>, String> 
     Ok(None)
 }
 
-fn build_generalplus_key(target: &NetCamTarget, bind_addr: Option<Ipv4Addr>) -> String {
+pub(super) fn generalplus_key(target: &NetCamTarget, bind_addr: Option<Ipv4Addr>) -> String {
     let host = extract_url_host(&target.url).unwrap_or_else(|| ACTIONCAM_DEFAULT_HOST.to_string());
     let port = parse_url_port(&target.url).unwrap_or(ACTIONCAM_RTSP_PORT);
     match bind_addr {
@@ -613,6 +622,9 @@ impl NetCamBackend {
         settings: &CaptureSettings,
     ) -> Result<Arc<NetCamStream>, String> {
         let lower = target.url.to_ascii_lowercase();
+        if names_a_playlist(&target.url) {
+            return Err(PLAYLIST_MSG.into());
+        }
         match target.protocol {
             WifiCamProtocol::Rtsp | WifiCamProtocol::NovatekRtsp | WifiCamProtocol::ViidureRtsp => {
                 self.open_rtsp_ffmpeg(&target.url, creds, settings)
@@ -631,7 +643,7 @@ impl NetCamBackend {
                 self.open_http_snapshot(&target.url, bind_addr, creds)
             }
             WifiCamProtocol::Auto => {
-                if lower.starts_with("rtsp://") {
+                if is_rtsp(&target.url) {
                     self.open_rtsp_ffmpeg(&target.url, creds, settings)
                 } else if lower.starts_with("https://") {
                     self.open_http_ffmpeg(&target.url, creds, settings)
@@ -675,6 +687,9 @@ impl NetCamBackend {
             );
         }
         drop(stream);
+        if is_playlist_content_type(ct) {
+            return Err(PLAYLIST_MSG.into());
+        }
         self.open_http_ffmpeg(url, creds, settings)
     }
 
@@ -684,6 +699,11 @@ impl NetCamBackend {
         creds: Option<&CameraCredentials>,
         settings: &CaptureSettings,
     ) -> Result<Arc<NetCamStream>, String> {
+        // The yes was to a camera that answers RTSP. A web address handed to ffmpeg here would
+        // be read as whatever it turns out to be.
+        if !is_rtsp(url) {
+            return Err(NOT_RTSP_MSG.into());
+        }
         let tools = self.tools();
         let launch_url = inject_url_credentials(url, creds);
         let timeout = self.config.start_timeout.max(FFMPEG_START_TIMEOUT);

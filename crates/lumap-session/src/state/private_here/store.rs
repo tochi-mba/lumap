@@ -6,8 +6,8 @@
 //! that needed it is saved without it. And "it is kept" always means the disk was looked at.
 
 use super::{
-    one_line, token_key, Here, Say, Settled, DRAFT, LONGEST_NAME, LONGEST_TOKEN, MOST_OFFERED,
-    READ_AGAIN, ROOM, TOKEN_IN_FILE, UNREAD,
+    one_line, token_key, Answer, Here, Say, Settled, DRAFT, LONGEST_NAME, LONGEST_TOKEN,
+    MOST_OFFERED, ONLY_NOW, READ_AGAIN, ROOM, TOKEN_IN_FILE, UNREAD,
 };
 use crate::consents::show_key;
 use crate::state::Editor;
@@ -17,6 +17,7 @@ use lumap_core::private_parts::PrivateParts;
 use lumap_core::project::Project;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// True when `name` is on `list`, however it is written.
@@ -113,13 +114,16 @@ fn change_list(now: &mut Vec<String>, before: &[String], list: &[String]) {
 
 impl Here {
     /// What this computer keeps for `project`, just read from `path`, taking out of it what
-    /// belongs here.
+    /// belongs here. From here on only the addresses this computer allows are called for the
+    /// cameras of `cameras_scope`, so this comes before anything of the show opens.
     pub(in crate::state) fn open(
         project: &mut Project,
         path: Option<&Path>,
         dir: Option<&Path>,
+        cameras_scope: u64,
     ) -> Self {
         let mut here = Self {
+            cameras_scope,
             dir: dir.map(Path::to_path_buf),
             key: path.filter(|_| dir.is_some()).map(show_key),
             ..Self::default()
@@ -139,6 +143,7 @@ impl Here {
         here.bring_back();
         here.absorb(project.take_private(), true);
         here.try_to_keep_offers();
+        here.open_gate();
         here
     }
 
@@ -255,6 +260,7 @@ impl Here {
     /// window is no question here any more.
     fn adopt(&mut self, book: ThisComputer) {
         self.book = book;
+        self.put_unkept();
         let mut tokens = std::mem::take(&mut self.tokens);
         tokens.retain(|t| self.is_open(t));
         self.tokens = tokens;
@@ -265,6 +271,41 @@ impl Here {
                 && (!show.safety_answered || listed(&show.safety_offered, name))
         });
         self.offered = offered;
+        self.open_gate();
+    }
+
+    /// Puts the answers that could not be written on what was read of the file.
+    fn put_unkept(&mut self) {
+        for answer in &self.unkept {
+            answer(&mut self.book);
+        }
+    }
+
+    /// Takes the person's answer `change`. One that cannot be written counts all the same for as
+    /// long as this show is open, and is written with the next change that can be: then
+    /// [`Editor::answers_kept`] says so. `change` says what is so from now on, however often it is
+    /// made.
+    pub(super) fn answer(&mut self, change: impl Fn(&mut ThisComputer) + Send + Sync + 'static) {
+        let answer: Answer = Arc::new(change);
+        let now = Arc::clone(&answer);
+        // One wait for the file is enough: what failed a moment ago would wait again.
+        let hurry = std::mem::replace(&mut self.hurry, self.hurry || self.not_kept);
+        let done = self.change(move |c| now(c));
+        self.hurry = hurry;
+        if let Err(why) = done {
+            log::warn!("an answer counts until this show is closed: {why}");
+            self.not_kept = true;
+            self.unkept.push(answer);
+            self.adopt(self.book.clone());
+        }
+    }
+
+    /// [`Self::answer`] about the open show alone.
+    pub(super) fn answer_show(&mut self, change: impl Fn(&mut ShowHere) + Send + Sync + 'static) {
+        match self.key.clone() {
+            Some(key) => self.answer(move |c| change(c.shows.entry(key.clone()).or_default())),
+            None => change(&mut self.unsaved),
+        }
     }
 
     /// Puts `mine` on what is kept for the open show.
@@ -296,7 +337,7 @@ impl Here {
     /// True when the disk holds `mine` under `key` now, and everything else read of the file, or
     /// there is nothing to hold.
     fn on_disk_already(&mut self, key: &str, mine: &Mine) -> bool {
-        if self.moving.is_some() {
+        if self.moving.is_some() || !self.unkept.is_empty() {
             return false;
         }
         let Some(dir) = self.dir.as_deref() else {
@@ -336,11 +377,16 @@ impl Here {
             crate::consents::LOCK_WAIT
         };
         let moved = self.key.clone().zip(self.moving.clone());
+        let unkept = self.unkept.clone();
         let (book, said) = ThisComputer::change_from(dir, &self.book, wait, |c| {
             c.shows.extend(moved);
+            for answer in &unkept {
+                answer(c);
+            }
             change(c);
         })?;
         self.moving = None;
+        self.unkept.clear();
         self.adopt(book);
         self.tell = said.or(self.tell.take());
         self.read_at = Some(Instant::now());
@@ -355,11 +401,16 @@ impl Here {
         Ok(())
     }
 
+    /// True when what was read of the file is old.
+    pub(super) fn is_old(&self) -> bool {
+        self.read_at.is_none_or(|at| at.elapsed() >= READ_AGAIN)
+    }
+
     /// Reads the file again when what was read is old. What was read before stays when it cannot
     /// be read: a file held by another program for a moment never takes a yes, or the smoke
     /// alarm, out of a running show.
     pub(super) fn read_again(&mut self) {
-        if self.read_at.is_some_and(|at| at.elapsed() < READ_AGAIN) {
+        if !self.is_old() {
             return;
         }
         let Some(dir) = self.dir.as_deref() else {
@@ -396,6 +447,7 @@ impl Here {
         self.book = book;
         let moved = self.key.clone().zip(self.moving.clone());
         self.book.shows.extend(moved);
+        self.put_unkept();
         self.tell = said.or(self.tell.take());
         self.unread = false;
         let homes = std::mem::take(&mut self.homes);
@@ -410,6 +462,7 @@ impl Here {
         if !self.show().safety_answered {
             self.add_offered(&offered);
         }
+        self.open_gate();
     }
 
     pub(super) fn address_ok(&self, address: &str) -> bool {
@@ -458,6 +511,16 @@ impl Editor {
                 false
             }
         }
+    }
+
+    /// True when the answers given since this was asked last are on this computer's disk. When
+    /// they are not the status line says how long they count.
+    pub(super) fn answers_kept(&mut self) -> bool {
+        let kept = !std::mem::take(&mut self.here.not_kept);
+        if !kept {
+            self.status = ONLY_NOW.into();
+        }
+        kept
     }
 
     /// What this window holds for the open show.
@@ -670,18 +733,6 @@ impl Editor {
         let done = self
             .here
             .change(|c| change_list(&mut c.safety_sources, &before, list));
-        self.told(done)
-    }
-
-    /// Adds `names` to this computer's safety alert sources.
-    pub(super) fn add_safety_sources(&mut self, names: &[String]) -> bool {
-        let done = self.here.change(|c| {
-            for name in names {
-                if !listed(&c.safety_sources, name) {
-                    c.safety_sources.push(name.clone());
-                }
-            }
-        });
         self.told(done)
     }
 }

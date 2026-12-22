@@ -583,6 +583,13 @@ impl Editor {
         self.window_remote.phone_hands > 0.0
     }
 
+    /// [`Self::phone_hands_on`], looked at this moment: for a yes that would count for more than
+    /// this phone's own question.
+    pub fn look_for_phone_hands(&mut self) -> bool {
+        self.notice_phone_hands();
+        self.phone_hands_on()
+    }
+
     /// Looks whether a phone's hands are on this computer. What it asked for is done on
     /// another thread, seconds later when the helper has to start first, so it counts from
     /// when it was done and not from when it was asked for.

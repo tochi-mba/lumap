@@ -287,7 +287,8 @@ pub(crate) fn vu(c: &mut Ctx<'_, '_>) {
 /// track playing (the first when none is).
 fn lyric_file(path: &str, track: Option<&TrackInfo>) -> Option<String> {
     let path = path.trim();
-    if path.is_empty() {
+    // The show names it, and only to look whether a share is a folder signs in to its machine.
+    if path.is_empty() || !crate::local_path::is_local(path) {
         return None;
     }
     if !Path::new(path).is_dir() {
@@ -449,5 +450,9 @@ mod tests {
         assert!(lyric_clock(&Lyrics::default(), None, 5.0).abs() < 1e-9);
         assert_eq!(lyric_file("", None), None);
         assert_eq!(lyric_file("no/such/song.lrc", None), None);
+        // A share is not even looked at: finding that nothing answers would take seconds.
+        let asked = std::time::Instant::now();
+        assert_eq!(lyric_file(r"\\host.example.invalid\share", None), None);
+        assert!(asked.elapsed() < std::time::Duration::from_millis(500));
     }
 }

@@ -242,3 +242,191 @@ fn the_lab_is_refused_on_allow_test_connection_and_the_token() {
     h.run_steps(3);
     assert_eq!(h.state().show_calls()[0].say, Say::Yes);
 }
+
+const GARDEN: &str = "http://192.0.2.7:8080/video";
+
+/// A show someone sent whose camera content is at an address, on cameras of its own.
+fn open_camera(dir: &Path) -> Editor {
+    let show = dir.join("camera.lumap.toml");
+    let text = format!(
+        "schema_version = 2\nname = \"sent\"\n\n[[sources]]\nid = \"Garden\"\nkind = \"camera\"\n\
+         device = \"{GARDEN}\"\n"
+    );
+    std::fs::write(&show, text).unwrap();
+    let cameras =
+        lumap_sources::live_input::camera::FakeCamera::solid(GARDEN, 8, 8, [200, 0, 0, 255]);
+    Editor::open_in(
+        &show,
+        std::sync::Arc::new(cameras),
+        Some(dir.join("computer")),
+    )
+    .unwrap()
+}
+
+fn drawing(
+    editor: Editor,
+    mut draw: impl FnMut(&mut egui::Ui, &mut Editor) + 'static,
+) -> (Card, Lab) {
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(560.0, 1400.0))
+        .build_ui_state(move |ui, editor: &mut Editor| draw(ui, editor), editor);
+    theme::apply(&h.ctx);
+    let lab = Lab::default();
+    h.ctx
+        .add_plugin(plugin::LabPlugin::new(std::sync::Arc::clone(&lab)));
+    h.run_steps(3);
+    (h, lab)
+}
+
+#[test]
+fn the_window_asks_about_a_camera_at_an_address_and_keeps_the_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = harness(open_camera(dir.path()));
+    assert!(h.query_by_label(TITLE).is_some());
+    h.get_by_label_contains("Open the camera Garden").click();
+    h.run_steps(3);
+    let book = || ThisComputer::load(&dir.path().join("computer")).0;
+    assert!(book().addresses.is_empty(), "a tick alone keeps nothing");
+    assert_eq!(h.state().camera_say(GARDEN), Some(Say::Unanswered));
+    h.get_by_label(SAVE).click();
+    h.run_steps(3);
+    assert!(h.query_by_label(TITLE).is_none());
+    assert_eq!(h.state().camera_say(GARDEN), Some(Say::Yes));
+    assert_eq!(book().addresses.len(), 1);
+}
+
+#[test]
+fn the_lab_is_refused_on_a_camera_s_address_and_a_person_changes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, lab) = drawing(open_camera(dir.path()), section);
+    let say = |h: &Card| h.state().camera_say(GARDEN).unwrap();
+    assert!(pressed(&mut h, &lab, &format!("Allow {GARDEN}")));
+    assert_eq!(say(&h), Say::Unanswered);
+    h.get_by_label(&format!("Allow {GARDEN}")).click();
+    h.run_steps(3);
+    assert_eq!(say(&h), Say::Yes);
+    assert!(pressed(&mut h, &lab, &format!("Stop allowing {GARDEN}")));
+    assert_eq!(say(&h), Say::Yes);
+    h.get_by_label(&format!("Stop allowing {GARDEN}")).click();
+    h.run_steps(3);
+    assert_eq!(say(&h), Say::No);
+}
+
+#[test]
+fn a_camera_that_waits_says_so_where_it_is_shown_and_opens_the_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = open_camera(dir.path());
+    editor.ask_here_later();
+    let (mut h, lab) = drawing(editor, |ui, editor| {
+        camera_notice(ui, editor, GARDEN, "Garden");
+    });
+    assert!(h.query_by_label("Waiting for you").is_some());
+    assert!(h.query_by_label_contains(GARDEN).is_some());
+    h.get_by_label("Answer now: Garden").click();
+    h.run_steps(3);
+    assert_eq!(h.state().here_questions().addresses.len(), 1);
+
+    // Live, nothing is asked and nothing is sent.
+    h.state_mut().show_mode = true;
+    h.run_steps(3);
+    assert!(h.query_by_label("Answer now: Garden").is_none());
+    assert!(h.query_by_label_contains("asks after the show").is_some());
+    h.state_mut().show_mode = false;
+
+    // Told no, it says that and how to change it. The lab cannot.
+    let asked = h.state().asked_camera(GARDEN).unwrap();
+    assert!(h.state_mut().refuse_address(&asked));
+    h.run_steps(3);
+    assert!(h.query_by_label("Not allowed").is_some());
+    assert!(pressed(&mut h, &lab, "Allow: Garden"));
+    assert_eq!(h.state().camera_say(GARDEN), Some(Say::No));
+    h.get_by_label("Allow: Garden").click();
+    h.run_steps(3);
+    assert_eq!(h.state().camera_say(GARDEN), Some(Say::Yes));
+    assert!(h.query_by_label("Not allowed").is_none());
+}
+
+#[test]
+fn an_address_the_lab_types_is_asked_about_and_a_person_s_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, lab) = drawing(open_camera(dir.path()), |ui, editor| {
+        if ui.button("Save camera").clicked() {
+            let device = GARDEN.to_string();
+            camera_typed(ui.ctx(), editor, &CameraKind::Device { device });
+        }
+    });
+    pressed(&mut h, &lab, "Save camera");
+    assert_eq!(h.state().camera_say(GARDEN), Some(Say::Unanswered));
+    h.get_by_label("Save camera").click();
+    h.run_steps(3);
+    assert_eq!(h.state().camera_say(GARDEN), Some(Say::Yes));
+}
+
+#[test]
+fn answers_that_cannot_be_written_close_the_window_and_say_how_long_they_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let editor = open_camera(dir.path());
+    let folder = dir.path().join("computer");
+    std::fs::create_dir_all(&folder).unwrap();
+    let lock = folder.join(lumap_session::this_computer::LOCK_FILE);
+    let held = lumap_session::folders::hold_lock(&lock).unwrap();
+    let mut h = harness(editor);
+    h.get_by_label_contains("Open the camera Garden").click();
+    h.run_steps(3);
+    h.get_by_label(SAVE).click();
+    h.run_steps(3);
+    assert!(h.query_by_label(TITLE).is_none(), "it stays open for ever");
+    assert_eq!(h.state().camera_say(GARDEN), Some(Say::Yes));
+    let said = &h.state().status;
+    assert!(said.contains("until you close this show"), "{said}");
+    drop(held);
+}
+
+/// A phone's hands on this computer, moved by a stand-in for the system's pointer.
+fn moved_by_a_phone(editor: &mut Editor) {
+    use lumap_sources::live_input::input_inject::{
+        InputInjector as _, OsInputInjector, PointerInjectOp,
+    };
+    let desk = lumap_sources::live_input::web_page::FakeDesktop::default();
+    editor.input_injector = OsInputInjector::with_helper(desk.starter());
+    let _ = editor
+        .input_injector
+        .inject_pointer(PointerInjectOp::MoveDelta { dx: 1, dy: 1 });
+}
+
+#[test]
+fn a_phone_that_has_the_pointer_allows_nothing_and_can_still_say_no() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _lab) = drawing(open_camera(dir.path()), |ui, editor| {
+        crate::editor::web_page_ui::say_whose_hands(ui.ctx(), editor);
+        section(ui, editor);
+        camera_notice(ui, editor, GARDEN, "Garden");
+    });
+    let asked = h.state().asked_camera(GARDEN).unwrap();
+    assert!(h.state_mut().refuse_address(&asked));
+    moved_by_a_phone(h.state_mut());
+    h.run_steps(2);
+    for allow in [format!("Allow {GARDEN}"), "Allow: Garden".to_string()] {
+        h.state_mut().status.clear();
+        h.get_by_label(&allow).click();
+        h.run_steps(3);
+        assert_eq!(h.state().camera_say(GARDEN), Some(Say::No), "{allow}");
+        assert_eq!(h.state().status, PHONE_HANDS, "{allow}");
+    }
+    // An address it types is no yes either.
+    let typed = CameraKind::Device {
+        device: "http://192.0.2.8/video".into(),
+    };
+    let ctx = h.ctx.clone();
+    camera_typed(&ctx, h.state_mut(), &typed);
+    assert_eq!(
+        h.state().camera_say("http://192.0.2.8/video"),
+        Some(Say::Unanswered)
+    );
+    // Taking a yes back is safe from anywhere.
+    assert!(h.state_mut().allow_address(&asked));
+    h.run_steps(2);
+    h.get_by_label(&format!("Stop allowing {GARDEN}")).click();
+    h.run_steps(3);
+    assert_eq!(h.state().camera_say(GARDEN), Some(Say::No));
+}

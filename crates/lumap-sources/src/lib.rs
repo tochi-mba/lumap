@@ -372,6 +372,8 @@ pub enum Standby {
     Starting,
     /// It would not open, or it stopped, and is tried again by itself. The message says why.
     Retrying(String),
+    /// It is at an address nobody at this computer has said yes to, so it is not called.
+    WaitingForYou,
 }
 
 /// A source that always returns the same frame.

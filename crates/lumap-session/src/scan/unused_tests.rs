@@ -499,6 +499,15 @@ fn the_setlist_saved_last_counts_and_a_missing_drive_refuses_while_a_deleted_one
     let (shows, _) = unused::known_shows(&settings, &[]).unwrap();
     assert!(shows.contains(&elsewhere), "{shows:?}");
 
+    // One on a share is never looked for: refused, and said.
+    std::fs::write(
+        &setlist,
+        "[[entries]]\npath = '//203.0.113.9/shows/gala.lumap.toml'\n",
+    )
+    .unwrap();
+    let why = unused::known_shows(&settings, &[]).unwrap_err();
+    assert!(why.contains("a network share"), "{why}");
+
     // There but not a setlist: refused.
     std::fs::write(&setlist, "not a setlist {").unwrap();
     let why = unused::known_shows(&settings, &[]).unwrap_err();

@@ -12,7 +12,7 @@ use lumap_sources::live_input::camera::CameraStream;
 pub const fn tone(reason: Reason) -> PillTone {
     match reason {
         Reason::Good => PillTone::Signal,
-        Reason::Starting | Reason::OutOfReach => PillTone::Warning,
+        Reason::Starting | Reason::OutOfReach | Reason::WaitingForYou => PillTone::Warning,
         Reason::Idle | Reason::Lent | Reason::CardInUse => PillTone::Neutral,
         _ => PillTone::Live,
     }
