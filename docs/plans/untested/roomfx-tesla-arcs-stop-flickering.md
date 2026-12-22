@@ -126,3 +126,32 @@ With `worktree-agent-acd4528e44497b3b2` (room-effect clocks): the writer's commi
 branches now add the same `real_dt` lines and `git merge-tree` reports no conflict. After merging both,
 `Drive::real_step` can become `self.step().min(self.people_step())`, and `RoomArcs::watch` should take
 `drive.people_step()`, since a hand moves in real time.
+
+## Last reading 2026-12-22
+
+Commits 3122ca42 and 2095d893, by an agent that did not write them. Read, not built and not run in Rust.
+No code changed.
+
+- **At most three rises in a second.** New strikes and fainter ones pass the same gate, so any two rises are
+  at least 0.4 s apart. Four rises span three gaps, 1.2 s, which no one-second window holds; the limit would
+  break only at a gap of 1/3 s or less. The last rise of a strike is 0.8 s after its first, and the next
+  strike may begin at 1.2 s. `GAP` and `FLASH_GAP` are both 0.4 s.
+- **`real_dt: None`.** One production caller fills this `Drive` (`light_fx.rs`) and it always passes `Some`.
+  The sheets (`room_stage.rs`) go through it too, at 1/30 s a frame. Only unit tests leave `None`, at the
+  effect's own speed. `None` cannot see a speed, so a new caller that plays faster must pass `Some`.
+- **The shared gap.** `FLASHED` is one static for the whole process, not one per wall. Nothing resets it but
+  a restart; a rebuilt source meets the same gap. The windows of one wall show the one frame a source's
+  thread drew, so they cannot get a gap each. Two lumap processes on one wall are not held together.
+- **252.** The core is 0.92 x 255 + 0.5, cut to 235; contacts and edges are fainter and the brighter wins.
+  Both blur kernels sum to 1 and a cell's lifted light is at most 1, so the bloom is at most
+  0.6 + 0.25 = 0.85 of the 20 left: 235 + 17 = 252. The bound is exact. The limit on white (225) is unchanged.
+- **The model.** `m.py` follows the gate, the strikes, the kept look and the bloom as written now. It leaves
+  out the edges' afterglow, the hand and the clutter mask. Run again: 3 at 24 and 30 pictures a second in
+  every case; without the kept look 5 and 6, without real time 5 to 12. One to three sources with uneven
+  frame times, 0.2 s stalls included, sharing one gap: 3.
+- **Tests that fail without the second reader's fixes**, by the model: the jumping sliders, two sources on
+  one wall (5). The clock test and `real_step`'s use a field the older code has not, so they do not compile
+  there; the shared-gap test tests a new function.
+
+Left: switching *Respect clutter* back and forth from outside still hides and shows a lit bolt at once, past
+the gate. That is for the one limiter at the output (D7).
