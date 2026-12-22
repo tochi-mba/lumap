@@ -84,8 +84,11 @@ fn shortcuts_page() -> String {
     let typing: Vec<String> = KEYS_WHILE_TYPING.iter().map(|k| keys(k)).collect();
     let _ = write!(
         out,
-        "\n## While you type\n\nWhile a text field has the keyboard, keys go to the field: `Space`, `B`, `Delete`, the arrows and `Ctrl+Z` edit the text. These still act: {}. Click away from the field to use the others.\n",
+        "\n## While you type\n\nWhile a text field has the keyboard, keys go to the field: `Space`, `B`, `Delete`, the arrows and `Ctrl+Z` edit the text. These still act: {}. Click away from the field to use the others. In a live show `B` is always Blackout, in a box too.\n",
         typing.join(", ")
+    );
+    out.push_str(
+        "\n## While a question is open\n\nWhile a dialog or a sheet is open, keys go to it: `Escape` closes it, and nothing behind it answers. In a live show two keys still act, whatever is on the screen: `B` blacks the wall out and `B` again brings the light back, and `Space` is GO. Holding `B`, `Space` or `Escape` down counts as one press. Only a `B` still held a second and a half after it brought the light back turns the wall black again.\n",
     );
     out
 }

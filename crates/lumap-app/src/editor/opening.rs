@@ -202,7 +202,7 @@ pub(super) fn first_show(launch: &Launch, settings: &Settings) -> (Editor, Optio
             }
         },
         None if launch.new_show && launch.resumed.is_none() => {
-            Editor::new(Project::default(), None)
+            Editor::new(Project::new_show(), None)
         }
         None => {
             let mut editor = untitled_show();

@@ -39,6 +39,16 @@ the reason. lumap tries again by itself and the status line says when the pictur
 again. The show does not stop to wait for it. See
 [Content that cannot be shown](../design/media.md#content-that-cannot-be-shown).
 
+In a live show `B` always turns the wall black and `B` again brings the light back, whatever is on
+the laptop's screen: a question, the list of keys, an error, a box you are typing a number in. The
+question stays open and is not answered. `Space` is GO there too, unless a box or a button has the
+keyboard: click away from it first. A key held down counts once, so a held `B` cannot flash the
+wall. Only if something else lifts the blackout while `B` is held, or `B` is still held a second and a half after it brought the light back, does the wall go dark again. `B` darkens at once, always; for 0.3 seconds after the wall went dark it does not bring the
+light back, so a key that bounces ends dark. If you let go of `B` in another program, the next `B`
+may not bring the light back: press it once more, or use *End blackout*. The button, a phone, OSC and MIDI do not wait. The keys
+need a lumap window in front: click one first if another program, or a window for choosing a file,
+is over it.
+
 What is locked: everything else. The *GO guard* says *Locked while the show is live*, the health
 pills are no longer buttons, the Layers tab, the Show and Control tabs and the workspaces are
 gone, and `Ctrl+K`, `F10`, the number keys, Undo, Open, New and Save as do nothing. Only paint that was wiped comes back, with `Ctrl+Z` or

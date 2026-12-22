@@ -57,3 +57,5 @@ Size: one change. A reviewer who did not write it reads it and its tests: it is 
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a1df391ffb497ee8b): Written 2026-12-22, never compiled or tested (the test run was stopped): see docs/plans/untested/blackout-always-works.md. Must be built, tested and reviewed by a second agent before it lands. The Escape and C half of keys-dead-c-and-sheets-that-eat-escape is in it; Enter, first focus, focus on close, Tab inside a sheet and announcing its title are not written.

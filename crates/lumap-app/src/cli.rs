@@ -5,7 +5,7 @@
 use anyhow::{bail, Context};
 use clap::Args;
 use lumap_core::private_parts::PrivateParts;
-use lumap_core::project::{demo_project, Project, SourceKind};
+use lumap_core::project::{demo_project, Project, SourceKind, NEW_SHOW_GO_GUARD};
 use lumap_core::words::count;
 use lumap_render::gpu::{GpuContext, GpuRenderer};
 use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
@@ -259,6 +259,7 @@ pub fn new_project(path: &Path, force: bool, look: Option<&str>) -> anyhow::Resu
         bail!("{} exists; pass --force to overwrite", path.display());
     }
     let mut project = demo_project();
+    project.go_guard = NEW_SHOW_GO_GUARD;
     if let Some(name) = look {
         let look = lumap_core::looks::find(name)
             .with_context(|| format!("no look called {name:?}; `lumap looks` lists them"))?;

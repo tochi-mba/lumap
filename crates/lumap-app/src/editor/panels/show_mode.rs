@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 
 const ESCAPE_WINDOW: Duration = Duration::from_secs(2);
 
+/// How to end a blackout, said beside *The wall is black* for as long as it lasts.
+pub const LIGHT_BACK: &str = "Press B to bring the light back.";
+
 /// What the live console reads besides the show itself.
 pub struct LiveCtx<'a> {
     /// The canvas, for the cue list's panel.
@@ -143,7 +146,12 @@ fn lock_bar(
                     super::camera_pill::pill_and_popover(ui, state, actions, true);
                 });
             });
-            ui.horizontal_wrapped(|ui| super::shell::wall_line(ui, editor));
+            ui.horizontal_wrapped(|ui| {
+                super::shell::wall_line(ui, editor);
+                if editor.project.blackout {
+                    ui.label(RichText::new(LIGHT_BACK).strong().color(crate::theme::LIVE));
+                }
+            });
             if state.scan_waits {
                 ui.label(RichText::new(super::scan::places::SHOW_ON).color(crate::theme::WARNING));
             }

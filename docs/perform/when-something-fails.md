@@ -46,3 +46,7 @@ Autosaves go next to the project; on the next open lumap offers to recover one.
   heaviest sources). The show-mode screen says *Smooth*, or how many pictures the projectors
   missed in the last minute and what is heavy; hover it for the numbers. If a live show stays below 20 fps for several seconds,
   the screen and go-live check warn `"The computer is busy: playing at N fps"`.
+
+If a question is in the way when the wall has to go dark, press `B` all the same: in a live show it
+always turns the wall black, and `B` again brings the light back. See
+[Go live](go-live.md).

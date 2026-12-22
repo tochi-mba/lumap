@@ -134,3 +134,15 @@ fn a_healthy_show_that_is_held_for_a_moment_asks_nothing() {
         "Friday"
     );
 }
+
+#[test]
+fn the_question_about_a_newer_show_holds_the_keys_and_escape_cancels_it() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, path, text) = opened(dir.path());
+    h.state_mut().save();
+    settle(&mut h);
+    super::sheet_keys_tests::holds_the_keys_and_closes_on_escape(&mut h, TITLE);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    assert!(h.state().editor.dirty, "Escape saved nothing");
+}

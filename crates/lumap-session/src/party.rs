@@ -57,7 +57,7 @@ pub fn room_in(path: &Path) -> Result<Project, String> {
 fn dress(mapping: &Mapping, scans: &[(String, PathBuf)]) -> Project {
     let mut room = Project {
         name: PARTY_NAME.into(),
-        ..Project::default()
+        ..Project::new_show()
     };
     room.sources.push(Source {
         id: BLACK.into(),

@@ -106,6 +106,7 @@ fn live_keys() -> Vec<(&'static str, Modifiers, Vec<Key>, Live)> {
         one("Backspace", NONE, Key::Backspace, Nothing),
         // Perform.
         one("Space", NONE, Key::Space, Go),
+        one("C", NONE, Key::C, Nothing),
         one("F10", NONE, Key::F10, Nothing),
         one("Ctrl+Shift+M", ctrl_shift(), Key::M, WallSim),
         one("Escape", NONE, Key::Escape, ArmsEscape),

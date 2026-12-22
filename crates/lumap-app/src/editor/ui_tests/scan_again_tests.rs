@@ -262,6 +262,7 @@ fn a_waiting_review_leaves_the_keys_to_the_show_and_nothing_loses_it() {
     h.key_press(Key::B);
     settle(&mut h);
     assert!(h.state().editor.project.blackout, "B is the blackout");
+    super::live_safety_tests::later(&mut h);
     h.key_press(Key::B);
     settle(&mut h);
     assert!(!h.state().editor.project.blackout);

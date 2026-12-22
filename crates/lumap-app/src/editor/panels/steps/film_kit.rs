@@ -104,6 +104,32 @@ pub fn open_buttons(ui: &mut egui::Ui) {
     }
 }
 
+/// True while the export or the import window is open.
+#[must_use]
+pub fn is_open(ctx: &egui::Context) -> bool {
+    let state = load_state(ctx);
+    state.export_open || state.import_open
+}
+
+/// Opens the export window, as its button does.
+#[cfg(test)]
+pub fn open_export(ctx: &egui::Context) {
+    let mut state = load_state(ctx);
+    state.export_open = true;
+    save_state(ctx, state);
+}
+
+/// Closes both windows, and forgets a folder still being chosen for one of them.
+pub fn close(ctx: &egui::Context) {
+    let mut state = load_state(ctx);
+    if state.export_open || state.import_open || state.pending_pick.is_some() {
+        state.export_open = false;
+        state.import_open = false;
+        state.pending_pick = None;
+        save_state(ctx, state);
+    }
+}
+
 /// Draws the Film & Story Kit export and Import Creator Film modals when open.
 pub fn dialogs(ctx: &egui::Context, editor: &mut Editor) {
     let mut state = load_state(ctx);
@@ -493,5 +519,24 @@ mod tests {
             .is_some());
         click(&mut h, IMPORT_FILM_CLOSE);
         assert!(h.query_by_label(IMPORT_FILM_TITLE).is_none());
+    }
+
+    #[test]
+    fn the_film_kit_sheets_hold_the_keys_and_escape_closes_them() {
+        use crate::editor::ui_tests::sheet_keys_tests::holds_the_keys_and_closes_on_escape;
+        let _settings = settings_guard();
+        let mut h = harness(Editor::new(demo_project(), None));
+        workspace(&mut h, "Interactive");
+        if h.query_by_label(FILM_KIT).is_none() {
+            click(&mut h, crate::editor::panels::steps::game::DEV_SECTION);
+        }
+        click(&mut h, FILM_KIT);
+        assert!(is_open(&h.ctx));
+        holds_the_keys_and_closes_on_escape(&mut h, FILM_KIT_TITLE);
+        assert!(!is_open(&h.ctx));
+        // The import has a text box, which takes the keyboard when clicked and not before.
+        click(&mut h, IMPORT_CREATOR_FILM);
+        holds_the_keys_and_closes_on_escape(&mut h, IMPORT_FILM_TITLE);
+        assert!(!is_open(&h.ctx));
     }
 }

@@ -504,6 +504,10 @@ fn show_detached_viewport(
             }
             return;
         }
+        // Its keys come here while it is in front, not to the editor.
+        if editor.show_mode {
+            super::blackout_key::heed(ui.ctx(), editor, now);
+        }
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE

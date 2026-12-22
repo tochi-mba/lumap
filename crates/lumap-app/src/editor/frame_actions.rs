@@ -796,7 +796,7 @@ impl LumapApp {
     /// stays, with its phone remote, OSC and MIDI, when the room cannot be read.
     pub(crate) fn start_from_spot(&mut self, path: &std::path::Path) -> bool {
         let cameras = self.editor.cameras.clone();
-        let mut fresh = Editor::with_cameras(Project::default(), None, cameras);
+        let mut fresh = Editor::with_cameras(Project::new_show(), None, cameras);
         if let Err(e) = fresh.apply_mapping_file(path) {
             self.panels.error = Some(e);
             return false;

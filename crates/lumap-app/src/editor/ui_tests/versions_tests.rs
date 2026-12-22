@@ -148,3 +148,14 @@ fn a_scan_only_an_earlier_version_names_is_not_unused() {
     assert!(h.query_by_label_contains("left.take-lost (").is_some());
     assert!(h.query_by_label_contains("left.take-old (").is_none());
 }
+
+#[test]
+fn the_earlier_versions_hold_the_keys_and_escape_closes_them() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = saved_three_times(dir.path());
+    menu(&mut h, "Menu", MENU_ITEM);
+    until(&mut h, |h| buttons(h).len() == 2);
+    super::sheet_keys_tests::holds_the_keys_and_closes_on_escape(&mut h, TITLE);
+    assert_eq!(h.state().editor.project.name, "three");
+}

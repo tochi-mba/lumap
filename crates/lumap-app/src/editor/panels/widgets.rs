@@ -265,6 +265,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         "Perform",
         &[
             ("Space", "GO: fade to the next cue"),
+            ("C", "Keep this look as a new cue"),
             ("F10", "Check the show and go live (again: go live)"),
             ("Ctrl+Shift+M", "Open or close Wall Sim, the simulated wall"),
             ("Escape twice", "Leave show mode"),

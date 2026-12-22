@@ -37,3 +37,9 @@ It touches the same file as todo/keys-dead-c-and-sheets-that-eat-escape.md and t
 - CHANGELOG.md if a person would notice; the page that describes it.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D2 and D3 are decided and written at the top; the title, the R and M choices and the UI lines were changed from 'decide' to the decided rule. This to-do now owns the live key table; music-mute-volume-and-songs-that-moved, show-lyric-and-word-hit-markers, games-pause-restart-and-blackout, the-live-hand and docs-rewrite-perform-pages cite it.
+
+Note (2026-12-22, worktree-agent-a1df391ffb497ee8b): older code still differs from decision D3: M mutes only ambient sound and saves it, Blackout takes the music down, R restarts a game at once
+
+Note (2026-12-22, worktree-agent-a1df391ffb497ee8b): Confirmed by reading: today Blackout silences the songs (toggle_blackout and /show/blackout call sync_music_mute in crates/lumap-session/src/state/), and the ambient sound goes with it. Decision D3 says Blackout darkens the wall and the music keeps playing; Stop the show silences it. Left for this task to change, with the test and the guide.
+
+Note (2026-12-22, worktree-agent-a1df391ffb497ee8b): Save room spot stays open when a phone, OSC or a timer starts a show, and is drawn live once Help or the closing question opens (crates/lumap-app/src/editor/panels/dialogs.rs line 260, 'if state.save_mapping_open'). B is Blackout in its Spot name and Placement reminder boxes there, and the letter is not typed: decided by the lead. The cleaner cure: close it when a show starts from outside, keeping what was typed (mapping_name and mapping_note stay in PanelState), in put_sheets_away, crates/lumap-app/src/editor/shortcuts.rs line 148; with a test.
