@@ -79,7 +79,8 @@ impl Trouble {
         } else {
             format!(
                 "{CANNOT}: neither the show's folder nor lumap's own folder can be written \
-                 (or the disk is full). Your work is still open, but it is not kept anywhere. \
+                 (or the disk is full, or 20 older safety copies of this show are there). Your \
+                 work is still open, but it is not kept anywhere. \
                  Use Save As now and choose another folder or disk."
             )
         }
@@ -294,18 +295,15 @@ impl Editor {
     /// will not be written, or when every name is taken.
     fn keep_in_own_folder(&self, file: &Project) -> Option<PathBuf> {
         let path = self.path.as_deref()?;
-        let kept = autosave::safety_copies(path)
-            .find(|copy| self.is_mine_to_write(copy))
-            .or_else(|| {
-                autosave::safety_copies(path).find(|copy| copy.symlink_metadata().is_err())
-            })?;
-        match autosave::write(file, &kept, &self.autosave_id) {
-            Ok(()) => Some(kept),
-            Err(e) => {
-                log::debug!("the safety copy in lumap's own folder was not written: {e}");
-                None
-            }
-        }
+        let mine = autosave::safety_copies(path).find(|copy| self.is_mine_to_write(copy));
+        let written = match mine {
+            Some(kept) => autosave::write(file, &kept, &self.autosave_id).map(|()| Some(kept)),
+            None => autosave::write_new_safety_copy(file, path, &self.autosave_id),
+        };
+        written.unwrap_or_else(|e| {
+            log::debug!("the safety copy in lumap's own folder was not written: {e}");
+            None
+        })
     }
 }
 

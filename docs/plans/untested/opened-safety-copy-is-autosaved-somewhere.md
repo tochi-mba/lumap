@@ -75,3 +75,37 @@ Ways a person could still lose work:
 ## Left on the to-do
 
 Nothing but the proof.
+
+## Second reading 2026-12-22
+
+Read only: nothing was compiled or run, also not the changes below. "Copy" is a file in `safety-copies`.
+
+| Case | On the disk before | What the person does | On the disk after | Lost or replaced |
+| --- | --- | --- | --- | --- |
+| Opened copy edited, folder away | copy 1 | edits, waits 10 s | copy 1 byte for byte, copy 2 with the edits | nothing |
+| lumap gone, started again | copies 1 and 2 | opens the newest (2), edits | 1 and 2 as they were, copy 3 | nothing |
+| Save, the drive is missing (Windows; a mount folder only the system can make) | copies | Save | the same: the save is refused and said, the show stays unsaved, closing asks | nothing |
+| Save, and the system lets the folder be made | copies | Save | the folder and the file made anew, the copies deleted | **can be hidden**: under a drive that is mounted there later. To-do `save-says-when-the-shows-folder-is-gone` |
+| Two windows take a free name at once | copy 1 | both autosave | before: one copy written over by the other. Now: copies 2 and 3 | fixed |
+| Power cut between taking the name and writing the copy | copy 1 | starts again | an empty copy 2, not offered; copy 1 is offered | nothing older |
+| All 20 names taken | 20 copies | edits | the same 20 | nothing on the disk; the edits are in memory only, said once, and closing asks |
+| Drive back with an OLDER file | old file, copy | opens the show | the newest copy is offered, with its time; Save writes over the old file, which stays as an earlier version | nothing |
+| Drive back with a NEWER file (another computer) | newer file, copy | Save | the edits in the file, the newer file as an earlier version | nothing gone, but **replaced without a word**; so in the base too. To-do `save-asks-when-the-file-changed-underneath` |
+| A new show whose folder does not exist yet | nothing | Save As | the folder and the file: only an autosave leaves the folder alone | nothing |
+
+Fixed: names were looked at and then written (a rename goes over a file made meanwhile).
+`autosave::write_new_safety_copy` now takes the name by making the file (`File::create_new`), and
+`offered` passes over an empty file, which would have read as a show with nothing in it. The notice
+names the 20 copies as a reason. New test:
+`windows_that_look_for_a_name_at_once_never_share_a_safety_copy`.
+
+The changed test holds the to-do's rule and not a convenience: one taken name no longer means "kept
+nowhere". Its times and its one notice are as before, and no name is written over.
+
+Checked as compiler: the `LazyCell` parameter (the closure's type is taken from the call), the
+borrows in `write_safety_copy`, the 2021 rule that `impl Iterator` does not hold `project`. No
+platform `cfg` was added, and no test uses mode bits.
+
+For the lane, first: `cargo clippy -p lumap-session --all-features --all-targets -- -D warnings`, then
+`cargo nextest run -p lumap-session --all-features -E 'test(/autosave|opened_copy|safety_copy/)'`.
+Most likely not to compile: `offered`; `write_new_safety_copy`; the scoped threads in its test.

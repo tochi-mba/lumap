@@ -166,6 +166,42 @@ pub fn safety_copies(project: &Path) -> impl Iterator<Item = PathBuf> {
     })
 }
 
+/// Writes `file`, marked as written by the editor `by`, as a new safety copy of the show at
+/// `project`, under the first name nobody has. The name is taken by making the file, which only
+/// one lumap can do: two windows that look at the same moment never get the same one, so neither
+/// writes over the other's copy. `Ok(None)` when lumap has no folder or every name is taken.
+pub fn write_new_safety_copy(
+    file: &Project,
+    project: &Path,
+    by: &str,
+) -> Result<Option<PathBuf>, ProjectError> {
+    let Some(dir) = fallback_path(project).and_then(|p| p.parent().map(Path::to_path_buf)) else {
+        return Ok(None);
+    };
+    std::fs::create_dir_all(dir)?;
+    let mut free = None;
+    for copy in safety_copies(project) {
+        match std::fs::File::create_new(&copy) {
+            Ok(_) => {
+                free = Some(copy);
+                break;
+            }
+            // Somebody's (Windows says "access denied" of a folder in the way).
+            Err(_) if copy.symlink_metadata().is_ok() => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let Some(copy) = free else {
+        return Ok(None);
+    };
+    if let Err(e) = write(file, &copy, by) {
+        // Only the empty file made above, to hold the name.
+        remove(&copy);
+        return Err(e);
+    }
+    Ok(Some(copy))
+}
+
 /// True when lumap's own folder holds a safety copy of `project`. The show's folder is not asked.
 pub fn has_safety_copy(project: &Path) -> bool {
     safety_copies(project).any(|copy| copy.is_file())
@@ -201,7 +237,9 @@ fn offered<F: FnOnce() -> Option<Project>>(
     saved: &LazyCell<Option<Project>, F>,
     auto: PathBuf,
 ) -> Option<PathBuf> {
-    if !auto.is_file() {
+    // An empty file only holds a name (`write_new_safety_copy`): lumap stopped before it wrote the
+    // copy, or another window is about to. It would read as a show with nothing in it.
+    if !std::fs::metadata(&auto).is_ok_and(|m| m.is_file() && m.len() > 0) {
         return None;
     }
     let kept = match Project::load(&auto) {
@@ -537,6 +575,47 @@ mod tests {
         demo_project().save(&auto).unwrap();
         assert_eq!(set_aside(&project, None), Some(replaced_path(&project, 2)));
         assert!(!auto.exists());
+    }
+
+    #[test]
+    fn windows_that_look_for_a_name_at_once_never_share_a_safety_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let show = dir.path().join("show.lumap.toml");
+        let start = std::sync::Barrier::new(8);
+        let copies: Vec<PathBuf> = std::thread::scope(|s| {
+            let windows: Vec<_> = (0..8)
+                .map(|n| {
+                    let (show, start) = (&show, &start);
+                    s.spawn(move || {
+                        let mut work = demo_project();
+                        work.name = format!("window {n}");
+                        start.wait();
+                        write_new_safety_copy(&work, show, &format!("w{n}"))
+                            .unwrap()
+                            .unwrap()
+                    })
+                })
+                .collect();
+            windows.into_iter().map(|w| w.join().unwrap()).collect()
+        });
+        for (n, copy) in copies.iter().enumerate() {
+            assert_eq!(Project::load(copy).unwrap().name, format!("window {n}"));
+            assert_eq!(written_by(copy).unwrap(), format!("w{n}"));
+        }
+        // A name taken a moment before the power went is no show, and hides none.
+        let empty = safety_copies(&show).nth(8).unwrap();
+        std::fs::write(&empty, "").unwrap();
+        let on_offer = recoverable(&show).unwrap();
+        assert!(copies.contains(&on_offer), "{}", on_offer.display());
+        // With every name taken there is no room, and nothing is written over.
+        for taken in safety_copies(&show).filter(|c| !c.exists()) {
+            std::fs::write(taken, "somebody's").unwrap();
+        }
+        let more = write_new_safety_copy(&demo_project(), &show, "late").unwrap();
+        assert_eq!(more, None);
+        for copy in safety_copies(&show) {
+            std::fs::remove_file(copy).unwrap();
+        }
     }
 
     #[test]
