@@ -260,3 +260,29 @@ fn a_beat_starts_a_wave_of_gold_at_the_default_reactivity() {
     assert_eq!(odd.hit(), 0.0);
 }
 
+#[test]
+fn a_wave_lights_the_edges_at_its_front_and_no_others() {
+    let edges = RoomEdges::new(&wall());
+    let gold = [1.0, 0.7, 0.2, 1.0];
+    let wave = |reach: f32, width: f32| {
+        let mut out = Rgba::default();
+        light::begin(&mut out, 80, 40);
+        light_edges_passed(&mut out, &edges, [10.0, 20.5], gold, reach, width);
+        out
+    };
+    let out = wave(40.0, 10.0);
+    assert!(clear_is_black(&out));
+    let front = out.get(48, 20)[3];
+    assert!(front > 200 && front > out.get(42, 20)[3], "{front}");
+    assert_eq!(out.get(52, 20), [0; 4], "not there yet");
+    assert_eq!(out.get(25, 20), [0; 4], "gone by");
+    assert_eq!(out.get(48, 10), [0; 4], "no edge there");
+    for (reach, width) in [
+        (0.0, 5.0),
+        (9.0, 0.0),
+        (f32::INFINITY, 5.0),
+        (f32::NAN, 5.0),
+    ] {
+        assert_eq!(lit(&wave(reach, width)), 0, "{reach}, {width}");
+    }
+}

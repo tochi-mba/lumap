@@ -210,7 +210,8 @@ With music, big moments such as a bloom, a drop on the water or a wave of gold c
 any *Audio reactivity* above 0. That setting decides how big they are.
 
 *Perching fireflies* flash one after another across the room, and each lights the ledge it sits on.
-About every twenty seconds a ring of light runs out through all of them, on the bar when music plays.
+About every twenty seconds a ring of light runs out across the whole room, on the bar when music
+plays: every edge it passes flares and cools down behind it, and every firefly on its way blazes up.
 
 ### Big moment now
 
@@ -260,8 +261,40 @@ For a thing in `shelf/<id>/` leave out `--out` and the film goes beside its `thi
 show (see the top of `crates/lumap-session/examples/shelf_film/film.rs`). `cargo xtask check-shelf-films`
 names the films that are missing, too heavy or older than their thing.
 
-What the effects share (glow, light on real edges, afterglow, easing, the clock of big moments) is in
-`room_fx/fx_kit.rs` and `paint/light.rs` in `crates/lumap-vision/src`.
+`--against C:/older/folder` says how far each picture is from the one of the same name made earlier,
+to check that a change meant to be only faster looks the same. `-- --time` draws nothing: it times
+each shared part alone at 960 by 540, the best of twelve runs beside the median. Trust the best on a
+busy computer.
+
+### What the effects share
+
+Glow, light on real edges, afterglow, easing and the clock of big moments are in `room_fx/fx_kit.rs`
+and `paint/light.rs` in `crates/lumap-vision/src`. An effect makes its `RoomEdges`, `Afterglow`,
+`Bloom` and `BigMoments` once, when it is made. A frame then goes in this order:
+
+1. `afterglow.fade(dt, seconds)`, so last frame's light cools before new light goes on.
+2. `moments.step(dt, drive.hit())`, true on the one frame a big moment starts.
+3. `light::begin(out, width, height)`, which clears the frame to black.
+4. `light_edges_near(&mut afterglow, &edges, ..)` where something touches the room, and
+   `light_edges_passed` for a wave that takes in all of it.
+5. `afterglow.draw(out)`.
+6. `light::add` and `light::radial_add` for everything else. They add up where they cross.
+7. `bloom.finish(out, 1.0)`, in place of `light::finish` and never as well as it.
+8. `nature::apply_clutter_mask`, last.
+
+Four things that go wrong easily:
+
+- Mask the clutter after the bloom. The glow and the lit edges do not know where the clutter is, so
+  a mask before them lets light spill back onto it.
+- Use `drive.hit()` to decide when something happens, and `drive.beat` or the sound level to decide
+  how big it is. `beat` follows *Audio reactivity*, so a test on it never passes at a low setting.
+- `render` takes `&mut self`, because the afterglow and the bloom keep their buffers.
+- `BigMoments` counts bars of four from the first beat it hears, which may not be the song's own
+  first beat.
+
+`fields.anchors.rails()` and `points()` give only what the scan is sure of. A ledge it doubts may be a
+shadow or paint, so nothing should land on it. Doubted ones are still in `anchors.ledges` and
+`anchors.lips`, with `sure` false.
 
 A new effect gets the button by a sentence in `crates/lumap-core/src/project/room_moment.rs`. A press
 reaches the effect as a trigger pulse and as a beat of `fx_kit::CALLED`, which `BigMoments::step`

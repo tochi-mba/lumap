@@ -115,6 +115,42 @@ pub fn light_edges_near(
     }
 }
 
+/// Lights every real edge of the room that a wave from `centre` is passing: those between
+/// `reach` and `reach - width` pixels from it, brightest at the front, in `colour` (straight
+/// RGBA, its alpha how strong). For a big moment that takes in the whole room: put it on an
+/// [`Afterglow`], and every shelf and frame flares in turn and cools down behind it.
+pub fn light_edges_passed(
+    onto: &mut impl Canvas,
+    edges: &RoomEdges,
+    centre: [f32; 2],
+    colour: [f32; 4],
+    reach: f32,
+    width: f32,
+) {
+    let (rgb, alpha) = light::split(colour);
+    let sane = centre.iter().chain([&reach, &width]).all(|v| v.is_finite());
+    if !sane || reach <= 0.0 || width <= 0.0 || alpha <= 0.0 {
+        return;
+    }
+    let back = (reach - width).max(0.0);
+    for y in 0..edges.starts.len().saturating_sub(1) {
+        let dy = y as f32 + 0.5 - centre[1];
+        if dy.abs() >= reach {
+            continue;
+        }
+        for (x, edge) in edges.row(y, centre[0] - reach - 1.0, centre[0] + reach) {
+            let dx = *x as f32 + 0.5 - centre[0];
+            let d2 = dx * dx + dy * dy;
+            if d2 >= reach * reach || d2 < back * back {
+                continue;
+            }
+            let near = share(1.0 - (reach - d2.sqrt()) / width);
+            let lit = light::tint(rgb, alpha * edge * near, 0.7 * near * near);
+            onto.shine(i64::from(*x), y as i64, lit);
+        }
+    }
+}
+
 /// Light that lingers: what is put on it dies away over seconds, the same at any frame rate.
 /// Keep one in the effect. Where light is put twice the brighter stays, so something that
 /// shines every frame is no brighter at 60 frames a second than at 30.
@@ -158,7 +194,11 @@ impl Afterglow {
         self.warm.retain(|i| {
             let px = &mut light[*i as usize];
             let glows = px[3] * keep >= COLD;
-            *px = if glows { px.map(|v| v * keep) } else { [0.0; 4] };
+            *px = if glows {
+                px.map(|v| v * keep)
+            } else {
+                [0.0; 4]
+            };
             glows
         });
     }
@@ -371,7 +411,6 @@ impl BigMoments {
         self.since
     }
 }
-
 
 #[cfg(test)]
 #[path = "fx_kit_tests.rs"]
