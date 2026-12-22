@@ -18,16 +18,16 @@ Line surfaces up, lock the finished ones and choose which is on top.
 ## What a lock holds
 
 A lock is about shape and place. A locked surface cannot be moved, bent, resized, cut out, deleted
-or put on another layer, whichever way you try: by hand, with a key, a number, a menu, the phone or
-a value sent over OSC. The line at the bottom says "wall-left is locked. Press L to unlock it."
-Its row and its card show a padlock and the word *Locked*, and the buttons that would change it are
+or put on another layer by hand in the editor: on the canvas, with a key, a number or a menu. The
+line at the bottom says "wall-left is locked. Press L to unlock it." Its row and its card show a padlock and the word *Locked*, and the buttons that would change it are
 greyed out.
 
 On the canvas a locked surface does not catch clicks: they go to what is under it. Select it in the
 list to unlock it. A right-click with nothing else under it still opens its menu.
 
-What it shows is free: content, crop, opacity, level and *Visible* can change, live values still
-reach it, and cues play on it. Deleting a projector deletes its locked surfaces too, after asking.
+What it shows is free: content, crop, opacity, level and *Visible* can change. A lock never holds up
+a show: cues, rules, OSC, MIDI and the phone still move and fade it, and Undo works.
+Deleting a projector deletes its locked surfaces too, after asking.
 
 ## Several at once
 
@@ -35,7 +35,7 @@ Select several surfaces with `Shift` and a click. *Align all* in the inspector t
 every one of them in one step. *Fit all to scan* beside it lines them all up with what the scan saw
 (the ways are those of [*Fit to scan*](whole-room.md#map-with-the-wall)). It says how many moved, how
 many fitted already, and which could not be fitted and why. One Undo takes all of it back.
-Locked surfaces among them stay where they are.
+Locked surfaces among them stay where they are, and the line at the bottom says how many.
 
 A **group** keeps surfaces together in the Surfaces list, so you can lock or hide them as one:
 

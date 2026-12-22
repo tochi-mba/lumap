@@ -249,6 +249,8 @@ impl Editor {
         );
         self.dirty = true;
         self.invalidate_frame_scenes();
+        let ids = self.selected_surfaces();
+        self.say_left_locked(&ids);
         true
     }
 
@@ -309,7 +311,7 @@ impl Editor {
             self.refuse_locked_among(&ids);
             return false;
         }
-        self.edit_named(
+        let done = self.edit_named(
             format!(
                 "Align {surfaces}",
                 surfaces = count(updates.len(), "surface")
@@ -321,7 +323,11 @@ impl Editor {
                     }
                 }
             },
-        )
+        );
+        if done {
+            self.say_left_locked(&ids);
+        }
+        done
     }
 
     /// Sets visibility on every selected surface in one undo step.

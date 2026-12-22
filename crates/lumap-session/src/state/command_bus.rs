@@ -455,7 +455,8 @@ impl Editor {
                     }
                 } else {
                     if !self.set_param(&address, value) {
-                        return Err(self.refusal_for(&address, "Unknown parameter"));
+                        let why = self.refusal_for(&address, "Unknown parameter");
+                        return Err(self.lock_refusal(&address).unwrap_or(why));
                     }
                     self.commit();
                 }

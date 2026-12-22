@@ -204,9 +204,7 @@ impl Editor {
     pub(crate) fn refusal_for(&mut self, address: &str, what: &str) -> String {
         match self.game.dev.said_no.take() {
             Some((to, why)) if to == address => why,
-            _ => self
-                .lock_refusal(address)
-                .unwrap_or_else(|| super::super::owner_only::refused(address, what)),
+            _ => super::super::owner_only::refused(address, what),
         }
     }
 }

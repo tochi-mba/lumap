@@ -46,3 +46,5 @@ Size: one change.
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, worktree-agent-a5cf9941b20a54db7): Written 2026-12-22, not built or run: see docs/plans/untested/editor-lock-means-locked.md
+
+Note (2026-12-22, second reading): the lead's rule replaces "a parameter patch over OSC for a corner" and "the phone" above: a lock is against a hand in the editor. Cues, fades, rules, OSC, MIDI, the phone, Undo and opening a show are never refused. Left: `create_group` (`crates/lumap-session/src/state/groups.rs`) may take in a locked surface and change its layer; moving a group refuses it whole when one member is locked.

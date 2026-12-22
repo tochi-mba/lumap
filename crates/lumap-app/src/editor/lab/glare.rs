@@ -228,6 +228,11 @@ pub fn mask_glare_spot(
     });
     if added {
         editor.status = "Cut the glare spot out. Undo brings it back.".into();
+        if !locked.is_empty() {
+            editor.status += " Locked, so left as it is: ";
+            editor.status += &locked.join(", ");
+            editor.status.push('.');
+        }
     }
     added
 }

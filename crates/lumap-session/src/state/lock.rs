@@ -1,9 +1,13 @@
-//! A locked surface keeps its shape and its place. Every edit of those asks here first, whichever
-//! way it came: the canvas, a key, a number, a menu, the phone, OSC, a controller or the lab.
-//! What it shows and how bright it is stay free, and the show's own cues are not held up.
+//! A locked surface keeps its shape and its place against a hand in the editor: the canvas, a
+//! key, a number, a menu or the lab. Each such edit asks here first. What it shows and how bright
+//! it is stay free.
+//!
+//! A lock never holds up a show: cues and their fades, rules, OSC, MIDI, the phone, Undo and
+//! Redo, and opening a show all go past it ([`Editor::handle_control`] does not ask here).
 
 use super::Editor;
 use lumap_core::params::ParamAddress;
+use lumap_core::words::count;
 
 /// Why a control of a locked surface is greyed out.
 pub const LOCKED: &str = "Locked. Press L to unlock.";
@@ -42,7 +46,16 @@ impl Editor {
         shape_of(address).is_some_and(|id| self.refuse_locked(id))
     }
 
-    /// Why `address` cannot be set, when a lock is the reason.
+    /// Says how many of `ids`, changed together, stayed as they are because they are locked.
+    pub(super) fn say_left_locked(&mut self, ids: &[String]) {
+        match ids.iter().filter(|id| self.is_locked(id)).count() {
+            0 => {}
+            1 => self.status = "Left 1 locked surface as it is.".into(),
+            n => self.status = format!("Left {} as they are.", count(n, "locked surface")),
+        }
+    }
+
+    /// Why `address` cannot be edited, when a lock is the reason.
     pub(super) fn lock_refusal(&self, address: &str) -> Option<String> {
         let address = ParamAddress::parse(address).ok()?;
         let id = shape_of(&address)?;
