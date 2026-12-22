@@ -57,10 +57,10 @@ You should see the two steps in the panel read *Controller OK* and *In the beam*
 of light on the wall. If the first step says *Turn the controller on*, lumap sees no controller. If
 the second says *Locate in beam*, it does not know yet where the controller stands.
 
-The panel names each part of the round as it happens: *Approaching controller*, *Entering
-controller*, *Inside controller* and *Launching to room*.
- Until lumap knows where the controller stands, the controller glows one steady
-shade and nothing crosses the wall. If you move it, locate it again. With several controllers as
+The panel names each part of the round as it happens: *Approaching controller*,
+*Entering controller*, *Inside controller* and *Launching to room*.
+
+Until lumap knows where the controller stands, it glows one steady shade and nothing crosses the wall. If you move it, locate it again. With several controllers as
 lamps, all of them go in step.
 
 ## Who gets the light
@@ -72,17 +72,14 @@ now.
 
 ## Breathing and flashes
 
-An atmosphere sets the room lamp's ambient shade, how it follows the day and its effect
-(the first four hold their shade steady), so choosing one after another leaves no effect of
-the last behind. The controller can also be sent the gentle rumbles by name over OSC:
-`/game/rumble breath_in`, `breath_out` and `milestone` (two soft taps).
+An [atmosphere](atmospheres.md) sets how the lamp behaves: its shade, whether it follows the day, and whether it
+breathes or flickers. Choosing another one leaves nothing of the last behind.
 
-The lamp's *Paced breath* follows the *Breath pacer* on the wall when there is one (in an
-ambient piece or on a surface): its rhythm (box, 4-7-8 or coherent) and its clock, so the
-petal, the lamp and the breath rumble turn together; with no pacer on the wall it keeps its
-own 5.5 s in and 5.5 s out. A *Status tiles* badge that turns to something that needs eyes
-(open, alert, leak, offline and the like) flashes the room lamp once when *Flash on tile alerts* is ticked, briefly, never during
-a blackout and never over a notification already flashing.
+- **Breathing:** *Paced breath* follows the *Breath pacer* on the wall, so that the two turn together. With no pacer
+  on the wall the lamp keeps its own slow breath, 5.5 seconds in and 5.5 out. Tick *Feel each breath* for a faint
+  swell of the controller at each turn.
+- **A flash for something that needs you:** tick *Flash on tile alerts*. When one of the *Status tiles* on the wall
+  turns to a door left open, a leak or the like, the lamp flashes once. It never does during a blackout.
 
 ## Try the light and the motors by hand
 
@@ -92,3 +89,14 @@ the light flashes. The ready-made rumbles go up to *Max 100%*, both motors at fu
 
 *React to game events* lets what happens in a game colour the light. Untick it and a game leaves the
 light alone.
+
+## If it goes wrong
+
+- **The light is off:** read *Active owner*. A blackout, a game or *Lamp Off* may have it.
+- **The light is dim:** raise *Lamp glow*, and see [Power and battery](power.md).
+- **Your colour does not stay:** another app may be setting it. *Fine tuning* has a tip for DS4Windows.
+
+## Related
+
+- [Controllers as lamps](controller-lamps.md)
+- [Controllers](../rig/controllers.md)

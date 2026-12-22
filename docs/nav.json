@@ -264,9 +264,19 @@
       "anchor": "ambient",
       "pages": [
         {
+          "file": "ambient/first-evening.md",
+          "title": "Make the room look good when nothing is on",
+          "description": "A clock, a slow picture and a sound on your wall in five minutes, that come by themselves."
+        },
+        {
           "file": "ambient/room-switch.md",
           "title": "The ambient scene",
           "description": "Leave something good on the wall when no show runs, and say when it plays."
+        },
+        {
+          "file": "ambient/room-behaviors.md",
+          "title": "What the room can do by itself",
+          "description": "Screens that follow you, pieces you move by hand, a calmer evening: turn on one at a time."
         },
         {
           "file": "ambient/atmospheres.md",
@@ -284,6 +294,11 @@
           "description": "Show one thing in the morning and another at night."
         },
         {
+          "file": "ambient/last-light.md",
+          "title": "Last Light and the night",
+          "description": "Fall asleep by a light that goes down like a sunset, and find your way in the dark."
+        },
+        {
           "file": "ambient/sound.md",
           "title": "Ambient sound",
           "description": "Give a piece a sound that comes from where it is on the wall."
@@ -292,6 +307,11 @@
           "file": "ambient/notifications.md",
           "title": "Notifications on the wall",
           "description": "Show this computer's notifications on the wall, as words or as a glow."
+        },
+        {
+          "file": "ambient/notice-banner.md",
+          "title": "Every banner and glow setting",
+          "description": "What each setting of the notifications banner and glow does, and its name in the show file."
         },
         {
           "file": "ambient/room-lamp.md",
@@ -310,9 +330,29 @@
           "anchor": "automations"
         },
         {
+          "file": "ambient/automation-recipes.md",
+          "title": "Three automations to start with",
+          "description": "Flash the wall for the doorbell, dim the room at sunset, wake it when someone walks in."
+        },
+        {
+          "file": "ambient/automation-undo.md",
+          "title": "Automations, tries and Undo",
+          "description": "What happens to your show when you try a rule, when one runs by itself, and when you undo."
+        },
+        {
+          "file": "ambient/smart-home.md",
+          "title": "Connect your smart home",
+          "description": "Let your doorbell start a rule, let a rule switch your lights, and decide what a show may call."
+        },
+        {
           "file": "ambient/presence.md",
           "title": "Presence and the manual override",
           "description": "The room notices when somebody is there, and you can overrule it."
+        },
+        {
+          "file": "ambient/position-check.md",
+          "title": "If the projector is knocked",
+          "description": "Have lumap look, now and then, whether the picture still lands where it was scanned."
         },
         {
           "file": "ambient/after-a-restart.md",

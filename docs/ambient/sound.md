@@ -1,74 +1,74 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [pieces.md, ../perform/music.md]
 ---
 # Ambient sound
 
 Give a piece a sound that comes from where it is on the wall.
 
-**Sound.** A piece can make a sound (birdsong on the window light, a pet's footsteps, rain on
-the hallway). Where you hear it depends honestly on your connected speaker setup (configured under
-*Settings -> Speakers*, which automatically saves profiles per computer):
+A **soundscape** is a quiet sound that belongs to a piece: rain on the window, birds on the light, a fire.
 
-- **Surround speakers (4.0, 5.1, or 7.1):** Soundscapes, chimes, companion voice, and spatial cues pan smoothly across front, side, and rear speakers around the room (`WAVE_FORMAT_EXTENSIBLE` channel mapping + `<80 Hz` LFE subwoofer crossover). You can also switch on **Spread stereo songs to surround** (*Songs all round*) to fill room speakers softly at `-6 dB` behind you.
-- **Stereo speakers or headphones:** Sounds pan left to right across the front and grow quieter and duller the farther away they are down a hallway (`18,000 Hz` down to `1,500 Hz` or muffled to `900 Hz` behind cover). Front-vs-rear speaker panning is not simulated without rear speakers.
-- **Mono / Single speaker:** Every sound still plays clearly, centered on your speaker.
+**Before you start:** you need an ambient scene with a [piece](pieces.md) in it, and speakers.
 
-Use **"Find my speakers"** in *Settings -> Speakers* (a guided 3-knock wizard) whenever plugging into a new room receiver or swapping L/R cables, ending with a clock-direction chime check round the room. Knocks automatically pause during live shows and quiet hours.
+## Give a piece a sound
 
-A sound can follow a track (where a character is at each moment of its film), so it
-moves with what is seen and goes muffled while the character is behind a door. This is called
-**spatial sound**. *Near to far* on a piece sets the distance by hand: 0 is close to the wall, 1 is
-quiet and muffled.
+1. In the **Ambient** workspace, press **Customize** on the piece's card.
+2. Under Sound, press *Pick sound...* and choose a file. For one of lumap's own six, such as *Rain on the window* or
+   *Night garden*, use *Piece sound* in the [piece's settings](pieces.md#the-piece-inspector) instead.
+3. Press *Listen* to hear it once.
+4. Set *Level* for how loud it is, and *Near to far* for how far away it seems. Far is quiet and muffled, as from
+   down a hallway.
 
-lumap has six sounds of its own, such as *Rain on the window* and *Night garden*. A **drone** is one
-long, steady note under everything else; the *Tanpura drone* is the sound of the tanpura, an Indian
+You should hear it when the scene is up. It stops when a show takes over.
+
+A **drone** is one long, steady note under everything else. *Tanpura drone* is one, made of the sound of an Indian
 string instrument.
 
-Sounds play while the scene is up and stop when a show takes over. *Ambient sound* in the top bar and on
-the show-mode screen (the `M` key, `/ambient/sound`) mutes or hears them all at once;
-*Ambient sound level* sets how loud. In the Ambient workspace, each piece has a
-**Customize** button that opens a drawer under it: its own style (*Piece style*), whether it
-is a *Backdrop* that dims behind clocks and banners, and its sound (pick an audio file, set
-the piece's level and near-to-far distance (`depth`), attach or clear a spatial JSON track,
-and preview the sound once). **Settings** beside it shows what the piece shows in the panel
-on the right; *Back to Ambient* there returns to the room lamp. The phone remote also surfaces ambient sound mute and level controls whenever pieces have
-sound, plus a **Spatial Soundboard** mini-map where you can drag ambient loops onto walls or tap any wall to trigger a one-shot chime from that direction (surfacing accurate panning on **Surround** rigs, left-right panning + depth muffling on **Stereo**, and clear centered playback on **Mono** speakers). Each sound is made ready once with ffmpeg the first time
-it plays (a few seconds), into the computer's temporary folder.
+## Turn it all up, down or off
 
-Getting a sound ready never holds up the picture. A sound is decoded in the background and
-starts a moment later; a song on surround speakers starts the same way while lumap asks how
-many channels it has (asked once for each song). Whether ffplay is there is asked once, when
-lumap starts. A sound file that hangs ffmpeg is given up after a while and the sound stays
-silent. A sound that cannot be decoded says why on the status line, once for each file, and in
-the log.
+- **All the sounds on or off:** press `M`, or *Ambient sound* in the top bar, or *Hear the ambient sounds* under
+  **Timing, style & daylight**.
+- **How loud:** *Ambient sound level*, in the same place.
+- **From the phone:** the same controls are on the [phone remote](../interactive/phone-remote.md). Its
+  **Spatial Soundboard** is a small map of the room. Drag a sound onto a wall, or tap a wall to hear a chime
+  from there.
 
-The last moment of a sound is heard whole. When nothing plays any more, lumap lets ffplay play
-what it was sent to the end before it closes, waiting at most a few seconds and never holding
-up the picture, so a song or the room's last sound is not cut off.
+A sound you placed on a wall that way falls silent during a show, and comes back after it.
 
-Sound that stops reaching the speakers comes back by itself. When the speakers or headphones
-go away during a show (unplugged, or switched off), ffplay can stop taking sound without
-closing. After two seconds of that lumap stops it, says once on the status line that the sound
-stopped reaching the speakers, and starts another a second later, again and again until the
-speakers are back. The picture never waits for it, and neither does closing lumap or opening
-another show.
+## Where you hear it
 
-The wall loops belong to the show that is open. Opening another show, or starting a new one,
-stops the loops the last show was playing; the loops the next show has (its own, or the room's
-it takes in) start then. That is the same when the playlist, the demo or a saved spot brings
-the next show: its loops start without you touching them.
+This is called **spatial sound**, and it depends on your speakers.
 
-The wall loops follow the room as they play. A loop that was playing when you go live falls
-silent while the show has the room and comes back when the show ends; the room going to sleep,
-the evening wind-down, Focus and the ambient sound level change it the same way. Undo and redo
-of a loop you placed, moved or removed are heard at once. Moving a loop's surface, or the
-output it is on, moves where the loop is heard on the next frame.
+| Speakers | What you hear |
+|---|---|
+| **Surround** (4.0, 5.1 or 7.1) | Sounds come from around the room |
+| **Stereo**: two speakers, or headphones | Sounds move from left to right, and get quieter and duller farther away |
+| One speaker | Everything, from that speaker |
 
-A wall loop can play a piece's own sound in any format ffmpeg reads, not only WAV. The sound is
-decoded in the background the first time a loop plays it (each file once, however many loops
-play it), and its loop is silent until it is ready, then starts by itself; the picture never
-waits for it. A loop removed while its sound is being decoded never starts. When the sound
-cannot be played, or its file is not there any more, the status line says so once, naming the
-file, and that loop stays silent: lumap never plays another sound in its place. Remove the loop
-and place it again to try the file again.
+A sound can also follow a character in its film and go muffled behind a door. *Pick track...* on the piece's card
+takes the file that says where the character is.
+
+## Tell lumap where your speakers are
+
+Do this once for each set of speakers.
+
+1. Open **Menu > Settings...** and find **Speakers**.
+2. Press *Find my speakers*. lumap knocks three times on one speaker.
+3. Press the place on the clock where the sound came from, or *I heard nothing*. Do this for each speaker.
+4. Listen to the chime that goes round the room, and press *Yes, sounds right*.
+
+With surround speakers, *Songs all round* (Spread stereo songs to surround) plays a song softly behind you
+too. lumap does not knock during a show or in the quiet hours.
+
+## If it goes wrong
+
+- **No sound at all:** press `M`. Then see [No sound](../reference/troubleshooting.md#no-sound).
+- **A sound comes from the wrong side:** use *Swap left and right* in **Speakers**, or find your speakers again.
+- **The first time takes a few seconds:** lumap gets each sound ready once. The picture does not wait for it.
+- **One sound stays silent:** read the line at the bottom. It names a file that is missing or cannot be played.
+- **The speakers were unplugged:** plug them in. The sound comes back by itself.
+
+## Related
+
+- [Clocks that tick and chime](room-behaviors.md#clocks-that-tick-and-chime)
+- [Music for the show](../perform/music.md)
