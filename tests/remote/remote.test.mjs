@@ -47,6 +47,7 @@ test('the page is five tabs, a thumb bar for each, and no inline code', () => {
       '/remote-show.js',
       '/remote-companion.js',
       '/remote-play.js',
+      '/remote-window.js',
       '/remote-pointer.js',
       '/remote-wall.js',
       '/remote-cast.js',

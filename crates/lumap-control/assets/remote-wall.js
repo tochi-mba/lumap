@@ -204,24 +204,42 @@
     if ($('wall-empty')) $('wall-empty').hidden = true;
 
     const guest = state.role === 'guest' || state.role === 'game';
+    const windows = typeof sharedScreens === 'function' && mayUseWindows() ? sharedScreens() : null;
     syncList(list, orderedGroups, surf => surf.id, () => {
       const group = document.createElement('div');
       group.className = 'wall-group';
       return group;
     }, (group, surf) => {
       const here = filtered.filter(it => it.surface_id === surf.id);
-      const rows = [{ title: surf.name || surf.id }, ...(here.length ? here : [{ empty: true, id: surf.id }])];
-      syncList(group, rows, row => (row.kind ? itemKey(row) : row.empty ? 'empty' : 'title'), (now, row) => {
+      const shown = (windows || []).filter(s => (s.surfaces || []).includes(surf.id)
+        && (!query || (s.name || '').toLowerCase().includes(query)));
+      const on = [...here, ...shown.map(s => ({ ...s, window: true }))];
+      const rows = [{ title: surf.name || surf.id }, ...(on.length ? on : [{ empty: true, id: surf.id }])];
+      const keyOf = row => {
+        if (row.window) return `window:${row.id}`;
+        if (row.kind) return itemKey(row);
+        return row.empty ? 'empty' : 'title';
+      };
+      syncList(group, rows, keyOf, (now, row) => {
+        if (row.window) return makeWindowRow(now);
         if (row.kind) return makeWallRow(now);
         if (row.empty) return makeEmptyWall(now);
         const title = document.createElement('div');
         title.className = 'wall-group-title';
         return title;
       }, (el, row) => {
-        if (row.kind) drawWallRow(el, row);
+        if (row.window) drawWindowRow(el, row);
+        else if (row.kind) drawWallRow(el, row);
         else if (!row.empty) setText(el, row.title);
         else {
           el.children[1].hidden = !items.length;
+          if (windows && !el.children[2]) {
+            const pageBtn = document.createElement('button');
+            pageBtn.className = 'chip';
+            pageBtn.textContent = '+ Web page';
+            onTap(pageBtn, () => startPage({ surface: el.liveItem.id }));
+            el.appendChild(pageBtn);
+          }
           Array.from(el.children).forEach(btn => { btn.disabled = guest || !sync.online; });
         }
       });
@@ -767,6 +785,9 @@
         getSurfaces: wallSurfaces,
         getAimSurface: () => (state.phone_pointers || []).find(p => p.active && p.aim_surface_id)?.aim_surface_id || (wallSurfaces()[0]?.id || ''),
         onToast: toast,
+        // The link itself on the wall, not its code (remote-window.js).
+        canOpenPage: () => typeof mayUseWindows === 'function' && mayUseWindows(),
+        openPage: (link, surface) => startPage({ link, surface }),
       });
     }
     const palSlot = $('palette-sampler-mount');

@@ -269,6 +269,7 @@ button.wide { width: 100%; }
 .wall-badge.pin { background: var(--warn); }
 .wall-badge.wall_button { background: var(--live); }
 .wall-badge.companion { background: #c59bff; }
+.wall-badge.screen { background: var(--text); border-radius: 2px; }
 .wall-group { margin-top: 10px; }
 .wall-group-title {
   font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted);
@@ -331,13 +332,15 @@ button.wide { width: 100%; }
 .tap-more:empty { display: none; }
 /* With a sheet open the bar holds Blackout alone, above the shade: nothing covers it. */
 .sheet-open .thumbbar { z-index: 55; }
+.sheet-open .toasts { z-index: 60; }
 .sheet-open .thumb-set { display: none; }
 .sheet-open .sheet { bottom: calc(var(--bar) + env(safe-area-inset-bottom, 0px)); max-height: 76vh; }
 .thumbbar #blackout { color: var(--danger); border-color: var(--danger); }
 .thumbbar #blackout[aria-pressed="true"] { background: var(--danger); color: var(--ink); }
 /* Waiting for lumap: everything but Blackout is dimmed, for a tap would not be sent. */
 .waiting .wall-line { display: none; }
-.waiting main, .waiting .sheet, .waiting .thumb-set, .waiting #record { opacity: .5; }
+/* What a sheet holds is dimmed, not the sheet: the page behind would show through it. */
+.waiting main, .waiting .sheet:not(.window-sheet) > *, .waiting .window-work, .waiting .window-off, .waiting .thumb-set, .waiting #record { opacity: .5; }
 .waiting .dimmed { opacity: 1; }
 .wall-line { padding: 9px 12px; background: var(--panel); border-inline-start: 3px solid var(--info); overflow-wrap: anywhere; }
 @media (orientation: landscape) {
@@ -432,6 +435,68 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; min-h
 .pocket-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
 .pocket-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pocket-actions a, .pocket-actions button { min-height: 44px; min-width: 44px; }
+/* A web page on a surface, and a shared window worked from here (remote-window.js). */
+#window-card textarea { min-height: 76px; }
+#window-card select, .page-open, #window-type-row button, #window-pair button { min-height: 48px; }
+.window-off, #window-ask-go, #window-show, #page-code { min-height: 48px; }
+.page-open, .window-off { margin-top: 6px; overflow-wrap: anywhere; }
+#window-sheet input { min-height: 48px; }
+.sheet-open #window-sheet {
+  bottom: max(calc(var(--bar) + env(safe-area-inset-bottom, 0px)), var(--keys, 0px));
+  max-height: calc(100vh - max(var(--bar), var(--keys, 0px)) - 16px);
+  max-height: calc(100dvh - max(calc(var(--bar) + env(safe-area-inset-bottom, 0px)), var(--keys, 0px)) - 16px - env(safe-area-inset-top, 0px));
+  overscroll-behavior: contain;
+}
+.window-sheet .sheet-head { position: sticky; top: -14px; z-index: 2; margin: -14px -14px 8px; padding: 12px 14px 6px; background: var(--panel); }
+.window-sheet .sheet-head > div { min-width: 0; }
+.window-sheet h2 { display: block; font-size: 16px; color: var(--text); text-transform: none; letter-spacing: 0; margin: 0; overflow-wrap: anywhere; }
+.window-sheet h2:focus-visible { outline: none; }
+.window-sheet .muted { font-size: 12px; color: var(--muted); }
+/* One finger is a tap or a scroll of the window; two still zoom the page. */
+.window-view {
+  position: relative; min-height: 120px; display: grid; place-items: center; overflow: hidden;
+  background: #000; border-radius: 8px; cursor: crosshair; touch-action: pinch-zoom;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.window-view img { display: block; max-width: 100%; max-height: 44vh; width: auto; height: auto; pointer-events: none; }
+.window-view.old img { opacity: .5; }
+.window-wait {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; width: fit-content; max-width: calc(100% - 16px); margin: 0 auto;
+  padding: 6px 10px; border-radius: 8px; font-size: 13px; line-height: 1.35; text-align: center;
+  color: var(--text); background: rgba(17, 21, 18, .9); pointer-events: none;
+}
+#window-marks { position: absolute; inset: 0; pointer-events: none; }
+.window-mark {
+  position: absolute; width: 34px; height: 34px; border-radius: 50%; transform: translate(-50%, -50%);
+  border: 3px solid var(--signal); box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--ink);
+}
+.window-mark.landed { background: var(--signal); }
+.window-mark.missed { border-color: var(--live); border-style: dashed; }
+.window-says { min-height: 52px; }
+.window-parts:has(> .window-work[hidden]) .window-says { min-height: 0; }
+.window-says .notice { margin: 4px 0; }
+.window-buttons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.window-buttons button { grid-column: span 3; min-height: 56px; padding-inline: 6px; font-size: 15px; overflow-wrap: anywhere; }
+.window-buttons button[data-button="quieter"],
+.window-buttons button[data-button="louder"],
+.window-buttons button[data-button="mute"] { grid-column: span 2; }
+.window-buttons button[data-button="play"] { grid-column: 1 / -1; background: var(--signal); color: var(--ink); border-color: var(--signal); }
+#window-type-row button { flex: none; }
+#window-text.masked { -webkit-text-security: disc; }
+#window-more { margin: 10px 0; }
+#window-more summary { min-height: 44px; padding: 12px 0; cursor: pointer; font-size: 14px; }
+#window-more .row-name { margin-bottom: 6px; }
+#window-keys button { min-width: 44px; }
+/* While the phone's keyboard is up: the picture and what is typed, and nothing between them. */
+.typing .window-buttons, .typing #window-hint, .typing #window-note { display: none; }
+.typing .window-view img { max-height: 26vh; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .sheet-open #window-sheet { max-width: none; padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)); }
+  .window-parts { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+  .window-parts:has(> .window-work[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .window-view img { max-height: calc(100vh - var(--bar) - 130px); }
+}
+
 /* The seat: whose colour this phone has on the wall, in words too. */
 .seat-band {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0;

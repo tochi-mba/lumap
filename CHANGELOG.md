@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- From the phone remote you can paste a link, such as a YouTube film, to put it on a surface, then tap, scroll, type and use big play and volume buttons on a live picture of it, once somebody at the computer says yes.
 - Hand tracking follows a hand once it has found it: it is found further away, keeps drawing when missed for a moment, and nobody else's hand takes over; the torch no longer jumps to a glint or a lamp.
 - Hands draw steadily and signs count only when held; a fist held for a second wipes the paint and Undo brings it back, corners no longer jump, the hand ring stays off the wall in a live show unless somebody paints by hand, and *Try your hand* shows whether lumap sees you and what to do.
 - Advice about where to put the camera is now measured with the projector's light, says where to stand next and what that brings, and *Scan the room* is the first button on the camera card.

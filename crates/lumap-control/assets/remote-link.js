@@ -155,6 +155,7 @@ function lock(reason) {
   endPlay('');
   cancelAllHolds();
   globalThis.lumapWallMenu?.close();
+  forgetWindows();
   showCompanionView = false;
   syncViewTimer();
   letSleep();
@@ -224,30 +225,35 @@ function letIn() {
   keepAwake();
 }
 
-async function submitPin() {
-  const input = $('pin-input');
-  const error = $('pin-error');
-  error.textContent = '';
+// Hands lumap a PIN. `error` is empty when it was taken; `role` is what the phone may do now, and
+// `known` whether lumap remembers this phone (a PIN made for one phone), not only lets it in.
+async function pairWith(pin) {
   let res;
   try {
     res = await fetch('/api/pair', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ pin: input.value.trim() }),
+      body: JSON.stringify({ pin }),
     });
   } catch (e) {
-    error.textContent = 'lumap cannot be reached. Is this phone on the same Wi-Fi?';
-    return;
+    return { error: 'lumap cannot be reached. Is this phone on the same Wi-Fi?' };
   }
-  if (res.ok) {
-    letIn();
-    return;
-  }
-  let why = '';
-  try { why = (await res.json()).error || ''; } catch (e) { /* not JSON */ }
-  error.textContent = !why || why === 'invalid pin'
-    ? 'That PIN is not right. Check it in lumap and type it again.'
-    : why;
+  let said = null;
+  try { said = await res.json(); } catch (e) { /* not JSON */ }
+  if (res.ok) return { error: '', role: said && said.role, known: !!(said && said.phone) };
+  const why = (said && said.error) || '';
+  return {
+    error: !why || why === 'invalid pin'
+      ? 'That PIN is not right. Check it in lumap and type it again.'
+      : why,
+  };
+}
+
+async function submitPin() {
+  setText($('pin-error'), '');
+  const { error } = await pairWith($('pin-input').value.trim());
+  if (error) setText($('pin-error'), error);
+  else letIn();
 }
 
 function bindLink() {

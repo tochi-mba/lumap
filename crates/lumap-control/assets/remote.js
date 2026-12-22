@@ -1,7 +1,7 @@
 // lumap phone remote: live sync, roles, tabs, the thumb bar and the Show and Room tabs.
-// remote-live.js (how an update meets a person's hands) and remote-companion.js (the Companion
-// and Game tabs) load after this file, then remote-ask.js,
-// which adds the Ask tab and starts the page with boot().
+// remote-live.js (how an update meets a person's hands), remote-companion.js (the Companion and
+// Game tabs) and remote-window.js (web pages and shared windows) load after this file, then
+// remote-ask.js, which adds the Ask tab and starts the page with boot().
 // No framework and no build step: lumap-control serves this file as it is.
 'use strict';
 
@@ -32,7 +32,7 @@ const blankState = () => ({
   role: 'full', name: '', output_names: {}, surface_names: {}, has_lamp: undefined,
   params: {}, cues: [], current: null, go: undefined, recording: false,
   transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null, room_edges: null,
-  memory_pins: null,
+  memory_pins: null, window: null,
   secure_port: null, wall: '',
 });
 const state = blankState();
@@ -394,6 +394,7 @@ function applyState(s) {
   state.style_packs = s.style_packs || null;
   state.room_edges = s.room_edges || null;
   state.memory_pins = s.memory_pins || null;
+  state.window = s.window || null;
   state.secure_port = s.secure_port || null;
   state.wall = s.wall || '';
   applyRole(s.role);
@@ -600,6 +601,7 @@ function render() {
   renderLamp();
   renderCompanion();
   renderGame();
+  renderWindow();
   if (typeof renderAsk === 'function') renderAsk();
 }
 
@@ -833,6 +835,7 @@ function boot() {
   bindRoom();
   bindCompanion();
   bindGame();
+  bindWindow();
   cancelBlackoutHold = bindHold($('blackout'),
     () => setParam('/show/blackout', !state.params['/show/blackout'], $('blackout')),
     () => state.params['/show/blackout'] ? 'Release the blackout?' : 'Black out the show?',

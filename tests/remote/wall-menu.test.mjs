@@ -101,6 +101,7 @@ test('strict web hygiene: no inline JS/CSS, no HTML sinks, no en/em dashes', () 
       '/remote-show.js',
       '/remote-companion.js',
       '/remote-play.js',
+      '/remote-window.js',
       '/remote-pointer.js',
       '/remote-wall.js',
       '/remote-cast.js',
@@ -409,4 +410,29 @@ test('focus goes into the sheet, stays in it with Tab, and returns to the row', 
   h.tap(h.$('item-sheet-close'));
   assert.equal(h.document.activeElement, row);
   assert.equal(h.all('main')[0].inert, false);
+});
+
+test('a shared window is a row of its surface, and an empty surface takes a web page', async () => {
+  const h = loadWall();
+  const screen = {
+    id: 'screen', name: 'youtube.com', surfaces: ['desk'], page: true, buttons: ['play'], trouble: null, note: null,
+  };
+  const state = sampleRoomState({ window: { can_open: true, opening: null, screens: [screen], n: 0 } });
+  state.wall_items = state.wall_items.filter(it => it.surface_id === 'wall');
+  await h.push('state', state);
+  h.tap(h.tab('room'));
+  await settle();
+  const desk = () => h.$('wall-items-list').children[1];
+  assert.equal(desk().children.length, 2, 'its name and the window');
+  assert.equal(desk().children[1].getAttribute('aria-label'), 'Use youtube.com on Desk');
+  h.tap(desk().children[1]);
+  assert.equal(h.$('window-sheet').hidden, false);
+  assert.equal(h.$('window-title').textContent, 'youtube.com');
+  h.tap(h.$('window-close'));
+
+  await h.push('patch', { set: { window: { can_open: true, opening: null, screens: [], n: 0 } } });
+  const web = desk().children[1].children.find(b => b.textContent === '+ Web page');
+  h.tap(web);
+  assert.equal(h.$('page-surface').value, 'desk');
+  assert.equal(h.document.activeElement, h.$('page-link'));
 });

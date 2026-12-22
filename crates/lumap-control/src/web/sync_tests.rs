@@ -535,6 +535,7 @@ fn the_pages_files_are_served_to_anyone_and_always_checked_again() {
         "/remote-show.js",
         "/remote-companion.js",
         "/remote-play.js",
+        "/remote-window.js",
         "/remote-ask.js",
         "/remote-terms.js",
         "/manifest.webmanifest",

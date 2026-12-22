@@ -200,3 +200,26 @@ test('mountCastPanel casts via direct pick, blocks invalid URL, and sends undo/p
   assert.equal(upCalls[0][0], '/api/cast/upload');
   assert.equal(upCalls[0][1]['x-lumap-cast-kind'], 'image');
 });
+
+test('a link to cast is one tap from being opened as a page, where this phone may', () => {
+  const h = load();
+  const host = h.document.createElement('div');
+  const opened = [];
+  let may = false;
+  const panel = LumapCast.mountCastPanel(host, {
+    document: h.document,
+    fetch: async () => { throw new Error('nothing is sent'); },
+    getSurfaces: () => [{ id: 'desk', name: 'Desk', occupant: null }],
+    getAimSurface: () => 'desk',
+    canOpenPage: () => may,
+    openPage: (link, surface) => opened.push([link, surface]),
+  });
+  const find = id => host.querySelector(`#${id}`);
+  assert.equal(find('cast-page-btn').hidden, true);
+  may = true;
+  panel.refresh();
+  assert.equal(find('cast-page-btn').hidden, false);
+  find('cast-payload-input').value = 'https://example.com/film';
+  h.tap(find('cast-page-btn'));
+  assert.deepEqual(opened, [['https://example.com/film', 'desk']]);
+});

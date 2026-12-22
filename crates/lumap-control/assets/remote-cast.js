@@ -259,6 +259,7 @@
     const getAimSurface = deps?.getAimSurface || (() => null);
     const onToast = deps?.onToast || deps?.toast || (() => {});
     const onBuzz = deps?.buzz || (() => {});
+    const canOpenPage = deps?.canOpenPage || (() => false);
 
     let selectedKind = 'url';
     let selectedSurface = null;
@@ -308,6 +309,14 @@
     sendBtn.id = 'cast-send-btn';
     sendBtn.textContent = 'Send to wall';
 
+    // A link is cast as a code to scan. Whoever wants the page itself is one tap from it.
+    const pageBtn = doc.createElement('button');
+    pageBtn.type = 'button';
+    pageBtn.className = 'chip wide';
+    pageBtn.id = 'cast-page-btn';
+    pageBtn.textContent = 'Open the page itself instead';
+    pageBtn.hidden = true;
+
     const statusLine = doc.createElement('div');
     statusLine.className = 'empty cast-status';
     const undoBtn = doc.createElement('button');
@@ -345,6 +354,7 @@
         return chip;
       }));
       refreshWallLabel();
+      pageBtn.hidden = selectedKind !== 'url' || !canOpenPage();
     }
 
     async function submitCast(targetSurface, flickData) {
@@ -415,6 +425,7 @@
       const isMedia = selectedKind === 'image' || selectedKind === 'video';
       input.hidden = isMedia;
       fileBtn.hidden = !isMedia;
+      pageBtn.hidden = selectedKind !== 'url' || !canOpenPage();
       if (selectedKind === 'url') input.placeholder = 'https://...';
       else if (selectedKind === 'text_note') input.placeholder = 'Write a note for the wall...';
       else if (selectedKind === 'ambient_preset') input.placeholder = 'Ambient preset name...';
@@ -459,6 +470,7 @@
     });
 
     sendBtn.addEventListener('click', () => submitCast(null, null));
+    pageBtn.addEventListener('click', () => deps.openPage(input.value, selectedSurface || getAimSurface()));
     undoBtn.addEventListener('click', async () => {
       await fetchImpl('/api/cast/undo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
       undoBtn.hidden = true;
@@ -475,7 +487,7 @@
       statusLine.textContent = 'Kept in room.';
     });
 
-    card.append(heading, kindRow, wallChips, input, fileInput, fileBtn, flickPad, sendBtn, statusLine, undoBtn, pinBtn);
+    card.append(heading, kindRow, wallChips, input, fileInput, fileBtn, flickPad, sendBtn, pageBtn, statusLine, undoBtn, pinBtn);
     container.appendChild(card);
     renderWalls();
 

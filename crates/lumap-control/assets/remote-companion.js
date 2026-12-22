@@ -144,8 +144,12 @@ async function askLumap(url, body, onWait) {
     if (entry) clearTimeout(entry.timer);
     pendingTaps.delete(id);
   };
+  // Given up when the link drops or the page goes out of sight, so it never lands late.
+  const flight = droppable(null);
   try {
-    const res = await pageFetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    const res = await pageFetch(url, {
+      method: 'POST', headers, body: JSON.stringify(body), ...(flight ? { signal: flight.signal } : {}),
+    });
     // No stream to answer on, or a lumap that answers at once.
     if (res.status === 202) return await outcome;
     drop();
@@ -154,7 +158,9 @@ async function askLumap(url, body, onWait) {
     return { ok: false, error: (said && said.error) || `error ${res.status}` };
   } catch (e) {
     drop();
-    return { ok: false, error: 'lumap cannot be reached.' };
+    return { ok: false, error: (flight && flight.why) || 'lumap cannot be reached.' };
+  } finally {
+    answered(flight);
   }
 }
 

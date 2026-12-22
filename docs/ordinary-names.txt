@@ -2589,10 +2589,22 @@ Smoke alarm, Doorbell
 A phone asks
 Allow this phone
 Always let this phone open web pages
+Ask the computer
+Drag
+Hide what I type
 Leave it
+More keys and presses
 No, not now
 Open it
+Open it and let this phone work it
+Paste a link, such as a YouTube film
+Put it on
+Put web page on the wall
 Show the link as a QR code
 Stop opening it
+Take the page off the wall
+The buttons
+Type into the window
 Web page
 Web page on the wall
+Web pages and windows

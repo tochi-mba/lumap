@@ -113,6 +113,18 @@
       <div id="wall-items-list" class="wall-items"></div>
       <div id="wall-empty" class="empty" hidden>No mapped walls or items yet.</div>
     </div>
+    <div class="card" id="window-card" data-roles="full" hidden>
+      <h2>Web pages and windows</h2>
+      <div id="window-list"></div>
+      <div id="page-why" class="notice warn" hidden></div>
+      <div class="row"><textarea id="page-link" rows="2" maxlength="4000" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="Paste a link, such as a film on YouTube" aria-label="Link of the web page"></textarea><button id="page-paste" class="chip" hidden>Paste</button></div>
+      <div id="page-found" class="empty"></div>
+      <div class="row" id="page-surface-row"><label for="page-surface">Show it on</label><select id="page-surface"></select></div>
+      <button id="page-open" class="primary wide page-open">Put it on the wall</button>
+      <div id="page-busy" class="busy" role="status" hidden><span class="spinner" aria-hidden="true"></span><span id="page-busy-text"></span></div>
+      <div id="page-says" class="notice" role="status" hidden></div>
+      <button id="page-code" class="wide page-open" hidden>Show the link as a QR code</button>
+    </div>
     <div id="cast-panel-slot" data-roles="full room"></div>
 
     <div class="card" id="pointer-card" data-roles="full room guest">
@@ -497,6 +509,80 @@
   <div id="sheet-special-actions" class="sheet-section chips" hidden></div>
 </div>
 
+<div id="window-sheet-backdrop" class="sheet-backdrop" hidden></div>
+<div id="window-sheet" class="sheet window-sheet" role="dialog" aria-modal="true" aria-labelledby="window-title" hidden>
+  <div class="sheet-head">
+    <div>
+      <h2 id="window-title">Window</h2>
+      <div id="window-where" class="muted"></div>
+    </div>
+    <button id="window-close" class="chip sheet-close" aria-label="Close the window's controls">Close</button>
+  </div>
+  <div class="window-parts">
+    <div class="window-look">
+      <div id="window-use" hidden>
+        <div id="window-view" class="window-view" role="group" aria-label="The window's picture. Tap to press, drag to scroll.">
+          <img id="window-picture" alt="" draggable="false" hidden>
+          <div id="window-wait" class="window-wait">The picture is on its way...</div>
+          <div id="window-marks" aria-hidden="true"></div>
+        </div>
+        <button id="window-show" class="primary wide" hidden>Turn the picture on</button>
+        <div id="window-hint" class="empty">Tap to press, drag to scroll.</div>
+      </div>
+      <div class="window-says"><div id="window-says" class="notice" role="status" hidden></div></div>
+      <div id="window-trouble" class="notice warn" hidden></div>
+      <div id="window-note" class="notice" hidden></div>
+      <div id="window-pair" hidden>
+        <div id="window-pair-why" class="notice"></div>
+        <div class="row">
+          <input type="password" id="window-pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6-digit PIN" aria-label="PIN from the computer">
+          <button id="window-pair-go" class="primary">Pair</button>
+        </div>
+        <div id="window-pin-says" class="lock-why" role="status"></div>
+      </div>
+      <div id="window-ask" hidden>
+        <p class="lock-why">The computer has to say yes before this phone can see this window and press in it.</p>
+        <button id="window-ask-go" class="primary wide">Ask the computer</button>
+      </div>
+      <div id="window-busy" class="busy" role="status" hidden><span class="spinner" aria-hidden="true"></span><span id="window-busy-text"></span></div>
+    </div>
+    <div id="window-work" class="window-work" hidden>
+      <div id="window-buttons" class="window-buttons" role="group" aria-label="Playing and sound"></div>
+      <div class="row" id="window-type-row">
+        <input type="text" id="window-text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Type into the window" aria-label="Type into the window" aria-describedby="window-type-hint">
+        <button id="window-type">Type it</button>
+      </div>
+      <div id="window-type-hint" class="empty">Enter on the phone's keyboard types it and presses Enter.</div>
+      <button id="window-mask" class="chip" aria-pressed="false">Hide what I type</button>
+      <details id="window-more">
+        <summary>More keys and presses</summary>
+        <div class="chips" id="window-keys" role="group" aria-label="Keys">
+          <button class="chip" data-key="enter">Enter</button>
+          <button class="chip" data-key="backspace">Backspace</button>
+          <button class="chip" data-key="tab">Tab</button>
+          <button class="chip" data-key="esc">Esc</button>
+          <button class="chip" data-key="space">Space</button>
+          <button class="chip" data-key="left">Left</button>
+          <button class="chip" data-key="right">Right</button>
+          <button class="chip" data-key="up">Up</button>
+          <button class="chip" data-key="down">Down</button>
+        </div>
+        <div class="chips">
+          <button id="window-page-up" class="chip">Scroll up</button>
+          <button id="window-page-down" class="chip">Scroll down</button>
+        </div>
+        <div class="row-name" id="window-press-name">A tap on the picture</div>
+        <div class="chips" id="window-press" role="group" aria-labelledby="window-press-name">
+          <button class="chip lit" data-press="left" aria-pressed="true">Presses once</button>
+          <button class="chip" data-press="double" aria-pressed="false">Presses twice</button>
+          <button class="chip" data-press="right" aria-pressed="false">Presses the right button</button>
+        </div>
+      </details>
+    </div>
+  </div>
+  <button id="window-off" class="wide window-off" hidden>Take the page off the wall</button>
+</div>
+
 <footer class="thumbbar" id="thumbbar">
   <div class="thumb-set" data-for="show">
     <button id="cue-back" data-roles="full show"><span class="tap-word">Back</span><small id="back-to" class="tap-more"></small></button>
@@ -546,6 +632,7 @@
 <script src="/remote-show.js"></script>
 <script src="/remote-companion.js"></script>
 <script src="/remote-play.js"></script>
+<script src="/remote-window.js"></script>
 <script src="/remote-pointer.js"></script>
 <script src="/remote-wall.js"></script>
 <script src="/remote-cast.js"></script>
