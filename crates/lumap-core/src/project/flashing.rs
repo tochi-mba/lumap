@@ -63,9 +63,6 @@ impl GeneratorKind {
             Self::Noise => 0.4,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,
-            // Small lights, but many: its raindrops pass a place 0.6 times a second, and the
-            // edge of its water or its lightning adds under 0.3. Rounded up.
-            Self::CloudOfItsOwn => 1.0,
             _ => return None,
         };
         Some((at_one * f64::from(speed.abs())) as f32)

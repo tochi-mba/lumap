@@ -4,12 +4,12 @@
 //! a short rainbow come out, the wisp looks pleased, and it grows back. One round takes
 //! [`ROUND`] seconds at speed 1.
 //!
-//! It lights a room with people in it, so everything in it comes and goes slowly enough by how
-//! it is drawn. A lane of rain lets one drop go every [`DROP_EVERY`] seconds and no lane
-//! overlaps another; the lightning is a soft glow once in [`GLOW_EVERY`] seconds, well inside
-//! the cloud, where no rain shows; and nothing answers a single beat of the music, only its slow
-//! swell. `GeneratorKind::flashes_per_second` holds its speed, so at the fastest it is drawn no
-//! place brightens more than three times a second.
+//! It lights a room with people in it, and it is safe by how it is drawn, at any speed lumap runs
+//! (ten times is the most) and whatever the music does. The rain, the water's edge, the boat and
+//! the lightning each change the light by less than a tenth of full light, the least that counts
+//! as a flash. What is brighter (the cloud and its face) drifts so slowly that at ten times its
+//! speed one place should brighten no more than twice a second. No beat is answered, and the look
+//! keeps no song's time, so nothing but its speed can hurry it.
 //!
 //! What it costs: six circles a pixel in the cloud's box, some twenty short drops, and one look
 //! at each pixel of the water. The rainbow's box is looked at only while there is a rainbow.
@@ -29,6 +29,8 @@ const WISP: f64 = 0.42;
 const DEEP: f64 = 0.165;
 /// How high its two waves are, in the same measure.
 const WAVES: (f64, f64) = (0.004, 0.003);
+/// How many seconds each takes to pass.
+const SWELLS: (f64, f64) = (18.0, 27.0);
 /// Seconds between two drops in one lane.
 const DROP_EVERY: f64 = 1.7;
 /// How far a drop falls in a second, and how long its streak is (the square measure).
@@ -36,20 +38,27 @@ const FALL: f64 = 0.28;
 const STREAK: f64 = 0.075;
 /// How many lanes of rain are as wide as the whole cloud: few, so the streaks are fat.
 const LANES: f64 = 15.0;
-/// Seconds from one glow of lightning to the next: the look's cycle, so that a look that keeps
-/// the song's beat glows on one.
-const GLOW_EVERY: f64 = 8.0;
-/// How long a glow takes to rise and to die away. At the fastest this look is drawn (three
-/// times speed 1) it still rises over a fifth of a second.
-const GLOW_RISE: f64 = 0.6;
-const GLOW_FALL: f64 = 2.0;
-/// The most light a glow adds, of full light.
-const GLOW_MOST: f64 = 0.25;
+/// Seconds from one glow of lightning to the next. At ten times speed 1 that is under one a
+/// second.
+const GLOW_EVERY: f64 = 12.0;
+/// How long a glow takes to rise and to die away: at ten times speed 1 it still rises over a
+/// fifth of a second.
+const GLOW_RISE: f64 = 2.0;
+const GLOW_FALL: f64 = 3.0;
+/// The most light a glow adds, of full light: on the grey of a raining cloud, less than a flash.
+const GLOW_MOST: f64 = 0.1;
 
-const RAIN: [f64; 3] = [0.36, 0.52, 0.72];
+/// The rain's colour gives a twelfth of full light at the most, in a white tint. Drops pass a
+/// place many times a second when the look runs fast; brighter than a tenth, each would be a
+/// flash.
+const RAIN: [f64; 3] = [0.22, 0.32, 0.45];
+/// The water, and what the light along its top adds: together as dim as the rain, for its waves.
+const WATER: [f64; 3] = [0.04, 0.12, 0.22];
+const LIP: [f64; 3] = [0.18, 0.20, 0.20];
 const SUN: [f64; 3] = [0.78, 0.62, 0.32];
-const HULL: [f64; 3] = [0.78, 0.77, 0.72];
-const SAIL: [f64; 3] = [0.62, 0.62, 0.6];
+/// The boat's, under a tenth of full light as well: it bobs, drifts and sails off.
+const HULL: [f64; 3] = [0.34, 0.33, 0.31];
+const SAIL: [f64; 3] = [0.3, 0.3, 0.29];
 
 /// The cloud's puffs: where each is (across and down from the cloud's middle) and how big, in
 /// cloud widths. Its underside is cut flat at [`BASE`].
@@ -64,6 +73,10 @@ const PUFFS: [(f64, f64, f64); 6] = [
 const BASE: f64 = 0.17;
 /// How far the cloud bobs up and down (the square measure).
 const BOB: f64 = 0.005;
+/// How far the cloud wanders in a second at the most, and for how much of a round it does: it
+/// sits still as a wisp. Its eyes pass a place one after the other, and on a wisp they are close.
+const WANDER: f64 = 0.006;
+const WANDERS: f64 = 90.0;
 
 /// How far the round has come at time `t`, `0..ROUND`.
 fn round(t: f64) -> f64 {
@@ -109,8 +122,8 @@ fn tide(u: f64, r: f64, waves: f64) -> f64 {
 
 /// How high the water stands `u` across the picture at time `t`, waves and all.
 fn level(u: f64, t: f64) -> f64 {
-    let waves = WAVES.0 * (TAU * (2.3 * u - t / 6.0)).sin()
-        + WAVES.1 * (TAU * (1.1 * u + t / 9.0) + 1.0).sin();
+    let waves = WAVES.0 * (TAU * (2.3 * u - t / SWELLS.0)).sin()
+        + WAVES.1 * (TAU * (1.1 * u + t / SWELLS.1) + 1.0).sin();
     tide(u, round(t), waves)
 }
 
@@ -143,9 +156,13 @@ impl Cloud {
         let full = (0.4 * c.ax).min(0.66);
         let room = (0.5 * c.ax - 0.52 * full - 0.03).max(0.0);
         let sway = (0.06 + 0.5 * (c.ax - 1.0)).min(room);
+        // How far round its way it gets in one round. A smooth step is at its quickest half way,
+        // one and a half times its mean.
+        let stride = (WANDER * WANDERS / 1.5 / sway).min(2.0);
+        let gone = (t / ROUND).floor() + smoothstep(0.0, WANDERS, round(t));
         Self {
-            x: sway * (TAU * t / 90.0).sin(),
-            y: -0.5 * c.ay + 0.05 + 0.34 * full + BOB * (TAU * t / 7.0).sin(),
+            x: sway * (stride * gone).sin(),
+            y: -0.5 * c.ay + 0.05 + 0.34 * full + BOB * (TAU * t / 24.0).sin(),
             wide: full * size(round(t)),
             full,
         }
@@ -300,7 +317,11 @@ fn draw_water(dots: &mut [[f64; 3]], c: &Canvas, t: f64) {
         for y in first..c.h {
             let under = (c.uv(x, y).1 - top) * c.ay;
             let lip = (-(under / 0.014).powi(2)).exp();
-            let water = [0.04 + 0.3 * lip, 0.12 + 0.42 * lip, 0.22 + 0.45 * lip];
+            let water = [
+                WATER[0] + LIP[0] * lip,
+                WATER[1] + LIP[1] * lip,
+                WATER[2] + LIP[2] * lip,
+            ];
             let dot = &mut dots[y as usize * wide + x as usize];
             lay(dot, water, there * cover(under, c.px));
         }
@@ -314,7 +335,7 @@ fn draw_boat(dots: &mut [[f64; 3]], c: &Canvas, t: f64, full: f64) {
     if there <= 0.0 {
         return;
     }
-    let rocks = 0.3 + 0.06 * (TAU * t / 40.0).sin();
+    let rocks = 0.3 + 0.06 * (TAU * t / 90.0).sin();
     let u = rocks + (0.86 - rocks) * smoothstep(112.0, 142.0, r);
     let half = 0.11 * full;
     let px = c.px / half;
@@ -324,7 +345,8 @@ fn draw_boat(dots: &mut [[f64; 3]], c: &Canvas, t: f64, full: f64) {
         // In half boat lengths from the waterline.
         let (q, p) = (dx.abs() / half, dy / half);
         let hull = (1.0 - 0.8 * (p + 0.35) - q).min(p + 0.35).min(0.15 - p);
-        let sail = (0.65 * (p + 1.1) - q).min(-0.3 - p);
+        // Its foot is behind the hull, so there is no gap between them.
+        let sail = (0.65 * (p + 1.1) - q).min(-0.2 - p);
         lay(&mut dots[i], SAIL, there * cover(sail, px));
         lay(&mut dots[i], HULL, there * cover(hull, px));
     });
@@ -355,13 +377,13 @@ fn draw_cloud(dots: &mut [[f64; 3]], c: &Canvas, t: f64, cloud: Cloud, glow: f64
     let wide = cloud.wide;
     let px = c.px / wide;
     let soft = 0.045_f64.max(1.5 * px);
-    let pale = 0.72 - 0.2 * storm(r);
+    let pale = 0.72 - 0.26 * storm(r);
     let feels = mood(r);
     // Too small to be a face, it has none.
     let seen = 0.65 * smoothstep(22.0, 36.0, 1.0 / px);
     let mut puffs = PUFFS;
     for (k, puff) in puffs.iter_mut().enumerate() {
-        puff.2 *= 1.0 + 0.04 * (TAU * t / 12.0 + 1.7 * k as f64).sin();
+        puff.2 *= 1.0 + 0.04 * (TAU * t / 30.0 + 1.7 * k as f64).sin();
     }
     let reach = (0.52 * wide, 0.34 * wide);
     c.around(place(c, cloud.x, cloud.y), reach, |i, dx, dy| {

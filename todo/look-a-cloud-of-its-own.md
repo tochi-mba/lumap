@@ -14,8 +14,8 @@ this order:
 
 1. Prove it: the commands, the renders and the frame time in
    docs/plans/untested/look-a-cloud-of-its-own.md.
-2. The mood dial (drizzle, storm, snow). `library::render` is not told the dial, so it needs an arm
-   of its own in `render_tuned` (crates/lumap-sources/src/generator/helpers.rs), a `Dial` in
+2. The mood dial (drizzle, storm, snow). It needs an arm in
+   `library::render_dialled` (crates/lumap-sources/src/generator/library/mod.rs), a `Dial` in
    crates/lumap-core/src/project/generators.rs (default the storm) and its place in the pinned
    list in crates/lumap-core/src/project/dial_tests.rs. `look_dial`
    (crates/lumap-app/src/editor/panels/source_settings.rs) only draws a number slider: a mood
@@ -24,6 +24,10 @@ this order:
 3. Follow the weather widget, with its two lines in the settings. A look is told nothing about
    the show's other sources today, so typed words have to be handed to it from `SourceSet`.
 4. The docs, the changelog and the words "fifty-nine".
+
+The lightning is not on a beat, on purpose: held to a song, a fast one ran the look faster than is
+safe to show. It is a slow swell once in 12 seconds, stronger while the music is loud, and it adds
+under a tenth of full light, not the quarter named below.
 
 What follows is the task as it was first written; `configure_project` below is the widget
 source's own way in, not one a look has.

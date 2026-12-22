@@ -106,8 +106,6 @@ impl GeneratorKind {
             Self::Radar => Some((BREATH, 8.0)),
             Self::Scan => Some((4.0, 8.0)),
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
-            // From one glow of its lightning to the next.
-            Self::CloudOfItsOwn => Some((8.0, 16.0)),
             _ => None,
         }
     }
