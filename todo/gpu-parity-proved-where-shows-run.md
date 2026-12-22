@@ -10,6 +10,13 @@ added: 2026-12-20
 ---
 Written, not yet run on Windows. What is left is to see it pass there; there is no code to write unless it does not.
 
+**Where it stands (2026-12-22):** the four new cases in `crates/lumap-render/tests/golden.rs` are landed
+(proved on lavapipe). The change to `.github/workflows/ci.yml` is NOT landed: it is one commit of its own
+on the third crew's backup branch (`claude/lumap-todos-1f7576-crew3`, the commit named "CI requires the
+GPU to match the oracle on Windows, and says which adapter ran"). It lands by itself after the pull
+request is green, because only the pull request's own Windows and macOS jobs can prove it, and so that it
+can be taken back alone if the Windows runner has no adapter. The paragraph below describes that commit.
+
 **Done already (2026-12-22):** .github/workflows/ci.yml sets LUMAP_REQUIRE_GPU=1 on the Windows test job, and the step "Say which graphics adapter the GPU tests ran on" puts the adapter in the log and the job summary. crates/lumap-render/tests/golden.rs has the four missing GPU-against-oracle cases, which pass on Linux's lavapipe. The property test and the threshold with the big golden are to-dos of their own: gpu-parity-property-test-four-corners and gpu-parity-clusters-and-full-hd-golden.
 
 **Done looks like:** in a full run of the pull request, the job "Tests (windows-latest)":
