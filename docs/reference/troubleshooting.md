@@ -473,6 +473,8 @@ you press **Noted**.
   then press **Check position**.
 - *There is no camera, so lumap could not check that the projector has not moved.* Plug the
   camera in, then press **Check position**.
+- *Last night's cue is back without its music. GO on the first cue starts the music.* Nothing
+  plays out loud until somebody presses GO.
 - Show mode is off: that is on purpose. Press **Go live** when you are ready.
 - The card is missing from the welcome page: the show was never saved, or *Start fresh instead*
   hid it. Open the show from **Open a show** instead.

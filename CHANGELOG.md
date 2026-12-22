@@ -258,6 +258,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A camera turned off while something was waiting to open it is no longer opened afterwards.
 - A text field in a panel keeps its focus and what was typed when a preview or a line appears above it.
 - **Put last night's show back on the wall** now really puts it back: the show, its projector windows, master, cue, ambient scene and workspace come back without going live or lifting Blackout. A projector that is off starts by itself when it is turned on, lumap quietly checks that the projector has not moved, and what it found stays beside the line about the wall until you press **Noted**.
+- **Put last night's show back on the wall** brings last night's cue back without starting its song: the music waits for GO, and the line beside the wall says so.
 - While a file box is open the projectors keep drawing; asking for another says *Choose a file in the box* instead of opening a second.
 - The lab's type action finds a text field by the caption beside it, and answers an error when no field takes text there.
 - Changing the list of songs while a show plays in the editor no longer leaves the room silent until the next GO. A change that leaves the song you hear where it is keeps it playing; one that moves it goes on from the same moment of the show, and the status bar says so.

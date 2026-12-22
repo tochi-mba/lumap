@@ -78,7 +78,7 @@ night*, with one bright button: **Put last night's show back on the wall**.
   screen, the moment you turn the projector on. It never opens on the laptop's screen. The line
   says *Turn on the projector. It starts by itself when it appears.*
 - **The rest as it was.** The master, the cue, the ambient scene (on or off) and the workspace
-  come back.
+  come back. The cue comes back without its music: GO on the first cue starts it.
 - **Never live by itself.** Show mode stays off until you press **Go live**. A blackout stays
   on: under it the cue is chosen but not run.
 - **A quiet check that the projector did not move.** For each scanned projector it opened, lumap
