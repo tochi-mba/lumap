@@ -3,12 +3,13 @@
 //! What keeps it calm for the people in its light, at any speed and with any music:
 //!
 //! - Every lane has its own hearts and never lets one into the next, and the hearts in a lane
-//!   are so far apart that a fourth cannot reach a place within a second of the first, even at
-//!   ten times the speed.
+//!   are so far apart that a third cannot reach a place within a second of the first, even at
+//!   ten times the speed: two rises a second at most, where three are allowed.
 //! - A place a heart passes over lights once and goes dark once. The beat only stretches the
 //!   heart upwards, slower than the heart rises, so its edge never goes back on itself.
-//! - The music can take three tenths of the tint away on any frame. Bright tints are drawn on a
-//!   curve ([`ink`]) that turns that into less than a tenth of full light.
+//! - The music can take three tenths of the tint away on any frame. The hearts and
+//!   their glints are drawn on a curve ([`eased`]) that turns that into less than a tenth of
+//!   full light.
 
 use super::super::canvas::{cover, smoothstep, Canvas};
 use super::super::hash;
@@ -37,19 +38,20 @@ const LANE: f64 = 0.3;
 /// How far a heart sways to each side.
 const SWAY: f64 = 0.02;
 /// How far apart the hearts in a lane are.
-const SPACING: f64 = 0.5;
+const SPACING: f64 = 0.54;
 /// How far the slowest lane rises in a second, and how much further the fastest does.
-const SLOWEST: f64 = 0.09;
-const SPEEDS: f64 = 0.02;
+const SLOWEST: f64 = 0.073;
+const SPEEDS: f64 = 0.009;
 /// Beats a second, and how much taller a heart is on one.
 const BEATS: f64 = 1.1;
 const SWELL: f64 = 0.12;
 
 /// Up to this much of full light a tint is drawn as it is.
 const KNEE: f64 = 0.11;
-/// The least of a tint the music leaves ([`crate::AudioPulse::pump`]): a glint is at its full
-/// strength from here up, so the music does not make it flicker.
-const PUMPED: f64 = 0.7;
+/// How many times a tint's own light its glint is drawn from, and how much of its green and
+/// blue light a glint keeps: a warm spark, never white.
+const GLINT: f64 = 3.5;
+const WARM: f64 = 0.35;
 
 /// How much light a colour's part gives, and the part that gives that much light.
 fn light(part: f64) -> f64 {
@@ -67,18 +69,47 @@ fn part(light: f64) -> f64 {
     }
 }
 
-/// The colour the hearts are filled with: the tint, its hue kept, with its light above
-/// [`KNEE`] growing by the same step each time the tint's light doubles. The music dims a tint
-/// to no less than 0.448 of its light, and that is a step of at most 0.089 of full light: no
-/// flash, whatever the tint and however often. Full white comes out at 0.35 of full light.
+/// How much light a colour gives, from the light of its parts.
+fn whole(lit: [f64; 3]) -> f64 {
+    0.2126 * lit[0] + 0.7152 * lit[1] + 0.0722 * lit[2]
+}
+
+/// How much light is drawn for a tint that gives `all`: its own up to [`KNEE`], and above that
+/// the same step more each time it doubles. The music dims a tint to no less than 0.448 of its
+/// light, and that is a step of at most 0.089 of full light: no flash, whatever the tint and
+/// however often.
+fn eased(all: f64) -> f64 {
+    if all <= KNEE {
+        all
+    } else {
+        KNEE * (1.0 + (all / KNEE).ln())
+    }
+}
+
+/// The colour the hearts are filled with: the tint, its hue kept, its light [`eased`]. Full
+/// white comes out at 0.35 of full light.
 fn ink(tint: [f64; 3]) -> [f64; 3] {
     let lit = tint.map(light);
-    let all = 0.2126 * lit[0] + 0.7152 * lit[1] + 0.0722 * lit[2];
+    let all = whole(lit);
     if all <= KNEE {
         return tint;
     }
-    let keep = KNEE * (1.0 + (all / KNEE).ln()) / all;
+    let keep = eased(all) / all;
     lit.map(|l| part(l * keep))
+}
+
+/// The colour of the glint on a heart: the tint again, warmer and brighter, no part of it under
+/// the fill's. It is [`eased`] as the fill is, so the music does not make it flicker either.
+fn glint(tint: [f64; 3], fill: [f64; 3]) -> [f64; 3] {
+    let lit = tint.map(light);
+    let warm = [lit[0], lit[1] * WARM, lit[2] * WARM];
+    let own = whole(warm);
+    let strong = if own > 0.0 {
+        eased(GLINT * whole(lit)) / own
+    } else {
+        0.0
+    };
+    std::array::from_fn(|i| part((warm[i] * strong).min(1.0)).max(fill[i]))
 }
 
 /// The straight side of a heart, from its point to where it meets the right lobe.
@@ -199,18 +230,7 @@ impl Field {
 pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
     let tint = [color[0], color[1], color[2]].map(|p| f64::from(p.clamp(0.0, 1.0)));
     let fill = ink(tint);
-    // The glint is the tint at its strongest, a little warmer: never white.
-    let most = tint[0].max(tint[1]).max(tint[2]);
-    let strong = if most > 0.0 {
-        (most / PUMPED).min(1.0) / most
-    } else {
-        0.0
-    };
-    let glint = [
-        tint[0] * strong,
-        tint[1] * strong * 0.85,
-        tint[2] * strong * 0.9,
-    ];
+    let spark = glint(tint, fill);
     let field = Field::new(t, &c);
     let side = Side::new();
     let soft = c.px.max(0.008);
@@ -231,7 +251,7 @@ pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
         // place it passes brightens once.
         let body = shown * (1.0 - 0.15 * smoothstep(-0.2, -POINT, hy));
         let shine = smoothstep(0.13, 0.05, (hx + 0.62).hypot(hy - 0.2));
-        std::array::from_fn(|i| body * fill[i] + shine * (shown * glint[i] - body * fill[i]))
+        std::array::from_fn(|i| body * fill[i] + shine * (shown * spark[i] - body * fill[i]))
     })
 }
 

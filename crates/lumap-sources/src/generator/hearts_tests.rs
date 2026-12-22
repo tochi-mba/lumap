@@ -10,6 +10,10 @@ use lumap_core::project::GeneratorKind;
 const WHITE: [f32; 4] = [1.0; 4];
 /// The tint the look comes with.
 const ROSE: [f32; 4] = [1.0, 0.35, 0.55, 1.0];
+const GREY: [f32; 4] = [0.8, 0.8, 0.8, 1.0];
+const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
+/// The least of a tint the music leaves ([`AudioPulse::pump`]).
+const PUMPED: f64 = 0.7;
 /// Pictures a second.
 const RATE: usize = 30;
 
@@ -90,10 +94,11 @@ fn the_rise_count_sees_a_flash_and_not_a_flicker() {
 }
 
 #[test]
-fn no_place_brightens_more_than_three_times_a_second_at_any_speed_with_any_music() {
+fn no_place_brightens_more_than_twice_a_second_at_any_speed_with_any_music() {
+    // Three a second are allowed; the look keeps one in hand.
     let seconds = 3;
     for (w, h) in [(64, 64), (32, 64), (128, 32)] {
-        for tint in [WHITE, ROSE] {
+        for tint in [WHITE, ROSE, GREY, RED] {
             for speed in [1.0, 10.0, -10.0] {
                 let pictures: Vec<Frame> = (0..RATE * seconds)
                     .map(|i| {
@@ -103,7 +108,7 @@ fn no_place_brightens_more_than_three_times_a_second_at_any_speed_with_any_music
                     .collect();
                 let (pixels, places) = worst(&pictures);
                 assert!(
-                    pixels <= 3 && places <= 3,
+                    pixels <= 2 && places <= 2,
                     "{w}x{h} {tint:?} at speed {speed}: {pixels} a pixel, {places} a place"
                 );
             }
@@ -132,13 +137,13 @@ fn dragging_the_tint_from_black_to_white_while_it_runs_does_not_flash() {
 }
 
 #[test]
-fn a_fourth_heart_never_comes_within_a_second_and_the_beat_never_turns_an_edge_back() {
+fn a_third_heart_never_comes_within_a_second_and_the_beat_never_turns_an_edge_back() {
     // The furthest apart in height two points of a heart can be, at its tallest.
     let widest = SMALLEST + SIZES;
     let tallest = widest / HALF_WIDTH * (LOBE + POINT) * (1.0 + SWELL);
     let fastest = (SLOWEST + SPEEDS) * 10.0;
-    let four = (3.0 * SPACING - tallest) / fastest;
-    assert!(four > 1.0, "four hearts pass a place in {four} s");
+    let three = (2.0 * SPACING - tallest) / fastest;
+    assert!(three > 1.0, "three hearts pass a place in {three} s");
     // How fast the beat moves the top or the point of the largest heart, and how fast the
     // slowest heart rises.
     let step = 1e-3;
@@ -156,18 +161,25 @@ fn a_fourth_heart_never_comes_within_a_second_and_the_beat_never_turns_an_edge_b
 
 #[test]
 fn the_music_is_never_a_tenth_of_full_light_whatever_the_tint() {
-    let all = |c: [f64; 3]| 0.2126 * light(c[0]) + 0.7152 * light(c[1]) + 0.0722 * light(c[2]);
+    let all = |c: [f64; 3]| whole(c.map(light));
+    let spark = |c: [f64; 3]| all(glint(c, ink(c)));
     let steps = [0.0, 0.1, 0.35, 0.6, 0.8, 1.0];
     for r in steps {
         for g in steps {
             for b in steps {
-                let full = all(ink([r, g, b]));
-                let dipped = all(ink([r * PUMPED, g * PUMPED, b * PUMPED]));
+                let low = [r * PUMPED, g * PUMPED, b * PUMPED];
+                let (full, dipped) = (all(ink([r, g, b])), all(ink(low)));
                 assert!(
                     (0.0..0.09).contains(&(full - dipped)),
                     "{r} {g} {b}: {dipped} to {full}"
                 );
                 assert!(full < 0.36, "{r} {g} {b}: {full}");
+                let (bright, dimmed) = (spark([r, g, b]), spark(low));
+                assert!(
+                    (0.0..0.09).contains(&(bright - dimmed)),
+                    "the glint of {r} {g} {b}: {dimmed} to {bright}"
+                );
+                assert!((full..0.5).contains(&bright), "{r} {g} {b}: {bright}");
             }
         }
     }
@@ -231,10 +243,12 @@ fn a_heart_is_the_colour_it_is_tinted_and_never_white() {
         for t in [0.0, 1.0, 3.0] {
             let white = render_sized(GeneratorKind::Hearts, t, WHITE, w, h);
             assert!(
-                white.rgba.chunks_exact(4).all(|p| p[1] <= 218),
+                white.rgba.chunks_exact(4).all(|p| p[1] <= 165),
                 "a glint is not pure white"
             );
-            let bright = white.rgba.chunks_exact(4).filter(|p| p[1] > 170).count();
+            // The glint, the only place redder than the fill's 160, is a spark: under a hundredth
+            // of the picture.
+            let bright = white.rgba.chunks_exact(4).filter(|p| p[0] > 170).count();
             assert!(bright * 100 < (w * h) as usize, "{bright} bright pixels");
             let blue = render_sized(GeneratorKind::Hearts, t, [0.1, 0.3, 1.0, 1.0], w, h);
             let lit: Vec<&[u8]> = blue.rgba.chunks_exact(4).filter(|p| p[2] > 40).collect();
