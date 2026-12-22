@@ -10,18 +10,6 @@ const SHAPES: [(u32, u32); 4] = [(256, 256), (181, 362), (341, 192), (512, 128)]
 /// When it goes into its first two corners at speed 1, four minutes apart.
 const CORNERS: [f64; 2] = [120.0, 360.0];
 
-/// How much light a colour gives, 0 to 1 (WCAG's relative luminance).
-fn light(rgb: [f64; 3]) -> f64 {
-    let part = |c: f64| {
-        if c <= 0.040_45 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * part(rgb[0]) + 0.7152 * part(rgb[1]) + 0.0722 * part(rgb[2])
-}
-
 /// The first and last lit column and row of a picture.
 fn lit_box(f: &Frame) -> (u32, u32, u32, u32) {
     let (mut left, mut right, mut top, mut bottom) = (u32::MAX, 0, u32::MAX, 0);
@@ -40,7 +28,9 @@ fn lit_box(f: &Frame) -> (u32, u32, u32, u32) {
 fn it_goes_exactly_into_a_corner_at_the_set_time_on_every_shape() {
     for (w, h) in SHAPES {
         let c = Canvas::new(w, h);
-        for minutes in [1.0, 4.0, 10.0] {
+        for minutes in (1..=10).map(f64::from) {
+            let (across, down) = crossings(&c, minutes * 60.0);
+            assert_eq!((across % 2.0, down % 2.0), (1.0, 1.0), "{w}x{h}");
             let mut last = None;
             for n in 0..4 {
                 let t = minutes * 60.0 * (0.5 + f64::from(n));
@@ -77,7 +67,7 @@ fn it_goes_exactly_into_a_corner_at_the_set_time_on_every_shape() {
 fn it_never_leaves_the_surface_and_goes_into_no_corner_in_between() {
     for (w, h) in SHAPES {
         let c = Canvas::new(w, h);
-        for minutes in [1.0, 4.0, 10.0] {
+        for minutes in (1..=10).map(f64::from) {
             let seconds = minutes * 60.0;
             for i in 0..(seconds * 20.0) as u32 {
                 let t = f64::from(i) / 20.0;
@@ -148,22 +138,49 @@ fn a_bounce_changes_the_colour_and_not_the_light() {
     }
 }
 
+/// A white tint, strong ones, a warm one, one only just off white and a dim grey.
+const TINTS: [[f32; 4]; 9] = [
+    WHITE,
+    [1.0, 0.0, 0.0, 1.0],
+    [0.0, 1.0, 0.0, 1.0],
+    [0.0, 0.0, 1.0, 1.0],
+    [0.0, 1.0, 1.0, 1.0],
+    [1.0, 1.0, 0.0, 1.0],
+    [1.0, 0.5, 0.25, 1.0],
+    [1.0, 1.0, 0.95, 1.0],
+    [0.3, 0.3, 0.3, 1.0],
+];
+
 #[test]
-fn its_face_is_another_colour_and_not_another_light() {
+fn its_face_is_another_colour_and_no_tint_makes_it_or_a_bounce_another_light() {
     let mix = |a: [f64; 3], b: [f64; 3], by: f64| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * by);
     for (i, (colour, face)) in COLOURS.into_iter().zip(FACES).enumerate() {
-        let next = (i + 1) % 5;
         let apart: f64 = (0..3).map(|n| (colour[n] - face[n]).abs()).sum();
         assert!(apart > 0.7, "{i}: a face that shows: {apart}");
-        // All through a turn of the colour, and through the soft edge of an eye.
-        for turned in (0..=20).map(|n| f64::from(n) / 20.0) {
-            let body = mix(colour, COLOURS[next], turned);
-            let face = mix(face, FACES[next], turned);
-            for edge in (0..=20).map(|n| f64::from(n) / 20.0) {
-                let gap = (light(body) - light(mix(body, face, edge))).abs();
-                assert!(gap < 0.095, "{i}, {turned}, {edge}: {gap}");
+        for drawn in [colour, face] {
+            let kept = even(drawn, WHITE);
+            let moved = (0..3).any(|n| (kept[n] - drawn[n]).abs() > 1e-9);
+            assert!(!moved, "{i}: white leaves its colours: {kept:?}");
+        }
+    }
+    for tint in TINTS {
+        let tinted = |rgb: [f64; 3]| light([0, 1, 2].map(|i| rgb[i] * f64::from(tint[i])));
+        let mut bodies = (1.0_f64, 0.0_f64);
+        for (i, (colour, face)) in COLOURS.into_iter().zip(FACES).enumerate() {
+            // All through a turn of the colour, and through the soft edge of an eye.
+            for turned in (0..=20).map(|n| f64::from(n) / 20.0) {
+                let next = (i + 1) % 5;
+                let body = even(mix(colour, COLOURS[next], turned), tint);
+                let face = even(mix(face, FACES[next], turned), tint);
+                let given = tinted(body);
+                bodies = (bodies.0.min(given), bodies.1.max(given));
+                for edge in (0..=20).map(|n| f64::from(n) / 20.0) {
+                    let gap = (given - tinted(mix(body, face, edge))).abs();
+                    assert!(gap < 0.09, "{tint:?}, {i}, {turned}, {edge}: {gap}");
+                }
             }
         }
+        assert!(bodies.1 - bodies.0 < 0.08, "{tint:?}: {bodies:?}");
     }
 }
 
@@ -225,6 +242,33 @@ fn no_place_lights_up_more_than_twice_a_second_even_at_speed_ten() {
         }
         let worst = places.iter().map(|p| most_rises(p)).max().unwrap();
         assert!((1..=2).contains(&worst), "{w}x{h}: {worst} a second");
+    }
+}
+
+#[test]
+fn no_pixel_lights_up_more_than_three_times_a_second_under_any_tint_or_beat() {
+    // Drawn large enough for an eye to be whole pixels: the first corner and the bounces before
+    // it at speed 10, then a slow drift, the beat hitting on every other picture.
+    let (w, h) = (96, 96);
+    for tint in TINTS {
+        for (from, speed) in [(90.0, 10.0), (100.0, 0.5)] {
+            let mut pixels = vec![Vec::new(); 96 * 96];
+            for i in 0..150 {
+                let pulse = AudioPulse {
+                    env: 1.0,
+                    bass: 1.0,
+                    beat_phase: 0.0,
+                    beat_hit: (i % 2) as f32,
+                };
+                let t = from + speed * f64::from(i) / 30.0;
+                let f = render_live(KIND, t, tint, w, h, pulse);
+                for (pixel, p) in pixels.iter_mut().zip(f.rgba.chunks_exact(4)) {
+                    pixel.push(light([p[0], p[1], p[2]].map(|v| f64::from(v) / 255.0)));
+                }
+            }
+            let worst = pixels.iter().map(|p| most_rises(p)).max().unwrap();
+            assert!(worst <= 3, "{tint:?} at speed {speed}: {worst} a second");
+        }
     }
 }
 

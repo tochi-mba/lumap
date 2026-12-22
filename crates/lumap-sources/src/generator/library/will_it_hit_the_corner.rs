@@ -5,10 +5,10 @@
 //!
 //! It is a pure function of the time and the music's [`AudioPulse`] on a canvas of any shape,
 //! and lights only what it draws. It stays gentle by how it is laid out: the badge's colours all
-//! give the same light, and so do its eyes and mouth, so neither a bounce nor its face going by
-//! changes the brightness; its rim is soft, so a place it only just touches barely lights; and
-//! the path is slow enough ([`BOUNCES`]) that at the fastest speed there is (10) it still
-//! bounces no more than twice a second.
+//! give the same light, and so do its eyes and mouth, whatever the tint ([`even`]), so neither a
+//! bounce nor its face going by nor a beat changes the brightness; its rim is soft, so a place
+//! it only just touches barely lights; and the path is slow enough ([`BOUNCES`]) that at the
+//! fastest speed there is (10) it still bounces no more than twice a second.
 
 use super::super::canvas::{cover, smoothstep, Canvas};
 use super::super::{hash, scratch};
@@ -53,15 +53,20 @@ const COLOURS: [[f64; 3]; 5] = [
     [0.80, 0.68, 1.0],
 ];
 /// The colour of its eyes and mouth on each of those: another hue that gives nearly the same
-/// light (less than a tenth of full light apart, on the way from one to the next as well). Dark
-/// ones would make every place they cross blink.
+/// light. Dark ones would make every place they cross blink.
 const FACES: [[f64; 3]; 5] = [
-    [1.0, 0.52, 0.95],
-    [1.0, 0.60, 0.15],
-    [0.35, 0.80, 0.15],
+    [1.0, 0.56, 0.98],
+    [1.0, 0.64, 0.15],
+    [0.35, 0.82, 0.15],
     [0.15, 0.77, 1.0],
     [0.50, 0.80, 0.15],
 ];
+
+/// The grey that gives the light all of those give, half of full.
+const GREY: f64 = 0.735;
+/// The most any of them may differ from that grey in light, as a share of full light, once
+/// tinted. Two of them are then under a tenth apart, which is what counts as a flash.
+const APART: f64 = 0.03;
 
 /// The look at `t` seconds, its dial ([`GeneratorKind::dial`]) at `dial`. With music the badge
 /// blinks on the beat; nothing else moves with it.
@@ -80,7 +85,9 @@ pub(super) fn draw(
 
 /// The look with `minutes` from one corner to the next.
 fn bounce(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse, minutes: f64) -> Frame {
-    let m = Moment::at(t, &c, minutes);
+    let mut m = Moment::at(t, &c, minutes);
+    m.colour = even(m.colour, color);
+    m.face = even(m.face, color);
     let mut dots = c.dots();
     if m.since < PARTY {
         celebrate(&mut dots, &c, m.corner, m.since);
@@ -94,6 +101,29 @@ fn bounce(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse, minutes: f64) -
     };
     scratch::give_dots(dots);
     drawn
+}
+
+/// How much light a colour gives, 0 to 1 (WCAG's relative luminance).
+fn light(rgb: [f64; 3]) -> f64 {
+    let part = |c: f64| {
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * part(rgb[0]) + 0.7152 * part(rgb[1]) + 0.0722 * part(rgb[2])
+}
+
+/// `colour` with as much of its hue as `tint` lets it keep: a strong tint takes far more light
+/// from one hue than from another, so it is drawn towards [`GREY`] until the two, tinted, are
+/// no more than [`APART`]. A white tint leaves the badge's colours as they are.
+fn even(colour: [f64; 3], tint: [f32; 4]) -> [f64; 3] {
+    let tinted =
+        |rgb: [f64; 3]| light([0, 1, 2].map(|i| rgb[i] * f64::from(tint[i].clamp(0.0, 1.0))));
+    let apart = (tinted(colour) - tinted([GREY; 3])).abs();
+    let kept = if apart > APART { APART / apart } else { 1.0 };
+    colour.map(|part| GREY + (part - GREY) * kept)
 }
 
 /// How many times the badge crosses the picture from side to side, and from top to bottom,
