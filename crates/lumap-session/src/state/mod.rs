@@ -201,6 +201,8 @@ pub struct Editor {
     /// True while this editor's autosave waits because another window's is in its place and
     /// could not be set aside (said once on the status line).
     pub autosave_held: bool,
+    /// Set while the autosave cannot be written beside the show (`safety_copy.rs`).
+    pub safety: Option<safety_copy::Trouble>,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
@@ -546,6 +548,7 @@ impl Editor {
             recovery: None,
             autosaved: None,
             autosave_id: autosave::writer_id(),
+            safety: None,
             autosave_adopted: None,
             autosave_held: false,
             window_positions: std::collections::HashMap::new(),
@@ -850,6 +853,7 @@ mod rule_steps;
 pub mod rule_tries;
 pub mod rules;
 mod rules_watch;
+pub mod safety_copy;
 pub mod screens;
 pub mod screens_back;
 pub mod selection;

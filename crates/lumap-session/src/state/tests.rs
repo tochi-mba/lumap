@@ -274,8 +274,16 @@ fn save_load_autosave_round_trip() {
     bad.path = Some(dir.path().join("missing-dir").join("x").join("y.toml"));
     std::fs::write(dir.path().join("missing-dir"), b"file").unwrap();
     bad.dirty = true;
-    assert!(!bad.maybe_autosave(now + Duration::from_mins(10)));
-    assert!(bad.status.contains("autosave failed"));
+    // A folder that cannot be written no longer loses the copy: it goes to lumap's own folder
+    // and that is said (`safety_copy_tests.rs`).
+    assert!(bad.maybe_autosave(now + Duration::from_mins(10)));
+    assert!(bad.maybe_autosave(now + Duration::from_mins(20)));
+    assert!(
+        bad.status.starts_with(safety_copy::CANNOT),
+        "{}",
+        bad.status
+    );
+    bad.drop_autosave();
 }
 
 #[test]

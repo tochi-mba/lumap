@@ -120,7 +120,9 @@ impl Editor {
             // Both files are read and written again below: what either still holds that belongs
             // to this computer is on its disk first, or they stay as they are for now.
             self.take_in_file(&path);
-            self.take_in_file(&crate::autosave::autosave_path(&path));
+            for auto in crate::autosave::written_places(&path) {
+                self.take_in_file(&auto);
+            }
             if !self.settle_private().safe {
                 self.kept.last = Some(self.sources.time());
                 self.status = format!(
@@ -165,8 +167,7 @@ impl Editor {
         let written = put_into(&path);
         // Edits nobody has saved wait in the autosave: bringing them back must not turn the
         // projector back to how it was before the show.
-        let auto = crate::autosave::autosave_path(&path);
-        if auto.is_file() {
+        for auto in crate::autosave::written_places(&path).filter(|a| a.is_file()) {
             if let Err(e) = put_into(&auto) {
                 log::warn!("what was changed live is not in the autosave: {e}");
             }

@@ -109,15 +109,17 @@ impl Editor {
         let arrives = open.is_none_or(|open| !versions::one_file(open, path));
         let before = Before::read(path, &new, arrives);
         let kept = self.kept.versions.clone();
+        let said = |e| crate::state::safety_copy::save_words(path, &e);
         if self.show_mode {
-            file.save(path).map_err(|e| e.to_string())?;
+            // One try: a wait here would hold the picture, GO and Blackout.
+            file.save_at_once(path).map_err(said)?;
             kept.make_aside(move || {
                 let made = before.keep().map(|_| ());
                 made.and(before.saved())
             });
             return Ok(());
         }
-        let made = before.keep_around(|| file.save(path).map_err(|e| e.to_string()))?;
+        let made = before.keep_around(|| file.save(path).map_err(said))?;
         kept.note(made);
         Ok(())
     }

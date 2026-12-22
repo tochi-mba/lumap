@@ -10,6 +10,17 @@ pub fn open_in_file_manager(dir: &std::path::Path) {
     let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
 }
 
+/// True when `e` is Windows saying that another program holds the file open (a sharing or a lock
+/// violation), which has no [`std::io::ErrorKind`] of its own. The numbers mean other things
+/// elsewhere, so it is false there.
+#[must_use]
+pub fn held_by_another_program(e: &std::io::Error) -> bool {
+    const SHARING_VIOLATION: i32 = 32;
+    const LOCK_VIOLATION: i32 = 33;
+    host_platform() == HostPlatform::Windows
+        && matches!(e.raw_os_error(), Some(SHARING_VIOLATION | LOCK_VIOLATION))
+}
+
 /// Formats `path` (and an optional `#fragment`) as a `file://` URL suitable for opening in a
 /// web browser across Windows, macOS, and Linux.
 #[must_use]
@@ -716,6 +727,17 @@ mod tests {
             parsed[2].topology(),
             lumap_core::room_sound::SpeakerTopology::Mono
         );
+    }
+
+    #[test]
+    fn a_sharing_violation_is_told_apart_on_windows_only() {
+        let windows = host_platform() == HostPlatform::Windows;
+        for code in [32, 33] {
+            let e = std::io::Error::from_raw_os_error(code);
+            assert_eq!(held_by_another_program(&e), windows);
+        }
+        let denied = std::io::Error::from_raw_os_error(5);
+        assert!(!held_by_another_program(&denied));
     }
 
     #[test]

@@ -672,10 +672,12 @@ impl Editor {
             self.status = format!("autosave failed: {}", super::private_here::NOT_SAFE_YET);
             return;
         }
-        match crate::autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id) {
-            Ok(()) => {
-                self.autosaved = Some(auto);
-                self.autosave.mark_saved(std::time::Instant::now());
+        let now = std::time::Instant::now();
+        let file = self.for_the_file(&self.project);
+        match self.write_safety_copy(&file, &auto, now) {
+            Ok(written) => {
+                self.autosaved = Some(written);
+                self.autosave.mark_saved(now);
             }
             Err(e) => self.status = format!("autosave failed: {e}"),
         }

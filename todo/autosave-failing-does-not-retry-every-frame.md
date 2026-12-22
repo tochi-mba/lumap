@@ -1,59 +1,53 @@
 ---
 id: autosave-failing-does-not-retry-every-frame
-title: Autosave: a folder that cannot be written is tried again in a while, not every frame
+title: Autosave: the notice about a folder that cannot be written is a card with Save somewhere else and Try again
 status: open
 priority: 1
-area: session
-files: [crates/lumap-session/src/autosave.rs, crates/lumap-session/src/state/session.rs]
+area: app
+files: [crates/lumap-session/src/state/safety_copy.rs, crates/lumap-app/src/editor/ui_tests/autosave_tests.rs]
 depends: []
 added: 2026-12-22
 ---
-Audit 2026-12-22, read from the code, not run. A failed autosave is retried every frame on the draw thread because mark_saved only runs on success (session.rs 315, autosave.rs 335); a read-only folder or a full disk pins the status line and floods the log. Save does not retry a file held by OneDrive or antivirus (lumap-core project/mod.rs 466). Done: backoff (5 s doubling to 5 min), one notice with 'Save somewhere else', autosave falls back to the settings folder, a save retries a sharing violation three times; tests with a read-only folder. See files-written-off-the-draw-thread.
+The session part is written (2026-12-22), its tests not run yet (see
+`docs/plans/untested/autosave-failing-does-not-retry-every-frame.md`): a failed autosave waits 5 s doubling to 5 min
+(`autosave::Backoff`, `Autosave::mark_failed`), the copy falls back to `safety-copies` in the
+settings folder (`autosave::fallback_path`, found by `autosave::recoverable`), it is said once
+through `Editor::problem`, and `Project::save` tries the rename three times
+(`lumap-core/src/project/save.rs`). Tests: `state/safety_copy_tests.rs`. What is left is the
+part a person sees in the app, and one smaller end.
 
-Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
+Where it lives: `crates/lumap-session/src/state/safety_copy.rs` has what the UI needs:
+`Editor::safety` (the `Trouble`, with `kept_in`, `tries`, `retry_at`),
+`Editor::safety_notice()` (the words) and `Editor::retry_safety_copy(now)` (*Try again*).
+Today the notice only goes through `Editor::problem` once, like any other problem, from the
+second failure on (a first one with the work kept in lumap's folder is often OneDrive holding
+the file for a moment).
 
-Where it lives (checked by grep): `mark_saved` is in `crates/lumap-session/src/autosave.rs`
-(about line 344) and is called on success only; the caller is in
-`crates/lumap-session/src/state/session.rs`; saving a show is in
-`crates/lumap-core/src/project/mod.rs`; the settings folder comes from
-`crates/lumap-session/src/folders.rs`. `files-written-off-the-draw-thread` is on the list
-and moves the same writes to a thread: agree with whoever holds it who goes first.
-
-Done looks like, added:
-- A test with a folder that cannot be written (the real file system, a temp folder made
-  read-only) steps the editor through 10 minutes of frames and counts the write attempts:
-  5 s, 10 s, 20 s ... up to once in 5 min, and one notice, not one a frame.
-- The same test finds the autosave in the settings folder, and `autosave::recoverable`
-  finds it there after a restart.
-- A save that meets a sharing violation is tried three times over about a second, then
-  fails with words. Platform code for telling a sharing violation apart goes in one of the
-  three platform modules, not in core.
+Done looks like:
+- A card that stays until answered (not a pop-up each time) with the words of
+  `safety_notice()` and two buttons: *Save somewhere else...* (opens Save As) and *Try
+  again* (`retry_safety_copy`). It goes by itself when `Editor::safety` is `None` again; the
+  status line then says "Safety copy saved" (the session already sets that).
 - A UI test in `ui_tests/autosave_tests.rs` sees the notice and presses *Save somewhere
-  else*.
+  else* and *Try again* (make the folder unwritable the way `safety_copy_tests.rs` does: a
+  file where the folder should be, which also stops an administrator).
+- In a show: no card over the lock bar's controls; a small mark on the status line only. The
+  session already holds the notice back until the show ends.
+- Two windows on one show in an unwritable folder share one file in `safety-copies`: the
+  second window is told its work is not kept anywhere. Give each editor its own name there
+  or set the other's aside as `keep_aside` does beside the show.
+- Docs: `docs/get-started/files.md` (troubleshooting.md is done); screenshots if the card
+  shows in one.
 
-UI/UX:
-- One notice, in the status line and as a card that stays until answered, not a pop-up
-  each time: "lumap cannot save a safety copy next to your show: the folder cannot be
-  written (or the disk is full). Your work is still open. The safety copy is now kept in
-  lumap's own folder." Buttons: *Save somewhere else...* and *Try again*.
-- When it works again the notice goes by itself and the status line says "Safety copy
-  saved".
-- Save (Ctrl+S) that fails says which file and why in plain words, and what to do: "The
-  file is in use by another program (often OneDrive). Wait a moment and press Save again,
-  or save somewhere else."
-- In a show: no card over the lock bar's controls; a small mark on the status line only,
-  and the notice waits until the show ends. Blackout and GO are not slowed by it: the
-  retry must not run on the draw thread for longer than a frame.
-- The log gets one line when it starts failing, one when the wait doubles to its longest,
-  and one when it recovers.
-- Docs: `docs/get-started/files.md`, `docs/reference/troubleshooting.md`; CHANGELOG under
-  Fixed.
+UI/UX: plain words, both buttons with accessible names, nothing on the projector, Blackout
+and GO not slowed (the retry must not run on the draw thread for longer than a frame; see
+`files-written-off-the-draw-thread`, which moves these writes to a thread).
 
-Size: one change. A reviewer reads it: it writes a person's files.
+Size: one change.
 
 ## Docs & ADRs to update
 
-- User documentation pages: list `docs/<section>/<page>.md` files (or note N/A if internal).
-- UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
-- Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
-- Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+- User documentation pages: `docs/get-started/files.md` (the card and its two buttons); `docs/reference/troubleshooting.md` already says the rest.
+- UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt` if "safety copy" is new there, and rebuild `site/`.
+- Architecture Decision Record (ADR / Plans): none expected.
+- Implementer note: rerun `render_doc_screenshots` if the card shows in a screenshot.

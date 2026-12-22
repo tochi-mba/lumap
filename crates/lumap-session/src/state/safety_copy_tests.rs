@@ -1,0 +1,295 @@
+//! A show whose folder cannot be written: the safety copy is tried again after a growing wait
+//! and not on every frame, it is kept in lumap's own folder meanwhile, and it is said once.
+
+use super::{save_words, CANNOT, SAVED_AGAIN};
+use crate::autosave::{self, Autosave};
+use crate::state::*;
+use lumap_core::project::{demo_project, ProjectError};
+use std::time::Duration;
+
+/// One frame of the editor's clock in these tests.
+const FRAME: Duration = Duration::from_millis(20);
+
+/// An editor on a show in a folder that cannot be made, on any system and for any user: a file
+/// is where the folder should be. Edited, with its autosave clock started at the time returned.
+fn in_a_folder_that_cannot_be_written(dir: &Path) -> (Editor, PathBuf, Instant) {
+    std::fs::write(dir.join("shows"), "a file, not a folder").unwrap();
+    let path = dir.join("shows").join("show.lumap.toml");
+    let mut e = Editor::new(demo_project(), Some(path.clone()));
+    assert!(e.edit(|p| p.name = "unsaved work".into()));
+    let start = Instant::now();
+    e.autosave = Autosave::new(autosave::DEFAULT_INTERVAL);
+    e.autosave.mark_saved(start);
+    (e, path, start)
+}
+
+/// Steps `e` through `length` of frames from `start`, as the window does, taking each notice
+/// the way the window takes it. Returns the seconds at which the show's folder was tried and
+/// the notices shown.
+fn run(
+    e: &mut Editor,
+    start: Instant,
+    from: Duration,
+    length: Duration,
+) -> (Vec<u64>, Vec<String>) {
+    let mut tried_at = Vec::new();
+    let mut notices = Vec::new();
+    let mut tries = e.safety.as_ref().map_or(0, |t| t.tries);
+    let mut at = from;
+    while at <= from + length {
+        e.maybe_autosave(start + at);
+        let now = e.safety.as_ref().map_or(0, |t| t.tries);
+        if now != tries {
+            tries = now;
+            tried_at.push(at.as_secs());
+        }
+        notices.extend(e.problem.take());
+        at += FRAME;
+    }
+    (tried_at, notices)
+}
+
+#[test]
+fn a_folder_that_cannot_be_written_is_tried_after_a_growing_wait_and_said_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path, start) = in_a_folder_that_cannot_be_written(dir.path());
+    let (tried_at, notices) = run(&mut e, start, Duration::ZERO, Duration::from_mins(10));
+    // 30 000 frames, seven tries: the waits are 5, 10, 20, 40, 80, 160 and then 300 seconds,
+    // taken at the autosave that is next due.
+    assert_eq!(tried_at, [10, 20, 30, 50, 90, 170, 330]);
+    assert_eq!(notices.len(), 1, "one notice, not one a frame: {notices:?}");
+    assert!(notices[0].starts_with(CANNOT), "{}", notices[0]);
+    assert!(notices[0].contains("Your work is still open"));
+    assert!(
+        notices[0].contains("Save As"),
+        "a next step: {}",
+        notices[0]
+    );
+    assert_eq!(e.safety_notice().as_deref(), Some(notices[0].as_str()));
+    let trouble = e.safety.clone().unwrap();
+    assert_eq!(trouble.beside, autosave::autosave_path(&path));
+    assert!(!trouble.why.is_empty());
+
+    // The work is in lumap's own folder, and found there after a restart.
+    let kept = autosave::fallback_path(&path).unwrap();
+    assert_eq!(trouble.kept_in.as_ref(), Some(&kept));
+    assert_eq!(e.autosaved.as_ref(), Some(&kept));
+    assert_eq!(Project::load(&kept).unwrap().name, "unsaved work");
+    assert_eq!(autosave::recoverable(&path), Some(kept.clone()));
+    let mut again = Editor::new(demo_project(), Some(path.clone()));
+    again.offer_recovery(kept.clone());
+    assert!(again.recover());
+    assert_eq!(again.project.name, "unsaved work");
+
+    // The folder comes back: the copy goes beside the show again and the notice goes.
+    std::fs::remove_file(dir.path().join("shows")).unwrap();
+    std::fs::create_dir(dir.path().join("shows")).unwrap();
+    assert!(e.edit(|p| p.name = "later work".into()));
+    let (tried_at, notices) = run(
+        &mut e,
+        start,
+        Duration::from_mins(10) + FRAME,
+        Duration::from_secs(40),
+    );
+    assert!(tried_at.is_empty() && notices.is_empty());
+    assert!(e.safety.is_none());
+    assert_eq!(e.safety_notice(), None);
+    assert_eq!(e.status, SAVED_AGAIN);
+    let beside = autosave::autosave_path(&path);
+    assert_eq!(Project::load(&beside).unwrap().name, "later work");
+    assert_eq!(e.autosaved.as_ref(), Some(&beside));
+    assert!(
+        !kept.exists(),
+        "the copy in lumap's own folder is done with"
+    );
+}
+
+#[test]
+fn try_again_does_not_wait_and_a_save_elsewhere_ends_the_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path, start) = in_a_folder_that_cannot_be_written(dir.path());
+    assert!(e.maybe_autosave(start + Duration::from_secs(10)));
+    assert_eq!(e.safety.as_ref().unwrap().tries, 1);
+    // Asked for: tried at once, though the wait is not over.
+    assert!(e.retry_safety_copy(start + Duration::from_secs(11)));
+    assert_eq!(e.safety.as_ref().unwrap().tries, 2);
+    let kept = autosave::fallback_path(&path).unwrap();
+    assert!(kept.is_file());
+    // Saved somewhere that can be written: nothing is wrong any more, and nothing is left.
+    let other = dir.path().join("elsewhere").join("show.lumap.toml");
+    e.save_as(&other).unwrap();
+    assert!(e.safety.is_none());
+    assert!(!kept.exists());
+    assert_eq!(autosave::recoverable(&other), None);
+    // Nothing to write: asking again does nothing.
+    assert!(!e.retry_safety_copy(start + Duration::from_secs(12)));
+}
+
+#[test]
+fn with_nowhere_to_keep_the_copy_it_is_still_not_tried_every_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path, start) = in_a_folder_that_cannot_be_written(dir.path());
+    // The file in lumap's own folder is somebody's unsaved work, still on offer: not written over.
+    let kept = autosave::fallback_path(&path).unwrap();
+    autosave::write(&demo_project(), &kept, "another lumap").unwrap();
+    e.offer_recovery(kept.clone());
+    let (tried_at, notices) = run(&mut e, start, Duration::ZERO, Duration::from_mins(10));
+    assert_eq!(tried_at, [10, 15, 25, 45, 85, 165, 325]);
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("not kept anywhere"), "{}", notices[0]);
+    assert!(e.autosave.failing());
+    assert_eq!(e.autosaved, None);
+    assert_eq!(
+        autosave::written_by(&kept).as_deref(),
+        Some("another lumap")
+    );
+    // The offer is answered: the copy is kept from then on, and the words change once.
+    e.discard_recovery();
+    let (_, notices) = run(
+        &mut e,
+        start,
+        Duration::from_mins(10) + FRAME,
+        Duration::from_mins(6),
+    );
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("lumap's own folder"), "{}", notices[0]);
+    assert_eq!(e.autosaved.as_ref(), Some(&kept));
+    assert!(!e.autosave.failing());
+    e.drop_autosave();
+}
+
+#[test]
+fn the_notice_waits_until_the_show_is_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, _path, start) = in_a_folder_that_cannot_be_written(dir.path());
+    e.show_mode = true;
+    e.status = "live".into();
+    e.keep_unsaved();
+    assert!(e.safety.is_some());
+    assert_eq!(e.problem, None, "nothing over the show");
+    assert_eq!(e.status, "live");
+    e.maybe_autosave(start + Duration::from_mins(1));
+    assert_eq!(e.safety.as_ref().unwrap().tries, 1, "not tried in the show");
+    // Asked for by hand, a show is still no time for it.
+    assert!(!e.retry_safety_copy(start + Duration::from_mins(1)));
+    e.show_mode = false;
+    e.maybe_autosave(start + Duration::from_mins(2));
+    assert!(e.problem.take().is_some_and(|p| p.starts_with(CANNOT)));
+    e.drop_autosave();
+}
+
+#[test]
+fn a_read_only_folder_keeps_the_copy_in_lumaps_own_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("shows");
+    std::fs::create_dir(&folder).unwrap();
+    let path = folder.join("show.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let mut perms = std::fs::metadata(&folder).unwrap().permissions();
+    perms.set_readonly(true);
+    std::fs::set_permissions(&folder, perms.clone()).unwrap();
+    // Not every system or user is stopped by a read-only folder (an administrator is not):
+    // there the copy goes beside the show, which other tests cover.
+    let stopped = std::fs::write(folder.join("probe"), "x").is_err();
+    let mut e = Editor::open(&path).unwrap();
+    assert!(e.edit(|p| p.name = "unsaved work".into()));
+    let now = Instant::now();
+    let wrote = e.maybe_autosave(now + Duration::from_mins(1));
+    let quiet = e.problem.is_none();
+    e.maybe_autosave(now + Duration::from_mins(2));
+    #[allow(clippy::permissions_set_readonly_false)]
+    perms.set_readonly(false);
+    std::fs::set_permissions(&folder, perms).unwrap();
+    assert!(wrote);
+    assert!(quiet, "failing once, with the work kept, is not said");
+    if stopped {
+        let kept = autosave::fallback_path(&path).unwrap();
+        assert_eq!(e.autosaved.as_ref(), Some(&kept));
+        assert_eq!(autosave::recoverable(&path), Some(kept));
+        assert!(e.status.starts_with(CANNOT), "{}", e.status);
+    }
+    e.drop_autosave();
+}
+
+#[test]
+fn a_save_that_is_refused_says_what_to_do() {
+    let path = Path::new("/shows/show.lumap.toml");
+    let held = ProjectError::Io(std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        "access denied",
+    ));
+    let said = save_words(path, &held);
+    assert!(said.contains("show.lumap.toml"), "{said}");
+    assert!(said.contains("in use by another program"), "{said}");
+    assert!(
+        said.contains("press Save again, or save somewhere else"),
+        "{said}"
+    );
+    let other = ProjectError::Parse("bad".into());
+    assert_eq!(save_words(path, &other), other.to_string());
+}
+
+#[test]
+fn work_brought_back_from_lumaps_own_folder_leaves_one_copy_and_none_after_a_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("show.lumap.toml");
+    demo_project().save(&path).unwrap();
+    // A lumap that ended: an older copy beside the show, and the later one in lumap's folder.
+    let (beside, kept) = (
+        autosave::autosave_path(&path),
+        autosave::fallback_path(&path).unwrap(),
+    );
+    let mut work = demo_project();
+    work.name = "older".into();
+    autosave::write(&work, &beside, "ended").unwrap();
+    work.name = "later".into();
+    autosave::write(&work, &kept, "ended").unwrap();
+
+    let mut e = Editor::open(&path).unwrap();
+    e.offer_recovery(autosave::recoverable(&path).unwrap());
+    assert!(e.recover());
+    assert_eq!(e.project.name, "later");
+    // The folder can be written again: the one copy is beside the show, in place of the older.
+    assert!(e.maybe_autosave(Instant::now() + Duration::from_mins(1)));
+    assert_eq!(e.autosaved.as_ref(), Some(&beside));
+    assert_eq!(Project::load(&beside).unwrap().name, "later");
+    assert!(!kept.exists(), "not offered again as older work");
+    assert!(autosave::other_paths(&path).all(|p| !p.exists()));
+    e.save().unwrap();
+    assert_eq!(autosave::recoverable(&path), None);
+}
+
+#[test]
+fn another_windows_copy_that_cannot_make_way_is_not_tried_every_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("show.lumap.toml");
+    demo_project().save(&path).unwrap();
+    for taken in autosave::other_paths(&path) {
+        std::fs::write(taken, "somebody's").unwrap();
+    }
+    let beside = autosave::autosave_path(&path);
+    let mut theirs = demo_project();
+    theirs.name = "theirs".into();
+    autosave::write(&theirs, &beside, "another lumap").unwrap();
+    let mut e = Editor::open(&path).unwrap();
+    assert!(e.edit(|p| p.name = "mine".into()));
+    let now = Instant::now() + Duration::from_mins(1);
+    assert!(!e.maybe_autosave(now));
+    assert!(e.autosave_held);
+    assert_eq!(e.autosave_due_in(now), autosave::FIRST_RETRY);
+    assert_eq!(Project::load(&beside).unwrap().name, "theirs");
+}
+
+#[test]
+fn an_ambient_change_during_a_show_is_kept_in_lumaps_own_folder_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path, _start) = in_a_folder_that_cannot_be_written(dir.path());
+    e.show_mode = true;
+    e.status = "live".into();
+    e.autosave_now();
+    let kept = autosave::fallback_path(&path).unwrap();
+    assert_eq!(e.autosaved.as_ref(), Some(&kept));
+    assert_eq!(Project::load(&kept).unwrap().name, "unsaved work");
+    assert_eq!((e.status.as_str(), &e.problem), ("live", &None));
+    e.drop_autosave();
+}
