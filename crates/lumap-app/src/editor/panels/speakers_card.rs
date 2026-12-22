@@ -805,6 +805,7 @@ fn paint_room_diagram(ui: &mut egui::Ui, setup: &SpeakerSetup, phase: Calibratio
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use super::super::speakers_start::alone;
     use super::*;
     use eframe::egui::accesskit::Role;
     use egui_kittest::kittest::{NodeT, Queryable};
@@ -870,6 +871,7 @@ mod tests {
 
     #[test]
     fn speakers_card_passes_machine_audit_for_stereo_and_51_calibration() {
+        let _alone = alone();
         let player = Arc::new(FakeSpeakerPlayer::default());
         let mut h = stereo_pair_app(player.clone());
 
@@ -924,6 +926,7 @@ mod tests {
 
     #[test]
     fn unplugging_second_output_falls_back_and_restores_when_back() {
+        let _alone = alone();
         let mut profiles = SpeakerProfiles::default();
         let mut combo = SpeakerSetup::from_topology_and_devices(
             SpeakerTopology::Surround51,

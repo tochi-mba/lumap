@@ -90,21 +90,24 @@ impl SpeakerProfiles {
     }
 }
 
+/// The set-up in use and the saved file belong to the whole process: one test at a time.
+#[cfg(test)]
+pub(super) fn alone() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let guard = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    set_active_speaker_setup(None);
+    guard
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::super::speakers_card::{FakeSpeakerPlayer, SpeakersCardState};
     use super::*;
     use lumap_core::room_sound::active_speaker_setup;
-    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-
-    /// The set-up in use and the saved file belong to the whole process: one test at a time.
-    fn alone() -> MutexGuard<'static, ()> {
-        static ONE: Mutex<()> = Mutex::new(());
-        let guard = ONE.lock().unwrap_or_else(PoisonError::into_inner);
-        set_active_speaker_setup(None);
-        guard
-    }
+    use std::sync::Arc;
 
     fn receiver(channels: u16) -> Vec<AudioOutputFormat> {
         vec![AudioOutputFormat {
