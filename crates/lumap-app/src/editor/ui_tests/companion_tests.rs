@@ -350,7 +350,7 @@ fn settings_claude_key_and_companion_card_cost_and_queue_are_visible() {
         .query_by_label("Waiting in queue (1): \"second question\"")
         .is_some());
     assert!(h
-        .query_by_label("Today's Claude cost: $0.0012 / $0.25")
+        .query_by_label("Today's Claude cost: about $0.0012 / $0.25")
         .is_some());
 
     menu(&mut h, "Menu", "Settings…");
@@ -361,7 +361,7 @@ fn settings_claude_key_and_companion_card_cost_and_queue_are_visible() {
     assert!(h.query_by_label("Companion model").is_some());
     assert!(h.query_all_by_label("Companion day limit").next().is_some());
     assert_eq!(
-        h.query_all_by_label("Today's Claude cost: $0.0012 / $0.25")
+        h.query_all_by_label("Today's Claude cost: about $0.0012 / $0.25")
             .count(),
         2
     );

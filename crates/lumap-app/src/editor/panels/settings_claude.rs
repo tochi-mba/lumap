@@ -155,7 +155,7 @@ pub fn section(
 
     ui.label(
         RichText::new(format!(
-            "Today's Claude cost: {} / ${:.2}",
+            "Today's Claude cost: about {} / ${:.2}",
             format_usd(state.companion_today_usd),
             a.companion_day_limit_usd
         ))

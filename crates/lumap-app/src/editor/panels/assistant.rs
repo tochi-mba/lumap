@@ -59,7 +59,7 @@ pub fn show(
                         }
                         ui.label(
                             RichText::new(format!(
-                                "${:.2} / ${:.2}",
+                                "about ${:.2} / ${:.2}",
                                 assistant.cost_usd, settings.assistant.max_budget_usd
                             ))
                             .small()

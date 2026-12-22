@@ -7,7 +7,9 @@ related: [companion.md, ../developers/mcp.md]
 Ask Claude to change the show, and approve each change.
 
 **Lumap Co-Pilot.** *Menu > Lumap Co-Pilot* opens a drawer where Claude reads the show and
-changes it through the same commands as the editor (the `model` in the assistant settings, `claude-opus-5-5` by default).
+changes it through the same commands as the editor (the `model` in the assistant settings, `claude-opus-5-6` by default; settings that still held the earlier default move to it once and say so).
+Anthropic does not offer that model to accounts with zero data retention; on one of those, set
+`model` to `claude-opus-5-5`, which lumap then keeps.
 
 You need an **API key** from Anthropic, the company that makes Claude. An **API** is the door through
 which one program asks another to do something; the key is your password for that door, and what the
@@ -35,7 +37,8 @@ description fits best) and adds an *Intro*, *Peak* and *Calm* cue after the cues
 Under *Menu ▸ Settings… > Companion / AI*, *Enable assistant* turns the Co-Pilot on or off,
 *Assistant budget* is the per-run dollar cap, *Companion day limit* caps daily companion small-talk
 spend, and *Companion model* switches between *Haiku 5.5 (fast, low cost)* and *Full Co-Pilot
-model*. Re-read cached input is billed at its cached tier price, and new questions sent from the
+model*. The dollar figures lumap shows are its own estimate (they say *about*); what you pay is on
+your Anthropic account. Re-read cached input is billed at its cached tier price, and new questions sent from the
 phone's Ask tab while a run is active wait in a visible queue instead of dropping the run in flight.
 
 The budget and the day limit are checked before each question goes to Claude, never after: an
