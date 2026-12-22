@@ -27,8 +27,13 @@ const ENDING: f64 = 14.0;
 const GOES: f64 = 1.8;
 /// How long the burst takes to swell: a third of a second of real time at four times the speed,
 /// the most the speed slider gives. An address may give ten times: the burst is then quicker,
-/// and small enough that no 64th of the picture reaches a tenth of full light.
+/// and dim enough ([`GLOW`]) that at the size a show draws it no 64th of the picture reaches a
+/// tenth of full light.
 const SWELL: f64 = 1.2;
+/// The most the burst's soft light on the wall gives, in its middle. With [`HOT`], which holds
+/// its sparks, and [`light`], which never adds two up, it is what keeps the burst from being a
+/// flash: a test holds the sum of it, so raise neither without that.
+const GLOW: f64 = 0.34;
 
 /// How far in from the picture's edge the cord runs, in the square measure.
 const INSET: f64 = 0.05;
@@ -310,7 +315,7 @@ fn thrown(k: usize, x: f64, lap: i64, c: &Canvas) -> ((f64, f64), f64, f64) {
 fn burst_glow(r: f64, x: f64) -> [f64; 3] {
     let near = (1.0 - (r / 0.45).powi(2)).max(0.0);
     let v =
-        0.34 * smoothstep(0.0, SWELL, x) * (1.0 - smoothstep(SWELL, SWELL + 2.0, x)) * near.powi(3);
+        GLOW * smoothstep(0.0, SWELL, x) * (1.0 - smoothstep(SWELL, SWELL + 2.0, x)) * near.powi(3);
     [v, 0.72 * v, 0.4 * v]
 }
 

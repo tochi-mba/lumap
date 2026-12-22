@@ -216,6 +216,28 @@ fn nothing_brightens_in_one_step_at_the_top_speed_any_address_gives() {
 }
 
 #[test]
+fn the_burst_is_too_dim_to_be_a_flash_however_fast_it_comes() {
+    // Its sparks fly differently each round: a dozen bursts, before, at and after their height.
+    for burst in 0..12 {
+        for x in [0.8, 1.0, SWELL, 1.4] {
+            let t = f64::from(3 * burst) * ROUND + SECONDS + GOES + x;
+            for (w, h) in [(256, 256), (341, 192)] {
+                let most = places(&render_sized(KIND, t, WHITE, w, h))
+                    .into_iter()
+                    .fold(0.0, f64::max);
+                assert!(most > 0.01, "it is the burst: {most} at {t} s");
+                assert!(most < 0.08, "a place at {most}, {w}x{h}, {t} s");
+            }
+            // Drawn very small its sparks are a pixel wide and light more of it: still under
+            // the quarter of the picture that makes a flash.
+            let small = places(&render_sized(KIND, t, WHITE, 32, 32));
+            let lit = small.iter().filter(|v| **v >= 0.1).count();
+            assert!(lit < 16, "{lit} of 64 places lit at {t} s");
+        }
+    }
+}
+
+#[test]
 fn no_place_flashes_three_times_a_second_at_speed_10_with_a_fast_song() {
     let mut low = vec![1.0_f64; 64];
     let mut high = vec![0.0_f64; 64];
@@ -374,6 +396,11 @@ fn a_dial_dragged_from_end_to_end_in_a_second_never_flashes_and_lights_the_fuse_
         let last = g.frame(start + 31.0 / 30.0).unwrap();
         let new = burning(0.0, 600.0, c, WHITE, AudioPulse::QUIET);
         assert_eq!(*last, new, "a new fuse of ten minutes at speed {speed}");
+        // It waits there until the dial has been still for half a second, and then burns.
+        let waits = g.frame(start + 1.4).unwrap();
+        assert_eq!(*waits, new, "the dial has only just stopped");
+        let burns = g.frame(start + 1.8).unwrap();
+        assert_ne!(*burns, new, "it burns at speed {speed}");
     }
 }
 

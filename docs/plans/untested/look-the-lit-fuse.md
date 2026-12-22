@@ -37,6 +37,7 @@ this folder in `generator/looks.rs`; without those it does not compile and pass.
 - `the_endings_take_turns_and_each_is_what_it_says`
 - `it_is_never_white_and_mostly_black_and_lights_little_at_full`
 - `nothing_brightens_in_one_step_at_the_top_speed_any_address_gives`
+- `the_burst_is_too_dim_to_be_a_flash_however_fast_it_comes`
 - `no_place_flashes_three_times_a_second_at_speed_10_with_a_fast_song`
 - `it_comes_round_and_every_part_starts_from_nothing`
 - `a_beat_throws_the_embers_and_makes_nothing_brighter`
@@ -177,3 +178,37 @@ not hold it. Put on mid-show, it is part burnt until somebody presses Start agai
 that without this it is not worth shipping, so the to-do stays open.
 
 **Verdict:** ready for the proving lane. The look is not finished: see Open.
+
+## Third reading
+
+2026-12-22, by an agent that wrote neither the look nor the second reader's lines. Read, not
+compiled and not run. The numbers come from a third copy of the sums in Python, written from the
+Rust source; it is not the Rust code.
+
+**The drag test** goes through `FrameSource::configure` with all seven fields of
+`SourceKind::Generator`. It expected the fuse to stand at its beginning just after the last step,
+which the settle wait of `crew5/base` (3d4166b, merged here) keeps true; nothing in it expected the
+fuse to run on at once. Without `dial_sets_its_length` its last assert fails, since the look would
+be minutes into its round. Its count of rises is stricter than `flash_tests`: it needs no fall
+between two. Added: the look still waits 0.4 s after the last step, and burns after 0.8 s.
+
+**The burst.** At the sizes a show draws (256 by 256, 341 by 192) the brightest of the 64 places
+came to 0.061 over fifteen bursts, and the whole picture to 0.011. "No 64th reaches a tenth" is
+true there and NOT at every size: drawn 32 by 32, sparks are a pixel wide and 7 places pass a
+tenth, 0.2 at most. A flash needs 16, and it comes once in three rounds, so that is no flash either.
+Nothing in the code named the cap, so the glow's strength is now `GLOW`, and
+`the_burst_is_too_dim_to_be_a_flash_however_fast_it_comes` holds it under 0.08 at show sizes and
+under 16 places at 32 by 32.
+
+**The flag and the candle.** 9 of 64 places at most (0.20 at most), over 0.3 s at speed 10; 2 of 64
+over 0.2 s. One ending a round, each light up once; the shortest round is 10 + 14 s, 2.4 s at speed
+10, the most `/source/<id>/speed` accepts.
+
+**Start again and the dial** cut to the cord alone: the brightest place is 0.0024. A fall.
+
+The steps in `nothing_brightens_in_one_step_...` came to 0.059 a place and 0.0053 in all at the
+moments it looks at (limits 0.1 and 0.01), and the pixels named in `the_endings_take_turns_...`
+came out as that test wants them.
+
+**Verdict:** ready for the proving lane. The second reader's Open stands: it does not start from
+the beginning by itself when put on a surface or cued.
