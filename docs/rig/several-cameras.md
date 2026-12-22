@@ -15,8 +15,9 @@ network. Give extra cameras a cable when you can.
 ## Adding a camera
 
 1. In Rig, on the Camera card, press **+ Add camera**.
-2. Choose the **Device**. For a camera on your network choose **Wi-Fi camera**, and type its **Stream URL** or press
-   **Open Wi-Fi / probe setup** ([Wi-Fi cameras](action-camera.md)).
+2. Choose the **Device**. For a camera without a cable, choose **Wi-Fi camera** and type its **Stream URL**. If you do not
+   know it, press **Open Wi-Fi / probe setup** and add the camera there instead: see [Wi-Fi cameras](action-camera.md).
+   Then press **Cancel camera** here, and aim the new camera as below.
 3. Choose its **Purpose**: **Second view** for one that fills blind spots.
 4. Type a **Camera name** and press **Save camera**.
 5. On its row, press **Look through it** and aim it. **Rotate left**, **Rotate right** and **Mirror** turn its picture.
@@ -29,7 +30,10 @@ how far it runs behind the projectors.
 
 - The row says something is wrong: look the word up in
   [What the camera card says](camera.md#what-the-camera-card-says).
-- A Wi-Fi camera has no picture: open **Edit / Re-test** on its row and press **Re-test stream**.
+- A Wi-Fi camera has no picture: check that this computer is on the camera's network, then open **Edit / Re-test** on its
+  row and press **Re-test stream**. An `ActionCam_...` camera has no such button: do what the line on its row says.
+- Two cameras that each make their own Wi-Fi need a Wi-Fi adapter each: see
+  [Action cameras over Wi-Fi](action-camera.md#action-cameras-over-wi-fi).
 - The card says "Turned since the scan": scan again before that camera can follow anything on the wall.
 - The check before going live names a camera that has no picture or is frozen: see
   [The go-live check](../reference/troubleshooting.md#the-go-live-check).

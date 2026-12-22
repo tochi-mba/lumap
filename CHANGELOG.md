@@ -232,6 +232,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - For developers: `lumap-core` has one text form for a look, room effect, mask, game or Wall app somebody made (`made`). Nothing in the app opens or writes it yet.
 - The guide's pages on files and settings, the top bar, the Practice wall and troubleshooting are rewritten in plain words, with the names the buttons have now. *Platforms* moved to the developers' section.
+- The guide to Wi-Fi cameras starts with which camera you have, gives steps for each kind, lists what lumap says when one does not connect, and says that Windows keeps the camera's Wi-Fi password.
 - The Rig guides are rewritten as short steps, with tables for what the camera card says, a scan's files and the right-click menus.
 - The Ambient pages of the guide are written as steps to follow: a first evening in about five minutes, three automations to start with, and pages of their own for the smart home, Last Light, a knocked projector and what the room does by itself.
 - Every room effect now starts in a colour of its own instead of white, and Fireflies glow, light the shelves they land on, and send a ring of light across the room now and then. Shows you saved keep their colours.
