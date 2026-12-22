@@ -10,6 +10,7 @@ mod hearth;
 mod helpers;
 mod illusions;
 mod lattice;
+mod library;
 mod looks;
 mod nature;
 mod scenes;
@@ -164,8 +165,8 @@ pub fn render_sized(
     }
 }
 
-/// Renders the generators that answer the music themselves (the architectural, hearth and
-/// seasonal looks), or `None` for any other kind.
+/// Renders the generators that answer the music themselves (the architectural, hearth,
+/// seasonal and Library looks), or `None` for any other kind.
 fn moving(
     kind: GeneratorKind,
     t: f64,
@@ -176,6 +177,7 @@ fn moving(
     architectural::render(kind, t, c, color, pulse)
         .or_else(|| hearth::render(kind, t, c, color, pulse))
         .or_else(|| seasonal::render(kind, t, c, color, pulse))
+        .or_else(|| library::render(kind, t, c, color, pulse))
 }
 
 /// Renders a pattern as [`render_sized`] does, moving with the music as `pulse` says. Given
