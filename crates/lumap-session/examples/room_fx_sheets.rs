@@ -4,9 +4,11 @@
 //! ```text
 //! cargo run --release -p lumap-session --features test-sandbox --example room_fx_sheets -- \
 //!     C:/some/folder [fireflies snow ...] [--scene beat] [--at 1,3,6,10,15,20]
-//!     [--brightest] [--color 1,1,1] [--jobs 1]
+//!     [--brightest] [--color 1,1,1] [--jobs 1] [--film 20]
 //! ```
 //!
+//! `--film 20` writes twenty seconds of each as an `.mp4` instead of a sheet, through the
+//! `ffmpeg` on the path.
 //! With no effect named it draws them all, and with no `--scene` every scene. `--brightest`
 //! takes the brightest frame between each moment and the one before it, so a flash is not
 //! missed. Timings are only fair with `--jobs 1` on a quiet computer. The folder must be
@@ -33,6 +35,7 @@ struct Asked {
     scenes: Vec<Scene>,
     moments: Vec<f64>,
     brightest: bool,
+    film: Option<f64>,
     color: Option<[f32; 4]>,
     jobs: usize,
 }
@@ -64,6 +67,7 @@ fn asked() -> Result<Asked> {
         scenes: Vec::new(),
         moments: MOMENTS.to_vec(),
         brightest: false,
+        film: None,
         color: None,
         jobs: std::thread::available_parallelism().map_or(1, usize::from),
     };
@@ -84,6 +88,7 @@ fn asked() -> Result<Asked> {
                 };
                 out.color = Some([r as f32, g as f32, b as f32, 1.0]);
             }
+            "--film" => out.film = Some(value()?.parse::<f64>()?.clamp(1.0, 600.0)),
             "--jobs" => out.jobs = value()?.parse::<usize>()?.max(1),
             "--brightest" => out.brightest = true,
             wanted => {
@@ -149,8 +154,65 @@ fn sheet(shots: &[Frame]) -> image::RgbImage {
     out
 }
 
+/// Runs one effect in one scene for `seconds` and writes it as a film, over black as on a dark
+/// wall. What it wrote.
+fn moving(
+    asked: &Asked,
+    stage: &Stage,
+    effect: RoomEffect,
+    scene: Scene,
+    seconds: f64,
+) -> Result<String> {
+    use std::io::Write as _;
+    use std::process::{Command, Stdio};
+    let mut run = Run::new(stage, effect, scene, asked.color);
+    let file = format!("{}-{}.mp4", name(effect), scene.name());
+    let mut child: Option<std::process::Child> = None;
+    let mut rgb = Vec::new();
+    for _ in 0..(seconds * f64::from(FPS)).round() as u32 {
+        let drawn = run.next_frame();
+        if child.is_none() {
+            let size = format!("{}x{}", drawn.width, drawn.height);
+            let rate = FPS.to_string();
+            let made = Command::new("ffmpeg")
+                .args([
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                ])
+                .args(["-s", size.as_str(), "-r", rate.as_str(), "-i", "-"])
+                .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18"])
+                .arg(asked.folder.join(&file))
+                .stdin(Stdio::piped())
+                .spawn()
+                .context("ffmpeg did not start")?;
+            child = Some(made);
+        }
+        rgb.clear();
+        for p in drawn.rgba.chunks_exact(4) {
+            let lit = |c: u8| (u16::from(c) * u16::from(p[3]) / 255) as u8;
+            rgb.extend([lit(p[0]), lit(p[1]), lit(p[2])]);
+        }
+        let pipe = child.as_mut().and_then(|c| c.stdin.as_mut());
+        pipe.context("ffmpeg takes no picture")?.write_all(&rgb)?;
+    }
+    let mut child = child.context("no frame was drawn")?;
+    drop(child.stdin.take());
+    if !child.wait()?.success() {
+        bail!("ffmpeg could not write {file}");
+    }
+    Ok(file)
+}
+
 /// Runs one effect in one scene and writes its sheet. What it took, in words.
 fn film(asked: &Asked, stage: &Stage, effect: RoomEffect, scene: Scene) -> Result<String> {
+    if let Some(seconds) = asked.film {
+        return moving(asked, stage, effect, scene, seconds);
+    }
     let mut run = Run::new(stage, effect, scene, asked.color);
     let mut shots: Vec<Frame> = Vec::new();
     let mut best: Option<(u64, Frame)> = None;
