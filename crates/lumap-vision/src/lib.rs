@@ -43,6 +43,7 @@ pub mod placed;
 pub mod reach;
 pub mod reading_error;
 pub mod realign;
+pub mod reveal;
 pub mod room_features;
 pub mod room_fields;
 pub mod room_fx;
