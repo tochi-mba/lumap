@@ -73,7 +73,7 @@ fn prints(line: &str) -> bool {
 }
 
 /// The lines of `src` that are not inside a `#[cfg(test)]` item, with their numbers from 1.
-fn production_lines(src: &str) -> Vec<(usize, &str)> {
+pub(crate) fn production_lines(src: &str) -> Vec<(usize, &str)> {
     let mut lines = Vec::new();
     let mut depth: i32 = 0;
     // The depth outside the test item under way, when there is one.
