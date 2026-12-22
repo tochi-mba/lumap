@@ -241,8 +241,9 @@ fn settings_body(
         .checkbox(&mut set, SET_CAMERA)
         .on_hover_text(
             "Before the stripes, lumap finds the focus and exposure that suit the wall and holds \
-             them, which takes about 15 seconds. The camera gets its own settings back when the \
-             scan ends. This works with webcams on Windows; other cameras choose for themselves.",
+             them, which can take half a minute or a little more with each projector. The camera \
+             gets its own settings back when the scan ends. This works with webcams on Windows; \
+             other cameras choose for themselves.",
         )
         .changed()
     {

@@ -201,6 +201,23 @@ fn run_until(
 }
 
 #[test]
+fn settings_and_the_guide_say_the_same_time_for_setting_the_camera() {
+    const TIME: &str = "can take half a minute or a little more with each projector";
+    let _settings = settings_guard();
+    let mut h = with_camera("Camera with a time to be set (ui test)");
+    h.state_mut().panels.settings_open = true;
+    h.run_steps(3);
+    let label = crate::editor::panels::settings::SET_CAMERA;
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(26);
+    h.get_by_label(label).hover();
+    h.run_steps(6);
+    assert!(h.query_all_by_label_contains(TIME).count() >= 1);
+    let guide = include_str!("../../../../../docs/rig/scan.md");
+    assert!(guide.contains(TIME));
+}
+
+#[test]
 fn a_scan_sets_the_camera_unless_the_person_says_no() {
     let _settings = settings_guard();
     for yes in [true, false] {

@@ -61,7 +61,9 @@ anyway* scans with the view as it is.
 
 **lumap sets the camera.** A webcam that hunts for focus or changes its exposure while the stripes
 are up spoils the reading, so on Windows lumap sets it before the first photo. The sheet says
-*Setting the camera: focus* while it does, for about 20 seconds with each projector:
+*Setting the camera: focus* while it does.
+This can take half a minute or a little more with each projector. It does not hang: what lumap has
+not found by then the camera chooses by itself, and the scan goes on. The steps are:
 
 1. The camera settles on fine stripes by itself, and lumap photographs black and white the way the
    camera makes them. Then it holds the white balance.
