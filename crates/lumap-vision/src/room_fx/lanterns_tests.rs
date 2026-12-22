@@ -50,7 +50,8 @@ fn a_trigger_sets_them_swinging_and_with_no_shelf_they_hang_from_the_top_edge() 
         let mut lanterns = Lanterns::new(&f, 2);
         let mut out = Rgba::default();
         let (mut lo, mut hi) = (f32::MAX, f32::MIN);
-        for i in 0..60 {
+        // Four seconds: before the first gust comes by itself.
+        for i in 0..40 {
             let drive = Drive {
                 dt: 0.1,
                 trigger: if i == 1 { trigger } else { 0.0 },
@@ -75,8 +76,28 @@ fn a_trigger_sets_them_swinging_and_with_no_shelf_they_hang_from_the_top_edge() 
     let plain = fields((160, 90), Some(&edges), None, None, &[]);
     let lanterns = Lanterns::new(&plain, 2);
     let hooks: Vec<[f32; 2]> = lanterns.hooks().collect();
-    assert_eq!(hooks.len(), 3);
+    assert_eq!(hooks.len(), 3, "{hooks:?}");
     assert!(hooks.iter().all(|h| (h[1] - 14.0).abs() < 0.5), "{hooks:?}");
+}
+
+#[test]
+fn a_gust_comes_by_itself() {
+    let f = room(0);
+    let mut lanterns = Lanterns::new(&f, 2);
+    let mut out = Rgba::default();
+    let mut widest = [0.0f32; 2];
+    for i in 0..100 {
+        let drive = Drive {
+            dt: 0.1,
+            ..Drive::default()
+        };
+        lanterns.render(&mut out, &f, &drive);
+        let hook = lanterns.hooks().next().unwrap();
+        let off = (lanterns.positions().next().unwrap()[0] - hook[0]).abs();
+        let half = usize::from(i >= 50);
+        widest[half] = widest[half].max(off);
+    }
+    assert!(widest[1] > 2.0 * widest[0], "{widest:?}");
 }
 
 /// Controllers at these places, numbered in order, one of them (if any) just pulled.

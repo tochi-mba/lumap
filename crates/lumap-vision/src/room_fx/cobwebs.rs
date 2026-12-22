@@ -122,10 +122,8 @@ fn runs(fields: &RoomFields, from: [f32; 2], dir: [f32; 2], most: f32) -> f32 {
     // Over a gap of a few pixels, no more.
     while k < most && k - last < 5.0 {
         let p = [from[0] + dir[0] * k, from[1] + dir[1] * k];
-        let inside = p[0] >= 0.0
-            && p[1] >= 0.0
-            && p[0] < fields.width as f32
-            && p[1] < fields.height as f32;
+        let inside =
+            p[0] >= 0.0 && p[1] >= 0.0 && p[0] < fields.width as f32 && p[1] < fields.height as f32;
         if !inside {
             break;
         }
@@ -637,7 +635,6 @@ impl Cobwebs {
         }
     }
 }
-
 
 /// A dark pupil: the light taken away in a disc of `size` round `at`.
 fn pupil(out: &mut Rgba, at: [f32; 2], size: f32) {

@@ -60,14 +60,15 @@ fn edges_stay_outlined_behind_the_sheet_and_a_trigger_sends_a_new_pass() {
         dt: 0.1,
         ..Drive::default()
     };
-    // Six seconds on, the sheet (16 px a second) is well past x 30.
-    for _ in 0..60 {
+    // Four seconds on, the sheet (28 px a second) is well past x 30.
+    for _ in 0..40 {
         sweep.render(&mut out, &f, &step);
     }
     assert!(out.get(30, 50)[3] > 0, "the edge it passed stays lit");
-    assert_eq!(out.get(20, 50)[3], 0, "the wall beside it does not");
     let early = out.get(30, 50)[3];
-    for _ in 0..30 {
+    let beside = out.get(12, 50)[3];
+    assert!(beside < early / 3, "{beside}: the wall beside it does not");
+    for _ in 0..25 {
         sweep.render(&mut out, &f, &step);
     }
     assert!(out.get(30, 50)[3] < early, "and fades");
@@ -79,6 +80,7 @@ fn edges_stay_outlined_behind_the_sheet_and_a_trigger_sends_a_new_pass() {
     };
     sweep.render(&mut out, &f, &pulled);
     assert_eq!(sweep.passes(), 1);
+    assert!(sweep.crossing(), "with a second sheet across it");
     // Two sweeps of the same room with the same seed draw the same frames.
     let r = room(0);
     let (mut a, mut b) = (LaserSweep::new(&r, 4), LaserSweep::new(&r, 4));
@@ -118,5 +120,25 @@ fn every_controller_holds_a_line_of_its_own() {
         let column = (0..90).filter(|y| (x - 1..=x + 1).any(|x| out.get(x, *y)[3] > 0));
         assert_eq!(column.count(), 90, "a line from top to bottom at {x}");
     }
-    assert_eq!(out.get(85, 45)[3], 0);
+    // Midway between them there is next to nothing.
+    assert!(out.get(85, 45)[3] < 12, "{:?}", out.get(85, 45));
+}
+
+#[test]
+fn a_second_sheet_crosses_the_first_by_itself() {
+    let f = room(0);
+    let mut sweep = LaserSweep::new(&f, 2);
+    let mut out = Rgba::default();
+    let step = Drive {
+        dt: 0.1,
+        ..Drive::default()
+    };
+    let mut crossed = 0;
+    let mut was = false;
+    for _ in 0..600 {
+        sweep.render(&mut out, &f, &step);
+        crossed += u32::from(sweep.crossing() && !was);
+        was = sweep.crossing();
+    }
+    assert!((2..=5).contains(&crossed), "{crossed} times in a minute");
 }

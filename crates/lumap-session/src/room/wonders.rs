@@ -130,6 +130,8 @@ pub(super) fn render(
         dt: step,
     };
     if let Some((_, wonder)) = &mut fx.running {
+        // A show at speed 0 holds everything still, the real clock too.
+        wonder.real_time(if pace > 0.0 { dt.max(0.0) as f32 } else { 0.0 });
         wonder.render(&mut state.out, &fields, &drive);
     }
 }

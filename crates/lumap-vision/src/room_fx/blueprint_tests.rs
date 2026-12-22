@@ -16,6 +16,14 @@ fn the_pen_draws_the_shelf_then_its_construction_lines_cross_the_wall() {
     assert!(bp.line_count() > 200);
     // The shelf: two construction lines, a dimension line and two ticks.
     assert_eq!(bp.mark_count(), 5);
+    // Its length in the picture's own pixels, never a made-up size of the real thing.
+    let notes: Vec<&str> = bp.notes().collect();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.starts_with("SHELF ") && n.ends_with(" PX")),
+        "{notes:?}"
+    );
     let mut out = Rgba::default();
     let step = Drive {
         dt: 0.1,
@@ -47,7 +55,7 @@ fn the_pen_draws_the_shelf_then_its_construction_lines_cross_the_wall() {
     );
     let guide_at = guide_at.unwrap();
     assert!(guide_at > 5, "not before the shelf is drawn");
-    assert!(inside > 20, "{inside} hatched pixels in the box");
+    assert!(inside > 20, "{inside} shaded pixels in the box");
     // Then the pen lifts the drawing off, and the wall is bare for a moment.
     let mut bare_seen = false;
     for _ in 0..3000 {
@@ -58,6 +66,26 @@ fn the_pen_draws_the_shelf_then_its_construction_lines_cross_the_wall() {
         }
     }
     assert!(bare_seen);
+}
+
+#[test]
+fn the_finished_drawing_unfolds_by_itself_and_folds_away() {
+    let fields = room(0);
+    let mut bp = Blueprint::new(&fields, 1);
+    let mut out = Rgba::default();
+    let step = Drive {
+        dt: 0.1,
+        ..Drive::default()
+    };
+    let open: Vec<bool> = (0..300)
+        .map(|_| {
+            bp.render(&mut out, &fields, &step);
+            bp.unfolded() > 0.9
+        })
+        .collect();
+    assert!(!open[50], "flat while it is being drawn");
+    assert!(open.iter().filter(|o| **o).count() > 60, "out for seconds");
+    assert!(!open[299], "and folded away again within half a minute");
 }
 
 #[test]

@@ -1,28 +1,35 @@
-//! Peekaboo: something lives behind the things in the room. Now and then a pair of eyes rises
-//! from behind a real shelf, the side of a real cupboard or out of the shadow behind a real
-//! object, only the part above its edge showing, four fingertips curled over it; they look
-//! round (at the controller once it is located, else at each other), blink, and duck back
-//! down. A sound out of a silence startles
-//! them all out of sight, and while music plays they bob along to it; a trigger brings them up from every
-//! hiding place at once. With the camera's reaction on, they duck when someone comes near.
+//! Peekaboo: something lives behind the things in the room. Glowing creatures, each its own
+//! kind, size and colour, rise from behind a real shelf, the side of a real cupboard or out
+//! of the shadow behind a real object. Only the part over its edge shows, with paws curled
+//! over it; they look round (at the controller once it is located, else at each other),
+//! blink, and duck back down.
+//!
+//! Every so often, and on a trigger, one starts and the rest follow: they come up from every
+//! hiding place in a wave across the room. A sound out of a silence startles them all out of
+//! sight, and while music plays they bob along to it. They look at a controller from far off,
+//! and duck from one held close; with the camera's reaction on, from a hand or a person too.
 //!
 //! The hiding places are worked out once per scan: along the top of each shelf the scan
 //! named, along the sides of its upright edges, round the rims of the projector's cast
 //! shadows, and over the tops of what stands proudest of the wall.
 
-use super::light_kit::{fits, tinted, unit, Drive, Rng};
-use super::wonder_kit::{finish, Moments, Wonder};
+mod creature;
+
+use super::light_kit::{fits, unit, Drive, Rng};
+use super::wonder_kit::{ease, finish, finish_glowing, Due, Moments, Wonder};
 use crate::image::Rgba;
-use crate::paint::light;
+use crate::paint::light::{self, Bloom};
 use crate::room_fields::RoomFields;
-use lumap_core::geom::Vec2;
+use creature::{Creature, Pose};
 
 /// The most hiding places kept.
 pub const PLACES: usize = 24;
 /// How many peek at once, normally.
-const AT_ONCE: usize = 2;
+const AT_ONCE: usize = 3;
 /// How long the whole room peeks after a trigger, in seconds.
-const CROWD: f32 = 5.0;
+const CROWD: f32 = 6.0;
+/// Seconds the crowd's wave takes to cross the room.
+const WAVE: f32 = 0.9;
 /// Seconds to rise, and to duck.
 const RISE: f32 = 0.7;
 const DUCK: f32 = 0.35;
@@ -30,8 +37,8 @@ const DUCK: f32 = 0.35;
 const WATCH: f32 = 3.0;
 /// Seconds without a beat after which the next one startles them.
 const SILENCE: f32 = 5.0;
-/// The colour of the eyes.
-const EYES: [f32; 3] = [0.92, 0.98, 0.85];
+/// How near a controller must come for them to duck, in heads.
+const CLOSE: f32 = 4.0;
 
 /// A hiding place: a point on a real edge and the way out from behind it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -59,6 +66,9 @@ pub struct Peekaboo {
     width: u32,
     height: u32,
     places: Vec<Place>,
+    /// Who lives at each, and how far something close has it ducking, 0 to 1.
+    creatures: Vec<Creature>,
+    ducked: Vec<f32>,
     peekers: [Doing; AT_ONCE],
     /// Seconds left of the whole room peeking.
     crowd: f32,
@@ -69,7 +79,9 @@ pub struct Peekaboo {
     /// How far a beat has them bobbing, dying away.
     bob: f32,
     rng: Rng,
+    due: Due,
     moments: Moments,
+    bloom: Bloom,
 }
 
 /// The way off a shelf, an upright edge or a lip: the scan's, else up.
@@ -135,7 +147,7 @@ fn places(fields: &RoomFields) -> Vec<Place> {
         }
     }
     // Room for each pair: none where another would show in front of it.
-    let apart = eye_radius(w, h) * 6.0;
+    let apart = head(w, h) * 6.5;
     let mut kept: Vec<Place> = Vec::new();
     for p in out {
         let clear = |q: &Place| (q.at[0] - p.at[0]).hypot(q.at[1] - p.at[1]) >= apart;
@@ -146,26 +158,31 @@ fn places(fields: &RoomFields) -> Vec<Place> {
     kept
 }
 
-/// The radius of an eye in a frame of `w` by `h`, in pixels.
-fn eye_radius(w: u32, h: u32) -> f32 {
-    (w.min(h) as f32 * 0.022).max(2.5)
+/// Half the height of the smallest creature's head in a frame of `w` by `h`, in pixels.
+fn head(w: u32, h: u32) -> f32 {
+    (w.min(h) as f32 * 0.034).max(2.5)
 }
 
 impl Peekaboo {
     /// The peekers of `fields`, seeded with `seed`.
     #[must_use]
     pub fn new(fields: &RoomFields, seed: u32) -> Self {
+        let places = places(fields);
         Self {
             width: fields.width,
             height: fields.height,
-            places: places(fields),
-            peekers: [Doing::Waiting(1.0), Doing::Waiting(6.0)],
+            creatures: (0..places.len()).map(|n| Creature::new(n, seed)).collect(),
+            ducked: vec![0.0; places.len()],
+            places,
+            peekers: [1.0, 2.6, 5.0].map(Doing::Waiting),
             crowd: 0.0,
             clock: 0.0,
             quiet: SILENCE + 1.0,
             bob: 0.0,
             rng: Rng::new(seed),
+            due: Due::new(seed, 8.0, 15.0, 32.0),
             moments: Moments::default(),
+            bloom: Bloom::default(),
         }
     }
 
@@ -175,7 +192,7 @@ impl Peekaboo {
         &self.places
     }
 
-    /// How many pairs of eyes are out now.
+    /// How many creatures are out now.
     #[must_use]
     pub fn peeking(&self) -> usize {
         if self.crowd > 0.0 {
@@ -188,10 +205,8 @@ impl Peekaboo {
     }
 
     /// Moves every peeker on by `dt`: out, about, and back down.
-    fn live(&mut self, drive: &Drive<'_>, dt: f32, startled: bool) {
+    fn live(&mut self, dt: f32, startled: bool) {
         let n = self.places.len();
-        let r = self.radius();
-        let people = drive.people_at(self.width, self.height);
         for k in 0..AT_ONCE {
             let busy: [Option<usize>; AT_ONCE] = std::array::from_fn(|j| match self.peekers[j] {
                 Doing::Peeking { place, .. } | Doing::Ducking { place, .. } if j != k => {
@@ -202,10 +217,14 @@ impl Peekaboo {
             self.peekers[k] = match self.peekers[k] {
                 Doing::Waiting(left) if left - dt <= 0.0 && n > 0 && !startled => {
                     let mut place = self.rng.below(n);
-                    if busy.contains(&Some(place)) {
+                    // Not where another already is, nor right beside a controller.
+                    for _ in 0..n {
+                        if !busy.contains(&Some(place)) && self.ducked[place] <= 0.0 {
+                            break;
+                        }
                         place = (place + 1) % n;
                     }
-                    let stay = 2.5 + 2.5 * self.rng.unit();
+                    let stay = 3.0 + 3.5 * self.rng.unit();
                     Doing::Peeking {
                         place,
                         age: 0.0,
@@ -214,17 +233,7 @@ impl Peekaboo {
                 }
                 Doing::Waiting(left) => Doing::Waiting((left - dt).max(0.0)),
                 Doing::Peeking { place, age, stay } => {
-                    let near = |p: &crate::image::Gray| {
-                        let at = self.places[place].at;
-                        let (x, y) = (at[0] as i64, at[1] as i64);
-                        let reach = (r * 4.0) as i64;
-                        (-reach..=reach).step_by(2).any(|dy| {
-                            (-reach..=reach)
-                                .step_by(2)
-                                .any(|dx| p.at(x + dx, y + dy) > 0)
-                        })
-                    };
-                    if startled || age + dt > stay || people.is_some_and(near) {
+                    if startled || age + dt > stay || self.ducked[place] >= 1.0 {
                         Doing::Ducking {
                             place,
                             from: unit(age / RISE),
@@ -240,7 +249,7 @@ impl Peekaboo {
                 }
                 Doing::Ducking { place, from, age } => {
                     if age + dt > DUCK {
-                        Doing::Waiting(3.0 + 9.0 * self.rng.unit())
+                        Doing::Waiting(0.8 + 4.0 * self.rng.unit())
                     } else {
                         Doing::Ducking {
                             place,
@@ -253,83 +262,57 @@ impl Peekaboo {
         }
     }
 
-    /// The radius of an eye, in pixels.
-    fn radius(&self) -> f32 {
-        eye_radius(self.width, self.height)
+    /// Has the ones with a controller, a hand or a person close to them duck, and come back
+    /// up once it has gone.
+    fn shy_away(&mut self, drive: &Drive<'_>, dt: f32) {
+        let reach = head(self.width, self.height) * CLOSE;
+        let lamps = drive.lamps.within(self.width, self.height);
+        let people = drive.people_at(self.width, self.height);
+        for (place, ducked) in self.places.iter().zip(&mut self.ducked) {
+            let at = place.at;
+            let lamp = lamps
+                .nearest(at)
+                .is_some_and(|l| (l.pos[0] - at[0]).hypot(l.pos[1] - at[1]) < reach);
+            let someone = people.is_some_and(|p| {
+                let (x, y, wide) = (at[0] as i64, at[1] as i64, reach as i64);
+                (-wide..=wide)
+                    .step_by(3)
+                    .any(|dy| (-wide..=wide).step_by(3).any(|dx| p.at(x + dx, y + dy) > 0))
+            });
+            *ducked = if lamp || someone {
+                (*ducked + dt / DUCK).min(1.0)
+            } else {
+                (*ducked - dt / (3.0 * RISE)).max(0.0)
+            };
+        }
     }
 
-    /// Draws a pair of eyes at `place`, risen `up` (0 hidden, 1 all the way out), looking
-    /// toward `look`, with the lids `shut` (0 open, 1 closed), clipped at the edge they hide
-    /// behind.
-    fn draw_eyes(
-        &self,
-        out: &mut Rgba,
-        drive: &Drive<'_>,
-        place: &Place,
-        (up, shut): (f32, f32),
-        look: [f32; 2],
-    ) {
-        let r = self.radius();
-        let o = place.out;
-        let side = [-o[1], o[0]];
-        let rise = -1.3 * r + up * (2.7 - 0.6 * self.bob) * r;
-        let centre = [place.at[0] + o[0] * rise, place.at[1] + o[1] * rise];
-        let rgb = tinted(EYES, drive.rgb(), 0.6);
-        let a0 = unit(drive.strength() * 1.1);
-        // Which way the pupils look, within the eye.
-        let to = [look[0] - centre[0], look[1] - centre[1]];
-        let len = to[0].hypot(to[1]).max(1e-3);
-        let gaze = [to[0] / len * r * 0.38, to[1] / len * r * 0.38];
-        for s in [-1.2f32, 1.2] {
-            let c = [centre[0] + side[0] * s * r, centre[1] + side[1] * s * r];
-            light::radial(
-                out,
-                Vec2::new(f64::from(c[0]), f64::from(c[1])),
-                f64::from(r) + 1.0,
-                |d, off| {
-                    let p = [c[0] + off.x as f32, c[1] + off.y as f32];
-                    // Only what is out from behind the edge shows.
-                    let ahead = (p[0] - place.at[0]) * o[0] + (p[1] - place.at[1]) * o[1];
-                    if ahead < 0.0 {
-                        return [0.0; 4];
-                    }
-                    // The lids close from both sides, along the way out.
-                    let across = off.x as f32 * o[0] + off.y as f32 * o[1];
-                    if across.abs() > r * (1.0 - shut) {
-                        return [0.0; 4];
-                    }
-                    let pupil = (off.x as f32 - gaze[0]).hypot(off.y as f32 - gaze[1]);
-                    if pupil < r * 0.45 {
-                        return [0.0; 4];
-                    }
-                    light::tint(rgb, a0 * light::disc(d, f64::from(r)), 0.3)
-                },
-            );
-        }
-        // Fingertips curled over the edge either side of the eyes, once they are well up.
-        if up > 0.6 {
-            for f in 0..8 {
-                let hand = if f < 4 { -1.0 } else { 1.0 };
-                let s = hand * (2.6 + (f % 4) as f32 * 0.55);
-                let c = [
-                    place.at[0] + side[0] * s * r + o[0] * r * 0.2,
-                    place.at[1] + side[1] * s * r + o[1] * r * 0.2,
-                ];
-                let a = a0 * 0.6;
-                light::radial(
-                    out,
-                    Vec2::new(f64::from(c[0]), f64::from(c[1])),
-                    f64::from(r) * 0.4,
-                    |d, off| {
-                        let ahead = off.x as f32 * o[0] + off.y as f32 * o[1];
-                        if ahead < -r * 0.2 {
-                            return [0.0; 4];
-                        }
-                        light::tint(rgb, a * light::disc(d, f64::from(r) * 0.28), 0.0)
-                    },
-                );
+    /// How far out the creature at hiding place `i` is, 0 to a little over 1 as it pops up,
+    /// and the place of another it can look at.
+    fn out_by(&self, i: usize) -> (f32, Option<usize>) {
+        // Up a little too far and back.
+        let rising = |age: f32| {
+            let k = unit(age / RISE);
+            ease(0.0, 1.0, k) + 0.12 * (k * std::f32::consts::PI).sin()
+        };
+        let mut up = 0.0f32;
+        let mut other = None;
+        for doing in &self.peekers {
+            match *doing {
+                Doing::Peeking { place, age, .. } if place == i => up = up.max(rising(age)),
+                Doing::Ducking { place, from, age } if place == i => {
+                    up = up.max(from * (1.0 - unit(age / DUCK)));
+                }
+                Doing::Peeking { place, .. } => other = Some(place),
+                _ => {}
             }
         }
+        if self.crowd > 0.0 {
+            let late = WAVE * self.places[i].at[0] / self.width.max(1) as f32;
+            let age = CROWD - self.crowd - late;
+            up = up.max(rising(age).min(unit(self.crowd / DUCK)));
+        }
+        (up, other)
     }
 
     /// Where eyes number `who` at `at` look: at a located controller, each at another one and
@@ -340,7 +323,7 @@ impl Peekaboo {
         if let Some(l) = drive.lamps.within(self.width, self.height).whose_turn(turn) {
             return l.pos;
         }
-        let r = self.radius() * 10.0;
+        let r = head(self.width, self.height) * 9.0;
         [at[0] + r * wander.sin(), at[1] + r * (wander * 0.7).cos()]
     }
 }
@@ -362,47 +345,60 @@ impl Wonder for Peekaboo {
             self.bob = 1.0;
         }
         self.bob = (self.bob - dt * 4.0).max(0.0);
-        if now.pulled {
+        let due = self.due.step(dt, drive);
+        if (now.pulled || due) && !startled && self.crowd <= 0.0 {
             self.crowd = CROWD;
+        }
+        if startled {
+            self.crowd = self.crowd.min(DUCK);
         }
         self.clock += dt;
         self.crowd = (self.crowd - dt).max(0.0);
-        self.live(drive, dt, startled);
-        let blink = |seed: f32, clock: f32| {
-            let b = ((clock * 0.6 + seed).fract() - 0.95).max(0.0) * 20.0;
-            1.0 - (b * 2.0 - 1.0).abs()
-        };
-        if self.crowd > 0.0 {
-            let age = CROWD - self.crowd;
-            let up = unit(age / RISE).min(unit(self.crowd / DUCK));
-            for (i, place) in self.places.iter().enumerate() {
-                let look = self.look_at(drive, i, place.at, self.clock + i as f32);
-                let shut = blink(i as f32 * 0.37, self.clock).max(0.0);
-                self.draw_eyes(out, drive, place, (up, shut), look);
+        self.shy_away(drive, dt);
+        self.live(dt, startled);
+        let r = head(w, h);
+        let ink = (drive.rgb(), unit(drive.strength() * 1.25));
+        for (i, place) in self.places.iter().enumerate() {
+            let (up, other) = self.out_by(i);
+            let up = up * (1.0 - self.ducked[i]);
+            if up <= 0.01 {
+                continue;
             }
-        } else {
-            for (k, doing) in self.peekers.iter().enumerate() {
-                let (place, up, shut) = match *doing {
-                    Doing::Waiting(_) => continue,
-                    Doing::Peeking { place, age, .. } => {
-                        (place, unit(age / RISE), blink(k as f32 * 0.5, age))
-                    }
-                    Doing::Ducking { place, from, age } => {
-                        (place, from * (1.0 - unit(age / DUCK)), 0.0)
-                    }
-                };
-                let p = self.places[place];
-                let look = match self.peekers[1 - k] {
-                    Doing::Peeking { place: other, .. } if drive.lamps.is_empty() => {
-                        self.places[other].at
-                    }
-                    _ => self.look_at(drive, k, p.at, self.clock * 0.5 + k as f32 * 2.0),
-                };
-                self.draw_eyes(out, drive, &p, (up, shut.max(0.0)), look);
-            }
+            let look = match other {
+                Some(other) if drive.lamps.is_empty() => self.places[other].at,
+                _ => self.look_at(drive, i, place.at, self.clock * 0.7 + i as f32 * 2.0),
+            };
+            let pose = Pose {
+                up,
+                shut: blink(i, self.clock),
+                look,
+                bob: self.bob,
+            };
+            self.creatures[i].draw(out, place, r, pose, ink);
         }
-        finish(out, fields, drive);
+        finish_glowing(out, fields, drive, &mut self.bloom, 0.8);
     }
+}
+
+/// How far the lids of creature `i` are closed: a quick blink every few seconds, sometimes
+/// two.
+fn blink(i: usize, clock: f32) -> f32 {
+    let own = i as f32 * 0.37;
+    let at = |t: f32| {
+        let b = (t / 0.2).fract();
+        if (0.0..0.2).contains(&t) {
+            1.0 - (b * 2.0 - 1.0).abs()
+        } else {
+            0.0
+        }
+    };
+    let beat = (clock + own * 9.0).rem_euclid(3.1 + own.fract());
+    let twice = if i.is_multiple_of(3) {
+        at(beat - 0.3)
+    } else {
+        0.0
+    };
+    at(beat).max(twice)
 }
 
 #[cfg(test)]

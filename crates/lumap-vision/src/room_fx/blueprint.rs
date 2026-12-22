@@ -300,8 +300,7 @@ impl Blueprint {
         }
         let apart = (26.0 * self.px()).max(7.0);
         for &(p, r) in &self.raised {
-            let clear =
-                |(q, _): &([f32; 2], f32)| (q[0] - p[0]).hypot(q[1] - p[1]) > apart;
+            let clear = |(q, _): &([f32; 2], f32)| (q[0] - p[0]).hypot(q[1] - p[1]) > apart;
             if self.struts.iter().all(clear) {
                 self.struts.push((p, r));
             }
@@ -511,8 +510,20 @@ impl Blueprint {
         }
         hot_line(out, along(0.0), along(grown), rgb, hot);
         if m.arrows && grown >= full {
-            arrow(out, along(full), along(0.0), 9.0 * self.px().max(0.4), (rgb, hot));
-            arrow(out, along(0.0), along(full), 9.0 * self.px().max(0.4), (rgb, hot));
+            arrow(
+                out,
+                along(full),
+                along(0.0),
+                9.0 * self.px().max(0.4),
+                (rgb, hot),
+            );
+            arrow(
+                out,
+                along(0.0),
+                along(full),
+                9.0 * self.px().max(0.4),
+                (rgb, hot),
+            );
         }
     }
 
@@ -613,13 +624,7 @@ impl Blueprint {
     /// Measures every controller in the picture: a ringed cross on it with its number, and a
     /// line to the nearest real edge, with an arrow where it meets it, in the colour of its
     /// light bar.
-    fn measure_lamps(
-        &self,
-        out: &mut Rgba,
-        fields: &RoomFields,
-        drive: &Drive<'_>,
-        strength: f32,
-    ) {
+    fn measure_lamps(&self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>, strength: f32) {
         let ring = self.ring() * 1.3;
         let letter = self.letter();
         for l in drive.lamps.within(fields.width, fields.height).iter() {
@@ -716,7 +721,13 @@ impl Wonder for Blueprint {
             self.draw_pen(out, (pen, gone), rgb, strength);
         }
         self.measure_lamps(out, fields, drive, marked);
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.8 + 0.8 * self.lit_up());
+        finish_glowing(
+            out,
+            fields,
+            drive,
+            &mut self.bloom,
+            0.8 + 0.8 * self.lit_up(),
+        );
     }
 }
 

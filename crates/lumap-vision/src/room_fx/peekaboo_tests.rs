@@ -48,15 +48,18 @@ fn a_trigger_brings_them_all_up_and_only_what_is_over_the_edge_shows() {
     };
     peek.render(&mut out, &f, &drive(0.0));
     peek.render(&mut out, &f, &drive(1.0));
-    for _ in 0..10 {
+    // The wave has crossed the room after a second.
+    for _ in 0..18 {
         peek.render(&mut out, &f, &drive(0.0));
     }
     assert_eq!(peek.peeking(), peek.places().len(), "every hiding place");
     // Above the shelf (row 30, x 10 to 80) eyes show; under it, none.
     let above = (10..80).flat_map(|x| (20..30).map(move |y| (x, y)));
     assert!(above.filter(|(x, y)| out.get(*x, *y)[3] > 0).count() > 10);
-    let under = (10..80).flat_map(|x| (32..37).map(move |y| (x, y)));
-    assert_eq!(under.filter(|(x, y)| out.get(*x, *y)[3] > 0).count(), 0);
+    // Only their paws hang over it, and those not far (light a glow leaves there does not
+    // count).
+    let under = (10..80).flat_map(|x| (35..40).map(move |y| (x, y)));
+    assert_eq!(under.filter(|(x, y)| out.get(*x, *y)[3] > 60).count(), 0);
     // After a while they all go back.
     for _ in 0..60 {
         peek.render(&mut out, &f, &drive(0.0));
@@ -81,7 +84,7 @@ fn a_beat_or_someone_coming_near_sends_them_down() {
     };
     let mut peek = Peekaboo::new(&f, 4);
     let mut out = Rgba::default();
-    // The first pair is out after a second and a half.
+    // The first one is out after a second and a half.
     for _ in 0..15 {
         step(&mut peek, &mut out, 0.0, None);
     }
@@ -141,4 +144,49 @@ fn the_eyes_share_their_looks_between_the_controllers() {
     };
     assert_eq!(looks(None), at, "each at another one");
     assert_eq!(looks(Some(1)), [at[1], at[1]], "all at a pulled trigger");
+}
+
+#[test]
+fn the_whole_crowd_comes_by_itself_and_one_ducks_from_a_controller_held_close() {
+    let f = room(0);
+    let mut peek = Peekaboo::new(&f, 1);
+    let mut out = Rgba::default();
+    let all = peek.places().len();
+    let at = peek.places()[1].at;
+    let step = |near: bool| Drive {
+        lamps: lamps(if near { &[at] } else { &[] }, None),
+        dt: 0.1,
+        ..Drive::default()
+    };
+    let mut crowds = 0;
+    let mut was = false;
+    for _ in 0..600 {
+        peek.render(&mut out, &f, &step(false));
+        let crowd = peek.peeking() == all;
+        crowds += u32::from(crowd && !was);
+        was = crowd;
+    }
+    assert!((2..=5).contains(&crowds), "{crowds} in a minute");
+    // Everyone up, then a controller held at one of them: it goes, the others stay.
+    let mut peek = Peekaboo::new(&f, 1);
+    let up = |peek: &mut Peekaboo, near: bool| {
+        let mut out = Rgba::default();
+        let pulled = Drive {
+            trigger: 1.0,
+            ..step(near)
+        };
+        peek.render(&mut out, &f, &pulled);
+        for _ in 0..20 {
+            peek.render(&mut out, &f, &step(near));
+        }
+        let (x, y) = (at[0] as u32, at[1] as u32);
+        (x - 5..x + 5)
+            .flat_map(|x| (y - 6..y).map(move |y| (x, y)))
+            .map(|(x, y)| u32::from(out.get(x, y)[3]))
+            .sum::<u32>()
+    };
+    let there = up(&mut peek, false);
+    let mut peek = Peekaboo::new(&f, 1);
+    let ducked = up(&mut peek, true);
+    assert!(ducked * 3 < there, "{ducked} against {there}");
 }

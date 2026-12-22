@@ -50,10 +50,10 @@ fn ghosts(fields: &RoomFields, seconds: u32) -> usize {
 
 #[test]
 fn as_it_swells_the_ghosts_of_the_rooms_edges_are_drawn_in() {
-    // Nine seconds into a swell: ghosts of the edges lie off the real ones.
-    assert!(ghosts(&room(0), 9) > 20);
-    // A bare wall has no edges to bend.
-    assert_eq!(ghosts(&bare(), 9), 0);
+    // Six seconds into a swell there is far more to see than on a bare wall, where only the
+    // disc and the stars falling in are: the ghosts of the edges, off the real ones.
+    let (with, without) = (ghosts(&room(0), 6), ghosts(&bare(), 6));
+    assert!(with > without + 200, "{with} against {without}");
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn it_collapses_and_springs_back_and_a_controller_drags_it() {
     let mut hole = BlackHole::new(&f, 1);
     let mut out = Rgba::default();
     let mut most = 0.0f32;
-    for _ in 0..400 {
+    for _ in 0..210 {
         hole.render(
             &mut out,
             &f,
@@ -73,9 +73,13 @@ fn it_collapses_and_springs_back_and_a_controller_drags_it() {
         );
         most = most.max(hole.pull());
     }
-    // The first swell came ten seconds in and is long over.
+    // The first swell came nine and a half seconds in, is just over, and the next is not due.
     assert!(most > 0.6, "{most}");
-    assert!(hole.pull() < RESTING + 0.05 && hole.pull() > 0.0);
+    assert!(
+        hole.pull() < RESTING + 0.05 && hole.pull() > 0.0,
+        "{}",
+        hole.pull()
+    );
     let start = hole.at();
     let lamp = [20.0, 20.0];
     for _ in 0..30 {
@@ -196,8 +200,8 @@ fn a_trigger_swells_only_the_hole_of_its_own_controller() {
     go(&mut hole, &f, &calm, 60);
     let pulled = [calm[0], lamp(1, calm[1].pos, 1.0)];
     go(&mut hole, &f, &pulled, 1);
-    // Six seconds on: the first swell by itself would only have come after ten.
-    go(&mut hole, &f, &calm, 120);
+    // Five seconds on: the first swell by itself would only have come at nine and a half.
+    go(&mut hole, &f, &calm, 100);
     assert!(pull_of(&hole, 1) > RESTING * 2.0, "{}", pull_of(&hole, 1));
     assert!(pull_of(&hole, 0) < RESTING + 0.05, "{}", pull_of(&hole, 0));
 }

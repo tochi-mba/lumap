@@ -4,23 +4,28 @@
 //! grew from, the way frost grows on a window. After a
 //! while it thaws back to a thin rime along the edges, and grows again.
 //!
+//! Every so often, and on a trigger, it all freezes at once: with a crack, white light runs
+//! out along every fern to its tip. In between, a cold sparkle travels through the frost.
+//!
 //! The ferns are laid out once per scan, with how soon the frost reaches every pixel of them,
-//! so a frame only compares those pixels with how far the frost has grown. A beat is a cold snap that pushes the
-//! front on; a trigger freezes it all at once. A located controller is warm: the frost keeps
-//! away from it. With the camera's reaction on, a hand or a shadow melts what it covers.
+//! so a frame only compares those pixels with how far the frost has grown. A beat is a cold
+//! snap that pushes the front on. A located controller is warm: the frost keeps away from it.
+//! With the camera's reaction on, a hand or a shadow melts what it covers.
 
 use super::light_kit::{fits, tinted, unit, Drive, Rng};
-use super::wonder_kit::{ease, finish, hash01, Moments, Wonder};
+use super::wonder_kit::{ease, finish, finish_glowing, hash01, Due, Moments, Wonder};
 use crate::image::Rgba;
-use crate::paint::light;
+use crate::paint::light::{self, Bloom};
 use crate::room_fields::RoomFields;
 use std::f32::consts::TAU;
 
 /// The seconds of a frost's life at speed 1: growing, holding, thawing and resting as rime.
-const GROW: f32 = 100.0;
-const HOLD: f32 = 60.0;
-const THAW: f32 = 50.0;
-const REST: f32 = 30.0;
+const GROW: f32 = 45.0;
+const HOLD: f32 = 14.0;
+const THAW: f32 = 16.0;
+const REST: f32 = 4.0;
+/// Seconds a flash-freeze takes to run out to the tips of the ferns.
+const CRACK: f32 = 1.1;
 /// Where the frost reaches while it rests, as a share of the frame's shorter side.
 const RIME: f32 = 0.02;
 /// How much later the edges freeze than the corners and shadows, as a share of the frame's
@@ -44,7 +49,13 @@ pub struct Frost {
     snap: f32,
     /// How far the frost has grown, in pixels.
     grown: f32,
+    /// Seconds since it last froze all at once, while that can still be seen.
+    crack: Option<f32>,
+    /// How far it had grown when it did.
+    before: f32,
+    due: Due,
     moments: Moments,
+    bloom: Bloom,
     seed: u32,
 }
 
@@ -65,6 +76,12 @@ struct Garden<'a> {
 }
 
 impl Garden<'_> {
+    /// Pixel `i` freezes once the frost has grown `reach`, to `bright`.
+    fn freeze(&mut self, i: usize, reach: f32, bright: f32) {
+        self.reach[i] = self.reach[i].min(reach);
+        self.bright[i] = self.bright[i].max(bright);
+    }
+
     /// Lays a fern `length` pixels long from `at` toward `angle`: a stem that curls a little,
     /// with barbs both sides that shorten toward its tip and carry barbs of their own. The
     /// frost gets to it when it has grown `from` pixels. It stops at the next real edge.
@@ -83,9 +100,19 @@ impl Garden<'_> {
             if depth == 0 && gone > 5.0 && self.fields.edge_dt.data[i] < 0.75 {
                 return;
             }
-            let bright = [0.8, 0.5, 0.32][depth.min(2) as usize] * (1.0 - 0.5 * gone / length);
-            self.reach[i] = self.reach[i].min(from + gone);
-            self.bright[i] = self.bright[i].max(bright);
+            let bright = [1.0, 0.62, 0.42][depth.min(2) as usize] * (1.0 - 0.45 * gone / length);
+            self.freeze(i, from + gone, bright);
+            // A main stem is thick where it starts.
+            let short = w.min(h) as f32;
+            if depth == 0 && gone < length * 0.7 && short >= 240.0 {
+                for side in [-1.0, 1.0] {
+                    let (x, y) = (p[0] - angle.sin() * side, p[1] + angle.cos() * side);
+                    if x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32 {
+                        let i = (y as u32 * w + x as u32) as usize;
+                        self.freeze(i, from + gone, bright * (1.0 - gone / length));
+                    }
+                }
+            }
             if depth < DEEPEST && gone >= next {
                 next += every;
                 let barb = (length - gone) * 0.45;
@@ -116,7 +143,11 @@ impl Frost {
             clock: 0.0,
             snap: 0.0,
             grown: 0.0,
+            crack: None,
+            before: 0.0,
+            due: Due::new(seed, 14.0, 20.0, 40.0),
             moments: Moments::default(),
+            bloom: Bloom::default(),
             seed,
         };
         if !fits(fields, w, h) || w == 0 || h == 0 {
@@ -236,8 +267,11 @@ impl Wonder for Frost {
         if now.beat {
             self.snap = (self.snap + short * 0.012).min(short * 0.1);
         }
-        if now.pulled {
+        let due = self.due.step(dt, drive);
+        if (now.pulled || due) && self.crack.is_none() {
+            self.before = self.grown;
             self.clock = GROW;
+            self.crack = Some(0.0);
         }
         self.snap = (self.snap - dt * short * 0.015).max(0.0);
         self.clock += dt;
@@ -246,13 +280,25 @@ impl Wonder for Frost {
         }
         let most = short * (0.12 + 0.3 * unit(drive.intensity));
         self.grown = Self::scheduled(self.clock, short * RIME, most) + self.snap;
+        // The crack runs from the edges out to the tips, freezing as it goes.
+        let mut run = None;
+        if let Some(age) = self.crack {
+            let k = age / CRACK;
+            let front = most * 1.25 * k;
+            self.grown = self.grown.min(self.before.max(front));
+            run = (k < 1.25).then_some(front);
+            self.crack = (k < 1.6).then_some(age + dt);
+        }
         let grown = self.grown;
         let front = short * 0.04;
         let strength = drive.strength();
         let rgb = tinted(ICE, drive.rgb(), 0.5);
         let people = drive.people_at(w, h);
         let warm = !drive.lamps.within(w, h).is_empty();
-        let slot = (drive.clock() * 3.0) as u32;
+        let slot = (drive.clock() * 4.0) as u32;
+        // Where the sparkle is now: it crosses the picture slantwise, over and over.
+        let (span, wide) = ((w + h) as f32 * 1.3, short * 0.22);
+        let sweep = (drive.clock() as f32 * short * 0.28).rem_euclid(span) - span * 0.1;
         for &(i, bright) in &self.ferns {
             let (x, y) = (i % w, i / w);
             let mut need = self.reach[i as usize];
@@ -271,17 +317,30 @@ impl Wonder for Frost {
             // The tips glow where they are growing now.
             let into = (grown - need) / front;
             let tip = (-into * 2.5).exp();
-            let mut a = bright * (0.6 + 0.4 * unit(into)) + 0.5 * tip;
-            let mut white = 0.35 * bright + tip * 0.6;
-            // A few crystals catch the light, a different few each third of a second.
-            if hash01(x, y ^ slot.wrapping_mul(7919), self.seed) > 0.992 {
-                a = 1.0;
+            let mut a = 1.1 * bright * (0.65 + 0.35 * unit(into)) + 0.6 * tip;
+            let mut white = 0.4 * bright + tip * 0.7;
+            if let Some(front) = run {
+                // White-hot at the front of the crack, dying away behind it.
+                let behind = (front - self.reach[i as usize]) / (short * 0.07);
+                if behind >= 0.0 {
+                    let flash = (-behind).exp();
+                    a += 1.2 * flash;
+                    white += flash;
+                }
+            }
+            // Crystals catch the light, a different few each quarter of a second, and many
+            // more where the sparkle is passing.
+            let off = ((x + y) as f32 - sweep) / wide;
+            let shine = (-off * off).exp();
+            a += 0.3 * shine * bright;
+            if hash01(x, y ^ slot.wrapping_mul(7919), self.seed) > 0.994 - 0.035 * shine {
+                a = 1.6;
                 white = 1.0;
             }
             let a = unit(a * strength);
             light::blend(out, i64::from(x), i64::from(y), light::tint(rgb, a, white));
         }
-        finish(out, fields, drive);
+        finish_glowing(out, fields, drive, &mut self.bloom, 0.7);
     }
 }
 

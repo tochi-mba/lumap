@@ -14,8 +14,8 @@
 
 use super::light_kit::{fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    finish, finish_glowing, hash01, lit_map, mix, noise, occluders, soften, v2, Due,
-    Moments, Pulls, Sun, Wonder,
+    finish, finish_glowing, hash01, lit_map, mix, noise, occluders, soften, v2, Due, Moments,
+    Pulls, Sun, Wonder,
 };
 use super::Lamps;
 use crate::image::Rgba;

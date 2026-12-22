@@ -1,9 +1,13 @@
-//! Black hole: a small black hole opens in the emptiest stretch of the wall, ringed by a
-//! glowing disc, and bends the room round it. A ghost of every real edge near it (the shelf,
-//! the frame, the side of the cupboard) peels away from the real one and is drawn in toward
-//! it, twisting as it goes, hotter the closer it is. Most of the time it only tugs at the
-//! room; every couple of minutes, on a loud beat or a trigger, it swells until the room's
-//! outlines spiral into it, then collapses in a flash and everything springs back.
+//! Black hole: a black hole opens in the emptiest stretch of the wall, a disc of white-hot
+//! gas turning round it, bent up over its top by its own pull and brighter on the side that
+//! turns toward you, and it bends the room round it. A ghost of every real edge near it (the
+//! shelf, the frame, the side of the cupboard) peels away from the real one and is drawn in
+//! toward it, twisting as it goes, hotter the closer it is, and stars and dust stream in,
+//! stretched thin at the last.
+//!
+//! Every 12 to 28 seconds, and on a loud beat or a trigger, it swells until the room's
+//! outlines spiral into it, then collapses in a burst that throws light and sparks across
+//! the wall, and everything springs back.
 //!
 //! Every located controller has a hole of its own, up to [`MOST_HOLES`]: the first takes the
 //! hole in the wall with it, each further one opens another, its disc in the colour of the
@@ -19,28 +23,35 @@
 //! little more than one.
 
 use super::light_kit::{blackbody, fits, tinted, unit, Drive};
-use super::wonder_kit::{bar_colour, ease, finish, Moments, Pulls, Wonder};
+use super::wonder_kit::{
+    bar_colour, ease, finish, finish_glowing, hash01, noise, v2, Due, Moments, Pulls, Wonder,
+};
 use super::Lamps;
 use crate::image::Rgba;
-use crate::paint::light;
+use crate::paint::light::{self, Bloom};
 use crate::room_fields::RoomFields;
 
 /// The most holes open at once.
 pub const MOST_HOLES: usize = 4;
 /// How hard one pulls while it only tugs.
-const RESTING: f32 = 0.12;
-/// Seconds between swells with nothing to start one sooner.
-const SWELL_EVERY: f32 = 120.0;
-/// The first swell comes this long after the effect starts.
-const FIRST_SWELL: f32 = 10.0;
+const RESTING: f32 = 0.2;
+/// The first swell comes this long after the effect starts, and the rest this long, at least
+/// and at most, after the one before is over.
+const FIRST_SWELL: f32 = 9.5;
+const CALM: (f32, f32) = (12.0, 28.0);
 /// Seconds a swell takes to grow, holds, and collapses.
-const GROW: f32 = 8.0;
-const HOLD: f32 = 4.0;
-const COLLAPSE: f32 = 1.2;
+const GROW: f32 = 5.0;
+const HOLD: f32 = 3.0;
+const COLLAPSE: f32 = 0.7;
 /// Seconds the room takes to spring back after a collapse.
-const SPRING: f32 = 3.0;
+const SPRING: f32 = 2.5;
 /// How far the pull reaches, as a share of the frame's shorter side.
-const REACH: f32 = 0.35;
+const REACH: f32 = 0.5;
+/// Stars and specks of dust streaming in, all the holes together.
+const STARS: u32 = 130;
+/// How flat the disc is seen, and how far it is turned.
+const TILT: f32 = 0.24;
+const LEANING: f32 = -0.3;
 /// Seconds a new hole takes to open, and one whose controller left to close.
 const OPEN: f32 = 1.5;
 const CLOSE: f32 = 1.0;
@@ -124,9 +135,10 @@ struct Drawn {
     at: [f32; 2],
     /// The square of how far off it still moves a pixel.
     far: f32,
-    disc: f32,
-    /// The rings of its flashes: how bright, and how far out.
-    flashes: [(f32, f32); 2],
+    /// How wide the black of it is.
+    dark: f32,
+    /// Seconds since it collapsed and since another merged with it.
+    bursts: [Option<f32>; 2],
     bar: [f32; 3],
     lean: f32,
 }
@@ -149,11 +161,14 @@ pub struct BlackHole {
     moved: Vec<[f32; 3]>,
     /// Seconds since the last swell ended.
     since: f32,
+    due: Due,
     /// How many swells have begun by themselves: whose turn it is.
     turn: usize,
     clock: f32,
     moments: Moments,
     pulls: Pulls,
+    bloom: Bloom,
+    seed: u32,
 }
 
 /// The emptiest place on the wall: the farthest from any edge on a coarse grid, kept off the
@@ -207,9 +222,10 @@ fn gap(a: [f32; 2], b: [f32; 2]) -> f32 {
 }
 
 impl BlackHole {
-    /// The black hole of `fields`. It opens in the same place every time, whatever the seed.
+    /// The black hole of `fields`. It opens in the same place every time; `seed` decides its
+    /// stars, and when it swells.
     #[must_use]
-    pub fn new(fields: &RoomFields, _seed: u32) -> Self {
+    pub fn new(fields: &RoomFields, seed: u32) -> Self {
         let home = emptiest(fields);
         let diagonal = fields.width as usize + fields.height as usize + 2;
         let mut holes = [None; MOST_HOLES];
@@ -222,11 +238,14 @@ impl BlackHole {
             dances: [None; MOST_HOLES / 2],
             bends: std::array::from_fn(|_| Vec::with_capacity(diagonal)),
             moved: Vec::new(),
-            since: SWELL_EVERY - FIRST_SWELL,
+            since: 0.0,
+            due: Due::new(seed, FIRST_SWELL, CALM.0, CALM.1),
             turn: 0,
             clock: 0.0,
             moments: Moments::default(),
             pulls: Pulls::default(),
+            bloom: Bloom::default(),
+            seed,
         }
     }
 
@@ -479,7 +498,7 @@ impl BlackHole {
 
     /// Starts the swells that are due: a controller's trigger swells its own hole, a loud beat,
     /// the timer or a trigger of a controller nobody has located swells one in turn.
-    fn start_swells(&mut self, drive: &Drive<'_>, lamps: &Lamps) {
+    fn start_swells(&mut self, drive: &Drive<'_>, lamps: &Lamps, dt: f32) {
         let now = self.moments.read(drive);
         let fresh = self.pulls.fresh(lamps);
         for l in fresh.iter() {
@@ -495,7 +514,9 @@ impl BlackHole {
         }
         let quiet = self.holes.iter().flatten().all(|h| h.swell.is_none());
         let elsewhere = now.pulled && fresh.is_empty();
-        let due = self.since >= SWELL_EVERY || (now.loud && self.since > 30.0);
+        // The calm is counted from the end of a swell.
+        let due = quiet && self.due.step(dt, drive);
+        let due = due || (now.loud && self.since > CALM.0);
         if quiet && (due || elsewhere) {
             let n = (0..MOST_HOLES).filter(|i| self.alone(*i)).count();
             let next = (0..MOST_HOLES)
@@ -517,7 +538,7 @@ impl BlackHole {
         self.drag(&lamps, dt);
         self.pair_up(self.width.min(self.height) as f32);
         self.circle(dt);
-        self.start_swells(drive, &lamps);
+        self.start_swells(drive, &lamps, dt);
         let most = 0.4 + 0.5 * unit(drive.intensity);
         let breathe = RESTING + 0.03 * (self.clock * 0.4).sin();
         for h in self.holes.iter_mut().flatten() {
@@ -536,12 +557,16 @@ impl BlackHole {
     fn prepare(&mut self, drawn: &mut [Drawn; MOST_HOLES]) -> usize {
         let short = self.width.min(self.height) as f32;
         let across = self.width as usize + self.height as usize + 1;
+        let alone = self.holes().count();
         let mut n = 0;
         for h in self.holes.iter().flatten().filter(|h| h.host.is_none()) {
             let more = h.bulk - 1.0;
             let pull = (h.pull * (1.0 + 0.35 * more)).min(0.92);
             let reach = short * REACH * (1.0 + 0.2 * more);
-            let disc = short * (0.035 + 0.08 * pull.max(0.0)) * h.open * (1.0 + 0.35 * more);
+            // Large alone, smaller when there are several to make room for.
+            let share = 1.0 / (1.0 + 0.3 * (alone as f32 - 1.0));
+            let dark = short * (0.05 + 0.055 * pull.max(0.0)) * share * h.open;
+            let dark = dark * (1.0 + 0.35 * more);
             let table = &mut self.bends[n];
             table.clear();
             let mut far = 0.0f32;
@@ -552,28 +577,18 @@ impl BlackHole {
                 // Where the room's edge drawn here really is: out from the hole and turned
                 // back against the twist.
                 let grow = 1.0 / (1.0 - k).max(0.2);
-                let (s, c) = (-k * 2.2).sin_cos();
+                let (s, c) = (-k * 3.4).sin_cos();
                 table.push([near, c * grow - 1.0, s * grow]);
                 if r * (c * grow - 1.0).hypot(s * grow) > TINY {
                     far = far.max(r + 1.0);
                 }
             }
-            let ring = |bright: f32, wide: f32| (bright, (1.0 - bright) * short * wide);
-            let collapse = h.swell.map_or(0.0, |a| {
-                let s = a - GROW - HOLD - COLLAPSE;
-                if s >= 0.0 {
-                    (-s * 3.0).exp()
-                } else {
-                    0.0
-                }
-            });
-            let burst = h.burst.map_or(0.0, |s| (-s * 1.8).exp());
-            let flashes = [ring(collapse, 0.6), ring(burst, 1.1)];
+            let collapse = h.swell.map(|a| a - GROW - HOLD - COLLAPSE);
             drawn[n] = Drawn {
                 at: h.shown(),
                 far: far * far,
-                disc: disc.max(0.1),
-                flashes,
+                dark: dark.max(0.1),
+                bursts: [collapse.filter(|s| *s >= 0.0), h.burst],
                 bar: h.bar,
                 lean: h.lean,
             };
@@ -626,42 +641,140 @@ impl Drawn {
         }
     }
 
-    /// Draws the hole itself: black within, its disc round it, and the rings of its flashes.
-    fn draw(&self, out: &mut Rgba, spin: f32, short: f32, ink: ([f32; 3], f32)) {
-        let horizon = self.disc * 0.6;
-        self.around(out, (0.0, horizon), |out, (x, y), _, _| {
+    /// Draws the hole itself: black within, its disc round it, bent up over its top, and the
+    /// bursts of light it throws.
+    fn draw(&self, out: &mut Rgba, spin: f32, seed: u32, ink: ([f32; 3], f32)) {
+        let dark = self.dark;
+        self.around(out, (0.0, dark), |out, (x, y), _, _| {
             out.set(x, y, [0; 4]);
         });
-        self.around(out, (horizon, self.disc * 1.9), |out, at, v, r| {
-            let ring = (r - self.disc) / (self.disc * 0.3);
-            // Brighter on the side turning toward us.
-            let angle = v[1].atan2(v[0]);
-            let light = (-ring * ring).exp() * (0.6 + 0.4 * (angle * 3.0 - spin).sin());
+        let (sin, cos) = LEANING.sin_cos();
+        let pixel = 1.0 / dark;
+        self.around(out, (0.0, dark * 3.7), |out, at, v, r| {
+            // Along the disc and across it, in widths of the black.
+            let u = (v[0] * cos + v[1] * sin) * pixel;
+            let w = (v[1] * cos - v[0] * sin) * pixel;
+            let r = r * pixel;
+            let behind = w < 0.0;
+            let mut a = 0.0f32;
+            let mut heat = 0.0f32;
+            let mut add = |light: f32, hot: f32| {
+                if light > a {
+                    a = light;
+                    heat = hot;
+                }
+            };
+            // The disc itself: in front of the black below, hidden by it above.
+            let out_by = u.hypot(w / TILT);
+            if (1.3..3.6).contains(&out_by) && !(behind && r < 1.0) {
+                add(
+                    self.gas(out_by, (w / TILT).atan2(u), spin, seed),
+                    1.25 - 0.25 * out_by,
+                );
+            }
+            // The far side of it, its light bent up over the top and a little under.
+            if (1.0..2.1).contains(&r) {
+                let k = (r - 1.0) / 1.1;
+                let high = if behind { 1.0 } else { 0.45 };
+                let arc = (1.0 - k) * (1.0 - k) * unit((r - 1.0) / (2.0 * pixel) + 0.4);
+                let streaks = noise(k * 9.0, w.atan2(u) * 2.0 - spin * 0.6, seed);
+                add(high * arc * (0.7 + 0.5 * streaks), 1.0 - 0.55 * k);
+            }
+            // The bright inner rim.
+            let rim = (r - 1.07) / (0.045 + pixel * 0.6);
+            add((-rim * rim).exp(), 1.1);
+            if a <= 0.004 {
+                return;
+            }
+            // What turns toward you is brighter and hotter: the left side.
+            let toward = -u / r.max(0.3);
+            let doppler = 1.0 + 0.55 * toward;
             let glow = Glow {
-                a: light * (0.75 + 0.25 * (angle - spin * 0.3).cos()),
-                heat: 0.75 + 0.25 * light,
+                a: a * doppler * 1.25,
+                heat: unit(heat + 0.15 * toward),
                 bar: self.bar,
                 // White hot at its inner rim, the controller's colour further out.
-                lean: self.lean * unit(0.55 + 0.45 * ring),
+                lean: self.lean * unit(1.45 - heat),
             };
             light_up(out, at, &glow, ink);
         });
-        for (bright, wide) in self.flashes {
-            if bright <= 0.01 {
-                continue;
+        for (n, age) in self.bursts.into_iter().enumerate() {
+            if let Some(age) = age.filter(|a| *a < 2.4) {
+                self.burst(out, age, 1.0 + 0.5 * n as f32, seed, ink);
             }
-            let thick = short * 0.03;
-            let band = ((wide - thick * 3.0).max(horizon), wide + thick * 3.0);
+        }
+    }
+
+    /// How bright the disc's gas is `out_by` from the middle, at `angle` round it.
+    fn gas(&self, out_by: f32, angle: f32, spin: f32, seed: u32) -> f32 {
+        // It turns faster the nearer it is.
+        let turned = angle - spin * 2.2 / out_by.powf(1.5);
+        let round = [turned.cos() * 1.6, turned.sin() * 1.6];
+        let streaks = noise(out_by * 7.0 + round[0], round[1] + 9.0, seed);
+        let fine = noise(out_by * 19.0 + round[0], round[1] * 2.0, seed ^ 3);
+        let body = ease(1.3, 1.5, out_by) * (1.0 - ease(1.7, 3.6, out_by));
+        body * (0.45 + 0.6 * streaks + 0.3 * fine)
+    }
+
+    /// The burst `age` seconds after a collapse, `wide` times as far as an ordinary one: a
+    /// white heart, a ring running out, and sparks.
+    fn burst(&self, out: &mut Rgba, age: f32, wide: f32, seed: u32, ink: ([f32; 3], f32)) {
+        let short = out.width.min(out.height) as f32;
+        let (rgb, strength) = ink;
+        let light = |heat: f32| tinted(blackbody(heat), rgb, 0.35);
+        let heart = (-age * 3.2).exp();
+        if heart > 0.02 {
+            let size = short * 0.3 * wide * (0.6 + 0.4 * unit(age * 4.0));
+            let hot = light(0.9);
+            light::radial_add(out, v2(self.at), f64::from(size) * 1.8, |d, o| {
+                let d = d as f32 / size;
+                // Rays, uneven, standing out of a round glow.
+                let angle = (o.y as f32).atan2(o.x as f32);
+                let ray = noise(angle * 6.0, 2.0, seed) * (-d * 1.7).exp();
+                let glow = (-d * d * 5.0).exp();
+                let a = unit(strength * heart * 1.3 * (glow + 0.8 * ray * unit(1.8 - d)));
+                light::tint(hot, a, unit(1.0 - d * 1.4))
+            });
+        }
+        let ring = (-age * 2.0).exp();
+        if ring > 0.02 {
+            let far = short * 0.75 * wide * (1.0 - (-age * 2.6).exp());
+            let thick = short * 0.02 * (1.0 + age);
+            let band = ((far - thick * 3.0).max(0.0), far + thick * 3.0);
             self.around(out, band, |out, at, _, r| {
-                let shell = (r - wide) / thick;
+                let shell = (r - far) / thick;
                 let glow = Glow {
-                    a: bright * (-shell * shell).exp(),
+                    a: 1.1 * ring * (-shell * shell).exp(),
                     heat: 1.0,
                     bar: self.bar,
-                    lean: 0.0,
+                    lean: 0.6 * self.lean,
                 };
                 light_up(out, at, &glow, ink);
             });
+        }
+        for n in 0..46u32 {
+            let own = |m: u32| hash01(n, m, seed ^ 0x51);
+            let life = 0.8 + 1.4 * own(1);
+            let k = age / life;
+            if k >= 1.0 {
+                continue;
+            }
+            let angle = own(2) * std::f32::consts::TAU;
+            let far = short * wide * (0.25 + 0.75 * own(3));
+            let reach = |k: f32| far * (1.0 - (1.0 - k).powi(3)) + self.dark;
+            let (from, to) = (reach((k - 0.05).max(0.0)), reach(k));
+            let place = |r: f32| [self.at[0] + angle.cos() * r, self.at[1] + angle.sin() * r];
+            let a = unit(1.3 * strength * (1.0 - k));
+            let hot = light(1.0 - 0.7 * k);
+            let size = f64::from((short * 0.0045).max(0.6));
+            light::segment(
+                out,
+                v2(place(from)),
+                v2(place(to)),
+                size + 1.5,
+                true,
+                |d, u| light::tint(hot, a * (0.3 + 0.7 * u as f32) * light::disc(d, size), 0.6),
+            );
         }
     }
 }
@@ -736,7 +849,7 @@ impl BlackHole {
                     .zip(corners)
                     .map(|((tx, ty), m)| gap(from(m, *tx, *ty), middle))
                     .fold(0.0, f32::max);
-                if fields.edge_dt.sample(middle[0], middle[1]) > wide + 2.5 {
+                if fields.edge_dt.sample(middle[0], middle[1]) > wide + 3.5 {
                     continue;
                 }
                 for y in cy * CELL..((cy + 1) * CELL).min(self.height) {
@@ -750,12 +863,12 @@ impl BlackHole {
                         }
                         let q = from(m, tx, ty);
                         let e = fields.edge_dt.sample(q[0], q[1]);
-                        if e >= 2.5 {
+                        if e >= 3.5 {
                             continue;
                         }
-                        let faint = unit((moved - 1.0) / 3.0) * (0.45 + 0.55 * m[2]);
+                        let faint = unit((moved - 1.0) / 3.0) * (0.5 + 0.7 * m[2]);
                         let glow = Glow {
-                            a: (-e * e / 1.2).exp() * faint,
+                            a: 1.2 * (-e * e / 2.2).exp() * faint,
                             heat: 0.3 + 0.6 * m[2],
                             bar: [1.0; 3],
                             lean: 0.0,
@@ -764,6 +877,43 @@ impl BlackHole {
                     }
                 }
             }
+        }
+    }
+}
+
+impl BlackHole {
+    /// Stars and dust falling into the holes in `drawn`: each comes from far off, faster and
+    /// thinner the nearer it is, and goes round as it falls.
+    fn draw_stars(&self, out: &mut Rgba, drawn: &[Drawn], (rgb, strength): ([f32; 3], f32)) {
+        let short = self.width.min(self.height) as f32;
+        let holes = drawn.len().max(1) as u32;
+        for n in 0..STARS {
+            let Some(d) = drawn.get((n % holes) as usize) else {
+                return;
+            };
+            let period = 4.0 + 5.0 * hash01(n, 1, self.seed);
+            let run = self.clock / period + hash01(n, 2, self.seed);
+            // Each time from somewhere else.
+            let own = |m: u32| hash01(n, m + 8 * run.floor() as u32, self.seed ^ 0x77);
+            let k = run.fract();
+            let edge = d.dark * 1.15;
+            let start = edge + short * (0.35 + 0.45 * own(3));
+            let turn = own(4) * std::f32::consts::TAU;
+            let place = |k: f32| {
+                let r = edge + (start - edge) * (1.0 - k * k).max(0.0).powf(0.7);
+                let angle = turn + 2.6 * (short * 0.12 / (r + short * 0.03));
+                [d.at[0] + angle.cos() * r, d.at[1] + angle.sin() * r]
+            };
+            let (from, to) = (place((k - 0.012 - 0.03 * k).max(0.0)), place(k));
+            let dust = own(5) < 0.55;
+            let heat = if dust { 0.25 + 0.6 * k * k } else { 1.0 };
+            let hot = tinted(blackbody(heat), rgb, 0.35);
+            let bright = unit(k * 6.0) * (0.35 + 0.65 * k) * if dust { 0.8 } else { 1.0 };
+            let size = f64::from((short * 0.0028 * (0.7 + 0.8 * own(6))).max(0.5));
+            let a = unit(1.2 * strength * bright);
+            light::segment(out, v2(from), v2(to), size + 1.5, true, |d, _| {
+                light::tint(hot, a * light::disc(d, size), if dust { 0.1 } else { 0.7 })
+            });
         }
     }
 }
@@ -782,10 +932,14 @@ impl Wonder for BlackHole {
         self.bend(&drawn[..n]);
         let ink = (drive.rgb(), drive.strength());
         self.draw_ghosts(out, fields, ink);
+        self.draw_stars(out, &drawn[..n], ink);
         for d in &drawn[..n] {
-            d.draw(out, self.clock * 3.0, w.min(h) as f32, ink);
+            d.draw(out, self.clock * 3.0, self.seed, ink);
         }
-        finish(out, fields, drive);
+        // The bursts light up the air as well.
+        let burst = drawn[..n].iter().flat_map(|d| d.bursts).flatten();
+        let flash = burst.map(|age| (-age * 2.5).exp()).fold(0.0, f32::max);
+        finish_glowing(out, fields, drive, &mut self.bloom, 0.8 + 0.9 * flash);
     }
 }
 

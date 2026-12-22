@@ -19,7 +19,8 @@ fn a_flood_covers_the_shelf_and_leaves_a_puddle_that_drains() {
     let mut out = Rgba::default();
     let mut highest = 0.0f32;
     let mut puddle_seen = false;
-    for i in 0..900 {
+    let (mut over, mut drained) = (false, false);
+    for i in 0..450 {
         let drive = Drive {
             intensity: 1.0,
             t: f64::from(i) * 0.1,
@@ -36,12 +37,13 @@ fn a_flood_covers_the_shelf_and_leaves_a_puddle_that_drains() {
             assert!(out.get(40, 29)[3] > 0, "a puddle stands on the shelf");
             puddle_seen = true;
         }
+        over |= puddle_seen && !tide.flooding();
+        drained |= over && tide.level() == LOW && tide.puddles()[0] == 0.0;
     }
     assert!(highest > 0.7, "the flood rose over the shelf: {highest}");
     assert!(puddle_seen);
-    assert!(!tide.flooding());
-    assert_eq!(tide.level(), LOW);
-    assert_eq!(tide.puddles()[0], 0.0, "drained");
+    assert!(over, "the tide went out again");
+    assert!(drained);
 }
 
 #[test]

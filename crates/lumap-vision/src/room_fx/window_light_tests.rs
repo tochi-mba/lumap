@@ -71,3 +71,38 @@ fn the_sun_crosses_the_sky_and_climbs_on_the_way() {
     );
     assert!((late - low).abs() < 0.01, "as low at the far end");
 }
+
+#[test]
+fn somebody_goes_by_outside_by_itself_and_on_a_trigger() {
+    let fields = bare();
+    let mut sun = WindowLight::new(&fields, 5);
+    let mut out = Rgba::default();
+    let step = |trigger: f32| Drive {
+        trigger,
+        dt: 0.1,
+        ..Drive::default()
+    };
+    let mut gone_by = 0;
+    let mut was = false;
+    for _ in 0..900 {
+        sun.render(&mut out, &fields, &step(0.0));
+        gone_by += u32::from(sun.passing() && !was);
+        was = sun.passing();
+    }
+    assert!(
+        (2..=7).contains(&gone_by),
+        "{gone_by} in a minute and a half"
+    );
+    let mut sun = WindowLight::new(&fields, 5);
+    sun.render(&mut out, &fields, &step(1.0));
+    assert!(sun.passing());
+    // Half way across it stands in the light: less of it falls on the wall than without.
+    let light = |out: &Rgba| -> u64 { out.data.chunks_exact(4).map(|p| u64::from(p[3])).sum() };
+    let mut empty = WindowLight::new(&fields, 5);
+    let mut plain = Rgba::default();
+    for _ in 0..45 {
+        sun.render(&mut out, &fields, &step(0.0));
+        empty.render(&mut plain, &fields, &step(0.0));
+    }
+    assert!(light(&out) < light(&plain));
+}

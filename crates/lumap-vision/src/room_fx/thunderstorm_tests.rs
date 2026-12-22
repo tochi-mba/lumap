@@ -9,7 +9,8 @@ fn the_thunderstorm_reads_the_room() {
     reads_the_room(Thunderstorm::new, 20);
 }
 
-/// A storm on `fields` struck by a trigger, then `frames` frames of a twentieth of a second.
+/// A storm on `fields` struck by a trigger, then `frames` frames of a twentieth of a second
+/// from the one its lightning falls in.
 fn struck(fields: &RoomFields, seed: u32, frames: u32) -> (Thunderstorm, Rgba) {
     let mut storm = Thunderstorm::new(fields, seed);
     let mut out = Rgba::default();
@@ -20,6 +21,11 @@ fn struck(fields: &RoomFields, seed: u32, frames: u32) -> (Thunderstorm, Rgba) {
     };
     storm.render(&mut out, fields, &step(0.0));
     storm.render(&mut out, fields, &step(1.0));
+    for _ in 0..FRAMES + 1 {
+        if !storm.striking() {
+            storm.render(&mut out, fields, &step(0.0));
+        }
+    }
     for _ in 0..frames {
         storm.render(&mut out, fields, &step(0.0));
     }
@@ -29,19 +35,21 @@ fn struck(fields: &RoomFields, seed: u32, frames: u32) -> (Thunderstorm, Rgba) {
 #[test]
 fn the_flash_runs_from_the_front_of_the_room_to_the_back() {
     let f = room(0);
-    // A twentieth of a second in: the box (standing off the wall) is lit, the bare wall not.
+    // A twentieth of a second in: the box (standing off the wall) is lit, the bare wall below
+    // the clouds hardly.
     let (storm, early) = struck(&f, 3, 1);
     assert!(storm.striking());
-    let (box_middle, wall) = ((115, 55), (150, 12));
-    assert!(early.get(box_middle.0, box_middle.1)[3] > 0);
-    assert_eq!(
-        early.get(wall.0, wall.1)[3],
-        0,
-        "the back of the room is still dark"
-    );
+    let bright = |out: &Rgba, xs: std::ops::Range<u32>, ys: std::ops::Range<u32>| -> u32 {
+        let n = xs.len() as u32 * ys.len() as u32;
+        let all = xs.flat_map(|x| ys.clone().map(move |y| (x, y)));
+        all.map(|(x, y)| u32::from(out.get(x, y)[3])).sum::<u32>() / n
+    };
+    let front = bright(&early, 108..122, 48..62);
+    let wall = |out: &Rgba| bright(out, 84..96, 44..60);
+    assert!(front > 2 * wall(&early), "{front} and {}", wall(&early));
     // Three tenths of a second in, the flash has reached the wall.
     let (_, late) = struck(&f, 3, 6);
-    assert!(late.get(wall.0, wall.1)[3] > 0);
+    assert!(wall(&late) > 2 * wall(&early).max(1));
 }
 
 #[test]
@@ -73,12 +81,10 @@ fn the_edges_stay_burnt_in_violet_and_then_the_room_goes_dark() {
     let px = out.get(100, 66);
     assert!(px[3] > 30, "{px:?}");
     assert!(px[2] > px[0], "{px:?}");
-    // Away from every edge, nothing.
-    assert_eq!(out.get(130, 10)[3], 0);
     // After the strike only moonlight is left on the edges.
     let (storm, out) = struck(&f, 2, 100);
     assert!(!storm.striking());
-    assert!(out.get(100, 66)[3] < 20);
+    assert!(out.get(100, 66)[3] < px[3], "the violet has gone");
     assert!(lit(&out) > 0);
 }
 
@@ -113,13 +119,21 @@ fn lightning_strikes_the_controllers_one_after_another() {
         };
         storm.render(&mut out, &f, &drive(trigger));
         if trigger > 0.5 {
-            hits.push(storm.strike.unwrap().hit.unwrap());
+            for _ in 0..FRAMES + 1 {
+                if !storm.striking() {
+                    storm.render(&mut out, &f, &drive(0.0));
+                }
+            }
+            hits.push(storm.strike.unwrap().target.hit);
             // The bolt comes down on it: lit just above the controller.
             let p = hits[hits.len() - 1];
             let above = (p[0] as u32 - 4..p[0] as u32 + 4).any(|x| out.get(x, 50)[3] > 60);
             assert!(above, "a bolt above {p:?}");
+            // Until the storm is quiet again.
             for _ in 0..100 {
-                storm.render(&mut out, &f, &drive(0.0));
+                if storm.striking() {
+                    storm.render(&mut out, &f, &drive(0.0));
+                }
             }
             assert!(!storm.striking());
         }
@@ -133,5 +147,70 @@ fn lightning_strikes_the_controllers_one_after_another() {
         ..Drive::default()
     };
     storm.render(&mut out, &f, &pulled);
-    assert_eq!(storm.strike.unwrap().hit, Some(at[1]));
+    assert_eq!(storm.coming.unwrap().target.hit, at[1]);
+}
+
+/// The real seconds at which the whole picture flashed over `seconds` at `speed`, with every
+/// trigger pulled as fast as it can be and loud music.
+fn flashes(speed: f32, frame: f32, seconds: f32) -> Vec<f32> {
+    let f = room(0);
+    let mut storm = Thunderstorm::new(&f, 9);
+    let mut out = Rgba::default();
+    let mut at = Vec::new();
+    let mut now = 0.0;
+    let mut i = 0u32;
+    while now < seconds {
+        let drive = Drive {
+            trigger: if i.is_multiple_of(2) { 1.0 } else { 0.0 },
+            audio: if i % 4 < 2 { 1.0 } else { 0.0 },
+            dt: f64::from(frame * speed),
+            ..Drive::default()
+        };
+        let before = storm.flashes();
+        storm.real_time(frame);
+        storm.render(&mut out, &f, &drive);
+        now += frame;
+        if storm.flashes() > before {
+            assert_eq!(storm.flashes(), before + 1);
+            at.push(now);
+        }
+        i += 1;
+    }
+    at
+}
+
+#[test]
+fn whatever_the_speed_whole_picture_flashes_keep_to_the_safe_limit() {
+    for speed in [0.5, 1.0, 4.0, 20.0] {
+        let at = flashes(speed, 1.0 / 30.0, 40.0);
+        assert!(at.len() >= 2, "it does strike at speed {speed}: {at:?}");
+        for pair in at.windows(2) {
+            assert!(pair[1] - pair[0] >= 0.5, "speed {speed}: {pair:?}");
+        }
+        for first in &at {
+            let within = at.iter().filter(|t| (*first..first + 1.0).contains(*t));
+            assert!(within.count() <= 3, "speed {speed}: {at:?}");
+        }
+    }
+}
+
+#[test]
+fn it_strikes_by_itself_and_it_rains_on_the_real_things_between() {
+    let f = room(0);
+    let mut storm = Thunderstorm::new(&f, 4);
+    assert!(storm.rain.drips() > 3, "the shelf drips");
+    let mut out = Rgba::default();
+    let mut strikes = 0;
+    let mut was = false;
+    for _ in 0..1000 {
+        let drive = Drive {
+            dt: 0.1,
+            ..Drive::default()
+        };
+        storm.render(&mut out, &f, &drive);
+        strikes += u32::from(storm.striking() && !was);
+        was = storm.striking();
+        assert!(lit(&out) > 100, "never just black");
+    }
+    assert!((3..=9).contains(&strikes), "{strikes} in a hundred seconds");
 }

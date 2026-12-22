@@ -1,41 +1,48 @@
-//! Rising tide: the room fills with water from the floor up. Its surface climbs every real
-//! edge it meets (a meniscus that hugs the outline of each thing it reaches), the room's
-//! lines under it waver as if seen through water, bubbles rise off the submerged ledges, and
-//! when the tide goes out each shelf it covered keeps a puddle that drips off its ends until
-//! it drains.
+//! Rising tide: the room fills with glowing water from the floor up. Its surface climbs every
+//! real edge it meets (a meniscus that hugs the outline of each thing it reaches) under a
+//! crest of foam, light falls through it in slanting shafts and plays on the wall in two
+//! nets, one near and one deep, the room's lines waver as if seen through water, and bubbles
+//! rise off the submerged ledges. When the tide goes out each shelf it covered keeps a puddle
+//! that drips off its ends until it drains.
 //!
-//! Low tide laps at the bottom of the picture for as long as the show runs; every couple of
-//! minutes, on a loud beat or when a trigger is pulled, it floods up the wall (as high as
-//! the intensity says), holds, and goes out again. Every located controller is a moon: the
-//! water heaps up under it, and follows it along the wall.
+//! Low tide laps at the bottom of the picture for some seconds; then, by itself, on a loud
+//! beat or when a trigger is pulled, it floods up the wall (as high as the intensity says),
+//! and while it is high something swims past: a school of small fish, or one great whale.
+//! Every located controller is a moon: the water heaps up under it, and follows it along the
+//! wall.
+
+mod swimmers;
 
 use super::light_kit::{fits, tinted, unit, Drive};
-use super::wonder_kit::{ease, finish, hash01, Moments, Wonder};
+use super::wonder_kit::{ease, finish, finish_glowing, hash01, mix, noise, v2, Moments, Wonder};
 use crate::image::Rgba;
-use crate::paint::light;
+use crate::paint::light::{self, Bloom};
 use crate::room_fields::{Rail, RoomFields};
-use lumap_core::geom::Vec2;
 
 /// How much of the picture's height low tide covers.
 pub const LOW: f32 = 0.07;
-/// Seconds between floods with nothing to start one sooner.
-const FLOOD_EVERY: f32 = 150.0;
+/// Seconds of low tide between two floods: this, and up to this much more.
+const REST: f32 = 6.0;
+const REST_MORE: f32 = 6.0;
 /// The first flood comes this long after the effect starts.
-const FIRST_FLOOD: f32 = 8.0;
+const FIRST_FLOOD: f32 = 4.0;
 /// How long a flood takes to come in, stays, and goes out, in seconds.
-const RISE: f32 = 14.0;
-const HOLD: f32 = 18.0;
-const FALL: f32 = 26.0;
+const RISE: f32 = 7.0;
+const HOLD: f32 = 13.0;
+const FALL: f32 = 9.0;
 /// How long a puddle on a shelf takes to drain, in seconds.
-const DRAIN: f32 = 20.0;
+const DRAIN: f32 = 9.0;
+/// How wide the pattern of light on the wall is before it repeats, in its own pixels.
+const NET: usize = 256;
 /// How high the water heaps up under a controller, and how wide, as shares of the frame's
 /// shorter side.
 const HEAP: f32 = 0.14;
 const HEAP_WIDE: f32 = 0.16;
 /// The colour of the water.
-const WATER: [f32; 3] = [0.1, 0.55, 0.9];
-/// The colour of foam.
-const FOAM: [f32; 3] = [0.8, 0.95, 1.0];
+const WATER: [f32; 3] = [0.03, 0.42, 0.95];
+/// The colour of the light in it, and of foam.
+const GLEAM: [f32; 3] = [0.2, 1.0, 0.92];
+const FOAM: [f32; 3] = [0.82, 1.0, 1.0];
 
 /// The tide and the puddles it leaves. Made once per scan; a frame allocates nothing.
 #[derive(Debug, Clone)]
@@ -48,19 +55,59 @@ pub struct Tide {
     wet: Vec<f32>,
     /// How long the current flood has run, in seconds.
     flood: Option<f32>,
-    /// Seconds since the last flood ended (or the effect started).
-    since: f32,
+    /// Seconds of low tide left before the next flood.
+    rest: f32,
+    /// How many floods have begun.
+    floods: u32,
     /// How high the water stands, as a share of the picture's height.
     level: f32,
     /// The water's surface in every column, in pixels from the top (reused each frame).
     surface: Vec<f32>,
     /// How far the controllers have heaped the water up in every column, in pixels.
     heaped: Vec<f32>,
-    /// In every column, the caustics' bend and how far the water shifts the room's lines
-    /// down (reused each frame).
-    columns: Vec<[f32; 2]>,
+    /// How far the water shifts the room's lines down in every column (reused each frame).
+    columns: Vec<f32>,
+    /// How bright each shaft of light is, by where it comes through the surface (reused).
+    shafts: Vec<f32>,
+    /// The net of light the surface throws, [`NET`] by [`NET`], meeting itself at its sides.
+    net: Vec<f32>,
     moments: Moments,
+    bloom: Bloom,
     seed: u32,
+}
+
+/// The net of light a rippled surface throws on what lies under it: bright where two cells of
+/// an uneven honeycomb meet, and it goes on over its own sides.
+fn net_of_light(seed: u32) -> Vec<f32> {
+    const CELLS: i32 = 6;
+    let size = NET as f32 / CELLS as f32;
+    let middle = |cx: i32, cy: i32| {
+        let (hx, hy) = (cx.rem_euclid(CELLS) as u32, cy.rem_euclid(CELLS) as u32);
+        [
+            (cx as f32 + 0.1 + 0.8 * hash01(hx, hy, seed ^ 21)) * size,
+            (cy as f32 + 0.1 + 0.8 * hash01(hx, hy, seed ^ 22)) * size,
+        ]
+    };
+    (0..NET * NET)
+        .map(|i| {
+            let (x, y) = ((i % NET) as f32, (i / NET) as f32);
+            let (cx, cy) = ((x / size) as i32, (y / size) as i32);
+            let (mut first, mut second) = (f32::MAX, f32::MAX);
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    let m = middle(cx + dx, cy + dy);
+                    let d = (m[0] - x).hypot(m[1] - y);
+                    if d < first {
+                        second = first;
+                        first = d;
+                    } else {
+                        second = second.min(d);
+                    }
+                }
+            }
+            (-(second - first) / 6.0).exp()
+        })
+        .collect()
 }
 
 impl Tide {
@@ -79,12 +126,16 @@ impl Tide {
             wet: vec![0.0; rails.len()],
             rails,
             flood: None,
-            since: FLOOD_EVERY - FIRST_FLOOD,
+            rest: FIRST_FLOOD,
+            floods: 0,
             level: LOW,
             surface: Vec::new(),
             heaped: vec![0.0; fields.width as usize],
             columns: Vec::new(),
+            shafts: Vec::new(),
+            net: net_of_light(seed),
             moments: Moments::default(),
+            bloom: Bloom::default(),
             seed,
         }
     }
@@ -110,11 +161,12 @@ impl Tide {
     /// Moves the tide on by `dt` seconds.
     fn advance(&mut self, drive: &Drive<'_>, dt: f32) {
         let now = self.moments.read(drive);
-        self.since += dt;
-        if self.flood.is_none()
-            && (self.since >= FLOOD_EVERY || now.pulled || (now.loud && self.since > 45.0))
-        {
-            self.flood = Some(0.0);
+        if self.flood.is_none() {
+            self.rest -= dt;
+            if self.rest <= 0.0 || now.pulled || now.loud {
+                self.flood = Some(0.0);
+                self.floods = self.floods.wrapping_add(1);
+            }
         }
         let peak = LOW + 0.25 + 0.45 * unit(drive.intensity);
         self.level = match &mut self.flood {
@@ -129,7 +181,7 @@ impl Tide {
                     peak - (peak - LOW) * ease(RISE + HOLD, RISE + HOLD + FALL, a)
                 } else {
                     self.flood = None;
-                    self.since = 0.0;
+                    self.rest = REST + REST_MORE * hash01(self.floods, 77, self.seed);
                     LOW
                 }
             }
@@ -173,13 +225,23 @@ impl Tide {
                             + 0.3 * (x * 0.17 + t * 2.1).sin())
             }));
         self.columns.clear();
-        self.columns.extend((0..w).map(|x| {
-            let fx = x as f32 + 0.5;
-            [
-                2.0 * (fx * 0.07 + t * 0.5).sin(),
-                1.2 * (fx * 0.17 + t * 1.7).cos(),
-            ]
+        self.columns
+            .extend((0..w).map(|x| 1.6 * ((x as f32 + 0.5) * 0.17 + t * 1.7).cos()));
+        // The shafts slant: one column of the picture meets them further along as it goes down.
+        self.shafts.clear();
+        let wide = short * 0.11;
+        self.shafts.extend((0..w + w / 2 + self.height).map(|s| {
+            let n = noise(s as f32 / wide + t * 0.12, t * 0.35, self.seed ^ 31);
+            let fine = noise(s as f32 / wide * 3.1 - t * 0.2, t * 0.5, self.seed ^ 32);
+            unit((0.7 * n + 0.3 * fine - 0.42) * 3.2)
         }));
+    }
+
+    /// The net of light at `(x, y)`, in its own pixels.
+    #[inline]
+    fn net_at(&self, x: f32, y: f32) -> f32 {
+        let (x, y) = (x as i32 as usize % NET, y as i32 as usize % NET);
+        self.net[y * NET + x]
     }
 
     /// The surface at column `x` (the nearest column's).
@@ -200,29 +262,32 @@ impl Tide {
         }
     }
 
-    /// The water body, its foam and the room's lines wavering under it.
+    /// The water body, the light in it, its foam and the room's lines wavering under it.
     fn draw_water(&self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>, t: f32) {
         let (w, h) = (self.width, self.height);
         let short = w.min(h).max(1) as f32;
-        let (lift, reach) = (short * 0.035, short * 0.02);
-        let foam_w = 1.5 + 2.0 * unit(drive.audio);
+        let px = short / 360.0;
+        let (lift, reach) = (short * 0.04, short * 0.02);
+        let foam_w = (2.0 + 2.5 * drive.hit()) * px.max(0.6);
         let strength = drive.strength();
         let water = tinted(WATER, drive.rgb(), 0.5);
+        let gleam = tinted(GLEAM, drive.rgb(), 0.5);
         let top = self.surface.iter().copied().fold(f32::MAX, f32::min) - lift - 1.0;
-        let y0 = top.max(0.0) as u32;
-        // What depends on the column alone: the caustics' bend and how the water shifts it.
-        let columns = self.columns.as_slice();
-        for y in y0..h {
+        // The two nets: how large each is drawn, and how two copies of it slide over each
+        // other, so the pattern is never the same twice.
+        let (near, deep) = (0.95 / px.max(0.2), 1.9 / px.max(0.2));
+        let far = 4096.0;
+        for y in top.max(0.0) as u32..h {
             let fy = y as f32 + 0.5;
             // What depends on the row alone.
-            let bend = 2.0 * (fy * 0.09 - t * 0.7).sin();
-            let shift_x = 1.6 * (fy * 0.21 + t * 2.0).sin();
+            let sway = 7.0 * (fy * 0.021 / px.max(0.2) + t * 0.6).sin();
+            let shift_x = 2.0 * (fy * 0.21 + t * 2.0).sin();
             for x in 0..w {
                 let i = (y * w + x) as usize;
-                let near = fields.edge_dt.data[i];
+                let edge = fields.edge_dt.data[i];
                 // The surface climbs every edge it meets.
-                let climb = if near < reach * 6.0 {
-                    lift * (-near / reach).exp()
+                let climb = if edge < reach * 6.0 {
+                    lift * (-edge / reach).exp()
                 } else {
                     0.0
                 };
@@ -231,23 +296,32 @@ impl Tide {
                     continue;
                 }
                 let fx = x as f32 + 0.5;
-                let [col_bend, shift_y] = columns.get(x as usize).copied().unwrap_or([0.0; 2]);
-                let (colour, a) = if d < foam_w {
-                    (FOAM, 0.55 + 0.4 * unit(climb / lift))
-                } else {
-                    let deep = unit((d - foam_w) / (h as f32 * 0.6));
-                    let c1 = (fx * 0.13 + t * 1.1 + bend).sin();
-                    let c2 = (fy * 0.11 - t * 0.9 + col_bend).sin();
-                    // Bright where the two waves cancel: a net of light, always shifting.
-                    let caustic = (1.0 - 0.5 * (c1 + c2).abs()).powi(8);
-                    // The room's lines, seen through moving water.
-                    let e = fields.edge_dt.sample(fx + shift_x, fy + shift_y);
-                    let line = if e < 4.0 { (-e * e * 0.5).exp() } else { 0.0 };
-                    let a = 0.16 + 0.22 * deep + 0.3 * caustic + 0.55 * line;
-                    (if line > 0.5 { FOAM } else { water }, a)
-                };
-                let a = unit(a * strength);
-                light::blend(out, i64::from(x), i64::from(y), light::tint(colour, a, 0.0));
+                let down = unit(d / (h as f32 * 0.75));
+                let foam = unit(1.4 - d / foam_w) + 0.45 * (-d / (foam_w * 3.0)).exp();
+                // Two copies of a net: light where both are bright.
+                let (u, v) = (fx * near + sway + far, fy * near * 1.25 + far);
+                let a1 = self.net_at(u + t * 13.0, v - t * 7.0);
+                let a2 = self.net_at(v * 0.83 - t * 9.0, u * 0.83 + t * 5.0);
+                let (u, v) = (fx * deep - sway + far, fy * deep * 1.25 + far);
+                let b1 = self.net_at(u - t * 11.0, v + t * 6.0);
+                let b2 = self.net_at(v * 0.9 + t * 8.0, u * 0.9 - t * 7.0);
+                let net = (a1 * a2).sqrt() * (1.0 - 0.45 * down);
+                let net = net + 0.5 * (b1 * b2).sqrt() * down;
+                let shaft = self
+                    .shafts
+                    .get((fx + d * 0.55) as usize)
+                    .map_or(0.0, |s| s * (1.0 - down).powi(2));
+                // The room's lines, seen through moving water.
+                let shift_y = self.columns.get(x as usize).copied().unwrap_or(0.0);
+                let e = fields.edge_dt.sample(fx + shift_x, fy + shift_y);
+                let line = if e < 5.0 { (-e * e * 0.35).exp() } else { 0.0 };
+                let light = unit(1.15 * net + 0.4 * shaft).max(0.85 * line);
+                let body = 0.42 - 0.2 * down;
+                let a = unit(strength * (body + light + foam));
+                let mut rgb = mix(water, gleam, unit(light * 1.3));
+                let white = unit(foam + (light - 0.6) * 0.8);
+                rgb = mix(rgb, FOAM, white);
+                light::blend(out, i64::from(x), i64::from(y), light::tint(rgb, a, 0.0));
             }
         }
     }
@@ -261,7 +335,7 @@ impl Tide {
             let mid = rail.at(0.5);
             let under = mid[1] > self.surface_at(mid[0]) + 1.0;
             if under {
-                for s in 0..3u32 {
+                for s in 0..7u32 {
                     let period = 2.5 + 2.0 * hash01(k as u32, s, self.seed);
                     let clock = t + period * hash01(s, k as u32, self.seed ^ 7);
                     let slot = (clock / period).floor() as u32;
@@ -273,9 +347,12 @@ impl Tide {
                         continue;
                     }
                     let a = strength;
-                    light::radial(out, Vec2::new(f64::from(x), f64::from(y)), 2.5, |d, _| {
-                        let ring = (1.0 - (d as f32 - 1.4).abs()).max(0.0);
-                        light::tint(FOAM, ring * a * 0.8, 0.0)
+                    let size = (short * 0.008 * (0.6 + 0.8 * hash01(slot, s, 5))).max(1.4);
+                    light::radial(out, v2([x, y]), f64::from(size) + 1.5, |d, o| {
+                        let ring = unit(1.4 - (d as f32 - size).abs());
+                        let glint = (o.x as f32 + size * 0.4).hypot(o.y as f32 + size * 0.4);
+                        let lit = ring.max(unit(size * 0.45 - glint));
+                        light::tint(FOAM, lit * a, 0.3)
                     });
                 }
                 continue;
@@ -285,13 +362,13 @@ impl Tide {
                 continue;
             }
             // The puddle: a strip of water standing on the shelf.
-            let deep = 1.0 + 2.0 * wet;
-            let a = strength * wet * 0.6;
+            let deep = 1.0 + (short * 0.012).max(2.0) * wet;
+            let a = unit(strength * wet * 1.1);
             let (pa, pb) = (rail.a, rail.b);
             light::segment(
                 out,
-                Vec2::new(f64::from(pa[0]), f64::from(pa[1] - deep * 0.5)),
-                Vec2::new(f64::from(pb[0]), f64::from(pb[1] - deep * 0.5)),
+                v2([pa[0], pa[1] - deep * 0.5]),
+                v2([pb[0], pb[1] - deep * 0.5]),
                 f64::from(deep * 0.5 + 0.5),
                 true,
                 |_, _| light::tint(water, a, 0.2),
@@ -304,9 +381,9 @@ impl Tide {
                 if y > self.surface_at(end[0]) {
                     continue;
                 }
-                let c = Vec2::new(f64::from(end[0]), f64::from(y));
-                light::radial(out, c, 1.6, |d, _| {
-                    light::tint(FOAM, light::disc(d, 1.1) * strength * wet, 0.0)
+                let size = f64::from((short * 0.006).max(1.1));
+                light::radial(out, v2([end[0], y]), size + 1.0, |d, _| {
+                    light::tint(FOAM, light::disc(d, size) * strength * unit(wet * 2.0), 0.0)
                 });
             }
         }
@@ -329,8 +406,19 @@ impl Wonder for Tide {
         self.shape_surface(t, swell);
         self.settle_puddles(dt);
         self.draw_water(out, fields, drive, t);
+        if let Some(age) = self.flood {
+            // Once the water stands high, across the picture before it goes out again.
+            let k = (age - RISE * 0.75) / (HOLD + RISE * 0.25);
+            if (0.0..1.0).contains(&k) {
+                let ink = (
+                    tinted(GLEAM, drive.rgb(), 0.5),
+                    unit(1.2 * drive.strength()),
+                );
+                swimmers::draw(out, &self.surface, (self.floods, k, t, self.seed), ink);
+            }
+        }
         self.draw_ledges(out, drive, t);
-        finish(out, fields, drive);
+        finish_glowing(out, fields, drive, &mut self.bloom, 0.7);
     }
 }
 

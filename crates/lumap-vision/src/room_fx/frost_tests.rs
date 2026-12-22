@@ -51,6 +51,13 @@ fn it_grows_holds_and_thaws_back_to_rime() {
         dt: 1.0,
         ..Drive::default()
     };
+    // The frost by itself, without the times it all freezes at once.
+    let most = 90.0 * 0.5;
+    let grown = |t: f32| Frost::scheduled(t, 1.8, most);
+    assert!(grown(5.0) < grown(20.0) && grown(20.0) < grown(GROW));
+    assert_eq!(grown(GROW + HOLD * 0.5), most);
+    assert!(grown(GROW + HOLD + THAW + 1.0) < 2.0, "a rime stays");
+    // And with them: it is thick and thin by turns, never gone and never more than its most.
     let mut counts = Vec::new();
     for _ in 0..240 {
         frost.render(&mut out, &fields, &second);
@@ -58,21 +65,8 @@ fn it_grows_holds_and_thaws_back_to_rime() {
         let grown = frost.grown();
         assert!((0.0..=90.0).contains(&grown), "{grown}");
     }
-    // Growing for a hundred seconds, holding for sixty, thawing for fifty, resting thirty.
-    assert!(
-        counts[10] < counts[60],
-        "{} then {}",
-        counts[10],
-        counts[60]
-    );
-    assert!(counts[60] < counts[130]);
-    assert!(
-        counts[225] < counts[130] / 2,
-        "thawed: {} of {}",
-        counts[225],
-        counts[130]
-    );
-    assert!(counts[225] > 0, "a rime stays along the edges");
+    let (least, most) = (counts.iter().min().unwrap(), counts.iter().max().unwrap());
+    assert!(*least > 0 && least * 2 < *most, "{least} to {most}");
 }
 
 #[test]
@@ -115,6 +109,14 @@ fn warmth_and_hands_keep_it_off_and_a_trigger_freezes_it_at_once() {
         ..Drive::default()
     };
     frost.render(&mut out, &fields, &pulled);
+    // Within two seconds.
+    for _ in 0..20 {
+        let tenth = Drive {
+            dt: 0.1,
+            ..Drive::default()
+        };
+        frost.render(&mut out, &fields, &tenth);
+    }
     assert!(
         frost.grown() > before * 5.0,
         "{} after {}",
