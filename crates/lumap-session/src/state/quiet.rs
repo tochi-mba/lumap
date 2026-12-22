@@ -320,13 +320,17 @@ impl Editor {
         })
     }
 
+    /// How many things of any kind were held since the quiet started.
+    pub(super) fn held_in_the_quiet(&self) -> u32 {
+        self.rules.quiet.held
+    }
+
     /// Notes that `what` was held, for the quiet line.
     pub(super) fn note_held(&mut self, what: &str) {
         let hour = self.quiet_clock();
         let rt = &mut self.rules.quiet;
         rt.held = rt.held.saturating_add(1);
         rt.last_held = Some((what.to_string(), hour));
-        self.notices.missed_in_the_quiet();
         self.remote_dirty = true;
     }
 

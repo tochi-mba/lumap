@@ -19,12 +19,13 @@ An app joins the list with its first notification, and lumap says so once on the
 |---|---|
 | **Words** | The app's name, the title, the words and the picture |
 | **Just the name** | The app's name. This is what a new app shows |
-| **Not on the wall** | Nothing, not even its name. A rule for it still runs, but its flash and its words stay off the wall too |
+| **Not on the wall** | Nothing, not even its name. A rule for it still runs, but its flash, its words and what it has the companion say stay off the wall too |
 
 - **A login code is never shown.** That goes for the title and the words, whichever app sends it and
   whatever you picked. lumap looks for a number near words like "code", "PIN", "Passwort" or
   "код", in some thirty languages, also when the digits are cut up as `48-21` or `4 8 2 1`, and
-  for a six-digit number by itself. When it is not sure it shows the name only.
+  for a six-digit number by itself or one written out as "four eight two one". For two minutes after an
+  app speaks of a code, a number from it counts as that code. When it is not sure it shows the name only.
 - **What was up comes down.** It does so the moment you pick less for an app.
 - **One app under two names is one line.** WhatsApp and WhatsAppDesktop are, for example.
 - **Put back** beside the list takes your last pick back. Undo does not reach it, because the
@@ -47,7 +48,7 @@ It says until when it lasts, and ends by itself at 6:00 the next morning (after 
 lumap does not know the time). It stays on when you open another show or start lumap again. A
 rule, a controller or another program can turn it on with `/ambient/friends`; only a person at the computer or on
 the phone turns it off. Words you type on the phone to show on the wall still go up, and so do
-safety alerts.
+safety alerts. With two lumaps open on one computer, the other one follows within a few seconds.
 
 ## What you missed
 
@@ -74,7 +75,7 @@ again. Put it on a flat, wide place people can
 read from the room, such as the tops of the doors, and give `wide` (how many times as wide as tall the place is, 4 when not given) so the letters keep their shape. Only notifications that come after
 the show opened are shown, each with what you [picked for its app](#what-each-app-may-show), and hiding the piece (or
 taking it out) keeps them off the wall. The words go to the wall, to your rules and, if you ask for that, to your own
-phone, and nowhere else. Windows only for now. A very long notification is cut
+phone (whole, with a login code in it: only its full and room links get them), and nowhere else. Windows only for now. A very long notification is cut
 to its first 200 characters of title and 1000 of message, with `...` where it was cut.
 A notification that carries a picture (a photo or GIF sent through Phone Link, for one) shows
 it at the head of its words, whole and in its own shape, filling most of the band's height
@@ -152,7 +153,7 @@ lumap may hold a list: opening it asks once whether to add those names to this c
 none of them counts until you tick the box and save. A message whose words say
 "security code", "urgent" or "fire" is still personal unless its source is on that list, so a
 one-time code is never projected for the room to read. A safety alert always shows its words,
-whatever is picked for its app; if it holds a code, the digits are drawn as stars.
+whatever is picked for its app; if it holds a code, its digits are drawn as stars, and so are the capitals right after "code:" or "code is".
 
 At night a notification is held to a glow; see [Quiet hours](room-switch.md#quiet-hours). A safety
 alert, or the one thing you let through there, comes as it does by day.

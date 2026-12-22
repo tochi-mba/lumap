@@ -63,7 +63,12 @@ impl Editor {
                 self.take_over("changed from a controller");
             }
             self.ambient_on_since = None;
-            self.last_patch = Some(format!("{} = {}", patch.address, plain(&patch.value)));
+            // Of a notification only where it went: its words are kept nowhere.
+            self.last_patch = Some(if segs.first() == Some(&"notify") {
+                patch.address.to_string()
+            } else {
+                format!("{} = {}", patch.address, plain(&patch.value))
+            });
             self.invalidate_frame_scenes();
         }
         ok
@@ -289,6 +294,7 @@ impl Editor {
         self.game.pads.adopt(&mut old.game.pads);
         self.rules.adopt_webhook(&mut old.rules);
         self.notices.adopt(&mut old.notices);
+        self.carry_friends(old);
         // The pages stay open too, and may still show the old show's question: its number is
         // never given again, so their yes answers nothing here.
         self.bus.next_ask_id = self.bus.next_ask_id.max(old.bus.next_ask_id);

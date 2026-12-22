@@ -6,6 +6,7 @@ use super::{plain_name, Here};
 use crate::state::Editor;
 use crate::this_computer::{NoticeApp, ThisComputer};
 use lumap_core::notice_manners::{app_key, Shows};
+use std::time::Duration;
 
 /// The most apps kept: more than anybody has, and a script that makes up a name each time
 /// cannot fill the file.
@@ -16,6 +17,10 @@ const FRIENDS_END: f64 = 6.0;
 const FRIENDS_LEAST: f64 = 3.0;
 /// How many hours it lasts when the local time is not known.
 const FRIENDS_NO_CLOCK: f64 = 12.0;
+
+/// How old the choices may be when a notification comes: another window may have changed them.
+/// Not nothing, so a program that posts in a loop does not read the file in one.
+const FRESH: Duration = Duration::from_millis(200);
 
 /// An app on the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,14 +59,48 @@ impl Here {
     pub(in crate::state) fn choices_unread(&self) -> bool {
         self.unread
     }
-
-    /// Reads the choices again when they are old, so one made in another window counts here.
-    pub(in crate::state) fn read_again_for_notices(&mut self) {
-        self.read_again();
-    }
 }
 
 impl Editor {
+    /// Reads the choices again when they are old, or, with `now`, unless they were read this
+    /// instant. True when another window asked for less on the wall since: friends came, or an
+    /// app may show less.
+    pub(in crate::state) fn here_says_less(&mut self, now: bool) -> bool {
+        let stale = |at: std::time::Instant| at.elapsed() >= FRESH;
+        // What waits to be written, or was never read, keeps its slower pace.
+        let sooner = now && !self.here.unread && self.here.moving.is_none();
+        let old = self.here.is_old() || (sooner && self.here.read_at.is_none_or(stale));
+        if self.here.dir.is_none() || !old {
+            return false;
+        }
+        let (friends, before) = (self.friends_here(), self.notice_apps());
+        self.here.read_at = None;
+        // A frame never waits for the file.
+        self.here.hurry = true;
+        self.here.read_again();
+        self.here.hurry = self.show_mode;
+        let less = |a: &AppManners| {
+            let was = before.iter().find(|b| b.key == a.key);
+            was.is_some_and(|b| {
+                let was = b.shows.unwrap_or_default();
+                a.shows.unwrap_or_default().is_less(was)
+            })
+        };
+        (self.friends_here() && !friends) || self.notice_apps().iter().any(less)
+    }
+
+    /// Friends stay when another show opens, also when that they are here could not be written:
+    /// the show that knew it goes with `old`.
+    pub(in crate::state) fn carry_friends(&mut self, old: &Self) {
+        if old.here.unkept.is_empty() || !old.friends_here() || self.friends_here() {
+            return;
+        }
+        let until = old.here.book.friends_until;
+        self.here.hurry = true;
+        self.here.answer(move |c| c.friends_until = until);
+        self.here.hurry = self.show_mode;
+    }
+
     /// The apps that sent notifications here, by name.
     #[must_use]
     pub fn notice_apps(&self) -> Vec<AppManners> {
@@ -119,11 +158,18 @@ impl Editor {
         self.friends_left().is_some()
     }
 
-    /// The seconds *Friends are here* still lasts.
+    /// The seconds *Friends are here* still lasts. The night the clocks go back is an hour
+    /// longer than it looked the evening before: it holds until the clock says six.
     fn friends_left(&self) -> Option<f64> {
         let until = self.here.book.friends_until? as f64;
         let left = until - self.wall_utc_secs();
-        (left > 0.0).then_some(left)
+        if left > 0.0 {
+            return Some(left);
+        }
+        let to_go = self.known_hour().map(|hour| FRIENDS_END - hour);
+        to_go
+            .filter(|h| left > -3600.0 && *h > 0.0 && *h <= 1.0)
+            .map(|h| h * 3600.0)
     }
 
     /// When *Friends are here* ends by itself: `until 6:00`, or `for 12 more hours` when the

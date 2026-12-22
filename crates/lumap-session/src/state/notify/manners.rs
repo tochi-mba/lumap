@@ -8,7 +8,9 @@
 use super::{Moment, NoticeGate, NoticeOrigin, Route};
 use crate::state::quiet::draws_notices;
 use crate::state::Editor;
-use lumap_core::notice_manners::{app_key, holds_code, without_codes, Shows};
+use lumap_core::notice_manners::{
+    app_key, holds_code, may_be_code, speaks_of_code, without_codes, Shows,
+};
 use lumap_core::params::ParamValue;
 use lumap_core::rules::Notification;
 use lumap_core::words::count;
@@ -18,6 +20,10 @@ use std::time::{Duration, Instant};
 
 /// The most apps named beside the counts; the rest are only counted.
 const MOST_NAMED: usize = 40;
+/// Seconds after an app spoke of a code in which a number from it is taken for that code.
+const CODE_FOLLOWS: f64 = 120.0;
+/// The most apps remembered to have spoken of a code.
+const MOST_CODES_NEAR: usize = 16;
 
 /// What did not reach the wall as it is, until somebody has read it. Names and numbers, never
 /// words.
@@ -26,7 +32,7 @@ pub(in crate::state) struct Missed {
     show: u32,
     blackout: u32,
     /// Held to a glow, or kept silent, in the quiet.
-    pub(super) quiet: u32,
+    quiet: u32,
     apps: BTreeMap<String, u32>,
     /// The status line has said it.
     said: bool,
@@ -48,6 +54,8 @@ pub(super) struct Manners {
     pub code: bool,
     /// It comes from a safety alert source: its words always come.
     pub safety: bool,
+    /// Its name goes on the list of apps.
+    pub joins: bool,
 }
 
 impl Manners {
@@ -90,10 +98,23 @@ impl NoticeGate {
         self.friends_were = old.friends_were;
     }
 
-    /// Something was held to a glow, or kept silent, in the quiet.
-    pub(in crate::state) fn missed_in_the_quiet(&mut self) {
-        self.missed.quiet = self.missed.quiet.saturating_add(1);
-        self.missed.said = false;
+    /// Whether `notice` may hold the code its app spoke of a moment ago: "Your code:" and then
+    /// "482 913 for Sam" in one of its own. Remembers who speaks of one at `now`, never what
+    /// was said.
+    fn follows_a_code(&mut self, notice: &Notification, now: f64) -> bool {
+        let app = app_key(&notice.topic);
+        self.code_near
+            .retain(|(at, _)| *at <= now && now - *at < CODE_FOLLOWS);
+        let follows = self.code_near.iter().any(|(_, a)| *a == app)
+            && may_be_code(&notice.title, &notice.body);
+        if speaks_of_code(&notice.title, &notice.body) {
+            self.code_near.retain(|(_, a)| *a != app);
+            self.code_near.push_back((now, app));
+            while self.code_near.len() > MOST_CODES_NEAR {
+                self.code_near.pop_front();
+            }
+        }
+        follows
     }
 
     /// True while a rule set off by an app that is kept off the wall runs: what would name it
@@ -109,16 +130,26 @@ impl Editor {
     /// What programs send joins the list and shows its name until somebody picks. What was
     /// written for the wall (a rule, OSC, a test, the phone's own form) shows its words, unless
     /// somebody picked for that name.
-    pub(super) fn manners_of(&mut self, origin: NoticeOrigin, notice: &Notification) -> Manners {
-        self.here.read_again_for_notices();
+    pub(super) fn manners_of(
+        &mut self,
+        origin: NoticeOrigin,
+        notice: &Notification,
+        now_s: f64,
+    ) -> Manners {
+        if self.here_says_less(true) {
+            self.take_notices_down();
+        }
+        let follows = self.notices.follows_a_code(notice, now_s);
         let code = holds_code(&notice.title, &notice.body);
         if self.focus_config().is_safety_source(&notice.topic) {
             return Manners {
                 shows: Shows::Words,
                 code,
                 safety: true,
+                joins: false,
             };
         }
+        let code = code || follows;
         let program = matches!(origin, NoticeOrigin::System | NoticeOrigin::Web);
         let picked = self.notice_choice(&notice.topic);
         let mut shows = match picked {
@@ -126,21 +157,29 @@ impl Editor {
             None if program => Shows::Name,
             None => Shows::Words,
         };
-        if self.here.choices_unread() && program {
-            // Nobody knows what was picked: it may be to show nothing.
-            shows = Shows::Hidden;
+        if self.here.choices_unread() {
+            // Nobody knows what was picked, or whether friends are here.
+            if program {
+                shows = Shows::Hidden;
+            } else if origin != NoticeOrigin::Phone {
+                shows = shows.at_most(Shows::Name);
+            }
         }
         // Words just typed on the phone are meant for the friends in the room.
         if code || (self.friends_here() && origin != NoticeOrigin::Phone) {
             shows = shows.at_most(Shows::Name);
         }
-        if holds_code(&notice.topic, "") {
+        // Whoever posts a notification names it as they like. The name of one of the computer's
+        // own is an id no message can change, and some of those are long numbers (Firefox's).
+        let name_is_code = origin != NoticeOrigin::System && holds_code(&notice.topic, "");
+        if name_is_code {
             shows = Shows::Hidden;
         }
         Manners {
             shows,
             code,
             safety: false,
+            joins: program && !name_is_code,
         }
     }
 
@@ -298,12 +337,13 @@ impl Editor {
         missed.name(app);
     }
 
-    /// After a notification from `app` went by with `before` held in the quiet until then: it
-    /// counts once, however many rules were held with it.
+    /// After a notification from `app` went by with `before` things held in the quiet until
+    /// then: it counts once, however many rules were held with it. What else is held (a cast, a
+    /// sound, a rule set off by the clock) is no notification and never counts here.
     pub(super) fn count_quiet(&mut self, before: u32, app: &str) {
-        let missed = &mut self.notices.missed;
-        if missed.quiet > before {
-            missed.quiet = before.saturating_add(1);
+        if self.held_in_the_quiet() > before {
+            let missed = &mut self.notices.missed;
+            missed.quiet = missed.quiet.saturating_add(1);
             missed.name(app);
         }
     }
@@ -349,8 +389,11 @@ impl Editor {
     }
 
     /// Once a frame: says what was missed when it is over, once, and that *Friends are here*
-    /// has ended by itself.
+    /// has ended by itself. What another window was told since counts here too.
     pub(in crate::state) fn tick_notice_manners(&mut self) {
+        if self.notices_are_shown_here() && self.here_says_less(false) {
+            self.take_notices_down();
+        }
         let friends = self.friends_here();
         if self.notices.friends_were && !friends {
             self.status = "Friends are here has ended: each app shows what you picked.".into();

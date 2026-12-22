@@ -375,3 +375,131 @@ fn an_app_kept_off_the_wall_never_holds_another_back() {
     let v = g.judge(NoticeOrigin::System, &note(100), Moment::default(), 1.0);
     assert!(matches!(v, Verdict::Pass(route) if route.wall && !route.share_words));
 }
+
+#[test]
+fn a_code_that_comes_after_the_words_about_it_is_not_drawn() {
+    let mut r = Room::new();
+    r.pick("Bank Q", Shows::Words);
+    r.pick("Chatter Q", Shows::Words);
+    let up = r.send("Bank Q", "Your code is on its way", "");
+    assert_eq!(up[0].title, "Your code is on its way");
+    let up = r.send("Bank Q", "For Sam", "use 48213 today");
+    assert_eq!(words(&up[0]), ("Bank Q", "", ""));
+    // Another app said nothing of a code, and later on the first one's numbers are only that.
+    let up = r.send("Chatter Q", "Sam", "bus 48213 today");
+    assert_eq!(up[0].body, "bus 48213 today");
+    r.at += 200.0;
+    let up = r.send("Bank Q", "For Sam", "you have 48213 points");
+    assert_eq!(up[0].body, "you have 48213 points");
+}
+
+#[test]
+fn a_name_that_is_a_code_is_neither_shown_nor_kept_but_an_id_of_the_computers_is_a_name() {
+    let mut r = Room::new();
+    let note = Notification::new("Your code is 4821", "", "");
+    assert!(r.send_from(NoticeOrigin::Web, &note).is_empty());
+    assert!(r.e.notice_apps().is_empty(), "nothing of it on the list");
+    // What Windows calls Firefox.
+    let up = r.send("308046B0AF4A39CB", "Sam", "Hello");
+    assert_eq!(words(&up[0]), ("308046B0AF4A39CB", "", ""));
+}
+
+#[test]
+fn the_status_line_goes_into_the_log_so_no_word_goes_into_the_status_line() {
+    let mut r = Room::new();
+    r.pick("Script R", Shows::Words);
+    for origin in [NoticeOrigin::Web, NoticeOrigin::Phone, NoticeOrigin::Osc] {
+        let title = format!("Rosalind {origin:?}");
+        let up = r.send_from(origin, &Notification::new("Script R", &title, "xylophone"));
+        assert_eq!(up[0].title, title);
+        assert!(r.e.status.contains("Script R"), "{}", r.e.status);
+        assert!(!r.e.status.contains("Rosalind"), "{}", r.e.status);
+    }
+    let patch = ParamPatch {
+        address: ParamAddress::parse("/notify/bank").unwrap(),
+        value: ParamValue::Text("Your code is 4821".into()),
+    };
+    assert!(r.e.handle_control(&patch, 500.0));
+    assert_eq!(r.e.last_patch.as_deref(), Some("/notify/bank"));
+}
+
+#[test]
+fn what_another_window_says_counts_here_and_takes_down_what_is_up() {
+    let mut r = Room::new();
+    r.pick("Chatter S", Shows::Words);
+    let mut other = Editor::new(demo_project(), None);
+    other.use_this_computer_in(r.computer.path());
+    other.fixed_clock_secs = r.e.fixed_clock_secs;
+    assert!(other.set_friends_here(true));
+    let toast = |e: &mut Editor| {
+        let now = Instant::now();
+        e.rules.wall_toast = Some(("Sam: hi".into(), [9; 3], now, now + Duration::from_secs(9)));
+    };
+    toast(&mut r.e);
+    // Long enough for the next notification to look, far less than the usual three seconds.
+    std::thread::sleep(Duration::from_millis(300));
+    let up = r.send("Chatter S", "Sam", "A secret");
+    assert_eq!(words(&up[0]), ("Chatter S", "", ""));
+    assert!(r.e.rules.wall_toast.is_none(), "what was up comes down");
+
+    // With no notification at all the frames find out.
+    assert!(other.set_friends_here(false));
+    std::thread::sleep(Duration::from_millis(3100));
+    r.e.tick_notice_manners();
+    assert!(!r.e.friends_here());
+    toast(&mut r.e);
+    assert!(other.choose_notice_app(&app_key("Chatter S"), Shows::Hidden));
+    std::thread::sleep(Duration::from_millis(3100));
+    r.e.tick_notice_manners();
+    assert!(r.e.rules.wall_toast.is_none());
+}
+
+#[test]
+fn while_the_choices_cannot_be_read_nothing_but_names_goes_up() {
+    let mut r = Room::new();
+    // A folder where the file should be: there, and not to be read.
+    let computer = tempfile::tempdir().unwrap();
+    std::fs::create_dir(computer.path().join(FILE_NAME)).unwrap();
+    r.e.use_this_computer_in(computer.path());
+    assert!(r.send("Chatter T", "Sam", "A secret").is_empty());
+    let note = Notification::new("script T", "A secret", "");
+    let up = r.send_from(NoticeOrigin::Osc, &note);
+    assert_eq!(words(&up[0]), ("script T", "", ""));
+}
+
+#[test]
+fn only_notifications_count_as_missed_in_the_quiet_and_none_of_a_hidden_app() {
+    let mut r = Room::new();
+    r.rule(vec![RuleAction::LightbarFlash {
+        rgb: [255; 3],
+        duration_ms: 1000,
+        blink: false,
+    }]);
+    r.pick("Chatter U", Shows::Hidden);
+    r.e.fixed_clock_secs = Some(3.0 * 3600.0);
+    assert!(r.e.is_quiet());
+    let held = r.e.held_in_the_quiet();
+    let _ = r.send("Chatter U", "Sam", "One");
+    r.e.note_held("a cast");
+    assert!(
+        r.e.held_in_the_quiet() > held + 1,
+        "the rule's lamp was held"
+    );
+    r.e.fixed_clock_secs = Some(12.0 * 3600.0);
+    assert_eq!(r.e.missed_notices_line(), None);
+}
+
+#[test]
+fn the_companion_does_not_say_what_an_app_kept_off_the_wall_set_off() {
+    let mut r = Room::new();
+    r.e.companion_settings(|c| c.enabled = true);
+    r.rule(vec![RuleAction::Param {
+        address: "/companion/say".into(),
+        value: ParamValue::Text("You have a message".into()),
+    }]);
+    r.pick("Chatter V", Shows::Hidden);
+    let _ = r.send("Chatter V", "Sam", "One");
+    assert!(r.e.companion.speech.is_none());
+    let _ = r.send("Chatter W", "Sam", "One");
+    assert!(r.e.companion.speech.is_some(), "another app's rule speaks");
+}

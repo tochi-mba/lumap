@@ -90,3 +90,36 @@ fn friends_leave_by_themselves_the_next_morning_and_a_restart_keeps_them() {
     again.fixed_clock_secs = Some(12.0 * 3600.0);
     assert!(again.friends_here());
 }
+
+#[test]
+fn friends_stay_until_the_clock_says_six_the_night_it_goes_back() {
+    let computer = tempfile::tempdir().unwrap();
+    let mut e = editor(computer.path());
+    assert!(e.set_friends_here(true));
+    // The evening before counted an hour less than the night has.
+    let until = e.here.book.friends_until.unwrap() - 3600;
+    e.here.book.friends_until = Some(until);
+    e.fixed_clock_secs = Some(29.5 * 3600.0);
+    assert!(e.friends_here());
+    assert_eq!(e.friends_until_words().as_deref(), Some("until 6:00"));
+    e.fixed_clock_secs = Some(30.1 * 3600.0);
+    assert!(!e.friends_here());
+    // An evening later it is long over, whatever the hour.
+    e.fixed_clock_secs = Some((24.0 + 29.5) * 3600.0);
+    assert!(!e.friends_here());
+}
+
+#[test]
+fn friends_stay_when_another_show_opens_though_it_could_not_be_written() {
+    let computer = tempfile::tempdir().unwrap();
+    let mut e = editor(computer.path());
+    let lock = computer.path().join(crate::this_computer::LOCK_FILE);
+    let held = crate::folders::hold_lock(&lock).unwrap();
+    assert!(e.set_friends_here(true));
+    assert!(e.friends_here());
+    let mut next = editor(computer.path());
+    assert!(!next.friends_here(), "the file does not say so");
+    next.adopt_services(&mut e);
+    assert!(next.friends_here());
+    drop(held);
+}

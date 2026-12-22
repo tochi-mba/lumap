@@ -20,8 +20,9 @@
 //!   on this computer, and a login code shows for none. What the wall may not show, the rules
 //!   and everything after them do not get either.
 //! - **Words**: a computer's own toast's words go to the wall and to the rules only, and only
-//!   when picked. The companion's event feed, the status line and the Automations card's recent
-//!   list get the app's name instead. No word is ever written to disk.
+//!   when picked. The companion's event feed and the Automations card's recent list get the
+//!   app's name instead. The status line names the app only, whoever sent it: every status line
+//!   goes into the log file, and no word is ever written to disk.
 //!
 //! A notice someone sent on purpose (a test button, the lab, a direct call) skips the
 //! de-duplication and the flood limit, never the rest.
@@ -137,7 +138,7 @@ pub struct Route {
     pub wall: bool,
     /// Into the rules.
     pub rules: bool,
-    /// Its words to the companion feed, the status line and the recent list.
+    /// Its words to the companion feed and the recent list.
     pub share_words: bool,
 }
 
@@ -171,6 +172,8 @@ pub struct NoticeGate {
     friends_were: bool,
     /// The rules running now were set off by an app that is kept off the wall.
     off_the_wall: bool,
+    /// Who spoke of a code lately, and when: the code itself may come in the next one.
+    code_near: VecDeque<(f64, String)>,
 }
 
 impl NoticeGate {
@@ -294,7 +297,7 @@ impl Editor {
     ) -> Option<usize> {
         // What it may show comes from where it came from and what was picked for that, never
         // from its words, which can only take a login code out.
-        let manners = self.manners_of(origin, &notice);
+        let manners = self.manners_of(origin, &notice, now_s);
         let moment = Moment {
             shows: manners.shows,
             ..self.notice_moment()
@@ -316,10 +319,9 @@ impl Editor {
                 return None;
             }
         };
-        let program = matches!(origin, NoticeOrigin::System | NoticeOrigin::Web);
-        let new_app = program && !manners.safety && self.meet_notice_app(&notice.topic);
+        let new_app = manners.joins && self.meet_notice_app(&notice.topic);
         let shown = manners.dress(&notice);
-        let held_before = self.notices.missed.quiet;
+        let held_before = self.held_in_the_quiet();
         let fired = if route.rules {
             self.notices.off_the_wall = unseen;
             let fired = self.dispatch_rule_event(RuleEvent::Notification(shown.clone()), now_s);
@@ -330,6 +332,9 @@ impl Editor {
         };
         if self.keep_personal_on_phone() && !manners.safety {
             self.keep_notice_on_phone(&notice, route, now_s);
+            if !unseen {
+                self.count_quiet(held_before, &notice.topic);
+            }
             return Some(fired);
         }
         if unseen {
@@ -367,8 +372,8 @@ impl Editor {
         Some(fired)
     }
 
-    /// The companion feed, the recent list and the status line, with a computer toast's words
-    /// left out. `notice` is what its app may show.
+    /// The companion feed and the recent list, with a computer toast's words left out, and the
+    /// status line with nobody's words. `notice` is what its app may show.
     fn tell_about_notice(
         &mut self,
         origin: NoticeOrigin,
@@ -405,7 +410,7 @@ impl Editor {
             .recent
             .push_front(super::rules::NotificationRecord {
                 topic: notice.topic.clone(),
-                title: title.clone(),
+                title,
                 body,
                 fired_rules: fired,
                 at: Instant::now(),
@@ -416,15 +421,12 @@ impl Editor {
         let wall = if route.wall { "" } else { " (wall kept quiet)" };
         self.status = if fired > 0 {
             format!(
-                "Notification [{}: {title}] -> fired {rules}{wall}",
+                "Notification [{}] -> fired {rules}{wall}",
                 notice.topic,
                 rules = count(fired, "rule")
             )
         } else {
-            format!(
-                "Notification [{}: {title}] (no matching rule){wall}",
-                notice.topic
-            )
+            format!("Notification [{}] (no matching rule){wall}", notice.topic)
         };
     }
 }

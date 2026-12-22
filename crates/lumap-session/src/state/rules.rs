@@ -960,7 +960,9 @@ impl Editor {
 fn is_seen_on_the_wall(action: &RuleAction) -> bool {
     match action {
         RuleAction::WallToast { .. } | RuleAction::FlashSurface { .. } => true,
-        RuleAction::Param { address, .. } => address.starts_with("/notify"),
+        RuleAction::Param { address, .. } => {
+            address.starts_with("/notify") || address == "/companion/say"
+        }
         _ => false,
     }
 }
