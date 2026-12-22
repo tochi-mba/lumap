@@ -75,6 +75,7 @@ fn a_kept_scan_is_read_again_to_the_same_scan_bit_for_bit() {
     let new = &session.scanned()[0];
     assert_eq!(bits(new), bits(&first));
     assert_eq!(new.photo, first.photo);
+    assert_eq!(new.stats.taken, first.stats.taken, "it is the same scan");
     assert_eq!(new.found.len(), first.found.len());
     // The show has the scan it had until the new one is taken in.
     assert_eq!(named(&e, "p"), old);
@@ -86,7 +87,15 @@ fn a_kept_scan_is_read_again_to_the_same_scan_bit_for_bit() {
     let (mut was, mut is) = (files(&old), files(&now));
     let info = Path::new("scan.toml");
     let (was_info, is_info) = (was.remove(info).unwrap(), is.remove(info).unwrap());
-    assert!(was == is, "{:?} and {:?}", was.keys(), is.keys());
+    assert!(
+        was.keys().eq(is.keys()),
+        "{:?} and {:?}",
+        was.keys(),
+        is.keys()
+    );
+    let differs = |(name, held): (&PathBuf, &Vec<u8>)| (is[name] != *held).then(|| name.clone());
+    let other: Vec<PathBuf> = was.iter().filter_map(differs).collect();
+    assert!(other.is_empty(), "read again otherwise: {other:?}");
     let without_time = |text: Vec<u8>| -> Vec<String> {
         let text = String::from_utf8(text).unwrap();
         let lines = text.lines().filter(|l| !l.starts_with("taken = "));
