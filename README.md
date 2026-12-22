@@ -190,7 +190,7 @@ Every command, with its options and an example, is in
 ### Project file
 
 ```toml
-schema_version = 1
+schema_version = 2
 name = "Two projector demo"
 
 [[sources]]
