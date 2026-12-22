@@ -206,12 +206,12 @@ fn dead_zone_note(ui: &mut egui::Ui, editor: &Editor, id: &str) {
     }
     let n = path_points_in_dead_zones(editor, id);
     if n > 0 {
-        ui.label(
+        crate::theme::caution(
+            ui,
             RichText::new(format!(
                 "Mote's path crosses the companion's keep-out zones ({n} of 21 points): drag its \
                  waypoints clear on the canvas."
             ))
-            .color(crate::theme::LIVE)
             .small(),
         );
     }

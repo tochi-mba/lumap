@@ -596,7 +596,7 @@ fn card_actions_row(ui: &mut egui::Ui, editor: &mut Editor, c: &CardInfo<'_>) {
             editor.duplicate_cue(c.i);
         }
         if labeled_btn(
-            icon_only_button(ui, Icon::Trash, TARGET, crate::theme::DANGER_FG)
+            icon_only_button(ui, Icon::Trash, TARGET, crate::theme::LIVE)
                 .on_hover_text("Delete this moment (Ctrl+Z undoes)"),
             egui::Role::Button,
             format!("Delete {}", c.name),

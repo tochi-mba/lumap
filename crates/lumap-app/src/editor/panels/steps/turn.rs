@@ -81,8 +81,7 @@ fn unfit(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let Some((why, fix)) = editor.scan_unfit() else {
         return;
     };
-    let words = RichText::new(why.told()).color(crate::theme::WARNING);
-    ui.add(egui::Label::new(words.small()).wrap());
+    crate::theme::caution(ui, RichText::new(why.told()).small());
     let live = editor.show_mode;
     let not_live = "Leave show mode first: this changes what the projectors are fitted to";
     if why == Misfit::BarsBack {

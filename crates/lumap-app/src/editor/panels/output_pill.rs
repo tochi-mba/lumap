@@ -59,7 +59,8 @@ impl OutputStatus {
     #[must_use]
     pub const fn tone(&self) -> PillTone {
         match self {
-            Self::Blackout | Self::Disconnected => PillTone::Danger,
+            Self::Blackout => PillTone::Live,
+            Self::Disconnected => PillTone::Danger,
             Self::Off => PillTone::Neutral,
             Self::HoldingWall | Self::PreviewWindow | Self::NotFullscreen => PillTone::Warning,
             Self::LiveFullscreen(_) => PillTone::Signal,
@@ -429,20 +430,19 @@ fn popover_monitor_list(
     for o in &editor.project.outputs {
         if waiting_for_monitor(o, monitors) {
             if let Some(p) = &o.placement {
-                ui.label(
-                    RichText::new(format!("{}: {} is disconnected", o.id, p.monitor))
-                        .small()
-                        .color(crate::theme::DANGER_FG),
+                crate::theme::fault(
+                    ui,
+                    RichText::new(format!("{}: {} is disconnected", o.id, p.monitor)).small(),
                 );
             }
         } else if o.placement.is_none() && editor.open_outputs.contains(&o.id) {
-            ui.label(
+            crate::theme::caution(
+                ui,
                 RichText::new(format!(
                     "{}: floating preview window (pick a display above)",
                     o.id
                 ))
-                .small()
-                .color(crate::theme::WARNING),
+                .small(),
             );
         }
     }

@@ -105,6 +105,38 @@ fn panels_render_and_selection_drives_the_inspector() {
 }
 
 #[test]
+fn delete_selected_is_in_the_live_colour_and_the_buttons_beside_it_are_not() {
+    fn live(shape: &egui::Shape, within: egui::Rect) -> bool {
+        match shape {
+            egui::Shape::Rect(r) => {
+                r.stroke.color == crate::theme::LIVE && within.expand(2.0).contains_rect(r.rect)
+            }
+            egui::Shape::Vec(all) => all.iter().any(|s| live(s, within)),
+            _ => false,
+        }
+    }
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "right");
+    click(&mut h, "logo");
+    h.get_by_label("wall-right")
+        .click_modifiers(Modifiers::SHIFT);
+    settle(&mut h);
+    let before = h.state().editor.project.surfaces.len();
+    h.get_by_label("Delete selected").scroll_to_me();
+    h.run_steps(26);
+    let is_live = |name: &str| {
+        let rect = h.get_by_label(name).rect();
+        h.output().shapes.iter().any(|s| live(&s.shape, rect))
+    };
+    assert!(is_live("Delete selected"));
+    assert!(!is_live("Duplicate all"));
+    // The look is all that is new: one press still deletes both.
+    click(&mut h, "Delete selected");
+    assert_eq!(h.state().editor.project.surfaces.len(), before - 2);
+}
+
+#[test]
 fn surface_inspector_names_what_the_room_calls_a_surface() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_surfaces(&mut h);

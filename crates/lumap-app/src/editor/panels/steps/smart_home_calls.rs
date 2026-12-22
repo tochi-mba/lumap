@@ -472,7 +472,7 @@ pub fn token_row(ui: &mut egui::Ui, editor: &mut Editor, target: &SmartHomeTarge
         if has {
             theme::pill_tone(ui, "Token saved (hidden)", PillTone::Signal);
             let forget = theme::named(
-                ui.small_button("Forget token"),
+                crate::theme::danger_button_small(ui, "Forget token"),
                 &format!("Forget token {}", target.id),
             );
             if forget.clicked() && !refuse_all_but_a_person(ui.ctx()) {

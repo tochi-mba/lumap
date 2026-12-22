@@ -522,7 +522,7 @@ fn known_phone_rows(ui: &mut egui::Ui, phones: &[KnownPhoneRow]) {
                 ui.label(RichText::new(phone.role.label()).weak().small());
                 ui.label(RichText::new(&phone.last_seen_label).weak().small());
                 let remove = crate::theme::named(
-                    ui.button("Remove")
+                    crate::theme::danger_button(ui, "Remove")
                         .on_hover_text("Disconnect this phone now and forget its key."),
                     &format!("Remove {}", phone.name),
                 );

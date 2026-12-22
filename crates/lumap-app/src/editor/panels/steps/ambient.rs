@@ -287,9 +287,9 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             ui,
             &format!("Ambient: {status}"),
             if lit {
-                crate::theme::SIGNAL
+                crate::theme::Notice::Chosen
             } else {
-                crate::theme::MUTED
+                crate::theme::Notice::Plain
             },
         );
         studio::room_switch(ui, editor);
@@ -322,8 +322,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             editor.ambient_keep_wall();
         }
         if !a.pieces.is_empty()
-            && ui
-                .small_button("Clear ambient")
+            && crate::theme::danger_button_small(ui, "Clear ambient")
                 .on_hover_text("Remove every piece from the ambient scene")
                 .clicked()
         {

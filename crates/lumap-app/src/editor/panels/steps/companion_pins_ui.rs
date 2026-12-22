@@ -44,7 +44,7 @@ fn add_pin_form(ui: &mut egui::Ui, editor: &mut Editor) {
         theme::notice(
             ui,
             "Map at least one surface in Rig or Design before placing Memory Pins.",
-            theme::WARNING,
+            theme::Notice::Careful,
         );
         return;
     }
@@ -79,9 +79,9 @@ fn add_pin_form(ui: &mut egui::Ui, editor: &mut Editor) {
 
     if let Some(msg) = &error_msg {
         let tone = if msg.starts_with("Nudged") {
-            theme::SIGNAL
+            theme::Notice::Done
         } else {
-            theme::DANGER
+            theme::Notice::Wrong
         };
         theme::notice(ui, msg, tone);
     }
@@ -304,7 +304,7 @@ fn pin_options_drawer(ui: &mut egui::Ui, editor: &mut Editor) {
                             restore_id = Some(p.id.clone());
                         }
                         let del_btn =
-                            ui.add(egui::Button::new("Remove").small().min_size(PIN_HIT_MIN));
+                            ui.add(crate::theme::danger("Remove").small().min_size(PIN_HIT_MIN));
                         del_btn.widget_info(|| {
                             egui::WidgetInfo::labeled(
                                 egui::Role::Button,

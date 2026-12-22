@@ -47,7 +47,7 @@ pub(super) fn status(ui: &mut egui::Ui, editor: &mut Editor) {
     }
     for u in unheard.iter().take(NAMED) {
         let text = format!("lumap could not listen to {}: {}", u.song, u.why);
-        ui.label(RichText::new(text).color(crate::theme::WARNING).small());
+        crate::theme::caution(ui, RichText::new(text).small());
     }
     if unheard.len() > NAMED {
         let more = lumap_core::words::count(unheard.len() - NAMED, "more song");

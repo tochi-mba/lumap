@@ -2,26 +2,31 @@
 //! booth, the embedded Inter typeface + bundled tabular monospace, crisp vector icons, shared
 //! studio primitives, and the window icon.
 //!
-//! [`SIGNAL`] (lime) is strictly reserved for selection, active focus, handles, and primary CTA;
-//! [`WARNING`] (amber) for unsaved/FPS cautions and Hold Wall; [`LIVE`] (coral) for broadcasting,
-//! recording, and learn mode; [`DANGER`] / [`DANGER_FG`] (crimson) for errors, panic blackout, and
-//! lost projectors. [`visuals`] returns the egui visuals, [`fonts`] the font definitions, and
-//! [`icon`] draws the window icon into an RGBA buffer.
+//! There are two colours and no third. [`SIGNAL`] (lime) is reserved for selection, active focus,
+//! handles, and primary CTA; [`LIVE`] (coral) for show mode, recording, learning, blackout, and
+//! every button that removes something or stops the show. A warning, a failure and a piece of
+//! information are said with words and an icon ([`caution`], [`fault`], [`notice`], and the pills
+//! of [`PillTone`]). The one list of hues, [`DesignTokens::surface_accents`], only tells one
+//! projector's outline from the next on the canvas and never means anything by itself.
+//! [`visuals`] returns the egui visuals, [`fonts`] the font definitions, and [`icon`] draws the
+//! window icon into an RGBA buffer.
 
 pub(crate) mod focus;
 pub mod icons;
 pub mod primitives;
+mod said;
 mod switches;
 
 #[cfg(test)]
 mod tests;
 
 pub use primitives::{
-    card_frame, danger_button, empty_state, interactive_pill, interactive_pill_solid, keycap,
-    modal_frame, notice, pill, pill_tone, primary_button, primary_button_enabled,
-    primary_button_large, primary_button_wide, section_header, toast_frame, workspace_tab,
-    PillTone, SectionCollapsingHeader,
+    card_frame, danger, danger_button, danger_button_small, empty_state, interactive_pill, keycap,
+    modal_frame, pill, pill_tone, primary_button, primary_button_enabled, primary_button_large,
+    primary_button_wide, section_header, toast_frame, workspace_tab, PillTone,
+    SectionCollapsingHeader,
 };
+pub use said::{caution, fault, notice, Notice};
 pub use switches::{
     choice, expands, more, named, says_on, secret, section_line, toggle, Switch, TARGET,
 };
@@ -51,20 +56,8 @@ pub struct DesignTokens {
     pub muted: Color32,
     /// Active focus, selection, handles, and primary CTA accent.
     pub signal: Color32,
-    /// Caution / degraded state: unsaved indicator, FPS < 30, Hold Wall, eco/battery.
-    pub warning: Color32,
-    /// On-air broadcasting state: Show Mode live, recording, learn active.
+    /// Show mode, recording, learning, blackout, and destructive choices.
     pub live: Color32,
-    /// Error / panic state border & fill: errors, FPS < 20, panic blackout, lost projector.
-    pub danger: Color32,
-    /// High-contrast crimson foreground for error text on `panel` and `raised` surfaces.
-    pub danger_fg: Color32,
-    /// Informational accent: topics, camera hints, tags.
-    pub info: Color32,
-    /// Unreached camera shadow diagnostic tint.
-    pub overlay_shadow: Color32,
-    /// Room-clutter / feature diagnostic tint.
-    pub overlay_clutter: Color32,
     /// Repeating per-projector canvas outline palette.
     pub surface_accents: [Color32; 6],
     /// Fixed top workspace bar height in points.
@@ -103,13 +96,7 @@ impl DesignTokens {
             text: Color32::from_rgb(242, 245, 238),
             muted: Color32::from_rgb(150, 158, 148),
             signal: Color32::from_rgb(215, 255, 63),
-            warning: Color32::from_rgb(240, 180, 41),
             live: Color32::from_rgb(255, 119, 77),
-            danger: Color32::from_rgb(229, 72, 77),
-            danger_fg: Color32::from_rgb(245, 98, 103),
-            info: Color32::from_rgb(96, 178, 255),
-            overlay_shadow: Color32::from_rgb(185, 72, 230),
-            overlay_clutter: Color32::from_rgb(245, 165, 66),
             surface_accents: [
                 Color32::from_rgb(90, 200, 255),
                 Color32::from_rgb(255, 170, 60),
@@ -173,22 +160,10 @@ pub const TEXT: Color32 = TOKENS.text;
 pub const MUTED: Color32 = TOKENS.muted;
 /// Active focus, selection, handles, the active cue, primary actions.
 pub const SIGNAL: Color32 = TOKENS.signal;
-/// Show mode, recording, learning active.
+/// Show mode, recording, learning, blackout, and destructive choices.
 pub const LIVE: Color32 = TOKENS.live;
 /// Hover surface fill for interactive buttons and menus.
 pub const HOVER: Color32 = TOKENS.hover;
-/// Caution / non-fatal warning: unsaved indicator, FPS < 30, Hold Wall.
-pub const WARNING: Color32 = TOKENS.warning;
-/// Crimson error / panic / destructive border & fill.
-pub const DANGER: Color32 = TOKENS.danger;
-/// High-contrast crimson text foreground for error labels on `PANEL`/`RAISED`.
-pub const DANGER_FG: Color32 = TOKENS.danger_fg;
-/// Informational tag accent (topics, camera overlay hints).
-pub const INFO: Color32 = TOKENS.info;
-/// Unreached camera shadow diagnostic tint.
-pub const OVERLAY_SHADOW: Color32 = TOKENS.overlay_shadow;
-/// Room-clutter / feature diagnostic tint.
-pub const OVERLAY_CLUTTER: Color32 = TOKENS.overlay_clutter;
 
 /// Accent used for selection, handles and the active cue (the signal colour).
 pub const ACCENT: Color32 = SIGNAL;
@@ -234,8 +209,8 @@ pub fn visuals() -> egui::Visuals {
     v.selection.bg_fill = SELECTED;
     v.selection.stroke = Stroke::new(1.0, SIGNAL);
     v.hyperlink_color = SIGNAL;
-    v.warn_fg_color = WARNING;
-    v.error_fg_color = DANGER_FG;
+    v.warn_fg_color = TEXT;
+    v.error_fg_color = TEXT;
     v.widgets.noninteractive.bg_fill = PANEL;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);

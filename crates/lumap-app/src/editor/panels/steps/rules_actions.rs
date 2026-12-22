@@ -27,7 +27,7 @@ pub(super) fn edit_actions(
                 edit_action_row(ui, rule_id, i, action, ctx);
                 let del = ui
                     .add(
-                        egui::Button::new("x")
+                        crate::theme::danger("x")
                             .small()
                             .min_size(egui::vec2(18.0, 18.0)),
                     )
@@ -367,11 +367,7 @@ fn edit_webhook_action(
     if !payload_json.trim().is_empty()
         && serde_json::from_str::<serde_json::Value>(payload_json).is_err()
     {
-        ui.label(
-            RichText::new("Invalid JSON")
-                .small()
-                .color(crate::theme::DANGER_FG),
-        );
+        crate::theme::fault(ui, RichText::new("Invalid JSON").small());
     }
 }
 
@@ -507,7 +503,7 @@ pub(super) fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
                 RichText::new(format!("[{}]", rec.topic))
                     .monospace()
                     .small()
-                    .color(crate::theme::INFO),
+                    .color(crate::theme::MUTED),
             );
             let line = if rec.body.is_empty() {
                 rec.title.clone()

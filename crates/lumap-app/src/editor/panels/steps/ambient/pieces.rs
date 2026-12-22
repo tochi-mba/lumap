@@ -69,7 +69,7 @@ pub(super) fn list(
                 let open = when_and_actions(ui, a, piece, &parts, label_id, &mut edits);
                 if let Some(findings) = editor.ambient_lint.get(&piece.id) {
                     for f in findings {
-                        ui.label(RichText::new(&f.message).color(crate::theme::LIVE).small())
+                        crate::theme::fault(ui, RichText::new(&f.message).small())
                             .on_hover_text(format!("Check: {}", f.code));
                     }
                 }
@@ -230,14 +230,9 @@ fn when_and_actions(
             {
                 edits.settings = Some(piece.source.clone());
             }
-            if named_button(
-                ui,
-                "Remove",
-                &piece.id,
-                "Take this piece out. The others stay as they are.",
-            )
-            .clicked()
-            {
+            let off = crate::theme::danger_button_small(ui, "Remove")
+                .on_hover_text("Take this piece out. The others stay as they are.");
+            if crate::theme::named(off, &format!("Remove {}", piece.id)).clicked() {
                 edits.remove = Some(piece.id.clone());
             }
         });

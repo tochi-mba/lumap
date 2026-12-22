@@ -153,7 +153,7 @@ pub(super) fn restart(ui: &mut egui::Ui, label: &str, scored: bool) -> bool {
     let mut confirmed = false;
     ui.menu_button(label, |ui| {
         ui.label("Starting again clears this score.");
-        if ui.button("Clear the score and restart").clicked() {
+        if crate::theme::danger_button(ui, "Clear the score and restart").clicked() {
             confirmed = true;
             ui.close();
         }

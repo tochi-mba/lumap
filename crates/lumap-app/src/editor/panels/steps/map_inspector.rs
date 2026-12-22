@@ -59,7 +59,7 @@ pub fn surface_panel(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    crate::theme::notice(ui, &format!("Surface {id}"), crate::theme::SIGNAL);
+    crate::theme::notice(ui, &format!("Surface {id}"), crate::theme::Notice::Chosen);
     if state.workspace == Workspace::Design && ui.small_button("Reveal in layers").clicked() {
         state.design_tab = super::super::DesignTab::Surfaces;
         state.hide_library_rail = false;
@@ -164,7 +164,7 @@ fn surface_content_tab(
     if let Some(scan) = editor.scans.get(&surface.output) {
         if let Some(note) = cached_occlusion_note(ui.ctx(), &scan, surface) {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(note).color(crate::theme::LIVE).small());
+                crate::theme::caution(ui, RichText::new(note).small());
                 if ui
                     .small_button("Show shadows")
                     .on_hover_text("Highlight unreached shadows and occluding edges on the canvas")
@@ -400,9 +400,7 @@ fn verify(
         // Of the whole picture the projector shows, so it names the projector.
         for words in editor.wall_advice(&surface.output) {
             let line = format!("On {}, {words}.", surface.output);
-            ui.add(
-                egui::Label::new(RichText::new(line).small().color(crate::theme::WARNING)).wrap(),
-            );
+            crate::theme::caution(ui, RichText::new(line).small());
         }
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs(1));
@@ -490,7 +488,7 @@ fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {
             if ui.small_button("Duplicate all").clicked() {
                 editor.duplicate_selected_surfaces();
             }
-            if ui.small_button("Delete selected").clicked() {
+            if crate::theme::danger_button_small(ui, "Delete selected").clicked() {
                 editor.delete_selection();
             }
             ui.menu_button("Align all", |ui| {

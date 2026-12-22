@@ -126,7 +126,7 @@ pub(super) fn phones_line(ui: &mut egui::Ui, editor: &mut Editor) {
                     .small()
                     .color(crate::theme::CANVAS_BG),
             )
-            .fill(crate::theme::WARNING),
+            .fill(crate::theme::LIVE),
         )
         .on_hover_text(format!(
             "{} Click to stop it now, also for phones you always allow.",

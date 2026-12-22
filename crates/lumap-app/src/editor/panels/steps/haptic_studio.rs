@@ -346,7 +346,7 @@ fn key_row(ui: &mut egui::Ui, clip: &mut HapticClip, st: &mut StudioUi) {
         }
         let can_delete = st.selected.is_some() && clip.keys.len() > 1;
         if ui
-            .add_enabled(can_delete, egui::Button::new(DELETE_KEY))
+            .add_enabled(can_delete, crate::theme::danger(DELETE_KEY))
             .on_disabled_hover_text("Select a keyframe on the waveform first; a clip keeps one.")
             .clicked()
         {
@@ -462,7 +462,7 @@ fn save_row(
             .map(|c| c.name.clone());
         if let Some(saved) = saved {
             if ui
-                .add_enabled(!editor.show_mode, egui::Button::new(REMOVE_CLIP))
+                .add_enabled(!editor.show_mode, crate::theme::danger(REMOVE_CLIP))
                 .on_hover_text("Takes this clip out of the show.")
                 .on_disabled_hover_text("A clip cannot be removed during the show.")
                 .clicked()

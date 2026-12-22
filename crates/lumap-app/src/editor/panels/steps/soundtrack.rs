@@ -264,8 +264,10 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                 if down.on_hover_text("Later").clicked() && editor.move_song(i, 1) {
                     state.song = Some(i + 1);
                 }
-                let remove =
-                    crate::theme::named(ui.small_button("Remove"), &format!("Remove {title}"));
+                let remove = crate::theme::named(
+                    crate::theme::danger_button_small(ui, "Remove"),
+                    &format!("Remove {title}"),
+                );
                 if remove.clicked() && editor.remove_song(i) {
                     state.song = None;
                 }
@@ -340,7 +342,7 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                 .small(),
         );
         if let Some(notice) = editor.outside_music_notice() {
-            ui.label(RichText::new(notice).color(crate::theme::WARNING).small());
+            crate::theme::caution(ui, RichText::new(notice).small());
         }
     });
 }
@@ -450,7 +452,7 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 });
                 if made
                     && ui
-                        .add_enabled(can, egui::Button::new("Remove made show"))
+                        .add_enabled(can, crate::theme::danger("Remove made show"))
                         .on_hover_text("Takes its layers, looks and cues out again")
                         .on_disabled_hover_text(disabled_reason)
                         .clicked()

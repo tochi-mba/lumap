@@ -5,7 +5,7 @@ use super::super::super::camera::CameraHub;
 use super::super::super::Editor;
 use super::super::steps::{camera_light, turn};
 use super::super::Actions;
-use crate::theme::{LIVE, RAISED, WARNING};
+use crate::theme::{MUTED, RAISED, TEXT};
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::{redact_url, CameraKind};
 use lumap_sources::camera_hub::{Health, Reason};
@@ -117,9 +117,9 @@ pub fn recovery_card(
 ) {
     let waits = recovery.reason == Some(Reason::WaitingForYou);
     let tone = if waits || recovery.reason == Some(Reason::Starting) {
-        WARNING
+        MUTED
     } else {
-        LIVE
+        TEXT
     };
     egui::Frame::new()
         .fill(RAISED)
@@ -128,10 +128,9 @@ pub fn recovery_card(
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(
-                RichText::new(&recovery.headline)
-                    .family(crate::theme::strong_family())
-                    .color(tone),
+            crate::theme::caution(
+                ui,
+                RichText::new(&recovery.headline).family(crate::theme::strong_family()),
             );
             ui.add(egui::Label::new(RichText::new(&recovery.detail).weak().small()).wrap());
             if waits {
@@ -368,7 +367,7 @@ fn unplaced_row(ui: &mut egui::Ui, editor: &Editor) {
     } else {
         "No projector is on a display yet: lumap looks for the right one when you scan."
     };
-    ui.add(egui::Label::new(RichText::new(msg).color(WARNING).small()).wrap());
+    crate::theme::caution(ui, RichText::new(msg).small());
 }
 
 #[cfg(test)]

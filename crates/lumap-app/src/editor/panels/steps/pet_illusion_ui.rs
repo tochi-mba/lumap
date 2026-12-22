@@ -164,7 +164,8 @@ fn pet_waypoints_ui(ui: &mut egui::Ui, cfg: &mut lumap_core::pet::PetConfig) -> 
                         .prefix("y "),
                 )
                 .changed();
-            let remove = ui.small_button("×").on_hover_text("Remove waypoint");
+            let remove =
+                crate::theme::danger_button_small(ui, "×").on_hover_text("Remove waypoint");
             remove.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, remove_waypoint_label(idx))
             });

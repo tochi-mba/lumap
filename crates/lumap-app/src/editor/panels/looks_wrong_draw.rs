@@ -1,7 +1,7 @@
 //! Crisp vector drawings for the six symptom cards of "It looks wrong".
 
 use super::Symptom;
-use crate::theme::{INFO, INK, LINE, LIVE, MUTED, PANEL, RAISED, SIGNAL, TEXT, WARNING};
+use crate::theme::{INK, LINE, LIVE, MUTED, PANEL, RAISED, SIGNAL, TEXT};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke, Vec2};
 
 /// Draws the six small clean symptom cards in a 3x2 (or 2x3 when narrow) grid.
@@ -88,7 +88,7 @@ pub(super) fn draw_symptom_art(
     symptom: Symptom,
     active: bool,
 ) {
-    let accent = if active { SIGNAL } else { INFO };
+    let accent = if active { SIGNAL } else { MUTED };
     match symptom {
         Symptom::NothingThere => draw_nothing_there(painter, area),
         Symptom::SlidOff => draw_slid_off(painter, area, accent),
@@ -139,7 +139,7 @@ fn draw_slid_off(painter: &egui::Painter, area: Rect, accent: Color32) {
         shifted,
         2.0,
         accent.gamma_multiply(0.22),
-        Stroke::new(1.6, WARNING),
+        Stroke::new(1.6, TEXT),
         egui::StrokeKind::Inside,
     );
     // Crisp arrow indicating displacement.
@@ -207,15 +207,12 @@ fn draw_bright_spot(painter: &egui::Painter, area: Rect) {
         wall.top() + wall.height() * 0.36,
     );
     painter.circle_filled(hot, 12.0, LIVE.gamma_multiply(0.25));
-    painter.circle_filled(hot, 7.0, WARNING.gamma_multiply(0.65));
+    painter.circle_filled(hot, 7.0, LIVE.gamma_multiply(0.65));
     painter.circle_filled(hot, 3.5, Color32::WHITE);
     for step in 0..8 {
         let ang = step as f32 * std::f32::consts::FRAC_PI_4;
         let dir = Vec2::new(ang.cos(), ang.sin());
-        painter.line_segment(
-            [hot + dir * 5.0, hot + dir * 13.0],
-            Stroke::new(1.3, WARNING),
-        );
+        painter.line_segment([hot + dir * 5.0, hot + dir * 13.0], Stroke::new(1.3, LIVE));
     }
 }
 

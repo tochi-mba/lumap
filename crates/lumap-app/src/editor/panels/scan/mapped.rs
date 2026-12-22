@@ -6,7 +6,7 @@
 
 use super::super::super::Editor;
 use super::super::Actions;
-use crate::theme::{self, WARNING};
+use crate::theme;
 use eframe::egui::{self, Pos2, Rect, RichText};
 use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::geom::Vec2;
@@ -140,8 +140,7 @@ pub(super) fn show(
     ui.add_space(6.0);
     let behind = map_room::left_behind(&editor.project, projector);
     if !behind.is_empty() {
-        let words = RichText::new(map_room::behind_words(&behind)).color(WARNING);
-        ui.add(egui::Label::new(words).wrap());
+        theme::caution(ui, map_room::behind_words(&behind));
     }
     if tally.on == 0 && tally.in_show > 0 {
         next(ui, editor, projector, &places, actions);

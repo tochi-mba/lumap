@@ -258,11 +258,7 @@ fn asking(ui: &mut egui::Ui, ask: &SeesAsk, none_of: usize, actions: &mut Action
             } else {
                 format!("The camera does not see {named}.")
             };
-            ui.label(
-                RichText::new(unseen)
-                    .family(theme::strong_family())
-                    .color(theme::LIVE),
-            );
+            theme::caution(ui, RichText::new(unseen).family(theme::strong_family()));
             ui.label(
                 "Turn the camera to the wall where the projector shines. If the wall showed no \
                  swapping squares, switch the projector on and pick the input this computer is on.",

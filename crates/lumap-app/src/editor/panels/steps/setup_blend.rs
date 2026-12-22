@@ -195,7 +195,7 @@ fn blend_curve_preview(ui: &mut egui::Ui, blend: &lumap_core::blend::EdgeBlend) 
     let gamma = blend.gamma.clamp(0.5, 4.0);
     let inv_gamma = 1.0 / gamma;
     legend_entry(ui, crate::theme::SIGNAL, "This projector, fading out");
-    legend_entry(ui, crate::theme::INFO, "Its neighbour, fading in");
+    legend_entry(ui, crate::theme::TEXT, "Its neighbour, fading in");
     let w = ui.available_width().clamp(120.0, 260.0);
     let (rect, graph) = ui.allocate_exact_size(egui::vec2(w, 68.0), Sense::hover());
     graph.on_hover_text(
@@ -263,7 +263,7 @@ fn blend_curve_preview(ui: &mut egui::Ui, blend: &lumap_core::blend::EdgeBlend) 
     ));
     p.add(egui::Shape::line(
         pts_b,
-        Stroke::new(1.5, crate::theme::INFO),
+        Stroke::new(1.5, crate::theme::TEXT),
     ));
     ui.label(
         RichText::new(blend_caption(

@@ -42,7 +42,7 @@ pub(crate) const DASHED: &str =
 /// Said while a question is open.
 const ANSWER_FIRST: &str = "Answer each question above first.";
 /// What to do with the surfaces that stay.
-const BY_HAND: &str = "Outlined in amber: they no longer lie on their thing if the projector \
+const BY_HAND: &str = "Outlined in white: they no longer lie on their thing if the projector \
      moved. Afterwards, drag each one to where it belongs in Design.";
 
 /// What was pressed for one projector.
@@ -84,14 +84,14 @@ fn match_photo(
                 points.map(|p| rect.min + egui::vec2(p.x as f32, p.y as f32) * rect.size() / size);
             ui.painter().add(egui::Shape::closed_line(
                 outline.to_vec(),
-                Stroke::new(2.0, egui::Color32::YELLOW),
+                Stroke::new(2.0, crate::theme::SIGNAL),
             ));
         }
     });
 }
 
 /// The wall as the projector sees it in the new scan, with every surface where it would be:
-/// the signal colour for those that end up right, amber for those to look at or answer for.
+/// the signal colour for those that end up right, white for those to look at or answer for.
 fn wall(ui: &mut egui::Ui, plan: &RematchPlan, editor: &Editor, new: &ScanData) {
     let key = ui.scope_id().with(("wall", &new.folder));
     let cached = ui.data(|d| d.get_temp::<egui::TextureHandle>(key));
@@ -118,8 +118,8 @@ fn wall(ui: &mut egui::Ui, plan: &RematchPlan, editor: &Editor, new: &ScanData) 
             continue;
         };
         let colour = match action {
-            SurfaceAction::Stay { why, .. } if !why.settled() => crate::theme::WARNING,
-            SurfaceAction::Ask { .. } => crate::theme::WARNING,
+            SurfaceAction::Stay { why, .. } if !why.settled() => crate::theme::TEXT,
+            SurfaceAction::Ask { .. } => crate::theme::TEXT,
             SurfaceAction::Move(_) | SurfaceAction::Stay { .. } => crate::theme::SIGNAL,
         };
         let outline = at.map(|p| rect.min + egui::vec2(p.x as f32, p.y as f32) * rect.size());
@@ -188,7 +188,7 @@ pub(crate) fn review_places(ctx: &egui::Context, session: &mut ScanSession, edit
             }
             let answered = session.proposals().iter().all(|p| p.ask_count == 0);
             if editor.show_mode {
-                ui.label(RichText::new(SHOW_ON).color(crate::theme::WARNING));
+                crate::theme::caution(ui, RichText::new(SHOW_ON));
             } else if !answered {
                 ui.label(RichText::new(ANSWER_FIRST).weak());
             }
@@ -281,7 +281,7 @@ fn projector(
             if why.settled() {
                 ui.label(text.weak());
             } else {
-                ui.label(text.color(crate::theme::WARNING));
+                crate::theme::caution(ui, text);
             }
         }
     }

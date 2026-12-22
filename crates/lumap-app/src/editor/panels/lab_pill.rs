@@ -83,10 +83,9 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
                     });
                 });
                 if state.lab.paused {
-                    ui.label(
-                        RichText::new("Paused: Claude can look, but not change anything.")
-                            .small()
-                            .color(crate::theme::LIVE),
+                    crate::theme::caution(
+                        ui,
+                        RichText::new("Paused: Claude can look, but not change anything.").small(),
                     );
                 }
                 if let Some(upcoming) = &state.lab.upcoming {
@@ -137,10 +136,9 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
                                     ui.label(RichText::new(&entry.summary).small());
                                     if !entry.ok {
                                         let err = entry.error.as_deref().unwrap_or("failed");
-                                        ui.label(
-                                            RichText::new(format!("({err})"))
-                                                .small()
-                                                .color(crate::theme::LIVE),
+                                        crate::theme::fault(
+                                            ui,
+                                            RichText::new(format!("({err})")).small(),
                                         );
                                     }
                                 });

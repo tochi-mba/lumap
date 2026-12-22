@@ -234,7 +234,7 @@ pub(super) fn piece_sound_drawer(
                 {
                     actions.ambient_sound_preview = Some(piece.id.clone());
                 }
-                if ui.small_button("Clear").clicked() {
+                if crate::theme::danger_button_small(ui, "Clear").clicked() {
                     updated = SoundEdit::Cleared;
                 }
             }

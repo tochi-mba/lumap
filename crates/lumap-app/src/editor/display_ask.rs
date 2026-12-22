@@ -114,7 +114,7 @@ fn called(editor: &Editor, name: &str) -> String {
 }
 
 fn question(ui: &mut egui::Ui, editor: &mut Editor, ask: &DisplayAsk) {
-    ui.label(RichText::new(words(editor, ask)).color(crate::theme::WARNING));
+    crate::theme::caution(ui, RichText::new(words(editor, ask)));
     if let Some((label, does)) = press(editor, ask) {
         let button = if matches!(ask.doubt, Doubt::NotHere { .. }) {
             crate::theme::primary_button(ui, &label)

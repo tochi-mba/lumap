@@ -197,12 +197,12 @@ fn delete_icon_button(ui: &mut egui::Ui, a11y_name: &str, hover: &str) -> egui::
     resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
     if ui.is_rect_visible(rect) {
         let fill = if resp.hovered() {
-            theme::DANGER.linear_multiply(0.22)
+            theme::LIVE.linear_multiply(0.22)
         } else {
             egui::Color32::TRANSPARENT
         };
         let stroke_col = if resp.hovered() {
-            theme::DANGER_FG
+            theme::LIVE
         } else {
             theme::MUTED
         };

@@ -232,8 +232,11 @@ fn spot_list_rows(
             {
                 wk.pending_scan = Some((spot.id.clone(), 0));
             }
-            if crate::theme::named(ui.small_button("Remove"), &format!("Remove {}", spot.label))
-                .clicked()
+            if crate::theme::named(
+                crate::theme::danger_button_small(ui, "Remove"),
+                &format!("Remove {}", spot.label),
+            )
+            .clicked()
             {
                 remove = Some(spot.id.clone());
             }
@@ -513,7 +516,7 @@ fn check_result(ui: &mut egui::Ui, wk: &WalkaroundState) {
     let (icon, col) = if chk.verdict == Verdict::Good {
         (crate::theme::icons::Icon::Check, crate::theme::SIGNAL)
     } else {
-        (crate::theme::icons::Icon::Warning, crate::theme::WARNING)
+        (crate::theme::icons::Icon::Warning, crate::theme::TEXT)
     };
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
@@ -656,13 +659,13 @@ fn legend(ui: &mut egui::Ui) {
         item(ui, PROJECTOR_LINE, Mark::Line, "Projector light");
         item(ui, crate::theme::SIGNAL, Mark::Dot, "Photo spot");
         item(ui, crate::theme::TEXT, Mark::Ring, "Last photo");
-        item(ui, crate::theme::WARNING, Mark::Dot, "Your seat");
+        item(ui, crate::theme::TEXT, Mark::Dot, "Your seat");
         item(ui, GHOST, Mark::Ring, "Go here next");
     });
     ui.horizontal_wrapped(|ui| {
-        item(ui, crate::theme::WARNING, Mark::Dot, "Wall seen once");
-        item(ui, crate::theme::SIGNAL, Mark::Dot, "Seen twice");
-        item(ui, crate::theme::INFO, Mark::Dot, "Seen 3+ times");
+        item(ui, crate::theme::MUTED, Mark::Dot, "Wall seen once");
+        item(ui, crate::theme::TEXT, Mark::Dot, "Seen twice");
+        item(ui, crate::theme::SIGNAL, Mark::Dot, "Seen 3+ times");
     });
 }
 
@@ -709,9 +712,9 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
     // Wall points coloured by how many photos saw them (1 vs 2 vs 3+).
     for &(pt, hits) in &wk.preview.points_3d {
         let color = match hits {
-            0..=1 => crate::theme::WARNING,
-            2 => crate::theme::SIGNAL,
-            _ => crate::theme::INFO,
+            0..=1 => crate::theme::MUTED,
+            2 => crate::theme::TEXT,
+            _ => crate::theme::SIGNAL,
         };
         painter.circle_filled(to_px(pt), 2.2, color);
     }
@@ -730,7 +733,7 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
     for (i, (_, pos, _, is_seat)) in wk.preview.frustums.iter().enumerate() {
         let p = to_px(*pos);
         let col = if *is_seat {
-            crate::theme::WARNING
+            crate::theme::TEXT
         } else {
             crate::theme::SIGNAL
         };

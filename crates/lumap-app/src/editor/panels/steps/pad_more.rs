@@ -4,8 +4,8 @@
 use super::super::super::Editor;
 use super::super::draft_field;
 use super::pad_card::{
-    clear_label, clear_place, lamp_button, named_button, offers_place, place_button, show_runs,
-    CLEAR_PLACE,
+    clear_label, clear_place, lamp_button, named_button, named_danger, offers_place, place_button,
+    show_runs, CLEAR_PLACE,
 };
 use super::pads_ui::SHOW_RUNS;
 use crate::theme::{LINE, MUTED, SIGNAL};
@@ -261,7 +261,7 @@ fn lamp_settings(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
         }
         let clear = clear_label(&pad.label);
         if lamp.location.is_some()
-            && named_button(ui, show_runs(editor), CLEAR_PLACE, &clear).clicked()
+            && named_danger(ui, show_runs(editor), CLEAR_PLACE, &clear).clicked()
         {
             clear_place(editor, id, &pad.label);
         }
@@ -300,7 +300,7 @@ fn centre_row(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
         }
         if let Some(rest) = rest {
             ui.label(RichText::new(rest_line(rest)).small().color(MUTED));
-            if named_button(ui, busy, "Forget centre", &forget_label(&pad.label))
+            if named_danger(ui, busy, "Forget centre", &forget_label(&pad.label))
                 .on_hover_text(
                     "Reads this controller's sticks raw again: for a bad centre, or another \
                      controller that took over its slot",

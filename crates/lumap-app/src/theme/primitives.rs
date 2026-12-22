@@ -2,31 +2,12 @@
 //! property rows, and collapsible section cards.
 
 use super::icons::{paint_icon, Icon};
+use super::said::{after_an_icon, ICON, LEAD};
 use super::switches::section_line;
 use super::{
-    mono_small, strong_family, DANGER, DANGER_FG, INFO, INK, LINE, LIVE, MUTED, PANEL, RAISED,
-    SIGNAL, TEXT, TOKENS, WARNING,
+    mono_small, strong_family, INK, LINE, LIVE, MUTED, PANEL, RAISED, SIGNAL, TEXT, TOKENS,
 };
 use eframe::egui::{self, Color32, CornerRadius, Response, RichText, Stroke, Ui};
-
-/// A compact status line with a coloured leading edge and a readable text label.
-pub fn notice(ui: &mut Ui, label: &str, accent: Color32) -> Response {
-    let r = egui::Frame::new()
-        .fill(RAISED)
-        .inner_margin(egui::Margin::symmetric(10, 6))
-        .corner_radius(TOKENS.radius_sm)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(label).family(strong_family()).color(TEXT));
-        })
-        .response;
-    ui.painter().vline(
-        r.rect.left() + 1.5,
-        r.rect.shrink(3.0).y_range(),
-        Stroke::new(3.0, accent),
-    );
-    r
-}
 
 /// A section title with a hairline underneath. The text is the
 /// widget's accessible name, unchanged, so tests and screen readers see the plain title.
@@ -46,21 +27,21 @@ pub fn section_header(ui: &mut Ui, title: &str) -> Response {
     r
 }
 
-/// Visual weight for [`pill_tone`] and [`interactive_pill`].
+/// Visual weight for [`pill_tone`] and [`interactive_pill`]. Signal and live are the only colours:
+/// a warning, a failure and a piece of information carry an icon instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PillTone {
     /// Idle or informational readout.
     Neutral,
     /// Active, ready, connected, or ON state (signal lime).
     Signal,
-    /// Show mode, recording, or learning state (live coral).
+    /// Show mode, recording, blackout, or learning state (live coral).
     Live,
-    /// Non-fatal caution, Hold Wall, unsaved, or scan warning (amber).
+    /// Non-fatal caution, Hold Wall, unsaved, or scan warning (a triangle).
     Warning,
-    /// Fatal error, panic blackout, or disconnected projector (crimson).
+    /// Fatal error or disconnected projector (a crossed circle, a bright edge).
     Danger,
-    /// Informational accent (blue).
-    #[allow(dead_code)]
+    /// Something to know (an "i").
     Info,
 }
 
@@ -69,9 +50,19 @@ fn pill_colors(tone: PillTone) -> (Color32, Color32, Color32) {
         PillTone::Neutral => (MUTED, RAISED, LINE),
         PillTone::Signal => (SIGNAL, SIGNAL.linear_multiply(0.14), SIGNAL),
         PillTone::Live => (LIVE, LIVE.linear_multiply(0.18), LIVE),
-        PillTone::Warning => (WARNING, WARNING.linear_multiply(0.14), WARNING),
-        PillTone::Danger => (DANGER_FG, DANGER.linear_multiply(0.18), DANGER),
-        PillTone::Info => (INFO, INFO.linear_multiply(0.14), INFO),
+        PillTone::Warning => (TEXT, RAISED, MUTED),
+        PillTone::Danger => (TEXT, RAISED, TEXT),
+        PillTone::Info => (TEXT, RAISED, LINE),
+    }
+}
+
+/// The icon in front of a pill's words, for the tones that have no colour of their own.
+fn pill_icon(tone: PillTone) -> Option<Icon> {
+    match tone {
+        PillTone::Neutral | PillTone::Signal | PillTone::Live => None,
+        PillTone::Warning => Some(Icon::Warning),
+        PillTone::Danger => Some(Icon::Error),
+        PillTone::Info => Some(Icon::Info),
     }
 }
 
@@ -119,13 +110,22 @@ pub fn primary_button_enabled(ui: &mut Ui, enabled: bool, text: &str, why_not: &
     ui.add_enabled(enabled, btn).on_disabled_hover_text(why_not)
 }
 
-/// A button for destructive or hard-to-undo actions: danger outline, danger foreground text.
+/// A button that removes something or stops the show: live outline, live words.
 pub fn danger_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(
-        egui::Button::new(RichText::new(text).color(DANGER_FG).family(strong_family()))
-            .fill(Color32::TRANSPARENT)
-            .stroke(Stroke::new(1.0, DANGER)),
-    )
+    ui.add(danger(text))
+}
+
+/// A [`danger_button`] for a row or a card, as low as egui's `small_button`.
+pub fn danger_button_small(ui: &mut Ui, text: &str) -> Response {
+    ui.add(danger(text).small())
+}
+
+/// The [`danger_button`] itself, for a place that sizes it. One that cannot be pressed now is
+/// `ui.add_enabled(can, danger(..))`: egui dims it.
+pub fn danger(text: &str) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(text).color(LIVE).family(strong_family()))
+        .fill(Color32::TRANSPARENT)
+        .stroke(Stroke::new(1.0, LIVE))
 }
 
 /// Shared panel card frame.
@@ -167,7 +167,10 @@ fn sized_pill(
 ) -> Response {
     const ROUND: egui::Vec2 = egui::Vec2::new(9.0, 3.0);
     let (fg, bg, line) = pill_colors(tone);
-    let words = egui::WidgetText::from(RichText::new(text).small().color(fg));
+    let icon = pill_icon(tone);
+    let lead = if icon.is_some() { LEAD } else { 0.0 };
+    let words = RichText::new(text).small().color(fg);
+    let words = egui::WidgetText::from(after_an_icon(ui, words, lead));
     let room = (most - 2.0 * ROUND.x).max(0.0);
     let galley = words.into_galley(ui, Some(longer), room, egui::TextStyle::Small);
     let (rect, response) =
@@ -182,6 +185,12 @@ fn sized_pill(
             egui::StrokeKind::Inside,
         );
         let elided = galley.elided;
+        if let Some(icon) = icon {
+            let first_line = galley.size().y.min(16.0);
+            let middle = rect.min + ROUND + egui::vec2(ICON / 2.0, first_line / 2.0);
+            let at = egui::Rect::from_center_size(middle, egui::Vec2::splat(ICON));
+            paint_icon(ui.painter(), at, icon, fg);
+        }
         ui.painter().galley(rect.min + ROUND, galley, fg);
         if elided {
             return response.on_hover_text(text);
@@ -203,36 +212,23 @@ pub fn pill(ui: &mut Ui, text: &str, live: bool) -> Response {
     )
 }
 
-fn interactive_pill_inner(ui: &mut Ui, rich: RichText, fill: Color32, stroke: Stroke) -> Response {
-    ui.add(
-        egui::Button::new(rich)
-            .fill(fill)
-            .stroke(stroke)
-            .corner_radius(CornerRadius::same(TOKENS.radius_pill)),
-    )
-}
-
 /// Clickable status pill styled with [`PillTone`].
 pub fn interactive_pill(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
     let (fg, bg, line) = pill_colors(tone);
-    interactive_pill_inner(
-        ui,
-        RichText::new(text).small().color(fg),
-        bg,
-        Stroke::new(1.0, line),
-    )
-}
-
-/// Solid-fill clickable pill for high-contrast alert states (e.g. Eco / Pad low amber pill).
-pub fn interactive_pill_solid(ui: &mut Ui, text: &str, fill: Color32, fg: Color32) -> Response {
-    interactive_pill_inner(
-        ui,
-        RichText::new(text)
-            .small()
-            .color(fg)
-            .family(strong_family()),
-        fill,
-        Stroke::NONE,
+    let words = RichText::new(text).small().color(fg);
+    let pill = match pill_icon(tone) {
+        Some(icon) => {
+            let sign = egui::Atom::paint(egui::Vec2::splat(ICON), move |ui, args| {
+                paint_icon(ui.painter(), args.rect, icon, fg);
+            });
+            egui::Button::new((sign, words))
+        }
+        None => egui::Button::new(words),
+    };
+    ui.add(
+        pill.fill(bg)
+            .stroke(Stroke::new(1.0, line))
+            .corner_radius(CornerRadius::same(TOKENS.radius_pill)),
     )
 }
 
@@ -531,11 +527,11 @@ pub fn workspace_tab(ui: &mut Ui, label: &str, current: bool, done: bool) -> Res
     r
 }
 
-/// A short message in the corner: info in the raised colour, errors outlined in danger crimson.
+/// A short message in the corner. An error has a bright edge; what it is, its "Error" pill says.
 pub fn toast_frame(error: bool) -> egui::Frame {
     egui::Frame::new()
         .fill(RAISED)
-        .stroke(Stroke::new(1.0, if error { DANGER } else { LINE }))
+        .stroke(Stroke::new(1.0, if error { TEXT } else { LINE }))
         .corner_radius(CornerRadius::same(TOKENS.radius_md))
         .inner_margin(egui::Margin::symmetric(14, 10))
 }

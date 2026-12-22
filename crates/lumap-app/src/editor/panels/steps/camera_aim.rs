@@ -142,9 +142,7 @@ pub(super) fn controls(
 
     if !ui_state.closed_projectors.is_empty() && !still_aiming {
         ui.group(|ui| {
-            ui.label(
-                RichText::new("The projector's window is closed.").color(crate::theme::WARNING),
-            );
+            crate::theme::caution(ui, RichText::new("The projector's window is closed."));
             if ui.button("Open it and check").clicked() {
                 let projs = std::mem::take(&mut ui_state.closed_projectors);
                 let open_before = editor.open_outputs.clone();
@@ -156,7 +154,7 @@ pub(super) fn controls(
             }
         });
     } else if let Some(note) = ui_state.inline_note.clone().filter(|_| !still_aiming) {
-        ui.label(RichText::new(&note).color(crate::theme::LIVE).small());
+        crate::theme::fault(ui, RichText::new(&note).small());
         if aim_fix(ui, editor, &note) {
             ui_state.inline_note = None;
         }
@@ -332,11 +330,11 @@ fn render_aim_status(
                     );
                 }
                 Some(false) => {
-                    ui.label(
+                    crate::theme::caution(
+                        ui,
                         RichText::new(
                             "Switch the projector on and pick the input the laptop is on.",
                         )
-                        .color(crate::theme::WARNING)
                         .small(),
                     );
                     if ui.small_button("Bring the window to the front").clicked() {

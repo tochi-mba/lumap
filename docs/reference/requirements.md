@@ -32,8 +32,8 @@ enforced by the installer or the code, or listed in the platform table (`docs/pl
 Nothing has been measured yet on a reference machine for one projector, or for two projectors
 and a camera, so this page does not give a number. What lumap tells you while it runs:
 
-- the status bar shows the frame rate and turns red under 20 frames a second and amber under
-  30, and says *The computer is busy: playing at N fps* when it falls behind;
+- the status bar shows the frame rate, with a warning triangle under 30 frames a second and a
+  crossed circle under 20, and says *The computer is busy: playing at N fps* when it falls behind;
 - the go-live check warns that *The computer is busy* and names the heaviest
   content;
 - a scan refuses to start when lumap draws too slowly to time its stripes.

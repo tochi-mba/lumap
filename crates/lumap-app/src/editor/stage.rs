@@ -443,7 +443,7 @@ fn draw_monitors(
         let dpi_pct = (m.scale * 100.0).round() as u32;
         let mut header_tags = vec![(setup::display_label(m), crate::theme::MUTED)];
         if is_ed {
-            header_tags.push(("(Editor)".into(), crate::theme::INFO));
+            header_tags.push(("(Editor)".into(), crate::theme::TEXT));
         }
         if dpi_pct != 100 {
             header_tags.push((format!("{dpi_pct}% DPI"), crate::theme::MUTED));

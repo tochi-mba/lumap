@@ -62,7 +62,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
 
     let kept_key = ui.scope_id().with("lumap-rules-kept-note");
     if let Some(note) = ui.data(|d| d.get_temp::<String>(kept_key)) {
-        crate::theme::notice(ui, &note, crate::theme::SIGNAL);
+        crate::theme::notice(ui, &note, crate::theme::Notice::Done);
         ui.add_space(4.0);
     }
 
@@ -314,7 +314,7 @@ fn unready_idea_row(ui: &mut egui::Ui, idea: &SuggestionCard) {
             let defaults = vec![0; idea.blanks.len()];
             ui.label(RichText::new(idea.sentence(&defaults)).small());
             if let Some(reason) = idea.missing_reason() {
-                ui.label(RichText::new(reason).small().color(crate::theme::WARNING));
+                crate::theme::caution(ui, RichText::new(reason).small());
             }
         });
 }
@@ -473,7 +473,7 @@ fn card_header(
             ops.menu = Some((rule.id.clone(), pick));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let del_btn = ui.small_button("Delete");
+            let del_btn = crate::theme::danger_button_small(ui, "Delete");
             let del_label = format!("Delete rule {}", rule.id);
             del_btn.widget_info(move || {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, del_label.clone())
@@ -578,7 +578,7 @@ fn trace_line(ui: &mut egui::Ui, editor: &Editor, rule: &Rule, ops: &mut CardOps
         egui::Label::new(if fired {
             text.color(crate::theme::SIGNAL)
         } else if blocked {
-            text.color(crate::theme::WARNING)
+            text.color(crate::theme::TEXT)
         } else {
             text.weak()
         })

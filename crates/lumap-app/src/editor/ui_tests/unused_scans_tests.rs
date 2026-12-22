@@ -11,6 +11,7 @@ use crate::editor::panels::steps::map::TOOLS_MENU;
 use crate::editor::panels::unused_scans::{
     put_back_name, ALL_USED, CLOSE, DELETE_OLD, KEEP, MENU_ITEM, NONE_AWAY, REMOVE,
 };
+use egui_kittest::kittest::NodeT as _;
 use std::path::Path;
 
 /// A scan folder at `at`, its files saying `what`.
@@ -246,4 +247,31 @@ fn a_scan_the_show_misses_can_be_put_back_though_nothing_can_be_removed() {
     assert!(!hold.exists());
     let status = h.state().editor.status.clone();
     assert!(status.contains("uses it again"), "{status}");
+}
+
+/// The words of the message that is said to be `means`.
+fn message(h: &Harness<'static, LumapApp>, means: &str) -> Option<String> {
+    h.root()
+        .children_recursive()
+        .map(|n| n.accesskit_node())
+        .find(|n| n.description().as_deref() == Some(means))
+        .and_then(|n| n.value().or_else(|| n.label()))
+}
+
+#[test]
+fn the_window_says_done_or_could_not_and_not_by_a_colour_alone() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = on_map(dir.path());
+    let old = dir.path().join("gala.scan").join("left.take-old");
+    open_window(&mut h);
+    click(&mut h, REMOVE);
+    let done = message(&h, "Done").unwrap();
+    assert!(done.contains("Moved 1 unused scan"), "{done}");
+    // Another scan takes its name while the window is open: putting it back is refused.
+    plant(&old, "in the way");
+    click(&mut h, &put_back_name("left.take-old"));
+    let why = message(&h, "Could not").unwrap();
+    assert!(why.contains("was not put back"), "{why}");
+    assert!(message(&h, "Done").is_none());
 }

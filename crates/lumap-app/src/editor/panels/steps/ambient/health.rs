@@ -34,7 +34,7 @@ pub(super) fn trouble(ui: &mut egui::Ui, lines: &[String]) {
         1 => "Room health: 1 thing needs a look".to_string(),
         n => format!("Room health: {n} things need a look"),
     };
-    ui.label(RichText::new(what).strong().color(crate::theme::WARNING));
+    crate::theme::caution(ui, RichText::new(what).strong());
     for line in lines {
         ui.add(egui::Label::new(RichText::new(line).small()).wrap());
     }

@@ -224,7 +224,8 @@ fn slot_row(
             tile(ui, hub, slot);
         }
         ui.separator();
-        if camera_light::named_button(ui, "Remove", &format!("Remove {}", slot.id))
+        let off = crate::theme::danger_button_small(ui, "Remove");
+        if crate::theme::named(off, &format!("Remove {}", slot.id))
             .on_hover_text("Takes this camera off the list. Undo brings it back")
             .clicked()
         {
@@ -283,29 +284,35 @@ fn name_combo(response: &egui::Response, name: &str) {
 /// What an action camera's card says of its one picture: what it costs before it is asked for,
 /// what would end it while it runs, and what to do once it has ended or cannot be had.
 fn actioncam_line(ui: &mut egui::Ui, slot: &CameraSlot, st: &CameraStatus) {
+    use crate::theme::Notice;
     let key = slot.hub_key();
-    let (text, colour) = match (st, actioncam::life(&key)) {
+    let (text, how) = match (st, actioncam::life(&key)) {
         (CameraStatus::NeedsRestart(why), _) => {
-            (plain_reason(why, &key).to_string(), crate::theme::LIVE)
+            (plain_reason(why, &key).to_string(), Notice::Wrong)
         }
-        (_, Life::Ended(why)) => (why, crate::theme::LIVE),
+        (_, Life::Ended(why)) => (why, Notice::Wrong),
         (CameraStatus::Failed(why), _) if actioncam::out_of_reach(why) => (
             format!("{ACTIONCAM_AWAY_MSG}. lumap keeps trying."),
-            crate::theme::WARNING,
+            Notice::Careful,
         ),
         (CameraStatus::Failed(why), _) => (
             format!("{} lumap keeps trying.", sentence(plain_reason(why, &key))),
-            crate::theme::LIVE,
+            Notice::Wrong,
         ),
         (CameraStatus::On { .. } | CameraStatus::Frozen { .. }, _) | (_, Life::Running) => {
-            (ACTIONCAM_KEEP.to_string(), crate::theme::MUTED)
+            (ACTIONCAM_KEEP.to_string(), Notice::Plain)
         }
-        (_, Life::Opening) => (ACTIONCAM_OPENING.to_string(), crate::theme::MUTED),
+        (_, Life::Opening) => (ACTIONCAM_OPENING.to_string(), Notice::Plain),
         (CameraStatus::Off | CameraStatus::Starting, Life::NotAsked) => {
-            (ACTIONCAM_COST.to_string(), crate::theme::WARNING)
+            (ACTIONCAM_COST.to_string(), Notice::Careful)
         }
     };
-    ui.add(egui::Label::new(RichText::new(text).color(colour).small()).wrap());
+    let words = RichText::new(text).small();
+    match how {
+        Notice::Wrong => crate::theme::fault(ui, words),
+        Notice::Careful => crate::theme::caution(ui, words),
+        _ => ui.add(egui::Label::new(words.color(crate::theme::MUTED)).wrap()),
+    };
 }
 
 /// An exposure in stops, as the camera's own menu writes it: `+1 1/3`, `0`, `-2`.
@@ -480,7 +487,7 @@ fn view_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
         }
     });
     if turned_since_scan(editor, slot) {
-        ui.label(RichText::new(TURNED_SINCE_SCAN).color(crate::theme::WARNING));
+        crate::theme::caution(ui, RichText::new(TURNED_SINCE_SCAN));
     }
     if let Some(v) = next {
         set_slot_view(editor, slot, v);

@@ -171,7 +171,7 @@ fn asks(
     } else {
         "The camera asks for a username and password."
     };
-    ui.add(egui::Label::new(RichText::new(says).color(theme::WARNING).small()).wrap());
+    crate::theme::caution(ui, RichText::new(says).small());
     if editing {
         small(
             ui,
@@ -247,7 +247,7 @@ fn fields(ui: &mut egui::Ui, draft: &mut Draft, name: &str) -> bool {
 
 fn forget_button(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
     let button = ui
-        .add_enabled(!editor.show_mode, egui::Button::new(FORGET).small())
+        .add_enabled(!editor.show_mode, crate::theme::danger(FORGET).small())
         .on_hover_text(
             "lumap forgets it here and in this computer's password store. A picture that runs \
              goes on until the camera is opened again.",
@@ -280,7 +280,7 @@ pub fn elsewhere(ui: &mut egui::Ui, editor: &mut Editor) {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(&place).small());
                     let button = ui
-                        .add_enabled(!editor.show_mode, egui::Button::new(FORGET).small())
+                        .add_enabled(!editor.show_mode, crate::theme::danger(FORGET).small())
                         .on_disabled_hover_text(LIVE);
                     if theme::named(button, &format!("{FORGET}: {place}")).clicked()
                         && !refuse_all_but_a_person(ui.ctx())

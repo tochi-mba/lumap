@@ -564,8 +564,7 @@ fn missing_media(
         .collect();
         ui.push_id(id, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(said).color(crate::theme::WARNING))
-                    .on_hover_text(more.join("\n"));
+                crate::theme::caution(ui, RichText::new(said)).on_hover_text(more.join("\n"));
                 if file.is_some() {
                     let relink = ui.small_button("Relink file...");
                     // The menu of a tile has the same words: this one says whose it is.

@@ -155,7 +155,7 @@ pub fn may_start(
     } else if !has(ui, asking) {
         return false;
     }
-    ui.label(RichText::new(USE_ITS_PICTURE).color(crate::theme::WARNING));
+    crate::theme::caution(ui, RichText::new(USE_ITS_PICTURE));
     let yes = named_button(ui, "Use it now", &format!("Use the picture of {name} now"))
         .on_hover_text(ACTIONCAM_COST)
         .clicked();

@@ -181,7 +181,9 @@ fn best_scores(ui: &mut egui::Ui, editor: &mut Editor) {
             }
         }
         let hint = "For every game and every difficulty, on this computer";
-        clear = ui.small_button(CLEAR_SCORES).on_hover_text(hint).clicked();
+        clear = crate::theme::danger_button_small(ui, CLEAR_SCORES)
+            .on_hover_text(hint)
+            .clicked();
     });
     if clear {
         editor.clear_best_scores();

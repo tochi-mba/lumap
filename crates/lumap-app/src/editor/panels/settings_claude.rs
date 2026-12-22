@@ -222,7 +222,7 @@ fn claude_key_row(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actio
         let can_forget = !state.claude_key_testing
             && (state.claude_key_stored == Some(true) || !state.claude_key_draft.is_empty());
         if ui
-            .add_enabled(can_forget, egui::Button::new("Forget"))
+            .add_enabled(can_forget, crate::theme::danger("Forget"))
             .on_hover_text("Remove the saved Claude key from the password store")
             .on_disabled_hover_text("No saved Claude key to remove.")
             .clicked()
@@ -241,11 +241,11 @@ fn claude_key_row(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actio
         }
     });
     if let Some((ok, msg)) = &state.claude_key_status {
-        let color = if *ok {
-            crate::theme::SIGNAL
+        let words = RichText::new(msg).small();
+        if *ok {
+            ui.label(words.color(crate::theme::SIGNAL));
         } else {
-            crate::theme::LIVE
-        };
-        ui.label(RichText::new(msg).color(color).small());
+            crate::theme::fault(ui, words);
+        }
     }
 }

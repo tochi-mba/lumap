@@ -8,7 +8,7 @@ use super::super::super::scan::{reveal, Kind, ScanData, ScanSession, CAMERA_MOVE
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::{caption, fit, inked, mapped, pane, spots, texture, uv, ScanUi};
-use crate::theme::{INFO, LIVE, MUTED, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL};
+use crate::theme::{LIVE, MUTED, SIGNAL, TEXT};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 use lumap_core::project::{RoomEffect, SourceKind};
 use lumap_core::words::count;
@@ -59,7 +59,7 @@ pub(super) fn show(
     actions: &mut Actions,
 ) {
     for lost in session.lost_cameras() {
-        ui.add(egui::Label::new(RichText::new(lost).color(crate::theme::WARNING).small()).wrap());
+        crate::theme::caution(ui, RichText::new(lost).small());
     }
     if session.kind == Kind::Drift {
         drift(ui, session, actions);
@@ -106,7 +106,7 @@ pub(super) fn show(
         ui.label(session.told());
     }
     for problem in session.problems() {
-        ui.label(RichText::new(problem).color(LIVE));
+        crate::theme::fault(ui, RichText::new(problem));
     }
     for note in session.notes() {
         ui.add(egui::Label::new(RichText::new(note).weak()).wrap());
@@ -389,10 +389,7 @@ fn result(
             (None, None)
         };
         let unreached_tex = scan
-            .unreached_heat(
-                240,
-                [OVERLAY_SHADOW.r(), OVERLAY_SHADOW.g(), OVERLAY_SHADOW.b()],
-            )
+            .unreached_heat(240, [LIVE.r(), LIVE.g(), LIVE.b()])
             .map(|u| texture(ctx, "scan-done-unreached", &u, soft));
         ui_state.results = Some(Results {
             key,
@@ -537,15 +534,15 @@ fn result(
                     picture.min.x + px * picture.width(),
                     picture.min.y + py * picture.height(),
                 );
-                painter.circle_stroke(at, 8.0, Stroke::new(1.8, INFO));
-                painter.circle_filled(at, 2.8, INFO);
+                painter.circle_stroke(at, 8.0, Stroke::new(1.8, TEXT));
+                painter.circle_filled(at, 2.8, TEXT);
                 inked(
                     &painter,
                     at + egui::vec2(10.0, -6.0),
                     egui::Align2::LEFT_TOP,
                     &lamp.name,
                     11.0,
-                    INFO,
+                    TEXT,
                 );
             }
         }
@@ -554,11 +551,7 @@ fn result(
                 if feat.outline.len() < 3 {
                     continue;
                 }
-                let col = if feat.keep_dark {
-                    OVERLAY_CLUTTER
-                } else {
-                    INFO
-                };
+                let col = if feat.keep_dark { MUTED } else { TEXT };
                 let pts: Vec<Pos2> = feat
                     .outline
                     .iter()
@@ -788,8 +781,9 @@ fn facts(
             lumap_vision::correspondence::Edge::Top => "top edge",
             lumap_vision::correspondence::Edge::Bottom => "bottom edge",
         };
-        ui.label(
-            RichText::new(format!("Cut off at the {edge_name}: aim the camera wider")).color(LIVE),
+        crate::theme::caution(
+            ui,
+            RichText::new(format!("Cut off at the {edge_name}: aim the camera wider")),
         )
         .on_hover_text(
             "Part of the projector's picture fell outside the camera's view: the arrow on the \
@@ -798,12 +792,11 @@ fn facts(
         );
     }
     if let Some(bars) = lumap_vision::framing::bars(&scan.white, &scan.black) {
-        ui.add(egui::Label::new(RichText::new(bars.advice()).color(LIVE)).wrap())
-            .on_hover_text(
-                "This scan was taken like that. Each camera pixel had to cover more of the wall, \
+        crate::theme::caution(ui, RichText::new(bars.advice())).on_hover_text(
+            "This scan was taken like that. Each camera pixel had to cover more of the wall, \
                  so the edges came out coarser than this camera can see them. Turn the phone and \
                  scan again.",
-            );
+        );
     }
     ui.label(format!(
         "{surfaces} found",
@@ -825,14 +818,11 @@ fn facts(
     };
     if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
         // Said first: it is the room, and it is the easiest thing to put right.
-        ui.add(
-            egui::Label::new(
-                RichText::new(
-                    "Daylight washed out the pale surfaces: close the curtains or scan after dark.",
-                )
-                .color(LIVE),
-            )
-            .wrap(),
+        crate::theme::caution(
+            ui,
+            RichText::new(
+                "Daylight washed out the pale surfaces: close the curtains or scan after dark.",
+            ),
         );
     }
     if !scan.stats.troubles.is_empty() {
@@ -869,7 +859,7 @@ fn drift(ui: &mut egui::Ui, session: &ScanSession, actions: &mut Actions) {
         ui.label(text);
     }
     for problem in session.problems() {
-        ui.label(RichText::new(problem).color(LIVE));
+        crate::theme::fault(ui, RichText::new(problem));
     }
     ui.horizontal(|ui| {
         if reports.iter().any(|d| d.mean >= 2.0)

@@ -145,12 +145,10 @@ fn list(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions, live: 
     } else {
         ui.add_space(4.0);
         if view.filming {
-            ui.label(
-                RichText::new("The film is kept on this computer.").color(crate::theme::WARNING),
-            );
+            crate::theme::caution(ui, RichText::new("The film is kept on this computer."));
         }
         for words in &view.keeps {
-            ui.label(RichText::new(words).color(crate::theme::WARNING));
+            crate::theme::caution(ui, RichText::new(words));
         }
         if !view.filming && view.keeps.is_empty() {
             ui.label(NOT_RECORDED);
@@ -159,7 +157,7 @@ fn list(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions, live: 
             ui.label(words);
         }
         for words in &view.leaves {
-            ui.label(RichText::new(*words).color(crate::theme::WARNING));
+            crate::theme::caution(ui, RichText::new(*words));
         }
         if view.leaves.is_empty() {
             ui.label(STAYS);

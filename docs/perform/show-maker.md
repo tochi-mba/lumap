@@ -14,7 +14,7 @@ that runs itself brings them in and out, ending in the dark.
 A surface the scan found out of the projector's focus (a box close to the lens, say) gets
 broad looks only: chases, outlines, wireframes, windows and stars blur away there, so the show
 maker puts aurora on it instead. The surface's inspector and Design's **Library** say so
-in red ("box is out of focus: no text or thin lines"), and also name a surface the scan read
+with a warning triangle ("box is out of focus: no text or thin lines"), and also name a surface the scan read
 badly over (clipped, washed out by daylight, or soft); hover for the whole story.
 
 With songs in the Music card the show is a choreography. lumap listens to each song for its

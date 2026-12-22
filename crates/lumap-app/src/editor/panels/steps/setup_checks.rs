@@ -103,13 +103,13 @@ pub(super) fn section(
         }
         for spot in &report.spots {
             ui.horizontal_wrapped(|ui| {
-                ui.label(
+                crate::theme::caution(
+                    ui,
                     RichText::new(glare_spot_words(
                         spot.kind,
                         spot.surface_id.as_deref(),
                         spot.peak_luma,
                     ))
-                    .color(crate::theme::LIVE)
                     .small(),
                 );
                 if let Some(sid) = &spot.surface_id {

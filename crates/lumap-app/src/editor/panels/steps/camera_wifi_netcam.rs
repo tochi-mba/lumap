@@ -9,7 +9,7 @@ use crate::editor::panels::steps::camera_slots;
 use crate::editor::panels::steps::camera_slots::parse_inline_creds;
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::{
     redact_url, strip_url_credentials, CameraKind, CameraRole, WifiCamProtocol, ACTIONCAM_ADDRESS,
 };
@@ -75,7 +75,7 @@ fn render_lan_discovery(ui: &mut egui::Ui, w: &mut WifiUi) {
     match w.lan_cameras.clone() {
         None => {}
         Some(Err(why)) => {
-            ui.add(egui::Label::new(RichText::new(why).color(theme::LIVE).small()).wrap());
+            crate::theme::fault(ui, RichText::new(why).small());
         }
         Some(Ok(cams)) if cams.is_empty() => {
             ui.label(
@@ -248,7 +248,7 @@ fn render_url_form(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi) {
         });
 
     if let Some(err) = &w.net_error {
-        ui.add(egui::Label::new(RichText::new(err).color(theme::LIVE).small()).wrap());
+        crate::theme::fault(ui, RichText::new(err).small());
     }
 
     ui.add_space(4.0);
@@ -375,11 +375,7 @@ fn add_network_camera(ctx: &egui::Context, editor: &mut Editor, w: &mut WifiUi) 
 fn render_network_probe_result(ui: &mut egui::Ui, w: &mut WifiUi) {
     if w.probing.is_some() {
         ui.add_space(4.0);
-        ui.label(
-            RichText::new("Testing stream...")
-                .color(theme::WARNING)
-                .small(),
-        );
+        ui.label(RichText::new("Testing stream...").small());
         if let Some(steps) = &w.probe_steps {
             if let Ok(list) = steps.lock() {
                 for step in list.iter().rev().take(3).rev() {
@@ -396,7 +392,7 @@ fn render_network_probe_result(ui: &mut egui::Ui, w: &mut WifiUi) {
     ui.add_space(4.0);
     if let Some(cand) = &report.working_candidate {
         egui::Frame::new()
-            .fill(Color32::from_rgb(18, 36, 24))
+            .fill(theme::SELECTED)
             .stroke(Stroke::new(1.0, theme::SIGNAL))
             .corner_radius(egui::CornerRadius::same(8))
             .inner_margin(egui::Margin::same(8))
@@ -424,15 +420,14 @@ fn render_network_probe_result(ui: &mut egui::Ui, w: &mut WifiUi) {
 fn render_network_failure(ui: &mut egui::Ui, w: &mut WifiUi, report: &ProbeReport) {
     egui::Frame::new()
         .fill(theme::RAISED)
-        .stroke(Stroke::new(1.0, theme::WARNING))
+        .stroke(Stroke::new(1.0, theme::MUTED))
         .corner_radius(egui::CornerRadius::same(8))
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(
-                RichText::new("Stream check did not succeed")
-                    .family(theme::strong_family())
-                    .color(theme::WARNING),
+            crate::theme::caution(
+                ui,
+                RichText::new("Stream check did not succeed").family(theme::strong_family()),
             );
             for chk in report
                 .port_checks

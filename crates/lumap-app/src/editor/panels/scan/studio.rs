@@ -5,7 +5,7 @@ use super::super::super::scan::{align, Kind, ScanSession};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::{done, preflight, CAREFULLY};
-use crate::theme::{INFO, LIVE, RAISED, SIGNAL};
+use crate::theme::{RAISED, SIGNAL};
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::words::count;
 
@@ -203,8 +203,7 @@ fn verify_checks_grid(ui: &mut egui::Ui, projector: &str, actions: &mut Actions)
             ui.set_width(ui.available_width());
             ui.label(
                 RichText::new("Pick the check that matches what you see")
-                    .family(crate::theme::strong_family())
-                    .color(INFO),
+                    .family(crate::theme::strong_family()),
             );
             ui.label(
                 RichText::new("The first four take seconds and change nothing. The last one takes minutes and makes the scan finer.")
@@ -305,13 +304,13 @@ fn glare_report_box(ui: &mut egui::Ui, state: &PanelState, projector: &str, acti
     for spot in &report.spots {
         ui.horizontal_wrapped(|ui| {
             let target = spot.surface_id.as_deref().unwrap_or("outside surfaces");
-            ui.label(
+            crate::theme::caution(
+                ui,
                 RichText::new(format!(
                     "{} on {target} (peak {:.0}%)",
                     spot.kind.name(),
                     spot.peak_luma * 100.0
                 ))
-                .color(LIVE)
                 .small(),
             );
             if let Some(sid) = &spot.surface_id {

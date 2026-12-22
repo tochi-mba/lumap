@@ -452,10 +452,7 @@ pub(super) fn edit_retest_row(
                     ui.painter().image(tex.id(), rect, uv, Color32::WHITE);
                 }
             } else {
-                ui.add(
-                    egui::Label::new(RichText::new(&report.advice).color(theme::WARNING).small())
-                        .wrap(),
-                );
+                crate::theme::caution(ui, RichText::new(&report.advice).small());
             }
         }
     });

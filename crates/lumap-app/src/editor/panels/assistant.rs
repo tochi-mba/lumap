@@ -6,7 +6,7 @@ use crate::editor::assistant::AssistantState;
 use crate::editor::panels::Actions;
 use crate::editor::Editor;
 use crate::settings::Settings;
-use crate::theme::{INFO, LIVE, MUTED, SIGNAL, WARNING};
+use crate::theme::{LIVE, MUTED, SIGNAL};
 use eframe::egui::{self, RichText};
 use lumap_core::words::count;
 use lumap_session::assistant_chat::{copilot_day_limit, trouble};
@@ -75,10 +75,10 @@ pub fn show(
 
                 if !settings.assistant.allow_photos {
                     let mut allow = settings.assistant.allow_photos;
-                    ui.label(
+                    crate::theme::caution(
+                        ui,
                         RichText::new("Room photos are withheld until you grant consent below.")
-                            .small()
-                            .color(WARNING),
+                            .small(),
                     );
                     if ui
                         .checkbox(&mut allow, "Allow sending room photos to Claude")
@@ -247,10 +247,9 @@ pub fn show(
                                 }
                             };
                         if foreign {
-                            ui.label(
-                                RichText::new(saved_notes::FOREIGN_SENTENCE)
-                                    .small()
-                                    .color(WARNING),
+                            crate::theme::caution(
+                                ui,
+                                RichText::new(saved_notes::FOREIGN_SENTENCE).small(),
                             );
                             if let (Some(file), Some(book)) = (&notes_file, &book) {
                                 if ui.button("Use these notes").clicked() {
@@ -286,13 +285,13 @@ pub fn show(
                         .front()
                         .map(String::as_str)
                         .unwrap_or_default();
-                    ui.label(
+                    crate::theme::caution(
+                        ui,
                         RichText::new(format!(
                             "Queued ({}): \"{next}\"",
                             assistant.queued_prompts.len()
                         ))
-                        .small()
-                        .color(WARNING),
+                        .small(),
                     );
                 }
                 if let Some(err) = assistant.last_error.clone() {
@@ -311,17 +310,17 @@ pub fn show(
                         ui.label(RichText::new(&pending.summary).small());
                         approval_preview(ui, editor, &pending);
                         if pending.uses_photo && !settings.assistant.allow_photos {
-                            ui.label(
+                            crate::theme::caution(
+                                ui,
                                 RichText::new("Requires permission to send a room photograph.")
-                                    .small()
-                                    .color(WARNING),
+                                    .small(),
                             );
                         }
                         if live_read_only {
-                            ui.label(
+                            crate::theme::caution(
+                                ui,
                                 RichText::new("Show is live: assistant cannot modify the room.")
-                                    .small()
-                                    .color(WARNING),
+                                    .small(),
                             );
                         }
                         ui.horizontal_wrapped(|ui| {
@@ -446,7 +445,7 @@ fn failure(
     actions: &mut Actions,
 ) {
     let told = trouble(err);
-    let label = ui.label(RichText::new(&told.says).small().color(LIVE));
+    let label = crate::theme::fault(ui, RichText::new(&told.says).small());
     if told.says != err {
         label.on_hover_text(format!("What came back: {err}"));
     }
@@ -482,7 +481,7 @@ fn streaming_reply(ui: &mut egui::Ui, assistant: &AssistantState) {
         return;
     }
     ui.add_space(4.0);
-    ui.label(RichText::new("Co-Pilot is writing").small().color(INFO));
+    ui.label(RichText::new("Co-Pilot is writing").small().color(MUTED));
     ui.label(RichText::new(assistant.streaming.trim()).small());
 }
 
@@ -494,7 +493,7 @@ fn approval_preview(
 ) {
     use crate::editor::assistant::GhostKind;
     if !pending.diff.is_empty() {
-        ui.label(RichText::new("Changes").small().color(INFO));
+        ui.label(RichText::new("Changes").small().color(MUTED));
         for d in &pending.diff {
             ui.label(
                 RichText::new(format!("{}: {} -> {}", d.path, d.before, d.after))

@@ -3,7 +3,7 @@
 
 use crate::editor::scan::ScanData;
 use crate::editor::state::room_edges::EdgeRow;
-use crate::theme::{INK, OVERLAY_CLUTTER, SIGNAL, TEXT};
+use crate::theme::{INK, MUTED, SIGNAL, TEXT};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke, TextureHandle};
 use std::sync::{Arc, Weak};
 
@@ -174,7 +174,7 @@ impl EdgePhoto {
             let (colour, width) = match (here, lit, row.keep_dark) {
                 (true, _, _) => (SIGNAL, 2.5),
                 (_, true, _) => (LIT, 2.5),
-                (_, _, true) => (OVERLAY_CLUTTER, 1.0),
+                (_, _, true) => (MUTED, 1.0),
                 _ => (TEXT, 1.2),
             };
             if lit || here {

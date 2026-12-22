@@ -269,7 +269,7 @@ pub(super) fn reachability_help(ui: &mut egui::Ui, editor: &Editor, actions: Opt
             ui.label(RichText::new(msg).small().color(crate::theme::SIGNAL));
         }
         if let Some(err) = &cache.action_error {
-            ui.label(RichText::new(err).small().color(crate::theme::DANGER_FG));
+            crate::theme::fault(ui, RichText::new(err).small());
         }
         firewall_action_buttons(ui, &diagnosis, &mut cache, actions);
     });
@@ -387,7 +387,7 @@ fn firewall_action_buttons(
         }
         if diagnosis.show_remove_firewall
             && ui
-                .add_enabled(!busy, egui::Button::new("Remove the rule"))
+                .add_enabled(!busy, crate::theme::danger("Remove the rule"))
                 .on_hover_text("Removes the Windows Firewall rule added for the phone remote.")
                 .on_disabled_hover_text("Removing the Windows Firewall rule…")
                 .clicked()

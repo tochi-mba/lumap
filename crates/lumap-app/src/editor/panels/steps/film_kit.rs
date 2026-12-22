@@ -290,7 +290,7 @@ fn export_dialog(ctx: &egui::Context, editor: &mut Editor, state: &mut FilmKitUi
                         ui.colored_label(crate::theme::SIGNAL, msg);
                     }
                     Err(err) => {
-                        ui.colored_label(crate::theme::DANGER_FG, err);
+                        crate::theme::fault(ui, err);
                     }
                 }
             }
@@ -397,7 +397,7 @@ fn import_dialog(ctx: &egui::Context, editor: &mut Editor, state: &mut FilmKitUi
 fn render_import_checklist(ui: &mut egui::Ui, res: &Result<CreatorFilmImportReport, String>) {
     match res {
         Err(err) => {
-            ui.colored_label(crate::theme::DANGER_FG, format!("Could not import: {err}"));
+            crate::theme::fault(ui, format!("Could not import: {err}"));
         }
         Ok(report) => {
             ui.colored_label(crate::theme::SIGNAL, report.summary_line());

@@ -8,7 +8,7 @@ use super::super::super::Editor;
 use super::super::Actions;
 use super::locate_ui::{self, Status};
 use super::pad_card;
-use crate::theme::{MUTED, SIGNAL, WARNING};
+use crate::theme::{MUTED, SIGNAL};
 use eframe::egui::{self, RichText};
 use lumap_core::arcade::{most_players, GameKind};
 use lumap_core::haptics::ControllerRole;
@@ -206,7 +206,7 @@ fn now_and_next(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, p
         return;
     }
     if pads.iter().any(|p| editor.pad_in_doubt(&p.id)) {
-        ui.label(RichText::new(WHICH_IS_WHICH).small().color(WARNING));
+        crate::theme::caution(ui, RichText::new(WHICH_IS_WHICH).small());
     }
     if placing_row(ui, editor) {
         return;

@@ -84,11 +84,11 @@ pub fn draw_screen_preview(painter: &egui::Painter, img: Rect) {
         monitor.min + egui::vec2(w * 0.16, h * 0.18),
         egui::vec2(w * 0.58, h * 0.54),
     );
-    painter.rect_filled(inner, 2.0, crate::theme::INFO.linear_multiply(0.28));
+    painter.rect_filled(inner, 2.0, crate::theme::MUTED.linear_multiply(0.28));
     painter.rect_stroke(
         inner,
         2.0,
-        Stroke::new(1.1, crate::theme::INFO),
+        Stroke::new(1.1, crate::theme::MUTED),
         egui::StrokeKind::Inside,
     );
     let stand_y = monitor.bottom() + 4.0;
@@ -147,9 +147,9 @@ pub fn show_picker_window(
             close_now |= super::super::super::web_page_ui::picker_address(ui, editor);
             ui.separator();
             if !editor.sources.screens().supported() {
-                ui.colored_label(crate::theme::LIVE, ERR_ONLY_ON_WINDOWS);
+                crate::theme::fault(ui, ERR_ONLY_ON_WINDOWS);
             } else if let Some(err) = editor.screens.picker.catalog.error.as_deref() {
-                ui.colored_label(crate::theme::LIVE, err);
+                crate::theme::fault(ui, err);
             }
             egui::ScrollArea::vertical()
                 .id_salt("lumap-screens-picker-scroll")
@@ -209,7 +209,7 @@ fn picker_header(ui: &mut egui::Ui, editor: &mut Editor) {
         });
     }
     if let Some(err) = editor.screens.picker.error.as_deref() {
-        ui.colored_label(crate::theme::LIVE, err);
+        crate::theme::fault(ui, err);
     }
     ui.separator();
 }
@@ -648,11 +648,15 @@ fn render_screen_status(
     let tone = match info.status {
         ScreenStatus::Showing | ScreenStatus::Still => crate::theme::SIGNAL,
         ScreenStatus::Minimised | ScreenStatus::Closed | ScreenStatus::ChooseAgain => {
-            crate::theme::LIVE
+            crate::theme::TEXT
         }
         _ => crate::theme::MUTED,
     };
-    ui.colored_label(tone, status_line);
+    if tone == crate::theme::TEXT {
+        crate::theme::caution(ui, status_line);
+    } else {
+        ui.colored_label(tone, status_line);
+    }
 
     if let Some((w, h)) = info.size {
         ui.label(
@@ -665,7 +669,7 @@ fn render_screen_status(
         ui.label(RichText::new(HINT_COVERED).weak().small());
     }
     if info.black_hint {
-        ui.colored_label(crate::theme::LIVE, HINT_PROTECTED_BLACK);
+        crate::theme::caution(ui, HINT_PROTECTED_BLACK);
     }
     if info.admin {
         ui.label(RichText::new(HINT_ADMIN_WINDOW).weak().small());
@@ -675,7 +679,7 @@ fn render_screen_status(
     }
     if let Some(err) = info.error.as_deref() {
         if info.status != ScreenStatus::OnlyOnWindows {
-            ui.colored_label(crate::theme::LIVE, err);
+            crate::theme::fault(ui, err);
         }
     }
 }

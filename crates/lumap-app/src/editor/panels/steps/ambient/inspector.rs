@@ -433,14 +433,9 @@ fn layer_row(ui: &mut egui::Ui, editor: &mut Editor, piece: &Piece, layer: &Piec
         {
             editor.ambient_restack_layer(&piece.id, &lid, -1);
         }
-        if named(
-            ui,
-            "Remove",
-            &format!("Remove layer {lid}"),
-            "Take this layer off",
-        )
-        .clicked()
-        {
+        let off =
+            crate::theme::danger_button_small(ui, "Remove").on_hover_text("Take this layer off");
+        if crate::theme::named(off, &format!("Remove layer {lid}")).clicked() {
             editor.ambient_remove_layer(&piece.id, &lid);
         }
     });

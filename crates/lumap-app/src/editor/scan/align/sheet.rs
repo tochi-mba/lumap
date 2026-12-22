@@ -97,7 +97,7 @@ fn body(ui: &mut egui::Ui, align: &mut Align, actions: &mut Actions) {
             .request_repaint_after(std::time::Duration::from_millis(100));
     }
     if let Some(e) = &align.error {
-        ui.label(RichText::new(e).color(theme::LIVE));
+        crate::theme::fault(ui, RichText::new(e));
     }
     if align.report.is_some() {
         photo(ui, align);

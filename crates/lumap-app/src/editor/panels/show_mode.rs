@@ -145,7 +145,7 @@ fn lock_bar(
             });
             ui.horizontal_wrapped(|ui| super::shell::wall_line(ui, editor));
             if state.scan_waits {
-                ui.label(RichText::new(super::scan::places::SHOW_ON).color(crate::theme::WARNING));
+                crate::theme::caution(ui, RichText::new(super::scan::places::SHOW_ON));
             }
             if let Some(rem) = escape_left {
                 let secs = rem.as_secs_f32().ceil().max(1.0);
@@ -344,7 +344,7 @@ fn status(
             }
         );
         let fps_color = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
-            crate::theme::LIVE
+            crate::theme::TEXT
         } else if slow.is_some() || (fps > 0.0 && fps < crate::editor::pace::WARN_FPS) {
             crate::theme::SIGNAL
         } else {
@@ -385,10 +385,9 @@ fn status(
                         .into_iter()
                         .map(|(id, ms)| format!("{id} {ms:.1} ms"))
                         .collect();
-                    ui.label(
-                        RichText::new(format!("Heaviest sources: {}", list.join(", ")))
-                            .small()
-                            .color(crate::theme::LIVE),
+                    crate::theme::caution(
+                        ui,
+                        RichText::new(format!("Heaviest sources: {}", list.join(", "))).small(),
                     );
                 }
             });

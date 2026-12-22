@@ -169,8 +169,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
                     setlist_show(ui, runner, actions, i, may_record);
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .small_button("Remove")
+                    if crate::theme::danger_button_small(ui, "Remove")
                         .on_hover_text(REMOVE_HELP)
                         .clicked()
                     {

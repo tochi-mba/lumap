@@ -298,10 +298,8 @@ fn draw_heatmap_and_spots(
                 for (i, &state) in map.cells.iter().enumerate() {
                     let fill = match state {
                         CellState::AutoBlur => crate::theme::SIGNAL.linear_multiply(0.14),
-                        CellState::AutoShadow => crate::theme::OVERLAY_SHADOW.linear_multiply(0.18),
-                        CellState::AutoClutter => {
-                            crate::theme::OVERLAY_CLUTTER.linear_multiply(0.18)
-                        }
+                        CellState::AutoShadow => crate::theme::MUTED.linear_multiply(0.34),
+                        CellState::AutoClutter => crate::theme::TEXT.linear_multiply(0.18),
                         CellState::UserDeadZone => crate::theme::LIVE.linear_multiply(0.22),
                         CellState::Clear | CellState::Unmapped => continue,
                     };

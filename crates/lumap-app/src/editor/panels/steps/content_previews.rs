@@ -169,7 +169,7 @@ fn draw_paint_input(painter: &egui::Painter, img: Rect, input: PaintInput) {
     let h = img.height();
     let stroke_col = match input {
         PaintInput::Light => crate::theme::SIGNAL,
-        PaintInput::Hand => crate::theme::INFO,
+        PaintInput::Hand => crate::theme::MUTED,
         PaintInput::Controller => crate::theme::LIVE,
     };
     let pts = [
@@ -202,7 +202,7 @@ fn draw_camera_preview(painter: &egui::Painter, img: Rect) {
     );
     let c = img.center();
     let r = img.height() * 0.26;
-    painter.circle_stroke(c, r, Stroke::new(1.8, crate::theme::INFO));
+    painter.circle_stroke(c, r, Stroke::new(1.8, crate::theme::MUTED));
     painter.circle_stroke(c, r * 0.45, Stroke::new(1.2, crate::theme::TEXT));
     painter.circle_filled(
         Pos2::new(img.right() - 10.0, img.top() + 8.0),
@@ -228,7 +228,10 @@ fn draw_snow_dome_preview(painter: &egui::Painter, img: Rect) {
             Pos2::new(c.x - a.cos() * r * 1.1, base_y - a.sin() * r * 1.45)
         })
         .collect();
-    painter.add(egui::Shape::line(pts, Stroke::new(1.4, crate::theme::INFO)));
+    painter.add(egui::Shape::line(
+        pts,
+        Stroke::new(1.4, crate::theme::MUTED),
+    ));
     painter.line_segment(
         [
             Pos2::new(c.x - r * 1.15, base_y),
@@ -301,7 +304,7 @@ fn draw_illusion_preview(
     let r = img.height() * 0.32;
     match shape {
         lumap_core::illusion::IllusionShape::Globe => {
-            painter.circle_stroke(c, r, Stroke::new(1.5, crate::theme::INFO));
+            painter.circle_stroke(c, r, Stroke::new(1.5, crate::theme::MUTED));
             painter.rect_stroke(
                 Rect::from_center_size(c, Vec2::new(r * 1.1, r * 2.0)),
                 r * 0.55,
@@ -321,7 +324,7 @@ fn draw_illusion_preview(
             painter.rect_stroke(
                 inner,
                 1.0,
-                Stroke::new(1.2, crate::theme::INFO),
+                Stroke::new(1.2, crate::theme::MUTED),
                 egui::StrokeKind::Inside,
             );
             painter.line_segment(
@@ -342,7 +345,7 @@ fn draw_illusion_preview(
             );
         }
         lumap_core::illusion::IllusionShape::Sprite3d => {
-            painter.circle_filled(c, r * 0.9, crate::theme::INFO.linear_multiply(0.28));
+            painter.circle_filled(c, r * 0.9, crate::theme::MUTED.linear_multiply(0.28));
             painter.circle_filled(c, r * 0.42, crate::theme::TEXT);
         }
     }
@@ -368,14 +371,14 @@ fn draw_media_placeholder(painter: &egui::Painter, img: Rect) {
             Pos2::new(inner.left() + 3.0, inner.bottom() - 4.0),
             Pos2::new(inner.center().x, inner.top() + inner.height() * 0.42),
         ],
-        Stroke::new(1.4, crate::theme::INFO),
+        Stroke::new(1.4, crate::theme::MUTED),
     );
     painter.line_segment(
         [
             Pos2::new(inner.center().x, inner.top() + inner.height() * 0.42),
             Pos2::new(inner.right() - 3.0, inner.bottom() - 4.0),
         ],
-        Stroke::new(1.4, crate::theme::INFO),
+        Stroke::new(1.4, crate::theme::MUTED),
     );
 }
 

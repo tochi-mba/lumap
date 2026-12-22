@@ -182,11 +182,11 @@ pub fn section(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, block
     if let Some((number, seen)) = &film.seen {
         picture(ui, *number, seen);
         let words = RichText::new(seen.says()).small();
-        ui.label(if seen.good() {
-            words
+        if seen.good() {
+            ui.label(words);
         } else {
-            words.color(crate::theme::WARNING)
-        });
+            crate::theme::caution(ui, words);
+        }
     }
     if let Some((w, h)) = film.size {
         let line = format!("Films are made from the camera's bigger picture, {w} by {h}.");
@@ -200,7 +200,7 @@ pub fn section(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, block
             .is_some_and(|e| e.verdict() == Verdict::Burnt);
     let (unset, held) = (film.unset, film.held);
     if let Some(why) = unset {
-        ui.label(RichText::new(why).color(crate::theme::WARNING).small());
+        crate::theme::caution(ui, RichText::new(why).small());
     } else if wrong {
         // Also when it is held already: at values that suited another day.
         set_button(ui, state);

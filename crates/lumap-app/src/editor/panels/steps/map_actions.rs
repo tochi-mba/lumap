@@ -57,7 +57,7 @@ pub(super) fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
             }
             super::mask_pin_menu::pin_menu(&r, editor, id, &name);
             ui.push_id(("pin-rm", id, &name), |ui| {
-                let rm_btn = ui.button("Remove");
+                let rm_btn = crate::theme::danger_button(ui, "Remove");
                 let rm_label = format!("Remove {name}");
                 rm_btn.widget_info(move || {
                     egui::WidgetInfo::labeled(egui::Role::Button, true, rm_label.clone())

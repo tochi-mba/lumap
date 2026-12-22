@@ -377,11 +377,10 @@ fn apply_light_extra_for_tile(p: &mut lumap_core::Project, source_id: &str, tile
     }
 }
 
-/// Warns, in the live colour, when the scan says surface `id` is out of focus or read badly.
+/// Warns, behind the caution triangle, when the scan says surface `id` is out of focus or read badly.
 pub fn warn(ui: &mut egui::Ui, editor: &Editor, id: &str) {
     if let Some((text, more)) = super::content_features::warning_for_cached(ui.ctx(), editor, id) {
-        ui.label(RichText::new(text).color(crate::theme::LIVE).small())
-            .on_hover_text(more);
+        crate::theme::caution(ui, RichText::new(text).small()).on_hover_text(more);
     }
 }
 
@@ -527,12 +526,12 @@ fn render_library_header(
             },
         ),
     };
-    let color = if target_ids.len() > 1 {
-        crate::theme::WARNING
+    let how = if target_ids.len() > 1 {
+        crate::theme::Notice::Careful
     } else {
-        crate::theme::SIGNAL
+        crate::theme::Notice::Chosen
     };
-    let scope = crate::theme::notice(ui, &apply_to_text, color)
+    let scope = crate::theme::notice(ui, &apply_to_text, how)
         .on_hover_text("Drag onto the canvas to target one surface.");
     crate::editor::ghost_overlay::Destination::Library.point(&scope);
     if editor.project.outputs.is_empty() {

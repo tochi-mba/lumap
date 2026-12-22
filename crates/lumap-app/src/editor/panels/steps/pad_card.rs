@@ -9,7 +9,7 @@ use super::super::Actions;
 use super::locate_ui::{PLACE_HELP, PLACING_NOW};
 use super::pad_more;
 use super::pads_ui::SHOW_RUNS;
-use crate::theme::{PillTone, LINE, MUTED, PANEL, SIGNAL, WARNING};
+use crate::theme::{PillTone, LINE, MUTED, PANEL, SIGNAL, TEXT};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Sense, Stroke, Vec2};
 use lumap_core::game::ControllerLocation;
 use lumap_core::haptics::ControllerRole;
@@ -143,7 +143,7 @@ fn stands_row(ui: &mut egui::Ui, editor: &Editor, id: &str) {
         words = format!("{words}. {STAND_IT_THERE}");
     }
     let colour = match stands {
-        Stands::Moved => WARNING,
+        Stands::Moved => TEXT,
         Stands::Following => SIGNAL,
         _ => MUTED,
     };
@@ -176,9 +176,28 @@ pub fn named_button(
     text: &str,
     label: &str,
 ) -> egui::Response {
+    named_as(ui, blocked, egui::Button::new(text), label)
+}
+
+/// A [`named_button`] that takes something away.
+pub fn named_danger(
+    ui: &mut egui::Ui,
+    blocked: Option<&str>,
+    text: &str,
+    label: &str,
+) -> egui::Response {
+    named_as(ui, blocked, crate::theme::danger(text), label)
+}
+
+fn named_as(
+    ui: &mut egui::Ui,
+    blocked: Option<&str>,
+    button: egui::Button<'_>,
+    label: &str,
+) -> egui::Response {
     let enabled = blocked.is_none();
     let r = ui
-        .add_enabled(enabled, egui::Button::new(text).small())
+        .add_enabled(enabled, button.small())
         .on_disabled_hover_text(blocked.unwrap_or_default());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     r
@@ -303,7 +322,7 @@ fn head(ui: &mut egui::Ui, pad: &PadView, light: [u8; 3], pressed: bool) {
 fn warnings(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
     let lamp = pad.role == ControllerRole::RoomLamp;
     let warn = |ui: &mut egui::Ui, text: &str| {
-        ui.label(RichText::new(text).small().color(WARNING));
+        crate::theme::caution(ui, RichText::new(text).small());
     };
     if editor.pad_in_doubt(&pad.id) {
         doubt(ui, editor, pad);
@@ -351,11 +370,7 @@ pub(super) fn clear_place(editor: &mut Editor, id: &str, name: &str) {
 fn doubt(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView) {
     let name = &pad.label;
     ui.horizontal_wrapped(|ui| {
-        ui.label(
-            RichText::new(format!("Is this still {name}?"))
-                .small()
-                .color(WARNING),
-        );
+        crate::theme::caution(ui, RichText::new(format!("Is this still {name}?")).small());
         if named_button(ui, None, "Yes", &format!("Yes, this is {name}")).clicked() {
             editor.vouch_for_pad(&pad.id);
         }
@@ -524,7 +539,7 @@ pub fn away(ui: &mut egui::Ui, editor: &mut Editor, id: &str, role: ControllerRo
                 }
                 return;
             }
-            if named_button(
+            if named_danger(
                 ui,
                 show_runs(editor),
                 "Forget it",

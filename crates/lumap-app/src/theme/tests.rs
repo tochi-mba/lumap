@@ -62,8 +62,8 @@ fn theme_applies_to_a_context_with_inter_and_semantic_tokens() {
     assert_eq!(style.visuals.selection.stroke.color, SIGNAL);
     assert_eq!(style.visuals.panel_fill, PANEL);
     assert_eq!(style.visuals.override_text_color, Some(TEXT));
-    assert_eq!(style.visuals.warn_fg_color, WARNING);
-    assert_eq!(style.visuals.error_fg_color, DANGER_FG);
+    assert_eq!(style.visuals.warn_fg_color, TEXT);
+    assert_eq!(style.visuals.error_fg_color, TEXT);
     assert_eq!(style.text_styles[&TextStyle::Body].size, 13.0);
     assert_eq!(
         style.text_styles[&TextStyle::Heading].family,
@@ -87,10 +87,8 @@ fn theme_applies_to_a_context_with_inter_and_semantic_tokens() {
     assert_eq!(ACCENT, SIGNAL);
     assert_eq!(CANVAS_BG, INK);
     assert_eq!(TOKENS.signal, SIGNAL);
-    assert_eq!(TOKENS.warning, WARNING);
-    assert_eq!(TOKENS.danger, DANGER);
-    assert_ne!(TOKENS.warning, TOKENS.signal);
-    assert_ne!(TOKENS.danger, TOKENS.live);
+    assert_eq!(TOKENS.live, LIVE);
+    assert_ne!(TOKENS.signal, TOKENS.live);
 }
 
 #[test]
@@ -108,22 +106,11 @@ fn all_semantic_token_pairs_meet_wcag_contrast() {
             contrast(MUTED, bg)
         );
         assert!(contrast(SIGNAL, bg) >= 4.5, "SIGNAL on {bg:?}");
-        assert!(contrast(WARNING, bg) >= 4.5, "WARNING on {bg:?}");
         assert!(contrast(LIVE, bg) >= 4.5, "LIVE on {bg:?}");
-        assert!(contrast(DANGER_FG, bg) >= 4.5, "DANGER_FG on {bg:?}");
-        assert!(contrast(INFO, bg) >= 4.5, "INFO on {bg:?}");
     }
     // Dark ink on solid accent fills.
     assert!(contrast(INK, SIGNAL) >= 7.0, "{}", contrast(INK, SIGNAL));
-    assert!(contrast(INK, WARNING) >= 7.0, "{}", contrast(INK, WARNING));
     assert!(contrast(INK, LIVE) >= 4.5, "{}", contrast(INK, LIVE));
-    assert!(contrast(INK, DANGER) >= 4.5, "{}", contrast(INK, DANGER));
-    assert!(contrast(DANGER, INK) >= 4.5, "{}", contrast(DANGER, INK));
-    assert!(
-        contrast(DANGER, PANEL) >= 4.5,
-        "{}",
-        contrast(DANGER, PANEL)
-    );
     assert!(contrast(SIGNAL, INK) > contrast(MUTED, INK));
     assert_eq!(contrast(TEXT, TEXT), 1.0);
 }
@@ -168,7 +155,7 @@ fn branded_widgets_and_studio_primitives_keep_accessible_names_and_toggle() {
         if interactive_pill(ui, "snap on", PillTone::Signal).clicked() {
             clicks.push("snap on");
         }
-        let _ = interactive_pill_solid(ui, "Eco", WARNING, INK);
+        let _ = interactive_pill(ui, "Eco", PillTone::Warning);
         keycap(ui, "Ctrl+K");
         if ListItem::new("wall-left")
             .selected(true)
@@ -350,7 +337,7 @@ fn studio_gallery_keeps_navigation_and_status_names_at_both_densities() {
                         workspace_tab(ui, "Rig", false, true);
                     });
                     section_header(ui, "Output");
-                    notice(ui, "Holding wall", WARNING);
+                    notice(ui, "Holding wall", Notice::Careful);
                     ui.horizontal(|ui| {
                         primary_button(ui, "Push to wall");
                         danger_button(ui, "Blackout");
@@ -382,5 +369,97 @@ fn studio_gallery_keeps_navigation_and_status_names_at_both_densities() {
             "MUTED on SELECTED: {}",
             contrast(MUTED, SELECTED)
         );
+    }
+}
+
+/// Every colour a rectangle is filled or outlined with in what was drawn last.
+fn rect_colours(h: &Harness<'_>) -> Vec<Color32> {
+    fn of(shape: &egui::Shape, out: &mut Vec<Color32>) {
+        match shape {
+            egui::Shape::Rect(r) => out.extend([r.fill, r.stroke.color]),
+            egui::Shape::Vec(all) => all.iter().for_each(|s| of(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &h.output().shapes {
+        of(&clipped.shape, &mut out);
+    }
+    out
+}
+
+/// Whether a colour is near enough to grey to have no hue of its own.
+fn is_grey(c: Color32) -> bool {
+    let [r, g, b, _] = c.to_array();
+    r.max(g).max(b) - r.min(g).min(b) <= 12
+}
+
+#[test]
+fn signal_and_live_are_the_only_colours_that_mean_something() {
+    // `surface_accents` is left out: it only tells projector outlines apart.
+    let DesignTokens {
+        ink,
+        panel,
+        raised,
+        hover,
+        line,
+        text,
+        muted,
+        signal,
+        live,
+        ..
+    } = TOKENS;
+    for c in [ink, panel, raised, hover, line, text, muted] {
+        assert!(is_grey(c), "{c:?}");
+    }
+    assert!(!is_grey(signal) && !is_grey(live));
+
+    // A warning, a failure and a piece of information have no colour, and stand apart from a
+    // plain pill of the same words by the icon in front.
+    let shown = |tone: PillTone| {
+        let mut h = Harness::builder().build_ui(move |ui| {
+            if ui.ctx().cumulative_frame_nr() == 0 {
+                apply(ui.ctx());
+                ui.ctx().request_repaint();
+                return;
+            }
+            pill_tone(ui, "Words", tone);
+            let _ = interactive_pill(ui, "Press", tone);
+        });
+        h.run_steps(3);
+        h
+    };
+    let plain = shown(PillTone::Neutral);
+    for tone in [PillTone::Warning, PillTone::Danger, PillTone::Info] {
+        let h = shown(tone);
+        for c in rect_colours(&h) {
+            assert!(is_grey(c), "{tone:?}: {c:?}");
+        }
+        for name in ["Words", "Press"] {
+            let (with, without) = (h.get_by_label(name).rect(), plain.get_by_label(name).rect());
+            assert!(with.width() > without.width() + 10.0, "{tone:?} {name}");
+        }
+    }
+    assert!(rect_colours(&shown(PillTone::Live)).contains(&LIVE));
+}
+
+#[test]
+fn a_danger_button_is_outlined_in_the_live_colour_in_both_sizes() {
+    for small in [false, true] {
+        let mut h = Harness::builder().build_ui(move |ui| {
+            if ui.ctx().cumulative_frame_nr() == 0 {
+                apply(ui.ctx());
+                ui.ctx().request_repaint();
+                return;
+            }
+            let _ = if small {
+                danger_button_small(ui, "Delete it")
+            } else {
+                danger_button(ui, "Delete it")
+            };
+        });
+        h.run_steps(3);
+        assert!(rect_colours(&h).contains(&LIVE), "small: {small}");
+        h.get_by_label("Delete it");
     }
 }

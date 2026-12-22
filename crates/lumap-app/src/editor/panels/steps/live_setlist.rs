@@ -86,8 +86,7 @@ pub fn section(ui: &mut egui::Ui, state: &PanelState, actions: &mut Actions) {
             {
                 actions.playlist = Some(PlaylistAction::SkipNext);
             }
-            if ui
-                .button("Stop setlist")
+            if crate::theme::danger_button(ui, "Stop setlist")
                 .on_hover_text("Stop the setlist; the show that is open stays")
                 .clicked()
             {

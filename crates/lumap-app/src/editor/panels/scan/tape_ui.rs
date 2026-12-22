@@ -74,7 +74,7 @@ pub(in crate::editor::panels) fn choice(
     if tapes.keep {
         ui.add(egui::Label::new(RichText::new(PRIVATE).weak().small()).wrap());
         if let Some(why) = &tapes.no_room {
-            ui.add(egui::Label::new(RichText::new(why).color(crate::theme::LIVE).small()).wrap());
+            crate::theme::fault(ui, RichText::new(why).small());
         }
     }
 }
@@ -134,7 +134,7 @@ fn row(
     };
     ui.add(egui::Label::new(RichText::new(said).small()).wrap());
     if let Some(why) = &kept.trouble {
-        ui.add(egui::Label::new(RichText::new(why).color(crate::theme::LIVE).small()).wrap());
+        crate::theme::fault(ui, RichText::new(why).small());
     }
     ui.horizontal_wrapped(|ui| {
         let why = if show_mode {
@@ -154,7 +154,7 @@ fn row(
             actions.tape = Some(Ask::Read(id.to_string()));
         }
         if ui
-            .add_enabled(!show_mode, egui::Button::new(delete).small())
+            .add_enabled(!show_mode, crate::theme::danger(&delete).small())
             .on_hover_text(format!(
                 "Deletes every photo kept of {id} in this show, from earlier scans too. The scans \
                  stay as they are. This cannot be undone."

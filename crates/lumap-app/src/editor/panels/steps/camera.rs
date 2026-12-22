@@ -342,7 +342,7 @@ fn no_picture(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
         // The camera opens on a thread of its own: the picture is a few frames away.
         ui.label(RichText::new("Starting the camera…").weak());
     } else {
-        ui.label(RichText::new("The camera did not start.").color(crate::theme::LIVE));
+        crate::theme::fault(ui, RichText::new("The camera did not start."));
         still_trying(ui);
     }
 }
@@ -361,7 +361,7 @@ fn preview(
         return;
     };
     if hub.problem(device).is_some() {
-        ui.label(RichText::new("The camera stopped.").color(crate::theme::LIVE));
+        crate::theme::fault(ui, RichText::new("The camera stopped."));
         still_trying(ui);
     }
     let t = ui.input(|i| i.time);
@@ -421,7 +421,7 @@ fn preview(
         );
     }
     if let Some(bars) = &state.cameras_ui.bars {
-        ui.add(egui::Label::new(RichText::new(bars).color(crate::theme::WARNING).small()).wrap());
+        crate::theme::caution(ui, RichText::new(bars).small());
     }
 }
 

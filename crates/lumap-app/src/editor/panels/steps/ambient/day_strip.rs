@@ -442,7 +442,7 @@ fn draw_piece_span(
     let fill = if selected {
         theme::SIGNAL.linear_multiply(0.65)
     } else {
-        theme::INFO.linear_multiply(0.45)
+        theme::TEXT.linear_multiply(0.45)
     };
     paint_spans(
         ui.painter(),
@@ -599,7 +599,7 @@ fn draw_windows_track(
             start,
             end,
             Color32::from_rgba_unmultiplied(215, 130, 55, 140),
-            Stroke::new(1.0, theme::WARNING.linear_multiply(0.8)),
+            Stroke::new(1.0, theme::TEXT.linear_multiply(0.8)),
         );
         let wake_edge_x = hour_to_x(end, rect).clamp(rect.left() + 4.0, rect.right() - 4.0);
         let wake_cx = if wake_edge_x + HIT_MIN + 4.0 <= rect.right() {
@@ -635,7 +635,7 @@ fn draw_windows_track(
             Pos2::new(rect.right(), y1),
         );
         ui.painter()
-            .rect_filled(f_rect, 1.0, theme::INFO.linear_multiply(0.75));
+            .rect_filled(f_rect, 1.0, theme::TEXT.linear_multiply(0.75));
     }
 
     draw_chime_windows(ui, editor, rect, ambient, y0, y1);
@@ -665,7 +665,7 @@ fn draw_night_edges(
         ui.painter().rect_filled(
             Rect::from_center_size(Pos2::new(x, y), Vec2::new(4.0, 12.0)),
             1.0,
-            theme::WARNING,
+            theme::TEXT,
         );
         if r.dragged() {
             if let Some(pos) = r.interact_pointer_pos() {
@@ -871,7 +871,7 @@ fn draw_now_and_marker(ui: &mut egui::Ui, editor: &mut Editor, rect: Rect) {
     r.widget_info(move || egui::WidgetInfo::slider(true, marker_hour, "Day strip marker"));
 
     let color = if editor.preview_hour.is_some() {
-        theme::WARNING
+        theme::TEXT
     } else {
         theme::SIGNAL
     };

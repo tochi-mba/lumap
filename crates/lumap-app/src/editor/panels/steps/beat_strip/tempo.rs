@@ -87,7 +87,7 @@ pub(super) fn heading(ui: &mut egui::Ui, editor: &Editor, track: usize) {
                 } else {
                     "No clear beat: scenes change by loudness"
                 };
-                ui.label(RichText::new(msg).color(crate::theme::WARNING).small());
+                crate::theme::caution(ui, RichText::new(msg).small());
             }
             Some(b) => {
                 ui.label(format!("{:.0} BPM", b.bpm));
@@ -112,7 +112,7 @@ pub(super) fn controls(ui: &mut egui::Ui, editor: &mut Editor, track: usize) {
     let into_song = playing_into_song(editor, track);
     if let Some(b) = &beat {
         if clear_beat && b.sure.is_some_and(|sure| sure < SURE) {
-            ui.label(RichText::new(NOT_SURE).color(crate::theme::WARNING).small());
+            crate::theme::caution(ui, RichText::new(NOT_SURE).small());
         }
         one_row(ui, editor, track, locked, into_song);
         metre_row(ui, editor, track, b, clear_beat, locked);

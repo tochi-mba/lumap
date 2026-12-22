@@ -39,6 +39,8 @@ pub enum Icon {
     Warning,
     /// Error badge with cross.
     Error,
+    /// Something to know: an "i" in a circle.
+    Info,
     /// Confirmation check mark.
     Check,
     /// Magnifier search icon.
@@ -66,7 +68,7 @@ pub enum Icon {
 impl Icon {
     /// Every icon variant in declaration order (used by theme smoke tests).
     #[cfg(test)]
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::ChevronRight,
         Self::ChevronDown,
         Self::Projector,
@@ -81,6 +83,7 @@ impl Icon {
         Self::Gamepad,
         Self::Warning,
         Self::Error,
+        Self::Info,
         Self::Check,
         Self::Search,
         Self::Lock,
@@ -214,6 +217,11 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, tint: Color32
             painter.circle_stroke(p(0.50, 0.50), side * 0.34, stroke);
             painter.line_segment([p(0.36, 0.36), p(0.64, 0.64)], stroke);
             painter.line_segment([p(0.64, 0.36), p(0.36, 0.64)], stroke);
+        }
+        Icon::Info => {
+            painter.circle_stroke(p(0.50, 0.50), side * 0.34, stroke);
+            painter.circle_filled(p(0.50, 0.35), side * 0.05, tint);
+            painter.line_segment([p(0.50, 0.47), p(0.50, 0.68)], stroke);
         }
         Icon::Check => {
             painter.line(vec![p(0.20, 0.52), p(0.42, 0.74), p(0.80, 0.28)], stroke);

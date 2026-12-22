@@ -108,10 +108,10 @@ pub fn sheet(ctx: &egui::Context, editor: &Editor, open: &mut Option<Open>, acti
             ui.add_space(4.0);
             match &window.said {
                 Some(Ok(done)) => {
-                    theme::notice(ui, done, theme::SIGNAL);
+                    theme::notice(ui, done, theme::Notice::Done);
                 }
                 Some(Err(why)) => {
-                    theme::notice(ui, why, theme::DANGER);
+                    theme::notice(ui, why, theme::Notice::Wrong);
                 }
                 None => {}
             }
@@ -283,7 +283,7 @@ fn words(ui: &mut egui::Ui, row: &Row, scanning: bool, actions: &mut Actions) {
     }
     ui.label(row.what.as_str());
     if !row.no_scan.is_empty() {
-        ui.colored_label(theme::WARNING, no_scan_words(&row.no_scan));
+        theme::caution(ui, no_scan_words(&row.no_scan));
     }
     let why_not = if scanning { SCANNING } else { IS_OPEN };
     let can = !scanning && !row.same;

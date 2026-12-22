@@ -170,7 +170,7 @@ pub fn for_signs(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
     let news = state.try_hand.news.as_ref();
     if let Some(news) = news {
         if matches!(news.sight, HandSight::Missing(_)) {
-            ui.colored_label(crate::theme::LIVE, news.sight.words());
+            crate::theme::fault(ui, news.sight.words());
             ui.label(RichText::new("Zones work without them.").weak().small());
         } else if news.wanted && news.sight != HandSight::Seen {
             ui.label(RichText::new(news.sight.words()).weak().small());

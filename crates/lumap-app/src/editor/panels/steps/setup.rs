@@ -164,16 +164,12 @@ fn card(
                 .as_ref()
                 .is_some_and(|p| !p.monitor.is_empty())
                 && super::super::super::displays::placed_on(output, monitors).is_none();
-            let tone = if disconnected {
-                crate::theme::WARNING
+            let where_to = RichText::new(placement_label(output, monitors)).small();
+            if disconnected {
+                crate::theme::caution(ui, where_to);
             } else {
-                crate::theme::MUTED
-            };
-            ui.label(
-                RichText::new(placement_label(output, monitors))
-                    .small()
-                    .color(tone),
-            );
+                ui.label(where_to.color(crate::theme::MUTED));
+            }
             ui.horizontal_wrapped(|ui| {
                 if open {
                     crate::theme::pill_tone(ui, "window open", crate::theme::PillTone::Signal);
@@ -449,7 +445,7 @@ fn placement_section(
         } else {
             "On your main screen - choose another display above to project on the wall."
         };
-        ui.label(RichText::new(msg).color(crate::theme::LIVE).small());
+        crate::theme::caution(ui, RichText::new(msg).small());
     }
     ui.horizontal_wrapped(|ui| {
         let open = editor.open_outputs.contains(&id.to_string());

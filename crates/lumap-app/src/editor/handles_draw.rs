@@ -201,9 +201,9 @@ pub fn draw_wireframe(
     }
     for (i, m) in masks.iter().enumerate() {
         let c = if selected_mask == Some(i) {
-            crate::theme::WARNING
+            crate::theme::TEXT
         } else {
-            crate::theme::WARNING.linear_multiply(0.45)
+            crate::theme::TEXT.linear_multiply(0.45)
         };
         let n = m.points.len();
         if n == 0 {

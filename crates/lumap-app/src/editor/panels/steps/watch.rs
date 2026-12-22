@@ -69,8 +69,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 });
             }
             ui.push_id(("zone-del", &z.id), |ui| {
-                let del_btn = ui
-                    .small_button("Delete zone")
+                let del_btn = crate::theme::danger_button_small(ui, "Delete zone")
                     .on_hover_text(format!("Delete camera zone {}", z.id));
                 let del_label = format!("Delete zone {}", z.id);
                 del_btn.widget_info(move || {
@@ -182,8 +181,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 CamKey::Gesture { gesture } => gesture.label().to_string(),
             };
             ui.push_id(("cam-forget", &m.key, &m.address), |ui| {
-                let forget_btn = ui
-                    .small_button("Forget")
+                let forget_btn = crate::theme::danger_button_small(ui, "Forget")
                     .on_hover_text(format!("Forget {what}: {}", address(&m.address)));
                 let forget_label = format!("Forget {what}: {}", address(&m.address));
                 forget_btn.widget_info(move || {

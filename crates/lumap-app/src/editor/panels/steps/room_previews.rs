@@ -91,7 +91,7 @@ fn trace(img: Rect, out: &mut Vec<Shape>) {
             img.bottom() - img.height() * 0.22,
         ),
         1.5,
-        crate::theme::INFO,
+        crate::theme::MUTED,
     ));
 }
 
@@ -122,7 +122,7 @@ fn letters(img: Rect, out: &mut Vec<Shape>) {
     ];
     glyph(at(img, -0.22, -0.18), &a, crate::theme::SIGNAL, out);
     glyph(at(img, 0.0, -0.05), &l, crate::theme::TEXT, out);
-    glyph(at(img, 0.22, 0.08), &m, crate::theme::INFO, out);
+    glyph(at(img, 0.22, 0.08), &m, crate::theme::MUTED, out);
     out.push(line(
         at(img, -0.28, 0.32),
         at(img, 0.28, 0.32),
@@ -135,7 +135,7 @@ fn shadow_fill(img: Rect, out: &mut Vec<Shape>) {
     out.push(Shape::circle_filled(
         at(img, 0.0, -0.12),
         img.height() * 0.16,
-        crate::theme::INFO,
+        crate::theme::MUTED,
     ));
     out.push(Shape::rect_filled(
         Rect::from_center_size(
@@ -189,7 +189,7 @@ fn snow(img: Rect, out: &mut Vec<Shape>) {
             crate::theme::TEXT,
         ));
     }
-    out.push(floor(img, 2.2, crate::theme::INFO));
+    out.push(floor(img, 2.2, crate::theme::MUTED));
 }
 
 fn bounce(img: Rect, out: &mut Vec<Shape>) {
@@ -204,7 +204,7 @@ fn bounce(img: Rect, out: &mut Vec<Shape>) {
         4.5,
         crate::theme::SIGNAL,
     ));
-    out.push(floor(img, 1.8, crate::theme::INFO));
+    out.push(floor(img, 1.8, crate::theme::MUTED));
 }
 
 fn marble_run(img: Rect, out: &mut Vec<Shape>) {
@@ -213,7 +213,7 @@ fn marble_run(img: Rect, out: &mut Vec<Shape>) {
         Pos2::new(img.left() + 6.0, img.top() + h * 0.30),
         Pos2::new(img.right() - 8.0, img.top() + h * 0.56),
         1.6,
-        crate::theme::INFO,
+        crate::theme::MUTED,
     ));
     out.push(line(
         Pos2::new(img.left() + 8.0, img.bottom() - h * 0.20),
@@ -274,7 +274,7 @@ fn arcs(img: Rect, out: &mut Vec<Shape>) {
         at(img, 0.02, 0.02),
         at(img, -0.08, 0.3),
         1.1,
-        crate::theme::INFO,
+        crate::theme::MUTED,
     ));
     for (x, y) in [(-0.36, -0.28), (0.36, 0.26), (-0.08, 0.3)] {
         out.push(Shape::circle_filled(
@@ -324,7 +324,7 @@ fn portals(img: Rect, out: &mut Vec<Shape>) {
     out.push(Shape::rect_stroke(
         shadow,
         3.0,
-        Stroke::new(1.6, crate::theme::INFO),
+        Stroke::new(1.6, crate::theme::MUTED),
         StrokeKind::Middle,
     ));
     for (dx, dy, r) in [(-0.1, -0.2, 1.6), (0.04, -0.3, 1.2), (0.12, -0.18, 1.8)] {
@@ -344,7 +344,7 @@ fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
     for (k, tag) in tags.iter().enumerate() {
         let x = -0.36 + 0.14 * k as f32;
         let color = match tag {
-            ScanLayer::Edges | ScanLayer::Features => crate::theme::INFO,
+            ScanLayer::Edges | ScanLayer::Features => crate::theme::TEXT,
             _ => crate::theme::MUTED,
         };
         out.push(Shape::circle_filled(at(img, x, -0.32), 2.0, color));

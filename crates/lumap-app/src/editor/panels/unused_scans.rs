@@ -98,10 +98,10 @@ pub fn sheet(ctx: &egui::Context, asked: &mut Option<Ask>, actions: &mut Actions
             ui.add_space(4.0);
             match &ask.said {
                 Some(Ok(done)) => {
-                    crate::theme::notice(ui, done, crate::theme::SIGNAL);
+                    crate::theme::notice(ui, done, crate::theme::Notice::Done);
                 }
                 Some(Err(why)) => {
-                    crate::theme::notice(ui, why, crate::theme::DANGER);
+                    crate::theme::notice(ui, why, crate::theme::Notice::Wrong);
                 }
                 None => {}
             }

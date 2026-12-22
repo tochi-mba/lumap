@@ -157,7 +157,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     // A disk that fills up has a line of its own below, with how much is left.
     let own_line = view.trouble.is_none() && view.low_space.is_some();
     if let Some(why) = view.warning().filter(|_| !own_line) {
-        ui.label(RichText::new(why).color(crate::theme::WARNING).small());
+        crate::theme::caution(ui, RichText::new(why).small());
     }
     super::test_shot::fix(ui, state, view);
     if !details_open {
@@ -167,8 +167,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         super::test_shot::section(ui, editor, state, view.blocked.is_some());
     }
     if let Some(free) = view.low_space {
-        ui.colored_label(
-            crate::theme::LIVE,
+        crate::theme::caution(
+            ui,
             format!(
                 "The disk is filling up: {} left. The recording stops before it is full.",
                 megabytes(free)
@@ -318,12 +318,12 @@ fn cards(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, view: &View
             }
         }
     });
-    ui.label(
+    crate::theme::caution(
+        ui,
         RichText::new(
             "Pulling a clip off the card ends that camera's live picture until its battery has \
              been taken out and put back. Pull it when you are done filming.",
         )
-        .color(crate::theme::LIVE)
         .small(),
     );
     if let Some((_, stage)) = &view.card {

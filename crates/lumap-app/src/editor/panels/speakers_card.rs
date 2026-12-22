@@ -467,9 +467,9 @@ pub fn speakers_card_ui(ui: &mut egui::Ui, st: &mut SpeakersCardState) {
     crate::theme::section_header(ui, "Speakers");
 
     let tone = match st.setup.topology {
-        SpeakerTopology::Mono => crate::theme::WARNING,
-        SpeakerTopology::Stereo => crate::theme::INFO,
-        _ => crate::theme::SIGNAL,
+        SpeakerTopology::Mono => crate::theme::Notice::Careful,
+        SpeakerTopology::Stereo => crate::theme::Notice::Plain,
+        _ => crate::theme::Notice::Chosen,
     };
     crate::theme::notice(ui, st.setup.topology.honesty_notice(), tone);
 
@@ -481,7 +481,7 @@ pub fn speakers_card_ui(ui: &mut egui::Ui, st: &mut SpeakersCardState) {
         );
     }
     if let Some(status) = &st.status_line {
-        ui.label(RichText::new(status).color(crate::theme::WARNING).small());
+        crate::theme::caution(ui, RichText::new(status).small());
     }
 
     ui.add_space(4.0);
@@ -773,7 +773,7 @@ fn paint_room_diagram(ui: &mut egui::Ui, setup: &SpeakerSetup, phase: Calibratio
         } else if sp.omitted {
             crate::theme::RAISED
         } else if sp.is_lfe {
-            crate::theme::INFO
+            crate::theme::TEXT
         } else {
             crate::theme::SIGNAL
         };

@@ -856,20 +856,16 @@ fn proof_controls(
             }
         }
         for warn in &summary.warnings {
-            ui.label(RichText::new(warn).small().color(crate::theme::WARNING));
+            crate::theme::caution(ui, RichText::new(warn).small());
         }
         for mark in summary.marks.iter().take(5) {
             ui.horizontal_wrapped(|ui| {
-                let col = if mark.mark == crate::editor::lab::proof::ProofMarkKind::Ok {
-                    crate::theme::SIGNAL
+                let words = RichText::new(format!("{}: {}", mark.surface, mark.summary)).small();
+                if mark.mark == crate::editor::lab::proof::ProofMarkKind::Ok {
+                    ui.label(words.color(crate::theme::SIGNAL));
                 } else {
-                    crate::theme::LIVE
-                };
-                ui.label(
-                    RichText::new(format!("{}: {}", mark.surface, mark.summary))
-                        .small()
-                        .color(col),
-                );
+                    crate::theme::fault(ui, words);
+                }
                 if let Some(fix) = &mark.fix {
                     if ui
                         .small_button("Apply fix")

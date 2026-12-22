@@ -255,22 +255,21 @@ fn ports(
         }
     });
     if let Some(error) = &editor.midi_error {
-        ui.label(
-            RichText::new(format!("The MIDI port did not open: {error}"))
-                .small()
-                .color(crate::theme::DANGER_FG),
+        crate::theme::fault(
+            ui,
+            RichText::new(format!("The MIDI port did not open: {error}")).small(),
         );
     } else if let Some(name) = &open {
         let gone = state
             .known_midi_ports()
             .is_some_and(|all| !all.iter().any(|p| p == name));
         if gone {
-            ui.label(
+            crate::theme::fault(
+                ui,
                 RichText::new(format!(
                     "{name} is no longer connected. Plug it in again: lumap connects it by itself."
                 ))
-                .small()
-                .color(crate::theme::DANGER_FG),
+                .small(),
             );
         }
     } else if state.midi_ports.is_empty() {
@@ -413,8 +412,7 @@ fn mapped(ui: &mut egui::Ui, editor: &mut Editor) {
                 }
             }
             ui.push_id(("lumap-midi-forget", index), |ui| {
-                let forget = ui
-                    .small_button("Forget")
+                let forget = crate::theme::danger_button_small(ui, "Forget")
                     .on_hover_text(format!("Remove this control from {}", address(&m.address)));
                 let name = forget_label(&mappings, index);
                 forget.widget_info(move || {

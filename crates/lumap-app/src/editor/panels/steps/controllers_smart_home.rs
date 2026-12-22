@@ -198,7 +198,7 @@ fn smart_home_target_fields(
         crate::theme::notice(
             ui,
             "Blocked: cloud metadata addresses are never allowed.",
-            crate::theme::DANGER,
+            crate::theme::Notice::Wrong,
         );
     } else if !target.url.trim().is_empty()
         && !lumap_control::webhook::is_lan_url(&target.url, allow_non_lan)
@@ -206,7 +206,7 @@ fn smart_home_target_fields(
         crate::theme::notice(
             ui,
             "Blocked: only local network addresses are allowed unless you enable the override below.",
-            crate::theme::WARNING,
+            crate::theme::Notice::Careful,
         );
     }
     let ha_r = crate::theme::toggle(
@@ -264,7 +264,7 @@ fn smart_home_test_controls(
                 }
                 Some(Err(err)) => {
                     crate::theme::pill_tone(ui, "Failed", crate::theme::PillTone::Danger);
-                    ui.label(RichText::new(err).small().color(crate::theme::DANGER_FG));
+                    crate::theme::fault(ui, RichText::new(err).small());
                 }
             }
         } else if let Some((ok, msg, _)) = editor.rules.webhook_status.get(&target.id) {
@@ -465,7 +465,7 @@ fn smart_home_advanced_section(ui: &mut egui::Ui, editor: &mut Editor) {
             crate::theme::notice(
                 ui,
                 "Only enable if you intentionally connect to a remote hub. Cloud metadata addresses remain blocked.",
-                crate::theme::WARNING,
+                crate::theme::Notice::Careful,
             );
         });
 }

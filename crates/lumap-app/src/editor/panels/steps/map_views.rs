@@ -610,10 +610,9 @@ fn say_unplaced(ui: &mut egui::Ui, clip: Rect, surfaces: &[String]) {
         .corner_radius(egui::CornerRadius::same(6))
         .inner_margin(egui::Margin::same(6))
         .show(&mut note, |ui| {
-            let words = egui::RichText::new(unplaced_words(surfaces))
-                .small()
-                .color(crate::theme::WARNING);
-            ui.add(egui::Label::new(words).wrap().selectable(false));
+            // Not selectable: a drag that starts on the words still reaches the canvas.
+            ui.style_mut().interaction.selectable_labels = false;
+            crate::theme::caution(ui, egui::RichText::new(unplaced_words(surfaces)).small());
         });
 }
 

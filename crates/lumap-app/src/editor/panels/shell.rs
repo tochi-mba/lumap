@@ -325,12 +325,12 @@ fn top_controls_items(
                     .strong()
                     .color(crate::theme::INK),
             )
-            .fill(crate::theme::DANGER)
+            .fill(crate::theme::LIVE)
             .stroke(egui::Stroke::NONE)
         } else {
-            egui::Button::new(RichText::new("Blackout").color(crate::theme::DANGER_FG))
+            egui::Button::new(RichText::new("Blackout").color(crate::theme::LIVE))
                 .fill(crate::theme::RAISED)
-                .stroke(egui::Stroke::new(1.0, crate::theme::DANGER))
+                .stroke(egui::Stroke::new(1.0, crate::theme::LIVE))
         };
         let bo_r = ui.add(bo_btn).on_hover_text(if blackout {
             "The picture comes back on every projector (B)"

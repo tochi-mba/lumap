@@ -10,7 +10,7 @@ use super::{
 use crate::editor::panels::steps::camera_slots;
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::{redact_url, CameraKind, CameraRole, WifiCamProtocol, ACTIONCAM_ADDRESS};
 use lumap_sources::live_input::actioncam_wifi::{
     self as wifi, JoinPlan, WifiAdapter, WifiAuth, WifiNetwork,
@@ -93,7 +93,7 @@ pub(super) fn render(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi, pla
             }
         }
         Some(Err(why)) => {
-            ui.add(egui::Label::new(RichText::new(why).color(theme::LIVE).small()).wrap());
+            crate::theme::fault(ui, RichText::new(why).small());
         }
         Some(Ok((adapters, networks))) => {
             render_scan_results(ui, editor, w, &adapters, &networks);
@@ -122,7 +122,7 @@ fn render_connected_fast_path(
             continue;
         }
         egui::Frame::new()
-            .fill(Color32::from_rgb(18, 36, 24))
+            .fill(theme::SELECTED)
             .stroke(Stroke::new(1.0, theme::SIGNAL))
             .corner_radius(egui::CornerRadius::same(8))
             .inner_margin(egui::Margin::same(8))
@@ -204,16 +204,14 @@ fn render_scan_results(
 
     ui.add(egui::Label::new(RichText::new(&plan.advice).small()).wrap());
     if plan.second_adapter {
-        ui.label(
+        crate::theme::caution(
+            ui,
             RichText::new("Recommended: a second (USB) Wi-Fi adapter for the Wi-Fi camera.")
-                .color(theme::WARNING)
                 .small(),
         );
     }
     if plan.joined.as_deref().is_some_and(wifi::is_actioncam_ssid) {
-        ui.add(
-            egui::Label::new(RichText::new(ACTIONCAM_KEEP).color(theme::WARNING).small()).wrap(),
-        );
+        crate::theme::caution(ui, RichText::new(ACTIONCAM_KEEP).small());
     }
 
     let mut likely: Vec<&WifiNetwork> = networks
@@ -437,10 +435,10 @@ fn render_join_drawer(
             return;
         }
         if let Some(cut) = cuts_off {
-            ui.add(egui::Label::new(RichText::new(cut).color(theme::LIVE).small()).wrap());
+            crate::theme::caution(ui, RichText::new(cut).small());
         }
         if let Some(note) = &w.join_drawer_note {
-            ui.add(egui::Label::new(RichText::new(note).color(theme::WARNING).small()).wrap());
+            crate::theme::caution(ui, RichText::new(note).small());
         }
         if net.auth == WifiAuth::Open {
             ui.horizontal_wrapped(|ui| {
@@ -536,7 +534,7 @@ fn render_last_join_error(ui: &mut egui::Ui, w: &WifiUi) {
             ui.label(RichText::new(msg).color(theme::SIGNAL).small());
         }
         Err(why) if w.confirm.is_none() => {
-            ui.add(egui::Label::new(RichText::new(why).color(theme::LIVE).small()).wrap());
+            crate::theme::fault(ui, RichText::new(why).small());
         }
         Err(_) => {}
     }
@@ -576,11 +574,7 @@ fn render_probe_section(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi) 
     });
 
     if w.probing.is_some() {
-        ui.label(
-            RichText::new("Detecting camera stream...")
-                .color(theme::WARNING)
-                .small(),
-        );
+        ui.label(RichText::new("Detecting camera stream...").small());
         if let Some(steps) = &w.probe_steps {
             if let Ok(list) = steps.lock() {
                 for step in list.iter().rev().take(3).rev() {
@@ -609,7 +603,7 @@ fn render_probe_success(
     cand: &lumap_sources::live_input::camera::ProbeCandidate,
 ) {
     egui::Frame::new()
-        .fill(Color32::from_rgb(18, 36, 24))
+        .fill(theme::SELECTED)
         .stroke(Stroke::new(1.0, theme::SIGNAL))
         .corner_radius(egui::CornerRadius::same(8))
         .inner_margin(egui::Margin::same(8))
@@ -684,15 +678,15 @@ fn render_probe_success(
 fn render_probe_failure(ui: &mut egui::Ui, w: &mut WifiUi, report: &ProbeReport) {
     egui::Frame::new()
         .fill(theme::RAISED)
-        .stroke(Stroke::new(1.0, theme::WARNING))
+        .stroke(Stroke::new(1.0, theme::MUTED))
         .corner_radius(egui::CornerRadius::same(8))
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(
+            crate::theme::caution(
+                ui,
                 RichText::new("Camera didn't expose a standard stream")
-                    .family(theme::strong_family())
-                    .color(theme::WARNING),
+                    .family(theme::strong_family()),
             );
             let open: Vec<_> = report
                 .port_checks

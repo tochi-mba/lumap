@@ -113,13 +113,13 @@ it with the one before, which takes a few seconds; the wall goes on showing what
 *Keep the old scan* stops it. lumap compares the new scan with the one your
 show has and opens *Review surface positions*: for each projector, what would happen to every
 surface, by name, on a picture of the wall: the ones that move are outlined where they would go,
-the ones that stay in amber. Nothing changes until you choose, and nothing goes in while a show is
+the ones that stay are outlined in white where they are. Nothing changes until you choose, and nothing goes in while a show is
 running: the review waits until it is over.
 
 - To move: the thing the surface is on (a door, a shelf) was found again for sure. The
   surface goes with it, and everything you did to it comes along: its corners or curved shape,
   cut-outs, pins, content, cues, and the MIDI and OSC controls that drive it.
-- A question, such as *Is this the same door?*: lumap is not sure. Compare the yellow outlines
+- A question, such as *Is this the same door?*: lumap is not sure. Compare the lime outlines
   in the two camera pictures. For two similar doors, check the handle and the nearby wall before
   choosing *Yes, move it*. *No, leave it where it is* moves nothing. One answer goes for every
   surface on that thing. On the picture of the wall, a dashed outline shows where a yes would put

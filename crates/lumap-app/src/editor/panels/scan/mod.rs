@@ -200,7 +200,7 @@ fn sheet_body(
         Phase::Done => done::show(ui, editor, session, skipped, max_h, state, actions),
         // Nothing to do with the camera, and trying again would light the wall.
         Phase::Failed(why) if session.rereading() => {
-            ui.label(RichText::new(why).color(crate::theme::LIVE));
+            crate::theme::fault(ui, RichText::new(why));
             ui.label("The show keeps the scan it had.");
             if ui.button("Close").clicked() {
                 actions.scan_close = true;
@@ -215,7 +215,7 @@ fn sheet_body(
             if let Some(rec) = preflight::after_scan(&health, why, !names.is_empty()) {
                 preflight::recovery_card(ui, &rec, &names, &in_use, editor, hub, actions);
             } else {
-                ui.label(RichText::new(why).color(crate::theme::LIVE));
+                crate::theme::fault(ui, RichText::new(why));
             }
             done::camera_told(ui, session);
             if !editor.scans.ready().is_empty() {

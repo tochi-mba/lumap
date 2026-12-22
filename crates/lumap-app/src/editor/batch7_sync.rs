@@ -246,7 +246,7 @@ pub(super) fn top_bar_privacy_and_pointer(ui: &mut egui::Ui, editor: &mut Editor
                         .small()
                         .color(crate::theme::CANVAS_BG),
                 )
-                .fill(crate::theme::WARNING),
+                .fill(crate::theme::LIVE),
             )
             .on_hover_text(
                 "A Full phone remote may move this computer's pointer. Click to turn off.",

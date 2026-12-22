@@ -293,7 +293,7 @@ pub fn gallery_ui(ui: &mut egui::Ui, editor: &mut Editor) {
 
             let spot_status = cached_widget_surface_spot(ui.ctx(), editor, &target);
             if let Err(reason) = &spot_status {
-                ui.colored_label(crate::theme::LIVE, reason);
+                crate::theme::fault(ui, reason);
             } else {
                 ui.label(
                     RichText::new("Focus map check: sharp & legible for local widgets.")

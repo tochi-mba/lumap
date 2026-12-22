@@ -18,7 +18,7 @@ pub fn button_name(room: &SavedMapping) -> String {
 /// only hides a line. True when clicked.
 pub fn button(ui: &mut egui::Ui, room: &SavedMapping) -> bool {
     let name = button_name(room);
-    let response = ui.small_button("Delete").on_hover_text(name.as_str());
+    let response = crate::theme::danger_button_small(ui, "Delete").on_hover_text(name.as_str());
     response
         .widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, name.as_str()));
     response.clicked()

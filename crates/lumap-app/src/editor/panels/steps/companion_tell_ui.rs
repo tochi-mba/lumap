@@ -104,12 +104,12 @@ pub fn talk_section(ui: &mut egui::Ui, editor: &mut Editor) {
             .first()
             .map(String::as_str)
             .unwrap_or_default();
-        ui.label(
+        crate::theme::caution(
+            ui,
             RichText::new(format!(
                 "Waiting in queue ({}): \"{first}\"",
                 editor.companion.tell.for_copilot.len()
             ))
-            .color(crate::theme::WARNING)
             .small(),
         );
     } else if editor.companion.tell.pending_outside_ai.is_some() {
@@ -259,7 +259,7 @@ fn render_pending_ask(ui: &mut egui::Ui, editor: &mut Editor) {
     else {
         return;
     };
-    ui.label(RichText::new(question).color(crate::theme::WARNING).small());
+    crate::theme::caution(ui, RichText::new(question).small());
     ui.horizontal(|ui| {
         if ui.button(ASK_YES_BUTTON).clicked() {
             let now = editor.sources.time();

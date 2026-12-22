@@ -315,7 +315,7 @@ fn says(ui: &mut Ui, words: &Words, low: bool) {
 fn trouble(ui: &mut Ui, why: &str) {
     ui.add_space(8.0);
     ui.allocate_ui(egui::vec2(ui.available_width().min(620.0), 0.0), |ui| {
-        theme::notice(ui, why, theme::WARNING);
+        theme::notice(ui, why, theme::Notice::Careful);
     });
 }
 

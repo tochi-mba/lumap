@@ -77,12 +77,7 @@ pub(super) fn edit_rule_body(
 
 fn lane_heading(ui: &mut egui::Ui, word: &str) {
     ui.add_space(4.0);
-    let accent = match word {
-        "WHEN" => crate::theme::INFO,
-        "AND IF" => crate::theme::WARNING,
-        _ => crate::theme::SIGNAL,
-    };
-    crate::theme::notice(ui, word, accent);
+    crate::theme::notice(ui, word, crate::theme::Notice::Chosen);
 }
 
 /// The combo's position for a trigger.
@@ -432,7 +427,7 @@ fn edit_conditions(ui: &mut egui::Ui, rule: &mut Rule, checks: &[(String, bool)]
             ui.push_id(("cond-del", &rule_id, i), |ui| {
                 let del = ui
                     .add(
-                        egui::Button::new("x")
+                        crate::theme::danger("x")
                             .small()
                             .min_size(egui::vec2(18.0, 18.0)),
                     )

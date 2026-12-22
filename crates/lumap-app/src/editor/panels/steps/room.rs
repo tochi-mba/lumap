@@ -393,8 +393,7 @@ pub fn controls(
                     *fade_seconds = f;
                 }
             });
-            if ui
-                .button("Clear the paint")
+            if crate::theme::danger_button(ui, "Clear the paint")
                 .on_hover_text(format!("Undo brings it back. Also /paint/{id}/clear"))
                 .clicked()
                 && !editor.wipe_paint(&[id.to_string()])
@@ -423,10 +422,7 @@ pub fn controls(
             if i == PaintInput::Hand {
                 ui.horizontal_wrapped(|ui| super::try_hand::door(ui, state));
                 if let Some(why) = hands_missing() {
-                    ui.colored_label(
-                        crate::theme::LIVE,
-                        format!("Hands cannot be followed here. {why}"),
-                    );
+                    crate::theme::fault(ui, format!("Hands cannot be followed here. {why}"));
                     ui.label(
                         RichText::new("Paint with a light works without them.")
                             .weak()
@@ -480,7 +476,7 @@ fn controller_paint_controls(ui: &mut egui::Ui, editor: &mut Editor) {
         editor.set_pad_pointer_degrees(deg);
     }
     if !editor.has_gyro_pad() {
-        ui.colored_label(crate::theme::LIVE, NO_GYRO_REASON);
+        crate::theme::fault(ui, NO_GYRO_REASON);
         return;
     }
     let cal = editor.pad_pointer_calibration();
@@ -526,7 +522,7 @@ fn camera_standby(ui: &mut egui::Ui, editor: &mut Editor, id: &str, device: &str
             );
         }
         Some(lumap_sources::Standby::Retrying(why)) => {
-            ui.colored_label(crate::theme::LIVE, "The camera is not sending pictures.");
+            crate::theme::fault(ui, "The camera is not sending pictures.");
             ui.label(RichText::new(why).weak().small());
             ui.label(
                 RichText::new(
@@ -557,7 +553,7 @@ fn drawing_camera(
         return;
     }
     if names.is_empty() {
-        ui.colored_label(crate::theme::LIVE, "No webcam found.");
+        crate::theme::fault(ui, "No webcam found.");
         return;
     }
     let wall = editor.project.camera.main_camera();
@@ -596,7 +592,7 @@ fn drawing_camera(
         if camera.starting(&device) {
             ui.label(RichText::new("Starting the drawing webcam…").weak());
         } else {
-            ui.colored_label(crate::theme::LIVE, "The drawing webcam did not start.");
+            crate::theme::fault(ui, "The drawing webcam did not start.");
         }
         return;
     };
@@ -680,8 +676,8 @@ fn scan_note(
         ui.label(RichText::new("Loading the scan…").weak().small());
     } else {
         ui.horizontal_wrapped(|ui| {
-            ui.colored_label(
-                crate::theme::LIVE,
+            crate::theme::caution(
+                ui,
                 format!("{projector} has no scan yet - falling without ledges."),
             );
             if ui.small_button("Scan the room").clicked() {

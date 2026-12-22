@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A button that deletes, removes, clears or forgets something is now red in the panels and cards, as *Stop game* already was, and red says nothing else on a button. Warnings and failures have an icon and words instead of amber, crimson or blue.
 - The last page of **Light up my wall** says how to see your show again tomorrow, the pill in the top bar says *Wall: on* or *Wall: off*, *Scan my room* on an empty show asks for a projector first, *Go to Rig* on a camera error goes to the camera, and *Start fresh instead* is remembered.
 - A look that is too heavy for your computer is named: the status bar and the show screen say *Aurora is slow here* instead of *Smooth*, and films and cameras keep moving beside it.
 - *Apply patches* gives a curved surface more or fewer points without moving the picture, its two numbers open at the size the curve has, and only the point you click shows its bend handles. A surface that follows the room scan says so in plain words, with **Let me move it myself**.

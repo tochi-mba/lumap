@@ -167,7 +167,7 @@ fn ears_status_banner(
 ) {
     if let Some(err) = &snap.error {
         ui.horizontal_wrapped(|ui| {
-            crate::theme::notice(ui, err, crate::theme::DANGER);
+            crate::theme::notice(ui, err, crate::theme::Notice::Wrong);
             if ui.small_button(DISMISS_EARS_ERROR).clicked() {
                 editor.clear_ears_error();
             }
@@ -213,7 +213,7 @@ fn ears_status_banner(
             ui.painter().circle_filled(c, 5.0, crate::theme::SIGNAL);
         } else if snap.listening_now || snap.follow_up_remaining_secs > 0.0 {
             ui.painter()
-                .circle_stroke(c, 5.0, Stroke::new(1.5, crate::theme::WARNING));
+                .circle_stroke(c, 5.0, Stroke::new(1.5, crate::theme::TEXT));
         } else {
             ui.painter()
                 .circle_stroke(c, 4.5, Stroke::new(1.2, crate::theme::MUTED));
@@ -445,7 +445,7 @@ fn voice_models_section(ui: &mut egui::Ui, editor: &mut Editor, snap: &EarsSnaps
             ui.ctx().request_repaint();
         }
         VoiceModelStage::Failed { message } => {
-            crate::theme::notice(ui, message, crate::theme::DANGER);
+            crate::theme::notice(ui, message, crate::theme::Notice::Wrong);
             ui.horizontal_wrapped(|ui| {
                 if ui.button(RETRY_DOWNLOAD_BUTTON).clicked() {
                     editor.start_voice_model_download();

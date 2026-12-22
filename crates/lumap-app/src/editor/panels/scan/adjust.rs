@@ -120,7 +120,7 @@ fn draw_guidance(
         RichText::new("Fix the camera first")
             .family(crate::theme::strong_family())
             .size(17.0)
-            .color(LIVE),
+            .color(TEXT),
     );
     if let Some(g) = guide {
         let ann = if g.words.is_empty() {

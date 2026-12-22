@@ -231,7 +231,7 @@ pub fn sheet(
     }
 }
 
-/// A painted tick (ready) or an open ring (to do), so no glyph font is needed.
+/// How many of the checks pass, as a bar.
 fn readiness_track(ui: &mut egui::Ui, passed: usize, total: usize) {
     let (track, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 4.0), Sense::hover());
     ui.painter().rect_filled(track, 2.0, crate::theme::LINE);
@@ -241,12 +241,13 @@ fn readiness_track(ui: &mut egui::Ui, passed: usize, total: usize) {
         let color = if passed == total {
             crate::theme::SIGNAL
         } else {
-            crate::theme::WARNING
+            crate::theme::TEXT
         };
         ui.painter().rect_filled(bar, 2.0, color);
     }
 }
 
+/// A painted tick (ready) or the caution triangle (to do), so no glyph font is needed.
 fn mark(ui: &mut egui::Ui, ok: bool) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
     let c = rect.center();
@@ -259,8 +260,8 @@ fn mark(ui: &mut egui::Ui, ok: bool) {
         ui.painter()
             .line(tick, Stroke::new(2.0, crate::theme::SIGNAL));
     } else {
-        ui.painter()
-            .circle_stroke(c, 5.0, Stroke::new(1.5, crate::theme::LIVE));
+        let icon = crate::theme::icons::Icon::Warning;
+        crate::theme::icons::paint_icon(ui.painter(), rect, icon, crate::theme::TEXT);
     }
 }
 

@@ -156,7 +156,7 @@ pub(in crate::editor::panels) fn source_settings(
             file_row(ui, id, path, actions);
             if matches!(kind, SourceKind::Video { .. }) && !state.ffmpeg_ok {
                 ui.horizontal_wrapped(|ui| {
-                    ui.colored_label(crate::theme::LIVE, NO_FFMPEG);
+                    crate::theme::caution(ui, NO_FFMPEG);
                     if ui
                         .small_button(OPEN_SETTINGS)
                         .on_hover_text("Settings > Video: find ffmpeg, or point lumap at it")
@@ -247,7 +247,7 @@ fn generator_controls(
         }
     });
     if let Some(warning) = chosen.photosensitivity_warning(sp) {
-        ui.colored_label(crate::theme::LIVE, warning);
+        crate::theme::caution(ui, warning);
     }
     let mut c = color;
     ui.horizontal(|ui| {

@@ -9,7 +9,7 @@ use super::super::super::scan::beacon::{describe_place, BeaconView};
 use super::super::super::Editor;
 use super::super::missing::{self, Step};
 use super::super::Actions;
-use crate::theme::{PillTone, SIGNAL, WARNING};
+use crate::theme::{PillTone, SIGNAL};
 use eframe::egui::{self, RichText};
 use lumap_session::state::lamp_placing::{Stands, OFF_WITH_NO_PROJECTOR};
 
@@ -199,7 +199,7 @@ pub(super) fn next_step(ui: &mut egui::Ui, editor: &Editor, actions: &mut Action
 
 fn failure(ui: &mut egui::Ui, editor: &Editor) {
     if let Some(BeaconView::Failed(failed)) = &editor.game.beacon_view {
-        ui.label(RichText::new(failed).color(WARNING).small());
+        crate::theme::caution(ui, RichText::new(failed).small());
     }
 }
 

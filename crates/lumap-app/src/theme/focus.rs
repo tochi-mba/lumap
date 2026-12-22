@@ -103,9 +103,8 @@ pub(crate) fn has_ring<S>(h: &egui_kittest::Harness<'_, S>, widget: egui::Rect) 
 #[cfg(test)]
 mod tests {
     use super::super::{
-        apply, choice, danger_button, interactive_pill, interactive_pill_solid, primary_button,
-        primary_button_enabled, primary_button_large, primary_button_wide, toggle, PillTone, INK,
-        WARNING,
+        apply, choice, danger_button, danger_button_small, interactive_pill, primary_button,
+        primary_button_enabled, primary_button_large, primary_button_wide, toggle, PillTone,
     };
     use super::*;
     use egui_kittest::kittest::Queryable as _;
@@ -141,7 +140,7 @@ mod tests {
                     primary_button_enabled(ui, true, "Ready", "");
                     danger_button(ui, "Danger");
                     interactive_pill(ui, "Pill", PillTone::Live);
-                    interactive_pill_solid(ui, "Solid", WARNING, INK);
+                    danger_button_small(ui, "Take away");
                     toggle(ui, &mut seen.on, "Switch");
                     choice(ui, true, "Choice");
                     let caption = ui.label("Words");
@@ -165,7 +164,16 @@ mod tests {
     }
 
     const NAMES: [&str; 10] = [
-        "Plain", "Primary", "Wide", "Large", "Ready", "Danger", "Pill", "Solid", "Switch", "Choice",
+        "Plain",
+        "Primary",
+        "Wide",
+        "Large",
+        "Ready",
+        "Danger",
+        "Pill",
+        "Take away",
+        "Switch",
+        "Choice",
     ];
 
     #[test]

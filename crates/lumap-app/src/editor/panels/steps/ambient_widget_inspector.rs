@@ -302,11 +302,7 @@ fn weather_trouble(ui: &mut egui::Ui, editor: &Editor, place: &str) {
     let Some(says) = editor.weather_says(place) else {
         return;
     };
-    ui.label(
-        egui::RichText::new(says)
-            .small()
-            .color(crate::theme::WARNING),
-    );
+    crate::theme::caution(ui, egui::RichText::new(says).small());
     if ui
         .small_button("Ask for the weather now")
         .on_hover_text("Asks the weather service again at once, if the widget is on the wall.")

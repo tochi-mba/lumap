@@ -61,32 +61,27 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 } else {
                     "Eco"
                 };
-                if crate::theme::interactive_pill_solid(
-                    ui,
-                    pill_label,
-                    crate::theme::WARNING,
-                    crate::theme::INK,
-                )
-                .on_hover_ui(|ui| {
-                    ui.label(format!("Power saving active: {}", editor.power.reason));
-                    if let Some(pct) = editor.power.laptop_percent {
-                        ui.label(format!(
-                            "Laptop battery: {pct}% ({})",
-                            if editor.power.plugged {
-                                "plugged in"
-                            } else {
-                                "on battery"
-                            }
-                        ));
-                    }
-                    if let Some(dim) = editor.power.controller_dim {
-                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                        let pct = (dim.factor * 100.0).round() as u32;
-                        ui.label(format!("Controller lightbar dimmed to {pct}%"));
-                    }
-                    ui.label("Click to open Settings → Power & battery.");
-                })
-                .clicked()
+                if crate::theme::interactive_pill(ui, pill_label, crate::theme::PillTone::Warning)
+                    .on_hover_ui(|ui| {
+                        ui.label(format!("Power saving active: {}", editor.power.reason));
+                        if let Some(pct) = editor.power.laptop_percent {
+                            ui.label(format!(
+                                "Laptop battery: {pct}% ({})",
+                                if editor.power.plugged {
+                                    "plugged in"
+                                } else {
+                                    "on battery"
+                                }
+                            ));
+                        }
+                        if let Some(dim) = editor.power.controller_dim {
+                            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                            let pct = (dim.factor * 100.0).round() as u32;
+                            ui.label(format!("Controller lightbar dimmed to {pct}%"));
+                        }
+                        ui.label("Click to open Settings → Power & battery.");
+                    })
+                    .clicked()
                 {
                     actions.open_settings = true;
                 }
@@ -100,20 +95,15 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 ui.separator();
             }
             if let Some(said) = cpu {
-                ui.label(
-                    RichText::new("No graphics card")
-                        .color(crate::theme::WARNING)
-                        .family(crate::theme::strong_family()),
+                crate::theme::caution(
+                    ui,
+                    RichText::new("No graphics card").family(crate::theme::strong_family()),
                 )
                 .on_hover_text(said);
                 ui.separator();
             }
             if let Some(msg) = pace.busy_message() {
-                ui.label(
-                    RichText::new(msg)
-                        .color(crate::theme::DANGER_FG)
-                        .family(crate::theme::strong_family()),
-                );
+                crate::theme::fault(ui, RichText::new(msg).family(crate::theme::strong_family()));
                 ui.separator();
             }
             let lagging = editor.sources.lagging_videos();
@@ -123,16 +113,15 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                     .map(|(id, s)| format!("{id}: {s:.1} s behind"))
                     .collect::<Vec<_>>()
                     .join("\n");
-                ui.label(
-                    RichText::new(format!("Video behind: {worst_id} ({worst_s:.1} s)"))
-                        .color(crate::theme::WARNING),
+                crate::theme::caution(
+                    ui,
+                    RichText::new(format!("Video behind: {worst_id} ({worst_s:.1} s)")),
                 )
                 .on_hover_text(tip);
                 ui.separator();
             }
             if let Some((words, why)) = crate::editor::pace::slow_here(&editor.sources) {
-                ui.label(RichText::new(words).color(crate::theme::WARNING))
-                    .on_hover_text(why);
+                crate::theme::caution(ui, RichText::new(words)).on_hover_text(why);
                 ui.separator();
             }
             if crate::editor::trouble_marks::status(ui, editor) {
@@ -150,7 +139,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
             let osc_color = if editor.osc.is_some() {
                 crate::theme::SIGNAL
             } else {
-                crate::theme::INFO
+                crate::theme::MUTED
             };
             if ui
                 .link(
@@ -207,12 +196,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                         format!("not saved yet · kept in {secs}s")
                     };
                     if ui
-                        .add(
-                            egui::Button::new(
-                                crate::theme::mono_text(label).color(crate::theme::WARNING),
-                            )
-                            .frame(false),
-                        )
+                        .add(egui::Button::new(crate::theme::mono_text(label)).frame(false))
                         .on_hover_text("Click to save now (Ctrl+S)")
                         .clicked()
                     {
@@ -285,14 +269,14 @@ fn fps_readout(ui: &mut egui::Ui, editor: &Editor, pace: &crate::editor::pace::P
     } else {
         format!("{fps:.0} fps")
     };
-    let text = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
-        crate::theme::mono_text(label).color(crate::theme::DANGER_FG)
+    let text = crate::theme::mono_text(label);
+    let resp = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
+        crate::theme::fault(ui, text)
     } else if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
-        crate::theme::mono_text(label).color(crate::theme::WARNING)
+        crate::theme::caution(ui, text)
     } else {
-        crate::theme::mono_text(label).weak()
+        ui.label(text.weak())
     };
-    let resp = ui.label(text);
     resp.on_hover_ui(|ui| {
         let mut tip = if let Some(c) = pace.costs() {
             use crate::editor::pace::Part;

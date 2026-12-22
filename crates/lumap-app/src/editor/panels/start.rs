@@ -611,7 +611,7 @@ fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
                         actions.open_path = Some(p.clone());
                     }
                 } else {
-                    ui.label(RichText::new(&name).color(crate::theme::WARNING))
+                    crate::theme::caution(ui, RichText::new(&name))
                         .on_hover_text(p.display().to_string());
                     if ui
                         .small_button("Find show")
@@ -740,7 +740,7 @@ fn continue_last_night_card(
     };
     card(ui, |ui| {
         crate::theme::section_header(ui, "Continue last night");
-        crate::theme::notice(ui, &msg, crate::theme::WARNING);
+        crate::theme::notice(ui, &msg, crate::theme::Notice::Careful);
         ui.add_space(6.0);
         if ui
             .add(egui::Button::new("Dismiss notice").min_size(egui::vec2(0.0, 26.0)))
@@ -792,7 +792,7 @@ fn render_last_night_card(
         }
         if let Some(msg) = warn {
             ui.add_space(4.0);
-            crate::theme::notice(ui, msg, crate::theme::WARNING);
+            crate::theme::notice(ui, msg, crate::theme::Notice::Careful);
         }
         if last.show_mode {
             needs(ui, "Live Show Mode stays off until you press Go live.");
@@ -846,10 +846,7 @@ fn render_last_night_card(
         });
         if !file_ok {
             ui.add_space(4.0);
-            ui.add(
-                egui::Label::new(RichText::new(&why_not).color(crate::theme::WARNING).small())
-                    .wrap(),
-            );
+            crate::theme::caution(ui, RichText::new(&why_not).small());
         }
     });
 }

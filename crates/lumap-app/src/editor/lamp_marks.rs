@@ -86,7 +86,7 @@ fn shortened(name: &str) -> String {
 
 fn ring_colour(lamp: &RoomLamp) -> Color32 {
     if lamp.here {
-        crate::theme::INFO
+        crate::theme::TEXT
     } else {
         crate::theme::MUTED
     }

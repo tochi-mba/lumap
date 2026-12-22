@@ -669,7 +669,7 @@ pub(super) fn warning_for_cached(
 }
 
 fn warn_button(ui: &mut egui::Ui, id: &str, text: &str, more: &str) -> bool {
-    ui.add(egui::Button::new(RichText::new(text).color(crate::theme::LIVE).small()).frame(false))
+    ui.add(egui::Button::new(RichText::new(text).color(crate::theme::TEXT).small()).frame(false))
         .on_hover_text(format!("{more}\n\nClick to select {id}"))
         .clicked()
 }
@@ -687,7 +687,7 @@ pub(super) fn warnings_summary(ui: &mut egui::Ui, editor: &mut Editor, ids: &[St
         }
     } else if warnings.len() > 1 {
         let hdr = RichText::new(format!("{} surface scan warnings", warnings.len()))
-            .color(crate::theme::LIVE)
+            .color(crate::theme::TEXT)
             .small();
         egui::CollapsingHeader::new(hdr)
             .id_salt("content-scan-warnings")

@@ -52,8 +52,8 @@ the running time is in the top bar and on the show-mode screen.
   If the camera drops out or a phone locks itself, the film runs on with the last picture (or
   the phone's own sign) until the camera is back, and the result says for how long there was no
   picture.
-- **It says when something is wrong, while you can still fix it.** The **REC** pill turns amber and
-  says what: *picture stuck* (the camera sends the same picture, or none, for three seconds),
+- **It says when something is wrong, while you can still fix it.** The **REC** pill shows a warning
+  triangle and says what: *picture stuck* (the camera sends the same picture, or none, for three seconds),
   *no picture* (it is down, black, or a phone locked itself), *picture jerky* (fewer than eight
   pictures a second), *not the wall* (the camera was checked and does not see what the projectors
   light), *burnt out* (much of the wall has been pure white for three seconds) or *disk filling up*. Point at the pill, or open the Recording card, for what helps. When the film is burnt out,

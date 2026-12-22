@@ -84,7 +84,7 @@ pub(super) fn section(
         );
     }
     if let Some(missing) = editor.scan_missing() {
-        ui.colored_label(crate::theme::LIVE, missing);
+        crate::theme::caution(ui, missing);
     }
     let about = if scanned == 0 {
         format!(

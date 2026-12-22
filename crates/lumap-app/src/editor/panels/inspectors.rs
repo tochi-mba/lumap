@@ -325,7 +325,7 @@ fn source_inspector(
         }
     }
     if let Some(trouble) = &trouble {
-        ui.label(RichText::new(trouble.said()).color(crate::theme::WARNING));
+        crate::theme::caution(ui, RichText::new(trouble.said()));
     }
     super::source_settings::source_settings(ui, editor, id, camera, state, actions, &source.kind);
     if lumap_session::room::whole::is_hidden_strip_source(&editor.project, id) {

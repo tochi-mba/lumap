@@ -435,7 +435,7 @@ impl LumapApp {
                 ));
                 if let Some(trouble) = &dropped.trouble {
                     let said = format!("It could not be saved: {trouble}");
-                    crate::theme::notice(ui, &said, crate::theme::WARNING);
+                    crate::theme::notice(ui, &said, crate::theme::Notice::Wrong);
                 }
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
@@ -685,7 +685,7 @@ impl LumapApp {
                     let said = "No projector found. Plug it in, press Windows+P and choose \
                                 Extend. You can start without one: the party is in a window here \
                                 and moves to the projector when it comes.";
-                    crate::theme::notice(ui, said, crate::theme::WARNING);
+                    crate::theme::notice(ui, said, crate::theme::Notice::Careful);
                     let again = ui.button(RESCAN);
                     if crate::theme::named(again, "Rescan displays for the party").clicked() {
                         press = Some(Press::Rescan);
@@ -697,7 +697,7 @@ impl LumapApp {
                         "This computer runs on its battery ({percent} %). Plug the charger in \
                          before people arrive. The screen stays awake by itself."
                     );
-                    crate::theme::notice(ui, &said, crate::theme::WARNING);
+                    crate::theme::notice(ui, &said, crate::theme::Notice::Careful);
                 }
                 ui.add_space(10.0);
                 let not_now = ui.button("Not now");

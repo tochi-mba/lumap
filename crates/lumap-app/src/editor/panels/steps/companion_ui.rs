@@ -79,21 +79,21 @@ pub fn card(
         crate::theme::notice(
             ui,
             &format!("Paused while {by} is using the wall."),
-            crate::theme::LIVE,
+            crate::theme::Notice::Careful,
         );
     }
     if let Some(warn) = editor.companion.voice.status_warning() {
         crate::theme::notice(
             ui,
             &format!("{warn} -- showing speech bubbles only until voice recovers."),
-            crate::theme::WARNING,
+            crate::theme::Notice::Careful,
         );
     }
     if editor.companion_bubble_suppressed() {
         crate::theme::notice(
             ui,
             "Speech bubbles are paused here -- no mapped surface is wide enough to read comfortably.",
-            crate::theme::WARNING,
+            crate::theme::Notice::Careful,
         );
     }
 
@@ -186,8 +186,7 @@ pub(super) fn identity_and_avatar_section(
             actions.pick_companion_avatar = true;
         }
         if !cfg.avatar_path.trim().is_empty()
-            && ui
-                .small_button("Clear face")
+            && crate::theme::danger_button_small(ui, "Clear face")
                 .on_hover_text("Return to the procedural animated avatar face")
                 .clicked()
         {
@@ -439,7 +438,7 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
     let status_color = if placement.legibility >= 0.65 {
         crate::theme::SIGNAL
     } else {
-        crate::theme::LIVE
+        crate::theme::TEXT
     };
     let surface_label = placement.surface.as_deref().unwrap_or("free space");
     let clamp_note = placement
@@ -469,7 +468,7 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
         crate::theme::notice(
             ui,
             "Face light dimmed -- someone stepped in front of the companion.",
-            crate::theme::WARNING,
+            crate::theme::Notice::Careful,
         );
     }
     if let Some(perch) = &editor.companion.active_perch {
@@ -885,7 +884,7 @@ fn dead_zone_list(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionConfig)
                     }
                     zone_commit |= r.drag_stopped() || r.lost_focus();
                 }
-                let rem = ui.small_button("Remove");
+                let rem = crate::theme::danger_button_small(ui, "Remove");
                 rem.widget_info(|| {
                     egui::WidgetInfo::labeled(
                         egui::Role::Button,

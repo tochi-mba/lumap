@@ -5,7 +5,7 @@
 
 use super::handles::Mapping;
 use super::Editor;
-use crate::theme::{INK, WARNING};
+use crate::theme::{INK, TEXT};
 use eframe::egui::{self, RichText};
 use lumap_sources::Frame;
 use std::sync::{Arc, OnceLock};
@@ -42,7 +42,7 @@ pub fn on_canvas(painter: &egui::Painter, map: &Mapping, editor: &Editor, output
         let Some(trouble) = editor.trouble_with(&s.source) else {
             continue;
         };
-        super::handles_draw::draw_wireframe(painter, map, &s.warp, &[], None, WARNING);
+        super::handles_draw::draw_wireframe(painter, map, &s.warp, &[], None, TEXT);
         let mut bounds = egui::Rect::NOTHING;
         for p in s.warp.points() {
             bounds.extend_with(map.to_screen(p));
@@ -50,13 +50,13 @@ pub fn on_canvas(painter: &egui::Painter, map: &Mapping, editor: &Editor, output
         let words = egui::text::LayoutJob::simple(
             format!("No picture: {}\n{}", trouble.id, trouble.why),
             egui::FontId::proportional(13.0),
-            WARNING,
+            TEXT,
             bounds.width().clamp(140.0, 360.0),
         );
         let words = painter.layout_job(words);
         let rect = egui::Align2::CENTER_CENTER.anchor_size(bounds.center(), words.size());
         painter.rect_filled(rect.expand(4.0), 3.0, INK);
-        painter.galley(rect.min, words, WARNING);
+        painter.galley(rect.min, words, TEXT);
     }
 }
 
@@ -77,7 +77,6 @@ pub fn status(ui: &mut egui::Ui, editor: &Editor) -> bool {
         .iter()
         .map(lumap_session::state::content_trouble::ContentTrouble::said)
         .collect();
-    ui.label(RichText::new(text).color(WARNING))
-        .on_hover_text(why.join("\n"));
+    crate::theme::caution(ui, RichText::new(text)).on_hover_text(why.join("\n"));
     true
 }

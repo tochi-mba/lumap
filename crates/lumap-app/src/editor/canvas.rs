@@ -624,7 +624,7 @@ fn draw_unreached(
     }
     let key = Arc::as_ptr(scan) as usize;
     if state.unreached_tex.as_ref().is_none_or(|(k, _)| *k != key) {
-        let c = crate::theme::OVERLAY_SHADOW;
+        let c = crate::theme::LIVE;
         let tex = scan.unreached_heat(240, [c.r(), c.g(), c.b()]).map(|img| {
             let ci = egui::ColorImage::from_rgba_unmultiplied(
                 [img.width as usize, img.height as usize],
@@ -668,9 +668,9 @@ fn draw_features(
         .filter(|f| state.show_features && f.outline.len() >= 3 && (f.sure || f.keep_dark));
     for feat in shown {
         let col = if feat.keep_dark {
-            crate::theme::OVERLAY_CLUTTER
+            crate::theme::MUTED
         } else {
-            crate::theme::INFO
+            crate::theme::TEXT
         };
         let pts = on_screen(&feat.outline);
         let at = pts[0] + EVec2::new(3.0, 2.0);
@@ -703,10 +703,10 @@ fn draw_status_legend(
 ) {
     let mut tags: Vec<(&str, Color32)> = Vec::new();
     if scan.is_some() && state.show_unreached {
-        tags.push(("Shadows", crate::theme::OVERLAY_SHADOW));
+        tags.push(("Shadows", crate::theme::LIVE));
     }
     if scan.is_some() && state.show_features {
-        tags.push(("Room edges", crate::theme::INFO));
+        tags.push(("Room edges", crate::theme::TEXT));
     }
     if scan.is_some() && state.show_found {
         tags.push(("Found surfaces", crate::theme::SIGNAL));

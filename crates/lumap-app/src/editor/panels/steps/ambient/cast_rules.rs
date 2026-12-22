@@ -198,7 +198,7 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CastRulesConfig) {
 
             let del = theme::named(
                 ui.add(
-                    egui::Button::new("Remove rule")
+                    crate::theme::danger("Remove rule")
                         .small()
                         .min_size(egui::vec2(18.0, 20.0)),
                 )

@@ -127,12 +127,11 @@ pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
         crate::editor::display_ask::show(ui, editor);
         return;
     }
-    let color = match says.tone {
-        WallTone::Fine => crate::theme::TEXT,
-        WallTone::Notice => crate::theme::WARNING,
-        WallTone::Trouble => crate::theme::LIVE,
+    match says.tone {
+        WallTone::Fine => ui.label(&says.line),
+        WallTone::Notice => crate::theme::caution(ui, &says.line),
+        WallTone::Trouble => crate::theme::fault(ui, &says.line),
     };
-    ui.label(RichText::new(&says.line).color(color));
     if !says.why.is_empty() {
         ui.label(RichText::new(&says.why).color(crate::theme::MUTED));
     }
@@ -171,12 +170,11 @@ fn last_night_note(ui: &mut egui::Ui, editor: &mut Editor) {
     let Some(note) = &editor.stage.last_night else {
         return;
     };
-    let color = if note.needs_doing() {
-        crate::theme::WARNING
+    if note.needs_doing() {
+        crate::theme::caution(ui, note.line());
     } else {
-        crate::theme::TEXT
-    };
-    ui.label(RichText::new(note.line()).color(color));
+        ui.label(note.line());
+    }
     // The position check found a projector moved: two photos put its picture back.
     if note.verdicts.iter().any(|v| v.moved == Some(true)) {
         let back = crate::theme::primary_button(ui, crate::editor::put_back::PUT_BACK)
@@ -409,7 +407,7 @@ fn error_toast(ui: &mut egui::Ui, state: &mut PanelState, actions: Option<&mut A
                 state.error = None;
             }
         });
-        ui.add(egui::Label::new(RichText::new(&e).color(crate::theme::DANGER_FG)).wrap());
+        crate::theme::fault(ui, RichText::new(&e));
     });
     ui.add_space(6.0);
 }

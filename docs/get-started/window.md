@@ -82,7 +82,7 @@ button in Ambient shows that piece's settings, with *Back to Ambient* to return.
   with a dot in the one that is picked.
 - A **card** opens and folds from its whole title.
 - **News** (*Saved*, *Undid*) goes by itself after a few seconds. What **could not be done**
-  stays, in red and with what to do about it, until you press **Dismiss**.
+  stays, behind a crossed circle and with what to do about it, until you press **Dismiss**.
 
 ## A control that is greyed out
 
