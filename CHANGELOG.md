@@ -240,6 +240,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- With a camera on, lumap no longer copies each scan's camera pictures twenty times a second while it draws.
 - *Bioluminescent overgrowth* spreads over most of the wall and then breathes: each vine glows for most of a minute and withers before its place is used again, where the oldest was painted over at full glow after a few seconds and the plant stayed one patch. It also keeps growing the same however long the room is left running.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
