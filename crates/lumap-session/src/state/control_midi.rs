@@ -113,7 +113,8 @@ impl Editor {
         self.last_midi = Some(event);
         // Learning left armed when the show went live: the show is locked, so nothing can be
         // learned, and the press does what it is mapped to instead of being eaten.
-        if self.show_mode && self.midi_learn.take().is_some() {
+        let refused = self.show_mode && self.midi_learn.take().is_some();
+        if refused {
             self.cancel_midi_learn();
             self.status = "not mapped: the show is locked while it is live".into();
         }
@@ -147,6 +148,9 @@ impl Editor {
         let patches = self
             .midi_touch
             .patches(&self.project.midi, &event, |a| self.project.get_param(a));
+        if patches.is_empty() && !refused {
+            self.say_a_fader_waits(&event);
+        }
         patches
             .iter()
             .filter(|p| {
@@ -170,6 +174,25 @@ impl Editor {
                 set
             })
             .count()
+    }
+
+    /// Says, the first time a fader is moved and does nothing, what it waits for: whoever holds
+    /// it is looking at the wall or at the show, not at its row.
+    fn say_a_fader_waits(&mut self, event: &MidiEvent) {
+        let waits = self
+            .project
+            .midi
+            .mappings
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.key == event.key)
+            .find_map(|(i, m)| Some((m.address.clone(), self.midi_waits_for(i)?)));
+        if let Some((address, waits)) = waits {
+            if self.midi_touch.waits_first_time() {
+                let what = crate::plain_words::address(&address);
+                self.status = format!("{what} did not move, so that it does not jump. {waits}.");
+            }
+        }
     }
 
     /// Drains the MIDI port.
@@ -221,9 +244,34 @@ mod tests {
             Some("Move the fader up to meet 80 %, or pull it down to dim")
         );
         knob(&mut e, 7, 49);
-        assert_eq!(e.project.master, 49.0 / 127.0);
+        assert_eq!(e.project.master, 0.8, "one step may be a tremble");
+        assert_eq!(
+            e.status,
+            "Master did not move, so that it does not jump. Move the fader up to meet 80 %, or \
+             pull it down to dim."
+        );
+        e.status.clear();
+        knob(&mut e, 7, 50);
+        assert_eq!(e.status, "", "said once");
+        knob(&mut e, 7, 48);
+        assert_eq!(e.project.master, 48.0 / 127.0);
         assert_eq!(e.midi_waits_for(0), None);
         knob(&mut e, 7, 0);
+        assert_eq!(e.project.master, 0.0);
+    }
+
+    #[test]
+    fn a_fast_pull_reaches_black() {
+        let mut e = on_master(1.0, 127);
+        for (at, left) in [(90, 90.0 / 127.0), (40, 40.0 / 127.0), (0, 0.0)] {
+            knob(&mut e, 7, at);
+            assert_eq!(e.project.master, left, "{at}");
+        }
+        // The same from a fader that stood below a value something else had raised.
+        e.project.master = 1.0;
+        for at in [60, 30, 0] {
+            knob(&mut e, 7, at);
+        }
         assert_eq!(e.project.master, 0.0);
     }
 
@@ -306,8 +354,8 @@ mod tests {
         ));
         knob(&mut e, 7, 31);
         assert_eq!(e.project.master, 0.9, "up waits");
-        knob(&mut e, 7, 30);
-        assert_eq!(e.project.master, 30.0 / 127.0, "down does not");
+        knob(&mut e, 7, 29);
+        assert_eq!(e.project.master, 29.0 / 127.0, "down does not");
     }
 
     #[test]

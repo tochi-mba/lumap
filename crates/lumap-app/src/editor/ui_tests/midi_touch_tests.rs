@@ -32,8 +32,8 @@ fn a_learned_fader_says_which_way_to_the_value_and_that_down_dims() {
     assert_eq!(master(&h), 1.0, "moving it up raised nothing");
     let line = "Move the fader up to meet 100 %, or pull it down to dim";
     assert!(h.query_by_label(line).is_some());
-    knob(&mut h, 39);
-    assert_eq!(master(&h), 39.0 / 127.0, "down is followed at once");
+    knob(&mut h, 38);
+    assert_eq!(master(&h), 38.0 / 127.0, "down is followed at once");
     assert!(h.query_by_label(line).is_none());
 }
 

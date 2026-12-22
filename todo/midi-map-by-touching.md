@@ -61,3 +61,5 @@ follows a fade; a test for an echo within 50 ms.
 
 - `docs/perform/control.md` ("MIDI learn"), new names in `docs/terms.json` or
   `docs/ordinary-names.txt`, `CHANGELOG.md`; then `cargo xtask docs`.
+
+Note (2026-12-22, second-reader): Second reading, left for a decision: CLEAR_PULL is 2 steps, so a fader that trembles one step both ways (50, 51, 50, 49) still dims by itself, and a fader at 1 pulled to 0 does nothing; 3 steps cures the first and widens the second. A first message of 0 after the port opens dims nothing. A single push 10 to 127 over a value of 0.5 lands on 1.0. A trembling fader on Master stops a timed Master fade. A pad's strength mapped as a fader still jumps. Colours wait from both sides.

@@ -4,19 +4,40 @@
 //! A fader sends its own place, not what the show has. So it moves nothing until it has reached
 //! the value (or passed it), and has hold of it from then on, until something else moves the
 //! value. One thing never waits: a fader pulled down below a level of light dims it at once.
+//! A fader that has hold of a level of light raises it by no more than its own movement.
 
 use super::{MidiEvent, MidiKey, MidiMap, MidiMapping, MidiMode};
 use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::project::Project;
 use std::collections::HashMap;
 
+/// How far down a fader must come, from the highest it stood since it last had hold, before it
+/// is a hand pulling it and not a fader that trembles where it rests.
+const CLEAR_PULL: u8 = 2;
+
+/// One control on one parameter.
+type Spot = (MidiKey, String);
+
+/// What a control last set.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Hold {
+    /// The value it stood at itself.
+    sent: f64,
+    /// What the parameter was then: `None` until [`Touch::landed`] says so.
+    kept: Option<f64>,
+}
+
 /// What lumap remembers of the controller between two messages. Nothing of it is in the show.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Touch {
     /// Where each control was last seen.
     places: HashMap<MidiKey, u8>,
-    /// The value a control left its parameter at: while it is still that, the control has hold.
-    held: HashMap<(MidiKey, String), f64>,
+    /// What each control last set: while neither has moved since, the control has hold.
+    held: HashMap<Spot, Hold>,
+    /// The brightest place of each control that waits below a level of light.
+    tops: HashMap<Spot, u8>,
+    /// It has been said once that a fader waits.
+    said: bool,
     /// The switch just learned by pressing it: letting go of it sets nothing.
     let_go: Option<MidiKey>,
 }
@@ -49,21 +70,19 @@ impl MidiMapping {
         now.max(self.min.min(self.max)).min(self.min.max(self.max))
     }
 
+    /// One step of the controller, in value.
+    fn step(&self) -> f64 {
+        (self.max - self.min).abs() / 127.0 + 1e-9
+    }
+
     /// Whether the fader reaches `now` going from `was` to `at`. One step of a knob is near
     /// enough: no knob can stand closer.
     fn reaches(&self, was: Option<u8>, at: u8, now: f64) -> bool {
         let here = self.value_at(at);
         let before = was.map_or(here, |w| self.value_at(w));
-        let near = (self.max - self.min).abs() / 127.0 + 1e-9;
+        let near = self.step();
         let now = self.within(now);
         now >= here.min(before) - near && now <= here.max(before) + near
-    }
-
-    /// Whether going from `was` to `at` pulls the fader down below `now`, in value: on a range
-    /// that is upside down that is up on the desk. The first touch says no direction.
-    fn dims(&self, was: Option<u8>, at: u8, now: f64) -> bool {
-        let here = self.value_at(at);
-        here < now && was.is_some_and(|was| here < self.value_at(was))
     }
 }
 
@@ -73,6 +92,7 @@ impl Touch {
         self.stop_learning();
         self.places.insert(event.key, event.value);
         self.held.retain(|(key, _), _| *key != event.key);
+        self.tops.retain(|(key, _), _| *key != event.key);
         // Letting go of a blackout pad is always obeyed.
         if mode == MidiMode::Switch && event.pressed() && address != "/show/blackout" {
             self.let_go = Some(event.key);
@@ -88,6 +108,7 @@ impl Touch {
     pub fn new_show(&mut self) {
         self.stop_learning();
         self.held.clear();
+        self.tops.clear();
     }
 
     /// Whether `event` still belongs to the learning of its control, and so sets nothing.
@@ -97,6 +118,11 @@ impl Touch {
         }
         self.let_go = None;
         !event.pressed()
+    }
+
+    /// Whether this is the first time a fader waits since the controller was opened.
+    pub fn waits_first_time(&mut self) -> bool {
+        !std::mem::replace(&mut self.said, true)
     }
 
     /// What `event` sets now, where `current` says what a parameter is. A fader that has not
@@ -109,38 +135,97 @@ impl Touch {
         current: impl Fn(&ParamAddress) -> Option<ParamValue>,
     ) -> Vec<ParamPatch> {
         let was = self.places.insert(event.key, event.value);
-        map.mappings
-            .iter()
-            .filter_map(|m| {
-                let patch = m.patch(event)?;
-                if !m.has_a_place() {
-                    return Some(patch);
-                }
-                // A command such as a jump in the song has no value to meet.
-                let Some(ParamValue::Number(now)) = current(&patch.address) else {
-                    return Some(patch);
+        let mut out = Vec::new();
+        for m in &map.mappings {
+            let Some(mut patch) = m.patch(event) else {
+                continue;
+            };
+            // A command such as a jump in the song has no value to meet.
+            if let (true, Some(ParamValue::Number(now))) =
+                (m.has_a_place(), current(&patch.address))
+            {
+                let light = Project::is_light_level(&patch.address);
+                let spot = (event.key, patch.address.to_string());
+                let Some(to) = self.follows(m, spot, was, event.value, now, light) else {
+                    continue;
                 };
-                let follows = self.has_hold(m, now)
-                    || m.reaches(was, event.value, now)
-                    || (Project::is_light_level(&patch.address) && m.dims(was, event.value, now));
-                follows.then_some(patch)
-            })
-            .collect()
+                patch.value = ParamValue::Number(to);
+            }
+            out.push(patch);
+        }
+        out
+    }
+
+    /// Where the fader of `m`, gone from `was` to `at`, takes its value, which is `now`. `None`
+    /// while it waits.
+    fn follows(
+        &mut self,
+        m: &MidiMapping,
+        spot: Spot,
+        was: Option<u8>,
+        at: u8,
+        now: f64,
+        light: bool,
+    ) -> Option<f64> {
+        let here = m.value_at(at);
+        let before = was.map(|was| m.value_at(was));
+        let held = before.is_some_and(|before| self.has_hold(&spot, before, now));
+        let pulled = light && self.is_pulled(m, &spot, was, at, now);
+        if !(held || pulled || m.reaches(was, at, now)) {
+            return None;
+        }
+        let mut to = here;
+        if light && here > now {
+            // Brighter by no more than the fader itself went up. It stands higher than its value
+            // when its range starts above it: from there they go up and down together.
+            let moved = before.map_or(0.0, |before| here - before);
+            if moved <= 0.0 && !held {
+                return None;
+            }
+            if moved <= 0.0 || here - now > moved + m.step() {
+                to = (now + moved).max(0.0);
+            }
+        }
+        self.tops.remove(&spot);
+        let kept = None;
+        self.held.insert(spot, Hold { sent: here, kept });
+        Some(to)
+    }
+
+    /// Whether the fader, below the level of light `now`, is clearly being pulled down. Up and
+    /// down are the light's: on a range that is upside down that is the other way on the desk.
+    fn is_pulled(
+        &mut self,
+        m: &MidiMapping,
+        spot: &Spot,
+        was: Option<u8>,
+        at: u8,
+        now: f64,
+    ) -> bool {
+        let here = m.value_at(at);
+        let mut top = self.tops.get(spot).copied().or(was).unwrap_or(at);
+        // Above its value it is not under a pull: what counts is measured from where it goes below.
+        if here >= now || here > m.value_at(top) {
+            top = at;
+        }
+        self.tops.insert(spot.clone(), top);
+        here < now && here < m.value_at(top) && top.abs_diff(at) >= CLEAR_PULL
     }
 
     /// `address` is `now` after the control `key` set it: the control has hold of it.
     pub fn landed(&mut self, key: MidiKey, address: &ParamAddress, now: Option<&ParamValue>) {
-        if let Some(ParamValue::Number(now)) = now {
-            self.held.insert((key, address.to_string()), *now);
+        if let (Some(ParamValue::Number(now)), Some(hold)) =
+            (now, self.held.get_mut(&(key, address.to_string())))
+        {
+            hold.kept = Some(*now);
         }
     }
 
-    fn has_hold(&self, m: &MidiMapping, now: f64) -> bool {
-        // Read first: what was typed may be spelled another way than the address it means.
-        ParamAddress::parse(&m.address)
-            .ok()
-            .and_then(|address| self.held.get(&(m.key, address.to_string())))
-            .is_some_and(|held| same(*held, now))
+    /// Whether a control that stands at the value `here` still has hold of `now`.
+    fn has_hold(&self, spot: &Spot, here: f64, now: f64) -> bool {
+        self.held.get(spot).is_some_and(|hold| {
+            same(hold.sent, here) && hold.kept.is_some_and(|kept| same(kept, now))
+        })
     }
 
     /// What the fader of `m` has to do before it moves its value, which is `now`. `None` when
@@ -154,18 +239,25 @@ impl Touch {
             return None;
         }
         let at = *self.places.get(&m.key)?;
-        if self.has_hold(m, *now) || m.reaches(None, at, *now) {
+        let here = m.value_at(at);
+        // Read first: what was typed may be spelled another way than the address it means.
+        let address = ParamAddress::parse(&m.address).ok()?;
+        let spot = (m.key, address.to_string());
+        if self.has_hold(&spot, here, *now) || m.reaches(None, at, *now) {
             return None;
         }
-        let here = m.value_at(at);
         let below = m.within(*now) > here;
-        let light = ParamAddress::parse(&m.address).is_ok_and(|a| Project::is_light_level(&a));
+        let top = self.tops.get(&spot).copied().unwrap_or(at);
+        let darkest = if m.max > m.min { 0 } else { 127 };
         Some(Meet {
             // A range that runs backwards: up on the controller is down in value.
             up: below == (m.max > m.min),
             value: *now,
-            // Not when it stands at the end already and cannot go lower.
-            or_dim: light && below && here > m.min.min(m.max) + 1e-9,
+            // Not when it stands so near its end that it cannot be clearly pulled any more.
+            or_dim: Project::is_light_level(&address)
+                && below
+                && at != darkest
+                && top.abs_diff(darkest) >= CLEAR_PULL,
         })
     }
 }
@@ -190,6 +282,14 @@ mod tests {
     }
 
     impl Desk {
+        /// A fader over `min..=max` that stands at `at`, on a value at `value`.
+        fn ranged(address: &str, value: f64, min: f64, max: f64, at: u8) -> Self {
+            let mut d = Self::new(address, value);
+            assert!(d.map.set_range(0, min, max));
+            assert_eq!(d.send(at), value, "the first message");
+            d
+        }
+
         fn new(address: &str, value: f64) -> Self {
             let mut map = MidiMap::default();
             map.learn(KNOB, address, MidiMode::Fader);
@@ -246,7 +346,8 @@ mod tests {
     fn pulled_down_below_a_level_of_light_it_dims_at_once_and_has_hold() {
         let mut d = Desk::new(LIGHT, 0.9);
         assert_eq!(d.send(40), 0.9, "the first touch says no direction");
-        assert_eq!(d.send(39), 39.0 / 127.0);
+        assert_eq!(d.send(39), 0.9, "one step may be a tremble");
+        assert_eq!(d.send(38), 38.0 / 127.0);
         assert_eq!(d.to_meet(), None);
         assert_eq!(d.send(41), 41.0 / 127.0, "from there it goes up as well");
         // At its very end it cannot be pulled further, and the words do not say so.
@@ -287,12 +388,122 @@ mod tests {
         let meet = d.to_meet().unwrap();
         assert!(!meet.up && meet.or_dim, "down on the desk is up in value");
         assert_eq!(d.send(90), 0.9, "brighter waits");
+        assert_eq!(d.send(91), 0.9, "one step");
         assert_eq!(d.send(100), d.map.mappings[0].value_at(100), "darker not");
         // The value is above the range: its top end is where they meet.
         let mut d = Desk::new(OTHER, 0.9);
         d.map.set_range(0, 0.2, 0.8);
         assert_eq!(d.send(50), 0.9);
         assert!((d.send(127) - 0.8).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_fader_that_trembles_where_it_rests_changes_nothing() {
+        let mut d = Desk::new(LIGHT, 0.8);
+        for at in [50, 49, 50, 49, 50, 49] {
+            assert_eq!(d.send(at), 0.8, "{at}");
+        }
+        assert_eq!(d.send(48), 48.0 / 127.0, "two steps are a hand");
+        // It stood above its value, which a cue then raised over it: its old height is no pull.
+        let mut d = Desk::new(LIGHT, 0.2);
+        d.send(120);
+        d.send(60);
+        d.value = 0.9;
+        for at in [61, 60, 61] {
+            assert_eq!(d.send(at), 0.9, "{at}");
+        }
+        assert_eq!(d.send(40), 40.0 / 127.0);
+    }
+
+    #[test]
+    fn at_the_very_end_the_words_promise_only_what_happens() {
+        let mut d = Desk::new(LIGHT, 0.9);
+        d.send(1);
+        assert!(!d.to_meet().unwrap().or_dim, "one step is all that is left");
+        assert_eq!(d.send(0), 0.9);
+        d.send(2);
+        assert!(d.to_meet().unwrap().or_dim);
+        assert_eq!(d.send(0), 0.0);
+    }
+
+    #[test]
+    fn a_range_that_starts_above_the_value_raises_it_only_as_far_as_the_fader_moves() {
+        let mut d = Desk::ranged(LIGHT, 0.0, 0.2, 0.8, 0);
+        let step = 0.6 / 127.0;
+        assert!((d.send(1) - step).abs() < 1e-9, "not 0.2");
+        assert!((d.send(2) - 2.0 * step).abs() < 1e-9);
+        assert_eq!(d.to_meet(), None, "it has hold");
+        // A tremble goes back as far as it went up: it never climbs by itself.
+        for _ in 0..20 {
+            d.send(3);
+            d.send(2);
+        }
+        assert!((d.value - 2.0 * step).abs() < 1e-9, "{}", d.value);
+        assert!((d.send(127) - 0.6).abs() < 1e-9);
+        assert!(d.send(0).abs() < 1e-9, "and all of it goes again");
+        // Coming down onto the bottom of such a range does not raise anything either.
+        let mut d = Desk::ranged(LIGHT, 0.0, 0.2, 0.8, 40);
+        assert_eq!(d.send(0), 0.0);
+    }
+
+    #[test]
+    fn no_message_raises_the_light_by_more_than_the_fader_went_up() {
+        for (min, max) in [(0.0, 1.0), (0.2, 0.8), (1.0, 0.0), (0.0, 2.0), (0.6, 0.1)] {
+            for start in [0.0, 0.33, 0.5, 1.0] {
+                let mut d = Desk::new(LIGHT, start);
+                d.map.set_range(0, min, max);
+                let step = (max - min).abs() / 127.0;
+                let (mut at, mut was) = (64_u32, None);
+                for i in 0..4000_u32 {
+                    at = (at * 73 + 41 + i / 7) % 128;
+                    let here = d.map.mappings[0].value_at(u8::try_from(at).unwrap());
+                    let before = d.value;
+                    let after = d.send(u8::try_from(at).unwrap()).clamp(0.0, 1.0);
+                    d.value = after;
+                    d.touch.landed(
+                        KNOB,
+                        &ParamAddress::parse(LIGHT).unwrap(),
+                        Some(&ParamValue::Number(after)),
+                    );
+                    let up = was.map_or(0.0, |was| f64::max(here - was, 0.0));
+                    assert!(after - before <= up + step + 1e-6, "{min}..{max} at {at}");
+                    was = Some(here);
+                    // Something else moves it now and then.
+                    if i % 97 == 0 {
+                        d.value = f64::from(i % 5) / 4.0;
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_second_fader_or_a_new_range_takes_the_first_ones_hold_away() {
+        let mut d = Desk::new(OTHER, 0.5);
+        d.send(64);
+        d.send(66);
+        let left = d.value;
+        // Another control moves it, this one goes elsewhere, and the value comes back.
+        d.value = 0.1;
+        assert_eq!(d.send(100), 0.1);
+        d.value = left;
+        assert_eq!(d.send(101), left, "it stands far from it");
+        // Its range is turned round under it: loud and quiet are the other way now.
+        let mut d = Desk::new(OTHER, 0.1);
+        d.send(13);
+        d.send(12);
+        let left = d.value;
+        d.map.set_range(0, 1.0, 0.0);
+        assert_eq!(d.send(13), left);
+    }
+
+    #[test]
+    fn it_is_said_once_that_a_fader_waits() {
+        let mut t = Touch::default();
+        assert!(t.waits_first_time());
+        assert!(!t.waits_first_time());
+        t.new_show();
+        assert!(!t.waits_first_time());
     }
 
     #[test]
@@ -329,11 +540,19 @@ mod tests {
             "/ambient/level",
             "/ambient/piece/sky/opacity",
             "/ambient/piece/sky/layer/stars/opacity",
+            "/source/bell/peak",
+            "/source/banner/image_peak",
+            "/source/snow/intensity",
+            "/source/clock/glow",
+            "/lightbar/brightness",
+            "/game/lamp/2/brightness",
         ] {
             assert!(light(yes), "{yes}");
         }
         for no in [
             OTHER,
+            "/source/logo/color/r",
+            "/ambient/presence/rest_level",
             "/output/left/gamma",
             "/output/left/contrast",
             "/output/left/blend/left/width",

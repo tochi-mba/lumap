@@ -225,6 +225,8 @@ fn a_control_is_learned_with_a_range_and_forgotten_alone() {
 
     // The range of a mapping is changed where it is.
     assert!(e.set_midi_range(0, 1.0, 0.0));
+    // Its place means another value now, so it is moved: up on the desk is darker here.
+    e.handle_midi_event(cc(8, 100), 0.0);
     e.handle_midi_event(cc(8, 127), 0.0);
     assert!(e.project.master.abs() < 1e-9, "upside down");
     assert!(!e.set_midi_range(7, 0.0, 1.0));
@@ -277,7 +279,7 @@ fn the_last_control_change_is_kept_in_plain_words() {
         "/show/master",
         MidiMode::Fader,
     );
-    // The first touch says no direction; the way down from there is followed at once.
+    // The first touch only says where it stands; the way down from there is followed at once.
     e.handle_midi_event(cc(7, 127), 0.0);
     e.handle_midi_event(cc(7, 0), 0.0);
     assert_eq!(e.last_patch.as_deref(), Some("/show/master = 0.00"));

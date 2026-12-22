@@ -96,11 +96,15 @@ or the phone remote. `/record/stop` and `/record/active 0` still stop one, and l
 
 **Touching a fader never makes the wall jump brighter.** A fader that stands somewhere else than the
 value does nothing until it gets there; its row says *Move the fader up to meet 60 %, or pull it down
-to dim*. From then on it moves the value, until something else does (a cue, the phone, the screen): then it has to meet it
-again. Making it darker never waits: pull a fader down that stands below Master, an opacity, a
-surface's level, a projector's brightness or colour, or the ambient brightness, and the light follows
-at once. The first touch after lumap starts or the port is opened only tells it where the fader
-stands. The faders of older shows do the same.
+to dim*, and a message says so the first time. From then on it moves the value, until something else
+does (a cue, the phone, the screen): then it has to meet it again. Making it darker does not wait:
+pull a fader down that stands below Master, an opacity, a surface's level, a projector's brightness or
+colour, the ambient brightness, a lamp's brightness, or a source's peak, intensity or glow, and the
+light follows from the second step down. One step is taken for a fader that trembles, so a fader one
+step from its end has to go up a little first. The first touch after lumap starts or the port is
+opened only tells it where the fader stands. A fader whose range starts above the value raises it
+from where it is, by as much as you move the fader. Less opacity on a dark layer shows more of what is
+behind it, which can be brighter. The faders of older shows do the same.
 
 Knobs that turn round and round without an end, and faders that send pitch bend, are not supported
 yet.

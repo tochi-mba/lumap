@@ -205,8 +205,8 @@ impl Project {
     }
 
     /// Whether the number at `address` is a level of light: one the renderers multiply the whole
-    /// picture, one projector's picture or one layer by, so that lower is darker and 0 is none.
-    /// Contrast and gamma are not: lower can be brighter there.
+    /// picture, one projector's picture, one layer, what one source draws or a lamp by, so that
+    /// lower is darker. Contrast and gamma are not (lower can be brighter there), nor is a colour.
     #[must_use]
     pub fn is_light_level(address: &ParamAddress) -> bool {
         let segs: Vec<&str> = address.segments().iter().map(String::as_str).collect();
@@ -219,6 +219,9 @@ impl Project {
                 | ["ambient", "level"]
                 | ["ambient", "piece", _, "opacity"]
                 | ["ambient", "piece", _, "layer", _, "opacity"]
+                | ["source", _, "peak" | "image_peak" | "intensity" | "glow"]
+                | ["lightbar", "brightness"]
+                | ["game", "lamp", _, "brightness"]
         )
     }
 

@@ -82,3 +82,60 @@ one message more first (`a_live_show_keeps_its_mapping_and_says_why_nothing_was_
 
 Map mode, the clear-move rule and names instead of numbers, lights back, several devices, starter maps;
 and pitch bend, endless knobs and "may jump", which need a schema bump, a migrate arm and an old-file test.
+
+## Second reading 2026-12-22
+
+Read, not built. The rule was written again as a small Python model of `touch.rs` and run over
+sequences of messages; the table is that model's output, not lumap's.
+
+| Fader, value | Before this reading | Now |
+|---|---|---|
+| slow up 10 to 127, value 0.5 | waits, then follows | the same |
+| slow down from 127, value 0.5 | 0.004 brighter where they met | never brighter |
+| slow down from 50, value 0.8 | dims at 49 | dims at 48: one step later |
+| fast pull 127, 90, 40, 0, value 1 | 0.71, 0.31, 0 | the same |
+| 90, 40, 0 as the first messages, value 1 | 1, 0.31, 0 | the same |
+| rests: 50, 49, 50, 49, value 0.8 | **drops to 0.39 by itself** | stays 0.8 |
+| rests: 50, 51, 50, 49, value 0.8 | **drops to 0.39 by itself** | **still drops to 0.39** (51 to 49 is two steps) |
+| 120, 60, a cue raises 0.2 to 0.9, then 61, 60 | drops to 0.47 | stays 0.9 |
+| rests at 1, pulled to 0, value 0.8 | 0 | **stays 0.8** (one step is all there is) |
+| first message is 0, value 0.8 | stays 0.8 | stays 0.8 |
+| one push 10 to 127, value 0.5 | 1.0 (up 0.5; the fader went up 0.92) | the same: the rule allows it |
+| range 0.2 to 0.8, value 0, pushed up | **jumps to 0.2** | 0.005 a step, 0.6 at the top, 0 again at the bottom |
+| upside down (1 to 0), value 0.8 | the light's direction, right | the same |
+| two faders on one value, the first one elsewhere, value back where it left it | **0.5 to 0.8 at a touch** | waits |
+| one fader on two values | each waits for itself | the same |
+
+20,000 random runs of 60 messages, ranges short and upside down, values changed meanwhile: the light
+rose by at most the fader's own movement plus one step (it was up to 111 steps more). 10,003 random
+pulls to the dark end reached 0 except where the whole pull was one step.
+
+Fixed in `touch.rs` and its users:
+
+- The lead's (a): two steps down from the highest place (`CLEAR_PULL`), measured from where the fader
+  goes below the value, in the light's direction. The words "or pull it down to dim" are not shown
+  when fewer than two steps are left.
+- The lead's (b): brighter by at most the fader's own movement. A fader above its value because of its
+  range goes up and down with it by steps.
+- A fader has hold only while it stands where it left the value too, so another fader, undo or a new
+  range cannot hand it a jump.
+- `is_light_level` gains a source's `peak`, `image_peak`, `intensity` and `glow`, and the brightness of
+  the room lamp and of each lamp. Not in it: colours (`/source/<id>/color/*`, `/lightbar/r|g|b`),
+  `/ambient/presence/rest_level` and `/ambient/last_light/glow` (levels for later), rates, fade times.
+- The first time a fader waits after the port is opened, the status line (and so the message in the
+  corner) says it, for old shows too.
+
+Read and right: Blackout from a pad is a switch and never passes this rule; nothing of the refusal of
+recording by MIDI is left (`/record/*` from OSC is refused in `run_osc` only); no type that is written
+to the show file changed, so the current release opens a show saved here. The three tests changed by
+the writer expect the rule. This reading changed one more
+(`a_control_is_learned_with_a_range_and_forgotten_alone`): the same place sent again after the range is
+turned round is no movement, so the test moves the fader.
+
+Not changed: a pad's strength mapped as a fader still jumps (it has no place); a fader that trembles
+stops a timed Master fade, as any message from it does.
+
+For the lane, first: `cargo check -p lumap-core -p lumap-control -p lumap-session -p lumap-app --all-features --all-targets`,
+then `cargo nextest run -p lumap-core --all-features -E 'test(/midimap/)'`. Most likely not to compile:
+`Touch::patches` (the tuple in `if let`), `say_a_fader_waits` (`?` inside `find_map`), the random test
+`no_message_raises_the_light_by_more_than_the_fader_went_up` (casts). To make again: `cargo xtask docs`.
