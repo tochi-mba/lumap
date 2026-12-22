@@ -2874,7 +2874,7 @@ Used on: [Zones and gestures](../interactive/zones-and-gestures.md).
 
 ### cue
 
-A stored state of the whole show: every surface's strength, the master, the room lamp. Store this look makes one.
+A stored state of the whole show: every surface's strength, the projectors' levels, the room lamp. Store this look makes one.
 
 More about it: [Cues and GO](../perform/cues.md).
 

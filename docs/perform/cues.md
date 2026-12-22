@@ -6,8 +6,8 @@ related: [self-running-list.md, console.md]
 
 Keep a look as a cue, and fade from one to the next.
 
-A **cue** is a snapshot of the look (every surface's opacity and visibility, the projectors' levels,
-whether films play, loop and how fast, and the room lamp) plus a fade time.
+A **cue** is a snapshot of the look (every surface's opacity and visibility, whether each projector
+is on and its levels, whether films play, loop and how fast, and the room lamp) plus a fade time.
 
 - **Keep this look as a new cue** (Perform, *Cues*) keeps the live look as a new cue after the selected
   one, with the name and fade typed above it (in [a list that runs itself](self-running-list.md),

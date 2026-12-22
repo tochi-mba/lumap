@@ -18,7 +18,8 @@ tests and have someone who did not write it read it. The other parts are their o
 and `cue-save-line-undo-and-remove`.
 
 Done: a cue with a hand-written address (one a new cue does not store) keeps it after *Save what
-is on now into this cue*, from the button and from the menu; an address a new cue does store is
+is on now into this cue*, from the button and from the menu, except that a colour or a speed takes
+what is on now; an address a new cue does store is
 updated; the status line says what changed and what was kept; one undo takes it back.
 
 ## Docs & ADRs to update

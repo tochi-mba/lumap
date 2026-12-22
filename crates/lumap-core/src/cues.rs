@@ -1,7 +1,7 @@
 //! Cues: stored looks, and the runner that crossfades between them.
 //!
-//! A cue is a snapshot of live parameters (opacities, visibility, levels, blackout,
-//! transport). GO fades from the current values to the cue's values over the cue's fade time:
+//! A cue is a snapshot of live parameters (opacities, visibility, levels, transport, the
+//! room lamp). GO fades from the current values to the cue's values over the cue's fade time:
 //! numbers interpolate, booleans switch half way. A cue with a follow time sends the next cue
 //! by itself that many seconds after its own GO, so a list of them plays as a show with nobody
 //! at the keyboard. The runner is pure: it is fed the clock and yields patches, so it is tested

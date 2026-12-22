@@ -343,7 +343,7 @@
   {"name": "pinch", "also": [], "how": "H", "goes_to": "interactive/hands.md", "group": "Games and people", "says": "Thumb and finger together. It draws, or grabs a corner on the wall."},
   {"name": "Camera learn", "also": [], "how": "W", "goes_to": "interactive/zones-and-gestures.md", "group": "Games and people", "says": "Ties a place in the camera's picture, or a sign of your hand, to a control in lumap."},
   {"name": "hand model", "also": [], "how": "W", "goes_to": "interactive/hands.md", "group": "Games and people", "says": "The file that teaches lumap what a hand looks like. It runs on your computer and sends nothing out."},
-  {"name": "cue", "also": [], "how": "W", "goes_to": "perform/cues.md", "group": "Running the show", "says": "A stored state of the whole show: every surface's strength, the master, the room lamp. Store this look makes one."},
+  {"name": "cue", "also": [], "how": "W", "goes_to": "perform/cues.md", "group": "Running the show", "says": "A stored state of the whole show: every surface's strength, the projectors' levels, the room lamp. Store this look makes one."},
   {"name": "fade", "also": [], "how": "H", "goes_to": "perform/cues.md", "group": "Running the show", "says": "The seconds a cue takes to arrive from the one before."},
   {"name": "GO", "also": [], "how": "N", "goes_to": "perform/cues.md", "group": "Running the show", "says": "The button, and Space, that fades to the next cue."},
   {"name": "follow-on", "also": [], "how": "W", "goes_to": "perform/self-running-list.md", "group": "Running the show", "says": "A cue that starts by itself when the one before has finished, so the list of cues runs itself."},
