@@ -65,8 +65,8 @@ with it. Presence never starts an action camera by itself: its one picture is yo
 Under the cameras on Rig's Camera card, *Who sees what* draws a small map of each scanned
 projector's picture, with your surfaces outlined on it. Each camera's part has lines in its own
 direction, so where two cameras see the same place the lines cross. Plain grey is where no camera
-sees: hands and shadows do nothing there. The same is said in words under the map, such as *Right
-third: no camera sees this.*
+sees, or where none could read the scan, as on a shiny patch: hands and shadows do nothing there.
+The same is said in words under the map, such as *Right third: no camera sees this.*
 
 With more than one camera, press a camera's name to see only its part, and again to see all of
 them. A camera more than half a second behind the projectors is named too: it can tell who is there,

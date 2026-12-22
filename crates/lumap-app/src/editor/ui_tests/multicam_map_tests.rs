@@ -450,6 +450,20 @@ fn a_second_camera_fills_the_map_and_can_be_shown_alone() {
 }
 
 #[test]
+fn a_scan_of_another_camera_says_nothing_about_what_is_unseen() {
+    let (mut editor, _, _) = multicam_editor_reading((12, 24));
+    scanned_with_main(&mut editor);
+    editor.project.camera.device = "Swapped in later (who sees test)".into();
+    let mut h = harness(editor);
+    workspace(&mut h, "Rig");
+    assert!(h
+        .query_by_label_contains("The last scan has nothing from Swapped in later")
+        .is_some());
+    assert!(h.query_by_label_contains("Map of what each").is_none());
+    assert!(h.query_by_label_contains("camera sees this").is_none());
+}
+
+#[test]
 fn without_a_scan_the_camera_card_says_what_one_would_show() {
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Rig");

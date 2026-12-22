@@ -25,11 +25,11 @@ const COLS: usize = 16;
 const ROWS: usize = 9;
 /// Places read across and down one box. One place alone may be a speck the scan missed.
 const READS: usize = 4;
-/// The share of a map that counts as all of it: the edge of a picture is often lost.
-const ALL: f64 = 0.95;
-/// The share of a third that no camera sees from which the whole third is said to be unseen, and
-/// from which it is mentioned at all.
-const WHOLE: f64 = 0.75;
+/// The share of a map from which a camera sees nearly all: the edge of a picture is often lost.
+const NEARLY: f64 = 0.95;
+/// The share of a third that no camera sees from which that is said to be most of it, and from
+/// which it is mentioned at all.
+const MOST: f64 = 0.75;
 const SOME: f64 = 0.1;
 
 /// A camera that is there to see the wall: the key the hub opens it by, and its name.
@@ -55,10 +55,24 @@ fn watchers(editor: &Editor, device: &str) -> Vec<Watcher> {
         key: slot.hub_key(),
         name: slot.name.clone(),
     });
-    std::iter::once(main)
+    let mut cameras: Vec<Watcher> = std::iter::once(main)
         .chain(extra.filter(|w| w.key != device))
         .filter(|w| setup.looks_at(&w.key) == LooksAt::Wall)
-        .collect()
+        .collect();
+    tell_apart(&mut cameras);
+    cameras
+}
+
+/// Numbers the cameras that share a name (*Add camera* offers the same one each time), so that
+/// every button and sentence is about one of them.
+fn tell_apart(cameras: &mut [Watcher]) {
+    let names: Vec<String> = cameras.iter().map(|c| c.name.clone()).collect();
+    for (i, camera) in cameras.iter_mut().enumerate() {
+        let before = names[..i].iter().filter(|n| **n == names[i]).count();
+        if before > 0 {
+            camera.name = format!("{} {}", names[i], before + 1);
+        }
+    }
 }
 
 /// Which boxes of the projector's picture the camera behind `map` read, row by row.
@@ -93,16 +107,18 @@ fn seen_by(scan: &ScanData, camera: &str, main: bool) -> Option<Vec<bool>> {
 fn camera_words(name: &str, seen: Option<&[bool]>) -> String {
     let Some(seen) = seen else {
         return format!(
-            "The last scan has nothing from {name}: it was not there, or it does not see this \
-             picture. Scan again to know."
+            "The last scan has nothing from {name}: it was not there, was turned since, or does \
+             not see this picture. Scan again to know."
         );
     };
     let count = seen.iter().filter(|s| **s).count();
     let share = count as f64 / seen.len().max(1) as f64;
     if count == 0 {
         format!("{name} sees none of the picture.")
-    } else if share >= ALL {
+    } else if count == seen.len() {
         format!("{name} sees all of the picture.")
+    } else if share >= NEARLY {
+        format!("{name} sees nearly all of the picture.")
     } else {
         let percent = (share * 100.0).round().max(1.0);
         format!("{name} sees about {percent}% of the picture.")
@@ -111,6 +127,9 @@ fn camera_words(name: &str, seen: Option<&[bool]>) -> String {
 
 /// Where no camera sees the picture, a third at a time, from the boxes `any` camera sees.
 fn unseen_words(any: &[bool]) -> Vec<String> {
+    if !any.contains(&true) {
+        return vec!["No camera sees this picture.".into()];
+    }
     let thirds = [("Left", 0..5), ("Middle", 5..11), ("Right", 11..COLS)];
     let unseen = thirds.map(|(name, cols)| {
         let boxes = any.iter().enumerate();
@@ -119,14 +138,17 @@ fn unseen_words(any: &[bool]) -> Vec<String> {
         let all = seen.len() + missed.len();
         (name, missed.len() as f64 / all.max(1) as f64)
     });
-    if unseen.iter().all(|(_, share)| *share >= WHOLE) {
-        return vec!["No camera sees this picture.".into()];
-    }
     unseen
         .into_iter()
         .filter(|(_, share)| *share >= SOME)
         .map(|(name, share)| {
-            let what = if share >= WHOLE { "this" } else { "part of it" };
+            let what = if share >= 1.0 {
+                "this"
+            } else if share >= MOST {
+                "most of it"
+            } else {
+                "part of it"
+            };
             format!("{name} third: no camera sees {what}.")
         })
         .collect()
@@ -168,6 +190,7 @@ pub fn section(ui: &mut egui::Ui, editor: &Editor, state: &mut CamerasUiState, d
     }
     let only = state.who_sees_only.as_deref();
     let only = only.filter(|k| cameras.len() > 1 && cameras.iter().any(|c| c.key == *k));
+    let mut drawn = false;
     for scan in &scans {
         let seen: Vec<Option<Vec<bool>>> = cameras
             .iter()
@@ -185,12 +208,19 @@ pub fn section(ui: &mut egui::Ui, editor: &Editor, state: &mut CamerasUiState, d
             .filter(|(k, _)| only.is_none_or(|o| cameras[*k].key == o))
             .filter_map(|(k, s)| Some((k, s.as_deref()?)))
             .collect();
-        map(ui, editor, scan, &parts, &any);
+        // With nothing from any camera, an all grey map would say more than the scan knows.
+        let known = seen.iter().any(Option::is_some);
+        if known {
+            map(ui, editor, scan, &parts, &any);
+            drawn = true;
+        }
         for (camera, seen) in cameras.iter().zip(&seen) {
             say(ui, &camera_words(&camera.name, seen.as_deref()));
         }
-        for words in unseen_words(&any) {
-            say(ui, &words);
+        if known {
+            for words in unseen_words(&any) {
+                say(ui, &words);
+            }
         }
     }
     for camera in &cameras {
@@ -199,7 +229,9 @@ pub fn section(ui: &mut egui::Ui, editor: &Editor, state: &mut CamerasUiState, d
             say(ui, &words);
         }
     }
-    ui.add(egui::Label::new(RichText::new(KEY).weak().small()).wrap());
+    if drawn {
+        ui.add(egui::Label::new(RichText::new(KEY).weak().small()).wrap());
+    }
 }
 
 /// Each camera with its lines; pressing one shows only its part, pressing it again all of them.
@@ -313,12 +345,42 @@ mod tests {
             unseen_words(&columns(0..0)),
             ["No camera sees this picture."]
         );
+        // One of the right third's five columns is seen: not "this", and not the whole picture.
+        assert_eq!(
+            unseen_words(&columns(0..12)),
+            ["Right third: no camera sees most of it."]
+        );
+        let top_row: Vec<bool> = (0..ROWS * COLS).map(|i| i < COLS).collect();
+        assert_eq!(
+            unseen_words(&top_row),
+            ["Left", "Middle", "Right"].map(|t| format!("{t} third: no camera sees most of it."))
+        );
+    }
+
+    #[test]
+    fn two_cameras_of_one_name_are_told_apart() {
+        let mut cameras = ["Second view", "Phone", "Second view", "Second view"].map(|name| {
+            let (key, name) = (String::new(), name.to_string());
+            Watcher { key, name }
+        });
+        tell_apart(&mut cameras);
+        let names = cameras.map(|c| c.name);
+        assert_eq!(
+            names,
+            ["Second view", "Phone", "Second view 2", "Second view 3"]
+        );
     }
 
     #[test]
     fn a_camera_says_how_much_it_sees() {
         let says = |cols| camera_words("Phone", Some(&columns(cols)));
         assert_eq!(says(0..COLS), "Phone sees all of the picture.");
+        let mut but_one = columns(0..COLS);
+        but_one[0] = false;
+        assert_eq!(
+            camera_words("Phone", Some(&but_one)),
+            "Phone sees nearly all of the picture."
+        );
         assert_eq!(says(0..8), "Phone sees about 50% of the picture.");
         assert_eq!(says(0..0), "Phone sees none of the picture.");
         assert!(camera_words("Phone", None).starts_with("The last scan has nothing from Phone"));
