@@ -1,32 +1,25 @@
 ---
 id: gpu-parity-proved-where-shows-run
-title: GPU against oracle is required on Windows, and the goldens cover what they miss
+title: The Windows test job names its DirectX 12 adapter and passes the four new GPU cases
 status: open
 priority: 2
 area: render
-files: [crates/lumap-render/tests/golden.rs]
+files: [.github/workflows/ci.yml, crates/lumap-render/tests/golden.rs]
 depends: []
 added: 2026-12-20
 ---
-Review 2026-12-20 (render). Parity is required only on lavapipe (ci.yml 179-186; golden.rs 64-73 skips silently): set LUMAP_REQUIRE_GPU=1 on the Windows job if it finds an adapter. tests/proptest_robustness.rs 17-60 uses only axis-aligned rectangles, passes when the scene fails to build and never runs the GPU: four free corners, GPU comparison, assert on failed warps. Thresholds::GPU lets 1 percent of pixels be arbitrarily wrong and every golden is 256x144 (compare.rs 58-70): bound contiguous over-tolerance pixels and add one 1920x1080 case. No GPU-vs-oracle case for sharpen without linear light, mirrored meshes, night filter and sliver, sketch overlays.
+Written, not yet run on Windows. What is left is to see it pass there; there is no code to write unless it does not.
 
-Detail added 2026-12-22 (checked against the code by grep, nothing run).
+**Done already (2026-12-22):** .github/workflows/ci.yml sets LUMAP_REQUIRE_GPU=1 on the Windows test job, and the step "Say which graphics adapter the GPU tests ran on" puts the adapter in the log and the job summary. crates/lumap-render/tests/golden.rs has the four missing GPU-against-oracle cases, which pass on Linux's lavapipe. The property test and the threshold with the big golden are to-dos of their own: gpu-parity-property-test-four-corners and gpu-parity-clusters-and-full-hd-golden.
 
-**What is wanted, in full:** lumap draws each frame twice in tests: with the graphics card and with a slow, exact renderer (the oracle), and compares. That comparison is only forced on Linux's software driver. Shows run on Windows cards, where a missing adapter makes the test pass without running. And the comparison has holes. Close them.
+**Done looks like:** in a full run of the pull request, the job "Tests (windows-latest)":
+- shows the line `GPU parity runs on: ...` naming a Dx12 adapter, in that step's log and in the job summary;
+- passes these four in lumap-render::golden: a_mirrored_mesh_is_drawn_the_same_on_the_gpu_as_in_the_oracle, sharpening_without_linear_light_is_the_same_on_the_gpu_as_in_the_oracle, the_night_filter_and_its_sliver_are_the_same_on_the_gpu_as_in_the_oracle, a_sketch_on_a_surface_is_the_same_on_the_gpu_as_in_the_oracle.
 
-**Where it lives:** `LUMAP_REQUIRE_GPU` is set in .github/workflows/ci.yml (lines 188 and 248) and read in crates/lumap-render/tests/golden.rs (line 21 on); `Thresholds::GPU` is in crates/lumap-render/src/compare.rs (line 66); crates/lumap-render/tests/proptest_robustness.rs; goldens in tests/golden/ at 256x144.
+Then delete this file. Other tests failing in that job do not matter here. If one of the four fails there, one of the two renderers is wrong: never loosen a tolerance. If the line says "no adapter: parity not proved here", the runner has lost its adapter: say so to whoever leads, and do not take the requirement away.
 
-**No UI:** nothing a person sees changes. It is tests and CI. The person's gain is that a picture wrong on a Windows card is caught before a release.
-
-**Done looks like:**
-- The Windows CI job sets `LUMAP_REQUIRE_GPU=1` when it has an adapter, and says in its log which adapter ran; if GitHub's Windows runner has none, the job says "no adapter: parity not proved here" in words, never a silent pass.
-- The property test uses four free corners, compares GPU with oracle, and fails when a warp cannot be built instead of passing.
-- `Thresholds::GPU` bounds how many wrong pixels may touch each other, and one 1920x1080 golden exists.
-- New GPU-against-oracle cases: sharpen without linear light, mirrored meshes, the night filter with a sliver, sketch overlays.
-- `gpu_matches_software_oracle` stays green. A reviewer who did not write it reads the tests (rendering).
-
-**Split when taken:** 1. CI on Windows. 2. The property test. 3. The threshold and the big golden. 4. The four missing cases.
+**No UI:** nothing a person sees changes.
 
 ## Docs & ADRs to update
 
-- CHANGELOG.md if a person would notice; the page that describes it.
+- None: tests and CI only.
