@@ -105,6 +105,7 @@ fn over_the_wall(truth: &Homography) -> impl Iterator<Item = (Vec2, Vec2)> + '_ 
 fn a_bad_quarter_that_says_so_no_longer_bends_the_wall() {
     // 2 px is inside what any reading may miss the wall by (0.6 % of 640 is 3.8), so the search
     // cannot throw the bad quarter out: only the weights can keep it from pulling.
+    // Measured 2026-12-22: 1.303 px by bands, 0.432 px by errors.
     let (corr, layer) = made([2.0, -2.0], [2.5; 2]);
     let truth = leaning();
     let by_band = miss(
@@ -115,7 +116,6 @@ fn a_bad_quarter_that_says_so_no_longer_bends_the_wall() {
         &wall_with_errors(&corr, None, Some(&layer)).unwrap().map,
         over_the_wall(&truth),
     );
-    println!("wall off by {by_band:.3} px by bands, {by_error:.3} px by errors");
     assert!(by_band > 0.5, "the bad quarter must pull: {by_band:.3}");
     assert!(
         by_error < by_band / 2.0,
@@ -127,6 +127,7 @@ fn a_bad_quarter_that_says_so_no_longer_bends_the_wall() {
 fn a_reading_unsure_across_still_counts_down() {
     // Every reading of the top half is lost across (20 px off) and right down. With one weight
     // for both axes the top half has to be thrown away whole or believed whole.
+    // Measured 2026-12-22: 0.0005 px off down with a weight an axis, 0.0030 px with one.
     let truth = leaning();
     let (mut pairs, mut each, mut worse) = (Vec::new(), Vec::new(), Vec::new());
     for (k, (c, p)) in over_the_wall(&truth).enumerate() {
@@ -157,7 +158,6 @@ fn a_reading_unsure_across_still_counts_down() {
         f64::sqrt(sum / n)
     };
     let (own, one) = (down(&each), down(&worse));
-    println!("top half off by {own:.4} px down with a weight an axis, {one:.4} px with one");
     assert!(own < one / 2.0, "{own:.4} px, {one:.4} px");
 }
 
@@ -260,7 +260,6 @@ fn a_well_read_drawn_room_keeps_as_good_a_wall_by_its_errors() {
             "room {k}: {bands:.4} px by bands, {errors:.4} px by errors"
         ));
     }
-    println!("{}", report.join("\n"));
     assert!(judged >= 8, "{}", report.join("\n"));
     assert_eq!(worse, 0, "{}", report.join("\n"));
 }
