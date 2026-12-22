@@ -1,0 +1,128 @@
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
+
+use super::*;
+use crate::room_fx::wonder_kit::fixture::{bare, lit, reads_the_room, room};
+use crate::room_fx::{Lamp, Lamps};
+
+#[test]
+fn the_blueprint_reads_the_room() {
+    reads_the_room(Blueprint::new, 40);
+}
+
+#[test]
+fn the_pen_draws_the_shelf_then_its_construction_lines_cross_the_wall() {
+    let fields = room(0);
+    let mut bp = Blueprint::new(&fields, 1);
+    assert!(bp.line_count() > 200);
+    // The shelf: two construction lines, a dimension line and two ticks.
+    assert_eq!(bp.mark_count(), 5);
+    let mut out = Rgba::default();
+    let step = Drive {
+        dt: 0.1,
+        ..Drive::default()
+    };
+    let mut drawn = Vec::new();
+    let mut guide_at = None;
+    let mut inside = 0;
+    for i in 0..600 {
+        bp.render(&mut out, &fields, &step);
+        drawn.push(lit(&out));
+        if i == 150 {
+            // Fifteen seconds in, the drawing is done: what stands off the wall is hatched.
+            inside = (104..126)
+                .flat_map(|x| (44..66).map(move |y| (x, y)))
+                .filter(|(x, y)| out.get(*x, *y)[3] > 0)
+                .count();
+        }
+        // Far right of the shelf's end, on its line, and on no edge of the room.
+        if guide_at.is_none() && out.get(140, 30)[3] > 0 {
+            guide_at = Some(i);
+        }
+    }
+    // The drawing grows as the pen runs.
+    assert!(drawn[10] < drawn[30], "{} then {}", drawn[10], drawn[30]);
+    assert!(
+        guide_at.is_some(),
+        "the shelf's construction line reaches across the wall"
+    );
+    let guide_at = guide_at.unwrap();
+    assert!(guide_at > 5, "not before the shelf is drawn");
+    assert!(inside > 20, "{inside} hatched pixels in the box");
+    // Then the pen lifts the drawing off, and the wall is bare for a moment.
+    let mut bare_seen = false;
+    for _ in 0..3000 {
+        bp.render(&mut out, &fields, &step);
+        if lit(&out) == 0 {
+            bare_seen = true;
+            break;
+        }
+    }
+    assert!(bare_seen);
+}
+
+#[test]
+fn a_bare_wall_has_nothing_to_draw_and_a_trigger_starts_over() {
+    let fields = bare();
+    let mut bp = Blueprint::new(&fields, 1);
+    assert_eq!(bp.line_count(), 0);
+    let mut out = Rgba::default();
+    bp.render(&mut out, &fields, &Drive::default());
+    assert_eq!(lit(&out), 0);
+    let fields = room(1);
+    let mut bp = Blueprint::new(&fields, 1);
+    let run = |bp: &mut Blueprint, out: &mut Rgba, trigger: f32| {
+        bp.render(
+            out,
+            &fields,
+            &Drive {
+                dt: 0.1,
+                trigger,
+                ..Drive::default()
+            },
+        );
+        lit(out)
+    };
+    for _ in 0..50 {
+        run(&mut bp, &mut out, 0.0);
+    }
+    let before = lit(&out);
+    let after = run(&mut bp, &mut out, 1.0);
+    assert!(
+        after < before,
+        "a pulled trigger starts a new drawing: {after} < {before}"
+    );
+}
+
+/// Controllers at these places, numbered in order, one of them (if any) just pulled.
+fn lamps(at: &[[f32; 2]], pulled: Option<usize>) -> Lamps {
+    at.iter()
+        .enumerate()
+        .map(|(i, pos)| Lamp {
+            number: i as u8,
+            pos: *pos,
+            rgb: [1.0, 0.0, 0.0],
+            trigger: if pulled == Some(i) { 1.0 } else { 0.0 },
+            ..Lamp::default()
+        })
+        .collect()
+}
+
+#[test]
+fn every_controller_is_measured_from_the_nearest_edge() {
+    let f = room(0);
+    let mut print = Blueprint::new(&f, 1);
+    let mut out = Rgba::default();
+    let at = [[50.0, 60.0], [140.0, 15.0]];
+    let drive = Drive {
+        lamps: lamps(&at, None),
+        ..Drive::default()
+    };
+    print.render(&mut out, &f, &drive);
+    for p in at {
+        let mark = out.get(p[0] as u32, p[1] as u32);
+        assert!(mark[3] > 0 && mark[0] > mark[2], "{mark:?} in its own red");
+    }
+    // Half way from the first one up to the shelf (row 30): on its dimension line.
+    let line = (48..53).any(|x| out.get(x, 45)[3] > 0);
+    assert!(line);
+}

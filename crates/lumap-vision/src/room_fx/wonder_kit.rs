@@ -1,0 +1,566 @@
+//! What the room wonders share (Rising tide, Blueprint, Laser sweep, Creeping frost, Window
+//! light, Hanging lanterns, Peekaboo, Corner cobwebs, Black hole, Thunderstorm): the one call
+//! every one of them answers, a hash and a smooth noise that the same seed always gives
+//! the same way, the rising edge of a beat or a trigger, and the shadows the room's real
+//! relief casts from a light.
+//!
+//! Each wonder reads a scan's [`RoomFields`] (worked out once per scan) and the
+//! [`Drive`] of the light and relief effects each frame, and draws light on true black.
+
+use super::light_kit::{unit, Drive};
+use super::nature::apply_clutter_mask;
+use super::{Lamp, Lamps, MAX_LAMPS};
+use crate::image::Rgba;
+use crate::paint::light;
+use crate::room_fields::{Field, RoomFields};
+
+/// How high a level ledge or lip stands off the wall for the shadows it casts, on the scan's
+/// 0 to 1 scale of relief: the scan names it as something that stands out, not how far.
+pub const LEDGE_HEIGHT: f32 = 0.35;
+/// The most steps a shadow ray takes toward its light.
+const SHADOW_STEPS: u32 = 160;
+/// How hard a ray that passes under the relief is shadowed: a ray this far under (in relief)
+/// is in full shadow, so the shadow's edge is soft.
+const SHADOW_SOFT: f32 = 12.0;
+
+/// One of the room wonders: it moves one frame on and draws it into `out`.
+pub trait Wonder: Send {
+    /// Moves the effect one frame on (by `drive.dt`) and draws it into `out`, at the size of
+    /// `fields`.
+    fn render(&mut self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>);
+}
+
+/// 32 well-mixed bits from two numbers and a seed: the same three give the same bits.
+#[inline]
+pub(crate) fn hash(a: u32, b: u32, seed: u32) -> u32 {
+    let mut h = a.wrapping_mul(0x8da6_b343)
+        ^ b.wrapping_mul(0xd816_3841)
+        ^ seed.wrapping_mul(0xcb1a_b31f).rotate_left(7);
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7feb_352d);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x846c_a68b);
+    h ^= h >> 16;
+    h
+}
+
+/// A number from 0 up to (not including) 1 from two numbers and a seed.
+#[inline]
+pub(crate) fn hash01(a: u32, b: u32, seed: u32) -> f32 {
+    (hash(a, b, seed) >> 8) as f32 / (1u32 << 24) as f32
+}
+
+/// Smooth value noise from 0 to 1 at `(x, y)`, one cell per unit: the same seed gives the
+/// same hills everywhere.
+#[inline]
+pub(crate) fn noise(x: f32, y: f32, seed: u32) -> f32 {
+    if !x.is_finite() || !y.is_finite() {
+        return 0.5;
+    }
+    let (fx, fy) = (x.floor(), y.floor());
+    let (ix, iy) = (fx as i32 as u32, fy as i32 as u32);
+    let (tx, ty) = (x - fx, y - fy);
+    let (sx, sy) = (tx * tx * (3.0 - 2.0 * tx), ty * ty * (3.0 - 2.0 * ty));
+    let at = |dx: u32, dy: u32| hash01(ix.wrapping_add(dx), iy.wrapping_add(dy), seed);
+    let top = at(0, 0) + (at(1, 0) - at(0, 0)) * sx;
+    let bottom = at(0, 1) + (at(1, 1) - at(0, 1)) * sx;
+    top + (bottom - top) * sy
+}
+
+/// Smooth step from 0 at `e0` to 1 at `e1`.
+#[inline]
+pub(crate) fn ease(e0: f32, e1: f32, x: f32) -> f32 {
+    let span = e1 - e0;
+    if span.abs() < 1e-9 {
+        return if x < e0 { 0.0 } else { 1.0 };
+    }
+    let t = unit((x - e0) / span);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The moment something goes over a mark: a trigger being pulled.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Rising {
+    over: bool,
+}
+
+impl Rising {
+    /// True the first frame `level` is over `mark`, false while it stays over.
+    pub(crate) fn hit(&mut self, level: f32, mark: f32) -> bool {
+        let over = level > mark;
+        let fresh = over && !self.over;
+        self.over = over;
+        fresh
+    }
+}
+
+/// How far the sound must jump for a beat. At the default audio reactivity a beat is worth
+/// 0.3 of the drive, so this hears one well below that too.
+const BEAT_JUMP: f32 = 0.1;
+/// The drive over which a beat counts as a loud one: at the default audio reactivity (where
+/// the most it reads is 0.5), a beat in a full passage of a song.
+const LOUD: f32 = 0.4;
+
+/// What just happened, this frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Moment {
+    /// A beat landed.
+    pub beat: bool,
+    /// It was a loud one.
+    pub loud: bool,
+    /// A controller's trigger was pulled.
+    pub pulled: bool,
+}
+
+/// Hears the beats and the trigger pulls in the drive. A beat is a jump up from the lowest the
+/// sound has been since the last one, so it is heard over a loud passage's steady level too.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Moments {
+    low: f32,
+    trigger: Rising,
+}
+
+impl Moments {
+    /// What just happened.
+    pub(crate) fn read(&mut self, drive: &Drive<'_>) -> Moment {
+        let level = unit(drive.audio);
+        self.low = self.low.min(level);
+        let beat = level - self.low > BEAT_JUMP;
+        if beat {
+            self.low = level;
+        }
+        Moment {
+            beat,
+            loud: beat && level > LOUD,
+            pulled: self.trigger.hit(unit(drive.trigger), 0.9),
+        }
+    }
+}
+
+/// Hears each located controller's own trigger, told apart by its number.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Pulls([Rising; MAX_LAMPS]);
+
+impl Pulls {
+    /// Those of `lamps` whose trigger was pulled this frame.
+    pub(crate) fn fresh(&mut self, lamps: &Lamps) -> Lamps {
+        let mut fired = [false; MAX_LAMPS];
+        for (i, (rising, fired)) in self.0.iter_mut().zip(&mut fired).enumerate() {
+            let level = lamps
+                .iter()
+                .filter(|l| usize::from(l.number) % MAX_LAMPS == i)
+                .map(|l| unit(l.trigger))
+                .fold(0.0, f32::max);
+            *fired = rising.hit(level, 0.9);
+        }
+        lamps
+            .iter()
+            .filter(|l| fired[usize::from(l.number) % MAX_LAMPS])
+            .copied()
+            .collect()
+    }
+}
+
+/// The colour of `lamp`'s light bar at full brightness; `None` when it is dark.
+pub(crate) fn bar_colour(lamp: &Lamp) -> Option<[f32; 3]> {
+    let most = lamp.rgb.iter().copied().fold(0.0, f32::max);
+    (most > 0.05).then(|| lamp.rgb.map(|v| unit(v / most)))
+}
+
+/// Finishes a wonder's frame: straight alpha, and nothing on the scan's clutter where the
+/// show keeps it dark.
+pub(crate) fn finish(out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>) {
+    light::finish(out);
+    apply_clutter_mask(out, fields, drive.respect_clutter);
+}
+
+/// How thick a shelf is taken to be for its shadow in a frame of `w` by `h`, in pixels.
+fn shelf_band(w: u32, h: u32) -> u32 {
+    (w.min(h) as f32 * 0.02).max(2.0).ceil() as u32
+}
+
+/// How high each pixel stands off the wall for the shadows it casts: the scan's relief, and
+/// a thin band under every level ledge and lip (the scan names each as something that stands
+/// out from the wall, so it throws a shadow even where the relief did not see it).
+pub(crate) fn occluders(fields: &RoomFields) -> Field {
+    let (w, h) = (fields.width, fields.height);
+    let n = w as usize * h as usize;
+    let mut occ = if fields.relief.data.len() == n {
+        fields.relief.clone()
+    } else {
+        Field::new(w, h)
+    };
+    if n == 0 {
+        return occ;
+    }
+    let band = i64::from(shelf_band(w, h));
+    for rail in fields.anchors.rails().filter(|r| r.is_level()) {
+        let steps = (rail.length().ceil() as u32).max(1);
+        for k in 0..=steps {
+            let p = rail.at(k as f32 / steps as f32);
+            let (x, y) = (p[0].floor() as i64, p[1].floor() as i64);
+            for dy in 0..band {
+                let yy = y + dy;
+                if (0..i64::from(w)).contains(&x) && (0..i64::from(h)).contains(&yy) {
+                    let i = yy as usize * w as usize + x as usize;
+                    occ.data[i] = occ.data[i].max(LEDGE_HEIGHT);
+                }
+            }
+        }
+    }
+    occ
+}
+
+/// Where a light that throws the room's shadows is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Sun {
+    /// Far away, toward `dir` (a unit vector in the frame, y down), rising `rise` of relief a
+    /// pixel: the sun, or a flash of lightning.
+    Toward {
+        /// The way to the light across the wall.
+        dir: [f32; 2],
+        /// How steeply the light comes down, in relief per pixel.
+        rise: f32,
+    },
+    /// Near, at `at` (pixels) and `height` (relief) off the wall: a lantern.
+    At {
+        /// Where across the wall.
+        at: [f32; 2],
+        /// How far off the wall, in relief.
+        height: f32,
+    },
+}
+
+/// How much of `sun`'s light reaches each cell of `cell` pixels square, from 0 (in the
+/// shadow of what stands off the wall, by `occ`) to 1, into `out` (sized to fit). A shadow
+/// ray from a faraway light runs at most `reach` pixels, and no further than the tallest thing
+/// can shade; a near light reaches no further than `reach`, and past it cells are left at 0.
+pub(crate) fn lit_map(occ: &Field, sun: Sun, cell: u32, reach: f32, out: &mut Field) {
+    let cell = cell.max(1);
+    let (w, h) = (occ.width, occ.height);
+    let (cw, ch) = (w.div_ceil(cell), h.div_ceil(cell));
+    out.width = cw;
+    out.height = ch;
+    out.data.clear();
+    out.data.resize(cw as usize * ch as usize, 1.0);
+    if occ.data.len() != w as usize * h as usize || w == 0 || h == 0 {
+        return;
+    }
+    let size = cell as f32;
+    let tallest = occ.max();
+    // Never a step so long that a ray passes over a shelf without meeting it.
+    let stride = shelf_band(w, h) as f32 * 0.8;
+    for cy in 0..ch {
+        for cx in 0..cw {
+            let p = [(cx as f32 + 0.5) * size, (cy as f32 + 0.5) * size];
+            let base = occ.sample(p[0], p[1]);
+            let (v, top, length) = match sun {
+                Sun::Toward { dir, rise } => {
+                    let far = ((tallest - base) / rise.max(1e-4) + size).min(reach);
+                    ([dir[0] * far, dir[1] * far], base + rise * far, far)
+                }
+                Sun::At { at, height } => {
+                    let v = [at[0] - p[0], at[1] - p[1]];
+                    (v, height, v[0].hypot(v[1]))
+                }
+            };
+            if !length.is_finite() || length < 1.0 {
+                continue;
+            }
+            if matches!(sun, Sun::At { .. }) && length > reach {
+                out.data[(cy * cw + cx) as usize] = 0.0;
+                continue;
+            }
+            let mut lit = 1.0f32;
+            let steps = ((length / stride).ceil() as u32).clamp(4, SHADOW_STEPS);
+            for s in 1..=steps {
+                let k = s as f32 / steps as f32;
+                let q = [p[0] + v[0] * k, p[1] + v[1] * k];
+                if q[0] < 0.0 || q[1] < 0.0 || q[0] >= w as f32 || q[1] >= h as f32 {
+                    break;
+                }
+                let ray = base + (top - base) * k;
+                lit = lit.min(1.0 - unit((occ.sample(q[0], q[1]) - ray) * SHADOW_SOFT));
+                if lit <= 0.0 {
+                    break;
+                }
+            }
+            out.data[(cy * cw + cx) as usize] = lit;
+        }
+    }
+}
+
+/// The light a [`lit_map`] of `cell` pixels lets reach pixel `(x, y)`, blended between cells.
+#[inline]
+pub(crate) fn lit_at(map: &Field, cell: u32, x: u32, y: u32) -> f32 {
+    if map.data.is_empty() {
+        return 1.0;
+    }
+    let size = cell.max(1) as f32;
+    unit(map.sample((x as f32 + 0.5) / size, (y as f32 + 0.5) / size))
+}
+
+/// Small synthetic rooms for the wonders' tests, and the checks every wonder must pass.
+#[cfg(test)]
+pub(crate) mod fixture {
+    use super::Wonder;
+    use crate::image::{Gray, Rgba};
+    use crate::room_features::FeatureKind;
+    use crate::room_fields::{Field, RoomFields};
+    use crate::room_fx::light_kit::Drive;
+    use crate::room_fx::nature::fixture::{feature, fields};
+
+    /// The frame the rooms are drawn at.
+    pub(crate) const SIZE: (u32, u32) = (160, 90);
+
+    /// A room: a box standing off the wall (its outline an edge, its inside relief), a shelf
+    /// (a level ledge, its line an edge) and a corner where the shelf meets an upright edge.
+    /// `variant` 0 and 1 put them in different places.
+    pub(crate) fn room(variant: u32) -> RoomFields {
+        let (w, h) = SIZE;
+        let (bx, by, bw, bh, sy) = if variant == 0 {
+            (100u32, 40u32, 30u32, 30u32, 30u32)
+        } else {
+            (20, 20, 40, 24, 66)
+        };
+        let mut edges = Gray::new(w, h);
+        for x in bx..bx + bw {
+            edges.set(x, by, 255);
+            edges.set(x, by + bh - 1, 255);
+        }
+        for y in by..by + bh {
+            edges.set(bx, y, 255);
+            edges.set(bx + bw - 1, y, 255);
+        }
+        let (sx0, sx1) = if variant == 0 { (10, 80) } else { (80, 150) };
+        for x in sx0..sx1 {
+            edges.set(x, sy, 255);
+        }
+        // The upright edge the shelf meets.
+        for y in sy.saturating_sub(25)..sy {
+            edges.set(sx0, y, 255);
+        }
+        let off = Field::from_fn(w, h, |x, y| {
+            let inside = (bx..bx + bw).contains(&x) && (by..by + bh).contains(&y);
+            if inside {
+                0.7
+            } else {
+                0.0
+            }
+        });
+        let unreached = Gray::from_fn(w, h, |x, y| {
+            let beside = (bx + bw..bx + bw + 6).contains(&x) && (by + 4..by + bh).contains(&y);
+            if beside {
+                255
+            } else {
+                0
+            }
+        });
+        let (fw, fh) = (f64::from(w), f64::from(h));
+        let shelf = feature(
+            FeatureKind::Ledge,
+            f64::from(sx0) / fw,
+            f64::from(sy) / fh - 0.01,
+            f64::from(sx1) / fw,
+            f64::from(sy) / fh + 0.01,
+        );
+        let cx = f64::from(sx0) / fw;
+        let cy = f64::from(sy) / fh;
+        let corner = feature(FeatureKind::Corner, cx, cy - 0.02, cx + 0.02, cy);
+        fields(
+            SIZE,
+            Some(&edges),
+            Some(&off),
+            Some(&unreached),
+            &[shelf, corner],
+        )
+    }
+
+    /// The fields of a bare wall: nothing the scan found.
+    pub(crate) fn bare() -> RoomFields {
+        fields(SIZE, None, None, None, &[])
+    }
+
+    /// `frames` frames of a wonder made by `make` with `seed` on `room`, a tenth of a second
+    /// each (`audio` the whole time): the last frame drawn, and the most pixels any frame lit.
+    pub(crate) fn run<W: Wonder>(
+        make: &impl Fn(&RoomFields, u32) -> W,
+        room: &RoomFields,
+        seed: u32,
+        frames: u32,
+        audio: f32,
+    ) -> (Rgba, usize) {
+        let mut fx = make(room, seed);
+        let mut out = Rgba::default();
+        let mut most = 0;
+        for i in 0..frames {
+            let drive = Drive {
+                audio,
+                t: f64::from(i) * 0.1,
+                dt: 0.1,
+                ..Drive::default()
+            };
+            fx.render(&mut out, room, &drive);
+            most = most.max(lit(&out));
+        }
+        (out, most)
+    }
+
+    /// The number of lit pixels in `out`.
+    pub(crate) fn lit(out: &Rgba) -> usize {
+        out.data.chunks_exact(4).filter(|p| p[3] > 0).count()
+    }
+
+    /// What every wonder must do: draw something on a room with edges, at the frame's size,
+    /// leave what it does not light true black, draw the same for the same seed and time,
+    /// and draw differently on a different room (so it reads the room, not a pattern).
+    pub(crate) fn reads_the_room<W: Wonder>(make: impl Fn(&RoomFields, u32) -> W, frames: u32) {
+        let (a, b) = (room(0), room(1));
+        let (first, most) = run(&make, &a, 7, frames, 0.0);
+        assert_eq!((first.width, first.height), SIZE);
+        assert!(most > 0, "it draws on a room with edges");
+        assert!(
+            first
+                .data
+                .chunks_exact(4)
+                .all(|p| p[3] > 0 || p[..3] == [0, 0, 0]),
+            "what it does not light is true black"
+        );
+        let (again, _) = run(&make, &a, 7, frames, 0.0);
+        assert_eq!(
+            first.data, again.data,
+            "the same seed and time draw the same"
+        );
+        let (other, _) = run(&make, &b, 7, frames, 0.0);
+        assert_ne!(first.data, other.data, "another room draws another picture");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::float_cmp)]
+mod tests {
+    use super::fixture::room;
+    use super::*;
+
+    #[test]
+    fn the_kit_hashes_eases_and_catches_the_moment() {
+        assert_eq!(hash(1, 2, 3), hash(1, 2, 3));
+        assert_ne!(hash(1, 2, 3), hash(2, 1, 3));
+        for i in 0..200 {
+            let v = hash01(i, i * 7, 9);
+            assert!((0.0..1.0).contains(&v));
+            let n = noise(i as f32 * 0.37, -(i as f32) * 0.21, 4);
+            assert!((0.0..=1.0).contains(&n), "{n}");
+        }
+        assert_eq!(noise(f32::NAN, 0.0, 1), 0.5);
+        // Noise is smooth: close points are close.
+        assert!((noise(3.3, 4.4, 2) - noise(3.31, 4.4, 2)).abs() < 0.05);
+        assert_eq!(ease(0.0, 1.0, -1.0), 0.0);
+        assert_eq!(ease(0.0, 1.0, 2.0), 1.0);
+        assert_eq!(ease(1.0, 1.0, 0.5), 0.0);
+        let mut r = Rising::default();
+        assert!(!r.hit(0.2, 0.5));
+        assert!(r.hit(0.8, 0.5));
+        assert!(!r.hit(0.9, 0.5), "held is not a new moment");
+        assert!(!r.hit(0.1, 0.5));
+        assert!(r.hit(0.6, 0.5));
+    }
+
+    #[test]
+    fn each_controllers_trigger_is_heard_on_its_own() {
+        let lamp = |number: u8, trigger: f32| Lamp {
+            number,
+            trigger,
+            ..Lamp::default()
+        };
+        let mut pulls = Pulls::default();
+        let mut hear = |lamps: &[Lamp]| -> Vec<u8> {
+            let lamps: Lamps = lamps.iter().copied().collect();
+            pulls.fresh(&lamps).iter().map(|l| l.number).collect()
+        };
+        assert_eq!(hear(&[lamp(0, 1.0), lamp(3, 0.0)]), [0]);
+        // The first one's is still dying away: only the second is new.
+        assert_eq!(hear(&[lamp(0, 0.95), lamp(3, 1.0)]), [3]);
+        assert!(hear(&[lamp(0, 0.5), lamp(3, 0.95)]).is_empty());
+        assert_eq!(hear(&[lamp(0, 1.0), lamp(3, 0.2)]), [0]);
+        // A dark light bar has no colour; a dim one has its colour at full brightness.
+        assert!(bar_colour(&lamp(0, 0.0)).is_none());
+        let dim = Lamp {
+            rgb: [0.5, 0.25, 0.0],
+            ..Lamp::default()
+        };
+        assert_eq!(bar_colour(&dim), Some([1.0, 0.5, 0.0]));
+    }
+
+    #[test]
+    fn beats_are_heard_at_the_default_reactivity_and_over_a_loud_passage() {
+        let hear = |levels: &[f32]| {
+            let mut ear = Moments::default();
+            levels
+                .iter()
+                .map(|audio| {
+                    let m = ear.read(&Drive {
+                        audio: *audio,
+                        ..Drive::default()
+                    });
+                    (m.beat, m.loud)
+                })
+                .collect::<Vec<_>>()
+        };
+        // A quiet song at half reactivity: a beat reads 0.3, dying away between.
+        assert_eq!(
+            hear(&[0.0, 0.3, 0.2, 0.05, 0.3]),
+            [
+                (false, false),
+                (true, false),
+                (false, false),
+                (false, false),
+                (true, false)
+            ]
+        );
+        // Full reactivity in a loud passage never falls under 0.4, and is still heard.
+        let loud = hear(&[1.0, 0.7, 0.4, 1.0, 0.9]);
+        assert_eq!(loud.iter().filter(|m| m.1).count(), 2, "{loud:?}");
+        assert!(!hear(&[0.3, 0.3, 0.3])[2].0, "held is not a new beat");
+        assert!(!hear(&[0.0, 0.0])[1].0, "silence has no beat");
+    }
+
+    #[test]
+    fn what_stands_off_the_wall_shades_the_side_away_from_the_light() {
+        let fields = room(0);
+        let occ = occluders(&fields);
+        // The box (relief) and a band under the shelf stand out.
+        assert!(occ.get(115, 55) > 0.5);
+        assert!(occ.get(40, 31) >= LEDGE_HEIGHT);
+        assert_eq!(occ.get(40, 10), 0.0);
+        // A low light from the left: the wall just right of the box is in its shadow, the
+        // wall left of it is lit.
+        let mut map = Field::default();
+        let sun = Sun::Toward {
+            dir: [-1.0, 0.0],
+            rise: 0.01,
+        };
+        lit_map(&occ, sun, 2, 40.0, &mut map);
+        assert_eq!((map.width, map.height), (80, 45));
+        assert!(lit_at(&map, 2, 136, 55) < 0.2, "in the box's shadow");
+        assert!(lit_at(&map, 2, 90, 55) > 0.9, "on the lit side");
+        // A lantern hanging just under the shelf lights the wall below it, not above it.
+        let lantern = Sun::At {
+            at: [40.0, 38.0],
+            height: 0.2,
+        };
+        lit_map(&occ, lantern, 2, 400.0, &mut map);
+        assert!(lit_at(&map, 2, 40, 50) > 0.9);
+        assert!(lit_at(&map, 2, 40, 18) < 0.3, "the shelf is in the way");
+        // From far below, no ray steps over the thin shelf: every row above it is dark.
+        let far = Sun::At {
+            at: [40.0, 85.0],
+            height: 0.2,
+        };
+        lit_map(&occ, far, 2, 400.0, &mut map);
+        for y in 4..26 {
+            assert!(lit_at(&map, 2, 40, y) < 0.3, "row {y} is above the shelf");
+        }
+        assert_eq!(lit_at(&Field::default(), 2, 0, 0), 1.0);
+    }
+}

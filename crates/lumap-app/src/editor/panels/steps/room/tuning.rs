@@ -152,7 +152,16 @@ pub(super) fn controls(
             .small(),
         );
     }
-    if effect.uses_controller() {
+    if let Some(words) = super::wonder_notes::controllers(effect) {
+        ui.label(RichText::new(words).weak().small());
+        if effect.uses_controller() {
+            ui.label(
+                RichText::new("This works once lumap has located them in the room.")
+                    .weak()
+                    .small(),
+            );
+        }
+    } else if effect.uses_controller() {
         ui.label(
             RichText::new("Follows the game controller once it is located in the room.")
                 .weak()

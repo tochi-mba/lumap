@@ -17,7 +17,8 @@ These effects need a [scan](../rig/scan.md), and use the room features it found:
 
 **Room content** (Design ▸ *Library*, filter *Room FX*). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
-overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
+overgrowth, Room wave tank, Perching fireflies, and the ten [room wonders](#ten-room-wonders)
+(Rising tide to Thunderstorm); Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
 clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`).
@@ -106,7 +107,7 @@ A room effect's source also carries four settings, in the project file and live 
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them (the eight newest effects, whose content panel shows them as *Intensity*,
+effects that read them (every effect but the first seven, whose content panel shows them as *Intensity*,
 *Audio reactivity*, *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI
 learn button, under badges for the scan layers the effect reads); the first seven draw the
 same whatever they say.
@@ -129,6 +130,59 @@ pollen from the vines, push waves and scatter the fireflies. With `respect_clutt
 (the default) nothing of them lights the scan's keep-dark clutter. A controller's value
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.
+
+## Ten room wonders
+
+Ten more effects that only work because lumap knows your room. Each has a quiet state that can run
+all evening, and a moment. A pull of a located controller's trigger brings the moment on at once.
+Most also come by themselves; the flash freeze, the big swing of the lanterns and every eye in
+Peekaboo at once wait for the trigger. Pick one in **Design > Library** (filter **Room FX**), or
+change a room effect you already have with **Effect** in its content panel.
+
+| Effect | What you see | What it uses of the room | The moment |
+|---|---|---|---|
+| **Rising tide** | Shallow water at the foot of the wall, with light rippling in it. | Edges, ledges | The wall floods. Foam climbs the edges, bubbles leave the ledges, and puddles stay on the shelves and drip. |
+| **Blueprint** | The room draws itself like an architect's drawing, with measuring lines and hatching. | Edges, ledges, corners, depth | Long construction lines shoot out from each shelf. |
+| **Laser sweep** | A line of laser light crosses the wall and bends over what stands out. | Depth, ledges, edges | The room's outline glows behind the line and fades. |
+| **Creeping frost** | Ice grows from the corners and the shadows, along the edges, then thaws. | Corners, blind spots, edges, ledges | A flash freeze. |
+| **Window light** | Sunlight through a window that is not there, crossing the wall in ten minutes. | Depth, ledges | The shadows of your real shelves and boxes turn with the sun. |
+| **Hanging lanterns** | Paper lanterns hang under the shelves and sway. | Ledges, depth, edges | They all swing, and the shadows swing with them. |
+| **Peekaboo** | Eyes look out from behind the shelves and out of the shadows, and blink. | Ledges, blind spots, depth | Every hiding place looks out at once. |
+| **Corner cobwebs** | Webs are spun in the corners, with dew that glints. | Corners, ledges, edges | A spider lets itself down and stops at the shelf below. |
+| **Black hole** | A dark disc with a bright ring in the emptiest part of the wall. | Edges | It swells, pulls the lines of the room into it, then collapses and they spring back. |
+| **Thunderstorm** | A dark room with faint moonlight on its edges. | Depth, edges | Lightning runs from the front of the room to the back, and every real thing throws a hard shadow. |
+
+**Warning:** Thunderstorm lights the whole wall in sudden flashes. A strike is two flashes, at least
+half a second apart at normal speed. Do not use it with anyone who is sensitive to flashing light.
+
+All ten have the same settings as the effects above: tint, speed, *Intensity*, *Audio reactivity*
+and *Respect keep-dark clutter*. With music, each answers the beat in its own way: the laser flares,
+the lanterns get a push, the frost creeps on, and a loud beat can start a flood or a strike.
+*Live camera reaction* works for two of them: hands and shadows melt the frost, and the eyes in
+Peekaboo duck when someone comes near.
+
+Located controllers take part, and each one does something of its own, however many there are:
+
+- **Rising tide**: the water heaps up under each controller and follows it.
+- **Blueprint**: each is marked with a cross, and a line measures it to the nearest real edge.
+- **Laser sweep**: each holds an upright laser line in its light bar's colour, bent by what it crosses.
+- **Creeping frost**: each keeps a patch of wall warm.
+- **Hanging lanterns**: the lanterns lean toward the controllers near them. A trigger pushes the
+  nearest ones hardest.
+- **Peekaboo**: the eyes share their looks between the controllers, and all turn to one whose
+  trigger is pulled.
+- **Corner cobwebs**: each lights the silk near it from behind. A trigger drops the spider from the
+  web nearest that controller.
+- **Black hole**: each has a hole of its own, up to four, and a trigger swells that one. Bring two
+  close and they circle each other and merge into a bigger one. Move them well apart and they part.
+- **Thunderstorm**: lightning strikes the controllers in turn, and the shadows are thrown away from
+  the one it hit.
+
+Window light has one sun for everyone, so controllers do not change it, except that a trigger moves
+the sun on.
+
+Hanging lanterns, Peekaboo and Corner cobwebs need a shelf, a corner or a shadow to start from. If the
+scan found none, they show nothing or very little.
 
 ## Colour and big moments
 

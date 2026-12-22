@@ -34,6 +34,7 @@ mod solids;
 #[cfg(test)]
 mod tests;
 pub mod whole;
+mod wonders;
 
 pub use shadows::{brightest, caught_shadow, expectation, Expectation};
 pub use signals::LiveSignals;
@@ -231,6 +232,8 @@ pub(crate) struct State {
     light: light_fx::LightFx,
     /// A physics and nature effect's simulation.
     nature: Option<nature::Nature>,
+    /// The room wonder running, and what it reads.
+    wonders: wonders::Wonders,
     out: Rgba,
 }
 
@@ -348,6 +351,9 @@ pub(crate) fn render(
                 &look,
                 dt,
             );
+        }
+        SourceKind::Room { effect, .. } if wonders::draws(*effect) => {
+            wonders::render(state, inputs, kind, &shadow, dt);
         }
         SourceKind::Room {
             effect,
@@ -527,7 +533,17 @@ fn render_room_effect(
         | RoomEffect::Waterfall
         | RoomEffect::ShadowVines
         | RoomEffect::AcousticRipples
-        | RoomEffect::Fireflies => {}
+        | RoomEffect::Fireflies
+        | RoomEffect::Tide
+        | RoomEffect::Blueprint
+        | RoomEffect::LaserSweep
+        | RoomEffect::Frost
+        | RoomEffect::WindowLight
+        | RoomEffect::Lanterns
+        | RoomEffect::Peekaboo
+        | RoomEffect::Cobwebs
+        | RoomEffect::BlackHole
+        | RoomEffect::Thunderstorm => {}
     }
 }
 
