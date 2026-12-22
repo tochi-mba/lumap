@@ -360,6 +360,39 @@ fn of_every_letter_and_digit_only_those_of_the_table_act_in_a_live_show() {
         assert_eq!(seen(&h), before, "{key:?} in a live show");
         assert_eq!(h.state().editor.status, said, "{key:?} in a live show");
     }
+    // The keys with no letter, and egui's own that resize the window.
+    let zoom = h.ctx.zoom_factor();
+    let bare = [
+        Key::Enter,
+        Key::Delete,
+        Key::Backspace,
+        Key::Insert,
+        Key::Home,
+        Key::End,
+        Key::PageUp,
+        Key::PageDown,
+        Key::ArrowLeft,
+        Key::ArrowRight,
+        Key::ArrowUp,
+        Key::ArrowDown,
+        Key::F2,
+        Key::F5,
+        Key::F8,
+        Key::F10,
+        Key::F11,
+        Key::F12,
+    ];
+    let sized = [Key::Minus, Key::Plus, Key::Equals, Key::Num0];
+    let chords = bare.map(|k| (NONE, k)).into_iter();
+    for (modifiers, key) in chords.chain(sized.map(|k| (CTRL, k))) {
+        h.key_press_modifiers(modifiers, key);
+        settle(&mut h);
+        assert_eq!(seen(&h), before, "{modifiers:?} {key:?} in a live show");
+        assert!(
+            (h.ctx.zoom_factor() - zoom).abs() < 1e-6,
+            "{key:?} resized the window"
+        );
+    }
     assert!(!file.exists(), "nothing saved the show");
     // And each of the table's does something, or says why it cannot.
     for key in listed {

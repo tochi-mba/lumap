@@ -93,5 +93,6 @@ pub(crate) const LIVE_KEYS: &[LiveKey] = &[
 /// What is said under the table.
 pub(crate) const NOTES: &[&str] = &[
     "While this list or a question is open, only Blackout and GO act on the show.",
-    "While a built-in game runs, Space and A play the game, and E and Ctrl+Z do nothing.",
+    "While a built-in game runs, the arrows, W, A, S, D, Space and Enter play it, and E and Ctrl+Z do nothing.",
+    "With a projector window in front, only Blackout, GO, Escape and a game's keys act; with the Practice wall's own window in front, only Blackout.",
 ];

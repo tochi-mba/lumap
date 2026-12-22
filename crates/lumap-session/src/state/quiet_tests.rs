@@ -452,3 +452,46 @@ fn the_light_comes_back_slowly_in_the_morning_and_at_once_by_hand() {
     run(&mut e, 23.1, now, 4.0);
     assert_eq!(e.light_allowed(RoomKind::Cast, false), 1.0);
 }
+
+#[test]
+fn the_shows_mute_silences_the_companion_but_never_a_safety_alert() {
+    use lumap_sources::audio::player::FakeOut;
+    use lumap_sources::voice::{FakeSpeaker, VoicePlayer};
+    use std::sync::Arc;
+
+    let say = RuleAction::Param {
+        address: "/companion/say".into(),
+        value: ParamValue::Text("Something came".into()),
+    };
+    let mut e = bedroom(0.0, vec![say]);
+    let computer = tempfile::tempdir().unwrap();
+    e.use_this_computer_in(computer.path());
+    e.edit_focus("Mark safety", |c| {
+        c.safety_sources = vec!["Smoke alarm".into()];
+    });
+    e.fixed_clock_secs = Some(12.0 * 3600.0);
+    e.project.companion.enabled = true;
+    e.project.companion.speak_audio = true;
+    e.companion.voice = VoicePlayer::new(
+        Box::new(FakeSpeaker::new(
+            computer.path().to_path_buf(),
+            Arc::default(),
+        )),
+        Arc::new(FakeOut::new(0.0)),
+        computer.path().to_path_buf(),
+    );
+    e.show_mode = true;
+    e.toggle_show_mute();
+    assert!(e.show_is_muted());
+    let mut now = 1.0;
+    for (topic, speaks) in [("Mail", false), ("Smoke alarm", true), ("Chat", false)] {
+        now += 1.0;
+        e.dispatch_notification(Notification::new(topic, "x", ""), now);
+        assert!(e.companion.voice.is_speaking(), "{topic}: its rule spoke");
+        e.tick_cues(now);
+        e.tick_cues(now + 0.1);
+        assert_eq!(e.companion.voice.is_speaking(), speaks, "{topic}");
+        e.companion.voice.stop();
+        e.tick_cues(now + 0.2);
+    }
+}

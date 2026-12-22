@@ -194,6 +194,8 @@ impl LumapApp {
         let pad = self.sync_gamepad();
         let game_active = self.editor.builtin_game_active();
         let on_show = self.editor.show_mode;
+        // egui's own Ctrl+Plus, Ctrl+Minus and Ctrl+0 resize the whole window: not in a live show.
+        ctx.options_mut(|o| o.zoom_with_keyboard = !on_show);
         if game_active {
             let up_launches = self
                 .editor
@@ -881,6 +883,24 @@ mod tests {
                     live(key, modifiers) != nothing,
                     listed,
                     "{key:?} {modifiers:?}"
+                );
+            }
+            // egui lets an extra Shift or Alt through: a key then does what its row says.
+            for modifiers in [
+                Modifiers::SHIFT,
+                Modifiers::ALT,
+                Modifiers::CTRL | Modifiers::COMMAND | Modifiers::SHIFT,
+                Modifiers::CTRL | Modifiers::COMMAND | Modifiers::ALT,
+            ] {
+                let does = live(key, modifiers);
+                let of_a_row = rows()
+                    .flat_map(chords_of)
+                    .any(|(k, m)| k == key && live(k, m) == does);
+                // `?` is Shift and `/` on many keyboards.
+                let help = key == Key::Slash && modifiers == Modifiers::SHIFT;
+                assert!(
+                    does == nothing || of_a_row || help,
+                    "{key:?} {modifiers:?}: {does}"
                 );
             }
         }

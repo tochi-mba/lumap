@@ -545,7 +545,7 @@ impl Editor {
             let mixed = rt
                 .mixed
                 .get_or_insert_with(|| Arc::new(MixedAudioOut::open_system()));
-            if !mixed.available() {
+            if self.show_is_muted() || !mixed.available() {
                 return false;
             }
             mixed.play_placed_clip_filtered(&clip, place, cfg.volume.clamp(0.0, 1.0), lp) > 0
@@ -559,7 +559,7 @@ impl Editor {
             let mixed = rt
                 .mixed
                 .get_or_insert_with(|| Arc::new(MixedAudioOut::open_system()));
-            if !mixed.available() {
+            if self.show_is_muted() || !mixed.available() {
                 return false;
             }
             mixed.play_placed_clip(clip, target, self.grab_config().sound_volume) > 0

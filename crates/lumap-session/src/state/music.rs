@@ -490,7 +490,8 @@ impl Editor {
         self.status = if !self.show_muted {
             "The sound is on again.".into()
         } else if played && !self.jukebox.playing() {
-            "Sound muted until the show ends. The music had to stop: GO a cue to start it again."
+            "Sound muted until the show ends. The music had to stop: press M, then GO a cue to \
+             start it again."
                 .into()
         } else {
             "Sound muted until the show ends.".into()
@@ -500,20 +501,23 @@ impl Editor {
         }
     }
 
-    /// The room's own sounds are silent under a blackout, and while M has muted the show.
+    /// The room's own sounds are silent under a blackout, and while M has muted the show, but
+    /// for what a safety alert's rules sound.
     pub(super) fn dark_or_muted(&self) -> bool {
-        self.project.blackout || self.show_is_muted()
+        self.project.blackout || (self.show_is_muted() && !self.safety_alert_acts())
     }
 
     /// Takes the music down while M has muted the show and brings it back after: over a short
     /// ramp when the player can do that to a song that plays (the music runs on, so it comes
-    /// back where the show is). A player that cannot is stopped. The companion stops talking.
+    /// back where the show is). A player that cannot is stopped. The companion stops talking,
+    /// unless a safety alert has it speak.
     fn sync_music_mute(&mut self) {
         let muted = self.show_is_muted();
         if !self.jukebox.set_muted(muted) {
             self.jukebox.stop();
         }
-        if muted && self.companion.voice.is_speaking() {
+        let alert = self.safety_alert_is_spoken();
+        if muted && !alert && self.companion.voice.is_speaking() {
             self.companion.voice.stop();
         }
     }

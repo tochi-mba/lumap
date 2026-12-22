@@ -121,3 +121,151 @@ written by hand differs from the code by a character.
 - The comments and one test name in `crates/lumap-sources/src/jukebox*` still say "blackout" for the
   mute (the sound crew's files).
 - A reviewer who did not write this.
+
+## Second reading 2026-12-22
+
+Read only: nothing was built or run but `rustfmt --check`, `todo.py check` and a script that compares
+the table with `shortcuts.md`. egui and egui_kittest 0.37.0 were read in the cargo registry.
+
+### Found and fixed
+
+1. **M silenced a safety alert.** lumap has no alarm tone: the only sounds an alert can make are what
+   the owner's rules start, and one that says something (`/companion/say`, *Run during a show* on) was
+   cut off by the mute's stop in the same frame. Now what a marked safety source's rule has the
+   companion say is finished under M, and a one-shot sound such a rule starts gets past the mute
+   (`safety_alert_acts` and `safety_alert_is_spoken` in `quiet.rs`). It goes by source, not by words.
+2. **Ctrl+Plus, Ctrl+Minus and Ctrl+0 resized the console in a live show**: egui's own keys, never read by
+   `shortcuts.rs`, so no table held them. Off while live, as before outside a show.
+3. **A test chime and a speaker's test knock** (a phone, the menu on the wall) sounded under M: they
+   ask no gate. One condition each in `room_audio.rs`.
+4. The notes under the table left out keys that act: a game's arrows, W, S, D and Enter, and that a
+   projector window or the Practice wall's own window reads fewer keys. Added, in the page too.
+5. Where the music had to stop, the line said to GO a cue; under the mute that starts nothing. It says
+   to press M first.
+6. Tests: `the_shows_mute_silences_the_companion_but_never_a_safety_alert` (new, `quiet_tests.rs`);
+   the every-letter test also presses Enter, Delete, Backspace, Insert, Home, End, Page Up and Down,
+   the arrows, six F keys and egui's four; the unit test also tries Shift, Alt, Ctrl+Shift, Ctrl+Alt.
+
+### Every key that acts live, by reading
+
+| Key | Where it is read | In the table |
+|---|---|---|
+| `Space`, `M`, `R`, `A`, `E`, `Ctrl+Z`, `Ctrl+S`, `Ctrl+Shift+M`, `?`/`F1`, `Escape` | editor window, `read_keys` then `in_a_live_show` | yes |
+| `B` | editor, projector and Practice wall windows, `heed` | yes (its row points there) |
+| `Space`, `Escape` | projector windows, `outputs.rs` | yes, by a second reader |
+| arrows, `W A S D`, `Space`, `Enter` | editor and projector windows, only with a built-in game on | in the notes |
+| `Shift` or `Alt` with a table key | egui ignores them: same act | no, harmless |
+| `Ctrl+V` | editor window: only says that nothing can be added live | no |
+| `Ctrl+Shift+D` | projector window: only says that the windows stay open | no |
+| `Tab`, `Space`/`Enter` on a focused control, digits and arrows in a number box | egui | "While you type" |
+| `Alt+F4` | the system: *A show is running* | no |
+
+Not live: `F8` (companion studio), the storyboard's arrows and Enter (`!locked`), the canvas, handles,
+first-light, palette, song strip and day strip, none of which `live_frame` draws. While anything has
+the keyboard, only `B`, `Ctrl+S` and `Ctrl+Shift+M` act; that is the base's.
+
+- **One table?** One gate and one list of words, both from `LIVE_KEYS`. The keys themselves are still
+  written twice, in `read_keys` and as text in the row; the unit test ties the two.
+- **Page and table:** 11 rows of 11 and the notes agree, by script.
+  `the_committed_pages_are_what_the_code_says` fails when they do not.
+- **What the UI test compares:** the whole project as TOML, undo and redo, cue, mute, recorder phase,
+  ambient scene, selection, windows and views, and the status line for letters. Not the song's place
+  or the ambient voices. `Tab` and `Escape` are in part 1 to 4 only.
+- **Counts once when held:** all but `Ctrl+S` and `Ctrl+Z`, which are no toggles, through `consume_press`
+  (`B` through `heed`). Only a person at a keyboard makes an `R`, but for the two known ways.
+
+### B
+
+`blackout_key.rs` is byte for byte the base's. In `handle_shortcuts` nothing before `heed` returns, and
+the game's keys taken before it hold no `B`. So B acts with a dialog, a sheet (put away live, just
+before), a focused box or a running game.
+
+### Every sound, under M and in Blackout
+
+| Sound | M | Blackout |
+|---|---|---|
+| Songs, a cue's song (cues have no other sound) | silent, plays on; stopped where the mixer cannot open | **plays on** |
+| Ambient scene, wall loops | silent at once / silent | fades / silent |
+| Room and menu sounds, piece ticks and chimes, a pin's countdown | silent | silent |
+| Built-in game, `/game/sound/place`, `sfx_at` | silent | silent |
+| Controller aiming tone | silent | silent |
+| Companion's voice | stopped within a frame | stopped |
+| What a safety source's rule says | **heard** (fix 1) | silent (ADR 0015) |
+| A safety source's one-shot sound | past the mute; a running show still has the room | silent |
+| A song a safety source's rule starts with a cue | silent | plays |
+| Test chime, speaker knock | silent (fix 3) | sounds, as before |
+| A film's own sound track, the recorder | lumap plays none, and it makes none | the same |
+| Other programs | not lumap's | not lumap's |
+
+An alert's toast, flash, lamp and buzz do not ask the mute. A black wall with no game sounds and with
+the show's music is what D3 wants. Every gate is worked out anew each frame, so lifting Blackout
+brings back the ambient scene and the loops and nothing M holds; a chime or sentence that was cut off
+does not come again.
+
+The mute is one field of `Editor`: not in `Project`, so not in the file, the autosave, a cue or the undo
+list. A show that starts again after a crash has its sound on.
+
+### The changed tests
+
+M's row, and Blackout with the music: D3 to the letter. E was missing from the list and acts. The page
+test is unchanged. No other assertion was dropped: the old test's ramps moved to the mute's.
+
+### For the lead to decide
+
+- **Leaving a muted show** brings a playing song back at full level over 0.4 s. In a room that somebody
+  silenced this is a surprise. Suggested: the song stops when a muted show ends.
+- **A film taken under M has the music in it**, as if it had been heard (`Jukebox::heard` does not know
+  the mute). Good for a film of the show; not what was heard.
+- **M and R do nothing with a projector window in front.** Said in the notes now.
+- **At night** the quiet hours silence what a safety alert's rule says, show or none
+  (`companion_voice_silenced`). It was so before this change.
+- Whether ambient sound should play on in Blackout: D3 says "the music".
+
+### The merged text of `shortcuts.rs`, all three changes
+
+This replaces the text near the top of this file. The first `k` must not be `mut` (`unused_mut`):
+
+```rust
+        if self.editor.show_mode {
+            self.put_sheets_away(ctx);
+        }
+        // A sheet closes itself on Escape, as its Cancel does: the key is left for it.
+        let sheet = self.sheet_open(ctx);
+        if self.editor.show_mode {
+            // Before every way out below: whatever is open, asked or focused, the wall can go
+            // dark. `typing` is true of a focused button and a number box too.
+            super::blackout_key::heed(ctx, &mut self.editor, now);
+        }
+        let k = ctx.input_mut(|i| read_keys(i, typing, game_active, sheet));
+        let paste = ctx.input(|i| self.files.paste_keys.heard(i, now));
+        let live = self.editor.show_mode;
+        let mut k = if live { k.in_a_live_show() } else { k };
+        // ... from `let modal_focus_key` to the end of `let restore_focus = ...;` unchanged
+        if sheet {
+            // Nothing behind a sheet answers a key: Delete, Space, R and M are for the sheet or
+            // for nobody.
+            return;
+        }
+        // An open menu or list is on top of everything else. `read_keys` took the key, so egui
+        // never sees it and would leave the menu open. Only the Escape is used up: every other
+        // key of the same frame, Blackout's first of all, still acts below.
+        if k.escape && egui::Popup::is_any_open(ctx) {
+            egui::Popup::close_all(ctx);
+            k.escape = false;
+        }
+        if k.escape {
+            // ... unchanged from here
+```
+
+### For the lane
+
+```
+cargo check -p lumap-session -p lumap-app --all-features --all-targets
+cargo nextest run -p lumap-session --no-fail-fast -E 'test(/music_transport|quiet|room_audio/)'
+WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features --no-fail-fast -E 'test(/live_keys|shortcuts::|record_key|blackout_key|live_safety|committed_pages/)'
+cargo xtask docs
+```
+
+Most likely to fail to compile: `chords_of` in `flat_map` (`shortcuts.rs` tests); the `Arc::default()` of the
+new test in `quiet_tests.rs`; the chained arrays in `ui_tests/show_tests/live_keys.rs`. Most likely to
+fail when run: that `quiet_tests.rs` test, if the notification gate holds one of its three back.

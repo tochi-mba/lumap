@@ -88,7 +88,7 @@ While a show is live these keys act, and no other. The same list is under *Keys*
 | `?` / `F1` | This list |
 | `Escape` twice | Leave show mode |
 
-While this list or a question is open, only Blackout and GO act on the show. While a built-in game runs, Space and A play the game, and E and Ctrl+Z do nothing.
+While this list or a question is open, only Blackout and GO act on the show. While a built-in game runs, the arrows, W, A, S, D, Space and Enter play it, and E and Ctrl+Z do nothing. With a projector window in front, only Blackout, GO, Escape and a game's keys act; with the Practice wall's own window in front, only Blackout.
 
 ## While you type
 
