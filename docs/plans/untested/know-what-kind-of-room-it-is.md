@@ -19,10 +19,12 @@ Written 2026-12-22, not built or run. Nothing in the app calls it yet: this is t
 
 All with `cargo nextest run -p lumap-vision calib::trust`:
 
-- `of_200_random_rooms_at_most_2_percent_called_known_have_a_face_over_3_degrees_off` (half the
-  rooms have a leaning wall, wrong level edges or a guessed focal length)
+- `of_100_random_rooms_at_most_2_percent_called_known_have_a_face_over_3_degrees_off` (half the
+  rooms have a leaning wall, wrong level edges or a guessed focal length; half of each kind have two
+  faces only, and none of those may be `Full`)
+- `a_third_face_along_one_of_the_two_does_not_check_the_other`
 - `depth_that_is_called_known_is_right_up_to_one_scale`
-- `one_flat_wall_is_never_called_known_whatever_rule_and_edges_come_with_it` (200 walls)
+- `one_flat_wall_is_never_called_known_whatever_rule_and_edges_come_with_it` (40 walls)
 - `too_few_readings_say_nothing`
 - `without_a_rule_or_with_level_edges_on_one_face_only_the_faces_are_known`
 - `two_nearly_parallel_faces_do_not_give_depth`
@@ -47,13 +49,12 @@ of the room and see that it is not.
   That copy took the direction noise as given (0.3 degrees) and fitted the two-view rule to the
   readings known to be good. The Rust tests use `find_room_up`, `find_face_level_from_lines` and
   `fit_two_view_rule`, whose behaviour on these rooms was read, not seen.
-- How long the two tests of 200 rooms take: each room fits the two-view rule (400 draws) and the
-  flat wall. Guessed at under a minute each at the test profile's level 2. If they are too slow,
-  a camera picture of 240 by 135 is the first thing to try.
+- How long the test of 100 rooms takes: each room fits the two-view rule (400 draws) and the
+  flat wall. If it is too slow, a camera picture of 240 by 135 is the first thing to try.
 - `off_one_plane` uses the lens the flat-wall fit finds, not the scan's own.
 - The test rooms draw no shadows, no lens bend and no coarse bands.
 - `depth_that_is_called_known_...` allows 6 %; the copy's worst was 3 % over 150 rooms.
-- Two faces with wrong level edges on one of them are not caught (see the module's text).
+- See also the end of `## Rework after the second reading`.
 
 ## Left on the to-do
 
@@ -119,3 +120,56 @@ What the lane should watch, once the gap is closed:
 - Float comparisons in the tests are on `Option<[f64; 3]>`, which `clippy::float_cmp` should not see.
 
 Verdict: send back (two faces with wrong level edges on one are answered `Full`)
+
+## Rework after the second reading
+
+2026-12-22, not built or run. **The rule now:** depth is `Full` only when, for every face with level
+edges, the *other* faces alone find infinity surely (the same two tests, over 5 errors) and that puts
+this face within 3 degrees of its own level edges. That takes three level directions. If the others
+cannot say it for some face, the answer is the new `FacesUnchecked`, or `DepthUnsureTilt` where last
+time's infinity is given and passes its tests. If they say it and a face is off, `Disagrees`.
+`FacesOnly` was not used for this: it tells the person that each surface's shape is known, and a
+face with wrong level edges has the wrong shape.
+
+Counting three faces is not enough. With a board along one wall and wrong level edges on the *other*
+wall, "three level directions, and the equation left over agrees" says `Full` in 117 of 120 rooms.
+
+Numbers from the second reader's Python copy, with the new rule and the test's rooms put in (a copy,
+not the code). "Three and agree" is that simpler rule. No room called `Full` by the new rule had a
+face over 1.2 degrees off, in any row.
+
+| Rooms drawn | Rooms | Old rule `Full` | Three and agree | New rule `Full` | New rule, the rest |
+| --- | --- | --- | --- | --- | --- |
+| The test's 100 | 100 | 57 (8 wrong) | 25 | 21 | see below |
+| The next 300, drawn the same | 300 | 176 (25 wrong) | 76 | 67 | |
+| Two faces, wrong level on one | 120 | 118 | 0 | 0 | 118 unchecked, 1 faces only, 1 refused |
+| Three faces, one wrong by 12 to 25 degrees | 120 | 10 | 10 | 0 | 115 refused, 4 unchecked, 1 faces only |
+| Three faces, one wrong by 5 to 12 degrees | 120 | 38 | 38 | 0 | 112 refused, 8 unchecked |
+| Board along a wall, the other wall wrong | 120 | 117 | 117 | 0 | 117 unchecked, 2 refused, 1 faces only |
+| Three faces, sound | 120 | 119 | 119 | 105 | 14 unchecked, 1 refused |
+| Three faces, sound, wider angles | 120 | 116 | 116 | 85 | 31 unchecked, 3 refused, 1 faces only |
+
+The test's 100: 51 have a fault (none `Full`), 24 are sound with two faces (all `FacesUnchecked`), 25
+are sound with a board (21 `Full`, 4 `FacesUnchecked`: the board is within 9 degrees of a wall). The
+old line "at least 80 of 200 known" is gone, because half of those had two faces. The new count comes
+from the angles drawn: 14 of the 25 have all three faces 15 degrees or more apart, and at most one of
+those may be missed. All 14 are known in the copy. One is allowed because about one sound room in a
+hundred is refused when its two-view rule comes out wrong (seed 1047 in the copy); that was so before
+and errs the safe way. With about 21 known, "at most 2 %" means none may be wrong.
+
+Tests changed:
+- The random-room test, as above, and wrong level edges now fall on any face, not only on the board.
+- `without_a_rule_...` asserted `Full` for seed 4 with two faces. That was the fault. It now has a
+  board and is `Full`; with the level edges of one wall taken away it is `FacesUnchecked`.
+- The other tests that need a known room draw a board. `depth_that_is_called_known_...` looks at the 7
+  of its 10 seeds whose faces are 15 degrees apart or more.
+- 40 flat walls and 100 rooms, as the second reader advised. The new test adds 12 rooms.
+
+What it costs a person: a plain corner of a room, the commonest scan, no longer gives depth from one
+scan alone.
+
+Least sure of:
+- Level edges wrong on two faces at once, in a way that agrees, are still not seen. Not drawn.
+- The Rust draws other samples for the two-view rule than the copy, so single rooms may differ; the 7
+  seeds of the depth test must all be known.
+- `FacesOnly` still claims a shape nothing checks (on the to-do).

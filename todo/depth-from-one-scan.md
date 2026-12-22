@@ -117,4 +117,4 @@ Split when taken (this is more than one change):
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs the-phones-focal-length; added to depends.
 
-Note (2026-12-22, w4/know-what-kind-of-room-it-is): calib/trust.rs (written 2026-12-22, not built: docs/plans/untested/know-what-kind-of-room-it-is.md) already fits each face's relief plane and solves the linear equations of step 3 for where infinity is, in camera rays (Trust::infinity). Build upgrade.rs on that solve instead of writing it again.
+Note (2026-12-22, w4/know-what-kind-of-room-it-is): calib/trust.rs (written 2026-12-22, not built: docs/plans/untested/know-what-kind-of-room-it-is.md) already fits each face's relief plane and solves the linear equations of step 3 for where infinity is, in camera rays (Trust::infinity). Build upgrade.rs on that solve instead of writing it again. `judge` never calls a room with two faces known (nothing checks their level edges), so the 95 of 100 rooms here need a third face or another check.

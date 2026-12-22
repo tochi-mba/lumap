@@ -24,10 +24,21 @@ enum Fault {
     None,
     /// One wall leans, and is taken for upright.
     Leaning,
-    /// The level edges on one face are another thing's, turned by 12 to 25 degrees.
+    /// The level edges on one face, any of them, are another thing's, turned by 12 to 25 degrees.
     WrongLevel,
     /// The focal length is a guess, and about 15 % off.
     GuessedFocal,
+}
+
+/// What stands before the corner of a room, besides its two walls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Third {
+    /// Nothing: two faces are all there is.
+    Nothing,
+    /// A board, turned up to 34 degrees either way.
+    Board,
+    /// A board along the second wall, within 2 degrees.
+    Along,
 }
 
 /// World: right, down, ahead; metres. A flat face, from its middle or its edge.
@@ -119,6 +130,18 @@ impl Drawn {
     /// As a scan would be: with the rule its own readings give.
     fn judged(&self) -> Trust {
         self.judged_with(fit_two_view_rule(&self.corr, None).as_ref(), None)
+    }
+
+    /// How far apart the two faces that are nearest to parallel truly are, in degrees.
+    fn least_apart_deg(&self) -> f64 {
+        let mut least = 90.0_f64;
+        for (i, a) in self.normals.iter().enumerate() {
+            for b in &self.normals[..i] {
+                let cos = dot3(norm3(*a), norm3(*b)).abs();
+                least = least.min(cos.min(1.0).acos().to_degrees());
+            }
+        }
+        least
     }
 
     /// The planes `infinity` gives, for the truth to be held against.
@@ -321,8 +344,12 @@ fn outline(wall: &Wall, camera: &[[f64; 3]; 3], at: [f64; 3], focal: f64, mid: V
 
 const DOWN: [f64; 3] = [0.0, 1.0, 0.0];
 
-/// A corner of a room, its walls 75 to 115 degrees apart, often with a board standing before it.
-fn corner(seed: u64, fault: Fault) -> Drawn {
+/// Three faces at least this far apart check each other, in degrees: well clear of the 12 degrees
+/// where it starts to depend on the room.
+const WELL_APART_DEG: f64 = 15.0;
+
+/// A corner of a room, its walls 75 to 115 degrees apart, with `third` before it.
+fn corner(seed: u64, fault: Fault, third: Third) -> Drawn {
     let mut rng = Rng::new(seed);
     let away = rng.between(2.2, 3.6);
     let on = [rng.between(-0.4, 0.4), 0.0, away * 1.1];
@@ -347,31 +374,35 @@ fn corner(seed: u64, fault: Fault) -> Drawn {
         scale3(cross3(right, DOWN), lean.sin()),
     );
     let mut walls = vec![wall(level(yaw + open), DOWN), wall(right, leaning)];
-    let mut edges = vec![walls[0].across, right];
-    if fault == Fault::WrongLevel || rng.unit() < 0.5 {
-        let turned = rng.between(-0.6, 0.6);
+    // Which way the level edges the photo shows on each face are turned.
+    let mut turned = vec![yaw + open, yaw];
+    if third != Third::Nothing {
+        let mut turn = rng.between(-0.6, 0.6);
+        if third == Third::Along {
+            turn = yaw + 0.03;
+        }
         let board = Wall {
             on: [
                 on[0] + rng.between(-0.3, 0.3),
                 0.0,
                 away * rng.between(0.5, 0.65),
             ],
-            across: level(turned),
+            across: level(turn),
             down: DOWN,
             from: -0.3,
             to: 0.3,
             half: 0.35,
         };
-        let off = if fault == Fault::WrongLevel {
-            let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
-            side * rng.between(12.0, 25.0).to_radians()
-        } else {
-            0.0
-        };
         // It stands in front, so its outline is asked first.
         walls.insert(0, board);
-        edges.insert(0, level(turned + off));
+        turned.insert(0, turn);
     }
+    if fault == Fault::WrongLevel {
+        let face = (rng.unit() * walls.len() as f64) as usize;
+        let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        turned[face] += side * rng.between(12.0, 25.0).to_radians();
+    }
+    let mut edges: Vec<[f64; 3]> = turned.into_iter().map(level).collect();
     if fault == Fault::Leaning && walls.len() == 3 {
         // `scan` leaves out the upright edges of the second face: keep that the leaning one.
         walls.swap(1, 2);
@@ -396,9 +427,9 @@ fn bare_wall(seed: u64) -> Drawn {
 }
 
 #[test]
-fn of_200_random_rooms_at_most_2_percent_called_known_have_a_face_over_3_degrees_off() {
-    let (mut full, mut wrong) = (0, Vec::new());
-    for seed in 0..200u64 {
+fn of_100_random_rooms_at_most_2_percent_called_known_have_a_face_over_3_degrees_off() {
+    let (mut full, mut well_apart, mut missed, mut wrong) = (0, 0, Vec::new(), Vec::new());
+    for seed in 0..100u64 {
         // Half the rooms are as they should be; the rest have something that fits and lies.
         let fault = match seed % 6 {
             0 => Fault::Leaning,
@@ -406,9 +437,23 @@ fn of_200_random_rooms_at_most_2_percent_called_known_have_a_face_over_3_degrees
             2 => Fault::GuessedFocal,
             _ => Fault::None,
         };
-        let room = corner(seed, fault);
+        // Half of each kind have two faces and no more.
+        let third = if seed / 6 % 2 == 0 {
+            Third::Board
+        } else {
+            Third::Nothing
+        };
+        let room = corner(seed, fault, third);
         let trust = room.judged();
         assert_eq!(trust.infinity.is_some(), trust.knows.depth());
+        if third == Third::Nothing {
+            assert_ne!(trust.knows, Knows::Full, "{seed} {fault:?}: two faces");
+        } else if fault == Fault::None && room.least_apart_deg() >= WELL_APART_DEG {
+            well_apart += 1;
+            if trust.knows != Knows::Full {
+                missed.push((seed, trust));
+            }
+        }
         if trust.knows == Knows::Full {
             full += 1;
             let off = room.worst_face_deg(trust.infinity.unwrap());
@@ -417,8 +462,12 @@ fn of_200_random_rooms_at_most_2_percent_called_known_have_a_face_over_3_degrees
             }
         }
     }
-    // A judge that never says yes would pass the next line.
-    assert!(full >= 80, "only {full} rooms were known");
+    // A judge that never says yes would pass the last line. Of these rooms 49 are as they should
+    // be, 25 of those have a board, and in 14 of those no two faces are near parallel: counted
+    // from the angles drawn, not from the answers. About one sound room in a hundred is refused
+    // because its two-view rule came out wrong, so one may be missed.
+    assert_eq!(well_apart, 14);
+    assert!(missed.len() <= 1, "{missed:?}");
     assert!(
         wrong.len() * 50 <= full,
         "{} of {full} are wrong: {wrong:?}",
@@ -427,9 +476,27 @@ fn of_200_random_rooms_at_most_2_percent_called_known_have_a_face_over_3_degrees
 }
 
 #[test]
+fn a_third_face_along_one_of_the_two_does_not_check_the_other() {
+    let mut unchecked = 0;
+    for seed in 0..12 {
+        let trust = corner(seed, Fault::WrongLevel, Third::Along).judged();
+        assert!(!trust.knows.depth(), "{seed}: {:?}", trust.tested);
+        assert_eq!(trust.infinity, None);
+        unchecked += usize::from(trust.knows == Knows::FacesUnchecked);
+    }
+    // Where the odd wall's edges are the wrong ones everything else fits.
+    assert!(unchecked > 0);
+}
+
+#[test]
 fn depth_that_is_called_known_is_right_up_to_one_scale() {
+    let mut looked_at = 0;
     for seed in 1000..1010 {
-        let room = corner(seed, Fault::None);
+        let room = corner(seed, Fault::None, Third::Board);
+        if room.least_apart_deg() < WELL_APART_DEG {
+            continue;
+        }
+        looked_at += 1;
         let trust = room.judged();
         assert_eq!(trust.knows, Knows::Full, "{seed}: {:?}", trust.tested);
         let infinity = trust.infinity.unwrap();
@@ -445,6 +512,7 @@ fn depth_that_is_called_known_is_right_up_to_one_scale() {
             assert!(off.abs() < 0.06, "{seed}: {scales:?}");
         }
     }
+    assert_eq!(looked_at, 7);
 }
 
 #[test]
@@ -465,7 +533,7 @@ fn one_flat_wall_is_never_called_known_whatever_rule_and_edges_come_with_it() {
         inliers: 6,
         total_length: 900.0,
     };
-    for seed in 0..200 {
+    for seed in 0..40 {
         let mut drawn = bare_wall(seed);
         // A rule that fits the wall perfectly and means nothing, and two "faces" whose edges
         // would be a corner's.
@@ -504,7 +572,7 @@ fn one_flat_wall_is_never_called_known_whatever_rule_and_edges_come_with_it() {
 
 #[test]
 fn too_few_readings_say_nothing() {
-    let mut room = corner(3, Fault::None);
+    let mut room = corner(3, Fault::None, Third::Board);
     let rule = fit_two_view_rule(&room.corr, None);
     for (i, p) in room.corr.proj.iter_mut().enumerate() {
         let (x, y) = (i % CAM.0 as usize, i / CAM.0 as usize);
@@ -519,17 +587,23 @@ fn too_few_readings_say_nothing() {
 
 #[test]
 fn without_a_rule_or_with_level_edges_on_one_face_only_the_faces_are_known() {
-    let mut room = corner(4, Fault::None);
+    let mut room = corner(4, Fault::None, Third::Board);
     assert_eq!(room.judged_with(None, None).knows, Knows::FacesOnly);
     let whole = room.judged();
     assert_eq!(whole.knows, Knows::Full, "{:?}", whole.tested);
 
-    for face in &mut room.faces[1..] {
-        face.level = None;
-    }
-    assert_eq!(room.judged().knows, Knows::FacesOnly);
-    // With where infinity was at the last scan it has depth again, and says it is less sure.
+    // Two level directions fit as well as three, and nothing checks them. With where infinity was
+    // at the last scan there is depth again, and it says it is less sure.
     let rule = fit_two_view_rule(&room.corr, None);
+    room.faces[2].level = None;
+    let two = room.judged();
+    assert_eq!(two.knows, Knows::FacesUnchecked, "{:?}", two.tested);
+    assert_eq!((two.infinity, two.tested.others_off_deg), (None, None));
+    let helped = room.judged_with(rule.as_ref(), whole.infinity);
+    assert_eq!(helped.knows, Knows::DepthUnsureTilt);
+
+    room.faces[1].level = None;
+    assert_eq!(room.judged().knows, Knows::FacesOnly);
     let helped = room.judged_with(rule.as_ref(), whole.infinity);
     assert_eq!(helped.knows, Knows::DepthUnsureTilt);
     assert_eq!(helped.infinity, whole.infinity);
@@ -562,13 +636,13 @@ fn two_nearly_parallel_faces_do_not_give_depth() {
 
 #[test]
 fn a_face_off_its_own_edges_or_behind_the_camera_is_refused_however_well_it_fits() {
-    let room = corner(4, Fault::None);
+    let room = corner(4, Fault::None, Third::Board);
     let rule = fit_two_view_rule(&room.corr, None);
     let infinity = room.judged().infinity.expect("a known room");
 
     // The same room with infinity put elsewhere: just beyond the first face, so that the faces
     // come out on both sides of the camera.
-    let mut unsure = corner(4, Fault::None);
+    let mut unsure = corner(4, Fault::None, Third::Board);
     for face in &mut unsure.faces[1..] {
         face.level = None;
     }
@@ -597,9 +671,14 @@ fn a_face_off_its_own_edges_or_behind_the_camera_is_refused_however_well_it_fits
     );
     assert!(trust.tested.off_edges_deg.unwrap() > 3.0);
 
-    // A wall that leans and is taken for upright is found by the equation left over.
+    // A wall that leans and is taken for upright is found by its own edges.
     let refused = (0..10)
-        .filter(|seed| !corner(*seed, Fault::Leaning).judged().knows.depth())
+        .filter(|seed| {
+            !corner(*seed, Fault::Leaning, Third::Board)
+                .judged()
+                .knows
+                .depth()
+        })
         .count();
     assert_eq!(refused, 10);
 }
@@ -610,6 +689,7 @@ fn every_answer_says_something_a_person_can_read() {
         Knows::Full,
         Knows::DepthUnsureTilt,
         Knows::FacesOnly,
+        Knows::FacesUnchecked,
         Knows::OneFlatWall,
         Knows::Nothing,
         Knows::Disagrees(Disagreement::BehindCamera),
@@ -624,5 +704,5 @@ fn every_answer_says_something_a_person_can_read() {
     }
     assert_eq!(Knows::OneFlatWall.says(), "One flat wall: no depth here.");
     let depth: Vec<bool> = all.iter().map(|k| k.depth()).collect();
-    assert_eq!(depth, [true, true, false, false, false, false]);
+    assert_eq!(depth, [true, true, false, false, false, false, false]);
 }

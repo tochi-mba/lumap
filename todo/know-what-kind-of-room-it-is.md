@@ -16,7 +16,7 @@ answer.
 
 **In plain words:** from one scan lumap sometimes cannot know depth or true sizes (a bare flat
 wall gives none), but the maths still gives confident numbers. Before any size is trusted, lumap
-works out which of five cases this scan is and says it.
+works out which of these cases this scan is and says it.
 
 How `judge` decides, in this order:
 
@@ -25,8 +25,9 @@ How `judge` decides, in this order:
 | `Nothing` | Under 60 clean readings |
 | `OneFlatWall` | One plane takes 95 % or more of the fine cells |
 | `Disagrees` | A face is over 3 degrees off its own photo edges, or something is behind the camera |
-| `Full` | A second plane over 10 % of the cells; the equations' smallest eigenvalue and every face's depth over 5 times their error; the equation left over agrees within 3 errors; no face turns over 3 degrees when the focal length is two errors off |
-| `DepthUnsureTilt` | The equations are too weak, but where infinity was last time is given and passes the two tests |
+| `Full` | A second plane over 10 % of the cells; the equations' smallest eigenvalue and every face's depth over 5 times their error; the equation left over agrees within 3 errors; no face turns over 3 degrees when the focal length is two errors off; **and each face is within 3 degrees of its own level edges when only the other faces say where infinity is** |
+| `FacesUnchecked` | The equations fit, but for some face the others cannot say where infinity is, so nothing checks its level edges: every room with two faces, and a third face along one of the two |
+| `DepthUnsureTilt` | The equations are too weak or nothing checks them, but where infinity was last time is given and passes the two tests |
 | `FacesOnly` | No depth, but up and level edges on a face |
 
 The depth and the focal length tests are not in the first plan: a good fit hides both a relief too
@@ -40,14 +41,13 @@ noisy to give depth and a wrong focal length, which turns every slanted face.
    focal length is about 0.15).
 2. The sentences on screen, as below.
 3. `lenses-remembered` gives `Scan::last_time`; until then `DepthUnsureTilt` is never the answer.
-4. **Before anything reads `Full`:** with only two faces, wrong level edges on one of them satisfy the
-   equations, and `judge` answers `Full` with that face 12 to 25 degrees off (59 of 60 rooms in the
-   second reader's copy, see its notes). The random-room test does not draw this: its wrong level
-   edges always come with a third face. The crease between the two faces does not show it (it is
-   where their reliefs are equal, wherever infinity is). A third level direction does, and so may
-   two walls known to be square or where infinity was last time. Until one of them agrees, two
-   faces need an answer other than `Full`, and the test needs these rooms.
-5. On the wall: aim at one bare wall; lumap says "One flat wall: no depth here." and still makes a
+4. Two walls are the commonest room, and they now answer `FacesUnchecked`. The crease between them
+   cannot check them (it is where their reliefs are equal, wherever infinity is). Two walls known to
+   be square might, or where infinity was last time (which already gives `DepthUnsureTilt`). Prove
+   any such check on drawn rooms with wrong level edges before it earns `Full`.
+5. `FacesOnly` still says lumap knows the shape of each surface. That shape comes from the face's own
+   photo edges and nothing checks them either: decide its words before a person reads them.
+6. On the wall: aim at one bare wall; lumap says "One flat wall: no depth here." and still makes a
    good surface.
 
 `NotKnown` and its `says` (two scans) are in crates/lumap-vision/src/stereo_pose.rs. The trouble
@@ -59,13 +59,14 @@ reasons in `doubt.rs` are about places to read again, not about the room: nothin
   1. "lumap knows this room's depth and shapes."
   2. "lumap knows the depth here, but is not sure how the walls lean."
   3. "lumap knows the shape of each surface, but not how far things stand out. Scan from a second place to get depth."
-  4. "One flat wall: no depth here." (nothing to do; surfaces are still good)
-  5. "The scan saw too little to measure the room. lumap placed things the simple way. Scan again with the room darker."
+  4. "lumap found the surfaces, but nothing in view checks how far they stand out or which way they face. Scan again with one more surface in view that faces another way, like a board stood at an angle."
+  5. "One flat wall: no depth here." (nothing to do; surfaces are still good)
+  6. "The scan saw too little to measure the room. lumap placed things the simple way. Scan again with the room darker."
 - Never the words rung, eigenvalue, plane or misfit. An expert gets the tested numbers in the scan's details (folded).
 - The refusals (a face over 3 degrees off its own edges, something behind the camera) say "This scan does not agree with itself, so lumap does not trust its sizes" with **Scan again**.
 - The line is text with an icon that differs by shape per rung, read out by a screen reader. Nothing changes in a live show.
 
-**Done looks like:** the tests of `trust.rs` pass in CI; a UI test opens a made flat-wall scan's result and reads "One flat wall: no depth here."; docs/rig/scan-details.md has the five lines and what each means; an ADR for the enum every stage reads; CHANGELOG.md.
+**Done looks like:** the tests of `trust.rs` pass in CI; a UI test opens a made flat-wall scan's result and reads "One flat wall: no depth here."; docs/rig/scan-details.md has the six lines and what each means; an ADR for the enum every stage reads; CHANGELOG.md.
 
 ## Docs & ADRs to update
 

@@ -11,12 +11,16 @@
 //! too, and one over the depth along `r` is `(q - q_inf) . r`, up to one scale for the whole
 //! room; `q - q_inf` is the face's direction. A direction `v` that lies in the face (up, or its
 //! level edges) is a ray that meets it at infinity: `(q - q_inf) . v = 0`, one linear equation
-//! for the three numbers of `q_inf`. Two faces with up and level each give four, and the one
-//! left over is a check. Nothing is assumed about the projector.
+//! for the three numbers of `q_inf`. Nothing is assumed about the projector.
 //!
-//! **What this cannot see.** With only two faces, level edges that are wrong on one of them (a
-//! slanted board's taken for the wall's) satisfy the equations: that face turns about up, its depth
-//! moves, and the answer is still [`Knows::Full`]. A third face with level edges shows it.
+//! **What checks the level edges.** Two faces with up and level each give four equations, but
+//! the one left over only says "up" twice. Level edges that are wrong on one face (a slanted
+//! board's taken for the wall's) satisfy them all: that face turns about up and its depth moves.
+//! So depth is known only when each face's level edges agree with where the *other* faces alone
+//! put infinity, which takes a third level direction. A third face along one of the two is not
+//! enough: nothing checks the odd one. Otherwise the answer is [`Knows::FacesUnchecked`].
+//!
+//! **What this cannot see.** Level edges wrong on two faces at once, in a way that agrees.
 
 use super::directions::{CameraIntrinsics, Direction3};
 use crate::correspondence::Correspondence;
@@ -36,7 +40,8 @@ const SECOND_PLANE: f64 = 0.10;
 const SURE: f64 = 5.0;
 /// The equation left over agrees within this many errors.
 const AGREES: f64 = 3.0;
-/// A face this far off the direction of its own photo edges is refused, in degrees.
+/// A face this far off the direction of its own photo edges is refused, in degrees, whether
+/// those edges helped to find infinity or not.
 const FACE_OFF_DEG: f64 = 3.0;
 /// A direction is never taken for better than this, in degrees (`directions` holds the lines
 /// it comes from to the same).
@@ -53,6 +58,9 @@ pub enum Knows {
     DepthUnsureTilt,
     /// The direction and true shape of single faces, and no depth.
     FacesOnly,
+    /// There are faces, and an answer that fits them, but nothing checks that their level edges
+    /// are their own: no depth, and no telling which way a face turns.
+    FacesUnchecked,
     /// All there is to see is one flat wall.
     OneFlatWall,
     /// Too little to measure anything: things are placed as if the room were flat.
@@ -82,6 +90,11 @@ impl Knows {
             Self::FacesOnly => {
                 "lumap knows the shape of each surface, but not how far things stand out. Scan \
                  from a second place to get depth."
+            }
+            Self::FacesUnchecked => {
+                "lumap found the surfaces, but nothing in view checks how far they stand out or \
+                 which way they face. Scan again with one more surface in view that faces another \
+                 way, like a board stood at an angle."
             }
             Self::OneFlatWall => "One flat wall: no depth here.",
             Self::Nothing => {
@@ -150,6 +163,9 @@ pub struct Tested {
     pub left_over: Option<f64>,
     /// The most a face is off its own photo edges, in degrees.
     pub off_edges_deg: Option<f64>,
+    /// The most a face is off its own level edges when only the other faces say where infinity
+    /// is, in degrees; none when they cannot say it for every face.
+    pub others_off_deg: Option<f64>,
     /// The most a face turns when the focal length is two errors off, in degrees.
     pub focal_turns_deg: Option<f64>,
 }
@@ -191,12 +207,12 @@ fn answer(scan: &Scan<'_>, tested: &mut Tested) -> (Knows, Option<[f64; 3]>) {
         return (Knows::OneFlatWall, None);
     }
     let a_face = scan.up.is_some() && scan.faces.iter().any(|f| f.upright && f.level.is_some());
-    let without_depth = if a_face {
+    let mut without_depth = if a_face {
         Knows::FacesOnly
     } else {
         Knows::Nothing
     };
-    let planes = match scan.rule {
+    let mut planes = match scan.rule {
         Some(rule) if tested.off_plane > SECOND_PLANE => planes(scan, rule),
         _ => Vec::new(),
     };
@@ -206,7 +222,7 @@ fn answer(scan: &Scan<'_>, tested: &mut Tested) -> (Knows, Option<[f64; 3]>) {
     if let Some(found) = solve(&planes, scan.up) {
         tested.strength = Some(found.strength);
         tested.depth_sure = Some(found.depth_sure);
-        if found.strength > SURE && found.depth_sure > SURE {
+        if found.sure() {
             tested.left_over = found.left_over;
             if let Err(why) = check(&planes, found.infinity, tested) {
                 return (Knows::Disagrees(why), None);
@@ -216,12 +232,20 @@ fn answer(scan: &Scan<'_>, tested: &mut Tested) -> (Knows, Option<[f64; 3]>) {
                 .map(|p| focal_turns_deg(sub3(p.q, found.infinity), scan.focal_error))
                 .fold(0.0, f64::max);
             tested.focal_turns_deg = Some(turns);
-            let agrees = found.left_over.is_some_and(|l| l <= AGREES);
-            return if agrees && turns <= FACE_OFF_DEG {
-                (Knows::Full, Some(found.infinity))
-            } else {
-                (without_depth, None)
-            };
+            let fits = found.left_over.is_some_and(|l| l <= AGREES) && turns <= FACE_OFF_DEG;
+            tested.others_off_deg = others_off_deg(&mut planes, scan.up);
+            match tested.others_off_deg {
+                Some(off) if off > FACE_OFF_DEG => {
+                    return (Knows::Disagrees(Disagreement::FaceOffItsEdges), None);
+                }
+                Some(_) if fits => return (Knows::Full, Some(found.infinity)),
+                Some(_) => return (without_depth, None),
+                // Where infinity was last time may still give depth.
+                None => without_depth = Knows::FacesUnchecked,
+            }
+            if !fits {
+                return (without_depth, None);
+            }
         }
     }
     let one_level = scan.up.is_some() && scan.faces.iter().any(|f| f.level.is_some());
@@ -367,6 +391,13 @@ struct Solved {
     left_over: Option<f64>,
 }
 
+impl Solved {
+    /// Whether infinity and every face's depth stand well clear of their errors.
+    fn sure(&self) -> bool {
+        self.strength > SURE && self.depth_sure > SURE
+    }
+}
+
 /// Solves the equations; `None` when they do not hold `q_inf` at all.
 fn solve(planes: &[Plane], up: Option<&Direction3>) -> Option<Solved> {
     let rows: Vec<(&Plane, Direction3)> = planes
@@ -435,6 +466,25 @@ fn strength(planes: &[Plane], up: Option<&Direction3>, rows: &[(&Plane, Directio
     let error = 2.0
         * (up.map_or(0.0, |u| part(u, times)) + levels.map(|l| part(l, 1.0)).sum::<f64>()).sqrt();
     least / error.max(1e-12)
+}
+
+/// The most any face is off its own level edges when they are left out and the other faces alone
+/// say where infinity is, in degrees. `None` when for some face the others cannot say it surely:
+/// then nothing checks that face.
+fn others_off_deg(planes: &mut [Plane], up: Option<&Direction3>) -> Option<f64> {
+    let mut most: f64 = 0.0;
+    for i in 0..planes.len() {
+        let Some(level) = planes[i].level.take() else {
+            continue;
+        };
+        let others = solve(planes, up);
+        planes[i].level = Some(level);
+        let infinity = others.filter(Solved::sure)?.infinity;
+        let facing = norm3(sub3(planes[i].q, infinity));
+        let off = dot3(facing, level.ray).abs().min(1.0).asin();
+        most = most.max(off.to_degrees());
+    }
+    Some(most)
 }
 
 /// The two tests every answer with depth must pass, however well it fits.

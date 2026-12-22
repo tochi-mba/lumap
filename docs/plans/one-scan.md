@@ -32,10 +32,12 @@ matched stays and is named. Not built: carrying by the readings themselves when 
 than four corners, and the measured 95 % on the bench.
 
 Written, not yet built or called by the app: how much a scan can know (`calib/trust.rs`, `judge`). It answers with one
-enum, `Knows`: all of it, depth but not the tilt, single faces only, one flat wall, nothing, or "does not agree with
-itself". It also solves for where infinity is (step 3 of `depth-from-one-scan`). A flat wall or a wrong focal length fits as
-well as the truth, so the misfit alone never decides: a flat wall is asked for first, and a known depth must be sure,
-agree with each face's own photo edges, lie in front of the camera and survive the focal length's own error.
+enum, `Knows`: all of it, depth but not the tilt, single faces only, faces that nothing checks, one flat wall, nothing,
+or "does not agree with itself". It also solves for where infinity is (step 3 of `depth-from-one-scan`). A flat wall or
+a wrong focal length fits as well as the truth, so the misfit alone never decides: a flat wall is asked for first, and
+a known depth must be sure, agree with each face's own photo edges, lie in front of the camera and survive the focal
+length's own error. Two walls alone never give a known depth: level edges read wrongly on one of them fit just as well.
+It takes a third face that turns another way, so that each face's edges are checked by the others.
 
 Stages three and four lean on each other: planes first, depth second. The second pass (`one-second-pass`) comes after
 stage two: it is the only place where extra photos are taken.
