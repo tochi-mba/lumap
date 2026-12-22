@@ -534,6 +534,43 @@ pub fn map_room(editor: &mut Editor, ask: Ask<'_>) -> Result<Mapped, String> {
     Ok(mapped)
 }
 
+/// Makes a surface on the one place at `index` of the scan of `projector`, somebody having
+/// picked it, whatever the scan has against it. A place the show has a surface on already gives
+/// that surface. Returns the surface's id; what is on it is the show's first content.
+///
+/// # Errors
+///
+/// Why there is none: the show is live, there is no such place, or it has no area.
+pub fn map_one(editor: &mut Editor, projector: &str, index: usize) -> Result<String, String> {
+    if editor.show_mode {
+        return Err(LIVE.into());
+    }
+    let scan = editor.scans.get(projector).ok_or(NOTHING)?;
+    let mut place = places(editor, projector)
+        .into_iter()
+        .nth(index)
+        .ok_or(NOTHING)?;
+    if let Standing::InShow(id) = place.standing {
+        return Ok(id);
+    }
+    place.standing = Standing::On;
+    let (name, mut s) = drafts(&scan, &[place], true).pop().ok_or(NOTHING)?;
+    let mut id = String::new();
+    let done = editor.edit_named(format!("Map {name}"), |p| {
+        s.source = first_content(p);
+        s.id = p.fresh_id(&name);
+        s.z = p.next_z_for_output(projector);
+        id.clone_from(&s.id);
+        p.surfaces.push(s);
+        p.normalize_surface_order(projector);
+    });
+    if done {
+        Ok(id)
+    } else {
+        Err(LIVE.into())
+    }
+}
+
 /// [`map_room`] as the command does it, with the light kept off steps back in the room, and what
 /// it did in sentences.
 pub(crate) fn command(
