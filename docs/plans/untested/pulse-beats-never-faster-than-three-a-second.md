@@ -74,4 +74,72 @@ bass rises in no less than 1.1 s. That checks the sums, not the Rust.
 ## Changelog line
 
 Looks that move with the music never answer more than three beats a second, also with music from
-other apps, and swell and fade smoothly when the sound cuts in and out.
+other apps and when one show follows another, and what they take from the bass swells and fades
+instead of stepping.
+
+## Second reading
+
+Read by a second agent, against the sources and with the sums written again in Python. Nothing was
+built. **This is light and people: it must be built and tested before it lands.**
+
+Checked:
+
+- Every writer of the pulse. Only `Editor::hear_music` calls `SourceSet::set_audio_pulse` outside
+  tests, with what `follow_with_live` returns; every way out of that is `answer` or `silence`, and
+  only `BeatGate::pass` sets `shown`. A seek, a pause, a new song or a switch of source changes only
+  what is offered to the gate. The gate's clock counts from an `Instant` set once, so it does not run
+  back and `shown` is never in the future. (`PulseFollower::hear` handed a falling `now` by hand
+  would show a lit beat whole and hold the next back until the clock catches up; only tests call it
+  directly, and it says "rising".)
+- 6,000 made-up runs of 700 frames at 30, 60, 144 and uneven rates, with 0.5 s stalls, seeks, tempo
+  changes, silences and handovers: 180,239 rises, the closest two 1/3 s apart to 1e-15, four never
+  in less than 1 s to 1e-14. By the code the least is 1/3 s less 1e-6, so four rises span at least
+  1 s less 3e-6.
+- The bass: `2 * 0.85 * ln(0.55 / 0.45)` is 0.341 s. The worst sound that can be made (turned round
+  at 0.45 and 0.55) puts four rises in 1.04 s; the test's own cases 1.1 s, largest step 0.038.
+- The changed test is honest: with the ease the old assertion is false by design. By hand:
+  0.2493 at frame 300, 0.279 at 961, 0.993 at 1199, all inside what is asked. The beat and phase
+  assertions in it are untouched.
+- `LiveEar` written again in Python and fed the editor test's kick: it locks at 2.3 s on 179.1 and
+  snaps at 13.5 s to 127.7. 47 beats answered (15 asked), none too close; the old code has 3 pairs
+  too close, down to 0.1 s, so that test does fail without the change.
+- Each new test fails on the old code, but for the 120 half of the first one, which guards that no
+  beat is lost. The uneven one fails there too (0.329 s).
+- As a compiler: signatures, paths, module declaration, lints, formatting. Nothing found.
+
+Fixed:
+
+- One way round the gate: a show opened, a playlist going on, a party starting or ending puts in
+  another `Editor` with a fresh gate, while music from other apps plays on, so its first beat could
+  come at any distance. `Editor::adopt_services` now carries the follower over (`Copy`), with
+  the test `a_show_opened_between_two_beats_keeps_their_distance`.
+- `docs/design/looks.md` said the promise covers each look by itself right after the music. It
+  does not while `env` moves light, so it says that now. The changelog line claimed the same.
+
+Not covered, and not to be claimed:
+
+- `env`: `loudness-moves-looks-no-faster-than-three-a-second` is what is left of the owner's rule for
+  a single look. The bass now takes about 0.6 s to reach a half, and until then `pump` follows
+  `env` where a loud bass used to hold it still at once: that task matters a little more now.
+- Beat and bass added together (`party` in `door.rs`) are not covered, as the writer says.
+- The gate counts from the frame the pulse is made on. The content thread draws a little later, by
+  a different amount each frame, so on the wall two beats can be some milliseconds closer than 1/3 s.
+- What asks `is_quiet` (the room views, the media widgets) goes on moving for up to 5 s after the
+  sound stops.
+
+Likely to break: no test found. No test in `lumap-app` and no golden reads the pulse; the other
+assertions on `QUIET` start from a bass of 0.
+
+For the lead, in this order:
+
+    cargo nextest run -p lumap-session pulse::
+    cargo nextest run -p lumap-session music_from_other_apps
+    cargo nextest run -p lumap-session with_nothing_playing_the_looks_hear_silence
+    cargo nextest run -p lumap-session adopt manners room_loops lamps window_remote party music_tests
+    cargo nextest run -p lumap-sources pulse
+    cargo xtask docs
+
+`cargo xtask docs` changes the site's page for `looks.md`; until then `check-site-docs` fails.
+
+Verdict: ready for the lane, with doubts (it must be built and tested first; the beat's gate holds, but
+a single look can still flash with the loudness until the `env` task is done)

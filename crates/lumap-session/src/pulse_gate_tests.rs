@@ -4,6 +4,7 @@
 
 use super::{PulseFollower, BEAT_GAP_LEAST};
 use crate::room::signals::KnownBeat;
+use crate::state::Editor;
 use lumap_sources::audio::live_ear::LiveEarSnapshot;
 use lumap_sources::now_playing::OutsideHearing;
 use lumap_sources::{AudioPulse, SongPlace};
@@ -213,6 +214,26 @@ fn a_beat_a_hair_too_soon_on_uneven_frames_is_answered_not_lost() {
         told.push((secs, pulse));
     }
     assert_apart(&told, 170, "uneven frames");
+}
+
+#[test]
+fn a_show_opened_between_two_beats_keeps_their_distance() {
+    let mut old = Editor::new(lumap_core::project::demo_project(), None);
+    let mut next = Editor::new(lumap_core::project::demo_project(), None);
+    let t0 = Instant::now();
+    let hit = |e: &mut Editor, secs: f64, heard: f32| {
+        let now = t0 + Duration::from_secs_f64(secs);
+        let hearing = live(120.0, heard, 0.0, 0.7, 0.6);
+        e.pulse
+            .follow_with_live([None, None], &hearing, None, now)
+            .beat_hit
+    };
+    assert!(hit(&mut old, 0.0, 1.0) > 0.99);
+    next.adopt_services(&mut old);
+    // A beat a tenth of a second after the last show's is too soon; one half a second on is not.
+    assert!(hit(&mut next, 0.1, 1.0) < 0.6);
+    assert!(hit(&mut next, 0.5, 0.1) < 0.1);
+    assert!(hit(&mut next, 0.6, 1.0) > 0.99);
 }
 
 /// When a value has risen by a tenth or more, after it has fallen by a tenth or more.
