@@ -111,7 +111,7 @@ impl LumapApp {
     fn start_check(&mut self, cameras: Vec<String>, projectors: &[String]) {
         self.panels.sees.ask = None;
         self.editor.exit_tool_stage();
-        self.live.sight.compared = self.to_pick_from(&cameras).len();
+        self.live.sight.compared = self.pickable_of(&cameras).len();
         self.live.sight.check = Some(Check::start(&self.editor, cameras, projectors));
     }
 
@@ -202,7 +202,7 @@ impl LumapApp {
 
     /// Of the cameras `asked`, those one of which becomes the show's: none once somebody has
     /// chosen, and never an extra camera, which has a place of its own.
-    fn to_pick_from(&mut self, asked: &[String]) -> Vec<String> {
+    fn pickable_of(&mut self, asked: &[String]) -> Vec<String> {
         let setup = &self.editor.project.camera;
         if !setup.main_camera().is_empty() {
             return Vec::new();
@@ -223,7 +223,7 @@ impl LumapApp {
     /// Makes the camera the projector's light is largest in the show's, when several were asked
     /// and nobody has chosen one. Says which and why.
     fn pick_camera(&mut self, asked: &[String]) -> Option<String> {
-        let from = self.to_pick_from(asked);
+        let from = self.pickable_of(asked);
         let best = self.editor.widest_camera(&from)?;
         let said = format!(
             "The scan uses {best}: the projector's light is largest in its picture. You can \

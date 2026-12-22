@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::editor::camera::{fakes::listed, CameraHub};
+use egui_kittest::kittest::NodeT;
 use lumap_core::borrow_colour::read_borrow_colour_state;
 use lumap_core::warp::Quad;
 use lumap_session::borrow_ring::bench::{Bench, Held};

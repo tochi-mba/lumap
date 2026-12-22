@@ -333,7 +333,7 @@ fn add_network_camera(ctx: &egui::Context, editor: &mut Editor, w: &mut WifiUi) 
     } else {
         w.net_name.trim().to_string()
     };
-    super::smart_home_calls::camera_typed(ctx, editor, &kind);
+    crate::editor::panels::steps::smart_home_calls::camera_typed(ctx, editor, &kind);
     camera_slots::add_slot_for_role(editor, &name, kind, w.net_role);
     w.net_password.clear();
     w.show_net_password = false;

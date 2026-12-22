@@ -55,7 +55,8 @@ fn what_is_kept_reads_back_as_it_was_written() {
     let tape = Tape::open(&scan).unwrap();
     assert_eq!(tape.photos.len(), 2);
     assert_eq!(tape.photos[1].pattern, "black");
-    assert_eq!(tape.photos[1].moved, [0.25, 0.0]);
+    let [across, down] = tape.photos[1].moved;
+    assert!((across - 0.25).abs() < 1e-6 && down.abs() < 1e-6);
     assert_eq!(tape.photos[1].settings["focus"], 30);
     assert_eq!(tape.photos[1].auto, ["gain"]);
     assert_eq!(tape.end.read, ["001.png", "002.png"]);

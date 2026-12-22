@@ -666,7 +666,11 @@ fn render_probe_success(
                         username: None,
                     }
                 };
-                super::smart_home_calls::camera_typed(ui.ctx(), editor, &kind);
+                crate::editor::panels::steps::smart_home_calls::camera_typed(
+                    ui.ctx(),
+                    editor,
+                    &kind,
+                );
                 camera_slots::add_slot_for_role(editor, &name, kind, w.probe_role);
                 w.probe_report = None;
                 w.probe_preview_tex = None;

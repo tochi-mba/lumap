@@ -204,6 +204,28 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     }
 }
 
+/// The zones' outlines and names over the camera's picture in `rect`.
+fn draw_zones(ui: &egui::Ui, rect: egui::Rect, zones: &[Zone]) {
+    let to_screen =
+        |p: &Vec2| rect.min + egui::vec2(p.x as f32 * rect.width(), p.y as f32 * rect.height());
+    for z in zones {
+        let pts: Vec<egui::Pos2> = z.points.iter().map(to_screen).collect();
+        if let Some(first) = pts.first() {
+            ui.painter().text(
+                *first + egui::vec2(3.0, 2.0),
+                egui::Align2::LEFT_TOP,
+                &z.id,
+                egui::FontId::proportional(11.0),
+                crate::theme::SIGNAL,
+            );
+        }
+        ui.painter().add(egui::Shape::closed_line(
+            pts,
+            Stroke::new(2.0, crate::theme::SIGNAL),
+        ));
+    }
+}
+
 /// The camera picture with the zones on it; dragging across it draws a new zone.
 ///
 /// Its place is kept whether or not there is a picture, and the camera is asked for only while
@@ -270,29 +292,13 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
         let marks = state.try_hand.marks(seen, false, editor.hands.wiping);
         super::hand_marks::paint_hands(&ui.painter_at(rect), rect, seen, &marks);
     }
-    let to_screen = |p: Vec2| egui::pos2(rect.min.x + p.x as f32 * w, rect.min.y + p.y as f32 * h);
     let to_norm = |p: egui::Pos2| {
         Vec2::new(
             f64::from(((p.x - rect.min.x) / w).clamp(0.0, 1.0)),
             f64::from(((p.y - rect.min.y) / h).clamp(0.0, 1.0)),
         )
     };
-    for z in zones {
-        let pts: Vec<egui::Pos2> = z.points.iter().map(|p| to_screen(*p)).collect();
-        ui.painter().add(egui::Shape::closed_line(
-            pts.clone(),
-            Stroke::new(2.0, crate::theme::SIGNAL),
-        ));
-        if let Some(first) = pts.first() {
-            ui.painter().text(
-                *first + egui::vec2(3.0, 2.0),
-                egui::Align2::LEFT_TOP,
-                &z.id,
-                egui::FontId::proportional(11.0),
-                crate::theme::SIGNAL,
-            );
-        }
-    }
+    draw_zones(ui, rect, zones);
     if response.drag_started() {
         state.zone_drag = response.interact_pointer_pos();
     }

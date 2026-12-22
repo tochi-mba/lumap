@@ -376,6 +376,15 @@ fn render_setup_group(
     (true, clicked)
 }
 
+/// What the tile of something that works says when it is pointed at.
+fn media_hint(desc: &str, live: bool) -> String {
+    if live {
+        format!("{desc} · Live input. Right-click for its settings.")
+    } else {
+        format!("{desc} · Right-click for its settings, or to remove it.")
+    }
+}
+
 /// Renders Project Media and Live input sections.
 pub(super) fn render_media_section(
     ui: &mut egui::Ui,
@@ -439,10 +448,8 @@ pub(super) fn render_media_section(
                 let thumbs = &mut state.thumbs;
                 let hint = if let Some(trouble) = &trouble {
                     format!("{desc} · {}", trouble.said())
-                } else if *live {
-                    format!("{desc} · Live input. Right-click for its settings.")
                 } else {
-                    format!("{desc} · Right-click for its settings, or to remove it.")
+                    media_hint(desc, *live)
                 };
                 super::content::add_tile(
                     ui,

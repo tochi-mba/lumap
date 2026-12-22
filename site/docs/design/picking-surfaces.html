@@ -194,6 +194,17 @@ back in the room, so light meant for an object does not spill onto the wall behi
 colour around the click. <em>Tolerance</em> sets how alike the colours must be; <em>Edge trim</em> pulls the
 outline in or pushes it out by a few pixels. Then <em>Make a surface</em>, or, with a surface selected,
 <em>Cut it out of</em> that surface (light stays off the object). <em>Done</em> or Esc leaves the tool.</p>
+<p><strong>Round things, L shapes and ragged outlines.</strong> A place with four clear corners is pinned to them.
+Any other shape gets a true rectangle on the wall, door or table it is on, level as the room is
+level, and the outline is kept as its <em>Window</em>, so light still ends at the object's edge. A
+picture on it is not squeezed however slanted the wall is: a round clock gets a square, and a
+circle drawn on it is round. The four corner handles are that rectangle's corners, so on a slanted
+wall they can lie a little outside the object, or outside the picture. <em>Combine into one surface</em>
+stays an upright box, because the places may be on several walls.</p>
+<p>lumap tells how a wall leans from long straight edges on it: a skirting board, a shelf, a door
+frame. Where it sees too few, or there is no scan, the shape is a guess, and the <em>Transform</em> tab
+says so. Drag the corners until a picture on it looks right, and the note goes away. Surfaces you
+already have are not changed; to get the new shape, delete one and pick the object again.</p>
 <p><strong>Pin a point</strong> and <strong>Even out bright and pale</strong> are in the same menu: a pin marks a spot of the real
 wall (a light switch, a frame corner) on the selected surface and gives it a name, so content can
 be aimed at it; <em>Even out bright and pale</em> brings pale surfaces down so they do not <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a>
@@ -211,7 +222,7 @@ surface by hand. Find surfaces finds flat areas only; a bowl or a curtain will n
             <a class="prev" rel="prev" href="whole-room.html"><span>Previous</span>The whole room</a>
             <a class="next" rel="next" href="focus-map.html"><span>Next</span>Focus map and room realism</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/picking-surfaces.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Pick%20surfaces%20from%20the%20scan&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fpicking-surfaces.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/picking-surfaces.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Pick%20surfaces%20from%20the%20scan&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fpicking-surfaces.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

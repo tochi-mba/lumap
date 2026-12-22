@@ -87,8 +87,10 @@ pub fn ask(ctx: &egui::Context, editor: &mut Editor, another: bool) {
             ui.horizontal_wrapped(|ui| {
                 let ready = !is_a_phone(ctx);
                 save = ui
-                    .add_enabled_ui(ready, |ui| theme::primary_button(ui, SAVE).clicked())
-                    .inner;
+                    .add_enabled_ui(ready, |ui| theme::primary_button(ui, SAVE))
+                    .inner
+                    .on_disabled_hover_text(PHONE_HANDS)
+                    .clicked();
                 later = ui
                     .button(LATER)
                     .on_hover_text("Everything stays off until you answer.")

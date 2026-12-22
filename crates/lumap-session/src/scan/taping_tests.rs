@@ -110,7 +110,7 @@ fn a_reading_that_is_refused_changes_nothing() {
     assert_eq!(session.phase(), &Phase::Cancelled);
     drop(session);
     assert_eq!(named(&e, "p"), old);
-    assert!(files(&old) == before);
+    assert_eq!(files(&old), before);
     let beside = std::fs::read_dir(old.parent().unwrap()).unwrap().count();
     assert_eq!(beside, 1, "something was left beside the scan");
 }

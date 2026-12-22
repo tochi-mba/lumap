@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::editor::panels::scan::tape_ui::{Ask, DELETE, KEEP, PRIVATE, READ};
+use egui_kittest::kittest::NodeT;
 use lumap_session::scan::session::REREAD_IN_SHOW;
 use lumap_session::scan::tape::{CUT_OFF, FOLDER};
 use lumap_vision::graycode::{GrayCode, PatternFrame};

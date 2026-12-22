@@ -802,9 +802,9 @@ More about it: [Widgets](../design/widgets.md).
 Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Focus map and room realism](../design/focus-map.md), [The content library](../design/library.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md).
 
 <details>
-<summary>and 16 more</summary>
+<summary>and 15 more</summary>
 
-[Room and studio widgets](../design/room-widgets.md), [Device status and now playing](../design/status-and-now-playing.md), [Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Platforms](platforms.md), [System requirements](requirements.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The film kit](../developers/film-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Room and studio widgets](../design/room-widgets.md), [Device status and now playing](../design/status-and-now-playing.md), [Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Automations](../ambient/automations.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Platforms](platforms.md), [System requirements](requirements.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The film kit](../developers/film-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2307,9 +2307,9 @@ More about it: [Automations](../ambient/automations.md).
 Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Controllers](../rig/controllers.md), [Style packs](../design/style-packs.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md).
 
 <details>
-<summary>and 11 more</summary>
+<summary>and 10 more</summary>
 
-[The ambient scene](../ambient/room-switch.md), [Parts of the day](../ambient/day-parts.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [Co-Pilot](../interactive/co-pilot.md), [Zones and gestures](../interactive/zones-and-gestures.md), [Paint and grab with your hand](../interactive/hands.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
+[The ambient scene](../ambient/room-switch.md), [Parts of the day](../ambient/day-parts.md), [Presence and the manual override](../ambient/presence.md), [Co-Pilot](../interactive/co-pilot.md), [Zones and gestures](../interactive/zones-and-gestures.md), [Paint and grab with your hand](../interactive/hands.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2803,7 +2803,7 @@ A sign you make with your hand, such as a pinch, a fist or thumbs up, that the c
 
 More about it: [Zones and gestures](../interactive/zones-and-gestures.md).
 
-Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [OSC and MIDI](../perform/control.md), [System requirements](requirements.md).
+Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Automations](../ambient/automations.md), [OSC and MIDI](../perform/control.md), [System requirements](requirements.md).
 
 ### pinch
 
@@ -3639,7 +3639,7 @@ Also: Last Light settings, Change when Last Light wakes you.
 
 More about it: [Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light).
 
-Used on: [The content library](../design/library.md), [Phone remote](../interactive/phone-remote.md), [OSC addresses](osc.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [The content library](../design/library.md), [OSC addresses](osc.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## Design
 
@@ -3683,8 +3683,6 @@ Also: Path light.
 
 More about it: [Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light).
 
-Used on: [Phone remote](../interactive/phone-remote.md).
-
 ## Control and connections
 
 ### Phone Pocket
@@ -3705,7 +3703,7 @@ Also: Keep personal messages here.
 
 More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
 
-Used on: [Notifications on the wall](../ambient/notifications.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Notifications on the wall](../ambient/notifications.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Live Wall Sketchpad
 

@@ -1148,6 +1148,7 @@ Monday
 MONO
 Mood
 More
+More for the lamp
 More for this camera
 More ideas
 More sensitive
@@ -1724,6 +1725,7 @@ Scanned carefully for daylight
 Scanning
 Scanning the room
 Scene
+Scene between shows
 Scene brightness
 Scene to put up
 Scenes
@@ -2041,6 +2043,7 @@ SYSTEM
 Take it as it is
 Take it away
 Take it off
+Take it off again
 Take it off the room
 Take dome off
 Take off

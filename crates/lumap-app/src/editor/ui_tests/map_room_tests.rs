@@ -154,7 +154,7 @@ fn the_strip_over_the_canvas_does_the_same_and_a_click_on_an_outline_leaves_it_o
     assert!(h.query_by_label("Combine into one surface").is_some());
     item(&mut h, "Door, off");
     assert!(h.query_by_label("Use these 3").is_some());
-    h.key_press(egui::Key::Escape);
+    h.key_press(Key::Escape);
     settle(&mut h);
 
     let steps = h.state().editor.history.undo_len();

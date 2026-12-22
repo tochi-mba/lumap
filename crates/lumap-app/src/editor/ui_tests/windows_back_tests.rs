@@ -2,6 +2,7 @@
 //! fakes: nothing on this computer is listed or shared.
 
 use super::*;
+use egui_kittest::kittest::NodeT;
 use lumap_control::lab::{LabRequest, Reply};
 use lumap_sources::live_input::camera;
 use lumap_sources::live_input::screens::{

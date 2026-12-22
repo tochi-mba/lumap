@@ -663,7 +663,7 @@ fn an_effect_that_plays_round_lamps_follows_one_with_no_place_where_it_points() 
     assert_eq!(following.len(), 1);
     assert!((following[0].pos[0] - 0.7).abs() < 0.03);
     // A place wins, however hard the trigger is pulled.
-    let mut place = editor.place_on("left", lumap_core::geom::Vec2::new(0.2, 0.5));
+    let mut place = editor.place_on("left", Vec2::new(0.2, 0.5));
     place.by_hand = false;
     assert!(editor.place_lamp(&pad.id(), place));
     let placed = lamps(&mut editor, pad, 500);

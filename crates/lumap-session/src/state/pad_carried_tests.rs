@@ -136,7 +136,7 @@ fn nonsense_and_a_long_gap_say_nothing() {
     assert!(!shelf.feel(1.0, |_| ([f32::NAN; 3], DOWN)));
     assert!(!shelf.feel(1.0, |_| ([0.0; 3], [f32::INFINITY; 3])));
     // The computer slept: one reading after an hour is one reading.
-    shelf.now += Duration::from_secs(3600);
+    shelf.now += Duration::from_hours(1);
     assert!(!shelf.feel(0.02, |_| ([90.0, 0.0, 0.0], DOWN)));
     assert!(!shelf.lies(DOWN, 5.0));
 }

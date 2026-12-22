@@ -159,7 +159,7 @@ impl LumapApp {
             && (!self.panels.home || playing || lamp_active || optical_or_reveal || placing)
             && (playing
                 || placing
-                || super::panels::steps::room::plays_round_lamps(&self.editor)
+                || panels::steps::room::plays_round_lamps(&self.editor)
                 || matches!(
                     self.panels.workspace,
                     Workspace::Rig

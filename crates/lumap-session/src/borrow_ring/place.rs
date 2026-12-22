@@ -153,12 +153,10 @@ fn middle_of(of: &Surface, on: &Surface) -> Option<[f32; 2]> {
     let wall = of.warp.uv_to_output(Vec2::new(0.5, 0.5));
     let at = on.warp.output_to_uv(wall)?;
     let inside = (0.0..=1.0).contains(&at.x) && (0.0..=1.0).contains(&at.y);
-    inside.then(|| {
-        [
-            (on.crop.x + at.x * on.crop.w) as f32,
-            (on.crop.y + at.y * on.crop.h) as f32,
-        ]
-    })
+    inside.then_some([
+        (on.crop.x + at.x * on.crop.w) as f32,
+        (on.crop.y + at.y * on.crop.h) as f32,
+    ])
 }
 
 /// The scan's edges on the picture `surface` shows, on a grid of `size`.

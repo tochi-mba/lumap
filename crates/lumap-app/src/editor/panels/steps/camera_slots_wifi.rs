@@ -442,7 +442,7 @@ fn apply_wifi_edit(
             wakeup_url: None,
             username: None,
         };
-        super::smart_home_calls::camera_typed(ctx, editor, &typed);
+        crate::editor::panels::steps::smart_home_calls::camera_typed(ctx, editor, &typed);
     }
     let next_key = next_kind.stream_key();
     let creds = CameraCredentials {

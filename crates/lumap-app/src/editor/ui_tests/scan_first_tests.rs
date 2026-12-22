@@ -118,7 +118,7 @@ fn the_scan_button_is_on_screen_in_the_smallest_window_and_with_many_projectors(
         grey("Camera of many projectors (ui test)"),
         [1400.0, LAPTOP],
     );
-    for (h, height) in [(small, SMALLEST[1]), (many, LAPTOP)] {
+    for (h, height) in [(&small, SMALLEST[1]), (&many, LAPTOP)] {
         let button = h.get_by_label(SCAN).rect();
         assert!(button.top() >= 0.0, "{button:?}");
         assert!(button.bottom() < height - 40.0, "{button:?}");
