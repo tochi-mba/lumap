@@ -1,6 +1,6 @@
 //! What was heard in a show's songs, kept in the project: each song's tempo, where its beats
 //! and bars fall, how many beats make its bar, how loud each bar is and how sure listening
-//! was, in the song's own seconds. Making the show again reads it instead of listening to
+//! was, and the parts of the song, in the song's own seconds. Making the show again reads it instead of listening to
 //! every song once more, and the operator can put a tempo right by halving it, doubling it or
 //! tapping it in; with the heard beats kept, those edits follow a song that drifts.
 //!
@@ -10,6 +10,7 @@
 //! editor can say when the made show no longer matches them and wants making again.
 
 use crate::autoshow::{Score, Song};
+use crate::song_parts::{placed, SongPart};
 use crate::soundtrack::Soundtrack;
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +50,15 @@ pub struct SongBeat {
     /// the beat was put right by hand since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sure: Option<f64>,
+    /// How loud its loud bars are, in decibels under full scale, to tell a gentle song from the
+    /// loud ones of the evening. `None` in a file saved before lumap kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loudness: Option<f64>,
+    /// The parts of the song (start, rise, big part, break) and which of them come back, in
+    /// seconds: a tempo put right by hand leaves them where they are. Empty in a file saved
+    /// before lumap kept them; the show maker then goes by how loud the bars are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<SongPart>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
@@ -430,7 +440,7 @@ impl SongBeat {
     }
 
     /// This song with a new tempo, bars, loudness, beats and metre: changed by hand, so how
-    /// sure listening was no longer says anything.
+    /// sure listening was no longer says anything. Its parts are the song's own and stay.
     fn remade(
         &self,
         bpm: f64,
@@ -447,6 +457,8 @@ impl SongBeat {
             beats,
             per_bar,
             sure: None,
+            loudness: self.loudness,
+            parts: self.parts.clone(),
         }
     }
 }
@@ -598,6 +610,8 @@ impl Beatmap {
                 if let Some(beat) = heard {
                     song.bpm = beat.bpm;
                     song.per_bar = beat.per_bar;
+                    song.loudness = beat.loudness;
+                    song.parts = placed(&beat.parts, segment.start, end);
                     for (bar, energy) in beat.bars.iter().zip(&beat.energy) {
                         let at = segment.start + bar;
                         if at < end {
@@ -639,6 +653,15 @@ impl Beatmap {
                 }
                 if beat.per_bar != 0 {
                     h.bytes(&[beat.per_bar]);
+                }
+                if let Some(loudness) = beat.loudness {
+                    h.f64(loudness);
+                }
+                for part in &beat.parts {
+                    h.bytes(part.kind.label().as_bytes());
+                    h.bytes(&part.group.to_le_bytes());
+                    h.f64(part.from);
+                    h.f64(part.to);
                 }
             }
         }

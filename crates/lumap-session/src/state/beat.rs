@@ -89,6 +89,8 @@ impl Editor {
                         },
                         per_bar: b.per_bar,
                         sure: b.sure.unwrap_or(0.0),
+                        parts: b.parts.clone(),
+                        loudness: b.loudness,
                     }
                 })
             })

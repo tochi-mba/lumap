@@ -1,8 +1,10 @@
 //! A whole show made from what is already mapped: every surface gets a stack of looks, every
 //! scanned projector the effects that follow its real room, and a cue list that runs itself
-//! brings them in and out. With music the list is a choreography: scenes change on the first
-//! beat of a phrase, quiet passages get slow fades and calm looks, loud ones get fast cuts and
-//! a hit of light on every bar, and looks with a pulse run at the song's tempo.
+//! brings them in and out. With music the list is a choreography: scenes change where the song
+//! goes into another part ([`crate::song_parts`]) and a part that comes back brings its scene
+//! back; in a song whose parts are not known they change on the first beat of a phrase. Quiet
+//! passages get slow fades and calm looks, loud ones get fast cuts and a hit of light on every
+//! bar, and looks with a pulse run at the song's tempo.
 //!
 //! Everything it makes carries the [`PREFIX`], so making the show again replaces the last one
 //! and leaves the surfaces, content and cues you made yourself alone. Pure: the songs arrive
@@ -10,6 +12,7 @@
 
 mod looks;
 mod own;
+mod parts;
 mod rebuild;
 
 pub(crate) use own::free_own_ids;
@@ -19,6 +22,7 @@ pub use rebuild::rebuild_song;
 use crate::cues::{Cue, CueRole};
 use crate::params::ParamValue;
 use crate::project::{BlendMode, Crop, Fit, Project, RoomEffect, Source, SourceKind, Surface};
+use crate::song_parts::SongPart;
 use crate::warp::{Quad, WarpKind};
 use looks::{Ink, Scene, AURORA, CALM, FLASH, HIGH, HIT_ACCENT, HIT_MAIN, MID, OPENING};
 use std::collections::BTreeMap;
@@ -50,6 +54,10 @@ pub struct Song {
     /// How many beats make its bar as heard or set (`3` or `4`); `0` when not known, and then
     /// told from the spacing of its bars.
     pub per_bar: u8,
+    /// How loud its loud bars are, in decibels under full scale, when it was measured.
+    pub loudness: Option<f64>,
+    /// The parts of the song on the show's timeline; empty when they are not known.
+    pub parts: Vec<SongPart>,
 }
 
 impl Song {
@@ -153,6 +161,7 @@ impl Score {
                 bars,
                 energy,
                 per_bar: 4,
+                ..Song::default()
             }],
         }
     }
@@ -202,7 +211,7 @@ pub fn clear(project: &mut Project) -> usize {
 }
 
 /// How loud a stretch of music is, which decides how the show moves through it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Tier {
     Calm,
     Mid,
@@ -227,6 +236,9 @@ struct Moment {
     what: What,
     fade: f64,
     bpm: f64,
+    /// The song and the group of the part this scene opens: a part that comes back brings the
+    /// scene it had back. `None` takes the next scene there is.
+    part: Option<(usize, u16)>,
 }
 
 /// The quietest and loudest thirds of a song's bars, by rank: every song gets calm, middle and
@@ -282,9 +294,8 @@ fn tiers(song: &Song) -> Vec<Tier> {
 }
 
 /// Moments emitted for one song on the show's timeline.
-fn song_moments(song: &Song, song_index: usize, out: &mut Vec<Moment>) {
+fn song_moments(song: &Song, song_index: usize, evening: f64, out: &mut Vec<Moment>) {
     let has_beat = song.has_clear_beat();
-    let tiers = tiers(song);
     let fallback_bpm = if has_beat { song.bpm } else { 100.0 };
     // A song after the first comes in over one of its bars: three beats in a waltz.
     let opening_fade = if song_index == 0 {
@@ -292,12 +303,17 @@ fn song_moments(song: &Song, song_index: usize, out: &mut Vec<Moment>) {
     } else {
         (60.0 / fallback_bpm) * song.beats_per_bar()
     };
+    if parts::moments(song, song_index, evening, opening_fade, out) {
+        return;
+    }
+    let tiers = tiers(song);
     if tiers.is_empty() {
         out.push(Moment {
             at: song.start.max(0.0),
             what: What::Scene(Tier::Mid),
             fade: opening_fade,
             bpm: fallback_bpm,
+            part: None,
         });
         return;
     }
@@ -306,6 +322,7 @@ fn song_moments(song: &Song, song_index: usize, out: &mut Vec<Moment>) {
         what: What::Hit,
         fade: local_beat,
         bpm: 60.0 / local_beat,
+        part: None,
     };
     let mut in_section = 0;
     for (g, &tier) in tiers.iter().enumerate() {
@@ -326,6 +343,7 @@ fn song_moments(song: &Song, song_index: usize, out: &mut Vec<Moment>) {
             what: What::Scene(tier),
             fade,
             bpm,
+            part: None,
         };
         if has_beat {
             match tier {
@@ -384,6 +402,7 @@ fn push_mid_phrase_drop(song: &Song, bar_idx: usize, out: &mut Vec<Moment>) {
                 what: What::Scene(Tier::High),
                 fade: drop_beat * 0.5,
                 bpm: drop_bpm,
+                part: None,
             });
             for &b in &song.bars[(k + 1)..group_end] {
                 out.push(Moment {
@@ -391,6 +410,7 @@ fn push_mid_phrase_drop(song: &Song, bar_idx: usize, out: &mut Vec<Moment>) {
                     what: What::Hit,
                     fade: drop_beat,
                     bpm: drop_bpm,
+                    part: None,
                 });
             }
             break;
@@ -398,14 +418,16 @@ fn push_mid_phrase_drop(song: &Song, bar_idx: usize, out: &mut Vec<Moment>) {
     }
 }
 
-/// Every moment of the show, in order: scenes on the first bar of a phrase (or on loudness
-/// changes when a song has no clear beat), hits on the bars of loud stretches and drops, and
-/// the fade to dark at the end.
+/// Every moment of the show, in order: scenes where a song goes into another part (when its
+/// parts are known), else on the first bar of a phrase (or on loudness changes when a song has
+/// no clear beat), hits on the bars of loud stretches and drops, and the fade to dark at the
+/// end.
 fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
     let dark = (seconds - END_FADE).max(seconds / 2.0);
     let mut out: Vec<Moment> = Vec::new();
+    let evening = parts::loudest(score);
     for (n, song) in score.songs.iter().enumerate() {
-        song_moments(song, n, &mut out);
+        song_moments(song, n, evening, &mut out);
     }
     out.retain(|m| m.at.is_finite() && m.at >= 0.0 && m.at < dark - 1.0);
     out.sort_by(|a, b| a.at.total_cmp(&b.at));
@@ -429,6 +451,7 @@ fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
                     .first()
                     .filter(|s| s.has_clear_beat())
                     .map_or(100.0, |s| s.bpm),
+                part: None,
             },
         );
     }
@@ -437,6 +460,7 @@ fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
         what: What::Dark,
         fade: seconds - dark,
         bpm: 100.0,
+        part: None,
     });
     out
 }
@@ -770,11 +794,18 @@ type Lit = (String, BTreeMap<String, f64>);
 fn lighting(stage: &mut Stage<'_>, moments: &[Moment]) -> Vec<Lit> {
     let (mut calm, mut mid, mut high) = (0, 0, 0);
     let mut last = "";
+    let mut shown: BTreeMap<(usize, u16, Tier), &'static Scene> = BTreeMap::new();
     let mut lit: Vec<Lit> = Vec::new();
     for (i, m) in moments.iter().enumerate() {
         match m.what {
             What::Scene(tier) => {
-                let (pool, n): (&[Scene], &mut usize) = match tier {
+                let key = m.part.map(|(song, group)| (song, group, tier));
+                if let Some(scene) = key.and_then(|k| shown.get(&k)) {
+                    last = scene.name;
+                    lit.push((scene.name.to_string(), stage.light(scene, m.bpm)));
+                    continue;
+                }
+                let (pool, n): (&'static [Scene], &mut usize) = match tier {
                     Tier::Calm => (&CALM, &mut calm),
                     Tier::Mid => (&MID, &mut mid),
                     Tier::High => (&HIGH, &mut high),
@@ -789,6 +820,9 @@ fn lighting(stage: &mut Stage<'_>, moments: &[Moment]) -> Vec<Lit> {
                     if scene.name == last {
                         scene = &pool[*n % pool.len()];
                         *n += 1;
+                    }
+                    if let Some(key) = key {
+                        shown.insert(key, scene);
                     }
                 }
                 last = scene.name;
