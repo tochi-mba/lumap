@@ -5,10 +5,13 @@
 
 use super::map_room::scan_of;
 use super::{Misfit, ScanData};
+use crate::camera::fakes::eventually;
+use crate::camera::CameraHub;
 use crate::state::{Editor, Fix};
 use lumap_core::camview::CameraView;
 use lumap_core::haptics::ControllerLocation;
 use lumap_core::project::{demo_project, CameraKind, CameraRole, CameraSlot};
+use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
 use lumap_sources::Frame;
 use lumap_vision::{Gray, Rgba};
 use std::path::{Path, PathBuf};
@@ -19,19 +22,19 @@ use std::time::{Duration, Instant};
 const DOOR: (&str, [f64; 4]) = ("Door", [20.0, 30.0, 60.0, 110.0]);
 const FRAME: (&str, [f64; 4]) = ("Frame", [150.0, 40.0, 70.0, 50.0]);
 
-fn folder(name: &str) -> PathBuf {
+pub(super) fn folder(name: &str) -> PathBuf {
     let dir = crate::folders::sandbox_root().join("turn").join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-fn quarter(n: i32) -> CameraView {
+pub(super) fn quarter(n: i32) -> CameraView {
     CameraView::default().turned(90 * n)
 }
 
 /// Takes in what the store loads or works out until it is done.
-fn settle(e: &mut Editor) {
+pub(super) fn settle(e: &mut Editor) {
     let until = Instant::now() + Duration::from_mins(2);
     while e.scans.any_loading() && Instant::now() < until {
         e.scans.receive();
@@ -42,7 +45,7 @@ fn settle(e: &mut Editor) {
 }
 
 /// A scan of `left` with a white photo no two parts of which are alike.
-fn drawn(at: &Path) -> ScanData {
+pub(super) fn drawn(at: &Path) -> ScanData {
     let mut scan = scan_of("left", &[DOOR, FRAME]);
     scan.folder = at.to_path_buf();
     let (w, h) = (scan.corr.cam_w, scan.corr.cam_h);
@@ -51,7 +54,7 @@ fn drawn(at: &Path) -> ScanData {
 }
 
 /// The colour photo: a pale poster on a dark wall, which the scan finds.
-fn poster() -> Rgba {
+pub(super) fn poster() -> Rgba {
     Rgba::from_fn(160, 90, |x, y| {
         if (45..115).contains(&x) && (25..65).contains(&y) {
             [230; 4]
@@ -70,7 +73,7 @@ fn scanned() -> Editor {
 }
 
 /// A show in `dir` whose `left` has a drawn scan on the disk, not loaded yet.
-fn saved(dir: &Path) -> Editor {
+pub(super) fn saved(dir: &Path) -> Editor {
     let at = dir.join("night.scan").join("left");
     std::fs::create_dir_all(&at).unwrap();
     drawn(&at).save(&poster()).unwrap();
@@ -80,7 +83,7 @@ fn saved(dir: &Path) -> Editor {
     Editor::new(p, Some(dir.join("night.lumap.toml")))
 }
 
-fn load(e: &mut Editor) {
+pub(super) fn load(e: &mut Editor) {
     let base = e.base_dir();
     e.scans.sync(&e.project, &base);
 }
@@ -444,4 +447,31 @@ fn where_the_camera_saw_a_controller_turns_with_it_in_the_same_undo_step() {
     assert!(e.undo());
     let [x, y] = place(&e).camera_pos;
     assert!((x - 0.1).abs() < 1e-9 && (y - 0.2).abs() < 1e-9, "{x} {y}");
+}
+
+#[test]
+fn the_camera_is_looked_at_away_from_the_thread_that_draws() {
+    let name = "a phone turned by hand (turn test)";
+    let fake = Arc::new(FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        Arc::new(|_| phone((320, 180), 100)),
+    ));
+    let mut hub = CameraHub::new(Arc::clone(&fake) as Arc<_>);
+    let mut now = Instant::now();
+    assert!(eventually(|| hub.ensure(name, now).is_some()));
+    fake.advance();
+    let mut e = Editor::new(demo_project(), None);
+    let mut scan = drawn(Path::new(""));
+    scan.stats.camera = name.into();
+    e.scans.put(scan);
+    // The call itself only asks: whatever the picture costs, a frame does not wait for it.
+    e.scans.watch_camera(&hub, name, now);
+    assert_eq!(e.scans.raw_size(), None);
+    // What the looks say is taken in by later frames.
+    assert!(eventually(|| {
+        now += Duration::from_secs(2);
+        e.scans.watch_camera(&hub, name, now);
+        e.scans.unfit("left") == Some(Misfit::PhoneTurned)
+    }));
+    assert_eq!(e.scans.raw_size(), Some((320, 180)));
 }

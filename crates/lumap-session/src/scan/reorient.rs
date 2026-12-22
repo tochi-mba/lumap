@@ -171,6 +171,16 @@ impl Step {
             .then(|| oy as usize * self.from.0 as usize + ox as usize)
     }
 
+    /// [`Step::pixel`] by its column and row.
+    pub fn old_pixel(&self, x: u32, y: u32) -> Option<(u32, u32)> {
+        if x >= self.to.0 || y >= self.to.1 {
+            return None;
+        }
+        let i = self.pixel(x, y)?;
+        let across = self.from.0 as usize;
+        Some(((i % across) as u32, (i / across) as u32))
+    }
+
     /// Where a point of the scan's picture is in the new one, which may be outside it.
     fn there(&self, p: Vec2) -> Vec2 {
         self.new
@@ -178,7 +188,7 @@ impl Step {
     }
 
     /// Where a point of the new picture is in the scan's.
-    fn back(&self, p: Vec2) -> Vec2 {
+    pub fn back(&self, p: Vec2) -> Vec2 {
         self.old
             .point_from_raw(self.raw, self.new.point_to_raw(self.raw, p))
     }
@@ -191,7 +201,7 @@ impl Step {
 
     /// [`Step::back`] as a matrix: put before anything that starts from the scan's pixels, it
     /// starts from the new picture's.
-    fn back_matrix(&self) -> Mat3 {
+    pub fn back_matrix(&self) -> Mat3 {
         let at = |x: f64, y: f64| self.back(Vec2::new(x, y));
         let (o, x, y) = (at(0.0, 0.0), at(1.0, 0.0), at(0.0, 1.0));
         Mat3([

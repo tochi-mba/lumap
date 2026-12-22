@@ -634,6 +634,10 @@ impl LumapApp {
         if self.live.closer.stopping.is_some()
             || self.live.closer.at >= self.live.closer.queue.len()
         {
+            if self.editor.scans.any_loading() && !self.editor.show_mode {
+                // The last one is being turned as the camera's picture is: a moment.
+                return;
+            }
             self.end_closeups(now);
             return;
         }
@@ -687,8 +691,10 @@ impl LumapApp {
 
     /// Merges what a place read into its projector's scan, on a thread of its own.
     fn merge(&mut self, run: &Run, read: run::Read) {
-        // In the picture the photos were taken in, when the camera was turned after the last one.
-        let Some(scan) = self.editor.scans.seen_as(&run.projector, run.view()) else {
+        // Into the scan as it was taken: what is written is the whole of it, however the
+        // camera's picture was turned and cut for these photos.
+        let into = self.editor.scans.to_add_to(&run.projector, run.view());
+        let Some((scan, way)) = into else {
             self.live
                 .closer
                 .record(Err(format!("{}'s scan went away.", run.projector)));
@@ -720,7 +726,8 @@ impl LumapApp {
         };
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let _ = tx.send(scan.with_closeup(&read.readings, &read.sharp, note));
+            let (readings, sharp) = (way.readings(&read.readings), way.pixels(&read.sharp));
+            let _ = tx.send(scan.with_closeup(&readings, &sharp, note));
         });
         self.live.closer.merging = Some(rx);
     }

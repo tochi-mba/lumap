@@ -41,6 +41,7 @@ mod unused_back;
 mod unused_names;
 mod unused_removed;
 pub mod walkaround_store;
+mod whole;
 pub use lumap_vision::walkaround;
 pub use store::room_model_io::{load_room_model, save_room_model};
 
@@ -51,6 +52,7 @@ pub use session::careful::Care;
 pub use session::how_long;
 pub use session::story::{Pair, RepeatReason, Stage, SuspectPair, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, Purpose, ScanSession, CAMERA_MOVED};
+pub use whole::Way;
 
 /// Where the scans of the show saved at `project` live: `<show>.scan/` beside its file. A show
 /// never saved has a folder of its own (`Editor::scan_root`) until then.

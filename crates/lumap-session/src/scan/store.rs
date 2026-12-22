@@ -8,6 +8,7 @@ use super::fits::Fits;
 use super::names;
 use super::reorient::{self, Misfit, Wanted};
 use super::times::{CameraTimes, How, Timing};
+use super::whole::Way;
 use lumap_core::camview::CameraView;
 use lumap_core::project::CameraSetup;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
@@ -595,14 +596,25 @@ impl ScanStore {
         self.follow(data.projector.clone(), Arc::new(data));
     }
 
-    /// Shifts every ready scan by a camera move (see [`ScanData::shifted`]) on threads of
-    /// their own; each is loading until it is done. Returns how many.
+    /// Shifts every scan in use by a camera move (see [`ScanData::shifted`]), measured in the
+    /// camera's picture as it is set upright now, on threads of their own; each is loading
+    /// until it is done. The scan as it was taken is what moves, so nothing a cut took off is
+    /// lost. Returns how many.
     pub fn shift_all(&mut self, dx: f64, dy: f64) -> usize {
-        let ready: Vec<Arc<ScanData>> = self.ready();
+        let moved: Vec<(Arc<ScanData>, (f64, f64))> = self
+            .slots
+            .values()
+            .filter(|s| matches!(s, Slot::Ready(_) | Slot::Turning(_)))
+            .filter_map(|s| {
+                let scan = Arc::clone(s.taken()?);
+                let way = Way::to(&scan, self.wanted.main, self.wanted.raw)?;
+                Some((scan, way.shift((dx, dy))))
+            })
+            .collect();
+        let count = moved.len();
         let (tx, _) = self.inbox.get_or_insert_with(channel);
-        for scan in &ready {
+        for (scan, (dx, dy)) in moved {
             let tx = tx.clone();
-            let scan = Arc::clone(scan);
             self.slots
                 .insert(scan.projector.clone(), Slot::Loading(scan.folder.clone()));
             std::thread::spawn(move || {
@@ -618,7 +630,7 @@ impl ScanStore {
                 });
             });
         }
-        ready.len()
+        count
     }
 
     /// Every scan folder the show named, or was given, this session (see `scan::takes`).
@@ -678,6 +690,14 @@ impl ScanStore {
         self.get(projector)
             .filter(|s| s.stats.view == view)
             .or_else(|| reorient::seen_as(&self.as_taken(projector)?, view))
+    }
+
+    /// The scan [`ScanStore::seen_as`] starts from, for a thread to turn (`reorient::seen_as`):
+    /// turning takes too long for a frame.
+    pub(super) fn to_be_seen_as(&self, projector: &str, view: CameraView) -> Option<Arc<ScanData>> {
+        self.get(projector)
+            .filter(|s| s.stats.view == view)
+            .or_else(|| self.as_taken(projector))
     }
 
     /// Why a projector's scan does not fit the camera's picture. One that cannot be turned as

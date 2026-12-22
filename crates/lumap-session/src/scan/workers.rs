@@ -52,10 +52,11 @@ impl ScanSession {
         }
         let (camera, upright) = (self.camera.clone(), self.upright);
         let id = id.to_string();
-        // Compared by camera pixel: in the picture this scan was taken in.
-        let old = editor.scans.seen_as(&id, upright.0);
+        let old = editor.scans.to_be_seen_as(&id, upright.0);
         let multicam = self.multicam.take();
         std::thread::spawn(move || {
+            // Compared by camera pixel: in the picture this scan was taken in.
+            let old = old.and_then(|old| seen_as(&old, upright.0));
             let result = match (kind, old) {
                 (Kind::Drift, Some(old)) => {
                     let scan = decoder.finish(&DecodeSettings::default());

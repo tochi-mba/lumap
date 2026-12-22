@@ -82,7 +82,9 @@ along, pixel for pixel: the map between the camera and the projector, the photos
 lens, the guard spots, the found areas and their names, and where the camera saw each controller. It
 takes a moment (*Turning the scan too...*). It works for several projectors and for every camera
 in the show, while a scan runs, and with Undo. The files stay as they were scanned, so turning back
-gives the very same scan. A close-up that is under way stops and says so: look closer again.
+gives the very same scan. What is added while the picture is turned or cut (a close-up, a nudge of
+the camera, a picture put back) goes into the whole scan too, so bringing the bars back later loses
+nothing. A close-up that is under way stops and says so: look closer again.
 
 Three things lumap cannot follow. The **Camera** card in Rig says which one it is, with one button
 that puts it right, and so do the check before going live and

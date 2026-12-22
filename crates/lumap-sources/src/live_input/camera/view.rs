@@ -81,9 +81,9 @@ pub enum Bars {
 }
 
 /// Brightest a pixel of a bar may be (0 to 255).
-const BAR_DARK: u32 = 20;
+pub(super) const BAR_DARK: u32 = 20;
 /// The room must be at least this bright on average for its edges to be told.
-const ROOM_LIT: u32 = 24;
+pub(super) const ROOM_LIT: u32 = 24;
 
 /// Finds the black bars a phone streamed on its side sends on either side of the room (or above
 /// and below). A bar must be nearly pure black from end to end, at least a fiftieth of the

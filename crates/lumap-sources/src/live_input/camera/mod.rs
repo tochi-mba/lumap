@@ -32,6 +32,7 @@ mod controls;
 mod controls_win;
 mod fake;
 mod ffmpeg;
+mod glance;
 mod jpeg_facts;
 #[cfg(test)]
 mod list_limit_tests;
@@ -65,6 +66,7 @@ pub use allowed::{
 pub use controls::{CameraControls, Control, ControlKind, FakeControls, HelperControls};
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
+pub use glance::{bars_at_a_glance, glance};
 pub use names::without_names;
 pub use netcam::{
     clear_stream_credentials, get_stream_credentials, redact_url, set_stream_credentials,

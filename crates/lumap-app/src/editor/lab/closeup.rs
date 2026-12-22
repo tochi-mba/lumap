@@ -34,6 +34,8 @@ pub struct Run {
     taker: Taker,
     /// Read slowly, for an area daylight washes out.
     slow: bool,
+    /// Its answer, once the readings are in: given when the scan can be used again.
+    done: Option<Value>,
 }
 
 impl Run {
@@ -98,6 +100,7 @@ impl Run {
                 Taker::default()
             },
             slow,
+            done: None,
         })
     }
 
@@ -123,6 +126,11 @@ impl Run {
     }
 
     fn step(&mut self, app: &mut LumapApp, now: Instant) -> Result<Option<Value>, String> {
+        if self.done.is_some() {
+            // The scan is turned as the camera's picture is set upright: a moment.
+            let turning = app.editor.scans.loading(&self.projector);
+            return Ok(if turning { None } else { self.done.take() });
+        }
         if app.editor.project.camera.view != self.view {
             return Err(crate::editor::scan::closer::TURNED.into());
         }
@@ -143,7 +151,9 @@ impl Run {
         if self.at < shots.len() {
             return Ok(None);
         }
-        self.finish(app).map(Some)
+        app.editor.scan_pattern = None;
+        self.done = Some(self.finish(app)?);
+        self.step(app, now)
     }
 
     /// From the photo of the plain grey: where the camera sees the box, and how bright the
@@ -167,12 +177,13 @@ impl Run {
     fn finish(&mut self, app: &mut LumapApp) -> Result<Value, String> {
         let readings = self.scan.decode(&self.photos, self.region);
         let summary = closeup::summary(&readings, self.region);
-        let room = app
+        // Into the scan as it was taken: what is written is the whole of it.
+        let (room, way) = app
             .editor
             .scans
-            .seen_as(&self.projector, self.view)
+            .to_add_to(&self.projector, self.view)
             .ok_or("The room scan went away while the close-up ran.")?;
-        let (data, merged) = room.with_readings(&readings)?;
+        let (data, merged) = room.with_readings(&way.readings(&readings))?;
         app.editor.scans.put_again(data);
         log::info!(
             "close-up scan of {:?} on {}: {} of {} camera pixels read",

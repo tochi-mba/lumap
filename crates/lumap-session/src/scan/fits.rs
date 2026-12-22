@@ -10,9 +10,10 @@ use super::reorient::Misfit;
 use super::{ScanData, ScanStore};
 use crate::camera::CameraHub;
 use lumap_core::camview::CameraView;
-use lumap_sources::live_input::camera::{bars, Bars};
+use lumap_sources::live_input::camera::{bars_at_a_glance, glance, Bars};
 use lumap_sources::Frame;
 use std::collections::HashMap;
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -28,8 +29,29 @@ const LEAST: u32 = 16;
 #[derive(Default)]
 pub(super) struct Fits {
     looked: Option<Instant>,
+    /// The look being taken, and at which camera.
+    looking: Option<(String, Receiver<Look>)>,
     /// By projector.
     told: HashMap<String, Told>,
+}
+
+/// What one look at a picture as the camera itself sent it says.
+#[derive(Clone, Copy)]
+struct Look {
+    size: (u32, u32),
+    /// See [`upright`].
+    upright: Option<bool>,
+}
+
+impl Look {
+    /// Reads a few hundred pixels of `raw` where they are.
+    fn at(raw: &Frame) -> Self {
+        let size = (raw.width, raw.height);
+        Self {
+            size,
+            upright: upright(glance(raw), size),
+        }
+    }
 }
 
 struct Told {
@@ -74,11 +96,8 @@ fn was_upright(scan: &ScanData) -> Option<bool> {
         return upright(Bars::None, size);
     }
     let white = &scan.white;
-    let photo = Frame::from_fn(white.width, white.height, |x, y| {
-        let v = white.get(x, y);
-        [v, v, v, 255]
-    });
-    let found = match bars(&photo) {
+    let brightness = |x: u32, y: u32| u32::from(white.get(x, y));
+    let found = match bars_at_a_glance((white.width, white.height), brightness) {
         Bars::Room([l, t, r, b]) if view.quarter_turns() % 2 == 1 => Bars::Room([t, l, b, r]),
         found => found,
     };
@@ -152,23 +171,46 @@ impl Fits {
 
 impl ScanStore {
     /// Every few seconds, looks at the picture `camera`, the show's main one, sends while it is
-    /// on anyway. It never opens it.
+    /// on anyway. It never opens it. Call it every frame: the picture is looked at on a thread
+    /// of its own, for a camera's stream may have it to make first, and the answer is taken in
+    /// by a later call.
     pub fn watch_camera(&mut self, hub: &CameraHub, camera: &str, now: Instant) {
+        if let Some((of, answer)) = self.fits.looking.take() {
+            match answer.try_recv() {
+                // Another camera since: nothing to do with this one.
+                Ok(look) if of == camera => self.take_look(camera, look),
+                Ok(_) | Err(TryRecvError::Disconnected) => {}
+                Err(TryRecvError::Empty) => {
+                    self.fits.looking = Some((of, answer));
+                    return;
+                }
+            }
+        }
         let due = |at: Instant| now.saturating_duration_since(at) >= EVERY;
         if !self.fits.looked.is_none_or(due) {
             return;
         }
         self.fits.looked = Some(now);
-        if let Some(raw) = hub.stream(camera).and_then(|s| s.raw()) {
-            self.look_at(camera, &raw);
-        }
+        let Some(stream) = hub.stream(camera) else {
+            return;
+        };
+        let (tx, rx) = channel();
+        self.fits.looking = Some((camera.to_string(), rx));
+        std::thread::spawn(move || {
+            if let Some(raw) = stream.raw() {
+                let _ = tx.send(Look::at(&raw));
+            }
+        });
     }
 
     /// Looks at `raw`, a picture as `camera`, the show's main one, sent it, neither cut nor
     /// turned: scans that waited to know its size follow, and a scan the camera shows the room
     /// another way than is told of by [`ScanStore::unfit`] once a few looks say so.
     pub fn look_at(&mut self, camera: &str, raw: &Frame) {
-        let size = (raw.width, raw.height);
+        self.take_look(camera, Look::at(raw));
+    }
+
+    fn take_look(&mut self, camera: &str, Look { size, upright }: Look) {
         if size.0 < LEAST || size.1 < LEAST {
             return;
         }
@@ -183,13 +225,12 @@ impl ScanStore {
         if scans.is_empty() {
             return;
         }
-        let now = upright(bars(raw), size);
         for scan in scans {
             self.fits
                 .told
                 .entry(scan.projector.clone())
                 .or_insert_with(|| Told::new(scan))
-                .look(size, now);
+                .look(size, upright);
         }
     }
 }
