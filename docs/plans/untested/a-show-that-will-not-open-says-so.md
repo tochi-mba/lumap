@@ -143,3 +143,21 @@ Run first, after the `cargo check` above:
 
 Most likely to fail: `misfit_words` (how `toml` words a wrong type); the tests that put a folder in
 the file's place, on Windows; `make_way_for_autosave` (`take().zip(went)`).
+
+## The last reading 2026-12-22
+
+Only 8c781d58, by somebody who did not write it. Read, not built and not run. Nothing here stops the
+change from landing.
+
+Changed: one comment, on `save_over` in `cli.rs`, which said a copy that cannot be made stops nothing.
+
+For the to-do list, none of it changed here:
+- `state/versions.rs`, `write_show`: the look-again sleeps on the draw thread, up to 150 ms in all.
+  `show_mode` is asked before every sleep, so never in a show; but an ambient scene on the wall with
+  its projector window open is no show, and it stands still that long when a held file is saved.
+- `private_parts.rs`, `misfit_words`: no wrongly typed value is quoted any more, a token included. An error
+  written by lumap's own types still quotes its value (`ControllerRole`, `ParamAddress`), and so does
+  `migrate.rs` for a `schema_version` that is no number. None of them is a place for a secret.
+- `file_did_not_open` stays set when the person mends the file by hand, and refuses nothing then: it counts
+  only while the file cannot be read. Saving then goes over the mended file, with a copy kept in
+  the earlier versions, but without a word that the file had changed.

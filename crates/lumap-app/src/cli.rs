@@ -200,7 +200,7 @@ pub fn migrate(path: &Path, out: Option<&Path>) -> anyhow::Result<ExitCode> {
 
 /// Writes `project` to `target`, and keeps what a show's file there held before as an earlier
 /// version. `from` is the file the show was read from: any other is another show's. A copy that
-/// cannot be made is said and stops nothing.
+/// cannot be made is said and stops nothing, but for a file that does not open: that one is left.
 fn save_over(project: &Project, target: &Path, from: Option<&Path>) -> anyhow::Result<()> {
     use lumap_session::versions::{one_file, Before, Store, NO_COPY};
     let writing = || format!("writing {}", target.display());
