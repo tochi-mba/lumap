@@ -135,6 +135,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::WebInTheCorner => Some(Dial {
+                label: "Who spins: 0 a spider, 1 a bead of light",
+                range: (0.0, 1.0),
+                default: 0.0,
+                whole: true,
+            }),
             _ => None,
         }
     }
@@ -144,7 +150,7 @@ impl GeneratorKind {
     /// starts, and shows no Start again.
     #[must_use]
     pub fn has_beginning(self) -> bool {
-        matches!(self, Self::Blocks)
+        matches!(self, Self::Blocks | Self::WebInTheCorner)
     }
 
     /// Whether the look draws for the hour of the show (seconds since midnight, the date,
@@ -155,7 +161,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -215,6 +221,7 @@ impl GeneratorKind {
         Self::HearthEmbers,
         Self::SolarNebula,
         Self::InkFlow,
+        Self::WebInTheCorner,
         Self::LissajousLaser,
         Self::CherryDrift,
         Self::AutumnLanterns,
@@ -277,7 +284,8 @@ impl GeneratorKind {
             | Self::Stars
             | Self::HearthEmbers
             | Self::SolarNebula
-            | Self::InkFlow => GeneratorCategory::Nature,
+            | Self::InkFlow
+            | Self::WebInTheCorner => GeneratorCategory::Nature,
             Self::Disco | Self::Kaleidoscope | Self::LissajousLaser => GeneratorCategory::Party,
             Self::Hearts | Self::Candle => GeneratorCategory::Romance,
             Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
@@ -349,6 +357,7 @@ impl GeneratorKind {
             Self::HearthEmbers => "Hearth embers",
             Self::SolarNebula => "Solar nebula",
             Self::InkFlow => "Ink flow",
+            Self::WebInTheCorner => "Web in the corner",
             Self::LissajousLaser => "Laser lissajous",
             Self::CherryDrift => "Cherry blossoms",
             Self::AutumnLanterns => "Sky lanterns",
