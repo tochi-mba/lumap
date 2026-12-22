@@ -107,3 +107,5 @@ needs the real wall is a card in `tryout/`, never a claim.
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, worktree-agent-a4c462d426f3832a2): Written 2026-12-22, not built or run: see docs/plans/untested/look-unzipped.md
+
+Note (2026-12-22, crew5): Parked 22 Dec after three readings: safe at any steady speed by reading, but when a song's beat becomes known while it shows, the beat lock slides the look by up to half its 32-beat round within one beat, and a pixel can brighten four times in a second (a copy, not a run). A builder writes the failing test named under Last reading in docs/plans/untested/look-unzipped.md first; the cure is probably in song_lock.rs, for every look that keeps the beat.
