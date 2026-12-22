@@ -3,7 +3,7 @@
 //! The coverage report does not say it: it lists a file's test module beside the code it
 //! tests. Test code here is everything under `#[cfg(test)]`: an item in a file, a module kept
 //! in a file of its own (and everything below it), and a file that starts with
-//! `#![cfg(test)]`. A folder named `tests` is test code too. Code that a test build and a real
+//! `#![cfg(test)]`. A crate's `tests` folder is test code too. Code that a test build and a real
 //! one share, such as `#[cfg(any(windows, test))]`, is production code.
 
 use anyhow::{ensure, Context};
@@ -88,7 +88,29 @@ impl TestCode {
                 }
             }
         }
+        found.refuse_shared_files(sources)?;
         Ok(found)
+    }
+
+    /// Fails when production code declares a module whose file was taken for test code, such as
+    /// one that `#[path]` names from both sides: leaving it out would flatter the number.
+    fn refuse_shared_files(&self, sources: &Sources) -> anyhow::Result<()> {
+        for (path, text) in sources.iter().filter(|(p, _)| !self.is_test_file(p)) {
+            let folder = module_folder(path);
+            for module in scan(text).modules {
+                let file = match &module.path {
+                    Some(at) => join(parent(path), at),
+                    None => module_file(sources, &folder, &module.name),
+                };
+                ensure!(
+                    !self.is_test_file(&file),
+                    "{path}: the module `{}` is production code here, but {file} is also declared \
+                     as test code: give the tests a file of their own",
+                    module.name
+                );
+            }
+        }
+        Ok(())
     }
 
     /// Adds the file of `module`, declared in `path`, whose modules are looked for in
@@ -122,7 +144,7 @@ impl TestCode {
     /// True when all of `path` is test code.
     pub fn is_test_file(&self, path: &str) -> bool {
         self.files.contains(path)
-            || path.contains("/tests/")
+            || is_tests_folder_of_a_crate(path)
             || self.folders.iter().any(|f| path.starts_with(f.as_str()))
     }
 
@@ -132,6 +154,16 @@ impl TestCode {
             .get(path)
             .is_some_and(|r| r.iter().any(|&(a, b)| (a..=b).contains(&line)))
     }
+}
+
+/// True for `crates/x/tests/..` and `xtask/tests/..`, which cargo builds for tests alone. A
+/// folder of that name under `src` is test code only when what declares it says so.
+fn is_tests_folder_of_a_crate(path: &str) -> bool {
+    let mut parts = path.split('/');
+    if parts.next() == Some("crates") {
+        parts.next();
+    }
+    parts.next() == Some("tests")
 }
 
 /// The folder of `path`, ending in `/`.
@@ -216,9 +248,10 @@ fn scan(text: &str) -> Scan {
                 .map(|&b| char::from(b))
                 .collect();
             let rule = words.trim_start_matches(['#', '!']);
-            let is_test = rule == "[cfg(test)]" || rule.starts_with("[cfg(all(test,");
+            let is_test = is_test_rule(rule);
             if inner {
-                out.whole_file |= is_test;
+                // Further down, `#![cfg(test)]` speaks for the module it is in, not the file.
+                out.whole_file |= is_test && code[..first].iter().all(u8::is_ascii_whitespace);
             } else {
                 test |= is_test;
                 if rule.starts_with("[path=") {
@@ -244,6 +277,18 @@ fn scan(text: &str) -> Scan {
         }
     }
     out
+}
+
+/// True for `[cfg(test)]` and for `[cfg(all(..))]` with `test` among what it asks for.
+fn is_test_rule(rule: &str) -> bool {
+    rule == "[cfg(test)]"
+        || rule.starts_with("[cfg(all(test,")
+        || rule.strip_prefix("[cfg(all(").is_some_and(|r| {
+            // Inside `any(..)` or `not(..)` the word means something else.
+            !r.contains("any(")
+                && !r.contains("not(")
+                && (r.contains(",test,") || r.contains(",test)"))
+        })
 }
 
 /// The end of the attribute that starts at `at`, and whether it is an inner one (`#![..]`).

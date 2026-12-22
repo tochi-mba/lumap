@@ -93,7 +93,104 @@ fn code_a_real_build_shares_is_production_code() {
     assert!(ranges("#[cfg(any(windows, test))]\nfn a() {}\n").is_empty());
     assert!(ranges("#[cfg(not(test))]\nfn a() {}\n").is_empty());
     assert!(ranges("// #[cfg(test)]\nconst A: &str = \"#[cfg(test)]\";\n").is_empty());
+    for production in [
+        "#[cfg(any(test, feature = \"kit\"))]\nmod kit {}\n",
+        "#[cfg(all(unix, not(test)))]\nfn a() {}\n",
+        "#[cfg(all(unix, any(windows, test)))]\nfn a() {}\n",
+        "#[cfg_attr(test, allow(dead_code))]\nfn a() {}\n",
+        "#[cfg_attr(not(test), allow(dead_code))]\nfn a() {}\n",
+        "/* #[cfg(test)] */ fn a() {}\n",
+        "const A: &str = r#\"\n#[cfg(test)]\n\"#;\nfn a() {}\n",
+        "mod tests {\n    fn a() {}\n}\n",
+    ] {
+        assert!(ranges(production).is_empty(), "{production}");
+        assert!(!scan(production).whole_file, "{production}");
+    }
     assert_eq!(ranges("#[cfg(all(test, windows))]\nfn a() {}\n"), [(1, 2)]);
+    assert_eq!(ranges("#[cfg(all(unix, test))]\nfn a() {}\n"), [(1, 2)]);
+}
+
+#[test]
+fn one_test_item_leaves_what_is_around_it_production_code() {
+    // In an impl block, in a nested module, in a macro, and before braces in characters.
+    let text = "\
+impl A {
+    fn real() -> char { '{' }
+    #[cfg(test)]
+    fn fake() -> (char, u8) { ('{', b'{') }
+    fn also_real() -> &'static str { \"{{\" }
+}
+mod outer {
+    #[cfg(test)]
+    mod tests {
+        fn t() {}
+    }
+    fn real() {}
+}
+macro_rules! m {
+    () => {
+        #[cfg(test)]
+        fn t() {}
+        fn real() {}
+    };
+}
+fn last() {}
+";
+    assert_eq!(ranges(text), [(3, 4), (8, 11), (16, 17)]);
+}
+
+#[test]
+fn an_inner_attribute_of_a_module_does_not_speak_for_the_file() {
+    let inside = "fn real() {}\nmod tests {\n    #![cfg(test)]\n    fn t() {}\n}\n";
+    assert!(!scan(inside).whole_file);
+    assert!(scan("//! Words.\n#![allow(dead_code)]\n#![cfg(test)]\nfn t() {}\n").whole_file);
+}
+
+#[test]
+fn a_name_alone_does_not_make_test_code() {
+    let sources = sources(&[
+        (
+            "crates/a/src/lib.rs",
+            "mod tests;\nmod light_tests;\n#[cfg(test)]\nmod kit;\n",
+        ),
+        ("crates/a/src/tests/mod.rs", "mod pattern;"),
+        ("crates/a/src/tests/pattern.rs", ""),
+        ("crates/a/src/light_tests.rs", ""),
+        ("crates/a/src/kit.rs", ""),
+        ("crates/a/tests/whole_app.rs", ""),
+        ("xtask/tests/run.rs", ""),
+    ]);
+    let found = TestCode::find(&sources).unwrap();
+    let test: Vec<_> = sources.keys().filter(|p| found.is_test_file(p)).collect();
+    assert_eq!(
+        test,
+        [
+            "crates/a/src/kit.rs",
+            "crates/a/tests/whole_app.rs",
+            "xtask/tests/run.rs"
+        ]
+    );
+}
+
+#[test]
+fn a_file_that_production_code_uses_too_is_an_error() {
+    for real in [
+        "#[path = \"kit.rs\"]\nmod shared;\n",
+        "#[cfg(not(test))]\nmod kit;\n",
+    ] {
+        let shared = sources(&[
+            ("crates/a/src/lib.rs", "#[cfg(test)]\nmod kit;\nmod real;\n"),
+            ("crates/a/src/kit.rs", "fn both() {}\n"),
+            ("crates/a/src/real/mod.rs", ""),
+            ("crates/a/src/main.rs", real),
+        ]);
+        let error = TestCode::find(&shared).unwrap_err().to_string();
+        assert!(
+            error.contains("crates/a/src/main.rs: the module"),
+            "{error}"
+        );
+        assert!(error.contains("crates/a/src/kit.rs"), "{error}");
+    }
 }
 
 #[test]

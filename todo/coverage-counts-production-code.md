@@ -30,7 +30,10 @@ Done looks like:
 2. Coverage: the gate now tells production code from test code
    (`xtask/src/coverage/test_code.rs`), prints both numbers for every crate, and holds
    lumap-core to 86 % of its production code, which CLAUDE.md and CONTRIBUTING.md now say
-   too (a test compares them). What is left:
+   too (a test compares them). The gate got stricter: it used to enforce 75 % of core with
+   tests included, and still does beside the new floor. The 95 % the documents promised was
+   never enforced, so writing 86 % lowers a promise, not a check. What is left:
+   - The owner decides whether 95 % of core's production code stays the goal.
    - Floors on production code for the other six crates and for the workspace. They are NOT
      MEASURED: a whole-workspace coverage build was too big for the machine this was done
      on. The first Coverage gate job that finishes prints them, as

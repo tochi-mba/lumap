@@ -2,7 +2,8 @@
 //!
 //! Two numbers are read from one report. *Production code* leaves out every test module and
 //! test file (`coverage/test_code.rs`): tests run themselves, so counting them flatters the
-//! number. *Tests included* is llvm-cov's own summary. [`PRODUCTION_FLOORS`] holds the crates
+//! number. *Tests included* is llvm-cov's own summary: test modules inside a file count, while
+//! cargo-llvm-cov itself leaves out `tests.rs`, `*_tests.rs` and `tests/`. [`PRODUCTION_FLOORS`] holds the crates
 //! whose production code has been measured; the others, and the workspace as a whole, are held
 //! to their number with tests included until a full run has printed their production number.
 //!
@@ -13,6 +14,7 @@ mod test_code;
 
 use anyhow::{ensure, Context};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::path::Path;
 use test_code::{Sources, TestCode};
 
@@ -33,8 +35,9 @@ pub const MIN_MEASURED_LINES: u64 = 310_000;
 /// runs those and every other crate's. One point is left for property tests, which take other
 /// paths from run to run.
 pub const PRODUCTION_FLOORS: &[(&str, u64)] = &[("lumap-core", 8_600)];
-/// Per-crate minimum line coverage floors with tests included (basis points). When a report includes files from a
-/// crate, that crate's total line coverage must stay at or above its floor.
+/// Per-crate minimum line coverage floors with tests included (basis points). When a report
+/// includes files from a crate, that crate's total line coverage must stay at or above its floor;
+/// a crate the report leaves out is refused by [`missing_crates`].
 pub const CRATE_FLOORS: &[(&str, u64)] = &[
     ("lumap-core", 7_500),
     ("lumap-vision", 7_000),
@@ -217,6 +220,21 @@ pub fn production_problems(production: &[(String, Metric)]) -> Vec<String> {
         }
     }
     out
+}
+
+/// Crates of the checkout that the report says nothing about. The workspace's line count alone
+/// would not notice that a small crate is gone.
+pub fn missing_crates(files: &[FileCoverage], sources: &Sources) -> Vec<String> {
+    let crates: BTreeSet<&str> = sources
+        .keys()
+        .filter_map(|path| path.strip_prefix("crates/")?.split_once("/src/"))
+        .map(|(name, _)| name)
+        .collect();
+    crates
+        .into_iter()
+        .filter(|name| crate_lines(files, name).count == 0)
+        .map(|name| format!("incomplete report: nothing of {name} was measured"))
+        .collect()
 }
 
 fn percent(bps: u64) -> String {
@@ -402,6 +420,7 @@ fn check_against(json: &str, sources: &Sources) -> anyhow::Result<()> {
         );
     }
     let mut p = problems(&files);
+    p.extend(missing_crates(&files, sources));
     p.extend(production_problems(&production));
     anyhow::ensure!(p.is_empty(), "coverage baseline not met:\n{}", p.join("\n"));
     println!("coverage baseline satisfied; increase thresholds as tests expand");

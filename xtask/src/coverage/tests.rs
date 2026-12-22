@@ -267,6 +267,34 @@ fn a_report_that_cannot_tell_test_code_is_refused() {
 }
 
 #[test]
+fn a_report_that_lost_a_crate_is_refused() {
+    let sources = sources(&[
+        ("crates/a/src/lib.rs", "fn a() {}\n"),
+        ("crates/b/src/lib.rs", "fn b() {}\n"),
+        ("crates/b/tests/whole.rs", "fn t() {}\n"),
+        ("xtask/src/main.rs", "fn main() {}\n"),
+    ]);
+    // `crates/ab` is another crate, not a part of `a` or `b`.
+    let json = report(&[
+        file("/w/crates/a/src/lib.rs", (1, 1), (0, 0)),
+        file("/w/crates/ab/src/lib.rs", (1, 1), (0, 0)),
+    ]);
+    let files = parse(&json).unwrap();
+    assert_eq!(
+        missing_crates(&files, &sources),
+        ["incomplete report: nothing of b was measured"]
+    );
+    // The gate itself says so, beside everything else that is wrong with the report.
+    let partial = report(&[format!(
+        r#"{{"filename":"/w/crates/a/src/lib.rs","segments":[{}],"summary":{{"lines":{{"count":1,"covered":1}}}}}}"#,
+        segments_of(&[Some(1)])
+    )]);
+    let error = check_against(&partial, &sources).unwrap_err().to_string();
+    assert!(error.contains("nothing of b was measured"), "{error}");
+    assert!(!error.contains("nothing of a was measured"), "{error}");
+}
+
+#[test]
 fn a_crate_below_its_floor_is_named_with_what_is_missing_and_how_to_see_it() {
     for &(name, floor) in PRODUCTION_FLOORS {
         let at = |covered| {
