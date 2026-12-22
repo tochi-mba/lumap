@@ -10,9 +10,9 @@ use super::{PetConfig, PetPose};
 /// Names a surprise can come with.
 const NAMES: [&str; 40] = [
     "Pip", "Juno", "Biscuit", "Nova", "Pickle", "Ziggy", "Olive", "Waffle", "Comet", "Mango",
-    "Pebble", "Suki", "Toast", "Luna", "Bean", "Dumpling", "Echo", "Fig", "Gizmo", "Honey",
-    "Iggy", "Kiwi", "Lolly", "Mochi", "Noodle", "Otto", "Pudding", "Radish", "Sprout", "Tofu",
-    "Umi", "Velvet", "Wren", "Yuzu", "Zuzu", "Button", "Clover", "Doodle", "Ember", "Pixel",
+    "Pebble", "Suki", "Toast", "Luna", "Bean", "Dumpling", "Echo", "Fig", "Gizmo", "Honey", "Iggy",
+    "Kiwi", "Lolly", "Mochi", "Noodle", "Otto", "Pudding", "Radish", "Sprout", "Tofu", "Umi",
+    "Velvet", "Wren", "Yuzu", "Zuzu", "Button", "Clover", "Doodle", "Ember", "Pixel",
 ];
 
 /// A small seeded generator (`SplitMix64`): the same seed gives the same run everywhere.

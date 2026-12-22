@@ -30,8 +30,8 @@ pub const SIZES: [(&str, f64); 5] = [
     ("Giant", 0.5),
 ];
 
-/// Writes an enum whose choices each have one name: shown to people as it is, and as the
-/// lower-case word in files' neighbours, the parameter addresses.
+/// Writes an enum whose choices each have one name: shown to people as it is, and in lower
+/// case as the word a parameter address takes.
 macro_rules! choices {
     ($(#[$doc:meta])* $name:ident { $($(#[$vdoc:meta])* $variant:ident = $label:literal,)+ }) => {
         $(#[$doc])*
@@ -624,10 +624,7 @@ impl PetConfig {
             (["kind"], _) => Some(false),
             (["surprise"], v) => {
                 let seed = v.as_f64().filter(|v| v.is_finite());
-                Some(
-                    seed.map(|s| self.surprise(s.to_bits()))
-                        .is_some(),
-                )
+                Some(seed.map(|s| self.surprise(s.to_bits())).is_some())
             }
             _ => match &mut self.look {
                 Some(l) => l.apply(rest, value),

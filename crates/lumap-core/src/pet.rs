@@ -2,6 +2,20 @@
 //! feature path (ledge, doorframe, shelf), the patrol that walks it along that path by itself,
 //! and parameter address support so Mote can walk, sit, sleep, or greet live without
 //! pre-rendered video files.
+//!
+//! A pet with a [`PetLook`] is one of the new ones: eleven kinds with parts that mix
+//! (`look.rs`), a life of its own (`roam.rs`) and a whole random one at a press
+//! (`surprise.rs`). One without is the first Mote, which stays exactly as it was.
+
+mod look;
+mod roam;
+mod surprise;
+
+pub use look::{
+    PetBuild, PetEars, PetEyes, PetHat, PetKind, PetLook, PetMade, PetNeck, PetPattern, PetTail,
+    CLASSIC, NAME_MAX, NEW_PATROL, NEW_SCALE, OWN, SIZES,
+};
+pub use roam::{PetAct, PetMoment, CHAPTER, TURN};
 
 use crate::params::ParamValue;
 use serde::{Deserialize, Serialize};
@@ -34,11 +48,14 @@ pub enum PetPose {
     Sleep,
     /// Alert perked ears & greeting wave.
     Greet,
+    /// It lives by itself: walks, stops, looks round, sits and naps. The first Mote walks.
+    Roam,
 }
 
 impl PetPose {
     /// Every supported pose in UI order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
+        Self::Roam,
         Self::Idle,
         Self::Walk,
         Self::Sit,
@@ -57,6 +74,7 @@ impl PetPose {
             Self::Leap => "Leap",
             Self::Sleep => "Sleep",
             Self::Greet => "Greet",
+            Self::Roam => "By itself",
         }
     }
 
@@ -70,6 +88,7 @@ impl PetPose {
             "leap" | "jump" => Some(Self::Leap),
             "sleep" => Some(Self::Sleep),
             "greet" | "wave" => Some(Self::Greet),
+            "by itself" | "roam" => Some(Self::Roam),
             _ => None,
         }
     }
@@ -180,6 +199,9 @@ pub struct PetConfig {
     /// Mote leaps across in an arc instead of walking (set by *Roam every ledge*).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gaps: Vec<usize>,
+    /// What it looks like. Left out, it is the first Mote, drawn as it always was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<PetLook>,
 }
 
 impl Default for PetConfig {
@@ -193,6 +215,7 @@ impl Default for PetConfig {
             path: Vec::new(),
             patrol: 0.06,
             gaps: Vec::new(),
+            look: None,
         }
     }
 }
@@ -386,7 +409,7 @@ impl PetConfig {
     /// pace, `0.0` when the pose is not Walk or no speed is set.
     #[must_use]
     pub fn patrol_speed(&self) -> f64 {
-        if self.pose == PetPose::Walk && self.patrol.is_finite() {
+        if matches!(self.pose, PetPose::Walk | PetPose::Roam) && self.patrol.is_finite() {
             self.patrol.clamp(0.0, MAX_PATROL) * self.mood.pace()
         } else {
             0.0
@@ -441,7 +464,7 @@ impl PetConfig {
             ["patrol"] => Some(ParamValue::Number(self.patrol)),
             ["pose"] => Some(ParamValue::Text(self.pose.label().to_ascii_lowercase())),
             ["mood"] => Some(ParamValue::Text(self.mood.label().to_ascii_lowercase())),
-            _ => None,
+            _ => self.look_param(rest),
         }
     }
 
@@ -464,7 +487,7 @@ impl PetConfig {
                 ParamValue::Text(t) => Some(PetMood::parse(t).map(|m| self.mood = m).is_some()),
                 _ => Some(false),
             },
-            _ => None,
+            _ => self.apply_look(rest, value),
         }
     }
 }
