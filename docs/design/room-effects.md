@@ -17,9 +17,9 @@ These effects need a [scan](../rig/scan.md), and use the room features it found:
 
 **Room content** (Design ▸ *Library*, filter *Room FX*). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
-overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
+overgrowth, Room wave tank, Perching fireflies, [Hold still](#hold-still); Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, a fist
-held for a second to clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
+held for a second to clear) and the Camera itself. Nine more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`), which Undo takes back.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
@@ -102,7 +102,7 @@ reaction* on, answers to people's shadows too.
 ## Effects that play round a controller
 
 *Relief contours*, *Tesla arcs*, *Kintsugi*, *Cascade and pool*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* play round a game controller that stands in the room. They
+*Room wave tank*, *Perching fireflies* and *Hold still* play round a game controller that stands in the room. They
 run without one too.
 
 - **Give it a place.** While no controller has one, the effect's settings show *Place a controller*.
@@ -120,8 +120,8 @@ A room effect's source also carries four settings, in the project file and live 
 `/source/<id>/intensity` (0 to 1, 0.75 when not given), `/source/<id>/audio_react` (how far
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
-camera add to an effect that works without it, off when not given). They are there for the
-effects that read them (the eight newest effects, whose content panel shows them as *Intensity*,
+camera add to an effect that works without it, off when not given; *Hold still* is added with it
+on). They are there for the effects that read them (the nine newest effects, whose content panel shows them as *Intensity*,
 *Audio reactivity*, *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI
 learn button, under badges for the scan layers the effect reads); the first seven draw the
 same whatever they say.
@@ -145,6 +145,35 @@ pollen from the vines, push waves and scatter the fireflies. With `respect_clutt
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.
 
+## Hold still
+
+Stand still, and flowers open round you: along your outline first, then on the shelf, the door or
+the frame nearest you. The first buds come within a second or two, and after twenty seconds you stand
+in a garden. Move, and the flowers you pass let go. Their petals tumble down onto your real shelves,
+lie there and fade.
+
+1. In the **Library**, choose **Hold still**. It starts with *Live camera reaction* on.
+2. Stand where the projector's light throws your shadow on the wall. The camera finds you by that
+   shadow, so the wall needs some light: a dim lamp, or a picture under the effect.
+3. Hold still. Then wave.
+
+- **Breathing is fine.** Only a real movement scatters flowers, from where your hand or your body went.
+- **Several people** each grow flowers of their own, in colours a little apart. A child counts too.
+- **Nobody there.** A few buds sway. After about half a minute the room grows a small garden by itself.
+- **A camera that is late** changes nothing you notice, because flowers take seconds to grow. If its
+  picture stops, the flowers slowly close until it is back.
+
+**With controllers.** A controller standing in the room, or held still, grows flowers round it in the
+colour of its light. One, two or more each grow their own. Carry it, shake it or pull its trigger,
+and its flowers let go.
+
+**With no camera and no controller**, or with *Live camera reaction* off, the room keeps a quiet garden
+along its edges. With music, every beat opens a few flowers, and most grow in the quiet parts. About
+once a minute, on the bar when music plays, every flower opens and they all let go together. **Big
+moment now** does that when you ask, also with people in the room.
+
+*Intensity* sets how many flowers there are and how bright, *Tint* their main colour.
+
 ## Colour and big moments
 
 Each effect starts in a colour of its own: warm gold for the fireflies, blue for the water, green for
@@ -163,7 +192,7 @@ About every twenty seconds a ring of light runs out through all of them, on the 
 You do not have to wait for the big moment. Choose a room effect that is on the wall and press **Big
 moment now** in its controls. The line under the button says what will happen, and the wall does it
 within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* have the button; an effect with no such moment has none.
+*Room wave tank*, *Perching fireflies* and *Hold still* have the button; an effect with no such moment has none.
 
 | From | How |
 |---|---|

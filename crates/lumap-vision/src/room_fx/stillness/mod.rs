@@ -253,7 +253,8 @@ impl Stillness {
                 [0.0, -0.6]
             };
             self.swept[who] = (at, 0.0);
-            let reach = (60.0 + 8.0 * m.cells.min(70) as f32) * px;
+            // A hand takes what is round it, somebody walking all they pass.
+            let reach = (70.0 + 3.2 * m.cells.min(160) as f32) * px;
             let force = (0.4 + m.cells as f32 / 30.0).min(1.0);
             self.garden.blow(at, way, (reach, force), None);
         }

@@ -24,6 +24,7 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::RoomArcs, arcs),
     (RoomEffect::Kintsugi, kintsugi),
     (RoomEffect::ShadowPortals, portals),
+    (RoomEffect::Stillness, hold_still),
 ];
 
 /// Whether `effect` has a drawing of its own (otherwise its tile is the generic one).
@@ -336,6 +337,45 @@ fn portals(img: Rect, out: &mut Vec<Shape>) {
     }
 }
 
+/// Somebody standing still with flowers open round them, and one petal on its way down.
+fn hold_still(img: Rect, out: &mut Vec<Shape>) {
+    let h = img.height();
+    out.push(floor(img, 1.4, crate::theme::MUTED));
+    let body = Rect::from_center_size(at(img, 0.0, 0.13), Vec2::new(h * 0.24, h * 0.44));
+    out.push(Shape::rect_filled(body, h * 0.08, crate::theme::RAISED));
+    out.push(Shape::circle_filled(
+        at(img, 0.0, -0.2),
+        h * 0.1,
+        crate::theme::RAISED,
+    ));
+    let flowers = [
+        (-0.17, -0.14, 0.1, crate::theme::SIGNAL),
+        (0.16, -0.2, 0.085, crate::theme::TEXT),
+        (-0.24, 0.16, 0.075, crate::theme::TEXT),
+        (0.2, 0.14, 0.11, crate::theme::SIGNAL),
+        (-0.34, -0.04, 0.055, crate::theme::INFO),
+        (0.35, -0.04, 0.06, crate::theme::INFO),
+    ];
+    for (dx, dy, size, color) in flowers {
+        let (middle, r) = (at(img, dx, dy), h * size);
+        for i in 0..5u8 {
+            let (s, c) = (f32::from(i) * std::f32::consts::TAU / 5.0 + dx * 9.0).sin_cos();
+            let petal = middle + Vec2::new(c, s) * r * 0.62;
+            out.push(Shape::circle_filled(
+                petal,
+                r * 0.5,
+                color.linear_multiply(0.85),
+            ));
+        }
+        out.push(Shape::circle_filled(middle, r * 0.28, crate::theme::INK));
+    }
+    out.push(Shape::ellipse_filled(
+        at(img, 0.3, 0.36),
+        Vec2::new(h * 0.045, h * 0.022),
+        crate::theme::SIGNAL,
+    ));
+}
+
 /// The tile of an effect with no drawing of its own: a wall with a mark for each layer of
 /// the scan it reads, and a spark for the effect.
 fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
@@ -394,6 +434,7 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::Stillness,
         ] {
             assert!(has_own(e), "{e:?} has a drawing of its own");
         }
