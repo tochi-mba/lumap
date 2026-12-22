@@ -230,7 +230,7 @@ fn the_list_is_read_newest_first_with_what_differs_and_a_picture_of_each() {
     let reader = Reader::start(path, Some(now), || ());
     let mut rows = Vec::new();
     let mut pictures = Vec::new();
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let deadline = std::time::Instant::now() + Duration::from_mins(1);
     while pictures.len() < 3 && std::time::Instant::now() < deadline {
         for news in reader.news() {
             match news {

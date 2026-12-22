@@ -675,7 +675,9 @@ pub fn texts_beside(folder: &Path) -> Result<Vec<String>, String> {
         for file in std::fs::read_dir(&dir).map_err(|e| cannot(&dir, &e))? {
             let file = file.map_err(|e| cannot(&dir, &e))?;
             let name = file.file_name().to_string_lossy().into_owned();
-            let show = name.ends_with(".toml") || name.ends_with(".lumap");
+            let show = Path::new(&name)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("toml") || e.eq_ignore_ascii_case("lumap"));
             if name.starts_with('.') || !show || !file.file_type().is_ok_and(|k| k.is_file()) {
                 continue;
             }

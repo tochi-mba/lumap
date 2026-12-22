@@ -133,6 +133,7 @@ impl Editor {
     /// A person typed `creds` for the camera `device`, which they call `name`: they count at once
     /// and are tried afresh. `remember` keeps them in this computer's own password store too;
     /// without it one remembered before is forgotten, because it is no longer the camera's.
+    #[allow(clippy::needless_pass_by_value)]
     pub fn type_camera_password(
         &mut self,
         device: &str,

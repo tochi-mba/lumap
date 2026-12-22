@@ -287,11 +287,11 @@ fn a_camera_taken_off_the_show_leaves_its_password_to_be_found_and_undo_has_it_b
     });
     let place = place_of(&url).unwrap();
     // Content has no row with a Forget button, so it is found under the list.
-    assert_eq!(e.camera_passwords_elsewhere(), [place.clone()]);
+    assert_eq!(e.camera_passwords_elsewhere(), std::slice::from_ref(&place));
     assert!(e.edit(|p| list(p, &url)));
     assert!(e.camera_passwords_elsewhere().is_empty());
     assert!(e.edit(|p| p.camera.views.clear()));
-    assert_eq!(e.camera_passwords_elsewhere(), [place.clone()]);
+    assert_eq!(e.camera_passwords_elsewhere(), std::slice::from_ref(&place));
     assert!(e.undo());
     assert!(e.camera_password(&url).remembered && e.camera_passwords_elsewhere().is_empty());
     assert!(e.redo());

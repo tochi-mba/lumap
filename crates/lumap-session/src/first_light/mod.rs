@@ -203,6 +203,7 @@ pub enum Do {
 
 /// The guided first run.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct FirstLight {
     page: Page,
     /// The pages **Back** goes to, the last one first in line.

@@ -130,8 +130,8 @@ impl ScanSession {
         let folder = self.write_beside(&home);
         let (view, raw_size) = self.upright;
         let head = Head {
-            view,
             raw_size,
+            view,
             ..Head::new(id, size, &self.camera)
         };
         let disk = self.taping.disk.clone();

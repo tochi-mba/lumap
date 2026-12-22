@@ -101,7 +101,7 @@ fn the_partys_show_never_takes_the_place_of_an_unsaved_draft() {
 }
 
 /// A show of theirs in `dir`, saved, with one change that is not.
-fn saved_and_changed(dir: &std::path::Path) -> (Editor, PathBuf) {
+fn saved_and_changed(dir: &Path) -> (Editor, PathBuf) {
     let (mut e, _) = at_home();
     let path = dir.join("mine.lumap.toml");
     e.save_as(&path).unwrap();
@@ -110,7 +110,7 @@ fn saved_and_changed(dir: &std::path::Path) -> (Editor, PathBuf) {
 }
 
 /// The names in `dir`, sorted.
-fn names(dir: &std::path::Path) -> Vec<String> {
+fn names(dir: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(dir).unwrap();
     let mut names: Vec<String> = entries
         .map(|f| f.unwrap().file_name().to_string_lossy().into_owned())

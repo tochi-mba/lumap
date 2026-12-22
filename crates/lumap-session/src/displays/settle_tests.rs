@@ -348,7 +348,7 @@ fn a_window_waits_while_it_is_not_known_which_display_is_which() {
     assert_eq!(doubt(&e), None, "no question before the answer");
     // No answer at all: after a while the names have to do, but not on the editor's display.
     e.screens.editor_monitor = Some(name(2));
-    let late = t + Duration::from_secs(60);
+    let late = t + Duration::from_mins(1);
     e.settle_displays(&after, late);
     assert!(!e.screens.displays.looking(late));
     assert_eq!(on(&e, "left", &after), None);

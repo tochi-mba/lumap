@@ -76,8 +76,7 @@ impl World {
         let grain = self.noise * gain;
         let speed = self.hand.unwrap_or(0.0);
         self.found = self.hand.is_some()
-            && bright >= 45.0
-            && bright < 250.0
+            && (45.0..250.0).contains(&bright)
             && grain < bright * 0.25
             && speed * time < 0.5;
         let look = HandLook {
@@ -296,7 +295,7 @@ fn light_that_stays_another_sets_it_anew_and_seldom() {
     let before = w.is(ControlKind::Gain).0;
     let sets = w.sets();
     w.light = 5.0;
-    w.run(LONG - Duration::from_secs(1));
+    w.run(LONG.saturating_sub(Duration::from_secs(1)));
     assert_eq!(w.sets(), sets, "it may pass");
     w.run(Duration::from_secs(8));
     assert!(w.held().is_some(), "{:?}", w.shutter.stands());
@@ -324,7 +323,7 @@ fn a_room_too_dark_for_it_says_so_and_keeps_the_camera_as_it_is() {
     assert!(eventually(|| w.has_its_own()));
     assert!(w.shutter.words().unwrap().contains("Turn on a light"));
     let sets = w.sets();
-    w.run(PAUSE - Duration::from_secs(12));
+    w.run(PAUSE.saturating_sub(Duration::from_secs(12)));
     assert_eq!(w.sets(), sets, "it does not try again and again");
     assert!(w.found, "a slow hand is still followed");
     // With the light on it does not wait for the rest of the pause.

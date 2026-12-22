@@ -307,6 +307,7 @@ pub struct LastNightOutcome {
 /// name), so it starts by itself when it is turned on; when the displays changed so that
 /// lumap cannot tell which is which, nothing waits and the person is asked to identify them.
 /// Blackout is never lifted: under it the cue is selected, not run.
+#[allow(clippy::too_many_lines)]
 pub fn resume_last_night(
     editor: &mut Editor,
     last: &LastNight,

@@ -35,6 +35,7 @@ const NOTICE_THROUGH_SECS: f64 = 45.0;
 const LIFT_SLACK_SECS: f64 = 2.0 * 3600.0;
 /// What the quiet remembers. Nothing of it is in the show.
 #[derive(Debug, Clone, Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub(crate) struct QuietRuntime {
     /// Lifted by somebody until this many seconds since 1970, or the end of the hours.
     lifted_until: Option<f64>,

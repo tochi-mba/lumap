@@ -177,15 +177,12 @@ impl Editor {
     #[must_use]
     pub fn friends_until_words(&self) -> Option<String> {
         let left = self.friends_left()? / 3600.0;
-        Some(match self.known_hour() {
-            Some(hour) => {
-                let minutes = ((hour + left) * 60.0).round().max(0.0) as u32;
-                format!("until {}:{:02}", (minutes / 60) % 24, minutes % 60)
-            }
-            None => {
-                let hours = left.ceil().max(1.0) as usize;
-                format!("for {}", lumap_core::words::count(hours, "more hour"))
-            }
+        Some(if let Some(hour) = self.known_hour() {
+            let minutes = ((hour + left) * 60.0).round().max(0.0) as u32;
+            format!("until {}:{:02}", (minutes / 60) % 24, minutes % 60)
+        } else {
+            let hours = left.ceil().max(1.0) as usize;
+            format!("for {}", lumap_core::words::count(hours, "more hour"))
         })
     }
 

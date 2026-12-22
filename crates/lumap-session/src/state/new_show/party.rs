@@ -29,6 +29,7 @@ const SILENT: f32 = 0.01;
 const FADE_IN: f64 = 4.0;
 
 /// The party that is on.
+#[allow(clippy::struct_excessive_bools)]
 pub struct Party {
     /// The person's own editor, as it was.
     before: Box<Editor>,

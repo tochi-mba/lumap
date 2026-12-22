@@ -395,6 +395,7 @@ impl Editor {
     }
 
     /// Advances the wind-down schedule and stillness auto-sleep state to `now` at `hour`.
+    #[allow(clippy::too_many_lines)]
     pub fn tick_night_mode(&mut self, now: f64, hour: Option<f64>) -> NightStatus {
         let cfg = self.project.night_mode.sanitised();
         let appearance = cfg.appearance(hour);

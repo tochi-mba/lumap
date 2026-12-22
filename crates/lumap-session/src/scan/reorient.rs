@@ -134,14 +134,15 @@ impl Step {
         };
         let (raw, known) = match cut {
             None => (unturned, true),
-            Some(cut) => match whole(cut, stats.raw_size, live) {
-                Some(raw) => (raw, true),
-                None => {
+            Some(cut) => {
+                if let Some(raw) = whole(cut, stats.raw_size, live) {
+                    (raw, true)
+                } else {
                     // Large enough for both cuts: neither says how far the picture goes on.
                     let [_, _, r, b] = new.crop.ok_or(Misfit::BarsBack)?;
                     ((r.max(cut[2]), b.max(cut[3])), false)
                 }
-            },
+            }
         };
         if from.0 == 0 || from.1 == 0 {
             return Err(Misfit::OtherPicture);
@@ -308,6 +309,7 @@ impl Step {
 
     /// The lens bends the picture round the same spot of the glass, wherever that is in the
     /// picture now, and the rule between the camera and the projector starts from its pixels.
+    #[allow(clippy::large_types_passed_by_value)]
     fn lens(&self, lens: LensInfo) -> LensInfo {
         let middle = self.there(Vec2::new(lens.cx, lens.cy));
         let back = self.back_matrix();
@@ -362,7 +364,7 @@ impl Step {
         let middle = |i: usize| {
             let at = |k: usize, side: u32| {
                 let (from, side) = (k as f64 * f64::from(step), f64::from(side));
-                (from + (from + f64::from(step)).min(side)) / 2.0
+                f64::midpoint(from, (from + f64::from(step)).min(side))
             };
             self.back(Vec2::new(
                 at(i % size.0, self.to.0),
