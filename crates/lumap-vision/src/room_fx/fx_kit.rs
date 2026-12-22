@@ -1,6 +1,7 @@
 //! What any room effect may use to look its best: light on the room's real edges round a
 //! point, an afterglow that lasts the same at any frame rate, easing, the clock of an effect's
-//! big moments, and a scan's fields without the ledges the scan doubts.
+//! big moments, a scan's fields without the ledges the scan doubts, and people's shadows
+//! steadied over time ([`SteadyMask`]: read that, never the camera's mask as it comes).
 //!
 //! Bloom, and light that adds up where it crosses, are in `paint::light` (`Bloom`, `add`,
 //! `radial_add`). Nothing here allocates once it runs.
@@ -16,6 +17,8 @@ use crate::physics::rng::Rng;
 use crate::room_features::{FeatureKind, RoomFeature};
 use crate::room_fields::{RoomAnchors, RoomFields};
 use std::sync::Arc;
+
+pub use super::steady_mask::SteadyMask;
 
 /// Something light can be put on: the frame itself, or an [`Afterglow`].
 pub trait Canvas {

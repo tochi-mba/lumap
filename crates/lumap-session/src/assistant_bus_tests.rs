@@ -240,7 +240,7 @@ fn pump(
 fn native_copilot_runs_over_mock_sse_with_ghost_approval_and_undo() {
     let mut editor = Editor::new(demo_project(), None);
     let settings = AssistantSettings::default();
-    assert_eq!(settings.model, "claude-opus-5-5");
+    assert_eq!(settings.model, "claude-opus-5-6");
     let mut assistant = AssistantState::default();
     assistant.set_sidecar(Box::new(NativeSidecar::new(mock_factory(vec![
         sse_script(

@@ -46,8 +46,8 @@ Surfaces and what they show. The left rail has two tabs:
   *Use whole scanned wall*. Under it, *Saved room spots* folds open to save, export and import a
   mapping.
 - **Library**: the asset browser. The line at the top says where a click goes (*Apply to: S1*,
-  or *Apply to: All on P1* with no surface selected). Search it, or filter by *All*, *Looks*,
-  *Widgets*, *Room FX*, *Creatures & 3D*, *Project Media* and *Patterns & Solids*. *+ Add* makes
+  or *Apply to: all 3 surfaces on P1* with no surface selected). Search it, or filter by *All*, *Looks*,
+  *Widgets*, *Room FX*, *Creatures & 3D*, *Project Media*, *Light* and *Set up*. *+ Add* makes
   new content; *Add media…* and *Add frame folder…* are under *In this show*. Right-click a tile
   for more ([The content library](../design/library.md)).
 
@@ -115,7 +115,7 @@ the slider's tooltip. In a narrow window the two buttons become one that switche
 
 ## Settings -> Live shows
 
-Under **Settings -> Live shows**, toggle **Allow closing while a show is running** (*When off, lumap asks before closing during a live show.*). With it off (the default), closing the window during a live show opens an **A show is running** prompt offering **Stop show & close**, **Keep running**, and **Don't ask again while a show is running**; pressing close a second time within three seconds still exits right away. With it on, closing skips the show-running prompt and goes straight to the unsaved-changes check if needed.
+Under **Settings ▸ Live shows**, toggle **Allow closing while a show is running** (*When off, lumap asks before closing during a live show.*). With it off (the default), closing the window during a live show opens an **A show is running** prompt offering **Stop show & close**, **Keep running**, and **Don't ask again while a show is running**; pressing close a second time within three seconds still exits right away. With it on, closing skips the show-running prompt and goes straight to the unsaved-changes check if needed.
 
 ## Settings -> Speakers
 
@@ -123,8 +123,7 @@ Under **Settings -> Speakers**, lumap detects your Windows audio endpoint topolo
 `Stereo`, `4.0`, `5.1`, or `7.1` surround) and shows an honest notice of what speaker placement your
 hardware actually supports. Use **"Find my speakers"** to send three gentle calibrated knocks to
 each speaker on the top-down room diagram, swap Front/Rear or L/R channels if cables are backwards,
-confirm with a round-the-room chime check, and toggle **Spread stereo songs to surround** (*Songs all
-round*). Profiles save automatically per computer and audio device configuration.
+confirm with a round-the-room chime check, and toggle **Songs all round**. Profiles save automatically per computer and audio device configuration.
 
 ## Built-in help
 

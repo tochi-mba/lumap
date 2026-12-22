@@ -6,10 +6,10 @@ related: [room-effects.md, library.md, ../ambient/atmospheres.md]
 
 Ready-made moving pictures you put on a surface with one click.
 
-59 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
-category, in this order: *Scenes* (21), *Illusions* (7 optical illusions that hold from anywhere
-in the room), *Edges* (4), *Facade* (10), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (3)
-and *Classic* (2).
+Looks are ready-made generators, each with a colour, speed and blend mode. They are grouped by
+category, in this order: *Scenes*, *Illusions* (optical illusions that hold from anywhere in the
+room), *Edges*, *Facade*, *Nature*, *Party*, *Romance*, *Seasonal* and *Classic*. `lumap looks`
+lists every one.
 
 ## Put a look on a surface
 
@@ -120,7 +120,7 @@ shape of the surface that shows it. A scene painted from a tall photograph keeps
 *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*,
 *Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
 *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
-bringing fifty-nine ready-to-use looks out of the box alongside click-or-drag *Widgets*.
+bringing dozens of ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 
 ## Edges, walls, nature and the rest
 

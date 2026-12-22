@@ -40,6 +40,9 @@ pub struct Drive<'a> {
     pub t: f64,
     /// Seconds since the last frame, on the effect's own clock.
     pub dt: f64,
+    /// Seconds since the last frame on the clock on the wall, whatever the show's speed for the
+    /// effect: what follows real people goes by this. `None` where the two are the same.
+    pub real_dt: Option<f64>,
 }
 
 impl Default for Drive<'_> {
@@ -55,6 +58,7 @@ impl Default for Drive<'_> {
             people: None,
             t: 0.0,
             dt: 0.0,
+            real_dt: None,
         }
     }
 }
@@ -88,11 +92,13 @@ impl Drive<'_> {
 
     /// Seconds since the last frame, never negative and never more than a second.
     pub(crate) fn step(&self) -> f32 {
-        if self.dt.is_finite() {
-            self.dt.clamp(0.0, 1.0) as f32
-        } else {
-            0.0
-        }
+        seconds(self.dt)
+    }
+
+    /// Real seconds since the last frame, for what follows people whatever the effect's speed;
+    /// clamped as [`Drive::step`] is.
+    pub(crate) fn people_step(&self) -> f32 {
+        seconds(self.real_dt.unwrap_or(self.dt))
     }
 
     /// The clock, 0 when it is not a number.
@@ -108,6 +114,15 @@ impl Drive<'_> {
     pub(crate) fn people_at(&self, w: u32, h: u32) -> Option<&Gray> {
         self.people
             .filter(|p| p.width == w && p.height == h && p.is_consistent())
+    }
+}
+
+/// A frame's `dt` as 0 to 1 seconds, not-a-number as 0.
+fn seconds(dt: f64) -> f32 {
+    if dt.is_finite() {
+        dt.clamp(0.0, 1.0) as f32
+    } else {
+        0.0
     }
 }
 

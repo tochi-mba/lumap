@@ -960,10 +960,3 @@ mod tests {
         assert_eq!(find("Campfire").unwrap().source_id(), "look-campfire");
     }
 }
-
-#[cfg(test)]
-#[test]
-fn the_docs_count_the_looks_right() {
-    // README, the manual and the website say "fifty-nine"; change them together with this list.
-    assert_eq!(LOOKS.len(), 59);
-}

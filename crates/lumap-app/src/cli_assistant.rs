@@ -390,7 +390,7 @@ mod tests {
         assert!((saved.surface("logo").unwrap().opacity - 0.3).abs() < 1e-9);
         let sent = &client.transport.bodies;
         assert_eq!(sent.len(), 3);
-        assert!(sent[0].0.contains("\"model\":\"claude-opus-5-5\""));
+        assert!(sent[0].0.contains("\"model\":\"claude-opus-5-6\""));
         assert!(sent[2].0.contains("denied"));
 
         // --yes approves without asking; without a path nothing is written.

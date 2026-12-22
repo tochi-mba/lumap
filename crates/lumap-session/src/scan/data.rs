@@ -80,6 +80,8 @@ pub struct ScanData {
     pub camera_preview: Option<Arc<Rgba>>,
     /// Lazily cached 48-cell room optics used by AI Companion safe-map and vision simulation.
     pub(super) optics_cache: std::sync::OnceLock<Arc<lumap_vision::focus::RoomOptics>>,
+    /// The views out with the cameras' workers (see [`ScanData::share_eye`]).
+    pub(super) shared_eyes: super::eyes::SharedEyes,
     /// Every camera's view merged in projector pixels, made when first asked for, with the
     /// views it was made from (see [`ScanData::merged`]).
     pub(super) merged_cache: std::sync::Mutex<Option<MergedFrom>>,
@@ -406,6 +408,7 @@ impl ScanData {
             views: HashMap::new(),
             camera_preview,
             optics_cache: std::sync::OnceLock::new(),
+            shared_eyes: super::eyes::SharedEyes::default(),
             merged_cache: std::sync::Mutex::new(None),
             room3d_job: super::room3d::RoomJob::default(),
             room: std::sync::OnceLock::default(),

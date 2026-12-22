@@ -17,6 +17,8 @@ mod shell;
 mod terms;
 pub mod version;
 
+pub use names::ORDINARY;
+
 use anyhow::Context as _;
 use markdown::{Heading, Picture, Resolve, TermLink};
 use nav::Nav;
@@ -313,7 +315,7 @@ fn name_problems(root: &Path, made: &Made) -> anyhow::Result<Vec<String>> {
             pages.push(source.text.as_str());
         }
     }
-    let ordinary = read(&root.join(names::ORDINARY)).unwrap_or_default();
+    let ordinary = read(&root.join(ORDINARY)).unwrap_or_default();
     out.extend(names::problems(&found, &ordinary, &made.terms));
     out.extend(names::unused(&made.terms, &pages));
     out.extend(names::em_dashes_under(root)?);

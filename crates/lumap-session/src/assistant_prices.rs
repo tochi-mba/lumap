@@ -3,7 +3,7 @@
 //! the cache-read share of the input price differs by model (0.025x, 0.05x or 0.1x).
 //!
 //! Source: <https://platform.claude.com/docs/en/about-claude/pricing>, "Model pricing", read
-//! 2026-12-21 (first-party API, global routing, no batch or fast mode). Claude Haiku 5.5 is
+//! 2026-12-22 (first-party API, global routing, no batch or fast mode). Claude Haiku 5.5 is
 //! priced here at its rate for prompts up to 100,000 tokens.
 
 /// USD per million tokens for one model.
@@ -38,7 +38,7 @@ pub fn model_price(model: &str) -> ModelPrice {
         price(10.0, 50.0, 12.50, 0.25)
     } else if m.contains("fable") || m.contains("mythos") {
         price(10.0, 50.0, 12.50, 1.0)
-    } else if m.contains("opus-5-5") {
+    } else if m.contains("opus-5-6") || m.contains("opus-5-5") {
         price(4.0, 20.0, 5.0, 0.20)
     } else if m.contains("opus-4-1") || m.contains("opus-4-0") || m.ends_with("opus-4") {
         price(15.0, 75.0, 18.75, 1.50)
@@ -48,7 +48,7 @@ pub fn model_price(model: &str) -> ModelPrice {
         price(0.10, 0.50, 0.125, 0.01)
     } else if m.contains("haiku") {
         price(1.0, 5.0, 1.25, 0.10)
-    } else if m.contains("sonnet-5-5") {
+    } else if m.contains("sonnet-5-6") || m.contains("sonnet-5-5") {
         price(2.0, 10.0, 2.50, 0.10)
     } else if m.contains("sonnet-5") {
         price(2.0, 10.0, 2.50, 0.20)
