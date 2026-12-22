@@ -457,9 +457,8 @@ impl Editor {
                 rt.asleep = false;
             } else {
                 let since = *rt.still_since.get_or_insert(now);
-                let still_secs = (now - since).max(0.0);
                 let target_secs = f64::from(cfg.sleep_after_minutes) * 60.0;
-                if still_secs >= target_secs {
+                if (now - since).max(0.0) >= target_secs {
                     rt.asleep = true;
                 }
             }

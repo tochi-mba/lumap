@@ -53,7 +53,7 @@ also in one you made before there were any. The switch and its two times, *Quiet
 | A controller's or a lamp's flash | Dim, and steady instead of blinking |
 | Sounds, a controller's buzz, the companion's voice | Off. The companion answers in writing |
 | The check that lights the wall white | Waits until the hours are over |
-| A safety alert | As it is, always |
+| A safety alert | As it is, unless you blacked the wall out |
 
 - **It says so.** The line under the room's switch says until when it is quiet, and what was held last. The
   thing itself says so too: a rule's line in Automations ends with "held to a glow: quiet until
@@ -63,7 +63,7 @@ also in one you made before there were any. The switch and its two times, *Quiet
   `/ambient/quiet`, 0 to lift it and 1 to keep it.
 - **One thing may come as it is.** *Let through* offers the doorbell and whatever else your rules and
   outside calls listen for.
-- **Safety alerts always come.** They are the sources you list in *Safety alert sources* under **Focus / Do Not Disturb**.
+- **Safety alerts are never held.** They are the sources you list in *Safety alert sources* under **Focus / Do Not Disturb**.
   Nothing is one until you list it, not even a message that says "fire".
 - **A show has the room.** Nothing is held while one runs, while a game is played, or while the scene
   stays on after you pressed *On Now* during the hours. A scene left on since the evening does not count, or the bedroom would never be quiet.

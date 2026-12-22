@@ -361,7 +361,7 @@ fn a_cast_a_notice_and_the_companion_are_dimmed_and_say_so() {
             passes: 1,
             wide: 8.0,
             images: false,
-            style: lumap_core::project::BannerStyle::default(),
+            style: lumap_core::project::BannerStyle::Rich,
         },
     });
     let now = run(&mut e, 4.0, 0.0, 4.0);
