@@ -90,3 +90,5 @@ Note (2026-12-15, doc-links): 2026-12-15: read in full, none of the 91 docs page
 Note (2026-12-22, lumap-todos): 2026-12-22: the site's front page was rewritten and no longer shows the old steps pictures. Left: new pictures of the five workspaces, welcome.png (it says a scan takes 20 seconds) and docs/images/looks (hearts, windows).
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U4: art-clock-thumbnails-and-content-presets was folded in here: when the screenshots are rerun, at least one shows an art clock tile or an art clock on the wall (docs/images/steps/library-widgets.png). Item 2 of overhaul-p9-docs-site-installer-sync is the same run.
+
+Note (2026-12-22, worktree-agent-aa0b0ad8e170f1f7f): 2026-12-22: docs/get-started/first-show.md is written without pictures and wants seven, one after each 'You should see': the one-projector demo in Design; the output panel open with LIVE:; a corner being dragged; the Library with Best looks and Northern lights on the canvas; three moment cards in Perform; the go-live check with every line ready; show mode with LIVE LOCK. docs/get-started/first-light.md wants its pages Light, Look and Pick.

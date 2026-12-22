@@ -9,7 +9,8 @@ The welcome screen, the five workspaces, and what each side of the window is for
 ## The welcome screen
 
 **New here?** Press **Light up my wall**. It is the guided way to a first show, one question a page,
-and [Light up your wall](first-light.md) says what each page asks. On a computer that has no shows yet
+and [Light up your wall](first-light.md) says what each page asks.
+[Your first show](first-show.md) comes after it, and makes one show by hand. On a computer that has no shows yet
 it is the first card. Once you have shows it is a plain row under *Set up my room*.
 
 Below it the welcome screen offers three paths: **Try it** (*Start from the demo*, or tick

@@ -1,6 +1,6 @@
 ---
 updated: 2026-12-22
-related: [window.md, wall-sim.md, ../rig/projectors.md, ../rig/scan.md]
+related: [first-show.md, window.md, wall-sim.md, ../rig/projectors.md, ../rig/scan.md]
 ---
 # Light up your wall
 
@@ -86,3 +86,8 @@ help, see [Light up my wall gets stuck](../reference/troubleshooting.md#light-up
 **Light up my wall** is in the **Menu**, in the command palette (`Ctrl+K`) and on the welcome screen
 under *Set up my room*. It makes a new show, and asks first when the open one has changes that are
 not saved.
+
+## Next
+
+Want to do it by hand and have cues to fade between? [Your first show](first-show.md) goes through one
+show, from the welcome screen to live, in about ten minutes.

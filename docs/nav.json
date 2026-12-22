@@ -12,6 +12,11 @@
           "description": "From opening lumap for the first time to something beautiful on your wall, one question a page."
         },
         {
+          "file": "get-started/first-show.md",
+          "title": "Your first show",
+          "description": "One show made by hand, from the welcome screen to live: fit a picture to your wall, choose a look and fade between three cues."
+        },
+        {
           "file": "get-started/window.md",
           "title": "The window",
           "description": "The welcome screen, the five workspaces, and what each side of the window is for."
