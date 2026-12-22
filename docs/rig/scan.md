@@ -6,8 +6,11 @@ related: [scan-daylight.md, calibration-studio.md, alignment.md, ../design/picki
 
 Let the camera find the wall, the doors and the boxes your projectors light.
 
-**Scan the room** (Rig ▸ *Camera*). Pick the camera, *Look through it* to aim it so
-every projector's picture is inside the frame, then *Scan the room*. Each projector in turn
+**Scan the room** (Rig ▸ *Camera*) is the first button on the camera card. Under it, pick the
+camera and *Look through it* to aim it so every projector's picture is inside the frame, then press
+*Scan the room*. With several cameras and none picked, lumap asks each of them what it sees and
+uses the one whose picture the projector's light fills the most of. It says which, and you can pick
+another on the card. Each projector in turn
 shows white, black and stripe patterns while the others stay black: one to three minutes each,
 longer with a camera that runs behind.
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
@@ -28,7 +31,7 @@ about two dozen well-read, matte places on the wall and keeps them in `scan.toml
 *Put it back* shows dots on them and puts the picture back from two photos (see
 [Check the alignment](alignment.md#when-the-projector-is-bumped)).
 Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on its checklist
-(before any scan, on the camera check and Quick Scan): *Check projector drift*, *Check
+(before any scan, on Quick Scan): *Check projector drift*, *Check
 alignment of all surfaces*, *Did it move?*, *Check glare* and *Sharpen unsure spots*, each with a line on
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
 results, the controller card, the Light Bridge): *Located*, *Not located yet* or *Controller
@@ -38,7 +41,7 @@ own Unity or Godot game for the room: see [The game kit](../developers/game-kit.
 *Check alignment* runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
 has said why it will not open, 45 for one that is still starting (a phone or Wi-Fi camera on a busy network
-can take a moment). If a Wi-Fi camera does not answer in Pre-Flight, check that the camera is
+can take a moment). If the Studio says a Wi-Fi camera does not answer, check that the camera is
 powered on and on the same network, or open **Wi-Fi cameras** in the Studio to probe it.
 
 ## Aiming the camera
@@ -47,7 +50,9 @@ If the first two photos show a view that would spoil the scan (the
 projection runs off the picture, is tiny, comes out pure white, or cannot be seen) the scan stops before the stripes
 and the sheet becomes an aiming aid. The projector stays white; the projection's outline
 follows the camera as you move it, a bar and an arrow mark each side it runs off, and a dashed
-frame shows how much of the picture to fill. When the view has looked right for a second and a
+frame shows how much of the picture to fill. A phone that stands upright sends black bars at the
+sides, and lumap says so here, on the camera card and in the result: *Turn the phone on its side:
+black bars take up more than half of the camera's picture.* The bars never stop a scan. When the view has looked right for a second and a
 half the scan checks again by itself (once per projector; after that, *Check again*). *Scan
 anyway* scans with the view as it is.
 
@@ -151,8 +156,15 @@ At the end of a scan, lumap checks whether one extra photo from another spot is 
 1. If one flat plane explains at least 95 % of the readings within noise and neither shadow nor glare
    covers more than 2 % of the picture, it says *One look was enough: this wall is flat.*
 2. If every found surface corner is already known within 1 camera pixel, it says *One look was enough.*
-3. Otherwise it says nothing. Asking for one extra photo from a better spot, and taking it, is
-   planned.
+3. If a photo from another place would show something this one could not, it says where to stand
+   and what that brings, such as *Stand about two big steps to the left of where the camera stood,
+   facing the wall. That brings Shelf's left side into view.* *Take that look* opens
+   [the walk around the room](several-cameras.md) with this scan as its first look. When the camera
+   only has to be turned, *Scan once more* scans again.
+4. If corners are in doubt and no photo would help, it says so, and *Set the corners by hand* opens
+   Design with the wall photo.
+
+*Good enough* puts the advice away. The scan is kept whatever you choose.
 
 ## Put the scan right
 

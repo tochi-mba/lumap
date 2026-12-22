@@ -24,6 +24,8 @@ pub mod eyes;
 pub mod flight;
 pub mod folders;
 pub mod follow;
+pub mod hand_point;
+pub mod hand_sight;
 pub mod helpers;
 pub mod lab;
 pub mod last_light_room;

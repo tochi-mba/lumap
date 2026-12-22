@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [scan.md, calibration-studio.md]
 ---
 # How a scan works
@@ -217,7 +217,9 @@ reads it from the scan.
 - The gate: the rule is kept only when the middle reading lies within its own error of its
   line, and more than 10 % of the cells stand off the main plane by 3 errors. A flat wall, or a
   camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
-  the bend from it, as before.
+  the bend from it, as before. That bend is refused, and the lens called unknown, when the fit
+  still misses by more than 3 times the readings' own error (never less than 1.5 camera pixels, or
+  0.15 % of the picture's width): a room with depth is not a bent lens.
 - Relief: under the rule every reading becomes one number `k`, how far it stands off a
   reference plane, with an error from its band. `k` is linear on every flat face, so a box face,
   a door or a frame parallel to the wall each come out as one even tone. Near the point where the projector's lines

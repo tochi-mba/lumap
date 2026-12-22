@@ -18,12 +18,13 @@ use lumap_vision::room_fx::Lamp;
 use lumap_vision::{letters, paint, physics, shadowplay, trace, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 #[cfg(test)]
 mod border_tests;
 pub mod fields;
+mod hand_pen;
 pub mod light_fx;
 mod listening;
 mod nature;
@@ -34,9 +35,14 @@ mod solids;
 #[cfg(test)]
 mod tests;
 pub mod whole;
+mod wipes;
 
 pub use shadows::{brightest, caught_shadow, expectation, Expectation};
 pub use signals::LiveSignals;
+#[cfg(test)]
+use wipes::counter;
+use wipes::Wipes;
+pub use wipes::{bring_paint_back, clear_paint, has_paint, note_strokes};
 
 /// Frame rate room content renders at.
 const FPS: f64 = 30.0;
@@ -66,6 +72,8 @@ pub struct Inputs {
     pub signals: LiveSignals,
     /// Gyroscope controller spots for controller paint.
     pub pad_spots: Vec<lumap_core::pad_pointer::PadSpot>,
+    /// The wipe whose paint was brought back last (see [`bring_paint_back`]).
+    pub paint_back: u64,
 }
 
 /// The size room content draws at for `scan`: a third of its projector, at least 16 pixels
@@ -78,33 +86,6 @@ pub fn source_size(scan: Option<&Arc<ScanData>>) -> (u32, u32) {
             (s.corr.proj_h / SCALE).max(16),
         )
     })
-}
-
-/// Paint canvases cleared from OSC, MIDI, a gesture or a button, by source id.
-fn clear_counters() -> &'static Mutex<HashMap<String, Arc<AtomicU64>>> {
-    static COUNTERS: OnceLock<Mutex<HashMap<String, Arc<AtomicU64>>>> = OnceLock::new();
-    COUNTERS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn counter(id: &str) -> Arc<AtomicU64> {
-    let mut map = clear_counters()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    Arc::clone(map.entry(id.to_string()).or_default())
-}
-
-/// Clears a paint source's strokes (`/paint/<id>/clear`). False when no such paint is running.
-pub fn clear_paint(id: &str) -> bool {
-    let map = clear_counters()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    match map.get(id) {
-        Some(c) => {
-            c.fetch_add(1, Ordering::Relaxed);
-            true
-        }
-        None => false,
-    }
 }
 
 /// A room source nobody has asked for a frame for this long stops drawing until it is asked
@@ -154,13 +135,13 @@ impl RoomSource {
         let kind = Arc::new(Mutex::new(kind));
         let latest = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
-        let clears = counter(id);
+        let wipes = Wipes::of(id);
         let asked = Asked::new();
         let (k, l, s) = (Arc::clone(&kind), Arc::clone(&latest), Arc::clone(&stop));
         let a = asked.clone();
         let thread = std::thread::Builder::new()
             .name(format!("lumap-room-{id}"))
-            .spawn(move || render_loop(&k, &inputs, &l, &s, &clears, &a))
+            .spawn(move || render_loop(&k, &inputs, &l, &s, &wipes, &a))
             .ok();
         Self {
             kind,
@@ -223,7 +204,9 @@ pub(crate) struct State {
     shadows: Option<shadowplay::ShadowPlay>,
     canvas: Option<paint::Canvas>,
     pads: crate::state::pad_motion::PadPaintCanvases,
+    hand: hand_pen::HandPen,
     cleared: u64,
+    brought_back: u64,
     /// The effect's own time in seconds: real time scaled by its speed as it passes, so a
     /// change of speed changes the pace from here on and never where things are.
     clock: f64,
@@ -239,7 +222,7 @@ fn render_loop(
     inputs: &Mutex<Inputs>,
     latest: &Mutex<Option<Arc<Frame>>>,
     stop: &AtomicBool,
-    clears: &AtomicU64,
+    wipes: &Wipes,
     asked: &Asked,
 ) {
     let started = Instant::now();
@@ -261,12 +244,16 @@ fn render_loop(
         last = now;
         let t = now.duration_since(started).as_secs_f64();
         let kind = kind.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        let inputs = inputs
+        let mut inputs = inputs
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let wipe = clears.load(Ordering::Relaxed);
+        let (wipe, back) = wipes.now();
+        inputs.paint_back = back;
         let frame = render(&kind, &inputs, &mut state, dt, t, wipe);
+        if matches!(kind, SourceKind::Paint { .. }) {
+            wipes.drawn(state.strokes());
+        }
         *latest.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(frame));
         let spent = now.elapsed();
         let budget = Duration::from_secs_f64(1.0 / FPS);
@@ -277,6 +264,11 @@ fn render_loop(
 }
 
 impl State {
+    /// How many strokes are painted here.
+    fn strokes(&self) -> usize {
+        self.canvas.as_ref().map_or(0, paint::Canvas::strokes) + self.pads.strokes()
+    }
+
     /// What a render thread starts from for `scan` at `size`: its edges at that size and its
     /// reach (the whole picture with no scan), nothing drawn yet.
     fn fresh(scan: Option<&ScanData>, scan_key: usize, size: (u32, u32)) -> Self {
@@ -409,8 +401,15 @@ fn render_paint(
     let (w, h) = size;
     let canvas = state.canvas.get_or_insert_with(|| paint::Canvas::new(w, h));
     if wipe != state.cleared {
-        canvas.clear();
+        canvas.wipe(t);
         state.cleared = wipe;
+    }
+    if inputs.paint_back != state.brought_back {
+        state.brought_back = inputs.paint_back;
+        // Wiped once more since: that wipe stands.
+        if inputs.paint_back == wipe {
+            canvas.bring_back(t);
+        }
     }
     // The pen draws the way the source is set now; what is already on the wall stays
     // the way it was drawn.
@@ -423,8 +422,14 @@ fn render_paint(
         let s = (brush, stroke, fade_seconds);
         return state.pads.run(&mut state.out, inputs, s, t, wipe);
     }
-    let pen = pen_position(inputs, input, size);
-    canvas.pen(pen, t);
+    let pointing = inputs.sim_pointer.is_some_and(|(_, light)| light);
+    let pen = if input == PaintInput::Hand && !pointing {
+        state.hand.draw(inputs, canvas, size, t)
+    } else {
+        let pen = pen_position(inputs, input, size);
+        canvas.pen(pen, t);
+        pen
+    };
     canvas.render(&mut state.out, fade_seconds, t);
     if input == PaintInput::Hand {
         if let Some(pos) = pen {
@@ -560,6 +565,19 @@ fn mirrored(tip: Vec2, cam: (u32, u32)) -> Option<Vec2> {
     ))
 }
 
+/// Where a hand's fingertips at `tip` in the picture `seen` are on the source: the drawing
+/// camera's picture is the whole of it, mirrored; any other camera goes through the scan's map.
+fn hand_on_source(inputs: &Inputs, seen: &Seen, tip: Vec2, size: (u32, u32)) -> Option<Vec2> {
+    if !inputs.own_camera {
+        return to_source(inputs.scan.as_ref()?, seen, tip, size);
+    }
+    let n = mirrored(tip, seen.size)?;
+    Some(Vec2::new(
+        (n.x * f64::from(size.0)).min(f64::from(size.0.saturating_sub(1))),
+        (n.y * f64::from(size.1)).min(f64::from(size.1.saturating_sub(1))),
+    ))
+}
+
 /// Where the pen is: the tracked light, a pinching hand's fingertips, or an offline simulated
 /// light pointer from the Simulated Wall Mini-Window.
 pub(crate) fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<Vec2> {
@@ -593,15 +611,7 @@ pub(crate) fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32))
                 return None;
             }
             let tip = lumap_vision::gestures::pinch_point(hand);
-            if inputs.own_camera {
-                let n = mirrored(tip, seen.size)?;
-                return Some(Vec2::new(
-                    (n.x * f64::from(size.0)).min(f64::from(size.0.saturating_sub(1))),
-                    (n.y * f64::from(size.1)).min(f64::from(size.1.saturating_sub(1))),
-                ));
-            }
-            let scan = inputs.scan.as_ref()?;
-            to_source(scan, &seen, tip, size)
+            hand_on_source(inputs, &seen, tip, size)
         }
     }
 }
@@ -837,6 +847,7 @@ impl Runtime {
                 backdrop,
                 signals,
                 pad_spots: editor.pad_paint_spots(&projector),
+                paint_back: 0,
             };
             let same_kind = self
                 .attached

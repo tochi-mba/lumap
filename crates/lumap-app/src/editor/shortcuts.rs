@@ -329,13 +329,12 @@ impl LumapApp {
             }
             return;
         }
-        if !typing && !live {
-            if k.undo {
-                self.editor.undo();
-            }
-            if k.redo {
-                self.editor.redo();
-            }
+        if !typing && k.undo {
+            // In a live show this brings wiped paint back, and undoes nothing else.
+            self.editor.undo();
+        }
+        if !typing && !live && k.redo {
+            self.editor.redo();
         }
         if k.save {
             self.save();

@@ -399,6 +399,11 @@ fn guide_from_framing(view: &Framing) -> AimGuide {
                 }
             }
         }
+        Problem::Bars(_) => (
+            AimKind::Guided,
+            AimArrow::None,
+            "Turn the phone".to_string(),
+        ),
         Problem::Small(_) | Problem::Far(_) => {
             (AimKind::Guided, AimArrow::None, "Move closer".to_string())
         }

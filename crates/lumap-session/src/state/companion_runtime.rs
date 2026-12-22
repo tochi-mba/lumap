@@ -315,9 +315,7 @@ impl Editor {
                         .filter(|n| (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y))
                         .map(|n| [n.x as f32, n.y as f32])
                 };
-                hand_pos = seen
-                    .hands
-                    .first()
+                hand_pos = lumap_vision::pointer::main_hand(&seen.hands)
                     .map(lumap_vision::gestures::pinch_point)
                     .and_then(to_norm);
                 if let Some(shadow) = out_id.and_then(|id| seen.shadows.get(id)) {

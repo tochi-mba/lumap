@@ -271,6 +271,7 @@ Bring piece forward
 Bring pointer to the wall
 Bring surface forward
 Bring surface to front
+Bring the paint back
 Bring to front
 Browse recordings folder
 Browse...
@@ -749,6 +750,7 @@ Focus: projector pixels of blur
 Follow after
 Follow evening schedule
 Follow freely
+Follow hands
 Follow time of day
 Follower fine tuning
 Follower screens
@@ -1152,6 +1154,7 @@ Monday
 MONO
 Mood
 More
+More for this camera
 More ideas
 More sensitive
 More surface actions
@@ -1241,6 +1244,7 @@ No handles, no accidental drags (L)
 No matches
 No matching commands
 No message yet
+No picture yet
 No pins yet
 No projector is on
 No projector yet
@@ -1263,7 +1267,6 @@ None active
 Normal
 Not allowed
 NOT FULL SCREEN
-Not great here - see below
 Not heard yet
 Not here now
 Not listening
@@ -1700,6 +1703,7 @@ Saved spot
 Scale
 Scan a projector first
 Scan again
+Scan once more
 Scan anyway
 Scan carefully (slower, for daylight)
 Scan dark
@@ -2032,6 +2036,7 @@ Take off
 Take off content
 Take off the last library choice
 Take photo from here
+Take that look
 Take the pattern down
 Take this layer off
 Take this song off
@@ -2153,6 +2158,7 @@ Try it for real
 Try it: send
 Try snow
 Try trace
+Try your hand
 Tuesday
 Tuned
 Turn into a window
@@ -2163,6 +2169,7 @@ Turn rule off
 Turn rule on
 Turn the camera off
 Turn the camera on again
+Turn the camera's picture
 Turn the controller on
 Turn the lamp off
 Turn the picture left
@@ -2189,6 +2196,8 @@ Undo
 Undo all that
 Undo brings it back
 Undo edit
+Undo the last wipe
+Undo the last wipe (Ctrl+Z)
 Undo today's check-in
 Ungroup
 Unlock
@@ -2212,6 +2221,7 @@ Use it for
 Use it now
 Use only my surfaces
 Use only this
+Use that one
 Use the new words
 Use these notes
 Use what is on the wall
@@ -2356,6 +2366,7 @@ Yes, do it
 Yes, sounds right
 You
 Your first show
+Your hand, as the camera sees it
 Your own content
 Your photo spots appear here
 Your room
@@ -2458,7 +2469,6 @@ Beat flashes: Off
 Beat flashes: On
 Before
 Browse export folder...
-Cancel extra photo
 Change answer
 Change metre
 Checking projector position through the camera...
@@ -2485,7 +2495,6 @@ Export folder
 Film path
 For 2 hours
 Good enough
-Good enough, keep this scan
 Guest phone
 Help for this
 Import Creator Film / Folder...
@@ -2523,6 +2532,7 @@ Run this fix action now
 + Save current room as moment
 Says it, waits for a yes
 Set bar start
+Set the corners by hand
 Settings -> Live shows
 Shift bar start
 Slow melt (3 s)
@@ -2532,12 +2542,8 @@ Something moved in the light
 Start fresh instead
 Start your show in 3 steps
 Stop download
+Stop the test
 Storyboard
-Switch to another phone
-Switch to this camera
-Take one more look
-Take one more look with another phone
-Take one more look with this camera
 Take the pattern off
 The camera moved
 The room's light changed
@@ -2560,8 +2566,6 @@ Wait for my click
 Wait for my click (Next)
 Wake-name mode
 What it did tonight
-With another phone
-With this camera
 Yes, move it
 Yours until Evening
 # Perform: the show's music and moments

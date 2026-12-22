@@ -27,6 +27,7 @@ impl LumapApp {
             || self.live.sight.busy()
             || self.live.beacon.is_some()
             || self.live.auto_placed.is_some()
+            || self.live.spot_test.is_some()
             || self.live.follow_run.is_some()
             || self.editor.scan_pattern.is_some()
             || self.lab.checking_the_wall()

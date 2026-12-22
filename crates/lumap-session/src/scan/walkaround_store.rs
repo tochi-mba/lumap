@@ -26,7 +26,13 @@ pub fn photos_of(project: &lumap_core::Project, base: &Path, scan_root: &Path) -
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Stored {
     label: String,
-    azimuth_deg: f32,
+    /// Where the camera stood, when it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    azimuth_deg: Option<f32>,
+    /// True when that was measured. Spots kept before it was hold the angle lumap had asked
+    /// for, and not the one the photo was taken from.
+    #[serde(default)]
+    measured: bool,
     #[serde(default)]
     is_seat: bool,
     lag_ms: u32,
@@ -96,6 +102,7 @@ pub fn save(dir: &Path, spots: &[WalkaroundSpot]) -> Result<(), String> {
         let meta = Stored {
             label: spot.label.clone(),
             azimuth_deg: spot.azimuth_deg,
+            measured: true,
             is_seat: spot.is_seat,
             lag_ms: spot.lag_ms,
             lift_levels: spot.lift_levels,
@@ -187,12 +194,17 @@ pub fn load(dir: &Path) -> Vec<WalkaroundSpot> {
         } else {
             0.0
         };
+        let azimuth_deg = if meta.measured {
+            meta.azimuth_deg
+        } else {
+            lumap_vision::next_place::stood_at(&corr)
+        };
         out.push((
             meta.order,
             WalkaroundSpot {
                 id,
                 label: meta.label,
-                azimuth_deg: meta.azimuth_deg,
+                azimuth_deg,
                 is_seat: meta.is_seat,
                 lag_ms: meta.lag_ms,
                 lift_levels: meta.lift_levels,
@@ -229,7 +241,7 @@ mod tests {
         WalkaroundSpot {
             id: id.into(),
             label: format!("Spot {id}"),
-            azimuth_deg: az,
+            azimuth_deg: Some(az),
             is_seat: false,
             lag_ms: 420,
             lift_levels: 35.0,
@@ -250,6 +262,7 @@ mod tests {
         let mut moved = scanned("spot-3", 0, -35.0);
         moved.corr = blank((32, 32), (32, 32));
         moved.coverage = 0.0;
+        moved.azimuth_deg = None;
         let spots = vec![scanned("spot-1", 0, 0.0), seat, moved];
         save(&dir, &spots).unwrap();
         assert!(dir.join("spot-1").join("cam2proj.png").is_file());
@@ -260,13 +273,20 @@ mod tests {
         assert_eq!(ids, ["spot-1", "spot-2", "spot-3"]);
         assert!(back[1].is_seat);
         assert_eq!(back[1].lag_ms, 420);
-        assert!((back[1].azimuth_deg - 35.0).abs() < 1e-6);
+        assert_eq!(back[1].azimuth_deg, Some(35.0));
         assert_eq!(back[0].white, spots[0].white);
         let read = |c: &Correspondence| c.proj.iter().filter(|p| p[0].is_finite()).count();
         assert_eq!(read(&back[0].corr), read(&spots[0].corr));
         assert!(read(&back[0].corr) > 500);
         assert_eq!(read(&back[2].corr), 0);
         assert!(back[2].coverage.abs() < f64::EPSILON);
+        assert_eq!(back[2].azimuth_deg, None);
+        // A spot kept before angles were measured holds the angle it was asked for: forgotten.
+        let old = dir.join("spot-3").join("spot.toml");
+        let text = std::fs::read_to_string(&old).unwrap();
+        let text = text.replace("measured = true", "azimuth_deg = -35.0");
+        std::fs::write(&old, text).unwrap();
+        assert_eq!(load(&dir)[2].azimuth_deg, None);
 
         // The views fuse: the two mapped spots, not the unmapped one.
         let merged = fuse_spots(&back).unwrap();

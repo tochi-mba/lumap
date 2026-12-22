@@ -83,10 +83,13 @@ pub(super) fn show(
         });
         ui.add_space(4.0);
     }
-    let mut ask_next_look = false;
+    let mut next_look = next_look_ui::Said::default();
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
-        let (renamed, asks) = result(ui, editor, session, &scan, max_h, ui_state, actions);
-        ask_next_look = asks;
+        let (renamed, said) = result(ui, editor, session, &scan, max_h, ui_state, actions);
+        next_look = said;
+        if let Some(pressed) = next_look.pressed.take() {
+            follow_advice(editor, &scan, pressed, state, actions);
+        }
         if let Some((index, name)) = renamed {
             editor.scans.rename_found(&scan.projector, index, &name);
         }
@@ -112,7 +115,33 @@ pub(super) fn show(
     }
     ui.add_space(6.0);
     controller_beacon_banner(ui, editor, state, actions);
-    action_buttons(ui, editor, &scanned, chosen, ask_next_look, actions);
+    action_buttons(ui, editor, &scanned, chosen, next_look.offers, actions);
+}
+
+/// Goes where the advice on another look points: to the walk around the room, to a new scan or
+/// to the corners.
+fn follow_advice(
+    editor: &mut Editor,
+    scan: &ScanData,
+    pressed: next_look_ui::Pressed,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    match pressed {
+        next_look_ui::Pressed::Go(place) => {
+            super::walkaround_ui::go_on_from(editor, state, scan, &place);
+            actions.scan_close = true;
+        }
+        next_look_ui::Pressed::Again => {
+            actions.scan = Some((Kind::Full, Some(scan.projector.clone())));
+        }
+        next_look_ui::Pressed::ByHand => {
+            actions.review_found = true;
+            editor.status = "Click a found surface to put it in the show, then drag its corners \
+                             onto its edges in the wall photo."
+                .into();
+        }
+    }
 }
 
 /// The effects to try on the wall. One that is on says so, and the same press takes it off.
@@ -303,8 +332,8 @@ fn found_labels(editor: &Editor, scan: &ScanData) -> Vec<String> {
 }
 
 /// One projector's results: the picture, and beside it the facts. Returns a found surface the
-/// user just renamed (its place in the list and the new name) and whether the next-look prompt
-/// is asking for one more photo.
+/// user just renamed (its place in the list and the new name) and what was said about another
+/// look.
 #[allow(clippy::too_many_lines)]
 fn result(
     ui: &mut egui::Ui,
@@ -314,7 +343,7 @@ fn result(
     max_h: f32,
     ui_state: &mut ScanUi,
     actions: &mut Actions,
-) -> (Option<(usize, String)>, bool) {
+) -> (Option<(usize, String)>, next_look_ui::Said) {
     let t = ui.input(|i| i.time);
     let key = Arc::as_ptr(scan) as usize;
     if ui_state.results.as_ref().is_none_or(|r| r.key != key) {
@@ -383,7 +412,7 @@ fn result(
         .map(|(began, ended)| ended - began);
     let mut flat = ui_state.flat;
     let Some(results) = &ui_state.results else {
-        return (None, false);
+        return (None, next_look_ui::Said::default());
     };
     let labels = found_labels(editor, scan);
     let pointed = ui_state.spots.shown();
@@ -556,7 +585,7 @@ fn result(
     let pointing = &mut ui_state.spots;
     let mut hovered = None;
     let mut renamed = None;
-    let mut ask_next_look = false;
+    let mut next_look = next_look_ui::Said::default();
     let mut stop_reveal = false;
     let projector = scan.projector.as_str();
     let playing_reveal = editor.reveal.is_some();
@@ -586,7 +615,7 @@ fn result(
             took,
         };
         renamed = facts(ui, &about, pointing, &mut hovered, &mut menu);
-        ask_next_look = next_look_ui::show(ui, scan, &labels, key);
+        next_look = next_look_ui::show(ui, scan, &labels, key);
     };
     let picture = if avail_w >= 640.0 {
         let width = (avail_w * 0.60).min(max_pic_h * 16.0 / 9.0).floor();
@@ -646,7 +675,7 @@ fn result(
     ui_state.done_hide_troubles = !show_troubles;
     ui_state.done_features = show_features;
     ui_state.done_grey_depth = show_grey_depth;
-    (renamed, ask_next_look)
+    (renamed, next_look)
 }
 
 /// What stands at a projector pixel: the wall, something off it, or nothing the camera saw.
@@ -771,6 +800,14 @@ fn facts(
              picture shows which side. Turn or step the camera back so the whole lit area is \
              inside the frame, then scan again.",
         );
+    }
+    if let Some(bars) = lumap_vision::framing::bars(&scan.white, &scan.black) {
+        ui.add(egui::Label::new(RichText::new(bars.advice()).color(LIVE)).wrap())
+            .on_hover_text(
+                "This scan was taken like that. Each camera pixel had to cover more of the wall, \
+                 so the edges came out coarser than this camera can see them. Turn the phone and \
+                 scan again.",
+            );
     }
     ui.label(format!(
         "{surfaces} found",

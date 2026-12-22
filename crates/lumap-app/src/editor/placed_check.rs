@@ -13,6 +13,7 @@ impl LumapApp {
     /// (called when opening/creating a show or finishing a fresh scan).
     pub(crate) fn reset_placed_check(&mut self) {
         self.stop_placed_check();
+        self.stop_spot_test();
         if self.live.follow_run.take().is_some() {
             self.editor.scan_pattern = None;
         }

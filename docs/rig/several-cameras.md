@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [action-camera.md, beam-dimming.md, scan.md, ../interactive/audience-view.md]
 ---
 # Several cameras
@@ -31,7 +31,7 @@ Every camera is equal to the main one:
 
 ## Scanning with several cameras
 
-Pre-Flight in the Calibration Studio opens every extra camera and shows a pill for each
+The Calibration Studio opens every extra camera and shows a pill for each
 (*ready*, *waking*, or what is wrong, such as *frozen* or *not connected*), so a slow phone is awake
 before the stripes start. An action camera is not asked until you press its button there and say yes.
 
@@ -88,8 +88,13 @@ wall only, stood in nearly the same spot, or share too little of the picture. De
 with the picture's width and never in metres: a small room seen from close and a large one from
 far look the same to a scan.
 
-*Test this spot* says before you take the photo whether it is worth it: *Good spot - take the photo*,
-or *Not great here - see below* with the reason. The room map uses colours: the wall seen from one
+*Test this spot* measures before you take the photo whether it is worth it. The projector shows
+black, white and what is still missing, and lumap looks at three photos: does the camera see the
+light, how much of its picture that fills, is it cut off, sharp, too bright, held still, and does it
+show something the earlier looks lack. Only then it says *Good spot - take the photo*; otherwise it
+says what is wrong and which way to turn or move. The answer counts for where the camera stood: test
+again after moving it. *Stop the test* ends it and saves nothing, and it does not run during a show
+or a blackout. The room map uses colours: the wall seen from one
 spot (*Wall seen once*), from two (*Seen twice*) and from more (*Seen 3+ times*). *Your seat* marks
 where you watch from. The more of the wall is seen twice, the better lumap knows its depth.
 

@@ -55,8 +55,8 @@ pub struct LiveState {
     pub(super) shadows: HashMap<String, (Instant, ShadowInput)>,
     /// What each projector somebody paints on with a light shows, and when that was worked out.
     pub(super) lit: HashMap<String, (Instant, ShadowInput)>,
-    /// A corner held by a pinching hand: surface, corner index.
-    pub(super) grab: Option<(String, usize)>,
+    /// What the hands the cameras see are doing.
+    pub(super) hands: super::live_hands::HandsAtWork,
     /// The outcome of the last scan, for the lab.
     pub outcome: Option<Result<serde_json::Value, String>>,
     /// The lab started the scan that is running: nobody is at the screen to answer it.
@@ -144,6 +144,8 @@ pub struct LiveState {
     pub(crate) placed_reports: Vec<super::state::PlacedReport>,
     /// True once the current scanned show's go-live sheet has started its position check.
     pub(crate) placed_checked_for_show: bool,
+    /// The test of the walkaround spot the camera stands in.
+    pub(crate) spot_test: Option<super::spot_test::SpotTest>,
     /// Multi-show playlist coordinator state.
     pub(crate) playlist: super::playlist::PlaylistState,
     /// Latest camera glare / stray-light reports keyed by projector id.
@@ -738,6 +740,7 @@ impl LumapApp {
             .feel_strikes(strikes, lumap_session::room::light_fx::ARC_TAP);
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
         self.panels.desk_seen = self.live.desk.as_ref().map(Vision::seen);
+        self.tell_of_the_hand(now);
         let now_secs = self.editor.sources.time();
         let comp_seen = self.panels.seen.as_ref().or(self.panels.desk_seen.as_ref());
         let was_dimmed = self.editor.companion.face_dimmed;

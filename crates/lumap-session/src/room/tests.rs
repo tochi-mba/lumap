@@ -172,6 +172,8 @@ fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
         landmarks: lm,
         handedness: 1.0,
         score: 0.99,
+        track: 1,
+        carried: false,
     });
     let shared = Arc::new(VisionShared::default());
     *shared.seen.lock().unwrap() = seen.clone();

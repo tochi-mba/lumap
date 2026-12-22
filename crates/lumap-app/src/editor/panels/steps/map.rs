@@ -12,6 +12,7 @@ pub(super) use super::map_actions::pins_section;
 pub use super::map_inspector::surface_panel;
 use eframe::egui::{self, RichText};
 use lumap_core::project::BlendMode;
+use lumap_session::hand_sight::HandSight;
 use std::sync::Arc;
 
 /// The accessible name of the toolbar's "+ Add" menu. The Library has a "+ Add" of its own
@@ -99,7 +100,7 @@ pub fn toolbar(
                 "While you drag a corner or a side on the canvas, a round glass beside the \
                  pointer shows the place about 6 times larger.",
             );
-            edit_on_wall_group(ui, editor, canvas, designing && scan.is_some());
+            edit_on_wall_group(ui, editor, canvas, state, designing && scan.is_some());
             if canvas.view == CanvasView::Projector
                 && ui
                     .button("Show all of it")
@@ -391,6 +392,7 @@ fn edit_on_wall_group(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     canvas: &mut CanvasState,
+    state: &mut PanelState,
     hands_offered: bool,
 ) {
     crate::theme::toggle(ui, &mut editor.edit_on_wall, "Edit on the wall")
@@ -398,10 +400,17 @@ fn edit_on_wall_group(
     if !editor.edit_on_wall {
         canvas.hands_map = false;
     } else if hands_offered {
-        crate::theme::toggle(ui, &mut canvas.hands_map, "Hands").on_hover_text(
+        let hands = crate::theme::toggle(ui, &mut canvas.hands_map, "Hands").on_hover_text(
             "With Edit on the wall on: pinch near a corner on the real wall to grab and \
                  move it",
         );
+        if canvas.hands_map {
+            super::try_hand::door(ui, state);
+            let why = state.try_hand.missing(std::time::Instant::now());
+            if let Some(why) = why.filter(|_| hands.changed()) {
+                editor.problem(HandSight::Missing(why).words());
+            }
+        }
     }
 }
 

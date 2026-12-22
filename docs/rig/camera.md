@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [phone-camera.md, scan.md, several-cameras.md]
 ---
 # The camera
@@ -25,8 +25,8 @@ checks by itself first. See [Check that a camera sees the wall](camera-check.md)
 
 ## Keep it open, or lend it
 
-A camera that closes between jobs can be slow to start again, above all a phone. Two boxes on the
-**Camera** card change that:
+A camera that closes between jobs can be slow to start again, above all a phone. Two boxes under
+*More for this camera* on the **Camera** card change that:
 
 - *Keep the camera open* holds it open between scans and photos, for up to 30 minutes. The card and
   a note in the corner say how long is left. *Let it go* ends it sooner.
@@ -52,6 +52,9 @@ made in the upright picture, so turning the camera puts the scans taken the othe
 use (the card says *scan again*); they stay on disk, and turning back brings them back.
 
 ## More cameras
+
+When several cameras have been checked, the card says which one sees the projector's light largest.
+If that is not the one in use, *Use that one* makes it the show's camera (undo takes it back).
 
 *+ Add camera* adds a second camera (a system camera or a Wi-Fi action
 camera). Each extra camera has its own *Rotate*, *Mirror*, live picture and lag, joins every

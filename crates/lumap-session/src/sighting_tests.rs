@@ -121,6 +121,9 @@ fn every_camera_is_asked_at_once_and_the_answers_are_kept() {
     assert_eq!(editor.sees_wall(away), Sees::No);
     assert!(editor.sees_words(away)[0].contains("Turn the camera"));
     assert!(editor.sees_checked(away).is_some());
+    let both = [away.to_string(), sees.to_string()];
+    assert_eq!(editor.widest_camera(&both).as_deref(), Some(sees));
+    assert_eq!(editor.widest_camera(&both[1..]), None, "nothing to compare");
     assert!(editor.scan_pattern.is_none(), "the wall is free again");
     assert!(editor.open_outputs.is_empty(), "and its window closed");
 
@@ -163,6 +166,48 @@ fn a_moved_camera_is_not_believed(editor: &mut Editor, key: &str, picture: &Fram
     let much_later = t + SURE_AFTER * 2;
     editor.sightings.compare(key, picture, much_later);
     assert_eq!(editor.sees_wall(key), Sees::All);
+}
+
+#[test]
+fn the_camera_whose_light_fills_the_most_pixels_is_the_widest() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = editor(dir.path());
+    let output = editor.project.outputs[0].clone();
+    let seen = |x0: f64, y0: f64, x1: f64, y1: f64| {
+        let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+        Sighting {
+            answer: Answer::All,
+            corners: Some(corners.map(|(x, y)| lumap_core::geom::Vec2::new(x, y))),
+            ..NOTHING
+        }
+    };
+    // Half of a 640 by 480 picture is fewer pixels than a tenth of a 1920 by 1080 one.
+    let small = light_px(&seen(0.0, 0.0, 0.5, 1.0), (640, 480));
+    let large = light_px(&seen(0.4, 0.4, 0.9, 0.6), (1920, 1080));
+    assert_eq!(small.map(f64::round), Some(153_600.0));
+    assert_eq!(large.map(f64::round), Some(207_360.0));
+    assert_eq!(light_px(&NOTHING, (640, 480)), None);
+
+    for (camera, size, light) in [
+        ("laptop", (640, 480), small),
+        ("phone", (1920, 1080), large),
+    ] {
+        editor.sightings.keep(Kept {
+            camera: camera.into(),
+            projector: output.id.clone(),
+            said: Said::All,
+            advice: None,
+            delay: None,
+            when: 1,
+            view: CameraView::default(),
+            size,
+            shown_on: shown_on(&output),
+            still: Vec::new(),
+            light,
+        });
+    }
+    let both = ["laptop".to_string(), "phone".to_string()];
+    assert_eq!(editor.widest_camera(&both).as_deref(), Some("phone"));
 }
 
 #[test]

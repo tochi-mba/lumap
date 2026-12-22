@@ -12,7 +12,8 @@ use eframe::egui::{self, RichText, Stroke};
 use lumap_core::cammap::CamKey;
 use lumap_core::geom::Vec2;
 use lumap_core::midimap::MidiMode;
-use lumap_core::project::Zone;
+use lumap_core::project::{LooksAt, Zone};
+use lumap_session::hand_point::meant;
 use lumap_session::plain_words::address;
 
 /// The Camera card.
@@ -28,6 +29,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         .small(),
     );
     picture(ui, editor, state, &zones);
+    super::try_hand::for_signs(ui, editor, state);
     let readings = state
         .seen
         .as_ref()
@@ -99,7 +101,9 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     if let Some(seen) = &state.seen {
         if !seen.gestures.is_empty() {
             crate::theme::section_header(ui, "Gestures");
-            for g in &seen.gestures {
+            let camera = &editor.project.camera;
+            let faces_person = camera.looks_at(&camera.main_camera()) != LooksAt::Wall;
+            for g in meant(&seen.gestures, faces_person) {
                 ui.horizontal(|ui| {
                     ui.label(g.gesture.label());
                     ui.add(
@@ -262,6 +266,9 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         egui::Color32::WHITE,
     );
+    if let Some(seen) = &state.seen {
+        super::try_hand::paint_hands(&ui.painter_at(rect), rect, seen, false, None);
+    }
     let to_screen = |p: Vec2| egui::pos2(rect.min.x + p.x as f32 * w, rect.min.y + p.y as f32 * h);
     let to_norm = |p: egui::Pos2| {
         Vec2::new(

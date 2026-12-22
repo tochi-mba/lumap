@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [../rig/scan.md, design-on-the-room.md, looks.md]
 ---
 # Room effects
@@ -18,9 +18,9 @@ These effects need a [scan](../rig/scan.md), and use the room features it found:
 **Room content** (Design ▸ *Library*, filter *Room FX*). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
 overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
-or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
-clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
-width and fade; *Clear the paint* (or `/paint/<id>/clear`).
+or glow stick), Paint with your hand (pinch to draw, open hand to stop, a fist
+held for a second to clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
+width and fade; *Clear the paint* (or `/paint/<id>/clear`), which Undo takes back.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
 (every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft pool

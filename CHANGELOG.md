@@ -8,6 +8,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Hand tracking follows a hand once it has found it: it is found further away, keeps drawing when missed for a moment, and nobody else's hand takes over; the torch no longer jumps to a glint or a lamp.
+- Hands draw steadily and signs count only when held; a fist held for a second wipes the paint and Undo brings it back, corners no longer jump, the hand ring stays off the wall in a live show unless somebody paints by hand, and *Try your hand* shows whether lumap sees you and what to do.
+- Advice about where to put the camera is now measured with the projector's light, says where to stand next and what that brings, and *Scan the room* is the first button on the camera card.
 - Open a web page on a surface from a link, also from a phone, and work a shared window from a paired phone after a yes at the computer.
 - Places offered for a clock or text now each lie on one real thing in your room, say why they read well, and go there in one click; when nothing fits, lumap says why.
 - Fitting a surface by hand follows your hand: corners no longer jump, slow drags no longer stick to lines, any side can be dragged, and a magnifier shows the place six times larger.

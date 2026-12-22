@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [scan.md, alignment.md]
 ---
 # The Calibration Studio
@@ -15,12 +15,13 @@ tabs: *Quick Scan* and *Check & fine-tune*.
 right-click the card and choose *Open the Calibration Studio*. Before any projector is scanned it
 opens on *Quick Scan*; after, on the checklist.
 
-*Quick Scan* starts with *Step 0 · Pre-Flight Check*: the camera's state (*camera ready*,
-*waking camera*, *attention*) and how many projectors are placed on a display. When the camera
-has a problem the panel says which (*No camera detected*, *Camera feed is frozen*, *Camera is
+On *Quick Scan*, *Start Quick Scan* comes first: one click runs the same scan as *Scan the room*.
+Under it stands the camera's state (*camera ready*, *starting the camera*, or what is wrong), and,
+only when that is so, that no projector is on a display yet. *Turn the camera's picture* unfolds
+the buttons that turn it. When the camera has a problem a box says which (*No camera detected*, *Camera feed is frozen*, *Camera is
 busy in another app*, *Phone or Wi-Fi camera looks offline*, *Camera could not start*) and offers
 *Retry camera*, a camera switch, and *Manual 4-corner pin* to skip the camera and drag corners by
-hand. *Start Quick Scan* runs the same scan as *Scan the room*.
+hand.
 
 *Check & fine-tune* needs a scan (without one it says *No room scan yet* and offers *Go to Quick
 Scan*). With several scanned projectors, pick one under *Projector:*. The first four take

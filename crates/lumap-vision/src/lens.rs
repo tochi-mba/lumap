@@ -96,7 +96,7 @@ impl LensDistortion {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LensSource {
-    /// Negligible radial distortion (`k1 = k2 = 0`).
+    /// Negligible radial distortion (`k1 = k2 = 0`), or none that explains the readings.
     #[default]
     Identity,
     /// Fitted jointly with the two-view room epipolar rule across all faces.
@@ -740,6 +740,34 @@ fn filter_flat_inliers(
     (kp.len() >= 24).then_some((kp, kw, kt))
 }
 
+/// How far off the readings themselves are, in camera pixels: their stripes' width over how many
+/// projector pixels one camera pixel spans.
+fn own_error(pairs: &[(Vec2, Vec2)], weights: &[f64]) -> f64 {
+    let n = pairs.len().max(1) as f64;
+    let (mut c0, mut p0) = (Vec2::ZERO, Vec2::ZERO);
+    for &(c, p) in pairs {
+        c0 = Vec2::new(c0.x + c.x / n, c0.y + c.y / n);
+        p0 = Vec2::new(p0.x + p.x / n, p0.y + p.y / n);
+    }
+    let (mut across_c, mut across_p) = (0.0, 0.0);
+    for &(c, p) in pairs {
+        across_c += c.distance(c0).powi(2);
+        across_p += p.distance(p0).powi(2);
+    }
+    let spans = (across_p / across_c.max(1e-9)).sqrt().max(1e-6);
+    let weight: f64 = weights.iter().sum();
+    (n / weight.max(1e-9)).sqrt() / spans
+}
+
+/// Whether bending the lens explains what the camera saw: the fit gains something, and what it
+/// leaves is what the readings are off by themselves (`own`, camera pixels, in a picture `dim`
+/// pixels wide). One that still misses by far more took a room with depth for a bent lens, and
+/// is refused: the lens stays unknown.
+fn explains(rms_before: f64, rms_after: f64, own: f64, dim: f64) -> bool {
+    let most = (3.0 * own).max(1.5).max(dim * 0.0015);
+    rms_before - rms_after >= 0.12 && rms_after <= most
+}
+
 fn fit_flat_wall_inner(corr: &Correspondence) -> Option<(LensFit, Homography)> {
     let raw = sample_clean_corr(corr, 28)?;
     let dim = f64::from(corr.cam_w.max(corr.cam_h));
@@ -771,9 +799,8 @@ fn fit_flat_wall_inner(corr: &Correspondence) -> Option<(LensFit, Homography)> {
     }
     let rms_before = evaluate_flat_rms(&pairs, &weights, base)?;
     let n = pairs.len();
-    let (lens, from, rms_after, error) = if rms_before - best_rms < 0.12 {
-        (base, LensSource::Identity, rms_before, 0.0)
-    } else {
+    let own = own_error(&pairs, &weights);
+    let (lens, from, rms_after, error) = if explains(rms_before, best_rms, own, dim) {
         let ws: f64 = weights.iter().sum();
         let err = curv_se(
             bk1,
@@ -804,6 +831,8 @@ fn fit_flat_wall_inner(corr: &Correspondence) -> Option<(LensFit, Homography)> {
             best_rms,
             err,
         )
+    } else {
+        (base, LensSource::Identity, rms_before, 0.0)
     };
     let u2p: Vec<(Vec2, Vec2)> = pairs.iter().map(|&(c, p)| (lens.undistort(c), p)).collect();
     let h = homography::fit_weighted(&u2p, &weights)?;

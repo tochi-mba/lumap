@@ -5,12 +5,16 @@
 //!
 //! Every reading is a confidence in `0..=1` for lumap's camera map, where `0.5` and up counts as
 //! pressed. Poses and the pinch switch with hysteresis, so a hand resting near a threshold does
-//! not chatter; swipes are one-reading pulses. While the pen is down (pinching) every other
-//! gesture reads zero, so a fast stroke never swipes the show along and a hand closing
-//! mid-stroke never clears the paint. Distances are measured in palm sizes, so none of this
+//! not chatter; swipes are one-reading pulses, left and right as the picture has them. A pose
+//! counts once it was held for [`SIGN_HOLD`], and it and the pinch end only after
+//! [`SIGN_LETS_GO`] without them: a hand on its way through a shape makes no sign, and one missed
+//! picture ends none. The pinch is on at once, because a line has to start where the fingers
+//! close; who needs it meant (a mapped sign, a grabbed corner) waits for it. While the pen is
+//! down (pinching) every other gesture reads zero, so a fast stroke never swipes the show along
+//! and a hand closing mid-stroke never clears the paint. Distances are measured in palm sizes, so none of this
 //! depends on how far the hand is from the camera.
 
-use lumap_core::cammap::Gesture;
+use lumap_core::cammap::{Gesture, SIGN_HOLD, SIGN_LETS_GO};
 use lumap_core::Vec2;
 
 const WRIST: usize = 0;
@@ -36,6 +40,8 @@ const PINCH_OPEN: f64 = 0.40;
 const POSE_ON: f64 = 0.65;
 /// ...and off when it falls to this.
 const POSE_OFF: f64 = 0.35;
+/// What a pose that is not held long enough yet reads at most: under the half that counts.
+const NOT_YET: f64 = 0.49;
 /// Seconds of wrist positions a swipe is judged over.
 const SWIPE_WINDOW: f64 = 0.3;
 /// A swipe travels at least this many palm sizes sideways...
@@ -64,6 +70,12 @@ pub struct HandPose {
     pub handedness: f64,
     /// How sure the tracker is that this is a hand, `0..=1`.
     pub score: f64,
+    /// Which followed hand this is: the same number from picture to picture, never given to
+    /// another hand while lumap runs. `0` for a hand that nobody follows.
+    pub track: u32,
+    /// The newest picture does not show this hand, and it is only carried on for a moment: the
+    /// landmarks are where it was last seen. Nothing new may be read from it.
+    pub carried: bool,
 }
 
 /// How strongly one gesture is present.
@@ -80,17 +92,36 @@ pub fn pinch_point(hand: &HandPose) -> Vec2 {
     hand.landmarks[THUMB_TIP].lerp(hand.landmarks[INDEX_TIP], 0.5)
 }
 
+/// How large the hand is in the picture: from the wrist to the knuckles, in pixels. `None` for
+/// points that make no hand.
+#[must_use]
+pub fn palm_size(hand: &HandPose) -> Option<f64> {
+    Shape::measure(hand).map(|s| s.palm)
+}
+
+/// Whether thumb and finger are still together in this very picture. The pinch's reading goes on
+/// for a moment after they part, and a line is not drawn on for that long. Points that make no
+/// hand say nothing against it.
+#[must_use]
+pub fn still_pinching(hand: &HandPose) -> bool {
+    Shape::measure(hand).is_none_or(|s| s.pinch > 0.0)
+}
+
 /// Turns a stream of hand poses into gesture readings, one call per camera frame.
 #[derive(Debug, Clone, Default)]
 pub struct GestureClassifier {
-    pinch: Latch,
-    open_palm: Latch,
-    fist: Latch,
-    thumbs_up: Latch,
-    point: Latch,
+    pinch: Sign,
+    open_palm: Sign,
+    fist: Sign,
+    thumbs_up: Sign,
+    point: Sign,
     trail: Trail,
     /// Time before which no new swipe fires.
     quiet_until: f64,
+    /// Whose signs these are.
+    track: u32,
+    /// When the hand was first missed, until it is seen again.
+    gone: Option<f64>,
 }
 
 impl GestureClassifier {
@@ -100,14 +131,27 @@ impl GestureClassifier {
     }
 
     /// Readings for the hand seen at time `t` (seconds, increasing), one per gesture in
-    /// [`Gesture::ALL`] order. Everything reads zero without a hand (or with a degenerate one),
-    /// and the next hand starts afresh.
+    /// [`Gesture::ALL`] order. Without a hand (or with a degenerate one) everything stays as it
+    /// was for [`SIGN_LETS_GO`] and then reads zero; the next hand starts afresh. A hand that is
+    /// carried on over pictures that missed it changes nothing.
     pub fn update(&mut self, hand: Option<&HandPose>, t: f64) -> Vec<GestureReading> {
-        let readings = if let Some(shape) = hand.and_then(Shape::measure) {
+        if let Some(other) = hand.filter(|h| h.track != self.track) {
+            self.forget();
+            self.track = other.track;
+        }
+        let readings = if hand.is_some_and(|h| h.carried) {
+            // When the tracker gives it up, it has been waited for long enough already.
+            self.gone.get_or_insert(t);
+            self.as_it_was()
+        } else if let Some(shape) = hand.and_then(Shape::measure) {
+            self.gone = None;
             self.classify(&shape, t)
         } else {
-            self.forget();
-            [0.0; 7]
+            let gone = *self.gone.get_or_insert(t);
+            if t - gone >= SIGN_LETS_GO {
+                self.forget();
+            }
+            self.as_it_was()
         };
         Gesture::ALL
             .iter()
@@ -118,23 +162,30 @@ impl GestureClassifier {
 
     /// Values in [`Gesture::ALL`] order.
     fn classify(&mut self, shape: &Shape, t: f64) -> [f64; 7] {
-        let pinch = self.pinch.update(shape.pinch, 1.0, 0.0);
-        let pen_down = self.pinch.on;
+        self.pinch.update(shape.pinch, (1.0, 0.0), 0.0, t);
+        let pen_down = self.pinch.latch.on;
+        if self.pinch.on && !pen_down {
+            // The fingers have only just parted, or one picture misread them: nothing else
+            // starts yet, and nothing that was held ends.
+            self.trail.clear();
+            return self.as_it_was();
+        }
         let curled = shape.fingers.iter().fold(1.0_f64, |m, e| m.min(1.0 - e));
-        let pose = |latch: &mut Latch, raw: f64| {
-            latch.update(if pen_down { 0.0 } else { raw }, POSE_ON, POSE_OFF)
+        let pose = |sign: &mut Sign, raw: f64| {
+            let raw = if pen_down { 0.0 } else { raw };
+            sign.update(raw, (POSE_ON, POSE_OFF), SIGN_HOLD, t);
         };
-        let open_palm = pose(
+        pose(
             &mut self.open_palm,
             shape.fingers.iter().fold(1.0_f64, |m, &e| m.min(e)),
         );
-        let fist = pose(&mut self.fist, curled.min(1.0 - shape.thumb));
-        let thumbs_up = pose(
+        pose(&mut self.fist, curled.min(1.0 - shape.thumb));
+        pose(
             &mut self.thumbs_up,
             curled.min(shape.thumb).min(shape.thumb_up),
         );
         let [index, middle, ring, little] = shape.fingers;
-        let point = pose(
+        pose(
             &mut self.point,
             index.min(1.0 - middle).min(1.0 - ring).min(1.0 - little),
         );
@@ -144,7 +195,23 @@ impl GestureClassifier {
         } else {
             self.swipe(shape, t)
         };
-        [pinch, open_palm, fist, left, right, thumbs_up, point]
+        let mut readings = self.as_it_was();
+        (readings[3], readings[4]) = (left, right);
+        readings
+    }
+
+    /// What every sign reads now, in [`Gesture::ALL`] order; a swipe is over as soon as it is
+    /// told.
+    fn as_it_was(&self) -> [f64; 7] {
+        [
+            self.pinch.value,
+            self.open_palm.value,
+            self.fist.value,
+            0.0,
+            0.0,
+            self.thumbs_up.value,
+            self.point.value,
+        ]
     }
 
     /// `(left, right)` pulses from the wrist's recent travel.
@@ -176,16 +243,52 @@ impl GestureClassifier {
 
     /// The hand is gone: every gesture switches off and the wrist trail starts again.
     fn forget(&mut self) {
-        for latch in [
+        for sign in [
             &mut self.pinch,
             &mut self.open_palm,
             &mut self.fist,
             &mut self.thumbs_up,
             &mut self.point,
         ] {
-            latch.on = false;
+            *sign = Sign::default();
         }
         self.trail.clear();
+    }
+}
+
+/// One sign: it counts once its shape was held long enough, and goes on counting for
+/// [`SIGN_LETS_GO`] after the first picture without it.
+#[derive(Debug, Clone, Copy, Default)]
+struct Sign {
+    latch: Latch,
+    /// When its shape was first seen, while it is seen.
+    since: Option<f64>,
+    /// When it was first missed, while it still counts.
+    missed: Option<f64>,
+    on: bool,
+    value: f64,
+}
+
+impl Sign {
+    /// Takes the raw score of the picture at time `t`. `(on_at, off_at)` are the latch's two
+    /// thresholds and `hold` the seconds before it counts.
+    fn update(&mut self, raw: f64, (on_at, off_at): (f64, f64), hold: f64, t: f64) {
+        let read = self.latch.update(raw, on_at, off_at);
+        if self.latch.on {
+            self.missed = None;
+            let since = *self.since.get_or_insert(t);
+            self.on = self.on || t - since >= hold;
+            self.value = if self.on { read } else { read.min(NOT_YET) };
+            return;
+        }
+        self.since = None;
+        if self.on {
+            let missed = *self.missed.get_or_insert(t);
+            if t - missed < SIGN_LETS_GO {
+                return;
+            }
+        }
+        (self.on, self.missed, self.value) = (false, None, read);
     }
 }
 
@@ -353,3 +456,7 @@ impl Trail {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "gestures_tests.rs"]
+mod tests;

@@ -347,7 +347,7 @@ fn collect_items(
     let docs_locked = editor
         .show_mode
         .then(|| super::dialogs::help_topics::DISABLED_IN_SHOW_MODE.into());
-    let no_undo = (!editor.history.can_undo()).then(|| super::shell::NOTHING_TO_UNDO.into());
+    let no_undo = (!editor.can_undo()).then(|| super::shell::NOTHING_TO_UNDO.into());
     let no_redo = (!editor.history.can_redo()).then(|| super::shell::NOTHING_TO_REDO.into());
     let not_held = (!editor.stage.wall_held).then(|| "Press Hold the wall first".into());
     let no_game = (!editor.builtin_game_active()).then(|| "No room game is running".into());

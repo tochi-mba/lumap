@@ -147,6 +147,10 @@ fn draw_guidance(
     if let Some(far) = far.filter(|_| !advice.iter().any(|a| a.starts_with("Come closer:"))) {
         ui.add(egui::Label::new(far).wrap());
     }
+    let bars = session.aim_view().and_then(Framing::bars);
+    if let Some(bars) = bars.filter(|bars| !advice.contains(bars)) {
+        ui.add(egui::Label::new(bars).wrap());
+    }
     legend(ui, session, good);
     ui.add_space(8.0);
     now(ui, session, good);
@@ -300,7 +304,8 @@ fn marks(painter: &egui::Painter, picture: Rect, view: &Framing) {
             | Problem::Blocked(_)
             | Problem::Washed(_)
             | Problem::Burnt(_)
-            | Problem::Overlit(_) => {}
+            | Problem::Overlit(_)
+            | Problem::Bars(_) => {}
         }
     }
 }

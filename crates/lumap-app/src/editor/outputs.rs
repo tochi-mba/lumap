@@ -372,7 +372,12 @@ pub fn show_output_windows(
         } else {
             Vec::new()
         };
-        let hand = editor.hand_cursor.get(&id).copied();
+        let shows = scene.as_ref().map_or(!editor.show_mode, |s| {
+            let seen = s.draws.iter().filter(|d| d.opacity > 0.0);
+            editor.hand_ring_on(seen.map(|d| d.source_id.as_str()))
+        });
+        let hand = editor.hand_cursor.get(&id).copied().filter(|_| shows);
+        let wiping = editor.hands.wiping;
         let vp_tag = if spec.fullscreen && !was_embedded {
             "lumap-output-fs"
         } else {
@@ -458,7 +463,7 @@ pub fn show_output_windows(
             }
             if !blackout {
                 if let Some(p) = hand {
-                    draw_hand_cursor(ui.painter(), rect, p);
+                    draw_hand_cursor(ui.painter(), rect, p, wiping);
                 }
             }
             if !blackout && scan.is_none() && !beacon_running && revealed.is_none() {

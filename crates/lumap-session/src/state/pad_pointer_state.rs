@@ -546,6 +546,7 @@ pub(crate) fn first_pen(spots: &[PadSpot], size: (u32, u32)) -> Option<Vec2> {
 pub(crate) struct PadPaintCanvases {
     canvases: BTreeMap<usize, paint::Canvas>,
     cleared: u64,
+    brought_back: u64,
     scratch: Rgba,
 }
 
@@ -561,6 +562,15 @@ impl PadPaintCanvases {
     ) {
         let size = (out.width, out.height);
         let (brush, stroke, fade_seconds) = style;
+        self.wipe(wipe, t);
+        if inputs.paint_back != self.brought_back {
+            self.brought_back = inputs.paint_back;
+            if inputs.paint_back == wipe {
+                for canvas in self.canvases.values_mut() {
+                    canvas.bring_back(t);
+                }
+            }
+        }
         self.render(
             out,
             &inputs.pad_spots,
@@ -571,6 +581,21 @@ impl PadPaintCanvases {
             t,
             wipe,
         );
+    }
+
+    /// How many strokes all the controllers have drawn.
+    pub(crate) fn strokes(&self) -> usize {
+        self.canvases.values().map(paint::Canvas::strokes).sum()
+    }
+
+    /// Wipes every canvas when `wipe` has moved on.
+    fn wipe(&mut self, wipe: u64, t: f64) {
+        if wipe != self.cleared {
+            for canvas in self.canvases.values_mut() {
+                canvas.wipe(t);
+            }
+            self.cleared = wipe;
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -586,12 +611,7 @@ impl PadPaintCanvases {
         wipe: u64,
     ) {
         let (w, h) = size;
-        if wipe != self.cleared {
-            for canvas in self.canvases.values_mut() {
-                canvas.clear();
-            }
-            self.cleared = wipe;
-        }
+        self.wipe(wipe, t);
         out.width = w;
         out.height = h;
         out.data.clear();

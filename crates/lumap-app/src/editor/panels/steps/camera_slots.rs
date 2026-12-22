@@ -46,6 +46,8 @@ pub struct CamerasUiState {
     /// The main camera's picture is to be scrolled into view when it next shows: it has only
     /// just been asked for.
     pub bring_picture: bool,
+    /// What to do about the black bars in the main camera's picture, when it has any.
+    pub bars: Option<String>,
     /// Extra cameras being looked through, by slot id.
     pub looking: std::collections::BTreeSet<String>,
     /// Wi-Fi cameras: nearby hotspots, gateway probing, and network stream URLs.
@@ -67,6 +69,7 @@ pub struct CamerasUiState {
 pub fn forget_pictures(state: &mut PanelState, ctx: &egui::Context, slots: &[CameraSlot]) {
     state.camera_tex = None;
     state.camera_frame = None;
+    state.cameras_ui.bars = None;
     state.cameras_ui.wifi.forget_pictures();
     if let Some(edit) = &mut state.cameras_ui.editing_wifi {
         edit.forget_pictures();

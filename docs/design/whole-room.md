@@ -36,7 +36,7 @@ this* or *Combine all into one*. *Tools ▸ Pick Surface*: click anything on the
 it, then *Make a surface* or *Cut it out of* the selected surface. The strip of the tool in use,
 the found areas and the *How sharp it will look* pill are stacked in the canvas's top-left corner,
 so none covers another. *Hands* appears beside *Edit on the wall* while that is on: pinch near a
-corner on the wall to grab it. A quad surface's inspector also offers the *Fit to scan* menu:
+corner on the wall to grab it, and [*Try your hand*](../interactive/hands.md) shows whether the camera sees you. A quad surface's inspector also offers the *Fit to scan* menu:
 *Snap to edges* (pulls each side onto the strongest edge in the white scan photo), *Make level*
 (squares a tilted rectangle to real horizontal and vertical on the scanned wall), *Square to
 the object* (a rectangle on the wall itself from its straight edges, also as *Square, with a

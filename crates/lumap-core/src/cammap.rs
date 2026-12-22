@@ -54,6 +54,17 @@ impl Gesture {
             Self::Point => "Point",
         }
     }
+
+    /// The same sign in a mirror: a swipe to the left is one to the right, and every other sign
+    /// is itself. A camera that faces somebody sees their left on its right.
+    #[must_use]
+    pub const fn mirrored(self) -> Self {
+        match self {
+            Self::SwipeLeft => Self::SwipeRight,
+            Self::SwipeRight => Self::SwipeLeft,
+            other => other,
+        }
+    }
 }
 
 /// What a camera event comes from.
@@ -208,6 +219,40 @@ pub const PRESS_AT: f64 = 0.5;
 /// It is let go only when the reading falls to this, so one that hovers round
 /// [`PRESS_AT`] presses once.
 pub const RELEASE_AT: f64 = 0.35;
+
+/// Seconds a sign of the hand is held before it counts: a hand that only passes through a shape
+/// on its way somewhere is over it sooner.
+pub const SIGN_HOLD: f64 = 0.18;
+/// Seconds a sign that counts may go unseen before it ends, from the first picture without it.
+/// One missed picture ends nothing, however few pictures a second the camera sends.
+pub const SIGN_LETS_GO: f64 = 0.15;
+/// The most one picture adds to the time something was [`Held`]: two pictures seconds apart
+/// show nothing of what the hand did between them.
+const HELD_STEP: f64 = 0.25;
+
+/// How long something has been held, counted over the pictures that show it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Held {
+    time: f64,
+    last: Option<f64>,
+}
+
+impl Held {
+    /// Takes the reading of the picture taken at `picture` (seconds) and gives the seconds held
+    /// so far. `on` is false once it is let go. A picture that did not show the hand (`seen`
+    /// false) neither counts nor ends anything, and the same picture read twice counts once.
+    pub fn tick(&mut self, on: bool, seen: bool, picture: f64) -> f64 {
+        if !on {
+            *self = Self::default();
+            return 0.0;
+        }
+        if let Some(last) = self.last.filter(|_| seen) {
+            self.time += (picture - last).clamp(0.0, HELD_STEP);
+        }
+        self.last = Some(picture);
+        self.time
+    }
+}
 
 /// Which zones and gestures are pressed, told once a visit: buttons and automations go by it.
 ///
@@ -424,6 +469,34 @@ mod tests {
         assert_eq!(told(&[0.1, 0.0, 0.9, 0.8], &door), 0);
         assert_eq!(told(&[0.1, 0.0], &[]), 0);
         assert_eq!(told(&[0.9], &[]), 1);
+    }
+
+    #[test]
+    fn time_held_counts_the_pictures_that_show_it() {
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        let mut held = Held::default();
+        assert_eq!(held.tick(true, true, 10.0), 0.0, "one picture is no time");
+        assert!(near(held.tick(true, true, 10.1), 0.1));
+        assert!(near(held.tick(true, true, 10.1), 0.1), "the same picture");
+        assert!(near(held.tick(true, false, 10.2), 0.1), "not seen in it");
+        assert!(near(held.tick(true, true, 10.3), 0.2), "carries on after");
+        assert!(
+            near(held.tick(true, true, 15.3), 0.45),
+            "a camera that froze"
+        );
+        assert!(near(held.tick(true, true, 1.0), 0.45), "a clock begun anew");
+        assert_eq!(held.tick(false, true, 1.1), 0.0);
+        assert_eq!(held.tick(true, true, 1.2), 0.0, "from the start again");
+    }
+
+    #[test]
+    fn a_mirror_turns_only_the_swipes_round() {
+        assert_eq!(Gesture::SwipeLeft.mirrored(), Gesture::SwipeRight);
+        assert_eq!(Gesture::SwipeRight.mirrored(), Gesture::SwipeLeft);
+        for g in Gesture::ALL {
+            assert_eq!(g.mirrored().mirrored(), g);
+        }
+        assert_eq!(Gesture::Fist.mirrored(), Gesture::Fist);
     }
 
     #[test]

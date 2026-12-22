@@ -35,13 +35,21 @@ impl Sight {
 
 impl LumapApp {
     /// The cameras that should see the wall and can be asked: the main one and the extra ones a
-    /// scan uses. An action camera that has not been asked for its one picture is left alone.
+    /// scan uses. While nobody has chosen a camera, every one there is: the one that sees the
+    /// light largest becomes the show's. An action camera that has not been asked for its one
+    /// picture is left alone.
     fn cameras_to_ask(&mut self) -> Vec<String> {
         let main = self.camera_device();
         let setup = &self.editor.project.camera;
         let extra = setup.view_cameras().into_iter().map(CameraSlot::hub_key);
+        let others: Vec<String> = if main.is_some() && setup.main_camera().is_empty() {
+            let listed = self.camera.devices().iter();
+            listed.map(|d| d.name.clone()).collect()
+        } else {
+            Vec::new()
+        };
         let mut keys: Vec<String> = Vec::new();
-        for key in main.into_iter().chain(extra) {
+        for key in main.into_iter().chain(extra).chain(others) {
             let unasked = key.starts_with("actioncam://")
                 && self.camera.status_for(&key) == CameraStatus::Off
                 && actioncam::life(&key) != Life::Running;
@@ -54,7 +62,7 @@ impl LumapApp {
     }
 
     /// The projectors a check can light: those that are on and on a display.
-    fn projectors_to_ask(&self, only: Option<&str>) -> Vec<String> {
+    pub(super) fn projectors_to_ask(&self, only: Option<&str>) -> Vec<String> {
         let unplaced = self.editor.unplaced_projectors(&self.monitors);
         self.editor
             .project
@@ -124,12 +132,19 @@ impl LumapApp {
             return true;
         }
         let projectors = self.projectors_to_ask(projector);
-        let proved = |id: &String| self.editor.sees(&main, id) == Sees::All;
-        if projectors.is_empty() || projectors.iter().all(proved) || self.optical_scan_active() {
+        if projectors.is_empty() || self.optical_scan_active() {
             return false;
         }
         let cameras = self.cameras_to_ask();
-        if cameras.is_empty() {
+        // With several cameras and none chosen, one that sees the wall is not enough: another
+        // may see it larger.
+        let compared = !self.editor.project.camera.main_camera().is_empty()
+            || cameras.iter().all(|key| {
+                let asked = |id: &String| self.editor.sees(key, id) != Sees::NotChecked;
+                projectors.iter().all(asked)
+            });
+        let proved = |id: &String| self.editor.sees(&main, id) == Sees::All;
+        if cameras.is_empty() || (compared && projectors.iter().all(proved)) {
             return false;
         }
         self.live.sight.then = Some(wait);
@@ -139,6 +154,7 @@ impl LumapApp {
 
     /// Ends a check under way: something else needs the projectors.
     pub(crate) fn stop_sight(&mut self) {
+        self.stop_spot_test();
         if let Some(check) = self.live.sight.check.take() {
             check.stop(&mut self.editor);
         }
@@ -168,6 +184,24 @@ impl LumapApp {
         } else if let Some(id) = wait.spot {
             self.capture_for_spot(id);
         }
+    }
+
+    /// Makes the camera the projector's light is largest in the show's, when several were asked
+    /// and nobody has chosen one. Says which and why.
+    fn pick_camera(&mut self, asked: &[String]) -> Option<String> {
+        if !self.editor.project.camera.main_camera().is_empty() {
+            return None;
+        }
+        let best = self.editor.widest_camera(asked)?;
+        if !self.camera.devices().iter().any(|d| d.name == best) {
+            return None;
+        }
+        let said = format!(
+            "The scan uses {best}: the projector's light is largest in its picture. You can \
+             choose another camera in Rig."
+        );
+        self.editor.edit(move |p| p.camera.choose_main_camera(best));
+        Some(said)
     }
 
     /// What was asked of the check on screen.
@@ -233,6 +267,7 @@ impl LumapApp {
 
     /// Goes on with the check, and between checks notices a camera that was moved.
     pub(crate) fn tick_sight(&mut self, now: Instant) {
+        self.tick_spot_test(now);
         let root = self.editor.scan_root();
         self.editor.sightings.sync(&root);
         let Some(mut check) = self.live.sight.check.take() else {
@@ -251,6 +286,10 @@ impl LumapApp {
             return;
         }
         self.panels.sees.now = None;
+        let mut asked: Vec<String> = check.found().iter().map(|(key, ..)| key.clone()).collect();
+        asked.sort();
+        asked.dedup();
+        let picked = self.pick_camera(&asked);
         let main = self.camera_device().unwrap_or_default();
         let unseen: Vec<String> = check
             .found()
@@ -268,9 +307,13 @@ impl LumapApp {
             let slots = &self.editor.project.camera.views;
             let slot = slots.iter().find(|s| s.hub_key() == name);
             let name = slot.map_or(name.clone(), |s| s.name.clone());
-            self.editor.status = format!("{name}: {}.", pill.to_lowercase());
+            self.editor.status =
+                picked.unwrap_or_else(|| format!("{name}: {}.", pill.to_lowercase()));
         } else if unseen.is_empty() {
             self.go_on(now);
+            if let Some(said) = picked {
+                self.editor.status = said;
+            }
         } else {
             self.panels.sees.ask = Some(SeesAsk::Unseen(unseen));
         }

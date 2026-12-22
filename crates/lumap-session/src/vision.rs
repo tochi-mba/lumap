@@ -9,12 +9,15 @@
 mod catch;
 #[path = "vision_clock.rs"]
 pub mod clock;
+#[path = "vision_hands.rs"]
+mod hand_runner;
 
 pub use clock::{
     DelaySource, FrameClock, Sight, TakenStamp, Track, TrackState, WorldClock, WorldConfig,
     CARRY_ON_MAX_SECS, GLIDE_SECS, HISTORY_SECS, STEER_LAG_MAX_SECS,
 };
 
+use hand_runner::{map_mark, mask_for_hands, HandRunner};
 use lumap_core::cammap::{PRESS_AT, RELEASE_AT};
 use lumap_core::geom::Vec2;
 use lumap_sources::live_input::camera::CameraStream;
@@ -189,7 +192,8 @@ pub struct Seen {
     /// Shadows that have kept their shape for about a second, in camera space, per projector:
     /// what an effect that takes somebody's shadow takes. Nothing moving is ever in it.
     pub caught: HashMap<String, Arc<Gray>>,
-    /// Hands, in camera pixels.
+    /// Hands, in camera pixels. The first is the main hand: the one followed longest. One that
+    /// was missed is `carried` for a moment, where it was last seen.
     pub hands: Vec<HandPose>,
     /// Gesture readings for the first hand.
     pub gestures: Vec<GestureReading>,
@@ -562,6 +566,8 @@ struct VisionDetectors<'a> {
     skipped_duplicates: u64,
     classifier: GestureClassifier,
     hands: HandRunner,
+    /// Each projector's [`map_mark`]: another one means that the camera or the room moved.
+    maps: HashMap<String, u64>,
     handless: Option<String>,
     rgba: Rgba,
     grey: Gray,
@@ -592,6 +598,11 @@ fn sync_expect_queue(det: &mut VisionDetectors<'_>) {
         let t_u = u.t.unwrap_or_else(|| det.started.elapsed().as_secs_f64());
         if !det.expect_projectors.iter().any(|p| p == &u.projector) {
             det.expect_projectors.push(u.projector.clone());
+        }
+        let mark = map_mark(&u.corr);
+        let before = det.maps.insert(u.projector.clone(), mark);
+        if before.is_some_and(|before| before != mark) {
+            det.hands.reset();
         }
         det.expect.set_scan(
             &u.projector,
@@ -647,6 +658,7 @@ fn run(
         skipped_duplicates: 0,
         classifier: GestureClassifier::new(),
         hands: HandRunner::default(),
+        maps: HashMap::new(),
         handless: hands_missing(models),
         rgba: Rgba::default(),
         grey: Gray::default(),
@@ -831,13 +843,17 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
             // Said once: something asked for hands, and none will ever be seen.
             log::warn!("hands are wanted and cannot be followed: {why}");
         }
-        let hand_input = if let Some(exp) = expected_range.as_ref() {
-            mask_for_hands(&det.rgba, &det.grey, exp, &mut det.hand_rgba);
-            &det.hand_rgba
-        } else {
-            &det.rgba
+        // Only new hands are looked for in the masked picture. A hand that is followed is read
+        // in the camera's own, so what it shares with the projector's picture stays in it.
+        let shown = expected_range.as_ref();
+        let search = match shown.filter(|_| !det.hands.full()) {
+            Some(exp) => {
+                mask_for_hands(&det.rgba, &det.grey, exp, &mut det.hand_rgba);
+                &det.hand_rgba
+            }
+            None => &det.rgba,
         };
-        report.hands = det.hands.track(hand_input, det.models);
+        report.hands = det.hands.follow(&det.rgba, search, t_det, det.models);
         report.gestures = det.classifier.update(report.hands.first(), t_det);
     }
     report.fps = det.fps;
@@ -852,101 +868,6 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
         .lock()
         .unwrap_or_else(PoisonError::into_inner) = report;
     !same_picture
-}
-
-/// Keeps `rgba` intact outside projector reach and around pixels differing from `exp`, while
-/// muting pure projected background far from any foreground change so projected graphics never
-/// confuse hand tracking.
-fn mask_for_hands(rgba: &Rgba, grey: &Gray, exp: &ExpectedRange, out: &mut Rgba) {
-    out.width = rgba.width;
-    out.height = rgba.height;
-    out.data.clone_from(&rgba.data);
-    let (w, h) = (grey.width as usize, grey.height as usize);
-    if w == 0 || h == 0 || exp.width != grey.width || exp.height != grey.height {
-        return;
-    }
-    let n = w * h;
-    let mut active = vec![false; n];
-    for (i, slot) in active.iter_mut().enumerate() {
-        let (x, y) = ((i % w) as u32, (i / w) as u32);
-        if !exp.reach[i] || exp.outside(x, y, grey.data[i]) > 10 {
-            *slot = true;
-        }
-    }
-    // Dilate active regions by 12 px on a coarse 4x4 grid so hand palms stay completely intact.
-    let (cw, ch) = (w.div_ceil(4), h.div_ceil(4));
-    let mut coarse = vec![false; cw * ch];
-    for y in 0..h {
-        for x in 0..w {
-            if active[y * w + x] {
-                let (cx, cy) = (x / 4, y / 4);
-                for dy in -3isize..=3 {
-                    for dx in -3isize..=3 {
-                        let (nx, ny) = (cx as isize + dx, cy as isize + dy);
-                        if nx >= 0 && ny >= 0 && nx < cw as isize && ny < ch as isize {
-                            coarse[ny as usize * cw + nx as usize] = true;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    for y in 0..h {
-        for x in 0..w {
-            if !coarse[(y / 4) * cw + (x / 4)] {
-                let k = (y * w + x) * 4;
-                out.data[k] = 0;
-                out.data[k + 1] = 0;
-                out.data[k + 2] = 0;
-            }
-        }
-    }
-}
-
-/// Hand tracking when this build has it and the models are installed; nothing otherwise. The
-/// models are loaded when the first hand is asked for, and go to the next worker afterwards: a
-/// phone that drops out and comes back starts a new one each time.
-#[derive(Default)]
-struct HandRunner {
-    #[cfg(feature = "hands")]
-    tracker: Option<lumap_vision::hands::HandTracker>,
-    #[cfg(feature = "hands")]
-    tried: bool,
-}
-
-/// The models a worker that ended has left.
-#[cfg(feature = "hands")]
-static SPARE: Mutex<Option<lumap_vision::hands::HandTracker>> = Mutex::new(None);
-
-#[cfg(feature = "hands")]
-impl Drop for HandRunner {
-    fn drop(&mut self) {
-        if let Some(tracker) = self.tracker.take() {
-            *SPARE.lock().unwrap_or_else(PoisonError::into_inner) = Some(tracker);
-        }
-    }
-}
-
-impl HandRunner {
-    #[cfg(feature = "hands")]
-    fn track(&mut self, frame: &Rgba, models: Option<&std::path::Path>) -> Vec<HandPose> {
-        if !std::mem::replace(&mut self.tried, true) {
-            let spare = SPARE.lock().unwrap_or_else(PoisonError::into_inner).take();
-            self.tracker = spare.or_else(|| {
-                lumap_vision::hands::HandTracker::load(models?)
-                    .map_err(|e| log::warn!("hand tracking off: {e}"))
-                    .ok()
-            });
-        }
-        let tracker = self.tracker.as_mut();
-        tracker.map(|t| t.track(frame)).unwrap_or_default()
-    }
-
-    #[cfg(not(feature = "hands"))]
-    #[allow(clippy::unused_self)]
-    fn track(&mut self, _frame: &Rgba, _models: Option<&std::path::Path>) -> Vec<HandPose> {
-        Vec::new()
-    }
 }
 
 /// Where lumap keeps hand models: beside the executable (`models/`), or `LUMAP_MODELS`.

@@ -1,373 +1,212 @@
-//! Quiet post-scan UI for "one more look only when it helps".
-//!
-//! Shows a single calm line when one look was enough. When one extra photo would clearly help,
-//! asks once with one signal-coloured button ("Take one more look") and one plain dismissal
-//! ("Good enough"), auto-dismisses after 20 seconds without losing the scan, and offers two
-//! ways to take the photo: "With this camera" or "With another phone".
-//!
-//! Nothing takes that photo yet: the buttons only change this card's words. Until the capture is
-//! built, `OFFER_ONE_MORE_LOOK` keeps the offer off the screen, so the app never says it is
-//! taking a photo it does not take. The calm "One look was enough." lines still show.
+//! What a finished scan says about another look, under its facts: one calm line when one was
+//! enough, or where to stand next and what it brings, with the button that goes on from there.
 
-use super::next_look_decide::{
-    evaluate_scan, FitOutcome, NextLookOffer, OneLookDecision, PROMPT_TIMEOUT_SECS,
-};
+use super::next_look_decide::{advise, Advice};
 use super::ScanData;
-use crate::theme::{self, LINE, RAISED, SIGNAL};
+use crate::theme::{self, LINE, RAISED};
 use eframe::egui::{self, RichText, Stroke};
-use std::time::Duration;
+use lumap_vision::next_place::{Place, Stand};
 
-/// Which capture path the user chose after accepting one more look.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TakeMode {
-    /// Hold the scanning camera still in the suggested spot.
-    ThisCamera,
-    /// Open the plain-HTTP-friendly photo upload door from another phone.
-    AnotherPhone,
+/// Goes to the room map, with the place to stand on it.
+pub(super) const SHOW_ME: &str = "Take that look";
+/// Scans again, once the camera is turned.
+pub(super) const ONCE_MORE: &str = "Scan once more";
+/// Goes to where corners are dragged.
+pub(super) const BY_HAND: &str = "Set the corners by hand";
+/// Puts the offer away.
+const GOOD_ENOUGH: &str = "Good enough";
+
+/// What the person pressed.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Pressed {
+    /// Take the look from this place.
+    Go(Place),
+    /// The camera was turned: scan this projector again.
+    Again,
+    /// Set the corners by hand.
+    ByHand,
 }
 
-/// Whether the "Take one more look" offer is shown. Off until something projects the tags,
-/// takes the photo and fits it (`evaluate_follow_up_fit` has no caller yet).
-const OFFER_ONE_MORE_LOOK: bool = false;
+/// What was drawn, and what the person pressed on it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Said {
+    /// An offer with a button of its own is on screen.
+    pub(super) offers: bool,
+    /// The button that was pressed.
+    pub(super) pressed: Option<Pressed>,
+}
 
-/// Ephemeral per-scan state stored in egui temp data so we do not expand `ScanUi`.
+/// The advice on one scan. It takes a moment to work out and only changes with the scan and
+/// its names, so it is kept.
 #[derive(Debug, Clone)]
-struct PromptState {
-    /// egui time when this prompt was first shown.
-    shown_at: f64,
-    /// True after "Good enough" or once the 20-second timeout expires.
-    dismissed: bool,
-    /// Active follow-up capture mode, if the user chose one.
-    taking: Option<TakeMode>,
-    /// Result line after a follow-up photo is evaluated.
-    outcome: Option<FitOutcome>,
+struct Kept {
+    scan: usize,
+    labels: Vec<String>,
+    advice: Advice,
+    /// The offer was put away.
+    put_away: bool,
 }
 
-/// Emits an accessible status line readable by screen readers.
-fn status_line(ui: &mut egui::Ui, text: &str, weak: bool) {
-    let rich = if weak {
-        RichText::new(text).weak().small()
-    } else {
-        RichText::new(text).small()
-    };
-    let resp = ui.add(egui::Label::new(rich).wrap());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+/// Draws what `scan` (kept at `key`) says about another look.
+pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, labels: &[String], key: usize) -> Said {
+    let id = egui::Id::unique("lumap-next-look");
+    let known = ui.ctx().data(|d| d.get_temp::<Kept>(id));
+    let mut kept = known
+        .filter(|k| k.scan == key && k.labels == labels)
+        .unwrap_or_else(|| Kept {
+            scan: key,
+            labels: labels.to_vec(),
+            advice: advise(scan, labels),
+            put_away: false,
+        });
+    let said = draw(ui, &kept.advice, &mut kept.put_away);
+    ui.ctx().data_mut(|d| d.insert_temp(id, kept));
+    said
 }
 
-/// Draws the post-scan "one more look" prompt or calm "One look was enough." line.
-/// Returns `true` only while the offer card is actively shown with its primary button.
-pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, labels: &[String], scan_key: usize) -> bool {
-    let decision = evaluate_scan(scan, labels);
-    let now = ui.input(|i| i.time);
-    let state_id = egui::Id::unique(("lumap-next-look-prompt", scan_key));
-    let mut prompt = ui.ctx().data_mut(|d| {
-        d.get_temp::<PromptState>(state_id).unwrap_or(PromptState {
-            shown_at: now,
-            dismissed: false,
-            taking: None,
-            outcome: None,
-        })
-    });
-
-    let showing_offer = draw_decision(ui, &decision, now, &mut prompt);
-    ui.ctx().data_mut(|d| d.insert_temp(state_id, prompt));
-    showing_offer
-}
-
-/// Draws what `decision` asks for; `true` while the offer card is shown.
-fn draw_decision(
-    ui: &mut egui::Ui,
-    decision: &OneLookDecision,
-    now: f64,
-    prompt: &mut PromptState,
-) -> bool {
-    if let Some(outcome) = &prompt.outcome {
-        status_line(ui, &outcome.message(), false);
-        return false;
+fn draw(ui: &mut egui::Ui, advice: &Advice, put_away: &mut bool) -> Said {
+    let mut said = Said::default();
+    if matches!(advice, Advice::Enough { .. }) {
+        line(ui, &advice.says(), true);
+        return said;
     }
-
-    let mut showing_offer = false;
-    match decision {
-        OneLookDecision::Flat | OneLookDecision::GoodEnough | OneLookDecision::NoGain => {
-            status_line(ui, &decision.summary_line(), true);
-        }
-        OneLookDecision::Ask(_) if !OFFER_ONE_MORE_LOOK => {}
-        OneLookDecision::Ask(offer) => {
-            let elapsed = (now - prompt.shown_at).max(0.0);
-            if prompt.taking.is_none() && !prompt.dismissed && elapsed >= PROMPT_TIMEOUT_SECS {
-                prompt.dismissed = true;
-            }
-            if prompt.dismissed {
-                status_line(ui, "Scan kept. No extra photo taken.", true);
-            } else {
-                showing_offer = true;
-                draw_offer_card(ui, offer, elapsed, prompt);
-            }
-        }
+    if *put_away {
+        line(ui, "The scan is kept as it is.", true);
+        return said;
     }
-    showing_offer
-}
-
-#[allow(clippy::too_many_lines)]
-fn draw_offer_card(
-    ui: &mut egui::Ui,
-    offer: &NextLookOffer,
-    elapsed_secs: f64,
-    prompt: &mut PromptState,
-) {
-    let remaining = (PROMPT_TIMEOUT_SECS - elapsed_secs).ceil().max(0.0) as u32;
-    let detail_tip = match &offer.target_surface {
-        Some(name) => format!(
-            "{name}: corner doubt about {:.1} px now, estimated {:.1} px after (uncovers {:.0}%, score {:.2}).",
-            offer.worst_doubt_px,
-            offer.projected_doubt_px,
-            offer.uncover_share * 100.0,
-            offer.score,
-        ),
-        None => format!(
-            "Corner doubt about {:.1} px now, estimated {:.1} px after (uncovers {:.0}%, score {:.2}).",
-            offer.worst_doubt_px,
-            offer.projected_doubt_px,
-            offer.uncover_share * 100.0,
-            offer.score,
-        ),
-    };
-
+    said.offers = true;
     egui::Frame::new()
         .fill(RAISED)
-        .stroke(Stroke::new(
-            1.0,
-            if prompt.taking.is_some() {
-                SIGNAL
-            } else {
-                LINE
-            },
-        ))
+        .stroke(Stroke::new(1.0, LINE))
         .corner_radius(egui::CornerRadius::same(8))
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            status_line(ui, &offer.headline, false);
-
-            match prompt.taking {
-                None => {
-                    ui.ctx().request_repaint_after(Duration::from_millis(500));
-                    ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        let take = theme::named(
-                            theme::primary_button(ui, "Take one more look")
-                                .on_hover_text(&detail_tip),
-                            "Take one more look",
-                        );
-                        if take.clicked() {
-                            prompt.taking = Some(TakeMode::ThisCamera);
-                        }
-                        let skip = theme::named(
-                            ui.button("Good enough")
-                                .on_hover_text("Keep the scan as it is and hide this question."),
-                            "Good enough, keep this scan",
-                        );
-                        if skip.clicked() {
-                            prompt.dismissed = true;
-                        }
-                        ui.label(
-                            RichText::new(format!("Hides in {remaining} s"))
-                                .weak()
-                                .small(),
-                        );
-                    });
-                    ui.add_space(2.0);
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::named(
-                            ui.small_button("With this camera"),
-                            "Take one more look with this camera",
-                        )
-                        .clicked()
-                        {
-                            prompt.taking = Some(TakeMode::ThisCamera);
-                        }
-                        if theme::named(
-                            ui.small_button("With another phone"),
-                            "Take one more look with another phone",
-                        )
-                        .clicked()
-                        {
-                            prompt.taking = Some(TakeMode::AnotherPhone);
-                        }
-                    });
+            line(ui, &advice.says(), false);
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                let (label, hint, pressed) = match advice {
+                    Advice::Go(place) if matches!(place.stand, Stand::Turn(_)) => (
+                        ONCE_MORE,
+                        "Turn the camera first. The new scan takes this one's place, and your \
+                         surfaces come along.",
+                        Pressed::Again,
+                    ),
+                    Advice::Go(place) => (
+                        SHOW_ME,
+                        "Opens the walk around the room with this scan as its first look, and \
+                         the next place marked on its map.",
+                        Pressed::Go(place.clone()),
+                    ),
+                    _ => (
+                        BY_HAND,
+                        "Opens Design with the wall photo, where every corner can be dragged.",
+                        Pressed::ByHand,
+                    ),
+                };
+                if theme::primary_button(ui, label)
+                    .on_hover_text(hint)
+                    .clicked()
+                {
+                    said.pressed = Some(pressed);
                 }
-                Some(TakeMode::ThisCamera) => {
-                    ui.add_space(4.0);
-                    let dir = offer.view.direction_words();
-                    status_line(
-                        ui,
-                        &format!(
-                            "Hold the camera still from {dir} while the wall shows tags. \
-                             lumap takes the photo by itself once it sees at least 12 tags."
-                        ),
-                        true,
-                    );
-                    ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::named(
-                            ui.small_button("With another phone"),
-                            "Switch to another phone",
-                        )
-                        .clicked()
-                        {
-                            prompt.taking = Some(TakeMode::AnotherPhone);
-                        }
-                        if theme::named(ui.small_button("Cancel"), "Cancel extra photo").clicked() {
-                            prompt.taking = None;
-                        }
-                    });
+                if ui
+                    .button(GOOD_ENOUGH)
+                    .on_hover_text("Keeps the scan as it is and puts this away.")
+                    .clicked()
+                {
+                    *put_away = true;
                 }
-                Some(TakeMode::AnotherPhone) => {
-                    ui.add_space(4.0);
-                    let dir = offer.view.direction_words();
-                    status_line(
-                        ui,
-                        &format!(
-                            "Open the phone remote link on any phone, stand to {dir}, tap the \
-                             camera button, and send one photo. It uploads to /api/photo/upload \
-                             over your home network and works on the plain link without the \
-                             certificate."
-                        ),
-                        true,
-                    );
-                    ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::named(
-                            ui.small_button("With this camera"),
-                            "Switch to this camera",
-                        )
-                        .clicked()
-                        {
-                            prompt.taking = Some(TakeMode::ThisCamera);
-                        }
-                        if theme::named(ui.small_button("Cancel"), "Cancel extra photo").clicked() {
-                            prompt.taking = None;
-                        }
-                    });
-                }
-            }
+            });
         });
+    said
+}
+
+/// A line a screen reader can read.
+fn line(ui: &mut egui::Ui, text: &str, weak: bool) {
+    let rich = RichText::new(text).small();
+    let rich = if weak { rich.weak() } else { rich };
+    let shown = ui.add(egui::Label::new(rich).wrap());
+    shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::super::next_look_decide::CandidateView;
     use super::*;
     use egui_kittest::kittest::Queryable as _;
+    use egui_kittest::Harness;
 
-    fn sample_offer() -> NextLookOffer {
-        NextLookOffer {
-            view: CandidateView::Left35,
-            headline: "One photo from the left would show the side of Box 2 and set its size."
-                .into(),
-            target_surface: Some("Box 2".into()),
-            worst_doubt_px: 3.5,
-            projected_doubt_px: 1.1,
-            uncover_share: 0.05,
-            score: 1.18,
+    /// The card for `advice`, and what was last pressed on it.
+    fn card(advice: Advice) -> Harness<'static, (Advice, bool, Option<Pressed>)> {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(520.0, 240.0))
+            .build_ui_state(
+                |ui, (advice, put_away, pressed): &mut (Advice, bool, Option<Pressed>)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let said = draw(ui, advice, put_away);
+                    if said.pressed.is_some() {
+                        *pressed = said.pressed;
+                    }
+                },
+                (advice, false, None),
+            );
+        h.run_steps(2);
+        h
+    }
+
+    fn place(stand: Stand) -> Place {
+        Place {
+            stand,
+            angle: Some(-35.0),
+            steps: 2,
+            brings: "the shelf's left side".into(),
+            share: 0.04,
         }
     }
 
     #[test]
-    fn offer_card_shows_single_primary_button_and_dismisses() {
-        let offer = sample_offer();
-        let prompt = PromptState {
-            shown_at: 0.0,
-            dismissed: false,
-            taking: None,
-            outcome: None,
-        };
-        let mut h = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(520.0, 220.0))
-            .build_ui_state(
-                |ui, (off, st): &mut (NextLookOffer, PromptState)| {
-                    if ui.ctx().cumulative_frame_nr() == 0 {
-                        theme::apply(ui.ctx());
-                        ui.ctx().request_repaint();
-                        return;
-                    }
-                    if !st.dismissed {
-                        draw_offer_card(ui, off, 2.0, st);
-                    }
-                },
-                (offer, prompt),
-            );
-        h.run_steps(2);
-        assert!(h.query_by_label("Take one more look").is_some());
+    fn the_offer_goes_to_the_place_it_names_and_can_be_put_away() {
+        let mut h = card(Advice::Go(place(Stand::Left)));
         assert!(h
-            .query_by_label("Take one more look with this camera")
+            .query_by_label(
+                "Stand about two big steps to the left of where the camera stood, facing the \
+                 wall. That brings the shelf's left side into view."
+            )
             .is_some());
-        assert!(h
-            .query_by_label("Take one more look with another phone")
-            .is_some());
-
-        h.get_by_label("Good enough, keep this scan").click();
+        h.get_by_label(SHOW_ME).click();
         h.run_steps(2);
-        assert!(h.state().1.dismissed);
+        assert_eq!(h.state().2, Some(Pressed::Go(place(Stand::Left))));
+        h.get_by_label(GOOD_ENOUGH).click();
+        h.run_steps(2);
+        assert!(h.query_by_label(SHOW_ME).is_none());
+        assert!(h.query_by_label("The scan is kept as it is.").is_some());
     }
 
     #[test]
-    fn no_offer_to_take_a_photo_while_nothing_takes_it() {
-        let prompt = PromptState {
-            shown_at: 0.0,
-            dismissed: false,
-            taking: None,
-            outcome: None,
-        };
-        let mut h = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(520.0, 220.0))
-            .build_ui_state(
-                |ui, (decision, st): &mut (OneLookDecision, PromptState)| {
-                    if ui.ctx().cumulative_frame_nr() == 0 {
-                        theme::apply(ui.ctx());
-                        ui.ctx().request_repaint();
-                        return;
-                    }
-                    assert!(!draw_decision(ui, decision, 1.0, st));
-                },
-                (OneLookDecision::Ask(sample_offer()), prompt),
-            );
+    fn a_camera_that_cut_the_light_off_is_turned_and_scans_again() {
+        let mut h = card(Advice::Go(place(Stand::Turn("up"))));
+        h.get_by_label(ONCE_MORE).click();
         h.run_steps(2);
-        assert!(h.query_by_label("Take one more look").is_none());
-        assert!(h
-            .query_by_label("Take one more look with another phone")
-            .is_none());
-        assert!(h.query_by_label_contains("takes the photo").is_none());
+        assert_eq!(h.state().2, Some(Pressed::Again));
     }
 
     #[test]
-    fn offer_card_switches_between_camera_and_phone_modes() {
-        let offer = sample_offer();
-        let prompt = PromptState {
-            shown_at: 0.0,
-            dismissed: false,
-            taking: None,
-            outcome: None,
-        };
-        let mut h = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(520.0, 240.0))
-            .build_ui_state(
-                |ui, (off, st): &mut (NextLookOffer, PromptState)| {
-                    if ui.ctx().cumulative_frame_nr() == 0 {
-                        theme::apply(ui.ctx());
-                        ui.ctx().request_repaint();
-                        return;
-                    }
-                    draw_offer_card(ui, off, 1.0, st);
-                },
-                (offer, prompt),
-            );
+    fn what_no_photo_would_help_offers_the_way_by_hand_and_enough_offers_nothing() {
+        let why = "The edges of Box are not sure, and another photo would not make them surer.";
+        let mut h = card(Advice::ByHand(why.into()));
+        assert!(h.query_by_label(why).is_some());
+        assert!(h.query_by_label(SHOW_ME).is_none());
+        h.get_by_label(BY_HAND).click();
         h.run_steps(2);
-        h.get_by_label("Take one more look with another phone")
-            .click();
-        h.run_steps(2);
-        assert_eq!(h.state().1.taking, Some(TakeMode::AnotherPhone));
-        assert!(h.query_by_label("Switch to this camera").is_some());
+        assert_eq!(h.state().2, Some(Pressed::ByHand));
+
+        let h = card(Advice::Enough { flat: false });
+        assert!(h.query_by_label("One look was enough.").is_some());
+        assert!(h.query_by_label(GOOD_ENOUGH).is_none());
     }
 }

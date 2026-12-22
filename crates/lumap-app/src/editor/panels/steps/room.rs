@@ -392,9 +392,9 @@ pub fn controls(
             });
             if ui
                 .button("Clear the paint")
-                .on_hover_text(format!("Also /paint/{id}/clear, or make a fist"))
+                .on_hover_text(format!("Undo brings it back. Also /paint/{id}/clear"))
                 .clicked()
-                && !super::super::super::room::clear_paint(id)
+                && !editor.wipe_paint(&[id.to_string()])
             {
                 editor.problem("The paint is not running yet.");
             }
@@ -404,7 +404,8 @@ pub fn controls(
                         "Draw on the wall with a phone torch, a laser pointer or a glow stick."
                     }
                     PaintInput::Hand => {
-                        "Pinch thumb and finger to draw, open your hand to stop, make a fist to clear."
+                        "Pinch thumb and finger to draw and open your hand to stop. Keep a fist \
+                         closed for a second to clear."
                     }
                     PaintInput::Controller => {
                         "Hold trigger to aim · Release to rest · Click stick to centre"
@@ -417,6 +418,7 @@ pub fn controls(
                 controller_paint_controls(ui, editor);
             }
             if i == PaintInput::Hand {
+                ui.horizontal_wrapped(|ui| super::try_hand::door(ui, state));
                 if let Some(why) = hands_missing() {
                     ui.colored_label(
                         crate::theme::LIVE,
@@ -635,7 +637,11 @@ fn drawing_camera(
     };
     let desk_seen = state.desk_seen.as_ref().or(state.seen.as_ref());
     super::content_features::paint_camera_preview_with_stale_age(
-        ui, texture, stale_secs, desk_seen,
+        ui,
+        texture,
+        stale_secs,
+        desk_seen,
+        editor.hands.wiping,
     );
 }
 

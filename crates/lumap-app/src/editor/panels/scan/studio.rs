@@ -19,7 +19,7 @@ pub const SHARPEN: &str = "Sharpen unsure spots";
 /// Track inside the Room Calibration Studio modal.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum StudioTab {
-    /// 20-30s Quick Scan with Step 0 Pre-Flight and result reveal.
+    /// The scan itself, how the cameras are, and what the scan found.
     #[default]
     QuickScan,
     /// Post-scan verification checks (Drift, Outline Alignment, Position, Glare, Close-ups).
@@ -60,6 +60,8 @@ pub(super) fn idle_body(
     }
 }
 
+/// The scan before it starts: its button first, one click and it runs. What the cameras have to
+/// say stands under it.
 fn quick_scan_idle(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -67,28 +69,12 @@ fn quick_scan_idle(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    preflight::preflight_panel(ui, editor, hub, actions);
-    super::super::steps::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Studio");
-    ui.add_space(8.0);
-    let ready_count = editor.scans.ready().len();
-    ui.label(
-        RichText::new(if ready_count == 0 {
-            "Quick Scan takes ~20-30 seconds per projector and learns your room layout without \
-             slow close-up passes."
-                .to_string()
-        } else {
-            format!(
-                "{scans} ready. Start a fresh Quick Scan, or open \
-                 {CHECKLIST} to check drift, edges, position and glare.",
-                scans = count(ready_count, "projector scan")
-            )
-        })
-        .weak()
-        .small(),
-    );
-    ui.add_space(6.0);
+    let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
+    let device = preflight::in_use(editor, &names);
+    let why = super::super::steps::camera::why_not(editor.show_mode, &device, hub.looking());
     ui.horizontal_wrapped(|ui| {
-        if crate::theme::primary_button(ui, "Start Quick Scan")
+        let words = why.unwrap_or_default();
+        if crate::theme::primary_button_enabled(ui, why.is_none(), "Start Quick Scan", words)
             .on_hover_text("Keep the camera and projectors still while lumap scans the wall")
             .clicked()
         {
@@ -102,6 +88,24 @@ fn quick_scan_idle(
         }
     });
     ui.checkbox(&mut state.scan_careful, CAREFULLY);
+    let ready_count = editor.scans.ready().len();
+    ui.label(
+        RichText::new(if ready_count == 0 {
+            "Quick Scan takes about 20 to 30 seconds for each projector and learns your room."
+                .to_string()
+        } else {
+            format!(
+                "{scans} ready. Start a fresh Quick Scan, or open \
+                 {CHECKLIST} to check drift, edges, position and glare.",
+                scans = count(ready_count, "projector scan")
+            )
+        })
+        .weak()
+        .small(),
+    );
+    ui.add_space(8.0);
+    preflight::preflight_panel(ui, editor, hub, actions);
+    super::super::steps::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Studio");
 }
 
 /// The checklist view collecting drift, outline alignment, position, glare, and

@@ -110,6 +110,7 @@ fn lock_bar(
                         .on_hover_text(format!("Power saving: {}", editor.power.reason));
                 }
                 crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
+                bring_paint_back(ui, editor);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let unlock = if armed {
                         crate::theme::danger_button(ui, "Tap again to unlock editor")
@@ -157,6 +158,19 @@ fn lock_bar(
                 );
             }
         });
+}
+
+/// A fist can wipe the paint in the middle of a show: the way back is here as long as there is
+/// one. Ctrl+Z does the same.
+fn bring_paint_back(ui: &mut egui::Ui, editor: &mut Editor) {
+    if editor.can_bring_paint_back()
+        && ui
+            .button(steps::try_hand::BRING_BACK)
+            .on_hover_text("Undo the last wipe (Ctrl+Z)")
+            .clicked()
+    {
+        editor.bring_paint_back();
+    }
 }
 
 /// *Put it back*, for a projector knocked during the evening: between cues, never while the

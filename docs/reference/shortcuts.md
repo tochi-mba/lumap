@@ -12,7 +12,7 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 |---|---|
 | `Ctrl+K` | Command palette (jump to anything) |
 | `1-5` / `Ctrl+1-5` | Rig / Design / Ambient / Interactive / Perform |
-| `Ctrl+Z` | Undo |
+| `Ctrl+Z` | Undo (in a live show: only paint that was just wiped) |
 | `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
 | `Ctrl+N` / `Ctrl+O` | New / open show |
 | `Ctrl+S` / `Ctrl+Shift+S` | Save / save as |

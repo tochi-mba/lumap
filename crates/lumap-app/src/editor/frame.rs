@@ -379,6 +379,7 @@ impl LumapApp {
             self.flight.drawing_on_cpu(),
             &mut actions,
         );
+        panels::steps::try_hand::window(ctx, &mut self.editor, &mut self.panels);
         panels::looks_wrong::window(
             ctx,
             &mut self.editor,

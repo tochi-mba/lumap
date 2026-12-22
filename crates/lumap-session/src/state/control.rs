@@ -73,7 +73,7 @@ impl Editor {
                 _ => false,
             },
             ["cue", id, "go"] => released || self.cue_go_id(id, now),
-            ["paint", id, "clear"] => super::super::room::clear_paint(id),
+            ["paint", id, "clear"] => self.wipe_paint(&[(*id).to_string()]),
             ["record", verb] => self.record_control(verb, &patch.value),
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)

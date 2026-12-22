@@ -228,3 +228,38 @@ fn a_second_bend_term_or_a_moved_centre_needs_the_f_test_at_1_percent() {
     assert!(!f_test_1pct(100.0, 100.0, 5000, 8, 1));
     assert!(!f_test_1pct(100.0, 1.0, 13, 8, 1));
 }
+
+#[test]
+fn a_bend_that_explains_nothing_is_refused() {
+    // The saved case: 31.7 px off without a bend, 29.7 with one, readings good to about 1.
+    assert!(!explains(31.7, 29.7, 1.2, 1280.0));
+    // A bend that halves the error and still misses by far more than the readings do.
+    assert!(!explains(20.0, 10.0, 1.2, 1280.0));
+    // One that leaves what the readings are off by themselves is kept; one that gains nothing
+    // is not.
+    assert!(explains(9.0, 1.1, 1.2, 1280.0));
+    assert!(explains(9.0, 3.4, 1.2, 1280.0));
+    assert!(!explains(1.0, 0.95, 1.2, 1280.0));
+
+    // Readings good to one projector pixel, two of them to a camera pixel: half a pixel.
+    let pairs: Vec<(Vec2, Vec2)> = (0..100)
+        .map(|i| {
+            let c = Vec2::new(f64::from(i % 10), f64::from(i / 10));
+            (c, Vec2::new(c.x * 2.0, c.y * 2.0))
+        })
+        .collect();
+    let own = own_error(&pairs, &[1.0; 100]);
+    assert!((own - 0.5).abs() < 1e-9, "{own}");
+
+    // A wall that is waves all over, up to 60 projector pixels deep: whatever is fitted to it,
+    // no bend is kept that misses by more than the readings do.
+    let waves = make_corr(320, 180, 0, |c| {
+        Some(Vec2::new(
+            c.x * 2.0 + 60.0 * (c.y / 23.0).sin(),
+            c.y * 2.0 + 60.0 * (c.x / 31.0).sin(),
+        ))
+    });
+    if let Some((fit, _)) = fit_flat_wall_inner(&waves) {
+        assert!(fit.lens.is_identity() || fit.rms_after <= 1.5, "{fit:?}");
+    }
+}

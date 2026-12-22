@@ -481,6 +481,8 @@ mod multicam_tests {
             landmarks: [lumap_core::geom::Vec2::new(80.0, 45.0); 21],
             handedness: 1.0,
             score: 1.0,
+            track: 1,
+            carried: false,
         };
         let seen_of = |cam: &str| crate::editor::vision::Seen {
             camera: cam.into(),

@@ -215,6 +215,8 @@ pub struct Actions {
     pub quick_room_effect: Option<lumap_core::project::RoomEffect>,
     /// Show this room effect on the wall without putting it in the show, or take it off again.
     pub try_effect: Option<lumap_core::project::RoomEffect>,
+    /// Test the walkaround spot the camera stands in (`Some(true)`), or stop the test.
+    pub spot_test: Option<bool>,
     /// Run the white/black projector footprint check against saved scans.
     pub check_placed: bool,
     /// Setlist action (add/remove/reorder/play/skip/stop).
@@ -602,6 +604,8 @@ pub struct PanelState {
     pub live_close_dont_ask: bool,
     /// State of the "It looks wrong" diagnostic helper window.
     pub looks_wrong: looks_wrong::LooksWrongState,
+    /// The "Try your hand" window, and what the camera sees of a hand.
+    pub try_hand: steps::try_hand::TryHand,
 }
 
 impl Default for PanelState {
@@ -739,6 +743,7 @@ impl Default for PanelState {
             live_close_open: false,
             live_close_dont_ask: false,
             looks_wrong: looks_wrong::LooksWrongState::default(),
+            try_hand: steps::try_hand::TryHand::default(),
         }
     }
 }

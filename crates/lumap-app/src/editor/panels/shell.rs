@@ -390,12 +390,12 @@ fn top_controls_items(
         {
             editor.redo();
         }
-        let undo_hover = editor.history.undo_label().map_or_else(
+        let undo_hover = editor.undo_name().map_or_else(
             || "Ctrl+Z".to_string(),
             |label| format!("Undo: {label} (Ctrl+Z)"),
         );
         if ui
-            .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
+            .add_enabled(editor.can_undo(), egui::Button::new("Undo"))
             .on_hover_text(undo_hover)
             .on_disabled_hover_text(NOTHING_TO_UNDO)
             .clicked()
@@ -559,12 +559,12 @@ fn menu(
 }
 
 fn menu_undo_redo(ui: &mut egui::Ui, editor: &mut Editor) {
-    let undo_hover = editor.history.undo_label().map_or_else(
+    let undo_hover = editor.undo_name().map_or_else(
         || "Ctrl+Z".to_string(),
         |label| format!("Undo: {label} (Ctrl+Z)"),
     );
     if ui
-        .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
+        .add_enabled(editor.can_undo(), egui::Button::new("Undo"))
         .on_hover_text(undo_hover)
         .on_disabled_hover_text(NOTHING_TO_UNDO)
         .clicked()

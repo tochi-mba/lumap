@@ -2,7 +2,11 @@
 //! it finds where the projector's light lands in the camera's view and says what to fix: the
 //! camera cannot see it, it runs off an edge of the picture, it is tiny or far off, the room
 //! drowns it out, it comes out burnt (pure white, with nothing left to read), or something
-//! stands in it.
+//! stands in it. Black bars in the camera's own picture are said too ([`bars()`]).
+
+mod bars;
+
+pub use bars::{bars, bars_of, Bars};
 
 use crate::image::Gray;
 
@@ -54,6 +58,8 @@ pub enum Problem {
     /// The projection covers this share of the picture: enough to scan, but the camera could
     /// come closer and see edges finer.
     Far(f64),
+    /// Black bars take up part of the camera's own picture: a phone standing upright.
+    Bars(Bars),
 }
 
 impl Problem {
@@ -108,12 +114,14 @@ impl Problem {
                  picture.",
                 share * 100.0
             ),
+            Self::Bars(found) => found.advice(),
         }
     }
 
-    /// True when a scan stops before the stripes to say it. Being far off never stops one.
+    /// True when a scan stops before the stripes to say it. Being far off never stops one, nor
+    /// do black bars.
     pub fn pauses(&self) -> bool {
-        !matches!(self, Self::Far(_))
+        !matches!(self, Self::Far(_) | Self::Bars(_))
     }
 
     /// True when scanning anyway would surely fail (rather than lose a little).
@@ -177,6 +185,14 @@ impl Framing {
         self.problems
             .iter()
             .find(|p| matches!(p, Problem::Far(_)))
+            .map(Problem::advice)
+    }
+
+    /// What to do about black bars in the camera's picture, in words.
+    pub fn bars(&self) -> Option<String> {
+        self.problems
+            .iter()
+            .find(|p| matches!(p, Problem::Bars(_)))
             .map(Problem::advice)
     }
 
@@ -287,8 +303,15 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
 
 /// Checks framing using explicit relative exposure gains `(white_gain, black_gain)` divided in
 /// `f32`, while testing highlight clipping on raw `white`.
-#[allow(clippy::too_many_lines)]
 pub fn check_with_gains(white: &Gray, black: &Gray, white_gain: f64, black_gain: f64) -> Framing {
+    let mut found = the_light(white, black, white_gain, black_gain);
+    found.problems.extend(bars(white, black).map(Problem::Bars));
+    found
+}
+
+/// Where the projector's light lands, and what is wrong with it.
+#[allow(clippy::too_many_lines)]
+fn the_light(white: &Gray, black: &Gray, white_gain: f64, black_gain: f64) -> Framing {
     let (w, h) = (white.width, white.height);
     let empty = Framing {
         problems: vec![Problem::Blind],

@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 #[test]
-fn walkaround_refuses_empty_camera_then_captures_marks_seat_and_flies() {
+fn walkaround_refuses_empty_camera_then_captures_and_marks_a_seat() {
     let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
     app.panels.home = false;
     let empty_cam = Arc::new(FakeCamera::new(
@@ -75,11 +75,11 @@ fn walkaround_refuses_empty_camera_then_captures_marks_seat_and_flies() {
         Some("spot-1"),
     );
 
+    // A photo with no map of the wall does not say where it was taken: the view stays put.
     click_label(&mut h, "View from seat");
-    assert_eq!(
-        h.state().panels.walkaround.preview.active_seat.as_deref(),
-        Some("spot-1")
-    );
+    let wk = &h.state().panels.walkaround;
+    assert_eq!(wk.preview.active_seat, None);
+    assert!(wk.status.contains("does not know where this seat is"));
 }
 
 fn click_label(h: &mut Harness<'static, crate::editor::LumapApp>, label: &str) {
@@ -123,8 +123,7 @@ fn wait_for_camera_frame(h: &mut Harness<'static, crate::editor::LumapApp>) {
 }
 
 #[test]
-fn test_this_spot_checks_live_frame_without_inventing_lift() {
-    // Even a solid dim picture is not mislabelled "Too bright (0.0 levels lift)".
+fn test_this_spot_lights_the_wall_and_never_praises_a_spot_it_did_not_measure() {
     let solid = Arc::new(FakeCamera::solid("Cam", 64, 36, [120, 120, 120, 255]));
     let mut editor = Editor::new(demo_project(), None);
     editor.project.camera.device = "Cam".into();
@@ -134,14 +133,39 @@ fn test_this_spot_checks_live_frame_without_inventing_lift() {
     click_label(&mut h, "Rig");
     click_label(&mut h, "Use walkaround");
     wait_for_camera_frame(&mut h);
+    // No projector is on a display: nothing can be measured, and lumap says so.
     click_label(&mut h, "Test this spot");
     let wk = &h.state().panels.walkaround;
-    assert!(wk.last_check.as_ref().is_some_and(|c| c.good_spot));
-    assert!(!wk.status.contains("Too bright"));
-    assert!(!wk.status.contains("levels lift"));
-    assert!(h.query_by_label("Good spot - take the photo").is_some());
+    assert!(wk.last_check.is_none());
+    assert!(
+        wk.status.contains("No projector is on a display"),
+        "{}",
+        wk.status
+    );
+    assert!(h.query_by_label("Good spot - take the photo").is_none());
 
-    // A textured room picture succeeds on a fresh spot, then warns if the camera has not moved.
+    // With one on the second display the test runs, says how far it is, and can be stopped.
+    h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY2".into(),
+        x: 1920,
+        y: 0,
+    });
+    click_label(&mut h, "Test this spot");
+    let testing = h.state().panels.walkaround.testing.clone().unwrap();
+    assert!(
+        testing.starts_with("Testing this spot: photo "),
+        "{testing}"
+    );
+    assert!(h.query_by_label("Take photo from here").is_none());
+    click_label(&mut h, "Stop the test");
+    assert!(h.state().panels.walkaround.testing.is_none());
+    assert!(h.state().editor.scan_pattern.is_none());
+    assert!(h.state().editor.open_outputs.is_empty());
+}
+
+#[test]
+fn a_photo_from_the_same_place_is_not_kept_twice_and_its_angle_is_not_made_up() {
+    // A textured room picture: it can be told whether the camera has moved.
     let frame = lumap_sources::Frame::from_fn(64, 36, |x, y| {
         let v = (((x / 8) + (y / 6)) % 4 * 50 + 40) as u8;
         [v, v, v, 255]
@@ -151,24 +175,27 @@ fn test_this_spot_checks_live_frame_without_inventing_lift() {
         30,
         Arc::new(move |_| frame.clone()),
     ));
-    {
-        let st = h.state_mut();
-        st.editor.cameras = Arc::clone(&room_cam) as _;
-        st.camera = listed(CameraHub::new(Arc::clone(&room_cam) as _));
-        let _ = st.camera.ensure("Cam", Instant::now());
-    }
+    let mut editor = Editor::new(demo_project(), None);
+    editor.project.camera.device = "Cam".into();
+    editor.cameras = Arc::clone(&room_cam) as _;
+    let mut h = live_camera_harness(editor, &room_cam);
+    click_label(&mut h, "Rig");
+    click_label(&mut h, "Use walkaround");
     wait_for_camera_frame(&mut h);
 
     click_label(&mut h, "Take photo from here");
-    assert_eq!(h.state().panels.walkaround.spots.len(), 1);
-    assert!(h.state().panels.walkaround.spots[0].lift_levels.abs() < 1e-9);
-    assert_eq!(h.state().panels.walkaround.spots[0].lag_ms, 0);
-
-    click_label(&mut h, "Test this spot");
     let wk = &h.state().panels.walkaround;
-    assert!(wk.last_check.as_ref().is_some_and(|c| !c.good_spot));
-    assert!(wk.status.contains("has not moved"));
-    assert!(h.query_by_label("Not great here - see below").is_some());
+    assert_eq!(wk.spots.len(), 1);
+    assert!(wk.spots[0].lift_levels.abs() < 1e-9);
+    assert_eq!(wk.spots[0].lag_ms, 0);
+    // It has no map of the wall yet, so nobody knows where it stood.
+    assert_eq!(wk.spots[0].azimuth_deg, None);
+    assert!(wk.preview.frustums.is_empty());
+
+    click_label(&mut h, "Take photo from here");
+    let wk = &h.state().panels.walkaround;
+    assert_eq!(wk.spots.len(), 1);
+    assert!(wk.status.contains("has not moved"), "{}", wk.status);
 }
 
 #[test]
@@ -193,12 +220,7 @@ fn remove_spot_button_deletes_spot_seat_and_saved_folder() {
     assert_eq!(walkaround_store::load(&dir).len(), 1);
 
     click_label(&mut h, "I watch from here");
-    click_label(&mut h, "View from seat");
     assert_eq!(h.state().editor.project.viewpoints.len(), 1);
-    assert_eq!(
-        h.state().panels.walkaround.preview.active_seat.as_deref(),
-        Some("spot-1")
-    );
 
     click_label(&mut h, "Remove Spot 1");
     let st = h.state();
@@ -256,7 +278,7 @@ fn switching_shows_preserves_target_shows_existing_spots_on_disk() {
         lumap_vision::walkaround::WalkaroundSpot {
             id: "spot-1".into(),
             label: "Spot 1".into(),
-            azimuth_deg: 0.0,
+            azimuth_deg: None,
             is_seat: false,
             lag_ms: 0,
             lift_levels: 40.0,
@@ -276,7 +298,7 @@ fn switching_shows_preserves_target_shows_existing_spots_on_disk() {
         lumap_vision::walkaround::WalkaroundSpot {
             id: "spot-2".into(),
             label: "Spot 2".into(),
-            azimuth_deg: 0.0,
+            azimuth_deg: None,
             is_seat: false,
             lag_ms: 0,
             lift_levels: 40.0,

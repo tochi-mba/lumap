@@ -75,6 +75,10 @@ impl Editor {
 
     /// Undo the latest edit and reconcile all derived runtime state with the restored project.
     pub fn undo(&mut self) -> bool {
+        if self.wipe_is_newest() {
+            // Paint is part of what a show plays, not of what it is: its wipe can be undone live.
+            return self.bring_paint_back();
+        }
         if self.show_mode {
             return false;
         }

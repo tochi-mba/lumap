@@ -260,11 +260,13 @@ pub(super) fn paint_reveal(
 }
 
 /// A ring where a tracked hand points, in normalised projector coordinates, with a filled
-/// centre while it pinches.
+/// centre while it pinches. While a fist is held to wipe the paint (`wiping`, `0..=1`) a second
+/// ring closes round it.
 pub(super) fn draw_hand_cursor(
     painter: &egui::Painter,
     rect: egui::Rect,
     cursor: (lumap_core::geom::Vec2, bool),
+    wiping: Option<f64>,
 ) {
     let (p, pinching) = cursor;
     let at = egui::pos2(
@@ -276,6 +278,26 @@ pub(super) fn draw_hand_cursor(
     if pinching {
         painter.circle_filled(at, r * 0.45, crate::theme::SIGNAL);
     }
+    if let Some(share) = wiping {
+        closing_ring(painter, at, r * 1.9, share);
+    }
+}
+
+/// The part `share` (`0..=1`) of a ring, from the top round to the right: a fist that is about
+/// to wipe the paint. In the colour of what takes something away.
+pub(super) fn closing_ring(painter: &egui::Painter, at: egui::Pos2, radius: f32, share: f64) {
+    const STEPS: usize = 48;
+    let share = share.clamp(0.0, 1.0) as f32;
+    let points = (0..=STEPS)
+        .map(|i| {
+            let turn = share * i as f32 / STEPS as f32 * std::f32::consts::TAU;
+            at + radius * egui::vec2(turn.sin(), -turn.cos())
+        })
+        .collect();
+    painter.add(egui::Shape::line(
+        points,
+        egui::Stroke::new(5.0, crate::theme::LIVE),
+    ));
 }
 
 /// Renders a dark-glass notification banner along the top edge of an active projector window.

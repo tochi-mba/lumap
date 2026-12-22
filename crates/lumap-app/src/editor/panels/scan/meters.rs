@@ -400,6 +400,10 @@ fn chips(ui: &mut egui::Ui, session: &ScanSession) {
         if let Some(far) = far {
             fills.on_hover_text(far);
         }
+        if let Some(bars) = framing.bars() {
+            crate::theme::pill_tone(ui, "black bars", crate::theme::PillTone::Warning)
+                .on_hover_text(bars);
+        }
         if session.dimmed() {
             crate::theme::pill_tone(ui, "light turned down", crate::theme::PillTone::Neutral)
                 .on_hover_text(DIMMED);

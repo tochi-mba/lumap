@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [hands.md, ../perform/control.md]
 ---
 # Zones and gestures
@@ -21,11 +21,20 @@ watched all the time, in show mode too.
 **Where.** Perform, the **Control** tab, the *Camera* card. *Add a zone*, or drag across the camera picture.
 Each zone has a meter and a *Sensitivity* value; *Delete zone* removes it. While a hand is seen,
 *Gestures* lists what it is doing: Pinch, Open hand, Fist, Swipe left, Swipe right, Thumbs up,
-Point.
+Point. *Try your hand* shows what the camera sees of it, with [what to do](hands.md) when it sees
+none.
+
+**Holding a sign.** A sign counts once you have held it for about a fifth of a second, so a hand on
+its way somewhere starts nothing. It ends about 0.15 seconds after you let go, so one picture that
+misses your hand ends nothing either. A swipe counts at once.
+
+**Whose left.** *Swipe left* is your own left. The camera that looks at the wall is behind you, and
+its left is yours. One that faces you sees it the other way round, and lumap turns the swipes for
+it: set *Looks at* to *People in the room* for that camera, in Rig.
 
 **Tie one to something.** Under *Do something when somebody moves here*, pick *What it does*, or type
 an address such as `/cue/go` under *Details: any camera address*. Press *Learn as fader*, *Learn as button* or *Learn as switch*, then move in a zone or
-make a gesture. *Cancel camera learn* stops waiting. Any parameter's right-click menu has *Camera
+make a gesture and hold it. *Cancel camera learn* stops waiting. Any parameter's right-click menu has *Camera
 Learn (zone / gesture)* for the same thing. Each mapping is listed with *Forget*.
 
 **What can go wrong.** Zones need only the camera; gestures need the hand models above. A zone

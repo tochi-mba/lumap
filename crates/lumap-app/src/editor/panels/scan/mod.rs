@@ -70,7 +70,7 @@ pub struct ScanUi {
     pub tab: StudioTab,
 }
 
-/// The scan sheet: the unified Room Calibration Studio modal (Pre-Flight, Quick Scan,
+/// The scan sheet: the unified Room Calibration Studio modal (Quick Scan,
 /// progress stage, results, and the "Check & fine-tune" checklist).
 #[allow(clippy::too_many_arguments)]
 pub fn sheet(

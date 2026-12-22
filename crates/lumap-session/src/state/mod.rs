@@ -316,6 +316,8 @@ pub struct Editor {
     pub scan_shown: Option<ScanShown>,
     /// Where a tracked hand points on each projector (normalised) and whether it pinches.
     pub hand_cursor: std::collections::HashMap<String, (lumap_core::geom::Vec2, bool)>,
+    /// Whether hands are followed, and the paint a wipe took off.
+    pub hands: hands::Hands,
     /// A camera zone or gesture waiting to be learned: the address and the mode.
     pub cam_learn: Option<(String, MidiMode)>,
     /// Bumped whenever every source is reopened, so the app can attach live room content.
@@ -622,6 +624,7 @@ impl Editor {
             scan_generation: 0,
             scan_shown: None,
             hand_cursor: std::collections::HashMap::new(),
+            hands: hands::Hands::default(),
             cam_learn: None,
             sources_epoch: 0,
             arriving,
@@ -848,6 +851,7 @@ pub mod game_osc;
 pub mod game_players;
 pub mod game_scores;
 pub mod groups;
+pub mod hands;
 pub mod keep;
 pub mod lamp_glow;
 pub mod lamps;
