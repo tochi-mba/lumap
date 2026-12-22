@@ -638,10 +638,7 @@ pub fn measure_white_balance_gain_from_scan(scan: &crate::scan::ScanData) -> Opt
             let Some(cam_pt) = scan.map.get(px, py) else {
                 continue;
             };
-            let (cx, cy) = (
-                (cam_pt.x.round() as i64).clamp(0, i64::from(cw) - 1) as u32,
-                (cam_pt.y.round() as i64).clamp(0, i64::from(ch) - 1) as u32,
-            );
+            let (cx, cy) = lumap_vision::correspondence::pixel_near(cam_pt, cw, ch);
             if framing.footprint.get(cx, cy) == 0 {
                 continue;
             }

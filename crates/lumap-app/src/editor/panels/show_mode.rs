@@ -143,6 +143,9 @@ fn lock_bar(
                 });
             });
             ui.horizontal_wrapped(|ui| super::shell::wall_line(ui, editor));
+            if state.scan_waits {
+                ui.label(RichText::new(super::scan::places::SHOW_ON).color(crate::theme::WARNING));
+            }
             if let Some(rem) = escape_left {
                 let secs = rem.as_secs_f32().ceil().max(1.0);
                 ui.label(

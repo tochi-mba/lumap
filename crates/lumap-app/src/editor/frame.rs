@@ -714,6 +714,23 @@ impl LumapApp {
         self.run_actions(actions, ctx);
     }
 
+    /// What the panels show of the camera, the light and the last setlist, as they are now.
+    fn tell_the_panels(&mut self) {
+        self.panels.camera_hold = self.live.camera_hold;
+        self.panels.camera_busy = self.live.camera_busy;
+        self.panels.room_light = self.editor.room_light;
+        self.panels.glare_reports = self.live.glare_reports.clone();
+        self.panels.proof_summary = self.live.last_proof.clone();
+        self.panels.moved_alert = self.live.moved_alert.clone();
+        self.panels.scan_waits = self.review_waits();
+        self.panels.light_notice.clone_from(&self.live.light_notice);
+        // The last setlist is looked for on the disk only when its path changes.
+        if self.panels.last_setlist.path != self.settings.last_setlist {
+            self.panels.last_setlist =
+                super::setlist::LastSetlist::of(self.settings.last_setlist.as_deref());
+        }
+    }
+
     /// One frame of the whole application: input, panels, canvas, output windows.
     pub fn frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
@@ -734,18 +751,7 @@ impl LumapApp {
         self.part("the camera, scans, vision and the companion");
         self.tick_camera(&ctx, now);
         self.part("the simulator and what the panels are told");
-        self.panels.camera_hold = self.live.camera_hold;
-        self.panels.camera_busy = self.live.camera_busy;
-        self.panels.room_light = self.editor.room_light;
-        self.panels.glare_reports = self.live.glare_reports.clone();
-        self.panels.proof_summary = self.live.last_proof.clone();
-        self.panels.moved_alert = self.live.moved_alert.clone();
-        self.panels.light_notice.clone_from(&self.live.light_notice);
-        // The last setlist is looked for on the disk only when its path changes.
-        if self.panels.last_setlist.path != self.settings.last_setlist {
-            self.panels.last_setlist =
-                super::setlist::LastSetlist::of(self.settings.last_setlist.as_deref());
-        }
+        self.tell_the_panels();
         self.sync_wall_sim_runtime(now);
         self.part("the Co-Pilot's steps");
         self.tick_copilot(now, clock);

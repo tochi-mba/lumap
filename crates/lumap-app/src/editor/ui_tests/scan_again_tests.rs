@@ -230,9 +230,11 @@ fn a_running_show_and_escape_keep_the_scan_out() {
     click(&mut h, YES);
     h.state_mut().editor.show_mode = true;
     settle(&mut h);
+    // The live screen says that it waits, and has none of its buttons.
     says(&h, SHOW_ON);
-    click(&mut h, USE);
-    click(&mut h, KEEP_PLACES);
+    for button in [USE, KEEP_PLACES, KEEP_SCAN] {
+        assert!(h.query_by_label(button).is_none(), "{button}");
+    }
     assert_eq!(h.state().editor.project, before);
     let waiting = h.state().scan.as_ref().unwrap();
     assert!(!waiting.proposals().is_empty(), "the scan is not lost");
@@ -266,9 +268,7 @@ fn a_waiting_review_leaves_the_keys_to_the_show_and_nothing_loses_it() {
     h.key_press(Key::Space);
     settle(&mut h);
     assert_eq!(h.state().editor.cues.current, Some(0), "Space is GO");
-    // Neither its own button nor any other way of closing it loses the scan during a show.
-    click(&mut h, KEEP_SCAN);
-    waits(&h);
+    // No way of closing it loses the scan during a show.
     h.state_mut().close_scan();
     h.state_mut().cancel_scan();
     waits(&h);
@@ -373,7 +373,7 @@ fn comparing_says_so_and_has_a_way_out() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = landed(dir.path());
     let before = h.state().editor.project.clone();
-    h.run_steps(1);
+    settle(&mut h);
     // A quick computer may be done already: then the review itself is up.
     if h.state().scan.as_ref().unwrap().comparing() {
         says(&h, COMPARING);

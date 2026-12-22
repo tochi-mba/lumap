@@ -200,12 +200,11 @@ impl Editor {
         let pictures = screens
             .iter()
             .filter_map(|s| {
-                let picture = match self.phone_picture_hidden(&s.id) {
-                    Some(why) => WindowPicture::Hidden(why.into()),
-                    None => {
-                        let (n, size, data) = w.pictures.looked.get(&s.id)?.latest.clone()?;
-                        WindowPicture::Png { n, size, data }
-                    }
+                let picture = if let Some(why) = self.phone_picture_hidden(&s.id) {
+                    WindowPicture::Hidden(why.into())
+                } else {
+                    let (n, size, data) = w.pictures.looked.get(&s.id)?.latest.clone()?;
+                    WindowPicture::Png { n, size, data }
                 };
                 Some((s.id.clone(), picture))
             })

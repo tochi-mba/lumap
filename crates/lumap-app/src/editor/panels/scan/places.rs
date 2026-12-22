@@ -26,7 +26,7 @@ pub(crate) const KEEP_SCAN: &str = "Keep the old scan";
 
 /// Said while a show runs, when a new scan cannot go in.
 pub(crate) const SHOW_ON: &str =
-    "A show is running, so the new scan waits here. Choose when the show is over.";
+    "A show is running, so the new scan waits. Choose when the show is over.";
 /// Said while the comparison runs.
 pub(crate) const COMPARING: &str =
     "Comparing the new scan with the one before, to see where each surface goes.";

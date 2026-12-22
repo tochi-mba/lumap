@@ -3,7 +3,7 @@
 
 use super::Editor;
 use crate::scan::text_bands::{self, TextPlace, TextPlaces, MOST_PLACES};
-use lumap_core::project::{BlendMode, Crop, Project, Surface};
+use lumap_core::project::{BlendMode, Crop, Fit, Project, Surface};
 use lumap_core::warp::{Quad, WarpKind};
 
 /// The surface that shows the source `source`: one it was put on by hand, else that of a piece
@@ -132,6 +132,7 @@ fn text_surface(id: String, output: String, source: String, z: i32, warp: WarpKi
         pins: Vec::new(),
         blend_mode: BlendMode::Normal,
         crop: Crop::default(),
+        fit: Fit::default(),
         warp,
         masks: Vec::new(),
         locked: false,

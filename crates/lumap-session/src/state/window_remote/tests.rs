@@ -35,6 +35,7 @@ struct Rig {
 }
 
 /// Pairs a phone with a PIN for the Full remote, as a person does.
+#[allow(clippy::unnecessary_wraps)] // what the editor is told a phone by
 fn pair(e: &Editor, name: &str) -> Who {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

@@ -79,6 +79,10 @@ fn an_empty_room_starts_the_sunset_early_and_somebody_coming_back_gets_the_light
     );
     e.feed_presence(0.0, see(0.6));
     let day = later(&mut e, 70.0);
+    assert!(
+        !e.sources.last_light_room().clock_waits,
+        "an hour held by hand waits for no clock"
+    );
     assert!(wall(&day) > 120, "daylight wash: {}", wall(&day));
 
     // An hour with nobody seen: the sunset started after half of it, and is over.

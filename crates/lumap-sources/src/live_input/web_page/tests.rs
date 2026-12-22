@@ -153,10 +153,7 @@ fn ask(url: &str, dir: &std::path::Path) -> OpenAsk {
 }
 
 fn open(opener: &PageOpener, ask: OpenAsk) -> Result<OpenedWindow, String> {
-    opener
-        .open(ask)
-        .wait(Duration::from_secs(20))
-        .expect("no answer")
+    opener.open(ask).wait(Duration::from_secs(20)).unwrap()
 }
 
 fn opener(desk: &FakeDesktop, net: FakeNet, browser: &Arc<FakeBrowser>) -> PageOpener {
@@ -307,7 +304,7 @@ fn a_window_that_comes_after_the_page_was_given_up_is_closed_and_is_not_the_next
         std::thread::sleep(Duration::from_millis(5));
     }
     // It was not taken for the page asked for since, and no other window was touched.
-    let got = next.wait(Duration::from_secs(20)).expect("no answer");
+    let got = next.wait(Duration::from_secs(20)).unwrap();
     assert_eq!(got.unwrap_err(), ERR_NO_WINDOW);
     assert!(desk.has(10) && desk.has(20));
     assert_eq!(desk.take_done(), ["CLOSE 21 5"]);

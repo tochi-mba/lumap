@@ -198,7 +198,7 @@ pub fn paint(
     }
     let larger = |p: Pos2| centre + (p - target) * power;
     let whole = Rect::from_min_max(larger(picture.min), larger(picture.max));
-    let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::new("lumap-magnifier"));
+    let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("lumap-magnifier"));
     let painter = ctx.layer_painter(layer).with_clip_rect(view);
     painter.circle_filled(centre, radius, crate::theme::INK);
     match shown {

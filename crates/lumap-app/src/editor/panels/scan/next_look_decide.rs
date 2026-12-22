@@ -12,7 +12,7 @@
 
 use lumap_core::geom::Vec2;
 use lumap_session::scan::ScanData;
-use lumap_vision::correspondence::Correspondence;
+use lumap_vision::correspondence::{pixel_near, Correspondence};
 use lumap_vision::depth::JUMP as STEP_JUMP;
 use lumap_vision::doubt::{GLARE_GAIN, GLOSS_WHITE};
 
@@ -515,10 +515,6 @@ fn estimate_corners(
 ) -> Vec<CornerDoubt> {
     let total_hidden = hidden_shares.iter().sum::<f64>().max(1e-6);
     let side_weights = hidden_shares.map(|v| (v / total_hidden).clamp(0.0, 1.0));
-    let (pw, ph) = (
-        f64::from(scan.corr.proj_w.max(1)),
-        f64::from(scan.corr.proj_h.max(1)),
-    );
     let mut out = Vec::with_capacity(scan.found.len());
     for (i, surface) in scan.found.iter().enumerate() {
         let name = labels
@@ -527,19 +523,9 @@ fn estimate_corners(
             .unwrap_or_else(|| surface.label.clone());
         let mut worst = base_rms;
         for pt in &surface.points {
-            let px = pt.x.round().clamp(0.0, pw - 1.0) as u32;
-            let py = pt.y.round().clamp(0.0, ph - 1.0) as u32;
+            let (px, py) = pixel_near(*pt, scan.corr.proj_w, scan.corr.proj_h);
             if let Some(cam) = scan.map.get(px, py) {
-                let cx = cam
-                    .x
-                    .round()
-                    .clamp(0.0, f64::from(scan.corr.cam_w.saturating_sub(1)))
-                    as u32;
-                let cy = cam
-                    .y
-                    .round()
-                    .clamp(0.0, f64::from(scan.corr.cam_h.saturating_sub(1)))
-                    as u32;
+                let (cx, cy) = pixel_near(cam, scan.corr.cam_w, scan.corr.cam_h);
                 let band = scan.corr.band((cy * scan.corr.cam_w + cx) as usize);
                 let band_err = Correspondence::band_sigma(band) * proj_to_cam * 0.25;
                 let wall_err = scan

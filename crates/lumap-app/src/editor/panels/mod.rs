@@ -558,6 +558,8 @@ pub struct PanelState {
     pub light_notice: Option<crate::editor::follow::LightNotice>,
     /// Mirror of `live.moved_alert` for the moved-projector banner and Redesign wizard.
     pub moved_alert: Option<crate::editor::follow::MovedAlert>,
+    /// A finished scan waits for its review until the show is over.
+    pub scan_waits: bool,
     /// Multi-camera Add/Rename card UI state on Setup's Camera card.
     pub cameras_ui: steps::camera::CamerasUiState,
     /// Guided 1-camera walkaround mode state & 3D orbit room preview.
@@ -715,6 +717,7 @@ impl Default for PanelState {
             glare_reports: std::collections::HashMap::new(),
             light_notice: None,
             moved_alert: None,
+            scan_waits: false,
             cameras_ui: steps::camera::CamerasUiState::default(),
             walkaround: super::scan::walkaround::WalkaroundState::default(),
             walk_depth: scan::WalkDepth::default(),

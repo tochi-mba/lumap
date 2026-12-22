@@ -2,6 +2,7 @@
 //! The browser, the desktop and the network are fakes: nothing opens and no mouse moves.
 
 use super::*;
+use egui_kittest::kittest::NodeT;
 use lumap_control::lab::{LabRequest, UiEvent};
 use lumap_core::project::Placement;
 use lumap_session::state::window_remote::{WindowAnswer, WindowRemote};

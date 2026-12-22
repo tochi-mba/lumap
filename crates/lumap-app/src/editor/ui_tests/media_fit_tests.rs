@@ -77,7 +77,7 @@ fn the_point_is_dragged_on_the_picture_moved_with_keys_and_put_back() {
 
     h.get_by_label(POINT).focus();
     settle(&mut h);
-    h.key_press(egui::Key::ArrowRight);
+    h.key_press(Key::ArrowRight);
     settle(&mut h);
     assert!((fit(&h, "wall-left").focus.x - at.x - 0.01).abs() < 1e-6);
     assert_eq!(undo_len(&h), steps + 2);
@@ -124,7 +124,7 @@ fn a_double_click_puts_the_point_back_as_one_undo_step() {
             pos: spot,
             button: egui::PointerButton::Primary,
             pressed,
-            modifiers: egui::Modifiers::NONE,
+            modifiers: Modifiers::NONE,
         });
         h.step();
     }

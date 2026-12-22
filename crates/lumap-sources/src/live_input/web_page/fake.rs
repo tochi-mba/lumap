@@ -166,10 +166,12 @@ impl LineHelper for FakeDesktop {
                 desk.slow.clone().filter(|(word, _)| is(word)),
             )
         };
-        while hangs {
-            std::thread::sleep(Duration::from_millis(2));
-            if lock(&self.0).ended != ended {
-                return Err("ended".into());
+        if hangs {
+            loop {
+                std::thread::sleep(Duration::from_millis(2));
+                if lock(&self.0).ended != ended {
+                    return Err("ended".into());
+                }
             }
         }
         if let Some((_, long)) = slow {

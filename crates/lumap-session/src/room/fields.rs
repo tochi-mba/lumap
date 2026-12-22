@@ -102,7 +102,7 @@ pub fn compute(scan: &ScanData, size: (u32, u32)) -> RoomFields {
         let Some(cam) = scan.map.get(px, py) else {
             return 0;
         };
-        shadow.at(cam.x.round() as i64, cam.y.round() as i64)
+        shadow.at(cam.x.floor() as i64, cam.y.floor() as i64)
     });
     let optics = scan.room_optics();
     RoomFields::compute(&Layers {

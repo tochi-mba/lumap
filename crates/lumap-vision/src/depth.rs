@@ -544,8 +544,8 @@ fn invert_corr_to_projector(corr: &Correspondence) -> Vec<Option<Vec2>> {
             let Some(p) = corr.get(cx, cy) else {
                 continue;
             };
-            let px = p.x.round() as i64;
-            let py = p.y.round() as i64;
+            let px = p.x.floor() as i64;
+            let py = p.y.floor() as i64;
             if px < 0 || py < 0 || px >= i64::from(corr.proj_w) || py >= i64::from(corr.proj_h) {
                 continue;
             }

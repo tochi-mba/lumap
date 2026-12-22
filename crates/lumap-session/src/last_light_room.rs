@@ -74,7 +74,10 @@ impl Editor {
         };
         let room = LastLightRoom {
             empty_minutes: self.empty_room_minutes(),
-            clock_waits: self.known_hour().is_none() && !localtime::unknown(),
+            // An hour held by hand needs no clock.
+            clock_waits: self.held_hour.is_none()
+                && self.known_hour().is_none()
+                && !localtime::unknown(),
             asleep,
             over,
             scans,

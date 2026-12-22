@@ -602,8 +602,7 @@ fn build_single_projector_cache(editor: &Editor, id: &str) -> CachedStaticScan {
         for x in 0..dims[0] {
             let px = (u64::from(x) * u64::from(scan.corr.proj_w)) / u64::from(dims[0]);
             if let Some(c) = scan.map.reading(px as u32, py as u32) {
-                let cx = (c.x.round() as u32).min(cw - 1);
-                let cy = (c.y.round() as u32).min(ch - 1);
+                let (cx, cy) = lumap_vision::correspondence::pixel_near(c, cw, ch);
                 wb_white.push(scan.white.get(cx, cy));
                 wb_black.push(scan.black.get(cx, cy));
             } else {

@@ -2588,9 +2588,6 @@ Always let this phone open web pages
 Leave it
 No, not now
 Open it
-Open it and let this phone work it
-Paste a link, such as a YouTube film
-Put web page on the wall
 Show the link as a QR code
 Stop opening it
 Web page
