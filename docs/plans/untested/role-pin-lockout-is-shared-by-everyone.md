@@ -85,3 +85,41 @@ Lines most likely not to compile or pass: `server.tls_relay_port` in
   N seconds." (one second: "1 second"; from 120 seconds up: "N minutes", rounded up), with the button
   off until 0, then "You can try again now." Without that change the words still show, standing still.
 - The owner's line on the computer, and a place for the owner among the 64 secure connections.
+
+## Second reading 2026-12-22
+
+By an agent that did not write it. Nothing was compiled or run in Rust; `node --test tests/remote/*.mjs`: 227
+pass. The odds are from replaying the two rules in a small script, greedy guessing, a fresh start.
+
+**The odds** (PINs are 6 digits, a million of them; a right one may give the Full role):
+
+| In 10 minutes | Role PIN | Session PIN |
+|---|---|---|
+| one address | 25 guesses, 1 in 40 000 | 25, 1 in 40 000 |
+| one address that also holds the Room link | 50, 1 in 20 000 | 25 |
+| 254 addresses | about 1400 to 1600, 1 in 600 to 730 | 6350, 1 in 157 |
+| 254 addresses that also hold the Room link | about 2650 to 2850, 1 in 350 to 380 | 6350 |
+
+Before this change a role PIN gave everybody together 100 guesses, 1 in 10 000. So this change is weaker against
+many addresses, as the to-do foresaw. The session PIN beside it was weaker still already, and one typed PIN is
+tried against both.
+
+"About 1600 guesses" and "changes after 10 wrong tries" are both true, of two PINs: the role PIN never
+changes; the session PIN does, and that does not slow a guesser, as each guess is 1 in a million either way.
+1 in 600 is too much for the Full role. Waits cannot mend it without letting a guest lock the owner out;
+two digits more do, for both PINs: to-do `pairing-pins-of-eight-digits`, for the lead's yes.
+
+**Checked:** a waiting phone's PIN is not looked at, so a wait says nothing about it; the comparison is `ct_eq`
+over every PIN, and no answer names a role before the PIN is right. A right PIN when no more phones fit is
+told apart (503), but it is used up, as before. No forwarded header is read anywhere; the address is the socket's, or the
+one lumap's own https relay names on 127.0.0.1, which only a program on this computer could forge. The server listens on
+IPv4 only, so nobody has addresses without end; if IPv6 comes, `PinFrom` must count by /64.
+At address 1025 only new phones with no link wait, for role PINs only: the QR code and the session PIN still let them in.
+There is always a way in from the computer: scan the full link's code. The page does not say so while it waits; for
+the page's writer, with the countdown.
+
+**Fixed:** the top of `pin_guard.rs` said nobody can guess a PIN, and left out what a link adds.
+
+**For the lane, first:** `cargo check -p lumap-control --all-features --tests`, then the commands above. Most likely to fail
+to compile: `pub(in crate::web) use` in `phones.rs`, `[192, 0, 2, 1].into()` as an `IpAddr` in the tests, and
+`redeem_pin`'s one argument more in the two other crates.

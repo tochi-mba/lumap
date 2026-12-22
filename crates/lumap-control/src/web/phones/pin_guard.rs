@@ -1,4 +1,4 @@
-//! How often a wrong PIN may be typed, and by whom, so nobody can guess one and nobody can
+//! How often a wrong PIN may be typed, and by whom, so guessing one is slow and nobody can
 //! keep somebody else from typing a right one.
 //!
 //! Two rules, and each wait is only ever for the phone that typed wrong:
@@ -13,8 +13,9 @@
 //! guests do; the Full link is not slowed by the overall limit either.
 //!
 //! What it costs: an address is all lumap knows of a phone with no such link, so guests behind
-//! one router wait together. Somebody holding many addresses gets a few guesses from each: at
-//! most about 1600 in a PIN's 10 minutes for 254 addresses, of a million PINs. Past
+//! one router wait together. In a PIN's 10 minutes one address gets 25 guesses of a million, and
+//! 254 addresses about 1600 together, 1 in 600; each link of the house they also hold adds as
+//! many places again. Waits alone cannot better that without locking others out. Past
 //! [`MAX_PLACES`] addresses with a wrong PIN in the last quarter of an hour a new address is
 //! told to wait, since letting it guess would let addresses without end guess without end.
 

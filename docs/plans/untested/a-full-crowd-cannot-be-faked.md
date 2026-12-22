@@ -76,3 +76,21 @@ seconds.
 - `tests/remote/crowd.test.mjs` still names the old words, "Crowd voting is full right now.", as a made-up
   answer: it passes, but should say the new ones.
 - The owner's line on the remote card.
+
+## Second reading 2026-12-22
+
+By an agent that did not write it; nothing compiled or run. Nothing to fix.
+
+- **Can one phone throw out other people's votes by joining again and again?** Not on a home network, where each phone
+  has its own address: a place in use is only taken from an address that holds at least two more than the
+  newcomer's, so a guest with one place never loses it while they vote. Against more than 128 guests behind one
+  router, a script outside it can take places until both sides hold half, once, and each lost vote is lost without a word on
+  that phone. After that every join is refused.
+- **A script behind the guests' own router** that votes with every place every round does shut new guests there out. It
+  must send 256 votes every 10 seconds. That is the writer's own doubt, and is right; nothing lumap knows tells them apart.
+- A guest's place that is unused or quiet can go to a script that votes with all of its own; the guest's next vote takes one
+  back from it.
+- Read as the compiler: `spawn(one)` (the closure holds only references, so it is `Copy` and `Send`), `min_by_key` (its key
+  borrows nothing), every match on `CrowdRouteAction`, and that an action is wrapped once (Watch goes its own way).
+- For the lane: `cargo check -p lumap-control --all-features --tests`, then the commands above. The slowest is the socket
+  test; if it fails, look first at its time.
