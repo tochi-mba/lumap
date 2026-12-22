@@ -73,4 +73,8 @@ these notes* once for your own shows.
 
 Another program can change the show too, through the [lab](../developers/lab.md) or over
 [MCP](../developers/mcp.md). *Pause the lab*, on the pill with its name at the top of the window,
-stops it at once, also during a show, and *Resume* lets it start again.
+stops it at once, also during a show, and *Resume* lets it start again. It stops the Co-Pilot too:
+what it still had to do is dropped, and its panel says so. While paused you can still ask it
+something, and it changes nothing. Phones and their links are not paused. To stop them, press
+*Stop remote* on the *Phone remote* card (Perform, Control), or *Remove* beside a phone there. If
+you close lumap while it is paused, it starts paused.

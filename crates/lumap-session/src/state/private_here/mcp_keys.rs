@@ -1,6 +1,7 @@
 //! The keys that let an outside AI in over MCP, one for each profile. They are kept in this
 //! computer's settings, so an AI set up once is let in after a restart too, until its key is
-//! revoked. No show holds them, and none is ever logged or said.
+//! revoked. No show holds them, and none is ever logged or said. Beside them stands whether a
+//! person has the programs paused, so a restart never lets one go on.
 
 use crate::state::Editor;
 use lumap_control::mcp::McpProfile;
@@ -16,12 +17,56 @@ pub const REVOKED: &str =
     "Revoked the key: whoever has it is refused now. Copy the set-up again for an AI you still \
      want to let in.";
 
+/// Why the programs are paused when lumap starts: they were when it closed.
+pub const STARTS_AS_LEFT: &str =
+    "They were paused when lumap closed, so they still are. Press Resume to let them go on.";
+
+/// Why the programs are paused when lumap starts: nobody can tell whether they were.
+pub const STARTS_UNREAD: &str =
+    "lumap could not read this computer's settings (this-computer.toml) when it started, so it \
+     cannot tell whether you had them paused. Press Resume to let them go on.";
+
 impl Editor {
+    /// Why the programs that work here are paused as lumap starts, or `None` when they are not.
+    /// A file that is there and cannot be read may hold an AI's key and a Pause: that counts as
+    /// paused.
+    pub fn programs_start_paused(&mut self) -> Option<&'static str> {
+        if self.here.unread {
+            self.here.read_again();
+        }
+        if self.here.book.programs_paused {
+            Some(STARTS_AS_LEFT)
+        } else {
+            (self.here.unread || self.here.damaged).then_some(STARTS_UNREAD)
+        }
+    }
+
+    /// Keeps that a person paused the programs that work here, or let them go on, for the next
+    /// start. False when it is not on the disk: try again later, without `wait` (then a file
+    /// another lumap holds is not waited for).
+    pub fn keep_pause(&mut self, paused: bool, wait: bool) -> bool {
+        let hurry = self.here.hurry;
+        self.here.hurry |= !wait;
+        let kept = self.here.change(|book| book.programs_paused = paused);
+        self.here.hurry = hurry;
+        self.here.book.programs_paused = paused;
+        self.here.damaged = false;
+        if let Err(why) = &kept {
+            log::warn!("whether the programs are paused is not kept yet: {why}");
+        }
+        kept.is_ok()
+    }
+
     /// Gives the remote just started the keys this computer kept, and keeps those that are new.
     pub(in crate::state) fn bring_mcp_keys_back(&mut self) {
         // Read again: another window may have revoked one since.
         self.here.read_again();
+        // Before an old key opens anything.
+        let paused = self.programs_start_paused().is_some();
         let Some(remote) = &self.remote else { return };
+        if paused {
+            remote.set_mcp_paused(true);
+        }
         let was = self.here.book.mcp_keys.clone();
         remote.put_mcp_keys(&was);
         let mine = remote.mcp_keys();

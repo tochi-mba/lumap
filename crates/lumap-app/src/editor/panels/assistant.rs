@@ -247,6 +247,16 @@ pub fn show(
                             .color(MUTED),
                     );
                 }
+                if assistant.paused() {
+                    ui.label(
+                        RichText::new(
+                            "Paused: you paused the programs here. Claude can still look and \
+                             answer, and changes nothing until you press Resume.",
+                        )
+                        .small()
+                        .color(LIVE),
+                    );
+                }
                 if !assistant.queued_prompts.is_empty() {
                     ui.add_space(4.0);
                     let next = assistant

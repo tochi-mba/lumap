@@ -16,6 +16,7 @@ What Pause does to each thing a program can do. "Dropped" means answered `423` (
 | `locate_controller` | refused | dropped, its beacon goes off |
 | Screenshots, widget tree, state, scans, logs, rig, activity, frame lint, vision reads | answered | answered |
 | MCP command and companion tools | refused | dropped and answered |
+| lumap's own Co-Pilot | its commands are refused; a question is answered | the run ends, its card, steps and questions are dropped |
 | MCP `tools/list`, reads, `lumap_preview` (tries without running) | answered | answered |
 
 Left as they are: edits already made, a cue, game, show or ambient scene already started,
@@ -79,8 +80,7 @@ release is a click (the test's first round shows that it is one).
   untouched.
 - A check a person pressed that runs through the same lab code (close-up, glare, proof) goes on
   and may be started while paused (fixed in the second reading).
-- Not stopped: a program with a phone link's token on the HTTP companion API, and lumap's own
-  Co-Pilot. Both count as something else than the lab today.
+- Not stopped, as decided: phones, and a program with a phone link's token on the HTTP companion API.
 - Actions with no wait between them all run in one frame, so Pause cannot come between them.
 - A proof run dropped half way leaves the cue it had gone to.
 - A kept key lives longer than one that was new at each start. It is in `this-computer.toml`
@@ -90,7 +90,6 @@ release is a click (the test's first round shows that it is one).
   and an error card say so and what to do. A second lumap window keeps the old key until its remote starts again.
 - A held button is let up without a click by moving the mouse 12 points away and back, which
   relies on egui's rule of 6 points.
-- The pill is not drawn on the home and first-light screens.
 - The pause tests clear `open_outputs` before they click, because the harness draws the
   projector's window over the panels.
 
@@ -148,10 +147,8 @@ Tests added: `what_a_person_asked_for_goes_on_and_may_start_while_the_lab_is_pau
 
 ### Not decided by reading
 
-- "Paused" is not kept through a restart, while a key now is. On the to-do, first.
 - With a phone link's token a program can still do all that link's role may, up to cues, levels,
-  Blackout and the companion for the full link. The Co-Pilot can still run every step of a plan a
-  person approved, edits included.
+  Blackout and the companion for the full link. Decided: left as it is.
 - A countdown that a program's GO began goes on. `lab_scan` stays true after the lab's scan is done,
   so Pause can also end a reveal a person then plays again (a few seconds of picture).
 
@@ -186,3 +183,56 @@ cargo test -p lumap-app lab_pill_tests
 Most likely to fail to compile: `lab/pause.rs` (`stop_everything`'s moves out of `Wait`),
 `private_here/mcp_keys.rs` (`remote` borrowed beside `self.here`), `web/mcp_gate.rs` (who may see
 `McpGate`). `web/mod.rs` is at 999 lines: one more is all it takes.
+
+### The lead's decisions after the second reading
+
+By reading only: nothing was compiled or run.
+
+- **A pause outlives a restart.** `programs_paused` stands beside the keys in `this-computer.toml`,
+  written in the frame Pause or Resume is pressed, and again every 3 seconds without waiting while
+  it cannot be (an error card says so). lumap starts paused when it is set. It also starts paused
+  when the file is there and cannot be read, or made no sense: whether an AI key exists stands in
+  that same file, so it cannot be asked. The pill's card says which of the two it was. The MCP gate
+  is closed as the remote starts, before an old key is put back.
+- **The Co-Pilot is paused.** Its commands reach the editor in one place,
+  `AssistantState::service_tools`. The one other thing it does is `save_note`, on the run's own
+  thread after a yes to its card: Pause ends the run, and no yes is taken while paused.
+- **Phones are left alone.** The pill's card and hover text, and three guide pages, say so and name
+  *Stop remote* and *Remove*.
+- **The pill is on home and in first light**: the same widget, from one more place in `frame.rs`.
+
+Tests: `cargo test -p lumap-session mcp_keys` (`a_pause_outlives_a_restart_and_an_ai_is_refused_from_the_start`,
+`a_file_that_cannot_be_read_or_made_no_sense_starts_paused`), `cargo test -p lumap-session assistant_pause`,
+`cargo test -p lumap-app lab_pause_tests` (four new at its end). The pause tests have a settings
+folder of their own now: with the shared one, a Pause in one test would start the others paused.
+
+By hand: pause, end lumap from the task manager, start it: the pill says *paused* and why. Ask the
+Co-Pilot for a change, press Pause while it works: its panel says that you paused it.
+
+### For the last reader
+
+Mine, so not yet read by anybody else: `eeb279af`, and the commit with the subject "the lead's
+decisions after the second reading". Lines are as of that commit.
+
+- `lumap-app/src/editor/lab/pause.rs`: `paused_as_left` and `keep_pause` 26-68, the error card for a
+  key 74-77, `keep_programs_paused` 88-97, kept waits 127-130, `by_person` 192-214, the waiting
+  recording in `give_back` 234-240
+- `lab/mod.rs`: `submit_from_screen` 269-278, the gate 377-378. `lab/activity.rs` 43-46, 77-78, 239.
+  `lab/act.rs` 449, 453. `lab/images/mod.rs` 704-709. `live_gamepad.rs` 346-375
+- `copilot.rs` 27-28, `frame.rs` 790-792, `editor/mod.rs` 468
+- `panels/lab_pill.rs`: `PHONES_GO_ON` and `strip` 11-36, words 75-78 and 121-130, Resume 107-110.
+  `panels/command_palette.rs` 604-608, `panels/assistant.rs` 250-259
+- `lumap-control/src/lab/mod.rs` 404-414, 693-712. `web/mcp_gate.rs` 157-161, `web/mcp_route.rs` 93-100
+- `lumap-session/src/assistant_pause.rs` (all), `assistant.rs` 359-360, 666-669, 797-799
+- `state/private_here/mcp_keys.rs` 11-59, 64-69, 93-107, `store.rs` 134, `this_computer.rs` 147-150
+
+Three ways it could still be wrong:
+
+1. **What the Co-Pilot or a program already started.** Only steps are stopped. A scan the Co-Pilot
+   began goes on using the wall, and a note whose card got its yes just before Pause may still be
+   written by the run's thread.
+2. **Two lumap windows share one note.** Resume in one writes "not paused" while the other still is:
+   if that one restarts, it starts unpaused. A pause in one does not reach the other either.
+3. **Who asked.** `submit_from_screen` calls a request a person's unless the lab made the last input.
+   If a program's click and the button's effect are frames apart with a person's input between
+   them, its request counts as the person's and goes past Pause.

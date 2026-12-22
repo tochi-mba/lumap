@@ -465,6 +465,7 @@ impl LumapApp {
             party: party::PartyUi::default(),
         }
         .on_initial_workspace()
+        .paused_as_left()
     }
 
     /// Opens the workspace that matches the project's readiness.

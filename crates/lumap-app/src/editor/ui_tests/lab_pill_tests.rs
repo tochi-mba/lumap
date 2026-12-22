@@ -3,15 +3,15 @@
 
 #![allow(clippy::unwrap_used)]
 
+use super::lab_pause_tests::{at, own_computer};
 use super::{click, harness, settle};
-use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use lumap_control::lab::{Action, LabRequest, Pending, Reply};
-use lumap_core::project::demo_project;
 
 #[test]
 fn lab_pill_client_name_pause_423_toasts_and_show_mode_line_work() {
-    let mut h = harness(Editor::new(demo_project(), None));
+    let pc = own_computer();
+    let mut h = harness(at(&pc));
     assert!(
         h.query_by_label("Lab").is_none(),
         "pill hidden until active"

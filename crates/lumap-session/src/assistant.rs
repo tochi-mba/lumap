@@ -356,6 +356,8 @@ pub struct AssistantState {
     pub phone_events: Vec<serde_json::Value>,
     /// Approved steps waiting for the person at the editor to finish what they are doing.
     pub waiting: VecDeque<ToolJob>,
+    /// A person has the programs paused (see `assistant_pause`).
+    pub(crate) paused: bool,
     /// The current run answers a message typed to the companion (see `assistant_companion`).
     pub companion: super::assistant_companion::CompanionRun,
     /// Prompts queued while another run or approval card is active (Phone Ask / desktop).
@@ -399,6 +401,7 @@ impl Default for AssistantState {
             phone_seq: 0,
             phone_events: Vec::new(),
             waiting: VecDeque::new(),
+            paused: false,
             companion: super::assistant_companion::CompanionRun::default(),
             queued_prompts: VecDeque::new(),
             companion_history: VecDeque::new(),
@@ -660,6 +663,10 @@ impl AssistantState {
             self.last_error = Some("Show is live: the Co-Pilot is read-only.".into());
             return Ok(());
         }
+        if allow && self.paused {
+            self.last_error = Some(super::assistant_pause::NOT_WHILE_PAUSED.into());
+            return Ok(());
+        }
         if allow && from != YesFrom::Computer && self.companion.card_needs_computer(&pending.id) {
             self.last_error = Some(NEEDS_YES_AT_COMPUTER.into());
             return Err(NEEDS_YES_AT_COMPUTER.into());
@@ -787,6 +794,9 @@ impl AssistantState {
         let mut done = Vec::new();
         let mut still = VecDeque::new();
         while let Some(job) = self.waiting.pop_front() {
+            let Some(job) = self.unless_paused(job) else {
+                continue;
+            };
             match job {
                 ToolJob::Preview { call, reply } => {
                     let mut tools = BusTools {

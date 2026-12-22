@@ -24,7 +24,7 @@ mod words;
 pub use addresses::AskedAddress;
 pub use apps::AppManners;
 pub use camera_passwords::use_this_computers_password_store;
-pub use mcp_keys::{KEY_NOT_KEPT, REVOKED};
+pub use mcp_keys::{KEY_NOT_KEPT, REVOKED, STARTS_AS_LEFT, STARTS_UNREAD};
 pub use words::{plain_name, travels_in_clear};
 
 use super::readiness::{Check, Fix};
@@ -217,6 +217,8 @@ pub struct Here {
     tell: Option<String>,
     /// The file could not be read yet: it is tried again every few seconds.
     unread: bool,
+    /// The file made no sense when it was opened: whether the programs were paused is not known.
+    damaged: bool,
     /// A show is running: the file is tried once, not waited for.
     hurry: bool,
     /// The cameras the open show opens (`addresses`).

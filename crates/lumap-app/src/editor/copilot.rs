@@ -24,6 +24,8 @@ pub const SPEND_PART: &str = "saving what the Co-Pilot spent today";
 impl LumapApp {
     /// Services the Co-Pilot's pending tool steps and drains its events.
     pub(super) fn tick_copilot(&mut self, now: Instant, clock: f64) {
+        // Every step runs below, so the frame Pause is pressed in is the last with one.
+        self.live.assistant.set_paused(self.panels.lab.paused);
         let plugin = self.lab.plugin_handle();
         let busy = plugin
             .lock()

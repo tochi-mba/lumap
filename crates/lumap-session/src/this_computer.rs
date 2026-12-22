@@ -1,6 +1,6 @@
 //! What belongs to this computer and never to a show: the smart home's access tokens, the
 //! apps whose notifications count as safety alerts, which addresses each show's rules may
-//! call, which cameras at an address lumap may open, and the keys of outside AIs. Kept in
+//! call, which cameras at an address lumap may open, the keys of outside AIs and whether they are paused. Kept in
 //! `this-computer.toml` beside the settings and `consents.toml`, readable by this user only (`lumap_control::platform::write_owner_only`).
 //!
 //! The file is plain text: whoever can read this user's files can read it, and nothing here
@@ -144,6 +144,10 @@ pub struct ThisComputer {
     /// (`state::private_here`).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub mcp_keys: BTreeMap<String, String>,
+    /// A person paused the programs that work here and has not pressed Resume: lumap starts with
+    /// them paused.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub programs_paused: bool,
     /// The apps that sent notifications here and what each may put on the wall, by
     /// [`lumap_core::notice_manners::app_key`].
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -167,6 +171,7 @@ impl fmt::Debug for ThisComputer {
             .field("tokens", &tokens)
             .field("addresses", &self.addresses.len())
             .field("camera_passwords", &self.camera_passwords.len())
+            .field("programs_paused", &self.programs_paused)
             .field("shows", &self.shows.len())
             .finish_non_exhaustive()
     }

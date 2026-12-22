@@ -463,8 +463,18 @@ When the person at the editor clicks **Pause the lab**:
 - What was already done stays: edits (Undo takes them back), a cue, a game or an ambient scene
   that runs, and projector windows that are open.
 
+- lumap's own Co-Pilot stops too: the step it is in is its last, the steps, questions and approval
+  cards that wait are dropped, and its panel says that you paused it. While paused it still answers
+  a question, and changes nothing. A scan or a cue it had already started goes on.
+
+Phones and their links are not paused. To stop them, press **Stop remote** on the *Phone remote*
+card (Perform, Control), or **Remove** beside a phone there.
+
 Only a person at the computer can press **Resume**: a click from the lab or from a phone's
-trackpad does not count.
+trackpad does not count. lumap remembers a pause on this computer: after it is closed, crashes or
+updates it starts paused, and the pill says why. It also starts paused when it cannot read
+`this-computer.toml`, because it cannot tell then. The pill is on every screen once a program has
+worked here.
 
 After **Resume**, read the state and send what is still wanted.
 

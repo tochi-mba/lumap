@@ -966,7 +966,7 @@ pub mod first_light;
 pub mod follow_wizard;
 pub mod golive;
 mod inspectors;
-mod lab_pill;
+pub(in crate::editor) mod lab_pill;
 pub mod lab_progress;
 pub mod looks;
 pub mod looks_wrong;

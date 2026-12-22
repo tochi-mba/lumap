@@ -8,6 +8,32 @@ use crate::editor::web_page_ui::refuse_all_but_a_person;
 use eframe::egui::{self, RichText, Stroke};
 use std::time::{Duration, Instant};
 
+/// What Pause leaves alone, and how to stop that.
+pub const PHONES_GO_ON: &str =
+    "Phones and their links are not paused. To stop them, press Stop remote on the Phone remote \
+     card (Perform, Control), or Remove beside a phone there.";
+
+/// The pill in a line of its own at the top, for the screens without a top bar: home and first
+/// light. Nothing while no program has worked here.
+pub fn strip(ui: &mut egui::Ui, state: &mut PanelState, now: Instant) {
+    if !state.lab.shown() {
+        return;
+    }
+    egui::Panel::top("lumap-lab-strip")
+        .frame(
+            egui::Frame::new()
+                .fill(crate::theme::INK)
+                .inner_margin(egui::Margin::symmetric(12, 6)),
+        )
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    pill_and_popover(ui, state, now);
+                });
+            });
+        });
+}
+
 /// Renders the top-bar Lab pill (using `SIGNAL` tone) and, when clicked open, the activity
 /// popover with Pause/Resume and the last 50 recorded lab entries.
 #[allow(clippy::too_many_lines)]
@@ -46,10 +72,10 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
     .fill(fill)
     .stroke(Stroke::new(1.0, stroke_color));
 
-    let resp = ui.add(btn).on_hover_text(
-        "A program works here: the lab, or an AI app over MCP. Click to see what it did, or \
-             to pause it.",
-    );
+    let resp = ui.add(btn).on_hover_text(format!(
+        "A program works here: the lab, an AI app over MCP or the Co-Pilot. Click to see what it \
+         did, or to pause it. {PHONES_GO_ON}"
+    ));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let btn_rect = resp.rect;
     if resp.clicked() {
@@ -92,12 +118,16 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
                 if state.lab.paused {
                     ui.label(
                         RichText::new(
-                            "Paused: programs and AI apps can read the show, but not change it, \
-                             use the wall or take a photo. What waited was dropped.",
+                            "Paused: programs, AI apps and the Co-Pilot can read the show, but \
+                             not change it, use the wall or take a photo. What waited was dropped.",
                         )
                         .small()
                         .color(crate::theme::LIVE),
                     );
+                    if let Some(why) = state.lab.paused_why {
+                        ui.label(RichText::new(why).small().color(crate::theme::LIVE));
+                    }
+                    ui.label(RichText::new(PHONES_GO_ON).weak().small());
                 }
                 ai_keys(ui, &mut state.lab, false);
                 if let Some(upcoming) = &state.lab.upcoming {

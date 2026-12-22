@@ -5,6 +5,10 @@
 //! back, and nothing of it runs on Resume. What a person started with a button in the editor
 //! goes on, and may be started while the programs are paused (`Pending::by_person`).
 //!
+//! Whether they are paused is kept on this computer in the frame it changes: lumap starts as it was
+//! left, however it ended, and only a person's Resume lets them go on. lumap's own Co-Pilot is
+//! paused in `copilot.rs`, where its steps run. Phones are not.
+//!
 //! What a program finished before stays as it is: its edits (Undo takes them back), the cue it
 //! started, a projector window it opened.
 
@@ -19,7 +23,49 @@ use std::time::{Duration, Instant};
 /// What every refused or dropped request is told first.
 const PAUSED: &str = "Paused at the editor";
 
+/// How soon Pause or Resume is written again when it could not be.
+const KEEP_AGAIN: Duration = Duration::from_secs(3);
+
+/// Said when a Pause is not on the disk.
+const NOT_KEPT: &str =
+    "The programs are paused, but this computer's settings (this-computer.toml) could not be \
+     written. lumap keeps trying. If it closes or restarts before that, they are not paused any \
+     more.";
+
 impl LumapApp {
+    /// lumap as it was left: with the programs paused if they were, or if nobody can tell.
+    pub(in crate::editor) fn paused_as_left(mut self) -> Self {
+        let why = self.editor.programs_start_paused();
+        let lab = &mut self.panels.lab;
+        lab.paused = why.is_some();
+        lab.paused_why = why;
+        // Known from the file, or to be written as soon as it can be.
+        lab.stopped = lab.paused;
+        lab.keep_pause_at = why.map(|_| Instant::now());
+        self
+    }
+
+    /// Writes down that the programs are paused, or not, for the next start: at once when it
+    /// `changed`, and again every few seconds while it cannot be written.
+    fn keep_pause(&mut self, changed: bool, now: Instant) {
+        let lab = &mut self.panels.lab;
+        if changed {
+            lab.keep_pause_at = Some(now);
+        }
+        if lab.keep_pause_at.is_none_or(|at| now < at) {
+            return;
+        }
+        let paused = lab.paused;
+        if self.editor.keep_pause(paused, changed) {
+            self.panels.lab.keep_pause_at = None;
+            return;
+        }
+        self.panels.lab.keep_pause_at = Some(now + KEEP_AGAIN);
+        if changed && paused {
+            self.panels.error = Some(NOT_KEPT.into());
+        }
+    }
+
     /// Carries the person's Pause, Resume and Revoke to every program. Called once a frame after
     /// the panels and before the projector windows, so the frame Pause is pressed in is the last
     /// that shows anything of a program's on the wall.
@@ -43,7 +89,12 @@ impl LumapApp {
         if self.live.record_next.is_none() && std::mem::take(&mut self.panels.lab.recording_next) {
             self.panels.lab.recording = self.record.active();
         }
-        if std::mem::replace(&mut self.panels.lab.stopped, paused) || !paused {
+        let was = std::mem::replace(&mut self.panels.lab.stopped, paused);
+        if !paused {
+            self.panels.lab.paused_why = None;
+        }
+        self.keep_pause(was != paused, now);
+        if was || !paused {
             return;
         }
         let mut lab = std::mem::take(&mut self.lab);

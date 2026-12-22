@@ -131,6 +131,7 @@ impl Here {
         match dir.map(ThisComputer::open) {
             Some(Ok((book, trouble))) => {
                 here.book = book;
+                here.damaged = trouble.is_some();
                 here.opening.extend(trouble);
             }
             Some(Err(why)) => {

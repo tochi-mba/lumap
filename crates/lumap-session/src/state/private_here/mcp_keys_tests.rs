@@ -135,3 +135,70 @@ fn a_damaged_or_shared_key_in_the_file_is_never_used() {
     assert!(now.iter().all(|k| k.len() == 32 && k != same), "{now:?}");
     assert_eq!(keys(&pc.start()), now, "the new ones are kept instead");
 }
+
+/// What a tool call that would change something is answered over the real socket.
+fn say_something(e: &Editor) -> String {
+    use std::io::{Read, Write};
+    let remote = e.remote.as_ref().unwrap();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], remote.addr().port()));
+    let key = remote.mcp_token(McpProfile::Studio);
+    let call = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"companion_say","arguments":{"text":"hello"}}}"#;
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
+    write!(
+        s,
+        "POST /api/companion/mcp HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {key}\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{call}",
+        call.len()
+    )
+    .unwrap();
+    let mut raw = String::new();
+    s.read_to_string(&mut raw).unwrap();
+    raw
+}
+
+/// Without the note beside the keys an AI paused yesterday is let in again by a restart, before
+/// anybody pressed Resume.
+#[test]
+fn a_pause_outlives_a_restart_and_an_ai_is_refused_from_the_start() {
+    let pc = Computer::new();
+    let mut e = pc.start();
+    assert_eq!(e.programs_start_paused(), None);
+    assert!(e.keep_pause(true, true));
+    drop(e);
+
+    let mut e = pc.start();
+    assert_eq!(e.programs_start_paused(), Some(STARTS_AS_LEFT));
+    let said = say_something(&e);
+    assert!(said.contains("Paused at the editor"), "{said}");
+    assert!(e.remote.as_ref().unwrap().drain().is_empty());
+    // The remote off and on: still paused.
+    e.set_remote_port_in(0, None).unwrap();
+    e.set_remote_port_in(free_port(), None).unwrap();
+    assert!(say_something(&e).contains("Paused at the editor"));
+    assert!(e.keep_pause(false, true));
+    drop(e);
+
+    let mut e = pc.start();
+    assert_eq!(e.programs_start_paused(), None);
+    assert!(!say_something(&e).contains("Paused at the editor"));
+}
+
+#[test]
+fn a_file_that_cannot_be_read_or_made_no_sense_starts_paused() {
+    let pc = Computer::new();
+    std::fs::create_dir_all(pc.settings().join(FILE_NAME)).unwrap();
+    let mut e = pc.start();
+    assert_eq!(e.programs_start_paused(), Some(STARTS_UNREAD));
+    assert!(say_something(&e).contains("Paused at the editor"));
+    assert!(!e.keep_pause(true, false), "it cannot be written either");
+    drop(e);
+
+    std::fs::remove_dir(pc.settings().join(FILE_NAME)).unwrap();
+    std::fs::write(pc.settings().join(FILE_NAME), "programs_paused = tr").unwrap();
+    let mut e = pc.start();
+    assert_eq!(e.programs_start_paused(), Some(STARTS_UNREAD));
+    assert!(e.keep_pause(false, true));
+    assert_eq!(e.programs_start_paused(), None);
+}

@@ -40,6 +40,10 @@ pub struct LabUiState {
     pub active: bool,
     /// True while the user clicked `"Pause the lab"` (`423` on mutating requests).
     pub paused: bool,
+    /// Why the programs are paused when nobody pressed Pause since lumap started.
+    pub paused_why: Option<&'static str>,
+    /// When Pause or Resume is written down for the next start: not written yet while set.
+    pub keep_pause_at: Option<Instant>,
     /// What was under way when Pause was pressed has been stopped.
     pub stopped: bool,
     /// Last sanitized `X-Lumap-Lab-Client` header seen (e.g. `"Claude"`).
