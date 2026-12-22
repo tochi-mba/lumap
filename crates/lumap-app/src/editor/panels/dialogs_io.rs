@@ -10,8 +10,9 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 use std::time::Duration;
 
-/// Something a worker has the drawing thread do at its next frame. It must not wait.
-pub type FrameJob = Box<dyn FnOnce() + Send>;
+/// Something a worker has the drawing thread do at its next frame. It must not wait. It is given
+/// the editor's own window, which a box belongs to (none in a test).
+pub type FrameJob = Box<dyn FnOnce(Option<&eframe::Frame>) + Send>;
 /// Where a worker leaves its [`FrameJob`]s.
 pub type FrameDoor = Sender<FrameJob>;
 
@@ -125,15 +126,19 @@ fn open_here(kind: Kind, ask: Ask) -> Vec<PathBuf> {
 }
 
 /// Opens a box and returns at once; its answer comes later. On macOS this must be called on the
-/// drawing thread, with the window's event loop running.
-fn open_now(kind: Kind, ask: Ask) -> Answer {
+/// drawing thread, with the window's event loop running. The box belongs to the `editor`'s
+/// window: with none given the system may hang it on a projector's.
+fn open_now(kind: Kind, ask: Ask, editor: Option<&eframe::Frame>) -> Answer {
     fn one(file: impl Future<Output = Option<rfd::FileHandle>> + Send + 'static) -> Answer {
         Box::pin(async move {
             let file = file.await;
             file.iter().map(|f| f.path().to_path_buf()).collect()
         })
     }
-    let dialog = told!(rfd::AsyncFileDialog::new(), ask);
+    let mut dialog = told!(rfd::AsyncFileDialog::new(), ask);
+    if let Some(editor) = editor {
+        dialog = dialog.set_parent(editor);
+    }
     match kind {
         Kind::File => one(dialog.pick_file()),
         Kind::Folder => one(dialog.pick_folder()),
@@ -155,14 +160,14 @@ pub(in crate::editor) type Answer = Pin<Box<dyn Future<Output = Vec<PathBuf>> + 
 /// for its answer. None when the drawing thread would not open it (a show went live).
 pub(in crate::editor) fn opened_by_the_frame(
     door: &FrameDoor,
-    open: impl FnOnce() -> Answer + Send + 'static,
+    open: impl FnOnce(Option<&eframe::Frame>) -> Answer + Send + 'static,
 ) -> Vec<PathBuf> {
     let (tx, rx) = sync_channel(1);
-    let job = move || {
+    let job = move |editor: Option<&eframe::Frame>| {
         // It returns at once, unless the system falls back to a box that waits: a person is
         // being waited for then, and nothing hangs.
         let _waiting = crate::watchdog::ForAPerson::wait();
-        let _ = tx.send(open());
+        let _ = tx.send(open(editor));
     };
     if door.send(Box::new(job)).is_err() {
         return Vec::new();
@@ -207,7 +212,7 @@ pub struct NativeDialogs {
 impl NativeDialogs {
     fn open(&self, kind: Kind, ask: Ask) -> Vec<PathBuf> {
         match &self.door {
-            Some(door) => opened_by_the_frame(door, move || open_now(kind, ask)),
+            Some(door) => opened_by_the_frame(door, move |editor| open_now(kind, ask, editor)),
             None => open_here(kind, ask),
         }
     }

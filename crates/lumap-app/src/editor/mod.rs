@@ -960,6 +960,7 @@ impl eframe::App for LumapApp {
         }
         self.look_for_displays(ui.ctx(), frame, Instant::now());
         self.note_what_is_open();
+        self.open_asked_boxes(Some(&*frame));
         self.frame(ui);
         self.prune_gpu_caches(frame);
         self.serve_pictures(frame);

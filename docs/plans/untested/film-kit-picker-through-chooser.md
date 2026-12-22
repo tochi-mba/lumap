@@ -32,3 +32,19 @@ The brief called this `file-boxes-off-the-draw-thread`; no to-do has that name. 
 ## Left on the to-do
 - Nothing of its own. A box open when a show goes live is not closed: rfd has no call for it.
 - `one_lumap.rs` shows message boxes before the window exists; no frame waits for those.
+
+## Second reading 2026-12-22
+Read, not built or run.
+
+Checked:
+- rfd 0.16.1 on macOS: the box is made on the main thread and starts as a sheet without waiting; its future is `Send` and only holds the answer, so it may be polled on the picker's thread. The thread waits with `park` and the standard library's `Wake`: no executor, no new crate.
+- No `cfg` was added; the one question about the system is `file_dialogs_require_main_thread` in `live_input/os.rs`, one of the three places.
+- One box at a time, each with channels of its own, so an answer never reaches another request; it is dropped when the show changed or went live. Closing lumap joins nothing: the thread ends when its job is dropped, or with the process.
+- The game kit and live camera changes are the film kit's road and nothing else. `panels/mod.rs` is 999 lines: the next line there needs a split.
+
+Fixed:
+- macOS: the box is given the editor's window (`set_parent` with eframe's `Frame`), so it cannot come up on a projector's. For that, `open_asked_boxes` is called from `App::ui`, which has the `Frame`; `poll_file` only takes answers. This replaces what "Least sure of" says about the main window.
+
+Not fixed: on Windows and Linux the system places the box, as before both changes, and it may be over a projector's window outside a live show. To-do `file-box-never-over-a-projector`. The new call in `App::ui` is reached by no test: the UI tests call `frame`.
+
+For the lane, first: `cargo clippy -p lumap-app --all-targets --all-features -- -D warnings`, then the command above; the macOS job of CI builds the rest. Most likely to fail to compile: `dialogs_io.rs` (the `told!` macro over both builders; `one`, which needs rfd's `impl Future` to be `Send`), `chooser.rs` (`FrameBox`'s closure that takes a `Frame`).

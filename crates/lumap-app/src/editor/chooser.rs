@@ -61,17 +61,24 @@ impl LumapApp {
         }
     }
 
+    /// Opens the box a picker's thread asked for, where the system opens boxes on this thread
+    /// only: it is opened here, on the editor's window, and waited for there. Once a show is
+    /// live none opens any more: the job is dropped, which answers "none".
+    pub(super) fn open_asked_boxes(&mut self, frame: Option<&eframe::Frame>) {
+        let Some(pending) = self.panels.choosing.as_ref() else {
+            return;
+        };
+        for job in pending.jobs.try_iter() {
+            if !self.editor.show_mode {
+                job(frame);
+            }
+        }
+    }
+
     pub(super) fn poll_file(&mut self, ctx: &egui::Context) {
         let Some(pending) = self.panels.choosing.take() else {
             return;
         };
-        // Some systems open a box on this thread only: it is opened here and waited for there.
-        // Once a show is live none opens any more: the job is dropped, which answers "none".
-        for job in pending.jobs.try_iter() {
-            if !self.editor.show_mode {
-                job();
-            }
-        }
         match pending.reply.try_recv() {
             Err(TryRecvError::Empty) => {
                 self.panels.choosing = Some(pending);
@@ -365,7 +372,7 @@ impl FileDialogs for FrameBox {
     fn pick_folder(&mut self) -> Option<std::path::PathBuf> {
         let opened_on = std::sync::Arc::clone(&self.opened_on);
         let answered = std::sync::Arc::clone(&self.answered);
-        let open = move || -> super::panels::dialogs_io::Answer {
+        let open = move |_: Option<&eframe::Frame>| -> super::panels::dialogs_io::Answer {
             if let Ok(mut on) = opened_on.lock() {
                 on.push(std::thread::current().id());
             }
@@ -416,6 +423,7 @@ fn a_box_only_the_frame_may_open_is_opened_there_waited_for_elsewhere_and_never_
     // Polls, as each frame does, until `done`; no poll waits for the person.
     let poll_until = |app: &mut LumapApp, done: &dyn Fn(&LumapApp) -> bool| {
         for _ in 0..2000 {
+            app.open_asked_boxes(None);
             app.poll_file(&ctx);
             if done(app) {
                 return true;
