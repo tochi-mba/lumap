@@ -617,6 +617,7 @@ pub const LOOKS: &[Look] = &[
     },
     Look { name: "Anniversary", kind: GeneratorKind::Hearts, color: [1.0, 0.35, 0.55, 1.0], speed: 1.0, blend: BlendMode::Screen, audio_reactive: false, blurb: "Soft hearts drifting up the wall, beating together. For an anniversary or a first dance." },
     Look { name: "Candlelight", kind: GeneratorKind::Candle, color: [1.0, 0.62, 0.28, 1.0], speed: 1.0, blend: BlendMode::Add, audio_reactive: false, blurb: "One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove." },
+    Look { name: "Written in the steam", kind: GeneratorKind::WrittenInTheSteam, color: [0.86, 0.95, 1.0, 1.0], speed: 1.0, blend: BlendMode::Normal, audio_reactive: false, blurb: "A finger nobody has draws a heart, a smile and a flower on fogged glass. For a mirror, a window or a door." },
     Look {
         name: "Cherry blossoms",
         kind: GeneratorKind::CherryDrift,

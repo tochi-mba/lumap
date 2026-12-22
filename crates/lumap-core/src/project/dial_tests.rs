@@ -79,6 +79,7 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         [
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
+            GeneratorKind::WrittenInTheSteam,
             GeneratorKind::WindowLight
         ]
     );

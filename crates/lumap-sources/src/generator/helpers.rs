@@ -16,6 +16,7 @@
 //!   centimetres of drawn depth hold from every seat in a room; deep holes do not.
 
 use super::canvas::{smoothstep, Canvas};
+use super::library::written_in_the_steam;
 use super::{architectural, door, nature, render_live, window};
 use crate::{AudioPulse, Frame, ShowHour};
 use lumap_core::project::GeneratorKind;
@@ -79,6 +80,10 @@ pub(super) fn render_tuned(
         // It draws a quiet pulse as a lamp, as `render_live` would.
         (GeneratorKind::SomebodysInThere, Tuning { dial: Some(_), .. }) => {
             door::light(t, Canvas::new(width, height), color, pulse, tuning.dial)
+        }
+        (GeneratorKind::WrittenInTheSteam, Tuning { dial: Some(_), .. }) => {
+            let c = Canvas::new(width, height);
+            written_in_the_steam::draw(t, c, color, pulse.clamped(), tuning.dial)
         }
         _ => render_live(kind, t, color, width, height, pulse),
     }

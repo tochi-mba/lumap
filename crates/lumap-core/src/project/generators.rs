@@ -135,6 +135,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::WrittenInTheSteam => Some(Dial {
+                label: "Mist comes back after, in minutes",
+                range: (1.0, 15.0),
+                default: 3.0 / 14.0,
+                whole: true,
+            }),
             _ => None,
         }
     }
@@ -155,7 +161,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -206,6 +212,7 @@ impl GeneratorKind {
         Self::Kaleidoscope,
         Self::Hearts,
         Self::Candle,
+        Self::WrittenInTheSteam,
         Self::TopoContour,
         Self::BauhausGrid,
         Self::SunShafts,
@@ -279,7 +286,7 @@ impl GeneratorKind {
             | Self::SolarNebula
             | Self::InkFlow => GeneratorCategory::Nature,
             Self::Disco | Self::Kaleidoscope | Self::LissajousLaser => GeneratorCategory::Party,
-            Self::Hearts | Self::Candle => GeneratorCategory::Romance,
+            Self::Hearts | Self::Candle | Self::WrittenInTheSteam => GeneratorCategory::Romance,
             Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
                 GeneratorCategory::Seasonal
             }
@@ -339,6 +346,7 @@ impl GeneratorKind {
             Self::Kaleidoscope => "Kaleido",
             Self::Hearts => "Anniversary",
             Self::Candle => "Candlelight",
+            Self::WrittenInTheSteam => "Written in the steam",
             Self::TopoContour => "Topo contours",
             Self::BauhausGrid => "Bauhaus grid",
             Self::SunShafts => "Sun shafts",

@@ -2,6 +2,8 @@
 //! music's [`AudioPulse`] on a canvas of any shape. A new look adds its file, its `mod` line
 //! and its arm in [`render`] here, and nothing else in this folder's parent.
 
+pub(super) mod written_in_the_steam;
+
 use super::canvas::Canvas;
 use crate::{AudioPulse, Frame};
 use lumap_core::project::GeneratorKind;
@@ -15,6 +17,7 @@ pub(super) fn render(
     pulse: AudioPulse,
 ) -> Option<Frame> {
     Some(match kind {
+        GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, None),
         _ => return None,
     })
 }
