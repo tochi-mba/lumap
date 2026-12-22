@@ -160,8 +160,8 @@ picture.
 | *Tree of light* | a tree where the wall has room for one | `christmas_tree`, on when not given |
 | *Christmas visitors* | every few minutes a sleigh far off, a robin on a shelf or a present that jumps | `christmas_visitors`, on when not given |
 
-- **With a controller**: it is a light of its own colour where it stands. Pull its trigger to hang a
-  bauble of that colour there. The baubles stay while the effect runs, up to 24; the next one takes the
+- **With a controller**: a small ring of lights in its own colour turns where it stands. Pull its trigger to
+  hang a bauble of that colour under it. The baubles stay while the effect runs, up to 24; the next one takes the
   place of the oldest. A pull near a shelf also shakes the snow off it.
 - **Big moment now**: the room goes dark for a breath, the star catches, the light runs down the tree
   and out along every string, and it snows gold. It also comes by itself every five to ten minutes, and

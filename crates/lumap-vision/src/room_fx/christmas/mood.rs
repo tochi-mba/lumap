@@ -17,6 +17,10 @@ pub(super) struct Palette {
     pub(super) ice: Rgb,
     pub(super) baubles: [Rgb; 4],
     pub(super) berry: Rgb,
+    /// The bow on the wreath.
+    pub(super) bow: Rgb,
+    /// How much snow lies on the needles.
+    pub(super) frost: f32,
     /// The paper and the ribbon of each present.
     pub(super) presents: [(Rgb, Rgb); 3],
 }
@@ -42,6 +46,8 @@ const GOLDEN: Palette = Palette {
         [0.95, 0.70, 0.30],
     ],
     berry: [0.95, 0.07, 0.05],
+    bow: [0.85, 0.05, 0.05],
+    frost: 0.35,
     presents: [
         ([0.70, 0.04, 0.05], [1.0, 0.74, 0.34]),
         ([0.05, 0.34, 0.17], [1.0, 0.80, 0.50]),
@@ -74,11 +80,11 @@ const ICY: Palette = Palette {
         [0.72, 0.86, 1.0],
         [0.86, 0.93, 1.0],
         [0.56, 0.76, 1.0],
-        [0.95, 0.95, 0.98],
+        [1.0, 0.80, 0.52],
         [0.64, 0.82, 1.0],
         [0.78, 0.88, 1.0],
     ],
-    needle: [0.15, 0.24, 0.28],
+    needle: [0.10, 0.20, 0.22],
     own: [0.006, 0.022, 0.036],
     star: [1.0, 0.84, 0.55],
     snow: [0.74, 0.86, 1.0],
@@ -90,6 +96,8 @@ const ICY: Palette = Palette {
         [0.95, 0.78, 0.48],
     ],
     berry: [0.75, 0.86, 1.0],
+    bow: [0.86, 0.90, 1.0],
+    frost: 1.0,
     presents: [
         ([0.12, 0.20, 0.62], [0.95, 0.82, 0.52]),
         ([0.60, 0.72, 0.84], [0.95, 0.80, 0.48]),

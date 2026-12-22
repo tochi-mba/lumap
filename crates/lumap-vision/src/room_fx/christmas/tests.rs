@@ -309,7 +309,7 @@ fn a_trigger_hangs_a_bauble_that_stays_and_shakes_the_snow() {
             ..Drive::default()
         };
         fx.render(&mut out, &fields, &drive, &Evening::default());
-        light_in(&out, [180, 175, 212, 205])
+        light_in(&out, [180, 200, 212, 222])
     };
     // Under the long shelf, in blue.
     let blue = |trigger| {
@@ -332,6 +332,22 @@ fn a_trigger_hangs_a_bauble_that_stays_and_shakes_the_snow() {
         after = frame(&mut fx, i, Lamps::default());
     }
     assert!(after[2] > before[2] + 5.0, "it stays: {before:?} {after:?}");
+}
+
+#[test]
+fn a_door_has_a_wreath_with_a_bow_and_a_tree_stands_clear_of_the_border() {
+    let plan = Plan::new(&usual(), true, true);
+    let door = plan.frames.iter().find(|f| f.door).unwrap();
+    assert_eq!(plan.bows.len(), 1);
+    let ([x, y], size) = plan.bows[0];
+    assert!(door.holds([x, y], size * 0.5), "{x} {y} {size}");
+    // Bare but for a line down the middle: beside it, not half out of the picture.
+    let split = room(640, 360, &[(UPRIGHT, [0.5, 0.0, 0.5, 1.0])], &[]);
+    let s = Plan::new(&split, true, true).spot.unwrap();
+    assert!(
+        s.x - s.half > 0.02 * 640.0 && s.x + s.half < 0.98 * 640.0,
+        "{s:?}"
+    );
 }
 
 #[test]

@@ -85,7 +85,8 @@ fn main() -> Result<()> {
         println!("{}: {middle:.1} ms a frame, {worst:.1} at worst", m.name());
     }
     let moment = [12.6, 13.8, 15.2, 16.6, 18.4, 24.0];
-    let guests: Vec<f64> = (4..16).map(|i| f64::from(i) * 5.0).collect();
+    // When the sleigh crosses, and the robin comes, sits and goes.
+    let guests = [43.0, 48.0, 54.0, 200.0, 203.0, 210.0, 218.0, 224.0];
     let bare = ChristmasLook {
         tree: false,
         ..usual

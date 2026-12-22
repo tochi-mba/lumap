@@ -36,7 +36,7 @@ use canvas::{hash, scaled, times, Canvas, Rgb};
 use decor::{Present, Shine, SHINES};
 use guests::Guests;
 use hands::Hands;
-use lumap_core::project::ChristmasLook;
+use lumap_core::project::{ChristmasLook, CHRISTMAS_SNOW};
 use moment::{Timeline, Where};
 use mood::Palette;
 use plan::{Bulb, Plan};
@@ -117,6 +117,8 @@ pub struct ChristmasRoom {
     /// How much the music chases along the strings, and how far it has run.
     chase: f32,
     chased: f64,
+    /// How much snow lies on the needles.
+    lies: f32,
     /// 1 awake, falling to [`QUIET`] in the quiet hours.
     awake: f32,
 }
@@ -127,6 +129,8 @@ struct Twinkle<'a> {
     chase: f32,
     chased: f64,
     u: f32,
+    /// How much snow lies, 1 as much as a show has that does not say.
+    snow: f32,
     timeline: &'a Timeline,
 }
 
@@ -146,8 +150,8 @@ impl Twinkle<'_> {
             Where::Tree(down) => down * 300.0,
             Where::String(far) => far / self.u,
         };
-        let runs = 0.5 + 0.5 * wave(f64::from(far) / 36.0 - self.chased);
-        let steady = breath * string * (1.0 - 0.36 * self.chase * (1.0 - runs));
+        let runs = 0.5 + 0.5 * wave(f64::from(far) / 22.0 - self.chased);
+        let steady = breath * string * (1.0 - 0.66 * self.chase * (1.0 - runs));
         // Now and then one catches the eye, for a second or so.
         let turn = self.t / 2.8 + f64::from(hash(n, 3)) * 9.0;
         let into = turn.rem_euclid(1.0) as f32;
@@ -280,7 +284,7 @@ impl Dressing {
     }
 
     /// Draws the garlands and the wreath.
-    fn greens(&self, on: &mut Canvas, c: &Palette, own: f32) {
+    fn greens(&self, on: &mut Canvas, c: &Palette, own: f32, snow: f32) {
         for (g, lit) in self.greens.iter().zip(&self.greens_lit) {
             let bright = mean(&g.lights, lit);
             let on_now = lit.iter().map(|l| l.power).sum::<f32>() / lit.len().max(1) as f32;
@@ -289,6 +293,8 @@ impl Dressing {
                 star: [0.0; 3],
                 needle: c.needle,
                 own: scaled(c.own, own),
+                frost: scaled(c.snow, 0.07 * c.frost * own * snow),
+                frosted: 0.34 * c.frost * snow,
                 rows: None,
             };
             g.needles.draw(on, &light);
@@ -299,10 +305,14 @@ impl Dressing {
                 shine(on, &n.bulb, lit, c, n.shows);
             }
         }
+        for (at, size) in &self.plan.bows {
+            decor::bow(on, *at, *size, c.bow, own);
+        }
     }
 
     /// Draws the tree, its baubles, the star and the presents, one of them `hop` off the floor.
-    fn tree(&mut self, on: &mut Canvas, c: &Palette, now: &Twinkle<'_>, own: f32, hop: f32) {
+    fn tree(&mut self, on: &mut Canvas, c: &Palette, now: &Twinkle<'_>, hop: f32) {
+        let (own, snow) = (now.timeline.dusk(), now.snow);
         let (Some(tree), Some(spot)) = (&self.tree, self.plan.spot) else {
             return;
         };
@@ -334,6 +344,8 @@ impl Dressing {
             star: scaled(c.star, 2.3 * star),
             needle: c.needle,
             own: scaled(c.own, own),
+            frost: scaled(c.snow, 0.07 * c.frost * own * snow),
+            frosted: 0.34 * c.frost * snow,
             rows: Some(&self.rows),
         };
         tree.needles.draw(on, &light);
@@ -421,6 +433,7 @@ impl ChristmasRoom {
             nobody: Gray::new(fields.width, fields.height),
             chase: 0.0,
             chased: 0.0,
+            lies: 1.0,
             awake: 1.0,
             canvas,
             dressing,
@@ -492,7 +505,8 @@ impl ChristmasRoom {
         } else {
             drive.raw_beat.clamp(0.0, 1.0)
         };
-        self.chased += f64::from(dt * (1.5 + 3.5 * beat * self.chase));
+        self.chased += f64::from(dt * (1.8 + 4.5 * beat * self.chase));
+        self.lies = (look.snow / CHRISTMAS_SNOW).min(1.4);
         self.snow.step(dt, look.snow, size, u, self.timeline.gold());
         let plan = &self.dressing.plan;
         let may = look.visitors && !quiet && self.timeline.calm();
@@ -514,6 +528,7 @@ impl ChristmasRoom {
             chase: self.chase,
             chased: self.chased,
             u: on.u,
+            snow: self.lies,
             timeline: &self.timeline,
         };
         let own = self.timeline.dusk();
@@ -535,18 +550,18 @@ impl ChristmasRoom {
         dressing.wires(on, own);
         dressing.strings(on, c, false);
         let hop = self.guests.hop(on.u);
-        dressing.tree(on, c, &now, own, hop);
+        dressing.tree(on, c, &now, hop);
         for ice in &dressing.plan.ice {
             decor::icicle(on, ice, c.ice, own, now.t);
         }
-        dressing.greens(on, c, own);
+        dressing.greens(on, c, own, now.snow);
         self.snow.drifts(on, &snowlight, now.t);
         dressing.strings(on, c, true);
         let (bulbs, lit) = (&dressing.plan.bulbs, &dressing.strings_lit);
         let light = |i: usize| scaled(c.lights[bulbs[i].channel], lit[i].shines());
         self.hands.baubles(on, bulbs, light, 0.25 + 0.75 * own);
         self.guests.near(on, own);
-        Hands::lamps(on, lamps);
+        Hands::lamps(on, lamps, now.t);
         self.snow.flakes(on, &snowlight, true, people);
     }
 

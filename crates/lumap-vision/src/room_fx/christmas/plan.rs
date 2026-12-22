@@ -104,6 +104,8 @@ pub(super) struct Plan {
     pub(super) wires: Vec<Wire>,
     pub(super) greens: Vec<Green>,
     pub(super) ice: Vec<Icicle>,
+    /// The bow of each wreath: its knot, and the wreath's radius.
+    pub(super) bows: Vec<(P2, f32)>,
     /// What snow lies on, from left to right, where the light of the star is not in the way.
     pub(super) ledges: Vec<[P2; 2]>,
     /// Where the light starts from: the star, or the middle of the ceiling.
@@ -284,7 +286,8 @@ impl Taken {
 fn barest(taken: &Taken, rails: &[Rail], u: f32) -> Option<Spot> {
     let (w, h) = (taken.w as f32, taken.h as f32);
     let ledges = rails.iter().filter(|r| r.is_level());
-    let floor = (h * 0.965, 0.0, w, 1.02);
+    // The picture fades out at its border: the tree keeps clear of it.
+    let floor = (h * 0.965, 0.03 * w, 0.97 * w, 1.05);
     let stands = ledges.map(|r| ((r.a[1] + r.b[1]) / 2.0 - u, r.a[0], r.b[0], 0.6));
     let mut best: Option<(f32, Spot)> = None;
     for (base, left, right, room) in std::iter::once(floor).chain(stands) {
@@ -296,7 +299,7 @@ fn barest(taken: &Taken, rails: &[Rail], u: f32) -> Option<Spot> {
             while top >= 20.0 * u && x <= right - half * room {
                 let spot = Spot { x, top, tall, half };
                 if let Some(bad) = taken.in_the_way(&spot, u) {
-                    let score = share * (1.0 - 6.0 * bad) - 0.06 * (x / w - 0.5).abs();
+                    let score = share * (1.0 - 6.0 * bad) - 0.14 * (x / w - 0.5).abs();
                     if best.as_ref().is_none_or(|(s, _)| score > *s) {
                         best = Some((score, spot));
                     }
@@ -455,16 +458,17 @@ impl Plan {
             if self.spot.is_some_and(|s| s.x > f.x0 && s.x < f.x1) {
                 continue;
             }
-            let size = ((f.x1 - f.x0) * 0.30).min(26.0 * u);
+            let size = ((f.x1 - f.x0) * 0.30).min(30.0 * u);
             let (cx, cy) = ((f.x0 + f.x1) / 2.0, f.y0 + size * 1.9);
             let round = |i: u8| {
                 let a = -FRAC_PI_2 + TAU * f32::from(i) / 48.0;
                 [cx + size * a.cos(), cy + size * a.sin()]
             };
+            self.bows.push(([cx, cy + size], size));
             self.greens.push(Green {
                 line: (0..=48).map(round).collect(),
-                thick: size * 0.27,
-                gap: size * 0.40,
+                thick: size * 0.36,
+                gap: size * 0.44,
             });
         }
     }

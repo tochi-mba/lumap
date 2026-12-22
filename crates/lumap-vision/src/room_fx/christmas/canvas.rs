@@ -62,6 +62,8 @@ pub(super) struct Canvas {
     /// How much of the light on the wall is drawn at each pixel.
     takes: Vec<f32>,
     fall: Vec<f32>,
+    /// The fine grain of each pixel, in steps of 255.
+    grain: Vec<f32>,
     /// One line of the grid at the height being drawn, and between which of its cells each
     /// pixel across lies.
     row: Vec<Rgb>,
@@ -98,6 +100,9 @@ impl Canvas {
             rows,
             grid: vec![[0.0; 3]; cols * rows],
             takes,
+            grain: (0..n as u32)
+                .map(|i| (hash(i, 77) - 0.5) * 0.9 + 0.5)
+                .collect(),
             row: vec![[0.0; 3]; cols],
             between: (0..w)
                 .map(|x| {
@@ -197,7 +202,7 @@ impl Canvas {
         }
         let (cx, cy) = (at[0] / self.cell - 0.5, at[1] / self.cell - 0.5);
         let g = reach / self.cell;
-        let r = (g * 2.4).ceil();
+        let r = (g * 2.0).ceil();
         let span = |c: f32, n: usize| {
             let from = (c.floor() - r).max(0.0) as usize;
             let to = (c.floor() + r + 2.0).clamp(0.0, n as f32) as usize;
@@ -235,6 +240,9 @@ impl Canvas {
             let takes = &self.takes[y * across..(y + 1) * across];
             for ((p, takes), (i, fx)) in line.iter_mut().zip(takes).zip(&self.between) {
                 let (a, b) = (self.row[*i], self.row[*i + 1]);
+                if a[0] + a[1] + a[2] + b[0] + b[1] + b[2] < 0.001 {
+                    continue;
+                }
                 for c in 0..3 {
                     p[c] += (a[c] + (b[c] - a[c]) * fx) * takes;
                 }
@@ -245,13 +253,13 @@ impl Canvas {
     /// Writes the light into `out` as premultiplied colour, `much` of it. What is brighter than
     /// the projector burns toward white, and a fine grain takes the steps out of wide glows.
     pub(super) fn write(&self, out: &mut Rgba, much: f32) {
-        for (i, (dst, src)) in out.data.chunks_exact_mut(4).zip(&self.px).enumerate() {
+        let light = self.px.iter().zip(&self.grain);
+        for (dst, (src, grain)) in out.data.chunks_exact_mut(4).zip(light) {
             let most = src[0].max(src[1]).max(src[2]) * much;
             if most.is_nan() || most * 255.0 < LEAST {
                 continue;
             }
             let spill = (most - 1.0).max(0.0) * 0.6;
-            let grain = (hash(i as u32, 77) - 0.5) * 0.9 + 0.5;
             let mut top = 0;
             for (d, s) in dst.iter_mut().zip(src) {
                 // The cast drops what is after the point.

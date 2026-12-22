@@ -3,7 +3,7 @@
 //! say how bright the lights are, so a tree of fifty thousand needles costs next to nothing.
 
 use super::super::light_kit::Rng;
-use super::canvas::{plus, scaled, Canvas, Rgb};
+use super::canvas::{plus, scaled, smooth, Canvas, Rgb};
 use std::f32::consts::TAU;
 
 /// The groups of lights a needle can be lit by: a colour each where the bulbs are coloured.
@@ -37,6 +37,8 @@ struct Pixel {
     lit: [f32; CHANNELS],
     star: f32,
     own: f32,
+    /// How much snow lies there.
+    frost: f32,
 }
 
 /// How the needles are lit this frame.
@@ -49,6 +51,9 @@ pub(super) struct Lighting<'a> {
     /// The colour of the needles, and the little they give off by themselves.
     pub(super) needle: Rgb,
     pub(super) own: Rgb,
+    /// The snow on them: what it gives off by itself, and how much of the light it takes.
+    pub(super) frost: Rgb,
+    pub(super) frosted: f32,
     /// How far the light has come down, by the row; all the way when there is none.
     pub(super) rows: Option<&'a [f32]>,
 }
@@ -73,6 +78,7 @@ impl Needles {
                 sum[i] * (light.needle[i] + 0.02 * sum[i])
                     + p.star * light.star[i] * light.needle[i]
                     + p.own * light.own[i]
+                    + p.frost * (light.frost[i] + light.frosted * sum[i])
             });
             // What it covers is counted already in the light that falls on it.
             on.in_front(p.at as usize, p.cover, c);
@@ -200,11 +206,11 @@ impl Thicket {
         lights: &[Among],
         reach: f32,
         star: Option<[f32; 2]>,
-    ) -> Vec<[f32; CHANNELS + 2]> {
+    ) -> Vec<[f32; CHANNELS + 3]> {
         let far = reach * reach * 9.0;
         let one = |n: &Needle| {
             let m: P3 = std::array::from_fn(|i| n.a[i] * 0.4 + n.b[i] * 0.6);
-            let mut out = [0.0; CHANNELS + 2];
+            let mut out = [0.0; CHANNELS + 3];
             for l in lights {
                 let flat = (m[0] - l.at[0]).powi(2) + (m[1] - l.at[1]).powi(2);
                 if flat > far {
@@ -221,17 +227,20 @@ impl Thicket {
                 out[CHANNELS] = n.open / (1.0 + (d / (reach * 3.7)).powi(2));
             }
             out[CHANNELS + 1] = n.tone * (0.35 + 0.65 * n.open);
+            // Snow lies on what is out in the open and does not hang.
+            let hangs = (n.b[1] - n.a[1]) / reach;
+            out[CHANNELS + 2] = smooth(0.55, 1.0, n.open) * (1.0 - smooth(0.02, 0.10, hangs));
             out
         };
         self.needles.iter().map(one).collect()
     }
 
-    fn pixels(&self, lit: &[[f32; CHANNELS + 2]]) -> Needles {
+    fn pixels(&self, lit: &[[f32; CHANNELS + 3]]) -> Needles {
         let part = 1.0 / (self.fine * self.fine) as f32;
         let mut out = Vec::new();
         for y in 0..self.h {
             for x in 0..self.w {
-                let (mut cover, mut sum) = (0.0f32, [0.0f32; CHANNELS + 2]);
+                let (mut cover, mut sum) = (0.0f32, [0.0f32; CHANNELS + 3]);
                 for b in 0..self.fine {
                     for a in 0..self.fine {
                         let i = (y * self.fine + b) * self.w * self.fine + x * self.fine + a;
@@ -252,6 +261,7 @@ impl Thicket {
                         lit: std::array::from_fn(|i| sum[i]),
                         star: sum[CHANNELS],
                         own: sum[CHANNELS + 1],
+                        frost: sum[CHANNELS + 2],
                     });
                 }
             }

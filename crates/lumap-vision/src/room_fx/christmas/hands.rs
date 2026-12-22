@@ -7,9 +7,13 @@ use super::canvas::{scaled, Canvas, Rgb};
 use super::decor::{bauble, bulb, glint, stroke, Shine, SHINES};
 use super::plan::{Bulb, P2};
 use super::tree::nearest;
+use std::f32::consts::TAU;
+use std::f64::consts::TAU as TAU_64;
 
 /// The most baubles people have hung: the next takes the place of the first.
 pub(super) const MOST_HUNG: usize = 24;
+/// Bulbs in the wreath round a controller.
+const RING: u32 = 10;
 /// The colour of a controller whose light bar is dark.
 const GOLD: Rgb = [1.0, 0.70, 0.28];
 
@@ -99,8 +103,8 @@ impl Hands {
         let u = on.u;
         for l in lamps.iter() {
             let c = colour(l);
-            on.glow(l.pos, c, 0.42, 22.0 * u);
-            on.glow(l.pos, c, 0.10, 70.0 * u);
+            on.glow(l.pos, c, 0.26, 24.0 * u);
+            on.glow(l.pos, c, 0.018, 52.0 * u);
         }
         for h in &self.hung {
             let fresh = 0.5 * (-h.since / 0.6).exp();
@@ -120,8 +124,9 @@ impl Hands {
         let u = on.u;
         for h in &self.hung {
             let swing = 0.24 * (-h.since / 1.8).exp() * (h.since * 5.0).sin();
-            let thread = 15.0 * u;
-            let top = [h.at[0], h.at[1] - thread];
+            // It hangs under where the controller was, so it shows beside one that stays.
+            let thread = 26.0 * u;
+            let top = h.at;
             let at = [top[0] + thread * swing.sin(), top[1] + thread * swing.cos()];
             let r = 6.2 * u * overshoot(h.since / 0.45).max(0.05);
             stroke(on, (top, at), 0.3 * u, scaled(h.c, 0.16 * own), &|_| true);
@@ -141,19 +146,23 @@ impl Hands {
         }
     }
 
-    /// Draws the controllers: a large bulb of their colour with a glint.
-    pub(super) fn lamps(on: &mut Canvas, lamps: &Lamps) {
+    /// Draws the controllers: a small bright light in a wreath of little bulbs, of its colour
+    /// and gold in turn, that turns slowly and opens when the trigger is pulled.
+    pub(super) fn lamps(on: &mut Canvas, lamps: &Lamps, t: f64) {
+        let u = on.u;
         for l in lamps.iter() {
             let c = colour(l);
-            let u = on.u;
-            bulb(on, l.pos, c, 1.1, 2.0);
-            glint(
-                on,
-                l.pos,
-                c,
-                0.45,
-                (16.0 + 10.0 * l.trigger.clamp(0.0, 1.0)) * u,
-            );
+            let pull = l.trigger.clamp(0.0, 1.0);
+            bulb(on, l.pos, c, 0.9, 1.15);
+            glint(on, l.pos, c, 0.4 + 0.3 * pull, (11.0 + 12.0 * pull) * u);
+            let r = (13.0 + 9.0 * pull) * u;
+            for k in 0..RING {
+                let turn = TAU * k as f32 / RING as f32 + (t * 0.35).rem_euclid(TAU_64) as f32;
+                let at = [l.pos[0] + r * turn.cos(), l.pos[1] + r * turn.sin()];
+                let twinkles = (t * 1.7 + f64::from(k) * 2.1).sin() as f32;
+                let much = 0.62 + 0.22 * twinkles + 0.4 * pull;
+                bulb(on, at, if k % 2 == 0 { c } else { GOLD }, much, 0.72);
+            }
         }
     }
 

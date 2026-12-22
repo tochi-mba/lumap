@@ -26,7 +26,7 @@ pub(super) fn bulb(on: &mut Canvas, at: P2, c: Rgb, much: f32, size: f32) {
         return;
     }
     let u = on.u;
-    let r = 7.5 * u * size.sqrt();
+    let r = 6.6 * u * size.sqrt();
     let per = 1.0 / (u * u * size * size).max(1e-6);
     on.each(at, r, r, |on, dx, dy, i| {
         let flat = dx * dx + dy * dy;
@@ -124,22 +124,28 @@ pub(super) fn star(on: &mut Canvas, at: P2, c: Rgb, much: f32, t: f64) {
             strong,
         )
     });
-    on.each(at, reach, reach, |on, dx, dy, i| {
-        let d = dx.hypot(dy);
+    // Past the shorter rays only the two upright ones are left.
+    let near = 47.0 * u;
+    on.each(at, near, reach, |on, dx, dy, i| {
+        if dy.abs() > near && dx.abs() > 5.0 * u {
+            return;
+        }
+        let d = (dx * dx + dy * dy).sqrt();
         if d >= reach {
             return;
         }
         let far = 1.0 + (d / (15.0 * u)).powi(2);
         let mut v = 0.46 * on.fade((d / (13.0 * u)).powi(2));
-        v += 0.20 * (1.0 - d / reach) / (far * far);
+        v += 0.20 * (1.0 - d / near).max(0.0) / (far * far);
         for ([s, c], long, strong) in rays {
-            let along = dx * s - dy * c;
-            if along <= 0.0 || along >= long {
+            let (along, off) = (dx * s - dy * c, dx * c + dy * s);
+            // Beside a ray there is none of it, and a pixel is beside most.
+            if along <= 0.0 || along >= long || off.abs() > 4.0 * u {
                 continue;
             }
             let q = 1.0 - along / long;
             let wide = (0.42 + 0.7 * q) * u;
-            v += strong * on.fade(((dx * c + dy * s) / wide).powi(2)) * q * q;
+            v += strong * on.fade((off / wide).powi(2)) * q * q;
         }
         on.add(i, scaled(c, v * much));
         if d < size + 1.0 {
@@ -231,6 +237,33 @@ pub(super) fn present(on: &mut Canvas, p: &Present, lit: f32, hop: f32) {
                 scaled(times(c, light), bright).map(|v| v.min(1.0)),
             );
         }
+    });
+}
+
+/// A bow of colour `c` with its knot at `at`, for a wreath of radius `size`: two loops and two
+/// tails, lit by what falls on the wall there.
+pub(super) fn bow(on: &mut Canvas, at: P2, size: f32, c: Rgb, own: f32) {
+    let light = on.light_at(at[0], at[1]).map(|v| 0.10 * own + 2.4 * v);
+    let c = times(c, light);
+    let s = size * 0.42;
+    on.each(at, 1.5 * s, 1.9 * s, |on, dx, dy, i| {
+        let (x, y) = (dx.abs() / s, dy / s);
+        // A loop leans up and out from the knot; its middle is in shade.
+        let (lx, ly) = (x - 0.72, y + 0.16 + 0.28 * (x - 0.72));
+        let loops = (lx / 0.66).hypot(ly / 0.40);
+        let tail = ((x - 0.10 - 0.34 * y) / 0.19).abs();
+        let knot = x.hypot(y) / 0.27;
+        let edge = |e: f32| ((1.0 - e) * 0.3 * s + 0.5).clamp(0.0, 1.0);
+        let (cover, bright) = if knot < 1.0 {
+            (edge(knot), 1.25 - 0.5 * y)
+        } else if loops < 1.1 {
+            (edge(loops), 0.35 + 0.85 * loops * loops - 0.4 * ly)
+        } else if y > 0.0 && y < 1.7 - 0.5 * tail {
+            (edge(tail), 1.0 - 0.32 * y)
+        } else {
+            return;
+        };
+        on.over(i, cover, scaled(c, bright.max(0.0)));
     });
 }
 
