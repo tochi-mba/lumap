@@ -46,3 +46,47 @@ Nothing: it never reaches the projector.
 
 - `versions_tests.rs` is another crew's now. On this base it waits for two rows after opening, which
   is still needed, and has no wait for three rows. If their copy has one, it can go.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. Read only: nothing was built or run.
+
+Checked and found right:
+- Names, types, borrows, the test's helpers and the two test-only fields at the one place `Open` is built.
+  `rustfmt --edition 2021` (the workspace's) is clean.
+- Which file a press acts on is unchanged: the button still sends that row's own `row.file`, and
+  `run_versions`, `put_back_version` and the store are not in the diff. The window deletes nothing itself.
+- A press on a greyed row cannot act, also when the rows come in before the release. egui 0.37 takes the click
+  sense from a disabled widget before it looks for what was pressed (`hit_test.rs`), notes what was pressed
+  only at the press (`interaction.rs`), and needs the button enabled again at the release, for the mouse,
+  Enter and a screen reader alike (`context.rs`). News is taken in before a frame is drawn, so the frame
+  that shows the new rows is the first that can act on them.
+- News of the reading before cannot end the wait: a new `Reader` has a new channel and the old one is dropped.
+  If the thread cannot start, that comes as `Rows(Err)` and the wait ends. If it dies, the rows stay greyed
+  (before: a spinner for ever); Undo and Close work.
+- Rows cannot collide. Each is one file of one folder, so paths differ even when two versions are of the same
+  second (their names on screen get a number). egui also mixes the place in the list into the id, so a press
+  begun on a row that then moves is dropped, never taken for another row.
+- `hold` and `held` are not compiled outside tests. In a test the news still comes from the real thread and
+  goes through the same `match`; it only waits.
+- `min_scrolled_height(max_h)`, `max_height(max_h)` and `auto_shrink` off down: `scroll_area.rs` takes the
+  smaller of the room and `max_h`, raises it to `max_h`, and does not shrink it. So the list is `max_h` high
+  from the first frame, whatever is in it. The width is always the full one now, also for a short text.
+- The press in the test is 0.75 s against a limit of 0.8 s. Not flaky: the harness has a clock of its own,
+  0.25 s a frame, one event a frame, however slow the computer is.
+- The test fails without the change: the rows would be gone at once.
+
+Fixed: nothing needed it.
+
+Doubts, none that stops it:
+- A show with one version gets a list up to 560 points high with some 400 of them empty. That is what keeps
+  Undo and Close still, and the to-do asks for that. Fine to land; if the owner dislikes it when looking, the
+  cure is a to-do for a lower height for a short list with room for one more row, since putting one back adds
+  one.
+- The notice over the list moves the window's parts once when it first shows or gets longer
+  (`panels/versions.rs`, `sheet`). It is there from the click on, so not under a later press.
+
+The change is only to how the list is drawn, but the window puts a person's saved work back. Have its test and
+`versions_tests` pass before it lands.
+
+Verdict: ready to build.
