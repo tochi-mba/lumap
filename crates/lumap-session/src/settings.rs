@@ -385,6 +385,11 @@ pub struct AssistantSettings {
     pub enabled: bool,
     /// Preferred Claude model identifier.
     pub model: String,
+    /// True once [`Self::move_old_default_model`] has looked at [`Self::model`]. Settings saved
+    /// before the default changed lack it, which is how an untouched old default is told from
+    /// the same model chosen by hand afterwards.
+    #[serde(default)]
+    pub model_default_moved: bool,
     /// Soft session spend limit in USD before prompting/halting.
     pub max_budget_usd: f64,
     /// Explicit user consent to send captured room photos or views to Claude.
@@ -410,6 +415,7 @@ impl Default for AssistantSettings {
         Self {
             enabled: true,
             model: crate::assistant_anthropic::DEFAULT_MODEL.into(),
+            model_default_moved: true,
             max_budget_usd: 1.00,
             allow_photos: false,
             auto_approve_read_only: true,
@@ -757,7 +763,7 @@ impl Settings {
         let (text, replaced) = salvage::decode(&bytes);
         if !replaced {
             if let Ok(settings) = toml::from_str(&text) {
-                return (settings, None);
+                return Self::with_current_model(settings, path);
             }
         }
         let mut table = match toml::from_str::<toml::Table>(&text) {
@@ -781,6 +787,8 @@ impl Settings {
         let today = crate::assistant_day::current_epoch_day_or(settings.utc_offset);
         let careful = cautious::after_dropping(&mut settings, &dropped, today);
         let what = Self::dropped_says(&dropped, &careful);
+        let moved = settings.assistant.move_old_default_model();
+        let moved = moved.map(|said| format!(" {said}")).unwrap_or_default();
         let kept = match salvage::set_aside(path, salvage::Aside::Copy) {
             Ok(aside) => {
                 if let Err(e) = settings.save_to(path) {
@@ -794,7 +802,7 @@ impl Settings {
                 " A copy of the old file could not be kept, so lumap leaves it as it is.".into()
             }
         };
-        (settings, Some(format!("{what}{kept}")))
+        (settings, Some(format!("{what}{kept}{moved}")))
     }
 
     /// Reads `path`, trying again for about a second while the system refuses (an antivirus
@@ -903,7 +911,7 @@ impl Settings {
         (settings, Some(said))
     }
 
-    /// Loads from a specific file.
+    /// Loads from a specific file, as it is (nothing is moved on or written).
     pub fn load_from(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         toml::from_str(&text).map_err(|e| e.to_string())
@@ -970,6 +978,9 @@ pub mod cautious;
 
 #[path = "settings_spend.rs"]
 pub mod spend;
+
+#[path = "settings_model.rs"]
+mod model;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

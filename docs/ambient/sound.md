@@ -10,7 +10,7 @@ Give a piece a sound that comes from where it is on the wall.
 the hallway). Where you hear it depends honestly on your connected speaker setup (configured under
 *Settings -> Speakers*, which automatically saves profiles per computer):
 
-- **Surround speakers (4.0, 5.1, or 7.1):** Soundscapes, chimes, companion voice, and spatial cues pan smoothly across front, side, and rear speakers around the room (`WAVE_FORMAT_EXTENSIBLE` channel mapping + `<80 Hz` LFE subwoofer crossover). You can also switch on **Spread stereo songs to surround** (*Songs all round*) to fill room speakers softly at `-6 dB` behind you.
+- **Surround speakers (4.0, 5.1, or 7.1):** Soundscapes, chimes, companion voice, and spatial cues pan smoothly across front, side, and rear speakers around the room (`WAVE_FORMAT_EXTENSIBLE` channel mapping + `<80 Hz` LFE subwoofer crossover). You can also switch on **Songs all round** to fill room speakers softly at `-6 dB` behind you.
 - **Stereo speakers or headphones:** Sounds pan left to right across the front and grow quieter and duller the farther away they are down a hallway (`18,000 Hz` down to `1,500 Hz` or muffled to `900 Hz` behind cover). Front-vs-rear speaker panning is not simulated without rear speakers.
 - **Mono / Single speaker:** Every sound still plays clearly, centered on your speaker.
 

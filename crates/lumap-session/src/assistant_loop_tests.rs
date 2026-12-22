@@ -271,6 +271,8 @@ fn refusals_bad_tool_json_and_streamed_events() {
 #[test]
 fn prices_follow_current_models() {
     assert_eq!(price_per_million("claude-opus-5-5"), (4.0, 20.0));
+    assert_eq!(price_per_million("claude-opus-5-6"), (4.0, 20.0));
+    assert_eq!(price_per_million("claude-sonnet-5-6"), (2.0, 10.0));
     assert_eq!(price_per_million("claude-sonnet-4-6"), (3.0, 15.0));
     assert_eq!(price_per_million("claude-sonnet-5-5"), (2.0, 10.0));
     assert_eq!(price_per_million("claude-haiku-5-5"), (0.10, 0.50));

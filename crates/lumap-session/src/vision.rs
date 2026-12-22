@@ -374,7 +374,7 @@ impl Vision {
         let ready = editor.scans.ready();
         let mut active = Vec::with_capacity(ready.len());
         for scan in &ready {
-            let Some(eye) = scan.eye(camera) else {
+            let Some(view) = scan.share_eye(camera) else {
                 continue;
             };
             active.push(scan.projector.clone());
@@ -386,9 +386,9 @@ impl Vision {
             self.push_shown(ShownUpdate {
                 projector: scan.projector.clone(),
                 luma,
-                white: Arc::new(eye.white.clone()),
-                black: Arc::new(eye.black.clone()),
-                corr: Arc::new(eye.corr.clone()),
+                white: view.white,
+                black: view.black,
+                corr: view.corr,
                 initial_delay,
                 t: None,
             });
@@ -675,6 +675,10 @@ fn run(
         fps: 0.0,
         depth: DepthIngestState::default(),
     };
+    // A person walking past a repeating look can make the pictures fit best a whole round of
+    // the look late, and the clock of hands and shadows would stop for as long: see
+    // `todo/camera-delay-from-the-show-itself.md` before this goes.
+    det.expect.only_told = true;
     let mut last = 0u64;
     let mut count = 0u32;
     let mut window = Instant::now();
@@ -893,3 +897,7 @@ pub fn models_dir() -> Option<std::path::PathBuf> {
 #[cfg(test)]
 #[path = "vision_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "vision_share_tests.rs"]
+mod share_tests;

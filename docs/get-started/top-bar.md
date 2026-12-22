@@ -25,8 +25,8 @@ On the right, from the edge inwards:
   same.
 - The **output pill**: `Output: Off`, `PREVIEW WINDOW` (projector windows open but not
   full screen on a display), `LIVE: Disp 2`, `HOLDING WALL`, `DISCONNECTED` (a projector's display
-  is unplugged) or `BLACKOUT`. Click it for *Output & Wall Routing*: *Show on wall* / *Close
-  projectors*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold the wall* (press it
+  is unplugged) or `BLACKOUT`. Click it for *Output & Wall Routing*: *Turn the wall on* or *Turn the
+  wall off*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold the wall* (press it
   again to let the wall follow you), *Send to the wall* (greyed out until you hold the wall), *Blackout*, *Simulated wall*,
   the list of displays to put a projector on, and *Open Stage view*.
 - **Blackout** (*End blackout* while the wall is black, `B`).
@@ -55,8 +55,8 @@ first surface* or *Add your media…* in Design, *Open Design* and so on once a 
 The *×* hides it; *Menu > Show coach bar* brings it back.
 
 Above the canvas, in every workspace, one line says **what is on the wall and why**: *On the wall:
-cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*,
-*The wall is dark: no piece is set for this hour.*, *Nothing is on the wall. No
+cue Opening, on 3 surfaces.*, *The wall is black.* *Blackout is on.*,
+*The wall is dark: no piece is set for this hour.*, *Nothing is on the wall.* *No
 projector window is open.* Beside it are the buttons that change it: *End blackout*, *Turn up
 Master*, *Take the pattern off*, *Take it off* (a Set up pattern), *Hide ambient*, *Stop game mode*, or *Send to the wall* and *Let it follow again* while the wall is held. **Send to the wall** replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
 many more there are. A live show has the same line under **LIVE LOCK**, and the phone remote at the
@@ -83,13 +83,13 @@ show.
 
 `Ctrl+K`, the *Ctrl+K* button, or *Menu > Command palette…* opens it. Type part of a name: it finds
 workspaces, the Design tabs (*Surfaces & layers*, *Content library*), panels (*Music &
-Soundtrack*, *Room Lamp*, *Keyboard & Phone Remote & OSC & MIDI & Camera*, *Switch Starter /
-Studio mode* ...), canvas overlays, actions (*Go live (Show Mode)*, *Blackout*, *Save
+Soundtrack*, *Room Lamp*, *Keyboard & Phone Remote & OSC & MIDI & Camera*, *Studio
+tools* ...), canvas overlays, actions (*Go live (Show Mode)*, *Blackout*, *Save
 show*, the Wall Sim views, ambient presets, room effects), every surface (*Select surface S1*),
 every cue (*GO cue ...*) and every saved room spot. Arrow keys move, `Enter` runs, `Esc` closes.
 
 A greyed-out line says why on the right: *Add a surface first*, *Select a
-surface first*, *Engage Hold Wall first*. Where lumap can do what is missing, the line has a
+surface first*, *Press Hold the wall first*. Where lumap can do what is missing, the line has a
 button instead, such as **Add a projector** or **Scan the room**
 ([A control that is greyed out](window.md#a-control-that-is-greyed-out)). Picking a cue opens Perform
 and GOes that cue; picking a surface opens Design. The palette does not open while the

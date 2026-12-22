@@ -103,7 +103,7 @@ the running time is in the top bar and on the show-mode screen.
   music to be added, for up to two minutes; after that the video stays silent.
 - A recording started by hand runs until you stop it, also after the show ends. Opening or
   starting another show ends it. Updates never install while one is being written.
-- It needs ffmpeg (the Windows installer brings it; see *Where ffmpeg comes from*). lumap uses
+- It needs ffmpeg (the Windows installer brings it; see [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from)). lumap uses
   the fastest way of writing the film that works on this computer. Each way is tried on two
   frames before the first recording; one whose try takes longer than 20 seconds is stopped and
   the next is tried, down to MPEG-4, which every ffmpeg can write. The log says why each way

@@ -486,6 +486,7 @@ impl Step {
                 .as_ref()
                 .map(|img| Arc::new(self.small(img))),
             optics_cache: OnceLock::new(),
+            shared_eyes: super::eyes::SharedEyes::default(),
             merged_cache: Mutex::new(None),
             room3d_job: super::room3d::RoomJob::default(),
             room,

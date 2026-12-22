@@ -94,7 +94,7 @@ Everything else is under *More*. Each group says in one line what is in it, and 
 
 - **On the walls**: a small map with everything that is up, to move it, change it, take it off or take it with you (`POST /api/wall/item/action`); *Big moment now*, a button for each room effect that has one (`/source/<id>/moment`; see [Room effects](../design/room-effects.md#big-moment-now)); and the light on the room's edges.
 - **Put something up**: **Send to a wall** for a link, a note, a photo, a film or a preset, with a button or by flicking up; [**Web pages and windows**](#web-pages-and-shared-windows); **Wall notes** (`/api/pins`); and **Show a message on the wall** (`POST /api/notify`).
-- **More for the scene**: what lumap notices (*Somebody in the room*: Active, Greeting, Resting, Dark), **Keep the scene off**, **Scene between shows**, **Pin screens here** (`/ambient/follower/pin`), **Grab & move in the room** (`/ambient/grab`), **Focus mode** (`/ambient/focus`), saving the room as it is now, and the style.
+- **More for the scene**: what lumap notices (*Presence:* active, greeting, resting or dark), **Keep the scene off**, **Scene between shows**, **Pin screens here** (`/ambient/follower/pin`), **Grab & move in the room** (`/ambient/grab`), **Focus mode** (`/ambient/focus`), saving the room as it is now, and the style.
 - **Point and draw**: point a light at the walls (`POST /api/pointer/phone`, up to 4 phones), by moving the phone (iPhones need the secure page for that) or with a finger; and draw on a wall. Each pointer belongs to the phone or game seat that sends it, and during a game a *Guest* or *Game* link may aim and recentre but not press a wall button.
 - **The computer**: cover its screens, and use its mouse and keyboard.
 - **Sounds**: play a sound from one wall (`/api/soundboard/*`).
@@ -145,7 +145,7 @@ In the **Room** tab (`Full` and `Room` phones), open *More*, **Set up the room**
 
 ## Screen Cover, Trackpad & Couch Keyboard
 
-Shared live windows and displays (see [Screens and windows](../design/screens.md#cover-and-privacy)) are covered from the Room tab, under *More*, **The computer**: every role can press **Cover every screen** to black them out (`#000000`), while only **Full** remotes can **Uncover** (except after OS lock/sleep, which requires desktop **Uncover**). When enabled on the computer (**Let phones move the pointer** / **Allow remote keyboard**), Full/Room phones also unlock the OLED **Phone Trackpad** and collapsible **Couch Keyboard & Clipboard Drop** drawer with an inline **Cast this URL** shortcut.
+Shared live windows and displays (see [Screens and windows](../design/screens.md#cover-and-privacy)) are covered from the Room tab, under *More*, **The computer**: every role can press **Cover every screen** to black them out (`#000000`), while only **Full** remotes can **Uncover** (except after OS lock/sleep, which requires desktop **Uncover**). When enabled on the computer (**Let phones move the pointer** / **Allow remote keyboard**), Full/Room phones also unlock the black trackpad under *Pointer* and collapsible **Keyboard** drawer with an inline **Cast this URL** shortcut.
 
 On Windows the moves and keys go through a small helper program that runs beside lumap and
 never holds up the picture: each move is passed on at once, and when Windows refuses one (an
