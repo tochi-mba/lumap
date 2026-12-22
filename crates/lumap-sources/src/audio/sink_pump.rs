@@ -219,6 +219,9 @@ fn feed_until_stopped(
             doing.now(CLOSING);
             feeding = None;
         }
+        // Said on every pass, so a hang's line gives how long this write has taken and not how
+        // long the song has played.
+        doing.now("waiting to send more sound");
         std::thread::sleep(WAKE);
     }
 }

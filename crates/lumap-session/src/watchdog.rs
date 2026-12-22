@@ -263,9 +263,25 @@ pub enum Hang {
 pub struct HangWatch {
     /// The part the frame was found stuck in, and how long it has stood still as last seen.
     hung: Option<(&'static str, Duration)>,
+    /// Looks in a row that found it standing still.
+    late: u32,
 }
 
 impl HangWatch {
+    /// One look at the frame loop: `still` is where it stands still and for how long, `last` how
+    /// long ago it last beat. A computer that slept wakes with its frame long overdue, and that
+    /// frame goes on at once: only [`IN_A_ROW`] looks that find it standing still are a hang.
+    fn look(&mut self, still: Option<(&'static str, Duration)>, last: Duration) -> Option<Hang> {
+        self.late = if still.is_some() {
+            self.late.saturating_add(1)
+        } else {
+            0
+        };
+        let still = still.filter(|_| self.late >= IN_A_ROW);
+        let since = still.map_or(last, |(_, since)| since);
+        self.check(still.map(|(part, _)| part), since)
+    }
+
     /// One check: `stuck` is the part a frame is stuck in (none when it is not), `since` how
     /// long ago the frame loop last beat. Says something once when a hang begins and once
     /// when it ends.
@@ -338,20 +354,11 @@ impl Watchdog {
         on: impl Fn(Hang) + Send + 'static,
     ) -> Self {
         let mut watch = HangWatch::default();
-        let mut late = 0_u32;
         Self::every(limit / 4, move || {
             let still = heartbeat
                 .standing_still(limit)
                 .filter(|_| !waiting_for_a_person(limit));
-            // A computer that slept wakes with its next frame long due: that frame comes at
-            // once, so only a second check in a row that finds none is a hang.
-            late = match still {
-                Some((BETWEEN_FRAMES, _)) => late.saturating_add(1),
-                _ => 0,
-            };
-            let still = still.filter(|_| late == 0 || late >= IN_A_ROW);
-            let since = still.map_or_else(|| heartbeat.since_last(), |(_, since)| since);
-            if let Some(hang) = watch.check(still.map(|(part, _)| part), since) {
+            if let Some(hang) = watch.look(still, heartbeat.since_last()) {
                 on(hang);
             }
         })
@@ -455,12 +462,17 @@ mod tests {
     #[test]
     fn heartbeat_measures_gaps() {
         let hb = Heartbeat::default();
+        // Measured against the test's own clock: a busy machine may take any time between two
+        // lines. A beat is kept in whole milliseconds.
+        let rounding = Duration::from_millis(2);
+        let first = Instant::now();
         hb.beat();
-        assert!(hb.since_last() < Duration::from_millis(500));
+        assert!(hb.since_last() <= first.elapsed() + rounding);
         std::thread::sleep(Duration::from_millis(30));
         assert!(hb.since_last() >= Duration::from_millis(25));
+        let second = Instant::now();
         hb.beat();
-        assert!(hb.since_last() < Duration::from_millis(25));
+        assert!(hb.since_last() <= second.elapsed() + rounding);
     }
 
     #[test]
@@ -579,6 +591,28 @@ mod tests {
             watch.check(Some("the show"), s(2)),
             Some(Hang::Began { .. })
         ));
+    }
+
+    #[test]
+    fn a_computer_that_slept_in_a_frame_or_between_two_did_not_hang() {
+        let hour = Duration::from_hours(1);
+        for part in ["showing the picture", BETWEEN_FRAMES] {
+            let mut watch = HangWatch::default();
+            // It wakes, one look finds the frame an hour late, and the frame goes on.
+            assert_eq!(watch.look(Some((part, hour)), hour), None, "{part}");
+            assert_eq!(watch.look(None, Duration::ZERO), None, "{part}");
+            // Still there at the next look: a hang, told once.
+            assert_eq!(watch.look(Some((part, hour)), hour), None, "{part}");
+            assert_eq!(
+                watch.look(Some((part, hour)), hour),
+                Some(Hang::Began { part, since: hour })
+            );
+            assert_eq!(watch.look(Some((part, hour)), hour), None, "{part}");
+            assert!(matches!(
+                watch.look(None, Duration::ZERO),
+                Some(Hang::Ended { .. })
+            ));
+        }
     }
 
     /// Waits up to `bound` for `done`, looking every 10 ms.
@@ -702,9 +736,10 @@ mod tests {
         let hb = Heartbeat::new();
         hb.beat();
         // A long rest before it does not count against the event that ends the rest.
-        std::thread::sleep(Duration::from_millis(600));
+        std::thread::sleep(Duration::from_millis(100));
+        let woken = Instant::now();
         hb.wakes("an event for a window");
-        assert_eq!(hb.standing_still(Duration::from_millis(500)), None);
+        assert!(hb.since_last() <= woken.elapsed() + Duration::from_millis(2));
         std::thread::sleep(Duration::from_millis(30));
         let still = hb.standing_still(limit);
         assert!(
@@ -730,8 +765,9 @@ mod tests {
         let dog = Watchdog::hang(hb, Duration::from_secs(30), |_| {});
         let start = Instant::now();
         drop(dog);
+        // It looks every 7.5 s: one that waited for its next look would take that long.
         assert!(
-            start.elapsed() < Duration::from_millis(200),
+            start.elapsed() < Duration::from_secs(5),
             "watchdog drop took {:?}",
             start.elapsed()
         );

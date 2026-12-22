@@ -184,6 +184,8 @@ impl ApplicationHandler<UserEvent> for Loop<'_> {
     }
 
     fn exiting(&mut self, event_loop: &ActiveEventLoop) {
+        // The app saves and goes in here; a frame that was due is owed no more.
+        self.wakes("closing lumap");
         self.inner.exiting(event_loop);
     }
 

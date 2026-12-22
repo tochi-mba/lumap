@@ -44,3 +44,23 @@
 - The notice at the next start: there is none today; `lumap logs` says it.
 - The microphone helper's own reading threads (`state/companion_mic.rs`, held by the companion's crew) are not in the list of threads. Its calls on the frame are named by the part *the companion's microphone*.
 - The web server: `flight-register-web-and-jukebox`.
+
+## Second reading 2026-12-22
+Read, not built or run.
+
+Checked:
+- The frame thread takes three short locks (`Doing`, the trail, a thread's slot). Each is copied out and let go before anything is formatted or written; a poisoned one is taken over; names are `&'static str`, so nothing is allocated. The watchdog cannot hold up a frame.
+- Times are subtracted saturating. A stall is told once and its end once, whatever its length, a held title bar included.
+- eframe 0.37 `check_redraw_requests` ends every callback with `Wait` or `WaitUntil`; a redraw that does not come is due after 250 ms, and a hidden or minimised window is drawn directly. So "due" is right on both.
+- `Watchdog::guard` is unchanged and acts on a part of a frame only. All callers of `Watchdog::spawn` are gone. Every added text is a fixed string: no path, name or words of a person. None is drawn anywhere.
+- A thread's entry leaves the list when the thread ends, and the list never decides that something hangs.
+
+Fixed:
+- A computer that slept in the middle of a frame was still written as an hour's hang (only "between frames" waited for a second look). Now every hang needs two looks in a row (`HangWatch::look`, with a test), so the 2 s line comes at 2.5 to 3 s.
+- Closing lumap could be written as "between frames": it is a part of its own, "closing lumap".
+- The mixer's time counted from the start of the song; it is now that of the write under way.
+- Three assertions had an upper bound on real time (25 ms and 500 ms); they are measured against the test's own clock. The drop test's bound is 5 s instead of 200 ms, still under the 7.5 s between two looks.
+
+Not decided by reading: whether macOS App Nap writes a false line for a hidden window; the heartbeat's `stuck_part` may still have one line after a sleep.
+
+For the lane, first: `cargo clippy -p lumap-session -p lumap-sources -p lumap-app --all-targets --all-features -- -D warnings`, then the three commands above with `a_computer_that_slept|heartbeat_measures` added to the first. Most likely to fail to compile: `event_loop.rs` (`rests` with winit's `control_flow`), `assistant_native.rs` (`doing` lent to `approve`), `sink_pump.rs` (`doing` inside `get_or_insert_with`).
