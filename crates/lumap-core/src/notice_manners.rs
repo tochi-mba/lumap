@@ -143,6 +143,8 @@ const CODE_ANYWHERE: &[&str] = &[
     "sifre",
     "vahvist",
     "tunnusluk",
+    // Swedish: engangskod, sakerhetskod, inloggningskod.
+    "skod",
 ];
 
 /// The same, only where a word starts.
@@ -252,8 +254,25 @@ const CODE_SCRIPTS: &[&str] = &[
     "კოდი",
 ];
 
+/// The digits as words, folded: English, Spanish, French, German, Italian, Portuguese, Dutch.
+const DIGIT_WORDS: &[&str] = &[
+    "zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "cero",
+    "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "un", "une", "deux",
+    "trois", "quatre", "cinq", "sept", "huit", "neuf", "null", "eins", "zwei", "drei", "vier",
+    "funf", "sechs", "sieben", "acht", "neun", "due", "tre", "quattro", "cinque", "sei", "sette",
+    "otto", "nove", "um", "dois", "quatro", "sete", "oito", "nul", "een", "twee", "drie", "vijf",
+    "zes", "zeven", "negen",
+];
+
+/// What stands between a word that says a code is near and the code: "the code is XKQZPR".
+const LINKS: &[&str] = &[
+    "is", "ist", "lautet", "es", "est", "e", "ar", "er", "to", "jest",
+];
+
 /// The fewest digits a code has beside a word that says one is near.
 const FEWEST: usize = 4;
+/// The fewest digits taken for a part of a code after its app has spoken of one.
+const HALF: usize = 3;
 /// The most digits a line that is nothing but a code has.
 const MOST: usize = 8;
 
@@ -266,7 +285,8 @@ pub fn holds_code(title: &str, body: &str) -> bool {
         .flat_map(|t| t.split(['\n', '\r', '\u{2028}', '\u{2029}']))
         .map(plain)
         .collect();
-    if lines.iter().any(|l| is_bare_code(l) || has_lone_code(l)) {
+    let alone = |l: &String| is_bare_code(l) || has_lone_code(l) || has_spelled_code(l);
+    if lines.iter().any(alone) {
         return true;
     }
     let all = lines.join("\n");
@@ -274,14 +294,40 @@ pub fn holds_code(title: &str, body: &str) -> bool {
         && (digit_runs(&all).iter().any(|run| length(run) >= FEWEST) || has_letter_code(&all))
 }
 
+/// Whether a notification speaks of a code, with one in it or not: the code may come in the
+/// next one from the same app.
+#[must_use]
+pub fn speaks_of_code(title: &str, body: &str) -> bool {
+    says_code(&fold(&format!("{title}\n{body}")))
+}
+
+/// Whether a notification may hold a code, or half of one, once its app has spoken of a code.
+#[must_use]
+pub fn may_be_code(title: &str, body: &str) -> bool {
+    let all = plain(&format!("{title}\n{body}"));
+    digit_runs(&all).iter().any(|run| length(run) >= HALF) || has_letter_code(&all)
+}
+
 /// `text` with every digit, and every word of letters and digits mixed, struck out: for a safety
-/// alert that must come and happens to hold a code. Its plain words stay, capitals too.
+/// alert that must come and happens to hold a code. Its plain words stay, and capitals too
+/// ("Code ORANGE"), but for a word of them right after "code:" or "code is".
 #[must_use]
 pub fn without_codes(text: &str) -> String {
+    let shouted = !text.chars().any(char::is_lowercase);
+    // The word before says a code is near; and the next word is that code.
+    let (mut near, mut due) = (false, false);
     text.split_inclusive(char::is_whitespace)
         .map(|word| {
             let clean = plain(word);
-            let strike = clean.chars().any(char::is_numeric) && is_letter_code(&clean);
+            let mixed = clean.chars().any(char::is_numeric);
+            let strike = (mixed || (due && !shouted)) && is_letter_code(&clean);
+            let said = fold(&clean);
+            let said = said.trim();
+            let says = says_code(said);
+            let link = LINKS.contains(&said.trim_matches(|c: char| !c.is_alphanumeric()));
+            let mark = said.chars().all(|c| !c.is_alphanumeric());
+            due = (said.ends_with([':', '=']) && (says || (near && mark))) || (near && link);
+            near = says && !said.ends_with(['.', '!', '?']);
             word.chars()
                 .map(|c| match c {
                     c if c.is_numeric() || (strike && c.is_alphanumeric()) => '*',
@@ -381,7 +427,7 @@ fn digit_runs(text: &str) -> Vec<Vec<usize>> {
     // Joining marks since the last digit; `None` once something else ended the run.
     let mut gap: Option<usize> = None;
     for c in text.chars() {
-        if c.is_numeric() {
+        if is_digit(c) {
             match (gap, runs.last_mut()) {
                 (Some(0), Some(run)) => {
                     if let Some(group) = run.last_mut() {
@@ -399,6 +445,11 @@ fn digit_runs(text: &str) -> Vec<Vec<usize>> {
     runs
 }
 
+/// A digit in any script, the Chinese and Japanese ones among them.
+fn is_digit(c: char) -> bool {
+    c.is_numeric() || "零一二三四五六七八九".contains(c)
+}
+
 fn length(run: &[usize]) -> usize {
     run.iter().sum()
 }
@@ -414,7 +465,7 @@ fn is_bare_code(line: &str) -> bool {
         .map_or(line, |(_, digits)| digits);
     let runs = digit_runs(digits);
     runs.len() == 1
-        && digits.chars().all(|c| c.is_numeric() || joins(c))
+        && digits.chars().all(|c| is_digit(c) || joins(c))
         && (FEWEST..=MOST).contains(&length(&runs[0]))
 }
 
@@ -427,6 +478,25 @@ fn has_lone_code(line: &str) -> bool {
         && digit_runs(line).iter().any(|run| {
             matches!(run.as_slice(), [6] | [3, 3])
                 || ((FEWEST..=MOST).contains(&run.len()) && run.iter().all(|n| *n == 1))
+        })
+}
+
+/// A code read out in words: four digits or more in a row, some of them written out ("four eight
+/// two one", "4 eight 2 one").
+fn has_spelled_code(line: &str) -> bool {
+    let folded = fold(line);
+    let mut run = 0;
+    folded
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .any(|w| {
+            let one = w.chars().count() == 1 && w.chars().all(is_digit);
+            run = if one || DIGIT_WORDS.contains(&w) {
+                run + 1
+            } else {
+                0
+            };
+            run >= FEWEST
         })
 }
 
@@ -449,7 +519,8 @@ fn is_letter_code(word: &str) -> bool {
     let digits = letters.chars().any(|c| c.is_ascii_digit());
     let mixed = digits && letters.chars().any(|c| c.is_ascii_alphabetic());
     let capitals = letters.len() >= 5 && letters.chars().all(|c| c.is_ascii_uppercase());
-    (4..=16).contains(&letters.len()) && (mixed || capitals) && !says_code(&fold(word))
+    // A mixed one may begin like a word that says so: KODX7Q.
+    (4..=16).contains(&letters.len()) && (mixed || (capitals && !says_code(&fold(word))))
 }
 
 #[cfg(test)]
@@ -510,6 +581,15 @@ mod tests {
             ("Pankki", "xyz 482913 xyz"),
             ("Pankki", "4 8 2 1"),
             ("4821", ""),
+            // Written out, or in digits of another script.
+            ("Shop", "It is four eight two one"),
+            ("Shop", "4 eight 2 one"),
+            ("Tienda", "cuatro, ocho, dos, uno"),
+            ("Laden", "vier acht zwei fünf"),
+            ("银行", "您的验证码是四八二一"),
+            // One word of two in Swedish, and a code that begins like the word for one.
+            ("Banken", "Din engångskod är 4821"),
+            ("Shop", "Your code is KODX7Q"),
         ] {
             assert!(holds_code(title, body), "{title} / {body}");
         }
@@ -527,6 +607,7 @@ mod tests {
             ("Mum", "Your code is on the fridge"),
             ("Chat", "NASA launched it in 2026"),
             ("Doorbell", "Front door"),
+            ("Ana", "One or two of us, maybe three"),
             ("", ""),
         ] {
             assert!(!holds_code(title, body), "{title} / {body}");
@@ -539,6 +620,35 @@ mod tests {
         assert!(said.starts_with("Smoke in the kitchen. Alarm code ** **, or ******"));
         assert!(!holds_code(&said, ""), "{said}");
         assert_eq!(without_codes("SMOKE: code 4821"), "SMOKE: code ****");
+    }
+
+    #[test]
+    fn a_safety_alert_loses_a_code_of_letters_and_keeps_its_capitals() {
+        for (said, shown) in [
+            ("Smoke! Panel code: XKQZPR", "Smoke! Panel code: ******"),
+            ("Le code : XKQZPR", "Le code : ******"),
+            ("The code is XKQZPR. SMOKE", "The code is ******. SMOKE"),
+            (
+                "Code ORANGE: SMOKE in the hall",
+                "Code ORANGE: SMOKE in the hall",
+            ),
+            (
+                "Enter your code. SMOKE inside",
+                "Enter your code. SMOKE inside",
+            ),
+            ("SMOKE, CODE: LEAVE NOW", "SMOKE, CODE: LEAVE NOW"),
+        ] {
+            assert_eq!(without_codes(said), shown);
+        }
+    }
+
+    #[test]
+    fn a_code_may_come_after_the_words_that_speak_of_it() {
+        assert!(speaks_of_code("Bank", "Your code is on its way"));
+        assert!(!speaks_of_code("Ana", "See you at eight"));
+        assert!(may_be_code("Bank", "Use 48213 for Sam"));
+        assert!(may_be_code("Bank", "first half: 482"));
+        assert!(!may_be_code("Ana", "See you at 19:30"));
     }
 
     #[test]
