@@ -615,3 +615,8 @@ impl FrameSource for SequenceSource {
 )]
 #[path = "sequence_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "sequence/media_tests.rs"]
+mod media_tests;

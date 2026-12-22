@@ -216,9 +216,9 @@ fn folder_and_gif_sources() {
 #[test]
 fn oversized_frames_are_scaled_down() {
     let big = Frame::from_fn(4000, 1000, |x, _| [(x % 256) as u8, 0, 0, 255]);
-    let small = fit_width(big);
+    let small = fit_frame(big);
     assert_eq!((small.width, small.height), (1920, 480));
-    assert_eq!(fit_width(Frame::solid(10, 10, [0; 4])).width, 10);
+    assert_eq!(fit_frame(Frame::solid(10, 10, [0; 4])).width, 10);
 }
 
 #[test]
@@ -270,7 +270,7 @@ fn a_photo_is_upright_and_its_longest_side_is_shrunk_to_4096() {
     let f6 = load_photo(&p6).unwrap();
     assert_eq!((f6.width, f6.height), (2, 4));
     assert!(f6.pixel(1, 0)[0] > 180 && f6.pixel(0, 0)[1] > 120);
-    // Small enough photos keep their size; sequences still stop at 1920 wide.
+    // Small enough photos keep their size; sequences stop at 1920.
     assert_eq!(photo_size(4096, 3000), None);
     assert_eq!(photo_size(100, 100), None);
     // Over 4096 on the long side, upright or flat, the long side becomes 4096.
@@ -287,9 +287,9 @@ fn a_photo_is_upright_and_its_longest_side_is_shrunk_to_4096() {
     let f = load_photo(&tall).unwrap();
     assert_eq!((f.width, f.height), (49, 4096));
     assert!(f.pixel(24, 100)[0] > 250 && f.pixel(24, 4000)[0] < 5);
-    // The same file as a frame of a sequence keeps the sequence's rule (width only).
+    // The same file as a frame of a sequence keeps the sequence's rule: 1920 at most.
     let seq = load_oriented_frame(&tall).unwrap();
-    assert_eq!((seq.width, seq.height), (60, 5000));
+    assert_eq!((seq.width, seq.height), (23, 1920));
 }
 
 #[test]
