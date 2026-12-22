@@ -435,6 +435,11 @@
           "description": "Check the show, lock the editor and open the projectors."
         },
         {
+          "file": "perform/go-live-check.md",
+          "title": "The go-live check",
+          "description": "Every line you can see before you go live, what it means, and what its button does."
+        },
+        {
           "file": "perform/party.md",
           "title": "A party right now",
           "description": "One press, one question, and your mapped room dances."
