@@ -117,6 +117,12 @@ impl GeneratorKind {
     #[must_use]
     pub fn dial(self) -> Option<Dial> {
         match self {
+            Self::ColoursYouMadeUp => Some(Dial {
+                label: "Staring time (12 to 30 s)",
+                range: (12.0, 30.0),
+                default: 8.0 / 18.0,
+                whole: true,
+            }),
             Self::Stars => Some(Dial {
                 label: "How many stars",
                 range: (0.0, 240.0),
@@ -144,7 +150,7 @@ impl GeneratorKind {
     /// starts, and shows no Start again.
     #[must_use]
     pub fn has_beginning(self) -> bool {
-        matches!(self, Self::Blocks)
+        matches!(self, Self::Blocks | Self::ColoursYouMadeUp)
     }
 
     /// Whether the look draws for the hour of the show (seconds since midnight, the date,
@@ -155,7 +161,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -184,6 +190,7 @@ impl GeneratorKind {
         Self::SteppingFeet,
         Self::LilacChaser,
         Self::Waterfall,
+        Self::ColoursYouMadeUp,
         Self::Plasma,
         Self::Noise,
         Self::ColorCycle,
@@ -251,7 +258,8 @@ impl GeneratorKind {
             | Self::KineticColumn
             | Self::SteppingFeet
             | Self::LilacChaser
-            | Self::Waterfall => GeneratorCategory::Illusions,
+            | Self::Waterfall
+            | Self::ColoursYouMadeUp => GeneratorCategory::Illusions,
             Self::Plasma
             | Self::Noise
             | Self::ColorCycle
@@ -318,6 +326,7 @@ impl GeneratorKind {
             Self::SteppingFeet => "Stepping feet",
             Self::LilacChaser => "Lilac chaser",
             Self::Waterfall => "Waterfall drift",
+            Self::ColoursYouMadeUp => "Colours you made up",
             Self::Plasma => "Plasma",
             Self::Noise => "Noise",
             Self::ColorCycle => "Colour cycle",

@@ -77,6 +77,7 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
     assert_eq!(
         dials,
         [
+            GeneratorKind::ColoursYouMadeUp,
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
             GeneratorKind::WindowLight

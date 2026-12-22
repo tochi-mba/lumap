@@ -136,6 +136,8 @@ pub enum GeneratorKind {
     LilacChaser,
     /// Waterfall motion aftereffect: steady flowing bands pausing around a fixation point.
     Waterfall,
+    /// Afterimage: a picture in opposite colours to stare at, then the same picture in greys.
+    ColoursYouMadeUp,
     /// Submerged titanium-and-glass underwater corridor with turquoise god-rays.
     AbyssalHallway,
     /// Octagonal spacecraft observation airlock overlooking Earth's blue atmospheric limb.
