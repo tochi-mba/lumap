@@ -1,6 +1,7 @@
 //! Pendulum wave: twelve weights on strings from one point of the picture's top edge, let go
 //! together (the dial makes them six to eighteen). Each is hung as short as its swing needs, so
-//! they fall out of step into snakes and strands and are back in one line every half minute. A
+//! they fall out of step into snakes and strands and are back in one line every half minute (with
+//! more than twelve every minute: at the half the rest stand opposite, in a line of their own). A
 //! pure function of the time and the music's [`AudioPulse`]; everything but the weights and
 //! their strings is true black.
 //!
@@ -17,16 +18,15 @@ use std::sync::Arc;
 
 /// How many weights hang in a set unless the dial says otherwise.
 const WEIGHTS: usize = 12;
-/// How long a round of twelve or fewer lasts, in seconds: from all in line until all are again.
+/// How long a round lasts, in seconds: from the twelve in line until they are again.
 const ROUND: f64 = 30.0;
-/// How many swings the shortest of twelve makes in a round.
-const MOST: f64 = 23.0;
-/// How many swings the longest makes in a round; each shorter one makes one more.
+/// How many swings the longest makes in a round; each shorter one of the twelve makes one more,
+/// so the shortest makes 23. The look's speed is held by that one.
 const FIRST: f64 = 12.0;
 /// How big a weight is, from its middle to its edge, in the square measure.
 const SIZE: f64 = 0.025;
-/// The most of the gap to the next weight's arc one may fill on its side: under a half, so the
-/// arcs stay apart where the short ones hang close together.
+/// The most of the gap to the nearest other weight's arc one may fill on its side: under a half,
+/// so the arcs stay apart where the short ones hang close together.
 const FILL: f64 = 0.42;
 /// How much is left dark between the furthest a weight goes and the picture's edge.
 const MARGIN: f64 = 0.03;
@@ -38,8 +38,9 @@ const SHELF: f64 = 2.5;
 const LATER: f64 = 10.0;
 /// How bright a string is: well under a tenth of full light, so it is no flash as it goes by.
 const STRING: f64 = 0.14;
-/// How bright a weight is; the rest is for music, as it passes the middle.
-const RESTING: f64 = 0.85;
+/// How bright a weight is; the rest is for music, as it passes the middle. So little is left that
+/// music coming or going, however suddenly, changes no place by a tenth of full light.
+const RESTING: f64 = 0.9;
 /// The swell of the music that brightens the weights in full. It is low because a look with a
 /// rate of its own is told of the music softly, never over 0.075.
 const HEARD: f64 = 0.06;
@@ -61,56 +62,58 @@ struct Weight {
     color: [f64; 3],
 }
 
-/// How long the string of weight `i` is when the longest is `longest`: as the square of the
-/// time a swing takes, which is what a real one needs.
-fn string(i: usize, longest: f64) -> f64 {
-    longest * (FIRST / (FIRST + i as f64)).powi(2)
-}
-
-/// The colour of weight `i` of `count`: blue for the longest, through rose, to amber for the
-/// shortest.
-fn tone(i: usize, count: usize) -> [f64; 3] {
-    let up = 2.0 * i as f64 / (count - 1) as f64;
-    let (from, to, part) = if up < 1.0 {
-        (BLUE, ROSE, up)
+/// The colour of a weight `up` the set: blue for the longest (0), through rose, to amber for the
+/// shortest (1).
+fn tone(up: f64) -> [f64; 3] {
+    let (from, to, part) = if up < 0.5 {
+        (BLUE, ROSE, 2.0 * up)
     } else {
-        (ROSE, AMBER, up - 1.0)
+        (ROSE, AMBER, 2.0 * up - 1.0)
     };
     std::array::from_fn(|k| from[k] + (to[k] - from[k]) * part)
 }
 
 /// The `count` weights of a set whose longest string is `longest`, longest first.
+///
+/// How long a weight's string is and how it swings never depend on how many there are, so one
+/// more or one less leaves every other where it is. The twelve make 12 to 23 swings in a round;
+/// each past the twelfth hangs in the wide gaps between the long ones and makes half a swing
+/// more than the one above it.
 fn set(longest: f64, count: usize) -> Vec<Weight> {
-    let weight = |i: usize| {
-        let long = string(i, longest);
-        // The nearest arc is the next shorter one's; the shortest has only the one before it.
-        let gap = if i + 1 < count {
-            long - string(i + 1, longest)
-        } else {
-            string(i - 1, longest) - long
+    let mut swings: Vec<f64> = (0..count)
+        .map(|i| {
+            if i < WEIGHTS {
+                FIRST + i as f64
+            } else {
+                FIRST + (i - WEIGHTS) as f64 + 0.5
+            }
+        })
+        .collect();
+    swings.sort_by(f64::total_cmp);
+    // As the square of the time a swing takes, which is what a real one needs.
+    let long = |swings: f64| longest * (FIRST / swings).powi(2);
+    let most = (count.min(WEIGHTS) - 1) as f64;
+    let weight = |(i, &own): (usize, &f64)| {
+        // How far the arc of the weight at `j` is from this one's, if there is one.
+        let from = |j: usize| {
+            swings
+                .get(j)
+                .map_or(f64::INFINITY, |s| (long(*s) - long(own)).abs())
         };
         Weight {
-            long,
-            size: SIZE.min(FILL * gap),
-            swings: FIRST + i as f64,
-            color: tone(i, count),
+            long: long(own),
+            size: SIZE.min(FILL * from(i.wrapping_sub(1)).min(from(i + 1))),
+            swings: own,
+            color: tone((own - FIRST) / most),
         }
     };
-    (0..count).map(weight).collect()
+    swings.iter().enumerate().map(weight).collect()
 }
 
-/// How long a round of `count` weights lasts, in seconds. More than twelve take longer, so that
-/// the shortest never swings faster than the shortest of twelve: that is the swing the look's
-/// speed is held by.
-fn round(count: usize) -> f64 {
-    let most = FIRST + (count - 1) as f64;
-    ROUND * (most / MOST).max(1.0)
-}
-
-/// How far a weight making `swings` in a round of `round` seconds is out at time `t`, from 1
-/// (where it was let go) through 0 (hanging straight) to -1.
-fn swing(swings: f64, round: f64, t: f64) -> f64 {
-    (TAU * swings * t.rem_euclid(round) / round).cos()
+/// How far a weight making `swings` in a round is out at time `t`, from 1 (where it was let go)
+/// through 0 (hanging straight) to -1. Two rounds are a whole number of swings for every weight.
+fn swing(swings: f64, t: f64) -> f64 {
+    (TAU * swings * t.rem_euclid(2.0 * ROUND) / ROUND).cos()
 }
 
 /// Draws the string of a weight into `dots`: two pixels wide, from the top edge at `from`
@@ -152,7 +155,6 @@ pub(super) fn draw(
     let count = GeneratorKind::PendulumWave
         .dial()
         .map_or(WEIGHTS, |d| d.value(dial) as usize);
-    let round = round(count);
     let sets = if c.ax >= SHELF { 3 } else { 1 };
     let each = c.ax / f64::from(sets);
     let longest = c.ay - SIZE - MARGIN;
@@ -167,7 +169,7 @@ pub(super) fn draw(
         let from = (f64::from(k) + 0.5) * each;
         let now = t - LATER * f64::from(k);
         for w in &weights {
-            let out = swing(w.swings, round, now);
+            let out = swing(w.swings, now);
             let lean = furthest * out;
             hang(&mut dots, &c, from, lean, w);
             let (sin, cos) = lean.sin_cos();

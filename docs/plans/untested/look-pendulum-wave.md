@@ -5,6 +5,9 @@ throwaway numpy script (not in the repository): the pictures at 0, 2, 5, 7.5, 10
 as meant, and the count of brightenings below came from it. That says something about the design
 and nothing about this code.
 
+The second reading changed how more than twelve weights swing and how music is heard: where the text
+above *Second reading* and that section differ, that section holds.
+
 ## Files changed
 
 - `crates/lumap-sources/src/generator/library/pendulum_wave.rs` (new): the drawing.
@@ -36,6 +39,9 @@ No other `match` over `GeneratorKind` lacks a `_` arm.
 - `the_same_moment_and_music_draw_the_same_picture`
 - `a_weight_rings_as_it_passes_the_middle_and_a_beat_alone_does_nothing`
 - `no_place_brightens_more_than_three_times_a_second_at_any_speed`
+- `one_weight_more_leaves_every_other_where_it_swings`
+- `music_that_comes_or_goes_at_once_is_no_flash_by_itself`
+- `dragging_the_dial_from_end_to_end_adds_no_flash`
 
 `cargo nextest run -p lumap-app the_pendulum_wave_goes_on_a_surface`:
 
@@ -100,13 +106,11 @@ Counts and shared tests: `cargo nextest run -p lumap-core looks project::` and
 - The rate in `flashing.rs` is a stricter reading (any one second, any place) than that file's own
   (a quarter of the picture). It makes the warning say "2.3 times a second" per unit of speed. If the
   lead prefers the looser rule, delete the arm and the held-speed test.
-- More than twelve weights make a round longer than 30 s (38 s for eighteen), so that the shortest
-  never swings faster than the speed is held for. The to-do does not say what 18 should do. The
-  other way, a 30 s round of 29 swings, would need the hold at speed 1.03, below what `flashing.rs`
-  tests ask of every kind.
+- The to-do does not say what 18 weights should do. A 30 s round of 29 swings would need the hold at
+  speed 1.03, below what the tests in `flashing.rs` ask of every kind. See *Second reading*.
 - `HEARD` is 0.06 because a kind with a rate over 1 is told the music `softened` (bass at most
   0.075). It means quiet music rings the weights as fully as loud music.
-- `no_place_brightens...` draws 720 pictures of 160x160 in a debug build: perhaps a few seconds.
+- `no_place_brightens...` draws 720 pictures and the drag test 240, of 96x96: about a second is hoped for.
 - Compiler doubts: the `f64 as u32..right` range in `hang`; closures passed as `fn(&[u8]) -> bool` in
   the shapes test; `g.size` set from a grandchild module (private field, should be visible).
 - 8 ms at 960x540 is not measured.
@@ -122,6 +126,112 @@ Counts and shared tests: `cargo nextest run -p lumap-core looks project::` and
 - The counts and words in README, the docs and the site, the changelog, the try-out card, and the
   frame time.
 
+## Lines other crews must add
+
+`cargo xtask check-site-docs` (`xtask/src/site_docs/names.rs`) reads every string in
+`crates/lumap-core/src/looks.rs` and `project/generators.rs` that is written like a name (a capital
+first, at most seven words). Both the look's name and the dial's label are, so the check fails
+until these are in:
+
+1. `docs/terms.json`, one line after *Kinetic moire*:
+
+   ```
+     {"name": "Pendulum wave", "also": [], "how": "N", "goes_to": "design/looks.md#edges-walls-nature-and-the-rest", "group": "Looks", "says": "A look. Twelve weights that swing out of step into waves and line up again. The real experiment, for a frame or under a shelf."},
+   ```
+
+2. `docs/ordinary-names.txt`, between `Weekday` and `Welcome home`:
+
+   ```
+   Weights (6 to 18)
+   ```
+
+3. `docs/design/looks.md`, in the table after *Kinetic moire*. A term must be used on a page besides
+   the glossary, so the first line alone still fails:
+
+   ```
+   | Pendulum wave | Twelve weights that swing out of step into waves and line up again | A frame, a door, under a shelf |
+   ```
+
+Then `cargo xtask docs` makes `docs/reference/glossary.md` and the site again.
+
 ## Line for the looks page
 
 **Pendulum wave**: Twelve weights swing out of step into snakes and strands, and every half minute they all line up again.
+
+## Second reading
+
+Read by an agent that did not write it. Nothing was built or run. The numbers come from a second
+numpy stand-in, written apart from the first and not in the repository: every pixel, 60 pictures a
+second, a rise being a tenth of full light, "crowded" a fourth rise of one pixel within a second.
+They say something about the design and nothing about this Rust.
+
+### Fixed
+
+- **Dragging the dial cut the picture** (`pendulum_wave.rs`, `set` and `swing`: NEW LOGIC). Past
+  twelve weights the round grew with the count, so each step of a drag moved every weight. The count
+  found 14 to 90 crowded pixels in a one-second drag at speed 1, 6 to 18 or back. Now nothing about a
+  weight's place depends on how many there are. The twelve make 12 to 23 swings in 30 s; each past the
+  twelfth hangs in a wide gap between the long ones and makes 12.5, 13.5 ... 17.5. One more weight
+  leaves all others where they are. The count finds none, up, down, or back and forth once a second.
+  What it changes to look at: with more than twelve, at the half minute the extra ones stand in a
+  line opposite the twelve, and all meet every minute. Twelve or fewer swing as before.
+- **`dial_sets_its_length` is NOT used for this look**, though the lead asked for it. Tried on the
+  writer's drawing it made a drag of the slider worse: 378 to 424 crowded pixels. The slider moves in
+  whole weights, about twelve steps a second; between two steps the small weights swing off their
+  places at the line, and each restart puts them back, a rise every step. It is only calm when the
+  dial moves on every picture. With the change above the dial sets a count and no length of time.
+- **Music alone could be a rise** (`RESTING` 0.85 to 0.9). It is under the measure now and was not:
+  0.138 of full light on an amber weight, 0.095 to 0.098 now. It can step: `bar_energy` jumps at a bar
+  of a listened song, and the pulse drops to QUIET at once in silence. That is no rise any more.
+- `flashing.rs`: the arm's comment said less than the truth. By that file's own definition (a quarter
+  of the picture) this look never flashes; the comment now says it is held by the count for one place.
+- Tests: the speed and the dial now go in as OSC, MIDI, the phone and a cue send them
+  (`Project::apply_patch` at `/source/look/speed`, then `FrameSource::configure` on a look that is
+  already running). New: the drag, the weights that stay put with arcs apart, music alone. The
+  pictures counted are 96x96 instead of 160x160; at that size the count still finds over 2000 crowded
+  pixels at 2.5 times the speed, so it can tell.
+
+### The hold
+
+The arithmetic is right. A place is passed at two moments a swing, so its first and fourth rise lie a
+whole swing and a bit apart, however uneven the two gaps are. At speed 3 / 2.3 = 1.304 the fastest
+swing is 1.000 s, so the fourth always comes after more than a second. The margin is thin and real:
+it is the shorter gap. Six weights (17 swings) are well under it; every count from twelve to eighteen
+has the same fastest weight. The count: none at 6, 12, 13 and 18 weights at 1.304, with loud music.
+
+One place has one weight: each weight fills at most 0.42 of the gap to its nearest neighbour's arc.
+
+The hold is on every path: `GeneratorSource::new`, `configure` and a changed pattern all go through
+`safe_speed`, and the inspector, OSC, MIDI, the phone, a cue and the lab only change the project's
+speed, which arrives there. The show file keeps the speed that was set; the inspector and
+`validate` say it is held. The small pictures in the editor are drawn at the look's own speed, 1.
+Being a kind with a rate over 1, the look is told the music softly.
+
+The arm stays: safe by drawing alone would need weights at half brightness (a fifth of the light),
+and the bright weights are the look. **This change touches the shared flash table.**
+
+### The four checks
+
+1. **Flash**: at most three rises a second in any place at any speed, by the hold above; music alone
+   and strings (0.14, about 2 % of light) are under a tenth; a dial drag adds none by count.
+2. **White**: every weight is a colour; the brightest pixels have a part under 130 of 255 and over
+   85 % is black (the count's lowest: 91 % with twelve, 88 % with eighteen on a tall door). Asserted.
+3. **Easing**: a round comes back to the same picture, no seam. Weights neither appear nor leave in a
+   run. *Start again* and a new weight on the dial are cuts of small lights, one each time.
+4. **Loops**: read against every looping test. `parity_all_content` draws 64x36 of a 341x192 picture
+   at time 0: recounted 25 pixels over the 20 asked for (23 a moment later). A brighter string gives
+   26 at best, so nothing was changed for it: it is the string's 24 rows that count.
+
+### What a build is most likely to reject
+
+- `set`: the closure taking `(i, &own): (usize, &f64)`.
+- `at as u32..right` in `hang` parses as `(at as u32)..right`. The closures given as `fn(&[u8]) -> bool`
+  capture nothing. `g.size` is private to `generator`, and this test module is inside it. All fine by reading.
+
+### Left open
+
+- *Start again* or the dial moved back and forth three times a second or faster can light a small
+  place more than three times a second (17 pixels of 16384 by the count). No hold here covers a hand.
+- How eighteen look in this new way has been seen by nobody.
+
+Verdict: ready for the proving lane, after the third reading of `set`, `swing` and the three new tests.
