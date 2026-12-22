@@ -136,7 +136,7 @@ impl Finish {
 }
 
 /// A film's name, for a sentence.
-fn name(film: &Path) -> String {
+pub(super) fn name(film: &Path) -> String {
     film.file_name().map_or_else(
         || film.display().to_string(),
         |n| n.to_string_lossy().into_owned(),

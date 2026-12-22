@@ -21,3 +21,5 @@ Done looks like: a test through Recorder with FakeEncoders (it needs a tidy that
 ## Docs & ADRs to update
 
 - CHANGELOG.md, one line under fixes; docs/perform/recording.md, 'Disks', if a sentence there is now wrong.
+
+Note (2026-12-22, worktree-agent-afa7dae387120f002): Written 2026-12-22, not built or run: see docs/plans/untested/a-long-film-is-not-a-dead-disk.md

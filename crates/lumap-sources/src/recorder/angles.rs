@@ -11,6 +11,7 @@
 //! when each film's first picture was due. What is found is kept beside each film as
 //! `<film>.sync.json` ([`Sync`]), for the beat cut ([`super::montage`]).
 
+use super::alive::Vital;
 use super::multicam::detect_flash_start_frame;
 use super::writer::{lock, Outcome, Shared};
 use crate::record::FPS;
@@ -150,12 +151,14 @@ pub(super) struct AngleJob {
     pub camera: String,
     pub shared: Arc<Shared>,
     pub thread: Option<JoinHandle<()>>,
+    /// What was seen of its writer since it was told to stop.
+    pub vital: Vital,
 }
 
 impl AngleJob {
-    /// True once its writer is over.
+    /// True once its writer is over, or was given up.
     pub fn ended(&self) -> bool {
-        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+        self.vital.dead() || self.thread.as_ref().is_none_or(JoinHandle::is_finished)
     }
 
     /// True once its film is being written.
@@ -164,9 +167,16 @@ impl AngleJob {
     }
 
     /// Waits for its thread, which is over, and says how its film went: the film and its first
-    /// slots, when it made one, and how it ended.
+    /// slots, when it made one, and how it ended. One that was given up is not waited for, and
+    /// has no finished film: what there is of it is among the files of how it ended.
     pub fn collect(&mut self) -> (Option<(PathBuf, First)>, Outcome) {
-        if let Some(thread) = self.thread.take() {
+        let thread = self.thread.take();
+        if self.vital.dead() {
+            let so_far = lock(&self.shared.report).so_far.clone();
+            let problem = Some(super::NOT_FINISHED.into());
+            return (None, Outcome { problem, ..so_far });
+        }
+        if let Some(thread) = thread {
             let _ = thread.join();
         }
         let mut report = lock(&self.shared.report);

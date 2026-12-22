@@ -9,13 +9,14 @@
 //! [`Writer::step`] does one round of that and says how long to sleep, with the time passed
 //! in: the tests drive it with a clock of their own, and the thread is a loop around it.
 
+use super::alive::Alive;
 use super::exposure::Burn;
 use super::files::{self, Plan, FLOOR, LOW};
 use super::mark::FileMark;
 use super::sound::{Sound, Take};
 use super::trouble::{said, Mark, Seen, Trouble, Watch};
 use crate::live_input::camera::CameraStream;
-use crate::record::{fit, plain, Encoders, Killer, Sink, FPS};
+use crate::record::{fit, plain, Encoders, Killer, Sink, FPS, TRIAL_PATIENCE};
 use crate::Frame;
 use lumap_core::words::count;
 use std::fmt::Write as _;
@@ -35,6 +36,9 @@ const BURST: u64 = 4;
 const BEHIND: u64 = FPS as u64 * 2;
 /// How long an encoder is given to finish its file.
 const FINISH: Duration = Duration::from_secs(10);
+/// How long starting an encoder may take: the first time, each one ffmpeg has is tried for up
+/// to [`TRIAL_PATIENCE`], and one more of those for ffmpeg to list them.
+const START: Duration = Duration::from_secs(TRIAL_PATIENCE.as_secs() * 5);
 /// The free disk space is read once in this many slots (two seconds).
 const SPACE_EVERY: u64 = FPS as u64 * 2;
 /// How many slots at the start of a film keep their brightness (twenty seconds), where the
@@ -202,6 +206,11 @@ pub(super) struct Report {
     pub trouble: Option<Trouble>,
     /// How it ended, once it has.
     pub outcome: Option<Outcome>,
+    /// How it would have ended now, with the file being written among its files under the name
+    /// it is written under: what is said of a recording whose writer was given up.
+    pub so_far: Outcome,
+    /// The file being written, as a film that ends here.
+    pub unfinished: Option<Take>,
     /// Every file it finished, with the times the music is laid under it by.
     pub takes: Vec<Take>,
     /// The first file it finished: when its first slot was due, and the brightness of its
@@ -221,8 +230,10 @@ pub(super) struct Shared {
     pub off_wall: AtomicBool,
     /// What the writer says of itself.
     pub report: Mutex<Report>,
-    /// Ends the encoder when the writer is stuck in it.
-    pub killer: Mutex<Option<Killer>>,
+    /// Ends the encoder when the writer is stuck in it, and when that encoder was started.
+    pub killer: Mutex<Option<(Instant, Killer)>>,
+    /// The writer's signs of life.
+    pub alive: Arc<Alive>,
 }
 
 /// The names a file is written and finished under.
@@ -259,6 +270,25 @@ struct Roll {
     luma: f64,
     /// The brightness of each of the first [`FLASH_SLOTS`] slots.
     lumas: Vec<f64>,
+}
+
+impl Roll {
+    /// The film as far as it is written, under the name it is written under.
+    fn take(&self) -> Take {
+        let per = f64::from(FPS);
+        let given_up: u64 = self.gaps.iter().map(|(_, n)| n).sum();
+        Take {
+            file: self.part.clone(),
+            camera: None,
+            t0: self.t0,
+            seconds: self.slots.saturating_sub(given_up) as f64 / per,
+            gaps: self
+                .gaps
+                .iter()
+                .map(|(at, n)| (*at as f64 / per, *n as f64 / per))
+                .collect(),
+        }
+    }
 }
 
 /// Starting a file that took at least this long moves the start of the film's clock.
@@ -346,7 +376,7 @@ impl Writer {
     /// One round at `now`. Returns how long to wait before the next, or `None` once the
     /// recording is over (its outcome is then in the shared report).
     pub fn step(&mut self, now: Instant) -> Option<Duration> {
-        if self.over {
+        if self.over || self.shared.alive.given_up() {
             return None;
         }
         let stopping = lock(&self.shared.stop_at).is_some_and(|at| now >= at);
@@ -367,7 +397,10 @@ impl Writer {
                 return Some(LOOK);
             };
             match self.open(&first, now) {
-                Ok(roll) => self.roll = Some(roll),
+                Ok(roll) => {
+                    self.roll = Some(roll);
+                    self.publish();
+                }
                 Err(why) => return self.end(Some(why)),
             }
         }
@@ -499,11 +532,14 @@ impl Writer {
         // wait would count as film the computer was too busy to write.
         let began = (self.clock)();
         while let Some(dir) = self.plan.folders.get(self.folder).cloned() {
+            if self.shared.alive.given_up() {
+                return Err(files::GIVEN_UP.into());
+            }
             self.folder += 1;
             match self.open_in(&dir, &name, size) {
                 Ok((sink, Claimed { part, done, mark })) => {
                     log::info!("recording to {}", part.display());
-                    *lock(&self.shared.killer) = Some(sink.killer());
+                    *lock(&self.shared.killer) = Some(((self.clock)(), sink.killer()));
                     lock(&self.shared.report).file = Some(done.clone());
                     let open_elapsed = (self.clock)().saturating_duration_since(began);
                     return Ok(Roll {
@@ -546,7 +582,11 @@ impl Writer {
         if (self.plan.space)(dir).is_some_and(|free| free < FLOOR) {
             return Err("the disk is almost full".into());
         }
-        let left = files::leftovers(&*self.encoders, dir, (self.today)());
+        let alive = Arc::clone(&self.shared.alive);
+        let left = files::leftovers(&*self.encoders, &alive, dir, (self.today)());
+        if !alive.step() {
+            return Err(files::GIVEN_UP.into());
+        }
         // Said once a take: the other cameras' films go into the same folder.
         if self.angle.is_none() {
             self.notes.extend(left.note());
@@ -559,7 +599,14 @@ impl Writer {
         // After the claim, which made the part file: a file that was there already is never
         // marked as lumap's.
         let mark = FileMark::put(&part);
-        match self.encoders.start(size, &self.plan.show, &part) {
+        if !alive.step_for(START) {
+            return Err(files::GIVEN_UP.into());
+        }
+        let started = self.encoders.start(size, &self.plan.show, &part);
+        if !alive.step() {
+            return Err(files::GIVEN_UP.into());
+        }
+        match started {
             Ok(sink) => Ok((sink, Claimed { part, done, mark })),
             Err(e) => {
                 let _ = std::fs::remove_file(&part);
@@ -571,41 +618,48 @@ impl Writer {
         }
     }
 
-    /// Finishes the file being written and keeps what there is of it.
+    /// Finishes the file being written and keeps what there is of it. Given up while it does,
+    /// it leaves the file, and the mark beside it, as they are.
     fn close(&mut self) {
+        // Where the film is until it is finished, for a disk that stops answering meanwhile.
+        self.publish();
         let Some(roll) = self.roll.take() else {
             return;
         };
         *lock(&self.shared.killer) = None;
+        let alive = Arc::clone(&self.shared.alive);
+        if !alive.step_for(FINISH) {
+            return;
+        }
+        let take = roll.take();
         if let Err(why) = roll.sink.finish(FINISH) {
             log::warn!("the encoder of {}: {why}", roll.part.display());
         }
-        let file = files::finish(&*self.encoders, &roll.part, &roll.done);
+        if !alive.step() {
+            return;
+        }
+        let file = files::finish(&*self.encoders, &alive, &roll.part, &roll.done);
+        if !alive.step() {
+            return;
+        }
         if let Some(mark) = roll.mark {
             mark.settle();
         }
         let Some(file) = file else {
+            self.publish();
             return;
         };
-        let per = f64::from(FPS);
-        let given_up: u64 = roll.gaps.iter().map(|(_, n)| n).sum();
         let mut report = lock(&self.shared.report);
         if report.first.is_none() {
             report.first = Some((roll.t0, roll.lumas));
         }
         report.takes.push(Take {
             file: file.clone(),
-            camera: None,
-            t0: roll.t0,
-            seconds: roll.slots.saturating_sub(given_up) as f64 / per,
-            gaps: roll
-                .gaps
-                .iter()
-                .map(|(at, n)| (*at as f64 / per, *n as f64 / per))
-                .collect(),
+            ..take
         });
         drop(report);
         self.files.push(file);
+        self.publish();
     }
 
     /// The file being written cannot go on (`why`): what there is of it is kept, and the
@@ -614,6 +668,9 @@ impl Writer {
     fn broke(&mut self, why: String, now: Instant, stopping: bool) -> Option<Duration> {
         let held = self.roll.as_ref().map(|r| Arc::clone(&r.held));
         self.close();
+        if self.shared.alive.given_up() {
+            return None;
+        }
         let (Some(held), false, false) = (held, stopping, self.moved) else {
             return self.end(Some(why));
         };
@@ -636,29 +693,40 @@ impl Writer {
     }
 
     fn publish(&self) {
+        let (so_far, unfinished) = (self.so_far(), self.roll.as_ref().map(Roll::take));
         let mut report = lock(&self.shared.report);
         (report.frames, report.trouble) = (self.frames, self.trouble);
+        (report.so_far, report.unfinished) = (so_far, unfinished);
+    }
+
+    /// The recording as it is now, the file being written among its files.
+    fn so_far(&self) -> Outcome {
+        let per = f64::from(FPS);
+        let writing = self.roll.iter().map(|roll| roll.part.clone());
+        Outcome {
+            files: self.files.iter().cloned().chain(writing).collect(),
+            seconds: self.frames as f64 / per,
+            missing: self.skipped as f64 / per,
+            no_picture: self.dark as f64 / per,
+            notes: self.notes.clone(),
+            ..Outcome::default()
+        }
     }
 
     /// The recording is over: says how it went.
     fn end(&mut self, problem: Option<String>) -> Option<Duration> {
         self.over = true;
-        let per = f64::from(FPS);
+        if self.shared.alive.given_up() {
+            // The recorder has said how it went.
+            return None;
+        }
         let outcome = Outcome {
-            files: std::mem::take(&mut self.files),
-            seconds: self.frames as f64 / per,
-            missing: self.skipped as f64 / per,
-            no_picture: self.dark as f64 / per,
             marks: self
                 .watch
                 .as_mut()
                 .map_or_else(Vec::new, |watch| watch.finish(self.frames)),
-            late: None,
             problem,
-            notes: std::mem::take(&mut self.notes),
-            sound: Sound::None,
-            angles: Vec::new(),
-            lags: Vec::new(),
+            ..self.so_far()
         };
         log::info!("{}", outcome.summary());
         let mut report = lock(&self.shared.report);

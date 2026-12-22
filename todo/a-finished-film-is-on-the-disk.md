@@ -24,3 +24,5 @@ Done looks like: a test in which writing out fails keeps the part file and the s
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-afa7dae387120f002): sync_all is one silent step that may take longer than 15 s: begin it with Alive::step_for (recorder/alive.rs) and the film's size at 2 MB a second, or a slow stick is called dead.

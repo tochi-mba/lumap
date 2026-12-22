@@ -15,6 +15,9 @@
 //! A recording is not part of the show: it is not saved with it, not in its cues and not
 //! undone. Controllers start and stop it the way they fire a cue ([`Ask`]).
 
+pub mod alive;
+#[cfg(test)]
+mod alive_tests;
 #[cfg(test)]
 mod angle_tests;
 pub mod angles;
@@ -45,6 +48,7 @@ pub use writer::{clock, Late, Outcome};
 
 use crate::live_input::camera::CameraStream;
 use crate::record::{Encoders, Ffmpeg, Halt, FPS};
+use alive::Vital;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -53,8 +57,12 @@ use std::time::{Duration, Instant};
 use writer::{lock, Shared, Writer};
 
 /// How long after it was told to stop a recording may go on writing before its encoder is
-/// ended by force: a disk that stopped answering leaves the writer stuck in a write.
+/// ended by force: a disk that stopped answering leaves the writer stuck in a write. Also how
+/// long finishing the film may show no sign of life before it is given up ([`alive`]); finishing
+/// that goes on may take as long as it needs.
 const HANG: Duration = Duration::from_secs(15);
+/// Why a film whose writer was given up stopped where it did.
+const NOT_FINISHED: &str = "its disk stopped answering before the film was finished";
 /// The recording goes on this long after it is asked to stop when nobody measured the
 /// camera's lag: what the camera shows is what the wall showed a moment ago.
 pub const TAIL: Duration = Duration::from_millis(2500);
@@ -226,8 +234,8 @@ struct Job {
     thread: Option<JoinHandle<()>>,
     /// When it stops, once asked to.
     stop_at: Option<Instant>,
-    /// Its encoder was ended by force.
-    killed: bool,
+    /// What was seen of the writer since it was told to stop.
+    vital: Vital,
     /// How the filming ended, once it has and while the music is laid under the film.
     film: Option<Outcome>,
     /// The thread that finishes the take once its films are written (lays the music under
@@ -430,7 +438,7 @@ impl Recorder {
                     shared,
                     thread: Some(thread),
                     stop_at: None,
-                    killed: false,
+                    vital: Vital::default(),
                     film: None,
                     finishing: None,
                     plan: kept,
@@ -531,6 +539,7 @@ impl Recorder {
                 camera: camera.clone(),
                 shared,
                 thread,
+                vital: Vital::default(),
             });
         }
     }
@@ -621,7 +630,16 @@ impl Recorder {
         }
         let outcome = lock(&job.shared.report).outcome.clone();
         let ended = job.thread.as_ref().is_none_or(JoinHandle::is_finished);
-        let main_over = outcome.is_some() || ended;
+        // Not over long after it was told to stop: its disk has stopped answering, or its film
+        // takes long to finish.
+        if !ended {
+            job.vital.look(&job.shared, now);
+        }
+        for angle in job.angles.iter_mut().filter(|a| !a.ended()) {
+            angle.vital.look(&angle.shared, now);
+        }
+        let dead = job.vital.dead();
+        let main_over = outcome.is_some() || ended || dead;
         if main_over && job.stop_at.is_none() {
             // The show's camera's film ended by itself: the other cameras' end with it.
             for angle in &job.angles {
@@ -632,35 +650,32 @@ impl Recorder {
             }
         }
         if !main_over || !job.angles.iter().all(angles::AngleJob::ended) {
-            // Still writing long after it was told to stop: its disk has stopped answering.
-            // Ending the encoder frees the thread, and the file plays up to there.
-            let hung = job.stop_at.is_some_and(|at| now >= at + HANG);
-            if hung && !job.killed {
-                job.killed = true;
-                let shared =
-                    std::iter::once(&job.shared).chain(job.angles.iter().map(|a| &a.shared));
-                for shared in shared {
-                    if let Some(killer) = lock(&shared.killer).as_ref() {
-                        log::warn!("the recording does not finish: ending its encoder");
-                        killer.kill();
-                    }
-                }
-            }
             return None;
         }
-        if let Some(thread) = job.thread.take() {
+        // The thread of one that was given up is stuck in its disk: it is let go, not waited
+        // for, and touches nothing more if it ever comes back.
+        if let Some(thread) = job.thread.take().filter(|_| !dead) {
             let _ = thread.join();
         }
         // Read again now the writer is done: it may have said how it went between the first
         // read and finding its thread ended.
-        let outcome = outcome.or_else(|| lock(&job.shared.report).outcome.clone());
+        let outcome = if dead {
+            Some(lock(&job.shared.report).so_far.clone())
+        } else {
+            outcome.or_else(|| lock(&job.shared.report).outcome.clone())
+        };
         let mut outcome = outcome.unwrap_or_else(|| Outcome {
             problem: Some("the recorder stopped unexpectedly".into()),
             ..Outcome::default()
         });
-        if job.killed {
+        let others = |seen: fn(&Vital) -> bool| job.angles.iter().any(|a| seen(&a.vital));
+        let killed = job.vital.killed() || others(Vital::killed);
+        let hung = killed || dead || others(Vital::dead);
+        if killed {
             outcome.problem =
                 Some("its disk stopped answering, so the last moments may be missing".into());
+        } else if dead {
+            outcome.problem = Some(NOT_FINISHED.into());
         }
         // The film is written, and the other cameras' films beside it, lined up with it.
         let (takes, syncs) = line_up(job, &mut outcome);
@@ -682,7 +697,7 @@ impl Recorder {
         if left.is_empty() {
             return Some(self.ended(outcome, finish::Finished::default()));
         }
-        if job.killed {
+        if hung {
             // The disk that stopped answering is not written to again.
             let skipped = left.skipped();
             return Some(self.ended(outcome, skipped));
@@ -786,6 +801,9 @@ impl Recorder {
     }
 }
 
+/// Said of a film whose writer was given up before it was finished.
+const UNFINISHED: &str = "That film keeps .recording in its name and plays as it is.";
+
 /// Collects the other cameras' films of the take that is over into `outcome`, each lined up
 /// with the show's camera's film. Returns every film written, with the times the music is laid
 /// under it by, and the sync to keep beside each film when several filmed the take (kept by
@@ -796,7 +814,16 @@ fn line_up(
 ) -> (Vec<sound::Take>, Vec<(PathBuf, angles::Sync)>) {
     let (mut takes, main) = {
         let mut report = lock(&job.shared.report);
-        (std::mem::take(&mut report.takes), report.first.take())
+        let mut takes = std::mem::take(&mut report.takes);
+        if job.vital.dead() {
+            let film = report.unfinished.take();
+            // It heard the music too, and what is said of the music goes by the films.
+            if film.is_some() {
+                outcome.notes.push(UNFINISHED.into());
+            }
+            takes.extend(film);
+        }
+        (takes, report.first.take())
     };
     let shown = match job.flash {
         Flash::Shown(at) => Some(at),
@@ -810,7 +837,12 @@ fn line_up(
     outcome.lags.extend(own.map(|lag| (None, lag)));
     for angle in &mut job.angles {
         let (film, theirs) = angle.collect();
-        let films = std::mem::take(&mut lock(&angle.shared.report).takes);
+        let films = {
+            let mut report = lock(&angle.shared.report);
+            let mut films = std::mem::take(&mut report.takes);
+            films.extend(report.unfinished.take().filter(|_| angle.vital.dead()));
+            films
+        };
         takes.extend(films.into_iter().map(|film| sound::Take {
             camera: Some(angle.camera.clone()),
             ..film
@@ -831,10 +863,18 @@ fn line_up(
                     sync: angles::sync_of(&first, main.as_ref(), shown),
                 });
             }
-            None => outcome.notes.push(match theirs.problem {
-                Some(why) => format!("{} filmed nothing: {why}.", angle.camera),
-                None => format!("{} sent no picture, so it filmed nothing.", angle.camera),
-            }),
+            None => outcome
+                .notes
+                .push(match (theirs.files.last(), theirs.problem) {
+                    // Given up while it was finished: the film is there, under another name.
+                    (Some(film), Some(why)) if angle.vital.dead() => format!(
+                        "The film of {} is not finished: {why}. It plays as it is, as {}.",
+                        angle.camera,
+                        finish::name(film)
+                    ),
+                    (_, Some(why)) => format!("{} filmed nothing: {why}.", angle.camera),
+                    (_, None) => format!("{} sent no picture, so it filmed nothing.", angle.camera),
+                }),
         }
     }
     let mut syncs = Vec::new();
