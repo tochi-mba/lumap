@@ -39,6 +39,10 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "a build script talks to cargo by printing",
     ),
     (
+        "crates/lumap-session/examples/room_fx_sheets.rs",
+        "the room effects' contact sheets: what each took is its output",
+    ),
+    (
         "crates/lumap-vision/examples/scan_bench.rs",
         "the scan bench: the table it prints is its output",
     ),

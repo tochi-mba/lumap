@@ -132,8 +132,10 @@ fn run_until(app: &mut LumapApp, fake: &FakeCamera, what: &str, done: impl Fn(&L
     }
 }
 
+/// The app has heard of the zone, so the empty room is learned. The camera's first report can
+/// come before the zone is asked for: somebody who came in then would be learned as the room.
 fn reported(app: &LumapApp) -> bool {
-    app.vision.as_ref().is_some_and(|v| v.seen().at.is_some())
+    !app.live.previous.is_empty()
 }
 
 /// An automation that puts up a notice when `trigger` comes.

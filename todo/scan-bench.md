@@ -8,7 +8,6 @@ files: [crates/lumap-app/src/editor/scan/closer/mod.rs, .claude/skills/lumap-sho
 depends: []
 added: 2026-12-15
 ---
-
 Nothing in this pipeline can be judged without it, and its first third is enough to start: the 3D
 room, new noise in every photo, the score. It shares its room with drawn-room-with-people: whoever
 comes second adds to the first one's.
@@ -164,3 +163,5 @@ Note (2026-12-15, room-parts): A drawn room with real depth exists since room-pa
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576): 2026-12-22: the first third is built (lumap-vision scan_bench, cargo xtask scan-bench): rooms with depth, fresh noise, the score. Left, in order: a saved baseline CI compares the same rooms with, and proof that a broken snap fails; the faults of a video stream (compression ghosts, sharpening, lag, frozen frames, sliding picture, following exposure); bounced light, gloss, lamp shadows; side wall, mouldings, disc, cylinder, patterned and near-black paint; size in cm, spill in mm, honesty of proven; the nightly 200 full-size rooms; pairs of scans with something moved.
