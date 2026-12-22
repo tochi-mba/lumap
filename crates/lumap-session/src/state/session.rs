@@ -403,6 +403,7 @@ impl Editor {
         // A test pattern left up (a Set up tool, the lab's ShowPattern) would cover the show on
         // its projector: the show takes the wall back. A real scan stops itself on show mode.
         self.exit_tool_stage();
+        self.stop_wall_aim();
         self.scan_pattern = None;
         // A question asked before the show was about the room as it was; it does not carry over.
         self.forget_companion_ask();

@@ -344,3 +344,132 @@ fn aiming_ends_on_three_minute_timeout_and_show_start() {
     assert!(editor.tick_wall_aim(&mut hub, t0 + Duration::from_secs(1)));
     assert!(!editor.sightings.is_aiming());
 }
+
+#[test]
+fn going_live_takes_the_aiming_squares_off_with_nobody_ticking_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = editor(dir.path());
+    let proj = editor.project.outputs[0].id.clone();
+    let mut hub = CameraHub::new(Arc::new(FakeRig::new(Vec::new())));
+    let t0 = Instant::now();
+    editor.start_wall_aim(Vec::new(), std::slice::from_ref(&proj), Vec::new(), t0);
+    assert!(!editor.tick_wall_aim(&mut hub, t0));
+    assert!(editor.scan_pattern.is_some());
+    editor.enter_show_mode();
+    assert!(!editor.sightings.is_aiming());
+    assert!(editor.scan_pattern.is_none(), "the show has the projector");
+    assert_eq!(editor.open_outputs, [proj]);
+}
+
+/// A camera six pictures behind whose view lies `pan` pixels left of the wall it should see.
+fn turning_camera(name: &str, shown: &Shown, pan: &Arc<Mutex<i32>>) -> FakeCamera {
+    let (shown, pan) = (Arc::clone(shown), Arc::clone(pan));
+    FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        Arc::new(move |n| {
+            let pan = *pan.lock().unwrap();
+            let on = {
+                let shown = shown.lock().unwrap();
+                let at = (n as usize).checked_sub(6);
+                at.and_then(|i| shown.get(i).cloned().flatten())
+            };
+            let mut rgba = Vec::new();
+            for y in 0..HEIGHT {
+                for x in 0..WIDTH {
+                    let grain = f64::from((x * 31 + y * 17 + n as u32 * 13) % 5) - 2.0;
+                    // The place in the room this pixel sees; the wall is at 32..96 of it.
+                    let there = (x as i32 - pan + 1000) as u32;
+                    let mut v = room(there, y) + grain;
+                    let on_wall = (1032..1096).contains(&there) && (18..54).contains(&y);
+                    if let Some(f) = on.as_ref().filter(|_| on_wall) {
+                        let (px, py) = ((there - 1032) * f.width / 64, (y - 18) * f.height / 36);
+                        v += f64::from(f.rgba[((py * f.width + px) * 4) as usize]) * 0.5;
+                    }
+                    let v = v.clamp(0.0, 255.0) as u8;
+                    rgba.extend_from_slice(&[v, v, v, 255]);
+                }
+            }
+            Frame {
+                width: WIDTH,
+                height: HEIGHT,
+                rgba,
+            }
+        }),
+    )
+}
+
+/// The whole of it through the editor: the wall shows the guide it draws itself, the camera
+/// photographs that, and somebody does what the wall says.
+#[test]
+fn doing_what_the_wall_says_leads_from_the_sofa_to_got_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = editor(dir.path());
+    let proj = editor.project.outputs[0].id.clone();
+    let shown = Shown::default();
+    let (pan, name) = (Arc::new(Mutex::new(200)), "aim-turning");
+    let rig = Arc::new(FakeRig::new(vec![
+        turning_camera(name, &shown, &pan),
+        camera("aim-idle", &shown, false),
+    ]));
+    let mut hub = CameraHub::new(Arc::clone(&rig) as Arc<_>);
+    let start = Instant::now();
+    assert!(eventually(|| hub.ensure(name, start).is_some()));
+    editor.start_wall_aim(vec![name.into()], &[proj], Vec::new(), start);
+
+    // Where the camera is turned to next, and the words that make somebody turn it.
+    let mut turns = vec![(0, "Turn it right"), (52, "Can you read this?")];
+    let mut target = 200;
+    let (mut said, mut heard) = (Vec::<String>::new(), 0);
+    let (mut stopped, mut waits) = (None, Vec::new());
+    let mut now = start;
+    let mut finished = false;
+    for _ in 0..900 {
+        if step_aim(&mut editor, &mut hub, &rig, &shown, now) {
+            finished = true;
+            break;
+        }
+        let st = editor.sightings.aim_status().unwrap().clone();
+        if st.change_seq != heard {
+            heard = st.change_seq;
+            if said.last() != Some(&st.primary.words) {
+                said.push(st.primary.words.clone());
+            }
+            let answered = !matches!(
+                st.primary.kind,
+                sighting::AimKind::Moving | sighting::AimKind::Searching
+            );
+            if let Some(at) = stopped.filter(|_| answered) {
+                waits.push(now.duration_since(at).as_secs_f64());
+                stopped = None;
+            }
+        }
+        if turns
+            .last()
+            .is_some_and(|(_, on)| st.primary.words.starts_with(on))
+        {
+            target = turns.pop().unwrap().0;
+        }
+        let mut at = pan.lock().unwrap();
+        if *at != target {
+            // About a second and a half from the sofa to the wall.
+            *at = (*at - 6).max(target);
+            stopped = Some(now);
+        }
+        now += Duration::from_millis(66);
+    }
+    assert!(finished, "it ends by itself: {said:?}");
+    assert_eq!(
+        said,
+        [
+            "Can you read this? Then turn the camera towards it.",
+            "Hold it still",
+            "Turn it right",
+            "Hold it still",
+            "Got it"
+        ]
+    );
+    // The delay is known by the second stop: two seconds of holding still are enough there.
+    assert_eq!(waits.len(), 2, "{waits:?}");
+    assert!(waits[1] < 4.0, "{waits:?}");
+    assert_eq!(editor.sees_wall(name), Sees::All);
+}
