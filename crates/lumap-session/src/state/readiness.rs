@@ -1,6 +1,7 @@
 //! How far a show has got: the facts behind the step ticks, the coach line and the pre-flight
 //! check before going live. Pure reads of the editor; nothing here changes anything.
 
+use super::super::scan::Misfit;
 use super::super::MonitorInfo;
 use super::Editor;
 use lumap_core::project::SourceKind;
@@ -110,6 +111,8 @@ pub enum Fix {
     Realign,
     /// Scan the room again (the camera moved).
     Rescan,
+    /// Cut the camera's black bars as they were when the room was scanned.
+    CutBars,
     /// Check through the camera that a scanned projector is still where it was scanned.
     CheckPosition,
     /// Lift the blackout.
@@ -139,6 +142,7 @@ impl Fix {
             Self::CheckDrift => "Check with the camera",
             Self::Realign => "Re-align",
             Self::Rescan => "Scan again",
+            Self::CutBars => "Cut the bars again",
             Self::CheckPosition => "Check position",
             Self::BlackoutOff => "Lift the blackout",
             Self::MasterFull => "Master to full",
@@ -224,11 +228,7 @@ impl Editor {
             .project
             .outputs
             .iter()
-            .filter(|o| {
-                self.scans
-                    .error(&o.id)
-                    .is_some_and(|why| why != super::super::scan::TURNED)
-            })
+            .filter(|o| self.scans.error(&o.id).is_some() && self.scans.unfit(&o.id).is_none())
             .map(|o| o.id.clone())
             .collect();
         (!lost.is_empty()).then(|| {
@@ -237,6 +237,27 @@ impl Editor {
                 names(&lost)
             )
         })
+    }
+
+    /// Why a projector's scan does not fit the camera's picture any more, and the one press that
+    /// puts it right. A scan that is not in use comes first.
+    pub fn scan_unfit(&self) -> Option<(Misfit, Fix)> {
+        let unfit = |used: bool| {
+            let here = self.project.outputs.iter();
+            let mut ids = here
+                .map(|o| o.id.as_str())
+                .filter(|id| self.scans.get(id).is_some() == used);
+            ids.find_map(|id| self.scans.unfit(id))
+        };
+        let why = unfit(false).or_else(|| unfit(true))?;
+        Some((
+            why,
+            if why == Misfit::BarsBack {
+                Fix::CutBars
+            } else {
+                Fix::Rescan
+            },
+        ))
     }
 
     /// The camera's line of the check, when any projector has a scan: not checked yet, where
@@ -256,6 +277,9 @@ impl Editor {
         }
         if let Some(missing) = self.scan_missing() {
             return Some(Check::fix(missing, Fix::Rescan));
+        }
+        if let Some((why, fix)) = self.scan_unfit() {
+            return Some(Check::fix(why.told(), fix));
         }
         let Some(drift) = drift else {
             return Some(Check::fix(

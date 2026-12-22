@@ -33,6 +33,7 @@ mod controls_win;
 mod fake;
 mod ffmpeg;
 mod film_size;
+mod glance;
 mod jpeg_facts;
 #[cfg(test)]
 mod list_limit_tests;
@@ -69,6 +70,7 @@ pub use controls::{CameraControls, Control, ControlKind, FakeControls, HelperCon
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
 pub use film_size::{best_film_size, parse_dshow_sizes, set_film_size, Offer, FILM_SIZE};
+pub use glance::{bars_at_a_glance, glance};
 pub use names::without_names;
 pub use netcam::{
     clear_stream_credentials, get_stream_credentials, redact_url, set_stream_credentials,
@@ -94,7 +96,7 @@ pub use remembered::{
 pub use reopen::{
     Pause, Reopener, FIRST_PICTURE, FIRST_RETRY, LOOK, QUIET, QUIET_STEADY, SLOWEST_RETRY, STEADY,
 };
-pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
+pub use view::{apply as apply_view, bars, held_as, set_view, view_of, Bars};
 pub(crate) use watched::Watch;
 
 use crate::{Frame, FrameSource, SourceError};

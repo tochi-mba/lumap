@@ -12,12 +12,14 @@ pub mod data;
 pub mod detail;
 pub mod extra_cams;
 pub mod eyes;
+mod fits;
 pub mod folders;
 pub mod guard_spots;
 pub mod home;
 pub mod light;
 pub mod map_room;
 pub mod multicam;
+pub(crate) mod names;
 pub mod placement;
 pub mod preview;
 pub mod rematch;
@@ -39,15 +41,18 @@ mod unused_back;
 mod unused_names;
 mod unused_removed;
 pub mod walkaround_store;
+mod whole;
 pub use lumap_vision::walkaround;
 pub use store::room_model_io::{load_room_model, save_room_model};
 
-pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble, TURNED};
+pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble};
 pub use light::ScanLight;
+pub use reorient::Misfit;
 pub use session::careful::Care;
 pub use session::how_long;
 pub use session::story::{Pair, RepeatReason, Stage, SuspectPair, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, Purpose, ScanSession, CAMERA_MOVED};
+pub use whole::Way;
 
 /// Where the scans of the show saved at `project` live: `<show>.scan/` beside its file. A show
 /// never saved has a folder of its own (`Editor::scan_root`) until then.
@@ -200,3 +205,5 @@ mod tests {
         assert!(root.ends_with("gala.scan"), "{}", root.display());
     }
 }
+#[cfg(test)]
+mod turn_tests;

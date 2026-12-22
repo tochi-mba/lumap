@@ -176,6 +176,8 @@ pub struct Watch {
     next: Option<Instant>,
     running: Option<Receiver<Check>>,
     last: Vec<Seen>,
+    /// How the camera's picture was set upright for what is above.
+    view: lumap_core::camview::CameraView,
     /// The camera's agreed shift since the scans, while it stands.
     pub moved: Option<Seen>,
     /// Disambiguated cause across multiple cameras, when available.
@@ -190,6 +192,16 @@ pub struct Watch {
 }
 
 impl Watch {
+    /// The camera's picture is set upright as `view` now: how far it had moved was measured
+    /// the other way round, so that is measured again and never moves a scan the wrong way.
+    fn turned(&mut self, view: lumap_core::camview::CameraView) {
+        self.view = view;
+        self.running = None;
+        self.moved = None;
+        self.multicam_cause = None;
+        self.last.clear();
+    }
+
     /// True if `camera` lost its proof via a live nudge/move check.
     #[cfg(test)]
     #[must_use]
@@ -404,6 +416,10 @@ impl LumapApp {
     /// Compares the camera with the scans now and then, when the camera is on anyway and no
     /// show or scan is running.
     pub(crate) fn watch_camera(&mut self, now: Instant) {
+        let view = self.editor.project.camera.view;
+        if self.live.moved.view != view {
+            self.live.moved.turned(view);
+        }
         self.check_nudges(now);
         let w = &mut self.live.moved;
         if w.receive() {

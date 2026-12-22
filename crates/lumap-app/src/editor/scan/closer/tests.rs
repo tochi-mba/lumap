@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::editor::scan::{Kind, ScanSession};
+use lumap_core::camview::CameraView;
 use lumap_core::geom::Vec2;
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_vision::correspondence::Correspondence;
@@ -464,4 +465,70 @@ fn a_place_two_cameras_disagree_about_is_read_again_closer() {
     assert_eq!(place.job.reason, doubt::Reason::Uneven);
     assert!(place.label().contains("readings disagree"));
     assert!(place.job.area[2] < PW / 2, "a place, not the picture");
+}
+
+/// The rig's phone: scanned on its side, its picture turned and its sides cut afterwards. What
+/// the close-ups read then goes into the whole scan, in its folder too.
+#[test]
+fn close_ups_through_a_turned_and_cut_picture_keep_the_whole_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app(dir.path());
+    let raw = (CW, CH);
+    let before = app.editor.scans.get("left").unwrap();
+    let view = CameraView {
+        crop: Some([8, 0, 72, 48]),
+        ..CameraView::default().turned(90)
+    };
+    app.editor.set_camera_view(view, Some(raw));
+    let receive = |app: &mut LumapApp| {
+        app.editor.scans.receive();
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    for _ in 0..4000 {
+        if app.editor.scans.any_loading() {
+            receive(&mut app);
+        }
+    }
+    assert!(app.editor.scans.get("left").is_some());
+    let whole = camera();
+    let (w, h) = view.size(raw);
+    app.live.closer.shoot = Some(Arc::new(move |picture: &Gray| {
+        let seen = whole(picture);
+        Gray::from_fn(w, h, |x, y| {
+            let (rx, ry) = view.to_raw(raw, x, y);
+            seen.get(rx, ry)
+        })
+    }));
+    scanned(&mut app, dir.path());
+    app.after_scan(Kind::Full, true, Instant::now());
+    assert!(app.live.closer.busy());
+    for _ in 0..4000 {
+        app.tick_closer(Instant::now());
+        if !app.live.closer.busy() {
+            break;
+        }
+        receive(&mut app);
+    }
+    assert!(!app.live.closer.busy(), "the close-up checks never ended");
+    // In use as the picture is set upright, by the time the scan's answer is given.
+    assert_eq!(app.editor.scans.get("left").unwrap().stats.view, view);
+
+    // Turned back, and as it is on the disk: the whole picture, all it had read, and the hole.
+    app.editor.set_camera_view(CameraView::default(), Some(raw));
+    let used = app.editor.scans.get("left").unwrap();
+    let kept = Arc::new(ScanData::load("left", &dir.path().join("left")).unwrap());
+    for scan in [used, kept] {
+        assert_eq!((scan.corr.cam_w, scan.corr.cam_h), raw);
+        for (x, y) in (0..CH).flat_map(|y| (0..CW).map(move |x| (x, y))) {
+            if before.corr.get(x, y).is_none() && (x, y) != (57, 25) {
+                continue;
+            }
+            let looks_at = Vec2::new(f64::from(4 * x + 2), f64::from(4 * y + 2));
+            let read = scan.corr.get(x, y);
+            assert!(
+                read.is_some_and(|p| p.distance(looks_at) < 6.0),
+                "({x}, {y}): {read:?}"
+            );
+        }
+    }
 }

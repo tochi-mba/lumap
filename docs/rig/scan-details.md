@@ -75,6 +75,30 @@ saved under a new name, while the scan ran, or a show started, the new scan is p
 show is not changed, and the sheet says why: scan again. A projector removed or given another
 size while it was being scanned keeps the scan it had, and so do its surfaces.
 
+## When a scan no longer fits
+
+Turning, flipping or cutting the camera's picture in lumap never costs a scan. All of it turns
+along, pixel for pixel: the map between the camera and the projector, the photos, the bend of the
+lens, the guard spots, the found areas and their names, and where the camera saw each controller. It
+takes a moment (*Turning the scan too...*). It works for several projectors and for every camera
+in the show, while a scan runs, and with Undo. The files stay as they were scanned, so turning back
+gives the very same scan. What is added while the picture is turned or cut (a close-up, a nudge of
+the camera, a picture put back) goes into the whole scan too, so bringing the bars back later loses
+nothing. A close-up that is under way stops and says so: look closer again.
+
+Three things lumap cannot follow. The **Camera** card in Rig says which one it is, with one button
+that puts it right, and so do the check before going live and
+[It looks wrong](scan.md#it-looks-wrong):
+
+| What the card says | Why | What to press |
+| --- | --- | --- |
+| The black bars were cut off when the room was scanned | An older lumap did not write down how large the whole picture was. | *Cut the bars again*. Often lumap works it out by itself once the camera is on. |
+| The camera sends a picture of another size | The camera or its app was set to another shape or size of picture. | *Scan again*, or set the camera back. |
+| The camera itself was turned on its side or upright | The phone was scanned one way round and stands the other way now. | Turn the phone back, or *Scan again*. |
+
+The last two are told from the camera's picture while it is on, not during a show. The scan stays
+in use until you scan again, since lumap could be wrong about them.
+
 ## Removing scans nothing uses
 
 *Remove unused scans...*, in the **Tools** menu of the Map, lists the scan folders in the show's

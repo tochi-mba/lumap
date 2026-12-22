@@ -120,7 +120,9 @@ fn turning_the_camera_in_a_show_started_from_a_spot_leaves_the_saved_room_as_it_
     let (map, in_lib) = saved_spot(&dir);
     let before = files(&in_lib);
     let (mut e, own) = started_from(&map, &in_lib);
-    e.set_camera_view(CameraView::default().turned(90), None);
+    let copy = files(&own);
+    let turned = CameraView::default().turned(90);
+    e.set_camera_view(turned, None);
     settle(&mut e);
     let scan = e.scans.get("left").expect("the turned scan is in use");
     assert_eq!(scan.folder, own);
@@ -128,8 +130,11 @@ fn turning_the_camera_in_a_show_started_from_a_spot_leaves_the_saved_room_as_it_
         files(&in_lib) == before,
         "the saved room's scan was changed"
     );
-    let read = |at: &Path| std::fs::read(at.join("cam2proj.png")).unwrap();
-    assert_ne!(read(&own), read(&in_lib), "the show's copy was not turned");
+    // The scan in use is turned; the show's copy stays as it was scanned, so turning back
+    // gives the very scan and nothing is lost on the way.
+    assert_eq!(scan.stats.view, turned);
+    assert_eq!((scan.corr.cam_w, scan.corr.cam_h), (90, 160));
+    assert!(files(&own) == copy, "turning wrote to the scan's files");
 }
 
 #[test]

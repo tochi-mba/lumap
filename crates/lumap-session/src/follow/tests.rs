@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::state::ambient_presence::PresenceReading;
+use lumap_core::camview::CameraView;
 use lumap_core::geom::Homography;
 use lumap_core::project::{demo_project, Piece};
 use lumap_core::warp::Quad;
@@ -701,4 +702,63 @@ fn a_put_back_during_a_running_show_moves_nothing() {
         Arc::ptr_eq(&e.scans.get(&out_id).unwrap(), &scan),
         "the scan stays"
     );
+}
+
+/// The camera's picture was turned and its sides cut after the scan: the photos are compared as
+/// they are, and what is put in place, and taken back, is the whole of the scan as it was taken.
+#[test]
+fn a_put_back_through_a_turned_and_cut_picture_carries_the_whole_scan() {
+    let (mut e, out_id, _, _, _, true_p) = rig_fixture();
+    let raw = (320, 180);
+    let first = e.scans.get(&out_id).unwrap();
+    let view = CameraView {
+        crop: Some([16, 0, 304, 180]),
+        ..CameraView::default().turned(90)
+    };
+    e.set_camera_view(view, Some(raw));
+    let settle = |e: &mut Editor| {
+        let until = Instant::now() + Duration::from_mins(2);
+        while e.scans.any_loading() && Instant::now() < until {
+            e.scans.receive();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!e.scans.any_loading());
+    };
+    settle(&mut e);
+    let (spots, _) = guard_spots_for_put_back(&e, &out_id).unwrap();
+    let (pn, mn) = rig_dot_photos(&e, &out_id, &spots, &true_p);
+    let (w, h) = view.size(raw);
+    let seen = |photo: &Gray| {
+        Gray::from_fn(w, h, |x, y| {
+            let (rx, ry) = view.to_raw(raw, x, y);
+            photo.get(rx, ry)
+        })
+    };
+    let settings = RealignSettings::default();
+    let report = realign_after_bump(&mut e, &out_id, &spots, &seen(&pn), &seen(&mn), &settings);
+    assert!(
+        matches!(report.verdict, RealignVerdict::Repaired(_)),
+        "{:?}",
+        report.verdict
+    );
+    let whole = |scan: &ScanData| {
+        assert_eq!(scan.stats.view, CameraView::default());
+        assert_eq!((scan.corr.cam_w, scan.corr.cam_h), raw);
+        // Cut off on either side while the picture was put back.
+        assert!(scan.corr.get(8, 90).is_some() && scan.corr.get(310, 90).is_some());
+    };
+    let carried = e.scans.as_taken(&out_id).unwrap();
+    whole(&carried);
+    // The projector moved and the camera did not: what a camera pixel looks at moved with it.
+    for (x, y) in [(8, 90), (160, 40), (250, 120)] {
+        let want = true_p.map(first.corr.get(x, y).unwrap()).unwrap();
+        let got = carried.corr.get(x, y).unwrap();
+        assert!(
+            got.distance(want) < 12.0,
+            "({x}, {y}): {got:?}, not {want:?}"
+        );
+    }
+    whole(&backup_scan(report.backup.as_ref().unwrap()));
+    settle(&mut e);
+    assert_eq!(e.scans.get(&out_id).unwrap().stats.view, view);
 }

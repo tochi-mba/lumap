@@ -26,8 +26,8 @@ pub use realign::{
     apply_homography_refit, apply_put_back, apply_put_back_reviving, backup_scan,
     fallen_faces_homography, guard_spots_for_put_back, realign_after_bump,
     realign_after_bump_white_black, restore_bumped_realign, restore_with_scan,
-    select_guard_spots_for_editor, solve_put_back, BumpedRealignBackup, BumpedRealignReport,
-    PutBackSolved,
+    select_guard_spots_for_editor, solve_put_back, solve_put_back_of, BumpedRealignBackup,
+    BumpedRealignReport, PutBackSolved,
 };
 
 /// How long the scene plays between two checks lumap starts by itself.

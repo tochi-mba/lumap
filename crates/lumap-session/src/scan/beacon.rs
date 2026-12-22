@@ -561,17 +561,16 @@ fn frame_to_rgba(f: &Frame) -> Rgba {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn lookup_corr(corr: &Correspondence, cam_pos: Vec2) -> Option<Vec2> {
     if corr.cam_w == 0 || corr.cam_h == 0 {
         return None;
     }
-    let cx = (cam_pos.x * f64::from(corr.cam_w))
-        .round()
-        .clamp(0.0, f64::from(corr.cam_w - 1)) as i64;
-    let cy = (cam_pos.y * f64::from(corr.cam_h))
-        .round()
-        .clamp(0.0, f64::from(corr.cam_h - 1)) as i64;
+    let at = Vec2::new(
+        cam_pos.x * f64::from(corr.cam_w),
+        cam_pos.y * f64::from(corr.cam_h),
+    );
+    let (cx, cy) = pixel_near(at, corr.cam_w, corr.cam_h);
+    let (cx, cy) = (i64::from(cx), i64::from(cy));
     let mut best: Option<(i64, Vec2)> = None;
     for max_r in [6i64, 18] {
         for dy in -max_r..=max_r {

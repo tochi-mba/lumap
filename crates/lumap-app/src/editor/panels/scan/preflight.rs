@@ -259,7 +259,7 @@ pub fn preflight_panel(
     if !selected.is_empty() {
         egui::CollapsingHeader::new("Turn the camera's picture")
             .id_salt("lumap-studio-turn")
-            .show(ui, |ui| turn::row(ui, editor, hub, &selected));
+            .show(ui, |ui| turn::row(ui, editor, hub, &selected, actions));
     }
 }
 

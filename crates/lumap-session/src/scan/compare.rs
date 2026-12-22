@@ -5,6 +5,7 @@
 
 use super::{Kind, Phase, Purpose, ScanSession};
 use crate::scan::rematch::{plan_rematch, plan_unread, RematchPlan};
+use crate::scan::reorient::seen_as;
 use crate::scan::ScanData;
 use crate::state::Editor;
 use lumap_core::project::Project;
@@ -109,7 +110,8 @@ impl ScanSession {
                 self.comparing = Comparing::Loading;
                 return false;
             }
-            old.push(matters(scan).then(|| editor.scans.get(&scan.projector)));
+            let had = || editor.scans.to_be_seen_as(&scan.projector, scan.stats.view);
+            old.push(matters(scan).then(had));
         }
         if old.iter().all(Option::is_none) {
             self.comparing = Comparing::No;
@@ -123,7 +125,12 @@ impl ScanSession {
             let plans = scans
                 .iter()
                 .zip(&old)
-                .filter_map(|(new, old)| Some(plan(&project, old.as_ref()?.as_deref(), new)))
+                .filter_map(|(new, old)| {
+                    // In the picture the new one was taken in, when the camera was turned since.
+                    let old = old.as_ref()?.as_ref();
+                    let old = old.and_then(|old| seen_as(old, new.stats.view));
+                    Some(plan(&project, old.as_deref(), new))
+                })
                 .collect();
             // Nobody waits any more when the scan was put away.
             let _ = tx.send((scans, plans));

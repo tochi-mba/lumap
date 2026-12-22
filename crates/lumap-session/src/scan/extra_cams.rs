@@ -255,6 +255,8 @@ impl ExtraCams {
             }
             return;
         };
+        // As it was set upright when the scan began, whatever the show does with it meanwhile.
+        let stream = lumap_sources::live_input::camera::held_as(stream, &c.key, c.slot.view);
         if let Some(e) = stream.error() {
             c.lose(format!("it stopped ({e})."), mc);
             return;

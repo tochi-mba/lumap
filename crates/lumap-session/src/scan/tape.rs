@@ -61,6 +61,9 @@ pub struct Head {
     pub projector_size: (u32, u32),
     /// The camera.
     pub camera: String,
+    /// The size of the picture the camera itself sent, before it was cut and turned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_size: Option<(u32, u32)>,
     /// How the camera's picture was set upright: the photos are in that picture.
     #[serde(default, skip_serializing_if = "CameraView::is_plain")]
     pub view: CameraView,
@@ -76,6 +79,7 @@ impl Head {
             projector_size,
             camera: camera.to_string(),
             view: lumap_sources::live_input::camera::view_of(camera),
+            raw_size: None,
         }
     }
 }

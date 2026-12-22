@@ -9,7 +9,7 @@ use super::workers::{landed, read, save_whole, Reading};
 use super::{Kind, Phase, Purpose, ScanSession};
 use crate::scan::tape::{self, End, Head, Photo, Tape};
 use crate::scan::tape_writer::{Disk, Shared, Writer};
-use crate::scan::{folders, ScanData};
+use crate::scan::{folders, reorient, ScanData, Way};
 use crate::state::Editor;
 use lumap_vision::graycode::{Decoder, GrayCode, PatternFrame};
 use lumap_vision::{Gray, Rgba};
@@ -123,12 +123,22 @@ impl ScanSession {
             return;
         };
         let folder = self.write_beside(&home);
-        let head = Head::new(id, size, &self.camera);
+        let (view, raw_size) = self.upright;
+        let head = Head {
+            view,
+            raw_size,
+            ..Head::new(id, size, &self.camera)
+        };
         let disk = self.taping.disk.clone();
         let writer = Writer::start(folder.clone(), self.root.clone(), head, disk);
         self.taping.told.push((id.to_string(), writer.shared()));
         self.taping.now = Some((writer, folder));
         self.taping.round = 1;
+    }
+
+    /// Whether photos of the projector being scanned are kept already, from a round before.
+    pub(super) fn tape_running(&self) -> bool {
+        self.taping.now.is_some()
     }
 
     /// Hands a photo of `pattern` to the disk.
@@ -240,7 +250,7 @@ impl ScanSession {
         session.phase = Phase::Decoding;
         let folder = session.write_beside(&home);
         let leave = Some((folder.clone(), session.root.clone()));
-        let earlier = editor.scans.get(id);
+        let earlier = editor.scans.get(id).or_else(|| editor.scans.as_taken(id));
         let id = id.to_string();
         let (tx, rx) = channel();
         session.workers.push(rx);
@@ -306,34 +316,27 @@ fn read_tape(
         camera: tape.head.camera.clone(),
         decoder,
         color: &color,
+        upright: (tape.head.view, tape.head.raw_size),
         careful: tape.end.careful,
         earlier: earlier.filter(|_| tape.end.merged),
     })?;
     data.views = views.unwrap_or_default();
     data.stats.taken = tape.end.taken;
-    data.stats.view = tape.head.view;
     save_whole(&data, &color, false)?;
     // The scan the show has was moved along when the camera was nudged or turned. So is this.
     for step in moves {
-        data = turned(data, step.view)?.shifted(step.by[0], step.by[1])?;
+        // Moved as it was taken: what was cut off then is still there.
+        let way = Way::to(&data, step.view, None).ok_or(TURNED)?;
+        let (dx, dy) = way.shift((step.by[0], step.by[1]));
+        data = data.shifted(dx, dy)?;
     }
-    let data = turned(data, view)?;
+    // It is turned as the camera is now when it is taken in, like any scan.
+    if !reorient::can_be_seen_as(&data, view) {
+        return Err(TURNED.into());
+    }
     keep_with(tape, &data.folder);
     folders::sync_files(&data.folder).map_err(|e| e.to_string())?;
     Ok(data)
-}
-
-/// `data` with the camera's picture set upright as `view`.
-fn turned(data: ScanData, view: lumap_core::camview::CameraView) -> Result<ScanData, String> {
-    use crate::scan::reorient::{can_reorient, reorient_scan};
-    if data.stats.view == view {
-        return Ok(data);
-    }
-    let size = (data.corr.cam_w, data.corr.cam_h);
-    if !can_reorient(data.stats.view, view, size) {
-        return Err(TURNED.into());
-    }
-    reorient_scan(&data, view)
 }
 
 /// The new scan has the photos too, so it can be read again. Without them it is still a scan.

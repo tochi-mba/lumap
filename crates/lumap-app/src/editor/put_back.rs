@@ -427,12 +427,17 @@ impl LumapApp {
                 self.editor.scan_pattern = None;
                 let (tx, rx) = channel();
                 let (scan, spots) = (Arc::clone(&run.scan), run.spots.clone());
+                let (taken, way) = self
+                    .editor
+                    .scans
+                    .to_add_to(&run.projector, scan.stats.view)
+                    .ok_or(format!("{}'s scan went away.", run.projector))?;
                 std::thread::spawn(move || {
-                    let solved = follow::solve_put_back(
+                    let solved = follow::solve_put_back_of(
                         &scan,
+                        (&taken, way),
                         &spots,
-                        &first,
-                        &photo,
+                        (&first, &photo),
                         &RealignSettings::default(),
                     );
                     let _ = tx.send(solved);
@@ -463,14 +468,15 @@ impl LumapApp {
             .scans
             .get(&projector)
             .is_some_and(|s| Arc::ptr_eq(&s, &run.scan));
-        if !current {
+        let taken = self.editor.scans.as_taken(&projector);
+        let Some(taken) = taken.filter(|_| current) else {
             self.give_alert_back(run);
             self.put_back_said(
                 format!("{projector}'s scan changed during the check, so nothing changed."),
                 now,
             );
             return;
-        }
+        };
         let revive = run
             .alert
             .as_ref()
@@ -479,13 +485,8 @@ impl LumapApp {
         // A show with a file and nothing else unsaved is saved with the repair; otherwise the
         // person's other edits are theirs to save, and the repair waits with them.
         let was_clean = !self.editor.dirty && self.editor.path.is_some();
-        let report = follow::apply_put_back_reviving(
-            &mut self.editor,
-            &projector,
-            &run.scan,
-            solved,
-            &revive,
-        );
+        let report =
+            follow::apply_put_back_reviving(&mut self.editor, &projector, &taken, solved, &revive);
         let mut text = sentence(&projector, &report);
         log::info!(
             "put it back: {projector}: {} guard spots ({:?}): {:?}",
@@ -496,13 +497,13 @@ impl LumapApp {
         if let (Some(backup), Some(photo), Some(carried)) = (
             report.backup.as_ref(),
             report.photo,
-            self.editor.scans.get(&projector),
+            self.editor.scans.as_taken(&projector),
         ) {
             run.alert = None;
             self.put_back_settled(&projector);
             self.keep_repair(
                 &projector,
-                (Arc::clone(&run.scan), backup.photo().clone()),
+                (taken, backup.photo().clone()),
                 (carried, photo),
                 report.step,
             );

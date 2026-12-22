@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Turning, flipping or trimming the camera's picture no longer costs a scan, a name or a surface; close-ups, nudges and putting the picture back keep the whole scan too. When a scan no longer fits, lumap says why and one button fixes it.
 - A network camera's password can be remembered on this computer, so its camera opens by itself next time; it goes to that camera's address only, is never in the show, and can be forgotten.
 - The wall now changes when the song does, and when the big part comes back, its scene comes back too.
 - lumap keeps earlier versions of your show by itself, each with a picture. **Menu > Earlier versions…** puts one back in two clicks, and Undo reverses it.

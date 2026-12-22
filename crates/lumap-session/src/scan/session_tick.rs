@@ -6,6 +6,7 @@ use super::{
     SETTLE, STALL, STEADY_FRAMES, STEADY_WAIT, WARM_UP, WHITE_WAIT,
 };
 use crate::scan::extra_cams::Moment;
+use lumap_sources::live_input::camera::{held_as, view_of, CameraStream};
 use lumap_vision::framing::{Framing, Problem};
 
 /// What the scan says when Blackout stops it.
@@ -42,6 +43,15 @@ impl ScanSession {
         }
     }
 
+    /// The camera's `stream` as it was set upright when this projector began.
+    pub(super) fn watched(&mut self, stream: Arc<dyn CameraStream>) -> Arc<dyn CameraStream> {
+        let (view, raw) = &mut self.upright;
+        if raw.is_none() {
+            *raw = stream.raw().map(|f| (f.width, f.height));
+        }
+        held_as(stream, &self.camera, *view)
+    }
+
     #[allow(clippy::too_many_lines)]
     fn show(&mut self, editor: &mut Editor, hub: &mut CameraHub, now: Instant) {
         if editor.show_mode {
@@ -54,6 +64,11 @@ impl ScanSession {
             self.await_camera(editor, hub, now);
             return;
         };
+        // Photos kept from the round before are in the picture that one began with.
+        if self.code.is_none() && !self.tape_running() {
+            self.upright = (view_of(&self.camera), None);
+        }
+        let stream = self.watched(stream);
         (self.camera_wait, self.camera_problem) = (None, None);
         if let Some(e) = stream.error() {
             self.fail(editor, &format!("The camera stopped: {e}"));

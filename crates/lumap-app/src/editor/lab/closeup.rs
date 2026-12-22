@@ -7,6 +7,7 @@
 
 use super::photo::Taker;
 use crate::editor::LumapApp;
+use lumap_core::camview::CameraView;
 use lumap_vision::closeup::{self, Closeup};
 use lumap_vision::Gray;
 use serde_json::{json, Value};
@@ -28,9 +29,13 @@ pub struct Run {
     at: usize,
     photos: Vec<Gray>,
     region: [u32; 4],
+    /// How the camera's picture is set upright in the photos.
+    view: CameraView,
     taker: Taker,
     /// Read slowly, for an area daylight washes out.
     slow: bool,
+    /// Its answer, once the readings are in: given when the scan can be used again.
+    done: Option<Value>,
 }
 
 impl Run {
@@ -88,12 +93,14 @@ impl Run {
             at: 0,
             photos: Vec::new(),
             region: [0; 4],
+            view: app.editor.project.camera.view,
             taker: if slow {
                 Taker::patient(SLOW_FRAMES, SLOW_SETTLE)
             } else {
                 Taker::default()
             },
             slow,
+            done: None,
         })
     }
 
@@ -119,6 +126,14 @@ impl Run {
     }
 
     fn step(&mut self, app: &mut LumapApp, now: Instant) -> Result<Option<Value>, String> {
+        if self.done.is_some() {
+            // The scan is turned as the camera's picture is set upright: a moment.
+            let turning = app.editor.scans.loading(&self.projector);
+            return Ok(if turning { None } else { self.done.take() });
+        }
+        if app.editor.project.camera.view != self.view {
+            return Err(crate::editor::scan::closer::TURNED.into());
+        }
         let shots = self.scan.shots();
         let (scan, shot) = (&self.scan, shots[self.at]);
         let Some(photo) = self
@@ -136,7 +151,9 @@ impl Run {
         if self.at < shots.len() {
             return Ok(None);
         }
-        self.finish(app).map(Some)
+        app.editor.scan_pattern = None;
+        self.done = Some(self.finish(app)?);
+        self.step(app, now)
     }
 
     /// From the photo of the plain grey: where the camera sees the box, and how bright the
@@ -160,13 +177,14 @@ impl Run {
     fn finish(&mut self, app: &mut LumapApp) -> Result<Value, String> {
         let readings = self.scan.decode(&self.photos, self.region);
         let summary = closeup::summary(&readings, self.region);
-        let room = app
+        // Into the scan as it was taken: what is written is the whole of it.
+        let (room, way) = app
             .editor
             .scans
-            .get(&self.projector)
+            .to_add_to(&self.projector, self.view)
             .ok_or("The room scan went away while the close-up ran.")?;
-        let (data, merged) = room.with_readings(&readings)?;
-        app.editor.scans.put(data);
+        let (data, merged) = room.with_readings(&way.readings(&readings))?;
+        app.editor.scans.put_again(data);
         log::info!(
             "close-up scan of {:?} on {}: {} of {} camera pixels read",
             self.scan.area,

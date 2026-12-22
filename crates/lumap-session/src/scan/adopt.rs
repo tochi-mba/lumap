@@ -4,6 +4,7 @@
 
 use super::{Kind, Phase, Purpose, ScanSession};
 use crate::scan::rematch::{leave_all_behind, Applied, RematchPlan, WhyStay};
+use crate::scan::reorient::seen_as;
 use crate::scan::ScanData;
 use crate::state::Editor;
 use lumap_core::geom::Vec2;
@@ -110,7 +111,8 @@ impl ScanSession {
         }
         let scans: Vec<Arc<ScanData>> = scans.into_iter().map(Arc::new).collect();
         let moves: Vec<Vec<Moved>> = if self.kind == Kind::Realign {
-            let old = |new: &ScanData| editor.scans.get(&new.projector);
+            // Compared by camera pixel: in the picture as it was while the new one was taken.
+            let old = |new: &ScanData| editor.scans.seen_as(&new.projector, new.stats.view);
             let moved = |new: &Arc<ScanData>| Some(realigned(editor, &*old(new)?, new));
             scans.iter().filter_map(moved).collect()
         } else {
@@ -122,7 +124,13 @@ impl ScanSession {
         // Every scan the show has once the new ones are in, for the places of its lamps.
         let mut all = editor.scans.ready();
         all.retain(|had| scans.iter().all(|new| new.projector != had.projector));
-        all.extend(scans.iter().map(Arc::clone));
+        // The lamps' places are in the camera's picture as it is set upright now.
+        let view = editor.project.camera.view;
+        all.extend(
+            scans
+                .iter()
+                .map(|s| seen_as(s, view).unwrap_or_else(|| Arc::clone(s))),
+        );
         let mut did = Applied::default();
         let taken = editor.edit(|p| {
             for plan in &plans {

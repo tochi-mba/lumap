@@ -441,3 +441,39 @@ fn rendered_wall_with_steady_dots_rings_and_banner_is_still_read_cleanly() {
     );
     assert_eq!(no_sig.width, 320);
 }
+
+#[test]
+fn a_judge_learns_what_its_copy_worked_out_and_keeps_its_own_pictures() {
+    let patchwork = Patchwork::for_output(1);
+    let mut judge = AimJudge::new(patchwork);
+    let mut rng = Rng::new(5);
+    let scene = SimScene {
+        delay: 0.4,
+        ..SimScene::default()
+    };
+    let mut asked = -1.0;
+    let mut first = None;
+    for step in 0..120 {
+        let at = f64::from(step) / 15.0;
+        let rgba = render_cam_frame(&scene, &patchwork, at, &mut rng);
+        // As the app does it: a copy works the answer out while more pictures come in here.
+        let copy = (at - asked >= 0.5).then(|| {
+            asked = at;
+            judge.clone()
+        });
+        judge.push((W, H), &rgba, at);
+        let Some(mut copy) = copy else { continue };
+        let said = copy.verdict();
+        judge.learn(copy);
+        assert_eq!(judge.judge.looks.back().map(|l| l.at), Some(at));
+        if said.is_some() {
+            first = said;
+            break;
+        }
+    }
+    assert_eq!(first.unwrap().kind, AimKind::GotIt);
+    // The delay is known from here on, so the next look is a quick one.
+    assert!(judge.first_settled);
+    assert!((judge.known_delay.unwrap() - 0.4).abs() < 0.2);
+    assert_eq!(judge.last_guide.kind, AimKind::GotIt);
+}

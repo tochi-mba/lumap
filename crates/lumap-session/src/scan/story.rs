@@ -320,6 +320,7 @@ impl ScanSession {
         let Some(stream) = hub.ensure(&self.camera, now) else {
             return;
         };
+        let stream = self.watched(stream);
         let due = self
             .story
             .aimed_at

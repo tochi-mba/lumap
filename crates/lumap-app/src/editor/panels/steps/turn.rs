@@ -4,13 +4,20 @@
 
 use super::super::super::camera::upright::{self, CameraView};
 use super::super::super::camera::CameraHub;
-use super::super::super::scan::TURNED;
+use super::super::super::scan::{Kind, Misfit};
 use super::super::super::Editor;
+use super::super::Actions;
 use eframe::egui::{self, RichText};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// The rotate buttons, the flip, and the turn the scans suggest, for `device`.
-pub fn row(ui: &mut egui::Ui, editor: &mut Editor, hub: &mut CameraHub, device: &str) {
+pub fn row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
+    device: &str,
+    actions: &mut Actions,
+) {
     let view = editor.project.camera.view;
     let now = Instant::now();
     let mut set = None;
@@ -55,16 +62,45 @@ pub fn row(ui: &mut egui::Ui, editor: &mut Editor, hub: &mut CameraHub, device: 
             set = Some(upright::measured(next, upright::raw_bars(hub, device, now)));
         }
     }
-    let turned = editor
-        .project
-        .outputs
-        .iter()
-        .any(|o| editor.scans.error(&o.id) == Some(TURNED));
-    if turned {
-        ui.label(RichText::new(TURNED).color(crate::theme::LIVE).small());
-    }
+    unfit(ui, editor, actions);
     if let Some(v) = set {
         set_view(editor, hub, device, v, now);
+    }
+}
+
+/// A scan being turned along, or one that does not fit the picture any more: why, and the one
+/// press that puts it right.
+fn unfit(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    let turning = |o: &lumap_core::project::Output| {
+        editor.scans.loading(&o.id) && editor.scans.as_taken(&o.id).is_some()
+    };
+    if editor.project.outputs.iter().any(turning) {
+        ui.label(RichText::new("Turning the scan too...").weak().small());
+        ui.ctx().request_repaint_after(Duration::from_millis(100));
+    }
+    let Some((why, fix)) = editor.scan_unfit() else {
+        return;
+    };
+    let words = RichText::new(why.told()).color(crate::theme::WARNING);
+    ui.add(egui::Label::new(words.small()).wrap());
+    let live = editor.show_mode;
+    let not_live = "Leave show mode first: this changes what the projectors are fitted to";
+    if why == Misfit::BarsBack {
+        if ui
+            .add_enabled(!live, egui::Button::new(fix.label()))
+            .on_hover_text("Cuts the bars where they were when the room was scanned")
+            .on_disabled_hover_text(not_live)
+            .clicked()
+        {
+            editor.cut_bars_again();
+        }
+    } else if ui
+        .add_enabled(!live, egui::Button::new(fix.label()))
+        .on_hover_text("Scans the room as the camera shows it now. Your surfaces come along.")
+        .on_disabled_hover_text(not_live)
+        .clicked()
+    {
+        actions.scan = Some((Kind::Full, None));
     }
 }
 

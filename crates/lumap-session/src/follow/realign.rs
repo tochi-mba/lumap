@@ -3,6 +3,8 @@
 use super::{surface_area_norm, Editor, ScanData};
 use crate::scan::guard_spots::{self, GuardSource};
 use crate::scan::light::ScanLight;
+use crate::scan::{names, Way};
+use lumap_core::camview::CameraView;
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
@@ -17,6 +19,7 @@ use lumap_vision::room_model::RoomModel;
 use lumap_vision::shift as vision_shift;
 use lumap_vision::{Gray, Rgba};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// Snapshot enabling clean single-step undo of a post-bump realignment.
 #[derive(Debug, Clone)]
@@ -31,6 +34,11 @@ pub struct BumpedRealignBackup {
     valid_fraction: f64,
     mean_contrast: f64,
     applied_edit: bool,
+    /// How the camera's picture was set upright for the photos, and what size it was before.
+    view: CameraView,
+    raw_size: Option<(u32, u32)>,
+    /// What a person named, and where, in projector pixels.
+    names: Vec<(Vec<Vec2>, String)>,
 }
 
 /// Outcome returned by [`realign_after_bump`] and [`realign_after_bump_white_black`].
@@ -398,12 +406,20 @@ pub fn realign_after_bump(
     minus_now: &Gray,
     settings: &RealignSettings,
 ) -> BumpedRealignReport {
-    let Some(scan) = editor.scans.get(projector) else {
+    let Some((scan, (taken, way))) = in_use(editor, projector) else {
         let reason = format!("No scan is loaded for projector '{projector}'; scan first.");
         return no_change_report(editor, RealignVerdict::ScanAgain { reason });
     };
-    let solved = solve_put_back(&scan, spots, plus_now, minus_now, settings);
-    apply_put_back(editor, projector, &scan, solved)
+    let photos = (plus_now, minus_now);
+    let solved = solve_put_back_of(&scan, (&taken, way), spots, photos, settings);
+    apply_put_back(editor, projector, &taken, solved)
+}
+
+/// `projector`'s scan in use, and the same as it was taken with the way to it.
+fn in_use(editor: &Editor, projector: &str) -> Option<(Arc<ScanData>, (Arc<ScanData>, Way))> {
+    let scan = editor.scans.get(projector)?;
+    let taken = editor.scans.to_add_to(projector, scan.stats.view)?;
+    Some((scan, taken))
 }
 
 /// Fallback bump recovery using two plain photos (`now_white`, `now_black`).
@@ -414,7 +430,7 @@ pub fn realign_after_bump_white_black(
     now_black: &Gray,
     settings: &RealignSettings,
 ) -> BumpedRealignReport {
-    let Some(scan) = editor.scans.get(projector) else {
+    let Some((scan, (taken, way))) = in_use(editor, projector) else {
         let reason = format!("No scan is loaded for projector '{projector}'; scan first.");
         return no_change_report(editor, RealignVerdict::ScanAgain { reason });
     };
@@ -426,8 +442,8 @@ pub fn realign_after_bump_white_black(
         now_black,
         settings,
     );
-    let solved = carry(&scan, verdict);
-    apply_put_back(editor, projector, &scan, solved)
+    let solved = carry(&taken, way, verdict);
+    apply_put_back(editor, projector, &taken, solved)
 }
 
 /// What a put-back worked out that takes long (the solve, and for a repair the scan carried to
@@ -450,13 +466,30 @@ struct Carried {
 }
 
 /// The slow half of a put-back, for a worker thread: what moved, from the dot photos, and for
-/// a repair the scan made again where things are now. Changes nothing.
+/// a repair the scan made again where things are now. Changes nothing. For a scan in use as it
+/// was taken; see [`solve_put_back_of`].
 #[must_use]
 pub fn solve_put_back(
     scan: &ScanData,
     spots: &[GuardSpot],
     plus_now: &Gray,
     minus_now: &Gray,
+    settings: &RealignSettings,
+) -> PutBackSolved {
+    let photos = (plus_now, minus_now);
+    solve_put_back_of(scan, (scan, Way::SAME), spots, photos, settings)
+}
+
+/// [`solve_put_back`] with the camera's picture turned or cut since the scan: the photos (dots,
+/// then dark dots) are compared with `scan`, the one in use, and the repair is made on the scan
+/// as it was `taken`, by the way to it (see [`crate::scan::ScanStore::to_add_to`]), so that
+/// what a cut took off is not lost when the repaired one is written.
+#[must_use]
+pub fn solve_put_back_of(
+    scan: &ScanData,
+    (taken, way): (&ScanData, Way),
+    spots: &[GuardSpot],
+    (plus_now, minus_now): (&Gray, &Gray),
     settings: &RealignSettings,
 ) -> PutBackSolved {
     let verdict = realign_from_dot_photos(
@@ -468,18 +501,23 @@ pub fn solve_put_back(
         minus_now,
         settings,
     );
-    carry(scan, verdict)
+    carry(taken, way, verdict)
 }
 
-fn carry(scan: &ScanData, verdict: RealignVerdict) -> PutBackSolved {
+/// `scan`, as it was taken, carried by what `verdict` says moved in the picture that `way`
+/// leads from.
+fn carry(scan: &ScanData, way: Way, verdict: RealignVerdict) -> PutBackSolved {
     let RealignVerdict::Repaired(res) = &verdict else {
         return PutBackSolved {
             verdict,
             carried: None,
         };
     };
-    let Ok(room_model) = warp_room_model(&scan.room_model(), &res.camera_move, &res.projector_move)
-    else {
+    let carried = way.motion(&res.camera_move).and_then(|camera_move| {
+        let room = warp_room_model(&scan.room_model(), &camera_move, &res.projector_move).ok()?;
+        Some((camera_move, room))
+    });
+    let Some((camera_move, room_model)) = carried else {
         return PutBackSolved {
             verdict: RealignVerdict::ScanAgain {
                 reason: "Realigned room model failed validation; scan again.".into(),
@@ -488,14 +526,14 @@ fn carry(scan: &ScanData, verdict: RealignVerdict) -> PutBackSolved {
         };
     };
     let (new_w, new_b) = (
-        vision_shift::warp_gray(&scan.white, &res.camera_move),
-        vision_shift::warp_gray(&scan.black, &res.camera_move),
+        vision_shift::warp_gray(&scan.white, &camera_move),
+        vision_shift::warp_gray(&scan.black, &camera_move),
     );
     let old_photo = camera_png(scan).unwrap_or_else(|| grey_photo(&scan.white));
-    let photo = if is_still(&res.camera_move, &new_w) {
+    let photo = if is_still(&camera_move, &new_w) {
         old_photo.clone()
     } else if (old_photo.width, old_photo.height) == (new_w.width, new_w.height) {
-        warp_rgba(&old_photo, &res.camera_move)
+        warp_rgba(&old_photo, &camera_move)
     } else {
         grey_photo(&new_w)
     };
@@ -505,12 +543,12 @@ fn carry(scan: &ScanData, verdict: RealignVerdict) -> PutBackSolved {
         bits_x: 0,
         bits_y: 0,
     };
-    let light = carried_light(scan, &res.camera_move);
+    let light = carried_light(scan, &camera_move);
     let mut new_scan = ScanData::build(
         &scan.projector,
         scan.folder.clone(),
         &scan.stats.camera,
-        warp_correspondence(&scan.corr, &res.camera_move, &res.projector_move),
+        warp_correspondence(&scan.corr, &camera_move, &res.projector_move),
         new_w,
         new_b,
         &photo,
@@ -519,6 +557,11 @@ fn carry(scan: &ScanData, verdict: RealignVerdict) -> PutBackSolved {
     if light.is_known() {
         new_scan.set_light(light);
     }
+    new_scan.taken_through(scan.stats.view, scan.stats.raw_size);
+    // What a person named keeps its name where the projector's light finds it now.
+    names::carry(scan, &new_scan, &photo, |p| {
+        res.projector_move.map(p).unwrap_or(p)
+    });
     PutBackSolved {
         verdict,
         carried: Some(Carried {
@@ -563,19 +606,12 @@ fn carried_light(scan: &ScanData, camera_move: &Homography) -> ScanLight {
     }
 }
 
-/// The scan's colour photo (`camera.png`), when its folder has one.
+/// The scan's colour photo (`camera.png`), set upright as the scan is, when its folder has one.
 fn camera_png(scan: &ScanData) -> Option<Rgba> {
     if scan.folder.as_os_str().is_empty() {
         return None;
     }
-    let img = image::open(scan.folder.join("camera.png"))
-        .ok()?
-        .into_rgba8();
-    Some(Rgba {
-        width: img.width(),
-        height: img.height(),
-        data: img.into_raw(),
-    })
+    scan.camera_rgba().ok()
 }
 
 fn grey_photo(g: &Gray) -> Rgba {
@@ -633,7 +669,7 @@ fn no_change_report(editor: &mut Editor, verdict: RealignVerdict) -> BumpedReali
 /// The quick half of a put-back, on the editor's thread: a repair moves every surface of
 /// `projector` (curved meshes stay curved: every control point is carried) in one undo step
 /// and puts the carried scan in place of `scan`; anything else changes nothing. `scan` must be
-/// the one `solved` was worked out from.
+/// the one `solved` was carried from: the projector's scan as it was taken.
 pub fn apply_put_back(
     editor: &mut Editor,
     projector: &str,
@@ -678,8 +714,11 @@ pub fn apply_put_back_reviving(
         valid_fraction: scan.stats.valid_fraction,
         mean_contrast: scan.stats.mean_contrast,
         applied_edit: step.is_some(),
+        view: scan.stats.view,
+        raw_size: scan.stats.raw_size,
+        names: names::areas(scan),
     };
-    editor.scans.put(carried.scan);
+    editor.scans.put_again(carried.scan);
     BumpedRealignReport {
         verdict: RealignVerdict::Repaired(res),
         refitted_surfaces: refitted,
@@ -701,7 +740,7 @@ pub fn backup_scan(backup: &BumpedRealignBackup) -> ScanData {
         bits_x: 0,
         bits_y: 0,
     };
-    ScanData::build(
+    let mut scan = ScanData::build(
         &backup.projector,
         backup.folder.clone(),
         &backup.camera,
@@ -710,7 +749,10 @@ pub fn backup_scan(backup: &BumpedRealignBackup) -> ScanData {
         backup.black.clone(),
         &backup.photo,
         &stats,
-    )
+    );
+    scan.taken_through(backup.view, backup.raw_size);
+    names::give(&scan, backup.names.clone(), &backup.photo);
+    scan
 }
 
 /// Takes a repair back: its one undo step, and `scan` (from [`backup_scan`]) in place of the
@@ -721,7 +763,7 @@ pub fn restore_with_scan(editor: &mut Editor, applied_edit: bool, scan: ScanData
         editor.status = "The picture could not be taken back now: nothing changed".into();
         return false;
     }
-    editor.scans.put(scan);
+    editor.scans.put_again(scan);
     editor.status = "Restored pre-realignment surfaces and scan".into();
     true
 }

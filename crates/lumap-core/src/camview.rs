@@ -121,6 +121,43 @@ impl CameraView {
         Some((if self.mirror { vw - 1 - vx } else { vx }, vy))
     }
 
+    /// The point of the camera's own picture shown at point `p` of the upright picture made from
+    /// a `raw`-sized one. Points count from the pictures' corners, so a pixel's middle is at its
+    /// number and a half, and the middle of pixel [`CameraView::to_raw`] is where the middle of
+    /// `(x, y)` goes. A point outside the pictures is carried along the same way.
+    #[must_use]
+    pub fn point_to_raw(&self, raw: (u32, u32), p: Vec2) -> Vec2 {
+        let [l, t, r, b] = self.kept(raw).map(f64::from);
+        let (cw, ch) = (r - l, b - t);
+        let vw = f64::from(self.size(raw).0);
+        let x = if self.mirror { vw - p.x } else { p.x };
+        let (sx, sy) = match self.quarter_turns() {
+            1 => (p.y, ch - x),
+            2 => (cw - x, ch - p.y),
+            3 => (cw - p.y, x),
+            _ => (x, p.y),
+        };
+        Vec2::new(sx + l, sy + t)
+    }
+
+    /// Where the point `p` of the camera's own picture lands in the upright picture made from a
+    /// `raw`-sized one: outside that picture when it was cropped off. The way back of
+    /// [`CameraView::point_to_raw`].
+    #[must_use]
+    pub fn point_from_raw(&self, raw: (u32, u32), p: Vec2) -> Vec2 {
+        let [l, t, r, b] = self.kept(raw).map(f64::from);
+        let (cw, ch) = (r - l, b - t);
+        let (sx, sy) = (p.x - l, p.y - t);
+        let (vx, vy) = match self.quarter_turns() {
+            1 => (ch - sy, sx),
+            2 => (cw - sx, ch - sy),
+            3 => (sy, cw - sx),
+            _ => (sx, sy),
+        };
+        let vw = f64::from(self.size(raw).0);
+        Vec2::new(if self.mirror { vw - vx } else { vx }, vy)
+    }
+
     /// The view that sets the room upright, from which way the room's "down" points in the
     /// picture this view makes now (a projector's downward direction, seen by the camera).
     /// `None` when it already is upright, or when `down` is not clearly along one of the
@@ -241,6 +278,24 @@ mod tests {
             }
             let [l, t, r, b] = view.kept(raw);
             assert_eq!(seen.len() as u32, (r - l) * (b - t));
+        }
+    }
+
+    #[test]
+    fn a_pixels_middle_goes_where_its_pixel_goes() {
+        let raw = (7, 5);
+        let middle = |(x, y): (u32, u32)| Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+        for view in every_view() {
+            let (w, h) = view.size(raw);
+            for y in 0..h {
+                for x in 0..w {
+                    let there = view.point_to_raw(raw, middle((x, y)));
+                    let pixel = middle(view.to_raw(raw, x, y));
+                    assert!(there.distance(pixel) < 1e-12, "{view:?} {x},{y}: {there:?}");
+                    let back = view.point_from_raw(raw, there);
+                    assert!(back.distance(middle((x, y))) < 1e-12, "{view:?}: {back:?}");
+                }
+            }
         }
     }
 

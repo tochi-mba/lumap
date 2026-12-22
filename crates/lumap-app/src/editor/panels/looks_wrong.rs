@@ -527,6 +527,9 @@ fn apply_free_fix(
             actions.scan = Some((Kind::Full, None));
             state.looks_wrong.open = false;
         }
+        CameraFreeFix::Readiness(Fix::CutBars) => {
+            editor.cut_bars_again();
+        }
         CameraFreeFix::Readiness(Fix::CheckPosition) => actions.check_placed = true,
         CameraFreeFix::Readiness(Fix::Control) => {
             state.show_tab = ShowTab::Control;

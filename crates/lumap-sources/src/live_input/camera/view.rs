@@ -82,9 +82,9 @@ pub enum Bars {
 }
 
 /// Brightest a pixel of a bar may be (0 to 255).
-const BAR_DARK: u32 = 20;
+pub(super) const BAR_DARK: u32 = 20;
 /// The room must be at least this bright on average for its edges to be told.
-const ROOM_LIT: u32 = 24;
+pub(super) const ROOM_LIT: u32 = 24;
 
 /// Finds the black bars a phone streamed on its side sends on either side of the room (or above
 /// and below). A bar must be nearly pure black from end to end, at least a fiftieth of the
@@ -282,6 +282,81 @@ impl CameraStream for Viewed {
     }
 }
 
+/// A camera's stream with its pictures set upright one way, whatever the show has done with the
+/// camera since: a scan photographs every pattern in the picture it began with.
+struct Held {
+    inner: Arc<dyn CameraStream>,
+    view: CameraView,
+    last: Mutex<Option<Turned>>,
+}
+
+/// `stream`, one of `device`'s that [`super::shared`] gives, with its pictures set upright by
+/// `view` even when the show sets the camera upright another way now.
+pub fn held_as(
+    stream: Arc<dyn CameraStream>,
+    device: &str,
+    view: CameraView,
+) -> Arc<dyn CameraStream> {
+    if view_of(device) == view {
+        return stream;
+    }
+    Arc::new(Held {
+        inner: stream,
+        view,
+        last: Mutex::new(None),
+    })
+}
+
+impl CameraStream for Held {
+    fn latest(&self) -> Option<Arc<Frame>> {
+        let raw = self.inner.raw()?;
+        if self.view.is_plain() {
+            return Some(raw);
+        }
+        let mut last = lock(&self.last);
+        if let Some(t) = last.as_ref().filter(|t| Arc::ptr_eq(&t.raw, &raw)) {
+            return Some(Arc::clone(&t.out));
+        }
+        let out = Arc::new(apply_arc(self.view, Arc::clone(&raw)));
+        *last = Some(Turned {
+            raw,
+            view: self.view,
+            out: Arc::clone(&out),
+        });
+        Some(out)
+    }
+
+    fn raw(&self) -> Option<Arc<Frame>> {
+        self.inner.raw()
+    }
+
+    fn frames_seen(&self) -> u64 {
+        self.inner.frames_seen()
+    }
+
+    fn size(&self) -> (u32, u32) {
+        self.inner.raw().map_or_else(
+            || self.inner.size(),
+            |f| self.view.size((f.width, f.height)),
+        )
+    }
+
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn error(&self) -> Option<String> {
+        self.inner.error()
+    }
+
+    fn stop(&self, why: &str) {
+        self.inner.stop(why);
+        if why == super::TURNED_OFF {
+            *lock(&self.last) = None;
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -390,6 +465,34 @@ mod tests {
             rgba: Vec::new(),
         };
         assert_eq!(bars(&empty), Bars::Unknown);
+    }
+
+    #[test]
+    fn a_held_stream_keeps_its_picture_when_the_show_turns_the_camera() {
+        let name = "turned while it is watched (view test)";
+        let cameras = FakeCamera::stepped(
+            vec![super::super::CameraInfo::new(name, name)],
+            Arc::new(|_| numbered(6, 4)),
+        );
+        let began = CameraView {
+            turn: 90,
+            ..CameraView::default()
+        };
+        set_view(name, began);
+        let stream = shared(&cameras, name, &CaptureSettings::default()).expect("opens");
+        assert_eq!(cameras.advance(), 1);
+        let first = stream.latest().unwrap();
+        // Not turned since: the stream itself, nothing made twice.
+        let held = held_as(Arc::clone(&stream), name, began);
+        assert!(Arc::ptr_eq(&held.latest().unwrap(), &first));
+        for now in [CameraView::default(), began.turned(180)] {
+            set_view(name, now);
+            assert_ne!(stream.latest().unwrap().rgba, first.rgba);
+            let held = held_as(Arc::clone(&stream), name, began);
+            assert_eq!(held.size(), (4, 6));
+            assert_eq!(held.latest().unwrap().rgba, first.rgba);
+        }
+        set_view(name, CameraView::default());
     }
 
     #[test]

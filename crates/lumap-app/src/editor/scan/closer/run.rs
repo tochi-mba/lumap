@@ -9,6 +9,7 @@
 use crate::editor::lab::photo::Taker;
 use crate::editor::scan::ScanData;
 use crate::editor::LumapApp;
+use lumap_core::camview::CameraView;
 use lumap_sources::Frame;
 use lumap_vision::closeup::{self, Closeup, Reading};
 use lumap_vision::doubt::Job;
@@ -23,6 +24,10 @@ const LAG: Duration = Duration::from_millis(2500);
 /// A picture waits the camera's lag times this beyond its settle: the lag varies (1.5 to over
 /// 4 seconds on the rig from one spot to the next).
 const LAG_MARGIN: f64 = 1.3;
+
+/// Why a close-up stops when the camera's picture is turned under it.
+pub const TURNED: &str = "The camera's picture was turned while lumap was looking closer. Look \
+                          closer again.";
 
 /// A camera that answers at once with what it sees of a projector picture: tests use it in
 /// place of photographing the wall.
@@ -52,6 +57,8 @@ pub struct Run {
     photos: Vec<Gray>,
     region: [u32; 4],
     camera: (u32, u32),
+    /// How the camera's picture is set upright in the photos.
+    view: CameraView,
     taker: Taker,
     shoot: Option<Shoot>,
 }
@@ -85,6 +92,7 @@ impl Run {
             photos: Vec::new(),
             region,
             camera: (room.corr.cam_w, room.corr.cam_h),
+            view: room.stats.view,
             taker: Taker::patient(s.frames, wait),
             shoot,
         })
@@ -98,6 +106,11 @@ impl Run {
     /// The close-up scan, as shown.
     pub fn scan(&self) -> &Closeup {
         &self.scan
+    }
+
+    /// How the camera's picture is set upright in the photos.
+    pub fn view(&self) -> CameraView {
+        self.view
     }
 
     /// Projector pixel box `[left, top, width, height]` of this close-up area.
@@ -123,6 +136,9 @@ impl Run {
     }
 
     fn step(&mut self, app: &mut LumapApp, now: Instant) -> Result<Option<Read>, String> {
+        if app.editor.project.camera.view != self.view {
+            return Err(TURNED.into());
+        }
         let photo = if let Some(shoot) = &self.shoot {
             let picture = self.picture();
             app.editor.scan_pattern = Some((self.projector.clone(), Arc::new(frame(&picture))));

@@ -79,10 +79,10 @@ pub struct ScanData {
     /// Downscaled RGB camera photo (`<= 960 px` wide) captured during the scan, for real-wall simulation.
     pub camera_preview: Option<Arc<Rgba>>,
     /// Lazily cached 48-cell room optics used by AI Companion safe-map and vision simulation.
-    optics_cache: std::sync::OnceLock<Arc<lumap_vision::focus::RoomOptics>>,
+    pub(super) optics_cache: std::sync::OnceLock<Arc<lumap_vision::focus::RoomOptics>>,
     /// Every camera's view merged in projector pixels, made when first asked for, with the
     /// views it was made from (see [`ScanData::merged`]).
-    merged_cache: std::sync::Mutex<Option<MergedFrom>>,
+    pub(super) merged_cache: std::sync::Mutex<Option<MergedFrom>>,
     /// The room in three dimensions, worked out when first asked for (see `scan::room3d`).
     pub(super) room3d_job: super::room3d::RoomJob,
     pub(super) room: room_model_io::RoomSlot,
@@ -120,6 +120,10 @@ pub struct ScanInfo {
     pub mean_contrast: f64,
     /// When, in seconds since 1970.
     pub taken: u64,
+    /// The size of the picture the camera itself sent, before it was cut, turned and flipped as
+    /// [`Self::view`] says. Scans made before it was kept have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_size: Option<(u32, u32)>,
     /// Areas of the camera's picture the scan could not read well, biggest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub troubles: Vec<Trouble>,
@@ -130,7 +134,7 @@ pub struct ScanInfo {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub merged: bool,
     /// How the camera's picture was set upright while it scanned: every camera pixel above is
-    /// in that picture. A scan is only used while the camera is set upright the same way.
+    /// in that picture. Set upright another way since, the scan is turned (`scan::reorient`).
     #[serde(default, skip_serializing_if = "CameraView::is_plain")]
     pub view: CameraView,
     /// The places read again close up after the scan, and why (see `scan::closer`).
@@ -320,6 +324,7 @@ impl ScanData {
             coverage: map.coverage(),
             mean_contrast: stats.mean_contrast,
             taken,
+            raw_size: None,
             troubles: Vec::new(),
             careful: false,
             merged: false,
@@ -773,7 +778,7 @@ impl ScanData {
         mut stats: ScanInfo,
         sharp: Rgba,
     ) -> Result<Self, String> {
-        let color = load_rgba(&self.folder.join("camera.png"))?;
+        let color = self.camera_rgba()?;
         stats.coverage = map.coverage();
         // Readings a close-up put in were not measured with the kept errors.
         let light = self.light.forget_moved(&self.corr.proj, &corr.proj);
@@ -801,6 +806,8 @@ impl ScanData {
         data.views.clone_from(&self.views);
         data.set_sharp(sharp);
         data.set_light(light);
+        // What a person named keeps its name, whatever order it is found in now.
+        super::names::carry(self, &data, color, |p| p);
         data.save(color)?;
         Ok(data)
     }
@@ -900,7 +907,7 @@ impl ScanData {
                 })
             })
         };
-        let old = load_rgba(&self.folder.join("camera.png"))?;
+        let old = self.camera_rgba()?;
         let color = shift_rgba(&old, [0, 0, 0, 255]);
         let sharp = if (self.sharp.width, self.sharp.height) == (w, h) {
             shift_rgba(&self.sharp, [lumap_vision::focus::UNKNOWN; 4])
@@ -923,26 +930,6 @@ impl ScanData {
             stats,
         };
         self.save_derived(raw, sharp, light)
-    }
-
-    pub(super) fn load_or_blank_camera_rgba(&self, w: u32, h: u32) -> Rgba {
-        load_rgba(&self.folder.join("camera.png"))
-            .unwrap_or_else(|_| Rgba::from_fn(w, h, |_, _| [0, 0, 0, 255]))
-    }
-
-    pub(super) fn rederive_after_transform(
-        raw: RawScan<'_>,
-        sharp: Rgba,
-        light: super::light::ScanLight,
-        color: &Rgba,
-    ) -> Result<Self, String> {
-        let mut data = Self::derive(raw);
-        data.set_sharp(sharp);
-        data.set_light(light);
-        if !data.folder.as_os_str().is_empty() && data.folder.exists() {
-            data.save(color)?;
-        }
-        Ok(data)
     }
 
     /// The projector's-eye photo as a frame for textures.
@@ -970,7 +957,7 @@ fn downscale_rgba(src: &Rgba, max_w: u32) -> Rgba {
     })
 }
 
-pub use super::store::{Coarse, ScanStore, TURNED};
+pub use super::store::{Coarse, ScanStore};
 
 #[cfg(test)]
 mod data_tests;
