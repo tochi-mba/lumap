@@ -97,10 +97,6 @@ pub(super) fn render_tuned(
 
 /// A layer worked out once for a size: when each pixel lights, on the look's own clock, and
 /// how bright it is once lit. A frame only compares those with the clock.
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "groundwork: the looks waiting on it use it")
-)]
 pub(super) struct Timed {
     w: u32,
     h: u32,
@@ -110,10 +106,6 @@ pub(super) struct Timed {
     lum: Vec<f32>,
 }
 
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "groundwork: the looks waiting on it use it")
-)]
 impl Timed {
     /// Works the layer out for canvas `c`: `pixel` says, for the middle of each pixel (`0..1`
     /// across and down), when it lights and how bright it is then.
@@ -157,36 +149,33 @@ impl Timed {
     }
 }
 
-/// Where a look keeps its [`Timed`] layer between frames: worked out again only when the size
-/// it is drawn at changes. One per look, in a `static`.
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "groundwork: the looks waiting on it use it")
-)]
-pub(super) struct TimedLayer(Mutex<Option<Arc<Timed>>>);
+/// How many sizes of one look's [`Timed`] layer are kept.
+const SIZES: usize = 6;
 
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "groundwork: the looks waiting on it use it")
-)]
+/// Where a look keeps its [`Timed`] layer between frames: worked out again only for a size it
+/// has not lately been drawn at, so the same look on a wall, on a door and in a Library tile
+/// is not worked out anew for each of them on every frame. One per look, in a `static`.
+pub(super) struct TimedLayer(Mutex<Vec<Arc<Timed>>>);
+
 impl TimedLayer {
     /// An empty place, for a `static`.
     pub(super) const fn new() -> Self {
-        Self(Mutex::new(None))
+        Self(Mutex::new(Vec::new()))
     }
 
-    /// The layer for canvas `c`, worked out with `make` only if the one kept is for another
-    /// size (or there is none yet).
+    /// The layer for canvas `c`, worked out with `make` only if none is kept for its size. The
+    /// one that has been kept longest makes room.
     pub(super) fn get(&self, c: &Canvas, make: impl FnOnce(&Canvas) -> Timed) -> Arc<Timed> {
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        match kept.as_ref() {
-            Some(layer) if (layer.w, layer.h) == (c.w, c.h) => Arc::clone(layer),
-            _ => {
-                let layer = Arc::new(make(c));
-                *kept = Some(Arc::clone(&layer));
-                layer
-            }
+        if let Some(layer) = kept.iter().find(|l| (l.w, l.h) == (c.w, c.h)) {
+            return Arc::clone(layer);
         }
+        let layer = Arc::new(make(c));
+        if kept.len() >= SIZES {
+            kept.remove(0);
+        }
+        kept.push(Arc::clone(&layer));
+        layer
     }
 }
 
@@ -196,10 +185,6 @@ impl TimedLayer {
 /// picture's short side: keep it shallow, a few hundredths, the way a few centimetres of drawn
 /// depth hold from every seat. The result is a layer of the canvas (give it back with
 /// `scratch::give_layer` when done).
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "groundwork: the looks waiting on it use it")
-)]
 pub(super) fn relief(c: &Canvas, height: &[f64]) -> Vec<f64> {
     /// Towards the light: up and to the left, and well above the picture.
     const LIGHT: (f64, f64, f64) = (-0.5, -0.5, std::f64::consts::FRAC_1_SQRT_2);
@@ -314,6 +299,11 @@ pub(super) fn costs() -> Vec<(&'static str, std::time::Duration)> {
         ),
     ]
 }
+
+/// Counts the rises of light in a look's pictures, for the tests of the looks.
+#[cfg(test)]
+#[path = "rises.rs"]
+pub(super) mod rises;
 
 #[cfg(test)]
 #[path = "helpers_tests.rs"]

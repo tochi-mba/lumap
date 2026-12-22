@@ -1,13 +1,15 @@
 //! Looks for the time of year: cherry blossom drifting in spring, sky lanterns rising on an
-//! autumn evening, and a frost crystal growing in winter. Each is a pure function of the time
-//! and the music's [`AudioPulse`] on a canvas of any shape, lights only what it draws (the
-//! rest is true black), and fades to black before the picture's edge.
+//! autumn evening, and a frost crystal growing in winter (drawn in `seasonal/frost.rs`). Each is
+//! a pure function of the time and the music's [`AudioPulse`] on a canvas of any shape, lights
+//! only what it draws (the rest is true black), and fades to black before the picture's edge.
 
-use super::canvas::{cover, off_line, smoothstep, Canvas};
+mod frost;
+
+use super::canvas::{cover, Canvas};
 use super::hash;
 use crate::{AudioPulse, Frame};
 use lumap_core::project::GeneratorKind;
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 use std::sync::Arc;
 
 /// How many petals drift across the picture.
@@ -36,7 +38,7 @@ pub(super) fn render(
     let dots = match kind {
         GeneratorKind::CherryDrift => petals(t, &c, hit),
         GeneratorKind::AutumnLanterns => lanterns(t, &c, hit),
-        GeneratorKind::FrostCrystal => return Some(frost(t, c, color, bass, hit)),
+        GeneratorKind::FrostCrystal => return Some(frost::draw(t, c, color, bass, hit)),
         _ => return None,
     };
     let dots = Arc::new(dots);
@@ -136,53 +138,6 @@ fn lanterns(t: f64, c: &Canvas, hit: f64) -> Vec<[f64; 3]> {
         first += count;
     }
     dots
-}
-
-/// How many side branches each arm of the frost crystal has.
-const BRANCHES: usize = 6;
-
-/// How far the point `(x, y)` (folded into one half-arm: `x` along the arm, `y >= 0` across
-/// it) is from the lines of a frost crystal `reach` long: its arm, the side branches that leave
-/// it at 60 degrees and the hexagonal plate round its heart.
-fn frost_lines(x: f64, y: f64, reach: f64) -> f64 {
-    let mut d = off_line(x, y, (0.0, 0.0), (reach, 0.0));
-    for k in 0..BRANCHES {
-        let from = reach * (0.22 + 0.13 * k as f64);
-        // No longer than keeps it inside its own half-arm (a 30 degree wedge).
-        let long = ((reach - from) * 0.62).min(from * 0.95);
-        let to = (from + 0.5 * long, 0.866 * long);
-        d = d.min(off_line(x, y, (from, 0.0), to));
-    }
-    let plate = (x * (PI / 6.0).cos() + y * (PI / 6.0).sin() - 0.16 * reach).abs();
-    d.min(plate)
-}
-
-/// A six-fold frost crystal in the middle of the dark: six arms with branches and a
-/// hexagonal plate at its heart, growing slowly and melting back, glinting along its lines.
-/// The bar's swell softens its glow wider and a beat makes it glint.
-fn frost(t: f64, c: Canvas, color: [f32; 4], bass: f64, hit: f64) -> Frame {
-    let reach = 0.08 + 0.36 * (0.5 - 0.5 * (TAU * t / 18.0 + 2.0).cos());
-    let width = (0.0035 + 0.0015 * bass).max(0.7 * c.px);
-    let haze = 0.006 * (1.0 + 0.5 * bass);
-    let gain = 1.0 + 0.4 * hit;
-    c.paint(color, move |x, y| {
-        let (u, v) = c.uv(x, y);
-        let (px, py) = c.sq(u, v);
-        let r = px.hypot(py);
-        if r > reach + 0.08 {
-            return [0.0; 3];
-        }
-        let a = py.atan2(px);
-        let folded = (a + PI / 6.0).rem_euclid(PI / 3.0) - PI / 6.0;
-        let (fy, fx) = folded.sin_cos();
-        let d = frost_lines(r * fx, r * fy.abs(), reach);
-        let line = cover(width - d, c.px);
-        let glow = 0.3 * (-(d / haze).powi(2)).exp();
-        let glint = (0.5 + 0.5 * (t * 2.7 + r * 61.0).sin()).powi(8);
-        let tip = smoothstep(reach + 0.01, reach - 0.02, r);
-        let lum = (line * (0.75 + 0.25 * glint) + glow) * tip * gain * c.vignette(u, v);
-        [(0.78 + 0.22 * line) * lum, (0.9 + 0.1 * line) * lum, lum]
-    })
 }
 
 #[cfg(test)]

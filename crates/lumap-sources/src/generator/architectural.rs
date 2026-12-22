@@ -1,9 +1,12 @@
 //! Architectural and kinetic looks for walls and buildings: a relief map's contour lines, a
 //! Bauhaus grid, sun shafts, an old phosphor screen, a slow moire, and a laser show for a dance
-//! floor (and the light of a window that is not there, drawn in `window.rs`, and the light round
-//! a closed door, drawn in `door.rs`). Each is a pure function of the time and the music's [`AudioPulse`] on a canvas of
-//! any shape, lights only what it draws (the rest is true black, so a projector throws nothing
-//! there), and fades to black before the picture's edge.
+//! floor (and the light of a window that is not there, drawn in `window.rs`, the light round a
+//! closed door, drawn in `door.rs`, and a brick wall, drawn in `architectural/bricks.rs`). Each
+//! is a pure function of the time and the music's [`AudioPulse`] on a canvas of any shape, lights
+//! only what it draws (the rest is true black, so a projector throws nothing there), and, but
+//! for the bricks, fades to black before the picture's edge.
+
+mod bricks;
 
 use super::canvas::{cover, smoothstep, Canvas};
 use super::{hash, Lattice};
@@ -48,6 +51,7 @@ pub(super) fn render(
     pulse: AudioPulse,
 ) -> Option<Frame> {
     Some(match kind {
+        GeneratorKind::Bricks => bricks::draw(t, c, color, pulse),
         GeneratorKind::TopoContour => topo(t, c, color, pulse),
         GeneratorKind::BauhausGrid => bauhaus(t, c, color, pulse),
         GeneratorKind::SunShafts => shafts(t, c, color, pulse, None),

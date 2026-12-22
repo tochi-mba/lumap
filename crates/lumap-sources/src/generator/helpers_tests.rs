@@ -307,6 +307,18 @@ fn a_timed_layer_is_worked_out_once_a_size() {
     let bigger = KEPT.get(&Canvas::new(16, 8), make);
     assert_eq!(made.get(), 2);
     assert_eq!((bigger.w, bigger.h), (16, 8));
+    // A look shown at two sizes at once keeps both.
+    assert!(Arc::ptr_eq(&first, &KEPT.get(&small, make)));
+    assert!(Arc::ptr_eq(&bigger, &KEPT.get(&Canvas::new(16, 8), make)));
+    assert_eq!(made.get(), 2);
+    // A few more sizes and the oldest has made room; the newest are still there.
+    for w in 20..20 + SIZES as u32 {
+        let _ = KEPT.get(&Canvas::new(w, 8), make);
+    }
+    assert_eq!(made.get(), 2 + SIZES);
+    let _ = KEPT.get(&Canvas::new(21, 8), make);
+    assert_eq!(made.get(), 2 + SIZES);
+    assert!(!Arc::ptr_eq(&first, &KEPT.get(&small, make)));
 }
 
 #[test]

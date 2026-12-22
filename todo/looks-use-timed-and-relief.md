@@ -30,3 +30,5 @@ them is gone, and `cargo xtask ci` passes without it.
 ## Docs & ADRs to update
 
 - docs/design/library.md and docs/design/looks.md where a person would notice; CHANGELOG.md.
+
+Note (2026-12-22, worktree-agent-a18b2e65f8c8244a5): Written 2026-12-22, not built or run: see docs/plans/untested/looks-use-timed-and-relief.md

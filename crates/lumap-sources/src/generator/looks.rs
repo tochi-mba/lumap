@@ -192,20 +192,6 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 sweep(u, across).max(sweep(v, down))
             })
         }
-        GeneratorKind::Bricks => c.shade(color, move |x, y| {
-            let (u, v) = c.uv(x, y);
-            let gv = v * 8.0;
-            let row = gv.floor();
-            let offset = if row as i64 % 2 == 0 { 0.0 } else { 0.125 };
-            let gu = (u + offset) * 4.0;
-            let col = gu.floor();
-            let (fu, fv) = (gu - col, gv - row);
-            // Mortar down the left of every brick and along its top: black, and a pixel soft.
-            let brick = cover((fu - 0.05).min(1.0 - fu) / 4.0, c.du)
-                * cover((fv - 0.1).min(1.0 - fv) / 8.0, c.dv);
-            let breathe = (t * 1.3 - (col + row * 0.5) * 0.6).sin().mul_add(0.35, 0.6);
-            breathe * brick
-        }),
         GeneratorKind::Windows => {
             let lit: [f64; 30] = std::array::from_fn(|idx| {
                 let col = (idx % 6) as i64;
