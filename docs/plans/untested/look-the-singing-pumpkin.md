@@ -1,18 +1,22 @@
 # The singing pumpkin
 
 A new Library look, written 2026-12-22. Not built and not run: no Rust here has been compiled.
-The second reader changed how the face moves: where this page and "Second reading" below differ,
-the second reading is what the code does. What was run is a Python transcription of the same formulas, kept outside the repository: its
-pictures were looked at, and the numbers marked (Python) below come from it.
+The second reader changed how the face moves, and the sections before "Second reading" were brought
+into line with that by the third. What was run is a Python transcription of the same formulas, kept
+outside the repository: the numbers marked (Python) come from it. The writer looked at pictures of the
+first drawing, the third reader at pictures of the drawing as it now is.
 
 ## Files changed
 
 - `crates/lumap-sources/src/generator/library/singing_pumpkin.rs`: the drawing (new).
 - `crates/lumap-sources/src/generator/library/singing_pumpkin_tests.rs`: its tests (new).
-- `crates/lumap-sources/src/generator/library/mod.rs`: the `mod` line and the arm in `render`.
+- `crates/lumap-sources/src/generator/library/mod.rs`: the `mod` line and the arms in
+  `render` and `render_dialled`.
 - `crates/lumap-core/src/project/source_types.rs`: `GeneratorKind::SingingPumpkin`.
 - `crates/lumap-core/src/project/generators.rs`: `ALL` (64), category Seasonal, label, and
-  `cycle` (one pumpkin's turn: 2 seconds at speed 1, four beats of a song).
+  `cycle` (one pumpkin's turn: 2 seconds at speed 1, four beats of a song), and `dial` ("Friendly to
+  spooky").
+- `crates/lumap-core/src/project/dial_tests.rs`: the list of looks with a dial.
 - `crates/lumap-core/src/project/tests.rs`: the count (64) and the list of seasonal kinds.
 - `crates/lumap-core/src/looks.rs`: the `Look`, at the end of the seasonal ones.
 - `crates/lumap-core/src/looks_tests.rs`: the count (60) and the list of looks that move with
@@ -24,37 +28,28 @@ No schema bump: `SCHEMA_VERSION` guards the shape of old files, and no old file 
 
 ## The four things about people
 
-1. **Light rising three times a second.** The candle's two waves are 1.1 and 1.6 radians a second,
-   7 % in all, so at speed 10 (the fastest `safe_speed` allows) it brightens at most 3 times a
-   second. A beat opens the mouth and lifts the brows at once and they fall back smoothly; the
-   beats the looks are told of are at most three a second (`BEAT_GAP_LEAST` in
-   `crates/lumap-session/src/pulse.rs`). The mouth does not read `AudioPulse::env`, which is raw.
-   Over 8 by 8 places no place rose by 0.05 or more over three times in a second, at speeds 1 and
-   10, in silence and at 180 beats a minute, square, wide and tall (Python). **Not ruled out:**
-   counted pixel by pixel, up to 2.2 % of the pixels rose by a tenth four times in a stretch of a
-   second at 180 beats a minute (the fourth beat falling on the stretch's edge), and on a shelf of
-   three at speed 10 up to 1.1 % rose four or five times, where a new turn and the beats meet on
-   the edge of a mouth or an eye (Python, with the candle's waves a little faster than now).
-   No limiter was added, as the brief says.
-2. **Never white.** The colours are drawn in, so even a white tint gives at most 217, 165, 69 of
+1. **Light rising three times a second.** What is bright moves with the time alone; the music adds
+   under a tenth of full light. The argument and the counts are under "Second reading" and "Third
+   reading"; the counts of the first drawing were taken out, as they no longer describe it.
+2. **Never white.** The colours are drawn in, so even a white tint gives at most 216, 164, 69 of
    255 (Python). `it_is_orange_and_never_white_however_it_is_cut` holds it.
 3. **Eased.** Turns, faces and eyes ease in and out and the half-minute loop meets itself in a
-   grin. The mouth on a beat opens in one frame, as every look's beat answer does. The look itself
+   grin. The mouth follows the bar's loudness, not the beat. The look itself
    does not fade in from black: no look does, a cue's crossfade does that, and a look that is black
    at 0 seconds would fail `all_45_looks_render_end_to_end_through_source_set_and_scene`.
 4. **Tests that loop over every look**, read one by one:
    - `looks_tests.rs`: unique name, a look for the kind, label is the look's name, plain id. Met.
-   - `dial_tests.rs`: no dial, no beginning, no hour, so its lists stay as they are.
+   - `dial_tests.rs`: it has a dial, and is in that list; no beginning, no hour.
    - `flashing.rs`: no flash rate; the cycle's four beats are over the fewest (0). Met.
    - `flash_tests.rs`: met with room (point 1); that test plays it without music.
    - `wall_tests.rs`: `native_size` is the square default; at 12 and 20 s the picture changes no
      more than just before (Python).
-   - `generator/mod.rs`: deterministic, 1.25 s and 2.3 s differ at 32 pixels (Python, a third of
+   - `generator/mod.rs`: deterministic, 1.25 s and 2.3 s differ at 32 pixels (Python, 6 % of
      the bytes), red stays 0 under a green tint, alpha is the tint's. Its cost against the others is
      **not known**.
-   - `helpers_tests.rs`: no tuning is used, so both loops hold.
+   - `helpers_tests.rs`: untold and with the dial at its default it draws the same picture.
    - `parity_all_content.rs`: over 20 lit pixels at 64 by 36, at 0 s.
-   - **One fails, for every look in `library/`:** see "Least sure of".
+   - `looks.rs` in the generators: its `elsewhere` asks `library/` since the base was merged. Met.
 
 ## Tests written
 
@@ -98,15 +93,9 @@ Changed: `cargo nextest run -p lumap-core looks project::tests dial_tests`. The 
 
 ## Least sure of
 
-- **`the_look_generators_render_and_the_first_batch_kinds_do_not`** in
-  `crates/lumap-sources/src/generator/looks.rs` fails for every look in `library/`: its
-  `elsewhere` does not ask the new folder. It needs one line after the `seasonal` one, once for
-  all the new looks (not edited here, as every writer would):
-  `.or_else(|| super::super::library::render(kind, 1.0, c, [1.0; 4], quiet))`
 - When lumap's own player falls under the silence level, the pulse drops to nothing in one frame
-  (`PulseFollower::hear`), so the mouth shuts at once; a song that cuts in and out quickly would
-  open and shut it as quickly. A look is a pure function of the pulse and cannot smooth this; the
-  pulse would have to. Not measured.
+  (`PulseFollower::hear`), so the light of the open mouth goes at once, by under a tenth of full light.
+  A look is a pure function of the pulse and cannot smooth this; the pulse would have to.
 - Nothing is baked, though the to-do says skin and ribs are: each pixel of a pumpkin works out
   its rib and, near the face, every hole. The cost is not measured.
 - Small helpers of its own, `mix` and `lay`; no shared one was found in `canvas.rs`.
@@ -205,4 +194,63 @@ as the hand, as with any look's dial. The open mouth is much softer than the gri
 reads as singing on the lamp is the owner's to see. The frame time is not measured, and a pixel of the
 open mouth now costs nine powers.
 
-Verdict: ready for the proving lane, after a third reader has read the new drawing.
+Verdict then: ready for the proving lane, after a third reader. See below: the third reader did not agree.
+
+## Third reading
+
+Read 2026-12-22 by someone who wrote none of it. Nothing was built or run. The numbers come from a new
+Python transcription (every formula, the dither and the byte rounding), kept outside the repository.
+No Rust was changed; this page was corrected.
+
+**As a compiler.** Every call was checked against its real signature (`Canvas`, `cover`, `off_line`,
+`smoothstep`, `paint`, `AudioPulse`, `Dial::value`, `render_told`, `render_live`, `render_sized`). The
+array of `&dyn Fn` has its type written out, so each closure coerces. No lint was found that should fire
+in `lit_by_song` or elsewhere. The merge with `crew5/base` as it stands has no conflict; the base's
+settle wait does not touch this look, whose dial sets no length of time.
+
+**The music.** The most it adds to a pixel is 0.0833 of full light: 1500 random pictures, nine sizes
+from 16 by 16 up, three tints, the whole dial. It never darkens one. The second reading's 0.082 was a
+little low, because the edge of a bright cut magnifies what is under it; the bound under 0.1 holds.
+
+**Counts.** Rises of a tenth, pixel by pixel, the most in any second, with a hostile pulse (on each
+frame, for each pixel, whichever of silence and full song makes the most rises):
+
+| What happens | Most in a second |
+|---|---|
+| Time alone, speeds 1, -1, 3, 5, 7, 10, -10, all three faces and the half-minute seam | 2 |
+| Dial end to end in 20 steps in a second, speeds 0, 1, 5, 6, 10, -10 | 3, on one or two pixels |
+| Dial end to end and back twice as fast | 3 |
+| `SongLock` jump of whole turns, then "Keep the beat" as the app sets it (4 beats, 195 a minute) | 3 |
+| The same jump, then a turn of 1 beat at 180 a minute (the clock at 6) | **4** |
+| Speed changed from -10 to 6 inside a face | **4** |
+
+The dial was counted at up to 128 by 128, 200 by 64 and 64 by 200, with the drag set to meet a face; one
+run was cut short (128 by 128, speed 6, the "oh"). Everything is a search over sampled moments, not a proof.
+
+**Why not ready.** The last two rows break the limit of three. The look runs at speed 10 or -10, a face
+is being pulled, and the clock then lands in or turns back into a face at 6. The pixels are on the edges
+of what moves, up to 6 of 4800 on a door, for one second; four came up in 4 to 6 % of the jumps aimed at a
+face, and the music has almost no part in it. The app's own speed slider stops at 4, so speed 10,
+-10 and the 1 beat turn have to be set by OSC, a controller or in the file. The
+flash test's own rule (a quarter of the picture) is not near being broken. But a place gets a fourth
+rise, and no test here looks at a jump, a speed change or a drag.
+
+**What would mend it, tried in Python only.** A longer, softer face: `FACE_TO` 22 instead of 18 and an
+ease of 1.2 s instead of 0.6. In 280 jumps aimed at a face none passed three (12 of 280 did as it is now;
+with 20 and 1.0, 3 of 280). That is a search, not a proof. It changes how the look plays and the times
+pinned in `it_pulls_a_face_every_half_minute_with_or_without_music`, so its writer should choose it. It
+wants two tests beside it: a jump of whole turns from speed 10 to 6 into each face, and the dial
+dragged in 20 steps in a second, both counted with `most_rises`.
+
+**The tests.** Run in the transcription, the numbers they pin hold: 0, 700 and 1955 lit pixels; a black
+share of 0.51 to 0.72; at most 216, 164, 69; the candle between 0.940 and 1.0, two rises at most. The two
+light tests would fail if the music added a tenth. The mouth tests would fail if it did nothing.
+The pinned lists agree: 64 kinds, 60 looks, the seasonal, music and dial lists. README, docs and site still
+say fifty-nine, which `cargo xtask check-docs` will want changed (on the to-do list above).
+
+**The picture.** Seen from the transcription at 256 by 256: a pumpkin at once, and the wink, the "oh",
+the look aside and the spooky cut all read. The open mouth reads less well: a soft patch under the grin,
+nearer a bib than a mouth. That is for the owner to see.
+
+Verdict: not ready: a fourth rise in a second is possible when the clock jumps or turns into a face from
+speed 10.
