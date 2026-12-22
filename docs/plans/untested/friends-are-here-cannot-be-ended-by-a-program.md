@@ -72,3 +72,50 @@ Nothing of its own.
 - *Keep personal on phone* still sends whole messages, codes included, to Full and Room links.
 - A program holding a link counts as a phone for waking a room that started dark. This change leaves
   that door as it was; only a refused end of *Friends are here* wakes nothing.
+
+## Second reading 2026-12-22
+
+By an agent that did not write it. Nothing was compiled or run in Rust; `node --test tests/remote/*.mjs`: 228
+pass.
+
+**The changed test** (`anything_may_say_friends_are_here_and_only_a_person_that_they_left`): right. Its last step
+sent a bare `Param` and called it "a person on the phone", but a bare token sends exactly that, so it
+pinned what D12 forbids. The person is still tested, as the server names one (`Asked`, `Phone`), and
+again over the socket. Nothing else in it was weakened.
+
+**Every way to end it, and who asks:**
+
+- The switch in lumap: the owner. The lab and a phone's pointer or keyboard are refused there
+  (`refuse_all_but_a_person`), so the last doubt under "Least sure of" is out of date for this switch.
+- `/api/param` with a remembered Full or Room phone: a person. With a bare token: refused, twice.
+- OSC, MIDI, a rule, a cue, a webhook (through a rule), a shortcut, MCP and the bus (`SetParam`), the lab's
+  `SetParam`, the Co-Pilot, the companion: all end in `friends_control`, on only.
+- There is no command batch over HTTP that reaches it another way; `/ambient/friends` has one spelling, as
+  `ParamAddress` refuses `//`, a last `/` and odd characters.
+- By itself at 6:00, and by another lumap on this computer: as before.
+
+**Every way round what it hides:** a notice whose topic is one of the owner's safety sources keeps its words,
+whoever sends it (as before, and wanted); the list of sources and each app's pick can be widened only by a
+person at the computer; *Keep personal on phone* (left on the to-do).
+
+**Fixed:**
+
+- While this computer's choices cannot be read, nobody knows whether friends are here, and every other
+  program's words are kept off; a bare token's "typed" words still went up whole. They no longer do, and the
+  sender is told. New test: `a_programs_typed_words_stay_off_the_wall_while_nobody_knows_whether_friends_are_here`.
+- Friends turned on in another window were not looked for before typed words were let through.
+- The doc of `RemoteRole::asked` named the new arm nowhere.
+
+**Not decided here:**
+
+- A bare token can still turn it on. As before, that hides words, never the names. What is worse: a phone on a plain
+  link can no longer undo it. The computer can, with one press, and it ends at 6:00.
+- A program with the full link's bare token can press **Allow** (`/api/phones/allow`), so with an open Full or Show
+  invitation it can make itself a remembered phone: new to-do `only-a-person-lets-a-phone-in`.
+- The plain `{"ok":true}` for words that were cut: it means "received", as for every notice, and lumap's own page sends an
+  action id and is told. No person is misled.
+
+**For the lane, first:** `cargo check -p lumap-session --tests`, then
+`cargo nextest run -p lumap-session -E 'test(/notify::manners::tests/)'`. Most likely to fail to compile: the guard
+and move in `RemoteRole::asked`; `why.filter(..)` in `words_from_a_phone` (it reads `self` just before `self` is
+changed); `let [program, ..] = token_headers(..)` in the tests.

@@ -403,6 +403,21 @@ fn while_friends_are_here_a_program_cannot_pass_its_words_off_as_typed() {
 }
 
 #[test]
+fn a_programs_typed_words_stay_off_the_wall_while_nobody_knows_whether_friends_are_here() {
+    let mut r = Room::with_remote();
+    let phone = joined_phone(&mut r);
+    let [program, ..] = token_headers(&r, RemoteRole::Full);
+    // A folder where the file should be: there, and not to be read.
+    let computer = tempfile::tempdir().unwrap();
+    std::fs::create_dir(computer.path().join(FILE_NAME)).unwrap();
+    r.e.use_this_computer_in(computer.path());
+    assert!(!r.e.friends_here(), "it cannot be read");
+    assert!(r.post_words(&program, "note L4").is_empty());
+    let up = r.post_words(&phone, "note L5");
+    assert_eq!(words(&up[0]), ("note L5", "Sam", "A secret"), "a person");
+}
+
+#[test]
 fn a_show_from_somebody_else_cannot_widen_what_is_shown() {
     let mut r = Room::new();
     r.pick("Chatter I", Shows::Hidden);

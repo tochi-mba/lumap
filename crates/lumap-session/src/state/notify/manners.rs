@@ -28,6 +28,12 @@ const CODE_FOLLOWS: f64 = 120.0;
 /// The most apps remembered to have spoken of a code.
 const MOST_CODES_NEAR: usize = 16;
 
+/// What a link that may be a program is told of its words while nobody knows whether friends are
+/// here: this computer's own choices cannot be read.
+const ERR_WORDS_FRIENDS_UNKNOWN: &str = "lumap cannot read whether friends are here, so these \
+     words stay off the wall: this link may be a program. Send them from a phone lumap knows by \
+     name.";
+
 /// What did not reach the wall as it is, until somebody has read it. Names and numbers, never
 /// words.
 #[derive(Debug, Clone, Default)]
@@ -307,9 +313,9 @@ impl Editor {
         Ok(self.set_friends_here(here))
     }
 
-    /// Words typed for the wall, sent over a phone link by `asker`. While friends are here, words
-    /// that may be a program's go the way of every other program's: the name at most. A safety
-    /// alert always keeps its words.
+    /// Words typed for the wall, sent over a phone link by `asker`. While friends are here, or
+    /// nobody can tell whether they are, words that may be a program's go the way of every other
+    /// program's: the name at most. A safety alert always keeps its words.
     pub(in crate::state) fn words_from_a_phone(
         &mut self,
         topic: String,
@@ -318,14 +324,23 @@ impl Editor {
         asker: CompanionAsker,
         now: f64,
     ) -> Result<bool, String> {
-        if self.friends_here()
-            && !may_say_yes(asker)
-            && !self.focus_config().is_safety_source(&topic)
+        // Another window may have said a moment ago that friends came.
+        if self.here_says_less(true) {
+            self.take_notices_down();
+        }
+        let why = if self.friends_here() {
+            Some(ERR_WORDS_FROM_A_LINK)
+        } else {
+            let unread = self.here.choices_unread();
+            unread.then_some(ERR_WORDS_FRIENDS_UNKNOWN)
+        };
+        if let Some(why) =
+            why.filter(|_| !may_say_yes(asker) && !self.focus_config().is_safety_source(&topic))
         {
             let notice = Notification::new(&topic, &title, &body);
             let _ = self.receive_notice(NoticeOrigin::Web, notice, None, now);
             self.remote_dirty = true;
-            return Err(ERR_WORDS_FROM_A_LINK.into());
+            return Err(why.into());
         }
         let command = Command::DispatchNotification { topic, title, body };
         self.dispatch(CommandEnvelope::new(Actor::PhoneRemote, command), now)

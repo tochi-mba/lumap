@@ -46,3 +46,13 @@ Nothing of its own.
 
 The four small things that are not about the party (holds of dropped rules, follower pins in saved
 atmospheres, cue triggers matched by name in `validate()`, the lock round `ConsentBook::load_saying`).
+
+## Second reading 2026-12-22
+
+By an agent that did not write it; nothing compiled or run. Nothing to fix.
+
+- `Tracked` is wrapped round `OfParty` (the stamp is put on first), so the refusal does reach `reply.finish`. No caller
+  or test relied on `Ok(false)`; `poll_remote` counts only `Ok(true)`, so nothing else changes.
+- The new test fails without the change (`ok` is true). It reads whole events: each is sent as one chunk.
+- For the lane: `cargo nextest run -p lumap-session -E 'test(/player_seats::party_tests/)'`. Most likely to fail: the
+  202 for the vote, and the 5 seconds for the `state` event, both in the new test.
