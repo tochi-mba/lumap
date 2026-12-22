@@ -33,3 +33,5 @@ Done looks like: a test on the drawn frame that a heart has two lobes and one po
 - ADR: none expected.
 
 Note (2026-12-22, crew5): Written 2026-12-22, not built or run: see docs/plans/untested/looks-drawn-ones-rebuilt.md
+
+Note (2026-12-22, crew5): Parked 22 Dec after three readings: Anniversary redrawn reads safe in its first seconds, but minutes in, at speed 10 with a white tint, a place on a 4:1 surface that spans two or three lanes can brighten four times in a second, and so can a pixel with music jumping every picture (a copy, not a run). A builder writes the two failing tests named under Last reading in docs/plans/untested/looks-drawn-ones-rebuilt.md first, and counts half an hour of show time.
