@@ -256,7 +256,7 @@ fn a_show_never_saved_a_running_scan_and_a_show_refuse() {
 
 /// Makes `link` a link to the folder `to`: a symbolic link, or on Windows a junction when
 /// links need rights the tests do not have. False when neither can be made here.
-pub(super) fn link_folder(to: &Path, link: &Path) -> bool {
+pub(crate) fn link_folder(to: &Path, link: &Path) -> bool {
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(to, link).is_ok()
@@ -527,4 +527,26 @@ fn the_setlist_saved_last_counts_and_a_missing_drive_refuses_while_a_deleted_one
     );
     let why = unused::known_shows(&settings, &[]).unwrap_err();
     assert!(why.contains("its folder is not here"), "{why}");
+}
+
+#[test]
+fn a_scan_an_earlier_version_names_is_never_listed_though_the_version_does_not_open() {
+    let dir = folder("unused-versions");
+    let e = saved(&dir);
+    let root = scan_root(e.path.as_ref().unwrap());
+    for name in ["left.take-old", "left.take-newer", "left.take-x"] {
+        plant(&root.join(name), name);
+    }
+    let versions = dir.join("show.lumap.toml.history");
+    std::fs::create_dir_all(&versions).unwrap();
+    let mut old = e.project.clone();
+    old.outputs[0].scan = Some("show.scan/left.take-old".into());
+    old.save(&versions.join("old.lumap.toml")).unwrap();
+    // From a newer lumap: this one cannot open it, and it may be opened there again.
+    std::fs::write(
+        versions.join("newer.lumap.toml"),
+        "schema_version = 99\n[[outputs]]\nid = \"left\"\nscan = \"show.scan/left.take-newer\"\n",
+    )
+    .unwrap();
+    assert_eq!(listed(&e), ["left.take-x"]);
 }

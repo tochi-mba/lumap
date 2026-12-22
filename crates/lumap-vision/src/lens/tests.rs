@@ -280,9 +280,9 @@ fn a_flat_fit_speaks_for_a_room_only_when_most_of_it_is_that_flat() {
         None,
     );
     // A box and a shelf before a wall: the wall's own bend still holds.
-    assert_eq!(flat_fit_of_a_room(flat, base, 0.3), flat);
+    assert_eq!(flat_fit_of_a_room(&flat, base, 0.3), flat);
     // Most of the room lies elsewhere: the bend is one plane's, and the lens stays unknown.
-    let kept = flat_fit_of_a_room(flat, base, 0.7);
+    let kept = flat_fit_of_a_room(&flat, base, 0.7);
     assert!(kept.lens.is_identity() && kept.from == LensSource::Identity);
     assert!((kept.rms_after - 6.0).abs() < 1e-12 && kept.error == 0.0);
 }

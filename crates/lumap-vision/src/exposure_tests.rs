@@ -200,9 +200,11 @@ impl Drawn {
         frames
             .map(|(k, frame)| {
                 let (share, sent) = shown(frame);
-                let mut seed = 77 + k as u64;
+                let seed = std::cell::Cell::new(77 + k as u64);
                 Some(Gray::from_fn(CAMERA.0, CAMERA.1, |x, y| {
-                    let light = self.light(&sent, share, x, y) * gain(k) + noise(&mut seed);
+                    let mut state = seed.get();
+                    let light = self.light(&sent, share, x, y) * gain(k) + noise(&mut state);
+                    seed.set(state);
                     light.round().clamp(0.0, 255.0) as u8
                 }))
             })

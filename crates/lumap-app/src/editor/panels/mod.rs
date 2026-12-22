@@ -150,6 +150,8 @@ pub struct Actions {
     pub bring_back_room: bool,
     /// List the show's unused scans, or move the ones the person agreed to.
     pub unused_scans: Option<unused_scans::Do>,
+    /// List the show's earlier versions, put one back or undo that.
+    pub versions: Option<versions::Do>,
     /// Export current mapping via a file dialog.
     pub export_mapping: bool,
     /// Import a mapping file via a file dialog onto the current show.
@@ -527,6 +529,8 @@ pub struct PanelState {
     pub ask_delete_room: Option<crate::mappings::SavedMapping>,
     /// The window about the show's unused scans, while it is open.
     pub unused_scans: Option<unused_scans::Ask>,
+    /// The window with the show's earlier versions, while it is open.
+    pub versions: Option<versions::Open>,
     /// The saved room deleted last in this session, which can be brought back.
     pub deleted_room: Option<crate::mappings::SavedMapping>,
     /// Leave the Welcome screen after the current Unsaved Changes prompt resolves.
@@ -703,6 +707,7 @@ impl Default for PanelState {
             output_popover_open: false,
             ask_delete_room: None,
             unused_scans: None,
+            versions: None,
             deleted_room: None,
             leave_home_after_pending: false,
             playlist: lumap_core::playlist::PlaylistRunner::default(),
@@ -975,3 +980,4 @@ pub mod file_sheet;
 mod show_mode;
 mod status_bar;
 pub mod unused_scans;
+pub mod versions;

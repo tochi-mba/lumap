@@ -394,6 +394,9 @@ impl LumapApp {
         if let Some(what) = actions.unused_scans {
             self.run_unused_scans(what);
         }
+        if let Some(what) = actions.versions {
+            self.run_versions(what, ctx);
+        }
         if actions.rescan_displays {
             self.rescan_displays = true;
             self.editor.status = "Rescanning displays…".into();

@@ -776,16 +776,16 @@ fn explains(rms_before: f64, rms_after: f64, own: f64, dim: f64) -> bool {
 /// The flat wall's fit for a room that is not flat and whose two-view fit failed. Its bend was
 /// fitted to the readings that lie on one plane, so it is kept only while they are most of the
 /// room (`off_plane` is the share that is not); otherwise the lens stays unknown.
-fn flat_fit_of_a_room(flat: LensFit, base: LensDistortion, off_plane: f64) -> LensFit {
+fn flat_fit_of_a_room(flat: &LensFit, base: LensDistortion, off_plane: f64) -> LensFit {
     if off_plane <= 0.5 {
-        return flat;
+        return *flat;
     }
     LensFit {
         lens: base,
         rms_after: flat.rms_before,
         error: 0.0,
         from: LensSource::Identity,
-        ..flat
+        ..*flat
     }
 }
 
@@ -899,7 +899,7 @@ pub fn fit_from_scan_with_photo(corr: &Correspondence, photo: Option<&Gray>) -> 
         if off_plane <= 0.10 {
             *ff
         } else {
-            fit_joint_room(s, base).unwrap_or_else(|| flat_fit_of_a_room(*ff, base, off_plane))
+            fit_joint_room(s, base).unwrap_or_else(|| flat_fit_of_a_room(ff, base, off_plane))
         }
     } else {
         samples

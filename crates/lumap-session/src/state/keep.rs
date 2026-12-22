@@ -31,6 +31,8 @@ pub struct Kept {
     rules: bool,
     /// When the last one came, on the show clock.
     last: Option<f64>,
+    /// The earlier versions being kept, and what they have to say.
+    pub(super) versions: super::session::Versions,
 }
 
 impl Kept {

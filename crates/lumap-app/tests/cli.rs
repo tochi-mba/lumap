@@ -107,10 +107,18 @@ fn migrate_rewrites_legacy_files() {
     lumap()
         .args(["migrate", legacy.to_str().unwrap()])
         .assert()
-        .success();
+        .success()
+        .stdout(predicate::str::contains("kept what it held before in"));
     assert!(std::fs::read_to_string(&legacy)
         .unwrap()
         .contains("schema_version = 2"));
+    // The old form is an earlier version of the show, under the line that says so.
+    let kept: Vec<String> = std::fs::read_dir(dir.path().join("old.toml.history"))
+        .unwrap()
+        .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap())
+        .filter(|text| text.ends_with("\n[[outputs]]\nid = \"a\"\nsize = [640, 360]\n"))
+        .collect();
+    assert_eq!(kept.len(), 1);
 }
 
 /// A hand-edited show: a GO guard past its longest and a picture of yours under the made

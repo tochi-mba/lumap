@@ -19,6 +19,53 @@ its surface stays empty until it is ready, usually well under a second (a long G
 the status line as soon as lumap knows. `lumap render` still waits for everything, so a render
 always shows the whole show.
 
+## Earlier versions
+
+lumap keeps older copies of your show by itself, so a show you broke is not lost. To go back:
+
+1. Choose **Menu > Earlier versions…**. The newest is at the top, each with a picture, the day and
+   time it is from, and what putting it back changes. *Played live* marks the ones that were on the
+   wall. The same button stands beside *Recover* when lumap asks about unsaved work.
+2. Press *Put this one back*.
+
+What was open a moment before is kept as a version first; if that cannot be done, nothing is put
+back and the window says why. *Undo putting it back*, or Undo later, brings it back too. The show's file
+changes only when you save. A permission that is off now (the camera for the companion, say) stays
+off until you turn it on yourself. During a show, and while a scan runs, nothing is put back.
+
+A copy is made each time you save over the show, of what the file held before, and each time you go
+live, of the show as it is played, unsaved changes too. Saving the same thing twice makes one copy.
+lumap keeps the last 20, and after those one a day for 60 days: the one played live that day, or
+else the show as that day began. Older ones are deleted, and only copies lumap made, under the names it gave them: one
+you rename is yours and stays.
+
+The copies are ordinary show files in `<show file>.history` beside the show, so they travel with it
+on a USB stick when you copy that folder as well. Each picture is what the projectors show at rest, with
+the surfaces outlined; cameras, shared windows and web pages are drawn as plain grey, and none is
+opened for it. Films, pictures and room scans are not copied: a version uses the ones on your disk,
+and says so when its room scan is gone. A film that is gone is named in the status bar once you put
+the version back.
+*Remove unused scans...* leaves alone every scan an earlier version names.
+
+A copy holds what the show's file held, except what a show never carries: a smart home access
+token, an address that says which home it is, and the safety alert sources. So it does hold other
+web addresses, a password somebody wrote into an address in the file, the places and names in your widgets,
+and anything you have taken out of the show since. Before you give the show's folder to somebody,
+delete the `.history` folder from what you give them.
+
+If you rename or move a show by hand, rename or move its `.history` folder with it, or the list is
+empty. lumap keeps nothing in a `.history` that is a link to another folder.
+
+Save As starts a new list for the new file. When you save over another show's file, that show is kept
+first, and its versions stay in the list under *Of the show this file held before*.
+
+If a copy cannot be made (a full disk, a folder lumap may not write in), your save still goes
+through and the status bar says there may be nothing to go back to. `lumap migrate`,
+`lumap import-mapping` and `lumap new --force` keep a copy too before they write over a show.
+
+A show file that no longer opens at all: copy the newest file from its `.history` folder to
+beside the show, and open that.
+
 ## Settings
 
 Preferences live in `settings.toml` in the OS config directory (`%APPDATA%\lumap` on

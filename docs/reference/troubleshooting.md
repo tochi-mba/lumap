@@ -376,6 +376,11 @@ supports* means the show was saved by a newer lumap: update lumap.
 2. A show saved by an older lumap is upgraded when it opens; `lumap migrate show.lumap.toml`
    rewrites the file in the current format.
 
+### I broke my show
+
+**Menu > Earlier versions…** lists older copies lumap kept by itself, each with a picture. Press
+*Put this one back*: see [Earlier versions](../get-started/files.md#earlier-versions).
+
 ### Recover after a crash
 
 When an autosave holds edits the show does not, lumap asks *Recover autosave?* with when it was saved.

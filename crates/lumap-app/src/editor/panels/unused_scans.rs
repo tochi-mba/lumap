@@ -26,7 +26,8 @@ pub const KEEP: &str = "Keep them";
 pub const CLOSE: &str = "Close";
 /// Said when every scan is in use.
 pub const ALL_USED: &str = "Every scan in this show's scan folder is used by the show, by Undo \
-     or Redo, by its autosave or by another show lumap knows of. There is nothing to remove.";
+     or Redo, by its autosave, by an earlier version or by another show lumap knows of. There is \
+     nothing to remove.";
 
 /// The heading over the removed scans.
 pub const AWAY: &str = "Scans moved away";
@@ -134,8 +135,8 @@ fn listed(ui: &mut egui::Ui, survey: &Survey, away: &[Removed], actions: &mut Ac
         let now = std::time::SystemTime::now();
         ui.label(format!(
             "Nothing names these folders in {}: not the show, not Undo or Redo, not its \
-             autosave and not another show lumap knows of. They are moved to {} and kept there \
-             for {KEPT_DAYS} days ({} in all). Until they are deleted you can put each back from \
+             autosave, not an earlier version and not another show lumap knows of. They are \
+             moved to {} and kept there for {KEPT_DAYS} days ({} in all). Until they are deleted you can put each back from \
              this window.",
             survey.root.display(),
             survey.root.join(REMOVED).display(),

@@ -787,6 +787,8 @@ impl LumapApp {
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         self.editor.begin_edge_glow();
         if self.editor.show_mode {
+            // Its thread draws pictures: not during a show.
+            self.panels.versions = None;
             self.live_frame(ui, &ctx, now, clock);
         } else if self.panels.home {
             self.home_frame(ui, &ctx, now);

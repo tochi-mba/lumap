@@ -27,11 +27,14 @@ pub fn dialogs(
     super::steps::game_kit::dialog(ctx, editor, state, actions);
     super::delete_room::sheet(ctx, &mut state.ask_delete_room, actions);
     super::unused_scans::sheet(ctx, &mut state.unused_scans, actions);
+    super::versions::sheet(ctx, editor, &mut state.versions, actions);
     super::steps::smart_home_calls::ask(ctx, editor, state.golive || state.settings_open);
     if state.live_close_open && editor.pending.is_none() {
         live_close_modal(ctx, state, actions);
     }
-    if let Some(auto) = editor.recovery.clone() {
+    // The earlier versions, opened from this question, stand in its place until they are closed.
+    let asks = state.versions.is_none();
+    if let Some(auto) = editor.recovery.clone().filter(|_| asks) {
         #[derive(Clone)]
         struct CachedAge {
             path: std::path::PathBuf,
@@ -117,12 +120,15 @@ pub fn dialogs(
                 ui.add_space(4.0);
                 ui.label(RichText::new(auto.display().to_string()).weak().small());
                 ui.add_space(10.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if crate::theme::primary_button(ui, "Recover").clicked() {
                         editor.recover();
                     }
                     if crate::theme::danger_button(ui, "Discard").clicked() {
                         editor.discard_recovery();
+                    }
+                    if editor.path.is_some() {
+                        super::versions::way_in(ui, actions);
                     }
                 });
             });

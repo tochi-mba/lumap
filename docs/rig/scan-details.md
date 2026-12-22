@@ -94,7 +94,8 @@ a scan taken in beside one (`<projector>.take-...`), and nothing names it: not t
 is in the window, saved or not; not any state Undo or Redo can bring back, whatever the step;
 not the changes on the undo-tonight list; not a scan the window loaded this session; not its
 autosave; not any show, autosave or room mapping file in the show's own folder (`gala.toml`,
-`gala.lumap`, `gala.lumap.toml` and a copy a file manager made beside them all count); and not
+`gala.lumap`, `gala.lumap.toml` and a copy a file manager made beside them all count); not an
+[earlier version](../get-started/files.md#earlier-versions) of any show in that folder; and not
 the shows on the recent list or in the playlist, wherever they are. Each counts by every scan
 and media name it holds and by any path in it that ends in the folder's name. A TOML file in the
 show's folder that is plainly not a show counts only by its text. No folder whose
