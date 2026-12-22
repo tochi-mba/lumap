@@ -5,7 +5,8 @@ use super::*;
 use crate::editor::panels::shell::Workspace;
 use crate::editor::panels::steps::controllers::party_over;
 use crate::editor::party::{
-    END, GUESTS, KEEP, MY_SONGS, PARTY_NOW, PLAYING, SCAN_FIRST, SHOW_CODE, WHOLE_WALL,
+    DROP, END, GUESTS, KEEP, LISTENS_ALREADY, LISTENS_FOR_THE_PARTY, MY_SONGS, PARTY_NOW, PLAYING,
+    SCAN_FIRST, SHOW_CODE, WHOLE_WALL,
 };
 use lumap_core::cues::Cue;
 use lumap_session::jukebox::Jukebox;
@@ -112,6 +113,147 @@ fn whatever_is_playing_is_two_clicks_and_no_guests_means_no_code() {
     assert!(h.query_by_label(KEEP).is_some());
     click_live(&mut h, SHOW_CODE);
     assert!(h.state().editor.party_code().is_some());
+}
+
+/// A phone remote that is off, and a port nobody uses for the party to start it on.
+fn remote_off(h: &mut Harness<'static, LumapApp>) {
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let app = h.state_mut();
+    app.editor.remote = None;
+    app.settings.remote_port = 0;
+    app.panels.remote_port = port;
+}
+
+#[test]
+fn the_tick_says_that_lumap_listens_and_a_remote_that_was_off_is_off_after() {
+    let _settings = settings_guard();
+    let mut h = welcome(my_room());
+    click(&mut h, PARTY_NOW);
+    assert!(h.query_by_label(LISTENS_ALREADY).is_some());
+    click(&mut h, "No party now");
+
+    remote_off(&mut h);
+    click(&mut h, PARTY_NOW);
+    assert!(h.query_by_label(LISTENS_ALREADY).is_none());
+    assert!(h.query_by_label(LISTENS_FOR_THE_PARTY).is_some());
+    assert!(h.state().editor.remote.is_none(), "not before the answer");
+    click(&mut h, PLAYING);
+    assert!(h.state().editor.remote.is_some());
+    assert_eq!(h.state().settings.remote_port, 0, "nor at the next start");
+    end_the_party(&mut h);
+    assert!(h.state().editor.remote.is_none());
+
+    // Also when another show ends it.
+    click(&mut h, PARTY_NOW);
+    click(&mut h, PLAYING);
+    assert!(h.state().editor.remote.is_some());
+    h.state_mut().request(Pending::New);
+    assert!(h.state().editor.remote.is_none());
+}
+
+/// A party with a change in its show, and a folder the show can be saved to.
+fn changed_party(folder: &std::path::Path) -> Harness<'static, LumapApp> {
+    let mut h = welcome(my_room());
+    let other = folder.join("other.lumap.toml");
+    demo_project().save(&other).unwrap();
+    h.state_mut().settings.recent = vec![other];
+    click(&mut h, PARTY_NOW);
+    click(&mut h, PLAYING);
+    let e = &mut h.state_mut().editor;
+    assert_eq!(e.party_changes(), None);
+    e.exit_show_mode();
+    assert!(e.edit_named("Rename the show", |p| p.name = "Our party".into()));
+    settle(&mut h);
+    h
+}
+
+fn kept_party(folder: &std::path::Path) -> Option<lumap_core::Project> {
+    lumap_core::Project::load(&folder.join("Our party.lumap.toml")).ok()
+}
+
+#[test]
+fn partys_over_names_the_changes_once_and_can_keep_them() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = changed_party(dir.path());
+    click_live(&mut h, END);
+    assert!(h
+        .query_by_label_contains("1 change (Rename the show)")
+        .is_some());
+    click_live(&mut h, party_over::KEEP_SHOW);
+    settle(&mut h);
+    assert!(!h.state().editor.party_on());
+    assert_eq!(h.state().editor.project.name, MINE);
+    assert_eq!(kept_party(dir.path()).unwrap().name, "Our party");
+    assert!(h.query_by_label(DROP).is_none());
+
+    // Ended without them: that was said, so it is not asked again.
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = changed_party(dir.path());
+    end_the_party(&mut h);
+    assert!(!h.state().editor.party_on());
+    assert!(h.query_by_label(DROP).is_none());
+    assert!(kept_party(dir.path()).is_none());
+}
+
+#[test]
+fn a_party_ended_from_the_owners_phone_asks_about_its_changes_here() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = changed_party(dir.path());
+    h.state().editor.phone_store().party_over(1_700_000_000);
+    settle(&mut h);
+    assert!(!h.state().editor.party_on(), "the wall does not wait");
+    assert!(h
+        .query_by_label_contains("1 change (Rename the show)")
+        .is_some());
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(h.query_by_label(DROP).is_some(), "only an answer ends it");
+    click(&mut h, party_over::KEEP_SHOW);
+    assert!(h.query_by_label(DROP).is_none());
+    assert_eq!(kept_party(dir.path()).unwrap().name, "Our party");
+    assert_eq!(h.state().editor.project.name, MINE);
+}
+
+#[test]
+fn another_show_waits_for_the_answer_about_the_partys() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = changed_party(dir.path());
+    h.state_mut().request(Pending::New);
+    settle(&mut h);
+    let e = &h.state().editor;
+    assert!(!e.party_on() && e.pending.is_none());
+    assert_eq!(e.project.name, MINE, "nothing is opened over the question");
+    click(&mut h, DROP);
+    assert!(kept_party(dir.path()).is_none());
+    assert_eq!(h.state().editor.pending, Some(Pending::New), "now mine");
+}
+
+#[test]
+fn closing_lumap_waits_for_the_answer_about_the_partys() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = changed_party(dir.path());
+    h.input_mut()
+        .viewports
+        .entry(egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(egui::ViewportEvent::Close);
+    h.step();
+    settle(&mut h);
+    let app = h.state();
+    assert!(!app.close_confirmed && !app.editor.party_on());
+    assert!(app.editor.pending.is_none());
+    click(&mut h, party_over::KEEP_SHOW);
+    assert!(kept_party(dir.path()).is_some());
+    let app = h.state();
+    assert_eq!(app.editor.pending, Some(Pending::Close), "and then mine");
+    assert!(!app.close_confirmed);
 }
 
 #[test]

@@ -734,6 +734,9 @@ impl LumapApp {
     /// Asks for an action, deferring it behind the unsaved-changes prompt when needed.
     pub fn request(&mut self, action: Pending) {
         self.end_the_party();
+        if self.party_asks_before(&action) {
+            return;
+        }
         if self.editor.request(action.clone()) {
             self.perform(action);
         }
@@ -820,7 +823,9 @@ impl LumapApp {
         if !ctx.input(|i| i.viewport().close_requested()) || self.close_confirmed {
             return;
         }
-        self.end_the_party();
+        if self.party_holds_the_close(ctx) {
+            return;
+        }
         self.editor.write_kept(f64::INFINITY);
         if !self.editor.dirty {
             self.leave_lights_on();
@@ -858,26 +863,29 @@ impl LumapApp {
     /// Saves a live show that has no file yet under its own name, beside the show opened last
     /// or among the user's documents: a box that asks where would hold the wall still.
     fn save_live(&mut self) {
+        if let Some(path) = self.free_file(&self.editor.project.name) {
+            self.save_to(&path);
+        } else {
+            self.panels.error =
+                Some("There is no folder to save to. Leave the show, then press Ctrl+S.".into());
+        }
+    }
+
+    /// A file no show has yet for one called `name`: beside the show opened last, or among the
+    /// user's documents.
+    fn free_file(&self, name: &str) -> Option<PathBuf> {
         let recent = self.settings.existing_recent();
         let beside = recent
             .first()
             .and_then(|p| p.parent())
             .map(Path::to_path_buf);
-        let Some(folder) =
-            beside.or_else(|| lumap_session::folders::documents_dir().map(|d| d.join("lumap")))
-        else {
-            self.panels.error =
-                Some("There is no folder to save to. Leave the show, then press Ctrl+S.".into());
-            return;
-        };
-        let name = record::files::clean_name(&self.editor.project.name);
+        let folder =
+            beside.or_else(|| lumap_session::folders::documents_dir().map(|d| d.join("lumap")))?;
+        let name = record::files::clean_name(name);
         let first = folder.join(format!("{name}.lumap.toml"));
-        let free = std::iter::once(first)
+        std::iter::once(first)
             .chain((2..1000).map(|n| folder.join(format!("{name} {n}.lumap.toml"))))
-            .find(|p| !p.exists());
-        if let Some(path) = free {
-            self.save_to(&path);
-        }
+            .find(|p| !p.exists())
     }
 
     /// Save under a new name through the file dialog.

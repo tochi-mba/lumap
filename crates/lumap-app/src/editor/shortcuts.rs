@@ -83,7 +83,7 @@ impl LumapApp {
             Some(ActiveModal::SaveMapping)
         } else if self.panels.golive {
             Some(ActiveModal::GoLive)
-        } else if self.party.open || self.party.ending {
+        } else if self.party.asks() {
             Some(ActiveModal::Party)
         } else if self.panels.game_kit.is_some() {
             Some(ActiveModal::GameKit)

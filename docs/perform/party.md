@@ -28,12 +28,14 @@ meanwhile, and the show made to them fades in by itself. It starts again after t
 music from another app the looks follow what is heard, for as long as it plays.
 
 Your own show is not touched. The party is a show of its own: what you had open waits behind it,
-unsaved changes and all.
+unsaved changes and all. Those changes are written to its autosave before the party begins, and when
+they cannot be, the party does not begin and says why.
 
 ## Guests and their phones
 
-**Let guests join with their phones** is ticked. lumap starts the phone remote if it was off and puts
-a code on the wall for 20 seconds. It is always the *Guest* link: whoever scans it can change the
+**Let guests join with their phones** is ticked, and the line under it says what that opens: lumap
+listens on your Wi-Fi until the party is over. Take the tick away and nothing is opened. With it, lumap
+starts the phone remote if it was off and puts a code on the wall for 20 seconds. It is always the *Guest* link: whoever scans it can change the
 lamp and play, and cannot reach your show. Their phones have to be on the same Wi-Fi as this
 computer. Windows may ask once whether lumap may use the network. Press **Show the guests' code**
 on the line along the top when somebody comes later.
@@ -48,6 +50,10 @@ party too.
 
 To have this party's show again, press **Keep this show...** before you end it. It is saved to a file of
 its own.
+
+If you changed something in the party's show and did not save it, lumap says once what would be dropped.
+**Keep it as a show** saves it beside the show you opened last. When the party was ended from a phone, by
+another show or by closing lumap, the question comes right after, and **Drop the party's show** lets it go.
 
 ## When something is missing
 
@@ -64,4 +70,6 @@ its own.
 | A show is live | **Party now** is grey until you unlock the editor. |
 | Somebody is asleep next door | lumap adds no sound of its own, so your music's volume is all there is to turn down. |
 
-If lumap has to start itself again during a party, your own show opens, not the party.
+If lumap has to start itself again during a party, your own show opens, not the party. Changes you had not saved
+come back with it. After a crash lumap offers them when you open that show, or at the start for a show
+that was never saved.

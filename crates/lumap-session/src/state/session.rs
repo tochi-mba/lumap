@@ -324,7 +324,7 @@ impl Editor {
 
     /// Writes the autosave now. `Ok(false)` when there is nowhere to write it, or the file is
     /// one still on offer.
-    fn write_autosave(&mut self, now: Instant) -> Result<bool, String> {
+    pub(super) fn write_autosave(&mut self, now: Instant) -> Result<bool, String> {
         // A party's show is no draft: the person's own unsaved show keeps that file.
         if self.path.is_none() && self.party_on() {
             return Ok(false);

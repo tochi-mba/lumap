@@ -259,6 +259,7 @@ impl LumapApp {
             match self.editor.set_remote_port(port) {
                 Ok(()) => {
                     self.panels.error = None;
+                    self.editor.party_leaves_the_remote();
                     self.settings.remote_port = port;
                     self.settings.save();
                 }
@@ -728,7 +729,9 @@ impl LumapApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             return;
         }
-        self.end_the_party();
+        if self.party_holds_the_close(ctx) {
+            return;
+        }
         self.editor.write_kept(f64::INFINITY);
         if !self.editor.dirty {
             self.leave_lights_on();

@@ -20,6 +20,7 @@ use lumap_core::undo::History;
 use lumap_sources::SourceSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Instant;
 
 /// Quieter than this nothing plays.
 const SILENT: f32 = 0.01;
@@ -67,8 +68,9 @@ impl Editor {
 
     /// Begins a party in `room` (see [`crate::party`]) with these songs, or, with none, to what
     /// another app plays. The first look is on from here; the caller opens the windows and goes
-    /// live. This editor's own show is set aside until [`Editor::end_party`]. On an error nothing
-    /// has changed.
+    /// live. This editor's own show is set aside until [`Editor::end_party`], its unsaved changes in
+    /// its autosave first: a party that cannot keep them does not begin. On an error the show is
+    /// open as it was.
     pub fn begin_party(&mut self, room: Project, songs: &[PathBuf]) -> Result<(), String> {
         if let Some(why) = self.party_refused() {
             return Err(why.into());
@@ -80,6 +82,7 @@ impl Editor {
             &Score::unheard(PARTY_SECONDS),
             &self.soft_surfaces(),
         )?;
+        self.keep_before_a_party()?;
         let now = self.sources.time();
         self.set_aside(now);
         let mut party = Self::with_cameras(project, None, Arc::clone(&self.cameras));
@@ -112,15 +115,39 @@ impl Editor {
         Ok(())
     }
 
-    /// Gets this editor ready to wait out a party: its unsaved work written to its autosave, its
-    /// show paused where it is, its sound off, and its films and cameras let go.
-    fn set_aside(&mut self, now: f64) {
+    /// Writes what nobody has saved to this show's autosave, where it is found again however the
+    /// party ends: from here until the party is over nothing else writes it.
+    fn keep_before_a_party(&mut self) -> Result<(), String> {
         self.stop_trying();
+        // What was only tried is not brought back as the show.
+        if let Some(ended) = self.settle_try_for_the_show() {
+            log::info!("before the party: {ended}");
+        }
+        if !self.dirty {
+            return Ok(());
+        }
+        let why = match self.write_autosave(Instant::now()) {
+            Ok(true) => return Ok(()),
+            Ok(false) => "other unsaved work is still kept in their place".to_string(),
+            Err(e) => e,
+        };
+        Err(format!(
+            "The party has not begun: your unsaved changes could not be kept first ({why}). Save \
+             your show, then start the party."
+        ))
+    }
+
+    /// Gets this editor ready to wait out a party: its show paused where it is, its sound off,
+    /// and its films and cameras let go.
+    fn set_aside(&mut self, now: f64) {
         self.exit_tool_stage();
-        self.keep_unsaved();
         self.cancel_countdown();
         self.pause_show(now);
         self.ambient_sound.stop();
+        self.close_sources(now);
+    }
+
+    fn close_sources(&mut self, now: f64) {
         self.sources = SourceSet::open_with(&Project::default(), &self.base_dir(), &self.cameras).0;
         self.sources.set_time(now);
     }
@@ -138,9 +165,13 @@ impl Editor {
     /// Ends the party: its music stops, live mode is left, a phone remote started for it is off
     /// again, and the editor is as it was before. False when none is on.
     pub fn end_party(&mut self) -> bool {
-        let Some(party) = self.waiting.party.take() else {
-            return false;
-        };
+        self.end_party_handing_back().is_some()
+    }
+
+    /// [`Self::end_party`], handing back the party's own editor with its show in it, for a caller
+    /// that still has to ask whether to save it. Nothing of it plays or listens any more.
+    pub fn end_party_handing_back(&mut self) -> Option<Box<Self>> {
+        let party = self.waiting.party.take()?;
         let now = self.sources.time();
         if self.show_mode {
             self.exit_show_mode();
@@ -160,7 +191,8 @@ impl Editor {
         if !before.maker.busy() && !self.maker.busy() {
             before.maker = std::mem::take(&mut self.maker);
         }
-        *self = *before;
+        let mut spent = Box::new(std::mem::replace(self, *before));
+        spent.close_sources(now);
         self.sources.set_time(now);
         self.reload_sources();
         self.status = if self.show_paused() {
@@ -168,7 +200,38 @@ impl Editor {
         } else {
             "The party is over. What you had open is back as it was.".into()
         };
-        true
+        Some(spent)
+    }
+
+    /// Does `f`, something the party does to its own show (a projector put on its display): it
+    /// counts as nobody's change, so it is not asked about at the end.
+    pub fn as_the_party(&mut self, f: impl FnOnce(&mut Self)) {
+        let (dirty, steps) = (self.dirty, self.history.can_undo());
+        f(self);
+        self.dirty = dirty;
+        if !steps {
+            self.history = History::default();
+        }
+    }
+
+    /// What somebody changed in the party's show that is in no file, in words: it goes with the
+    /// party unless the show is saved. `None` when there is nothing.
+    #[must_use]
+    pub fn party_changes(&self) -> Option<String> {
+        if !self.party_on() || !self.dirty {
+            return None;
+        }
+        if self.path.is_some() {
+            return Some("what was changed since it was saved".into());
+        }
+        let last = self.history.undo_label();
+        Some(match (self.history.undo_len(), last) {
+            (0, _) => "what was changed while it played".into(),
+            (1, None) => "1 change".into(),
+            (1, Some(last)) => format!("1 change ({last})"),
+            (n, None) => format!("{n} changes"),
+            (n, Some(last)) => format!("{n} changes (the last: {last})"),
+        })
     }
 
     /// True once *Party's over* was said during this party, at the computer or on the owner's
@@ -185,6 +248,14 @@ impl Editor {
     pub fn party_started_the_remote(&mut self) {
         if let Some(party) = &mut self.waiting.party {
             party.started_remote = true;
+        }
+    }
+
+    /// Notes that somebody switched the phone remote on or off themselves during the party: it
+    /// stays as they put it.
+    pub fn party_leaves_the_remote(&mut self) {
+        if let Some(party) = &mut self.waiting.party {
+            party.started_remote = false;
         }
     }
 
@@ -300,6 +371,8 @@ impl Editor {
         music.crossfade = if first { CROSSFADE } else { music.crossfade };
         music.length = None;
         music.tracks.extend(tracks);
+        // Songs added to a party that has some are somebody's change to its show.
+        self.dirty |= !first;
         if first {
             let now = self.sources.time();
             self.jukebox.play(0.0, now);

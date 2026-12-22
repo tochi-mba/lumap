@@ -31,12 +31,20 @@ pub const SCAN_FIRST: &str = "Scan my room for the party";
 pub const WHOLE_WALL: &str = "Use the whole wall for now";
 /// Whether the phone remote is started and its Guest code shown.
 pub const GUESTS: &str = "Let guests join with their phones";
+/// What the tick opens when the phone remote is off.
+pub const LISTENS_FOR_THE_PARTY: &str = "Guests can join with their phones: lumap listens on your \
+                                         Wi-Fi until the party is over.";
+/// The same when the phone remote is on already.
+pub const LISTENS_ALREADY: &str = "Guests can join with their phones: lumap listens on your Wi-Fi \
+                                   already, and goes on after the party.";
 /// The button on the line along the top that ends it.
 pub const END: &str = "Party's over: stop and go back";
 /// The button on that line that shows the Guest code again.
 pub const SHOW_CODE: &str = "Show the guests' code";
 /// The button on that line that saves the party's show to a file.
 pub const KEEP: &str = "Keep this show...";
+/// After a party that was ended another way: lets go of what was changed in its show.
+pub const DROP: &str = "Drop the party's show";
 
 /// How many of the shows opened last are looked through for a room.
 const RECENT: usize = 5;
@@ -46,6 +54,16 @@ struct Room {
     /// Where it was found, in words.
     name: String,
     project: Project,
+}
+
+/// The show of a party that is over, with changes nobody saved: kept until somebody says what is
+/// to become of them.
+struct Dropped {
+    show: Box<Editor>,
+    /// What was changed, in words.
+    changed: String,
+    /// Why it could not be saved.
+    trouble: Option<String>,
 }
 
 /// What the app keeps about parties; the party itself is the editor's.
@@ -63,6 +81,18 @@ pub(super) struct PartyUi {
     back: (bool, Workspace),
     /// The displays a projector was last looked for on.
     looked_at: Vec<MonitorInfo>,
+    /// What goes with the party was named at its end, and agreed to.
+    told: bool,
+    dropped: Option<Dropped>,
+    /// What waits until that is answered: another show, or closing lumap.
+    then: Option<Pending>,
+}
+
+impl PartyUi {
+    /// One of its questions is on the screen.
+    pub(super) fn asks(&self) -> bool {
+        self.open || self.ending || self.dropped.is_some()
+    }
 }
 
 impl Default for PartyUi {
@@ -75,6 +105,9 @@ impl Default for PartyUi {
             after_scan: false,
             back: (false, Workspace::Perform),
             looked_at: Vec::new(),
+            told: false,
+            dropped: None,
+            then: None,
         }
     }
 }
@@ -258,8 +291,10 @@ impl LumapApp {
     /// what stood where before, so a window whose place is another one opens anew.
     fn party_goes_live(&mut self, was: &[Output]) {
         let here = self.editor_monitor.clone();
-        self.editor
-            .place_on_free_displays_excluding(&self.monitors, here.as_deref());
+        let monitors = &self.monitors;
+        self.editor.as_the_party(|e| {
+            e.place_on_free_displays_excluding(monitors, here.as_deref());
+        });
         self.windows_follow(was);
         self.editor.tick_screens(&self.monitors, here.as_deref());
         self.editor.enter_show_mode();
@@ -297,7 +332,8 @@ impl LumapApp {
 
     /// Ends the party, if one is on: the wall, the window and the show go back to what they
     /// were. Every way to another show, and closing lumap, comes through here first, so the
-    /// show that waited behind the party is the one that is asked about.
+    /// show that waited behind the party is the one that is asked about. Changes to the party's
+    /// own show that nobody was told about are kept back and asked about ([`Dropped`]).
     pub(super) fn end_the_party(&mut self) {
         if !self.editor.party_on() {
             return;
@@ -305,11 +341,150 @@ impl LumapApp {
         self.record_ends_with_its_show();
         self.reset_placed_check();
         let was = self.editor.project.outputs.clone();
-        self.editor.end_party();
+        let changed = self.editor.party_changes();
+        let kept = self.editor.path.clone();
+        let ended = self.editor.end_party_handing_back();
+        if let (Some(changed), Some(mut show)) = (changed, ended) {
+            if std::mem::take(&mut self.party.told) {
+                show.drop_autosave();
+            } else {
+                self.party.dropped = Some(Dropped {
+                    show,
+                    changed,
+                    trouble: None,
+                });
+            }
+        }
+        self.party.told = false;
+        if let Some(name) = kept.as_deref().and_then(Path::file_name) {
+            let said = format!(" The party's show is in {}.", name.to_string_lossy());
+            self.editor.status.push_str(&said);
+        }
+        // A party's show that was kept is not the show opened last.
+        self.note_recent();
         self.windows_follow(&was);
         self.canvas.reset_view();
         (self.panels.home, self.panels.workspace) = self.party.back;
         self.party.ending = false;
+    }
+
+    /// True when `action` has to wait for what is to become of the show of a party just ended.
+    pub(super) fn party_asks_before(&mut self, action: &Pending) -> bool {
+        let asks = self.party.dropped.is_some();
+        if asks {
+            self.party.then = Some(action.clone());
+        }
+        asks
+    }
+
+    /// Ends a party before lumap closes. True when the close has to wait for an answer.
+    pub(super) fn party_holds_the_close(&mut self, ctx: &egui::Context) -> bool {
+        self.end_the_party();
+        let holds = self.party_asks_before(&Pending::Close);
+        if holds {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        holds
+    }
+
+    /// Asks once what is to become of the changes in the show of a party that was ended from a
+    /// phone, by another show or by closing lumap. Nothing but an answer takes the question away.
+    fn ask_about_dropped(&mut self, ctx: &egui::Context) {
+        let Some(dropped) = &self.party.dropped else {
+            return;
+        };
+        let mut keep = None;
+        egui::Modal::new(egui::Id::unique("lumap-party-dropped"))
+            .frame(crate::theme::modal_frame())
+            .show(ctx, |ui| {
+                ui.set_max_width((ctx.content_rect().width() - 48.0).clamp(280.0, 440.0));
+                ui.heading("The party is over");
+                ui.add_space(4.0);
+                ui.label(format!(
+                    "Its show has changes that are not saved: {}. They are dropped unless you \
+                     keep the party's show. Your own show is not part of this.",
+                    dropped.changed
+                ));
+                if let Some(trouble) = &dropped.trouble {
+                    let said = format!("It could not be saved: {trouble}");
+                    crate::theme::notice(ui, &said, crate::theme::WARNING);
+                }
+                ui.add_space(10.0);
+                ui.horizontal_wrapped(|ui| {
+                    let save = ui
+                        .button(party_over::KEEP_SHOW)
+                        .on_hover_text("Saves the party's show to a file of its own");
+                    if ui.memory(|m| m.focused().is_none()) {
+                        save.request_focus();
+                    }
+                    if save.clicked() {
+                        keep = Some(true);
+                    }
+                    if crate::theme::danger_button(ui, DROP).clicked() {
+                        keep = Some(false);
+                    }
+                });
+            });
+        let done = match keep {
+            Some(true) => self.keep_dropped(),
+            Some(false) => {
+                if let Some(mut dropped) = self.party.dropped.take() {
+                    dropped.show.drop_autosave();
+                }
+                true
+            }
+            None => false,
+        };
+        if done {
+            if let Some(action) = self.party.then.take() {
+                self.request(action);
+            }
+        }
+    }
+
+    /// Saves the show of the party that is over. False, with the question still there and why in
+    /// it, when it could not be.
+    fn keep_dropped(&mut self) -> bool {
+        let Some(mut dropped) = self.party.dropped.take() else {
+            return false;
+        };
+        let at = dropped.show.path.clone();
+        let at = at.or_else(|| self.free_file(&dropped.show.project.name));
+        let saved = at
+            .ok_or_else(|| "there is no folder to save to".to_string())
+            .and_then(|at| dropped.show.save_as(&at).map(|()| at));
+        match saved {
+            Ok(at) => {
+                self.settings.push_recent(&at);
+                self.settings.save();
+                // The show that is open stays the one opened last.
+                self.note_recent();
+                self.editor.status = format!("The party's show is kept in {}.", at.display());
+                true
+            }
+            Err(why) => {
+                dropped.trouble = Some(why);
+                self.party.dropped = Some(dropped);
+                false
+            }
+        }
+    }
+
+    /// The answer at the end of a party about what was changed in its show.
+    fn heed_what_was_told(&mut self, told: party_over::Told) {
+        if told == party_over::Told::Drop {
+            self.party.told = true;
+            return;
+        }
+        if self.editor.path.is_some() {
+            self.save();
+        } else {
+            self.save_live();
+        }
+        // Not saved: the error says why, and the party goes on.
+        if !self.editor.dirty {
+            self.editor.party_over();
+        }
     }
 
     /// One frame of the party: it ends when *Party's over* was said here or on the owner's
@@ -349,8 +524,10 @@ impl LumapApp {
             self.party_goes_live(&was);
         } else {
             let here = self.editor_monitor.clone();
-            self.editor
-                .place_on_free_displays_excluding(&self.monitors, here.as_deref());
+            let monitors = &self.monitors;
+            self.editor.as_the_party(|e| {
+                e.place_on_free_displays_excluding(monitors, here.as_deref());
+            });
             self.windows_follow(&was);
         }
         self.editor.status = "The projector is here: the party has moved onto it.".into();
@@ -361,7 +538,8 @@ impl LumapApp {
 
     /// The line along the top while a party is on: how it is doing, and its end.
     pub(super) fn party_strip(&mut self, ui: &mut egui::Ui) {
-        party_over::note_show(ui.ctx(), self.editor.party_on());
+        let changed = self.editor.party_changes();
+        party_over::note_show(ui.ctx(), self.editor.party_on(), changed);
         let Some(says) = self.editor.party_says() else {
             return;
         };
@@ -387,8 +565,8 @@ impl LumapApp {
                             "The Guest link as a code on the wall for 20 seconds. A guest can \
                              change the lamp and play, and nothing else."
                         } else {
-                            "Starts the phone remote for this party and puts its Guest link on \
-                             the wall as a code for 20 seconds."
+                            "Puts the Guest link on the wall as a code for 20 seconds. lumap \
+                             listens on your Wi-Fi until the party is over."
                         })
                         .on_disabled_hover_text("The code is on the wall now.")
                         .clicked();
@@ -417,6 +595,10 @@ impl LumapApp {
     pub(super) fn party_sheets(&mut self, ctx: &egui::Context) {
         party_over::sheet(ctx);
         self.party.ending = party_over::asking(ctx);
+        if let Some(told) = party_over::take_told(ctx) {
+            self.heed_what_was_told(told);
+        }
+        self.ask_about_dropped(ctx);
         if !self.party.open {
             return;
         }
@@ -454,6 +636,7 @@ impl LumapApp {
             .filter(|power| !power.plugged)
             .map(|power| power.percent);
         let room = self.party.room.as_ref().map(|room| room.name.clone());
+        let listening = self.editor.remote.is_some();
         let guests = &mut self.party.guests;
         let mut press = None;
         let modal = egui::Modal::new(egui::Id::unique("lumap-party-now"))
@@ -461,7 +644,11 @@ impl LumapApp {
             .show(ctx, |ui| {
                 ui.set_width((ctx.content_rect().width() - 48.0).clamp(280.0, 460.0));
                 press = match &room {
-                    Some(name) => music_question(ui, name, player, guests),
+                    Some(name) => {
+                        let press = music_question(ui, name, player);
+                        guests_question(ui, guests, listening);
+                        press
+                    }
                     None => room_question(ui, projector),
                 };
                 if !projector {
@@ -497,7 +684,7 @@ impl LumapApp {
 }
 
 /// The one question, with a room to hold the party in.
-fn music_question(ui: &mut egui::Ui, room: &str, player: bool, guests: &mut bool) -> Option<Press> {
+fn music_question(ui: &mut egui::Ui, room: &str, player: bool) -> Option<Press> {
     let mut press = None;
     ui.heading("What does the room dance to?");
     ui.label(RichText::new(format!("The room: {room}")).weak());
@@ -533,12 +720,26 @@ fn music_question(ui: &mut egui::Ui, room: &str, player: bool, guests: &mut bool
         .weak()
         .small(),
     );
+    press
+}
+
+/// Whether guests may join, and in plain words what that opens. `listening`: the phone remote is
+/// on already, for longer than the party.
+fn guests_question(ui: &mut egui::Ui, guests: &mut bool, listening: bool) {
     ui.add_space(8.0);
     ui.checkbox(guests, GUESTS).on_hover_text(
         "Puts a code on the wall for 20 seconds. A guest who scans it can change the lamp and \
          play. Phones have to be on the same Wi-Fi as this computer.",
     );
-    press
+    ui.label(
+        RichText::new(if listening {
+            LISTENS_ALREADY
+        } else {
+            LISTENS_FOR_THE_PARTY
+        })
+        .weak()
+        .small(),
+    );
 }
 
 /// No mapped room was found: what to do about it.
