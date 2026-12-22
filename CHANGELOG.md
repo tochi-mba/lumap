@@ -254,6 +254,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A folder of numbered pictures plays in number order: `2.png` now comes before `10.png`. The *Photo frame* widget follows the same order. Shows you saved earlier change too, if their folder's numbers have no leading zeros.
 - When the room audio or the AI Companion's voice stops reaching the speakers, the status line says so by name, as it does for music. For these, the music and the ambient scene it also says, once, when the sound output will not open at all.
 - The setting *Let lumap set the camera for a scan* and the guide now give the same time for it: up to about a minute with each projector.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.

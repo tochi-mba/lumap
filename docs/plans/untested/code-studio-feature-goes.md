@@ -36,3 +36,20 @@ None: nothing behaves differently, so no test could fail without the change. Wha
 ## Left on the to-do
 
 Nothing, once the workspace compiles: `python3 scripts/todo.py done code-studio-feature-goes`.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. Read, not compiled and not run.
+
+- Searched every tracked file again for the word, then for `feature = "studio"`, `cfg_attr`,
+  `lumap-vision/studio`, `features = [` and `--features`: every `Cargo.toml` (the workspace root and
+  `xtask` too), `.github/workflows`, `scripts/`, `installer/`, `docs/`, `.claude/`, `.config/`.
+  Nothing names the feature. The other uses are the MCP profile `studio`, the Studio mode of the
+  editor, the Calibration Studio and a company's name.
+- The crates that use `lumap-vision` (`lumap-app`, `lumap-session`) forward only `hands`.
+  `--all-features` turns on what is declared, so it cannot miss a feature that is gone.
+- The `[features]` table left is `default = []` and `hands = [...]`, whole and valid. `Cargo.lock`
+  holds no feature names for a workspace crate, so it stays.
+- No test, and none is needed: nothing behaves differently. Nothing had to be fixed.
+
+Verdict: ready for the lane.
