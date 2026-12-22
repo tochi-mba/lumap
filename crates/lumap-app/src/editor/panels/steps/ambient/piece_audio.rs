@@ -35,7 +35,7 @@ pub fn piece_audio_section(
     ui: &mut egui::Ui,
     id_salt: &str,
     cfg: &mut PieceAudioConfig,
-    is_timer_or_pin: bool,
+    is_timer: bool,
 ) -> PieceAudioUiResult {
     let mut res = PieceAudioUiResult::default();
     let header_id = ui.make_persistent_id(("lumap-piece-audio-header", id_salt));
@@ -68,7 +68,7 @@ pub fn piece_audio_section(
             preview_buttons_row(ui, id_salt, cfg, &mut res);
             ui.add_space(4.0);
             horology_grid(ui, id_salt, cfg, &mut res);
-            options_and_quiet_window(ui, id_salt, cfg, is_timer_or_pin, &mut res);
+            options_and_quiet_window(ui, id_salt, cfg, is_timer, &mut res);
             if cfg.preset == PieceAudioPreset::Custom {
                 custom_paths_grid(ui, id_salt, cfg, &mut res);
             }
@@ -460,7 +460,7 @@ fn options_and_quiet_window(
     ui: &mut egui::Ui,
     id_salt: &str,
     cfg: &mut PieceAudioConfig,
-    is_timer_or_pin: bool,
+    is_timer: bool,
     res: &mut PieceAudioUiResult,
 ) {
     ui.add_space(4.0);
@@ -531,14 +531,14 @@ fn options_and_quiet_window(
             });
     }
 
-    if is_timer_or_pin {
-        timer_and_pin_cues(ui, cfg, res);
+    if is_timer {
+        timer_cues(ui, cfg, res);
     }
 }
 
-fn timer_and_pin_cues(ui: &mut egui::Ui, cfg: &mut PieceAudioConfig, res: &mut PieceAudioUiResult) {
+fn timer_cues(ui: &mut egui::Ui, cfg: &mut PieceAudioConfig, res: &mut PieceAudioUiResult) {
     ui.add_space(4.0);
-    ui.label(RichText::new("Timer & memory-pin cues").weak().small());
+    ui.label(RichText::new("Timer cues").weak().small());
     if ui
         .checkbox(
             &mut cfg.timer_cues.final_ten_ticks,
@@ -553,16 +553,6 @@ fn timer_and_pin_cues(ui: &mut egui::Ui, cfg: &mut PieceAudioConfig, res: &mut P
         .checkbox(
             &mut cfg.timer_cues.completion_chime,
             "Work / break completion chime",
-        )
-        .changed()
-    {
-        res.changed = true;
-        res.discrete = true;
-    }
-    if ui
-        .checkbox(
-            &mut cfg.timer_cues.memory_pin_countdown_chime,
-            "Memory-pin countdown chime",
         )
         .changed()
     {

@@ -140,3 +140,44 @@ fn the_owner_sets_a_widget_file_in_the_inspector_and_it_undoes() {
     settle(&mut h);
     assert_eq!(path(&h), "", "undo takes the file away again");
 }
+
+/// The timer's sound card holds only what changes something: a pin that is due rings whatever a
+/// timer's settings say, so no box there claims to turn it off.
+#[test]
+fn a_timers_sound_card_has_no_box_for_the_memory_pins_chime() {
+    let _settings = settings_guard();
+    let mut project = demo_project();
+    project.ambient.pieces.clear();
+    let mut editor = Editor::new(project, None);
+    editor
+        .ambient_put(crate::editor::state::ambient::Put {
+            id: "timer".into(),
+            surface: "wall-left".into(),
+            content: crate::editor::state::ambient::Content::Kind(SourceKind::Widget(
+                WidgetConfig::preset(WidgetKind::TimerPomodoro),
+            )),
+            opacity: None,
+            blend: None,
+            hours: None,
+            sound: None,
+        })
+        .unwrap();
+    let mut h = harness(editor);
+    workspace(&mut h, "Ambient");
+    click(&mut h, "Room canvas");
+    assert_eq!(h.state().editor.ambient_selected.as_deref(), Some("timer"));
+
+    click(&mut h, "Piece audio & chimes");
+    click(&mut h, "Soft Quartz (timer)");
+    assert!(h.query_by_label("Timer cues").is_some());
+    assert!(h.query_by_label("Memory-pin countdown chime").is_none());
+
+    // The box beside it does what it says, and stays.
+    let rings = |h: &Harness<'static, LumapApp>| {
+        let piece = h.state().editor.project.ambient.piece("timer").unwrap();
+        piece.audio.timer_cues.completion_chime
+    };
+    assert!(rings(&h));
+    click(&mut h, "Work / break completion chime");
+    assert!(!rings(&h));
+}

@@ -331,7 +331,7 @@ impl HourStrikeMode {
     }
 }
 
-/// Audio cues for Timer / Pomodoro widgets and Memory Pin countdowns.
+/// Audio cues for Timer / Pomodoro widgets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 #[allow(clippy::struct_excessive_bools)]
@@ -342,7 +342,8 @@ pub struct TimerAudioCues {
     /// Play a distinct completion chime when a work or break interval finishes.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub completion_chime: bool,
-    /// Play a completion chime when a spatial memory-pin countdown finishes.
+    /// Read by nothing: a memory pin that is due always rings. Kept because show files hold it, and
+    /// a field this lumap does not know is reported as lost when the show is saved.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub memory_pin_countdown_chime: bool,
     /// Play a subtle cue at 75%, 50%, and 25% timer progress.
@@ -476,7 +477,7 @@ pub struct PieceAudioConfig {
     /// Whether top-of-the-hour chimes strike once or count 1..=12 hours.
     #[serde(default)]
     pub hour_strike_mode: HourStrikeMode,
-    /// Timer, Pomodoro, and memory-pin countdown cue switches.
+    /// Timer and Pomodoro cue switches.
     #[serde(default)]
     pub timer_cues: TimerAudioCues,
     /// Emit a subtle synced visual pulse ripple on the piece's own surface when a chime strikes.
@@ -712,7 +713,6 @@ pub struct PieceAudioScheduler {
     last_minute_key: Option<(i64, u32)>,
     pending_tolls: VecDeque<QueuedToll>,
     last_timer_remaining: Option<u32>,
-    last_pin_remaining: Option<u32>,
 }
 
 impl PieceAudioScheduler {
@@ -728,7 +728,6 @@ impl PieceAudioScheduler {
         self.last_minute_key = None;
         self.pending_tolls.clear();
         self.last_timer_remaining = None;
-        self.last_pin_remaining = None;
     }
 
     /// Number of upcoming spaced hour tolls currently queued.
@@ -903,37 +902,6 @@ impl PieceAudioScheduler {
                     break;
                 }
             }
-        }
-        events
-    }
-
-    /// Advances spatial memory-pin countdown audio cues when crossing to completion (`0`).
-    pub fn step_memory_pin_countdown(
-        &mut self,
-        remaining_secs: u32,
-        active: bool,
-        cfg: &PieceAudioConfig,
-        local_hour: f64,
-        gate: &AudioGateState,
-    ) -> Vec<PieceSoundEvent> {
-        let mut events = Vec::new();
-        let clean = cfg.sanitised();
-        let prev = self.last_pin_remaining;
-        self.last_pin_remaining = Some(remaining_secs);
-
-        if !active || clean.effective_gain(local_hour, gate) <= 1e-4 {
-            return events;
-        }
-        let Some(prev_rem) = prev else {
-            return events;
-        };
-        if remaining_secs >= prev_rem || prev_rem - remaining_secs > 15 {
-            return events;
-        }
-        if remaining_secs == 0 && prev_rem > 0 && clean.timer_cues.memory_pin_countdown_chime {
-            events.push(PieceSoundEvent::TimerComplete { is_break: false });
-        } else if (1..=10).contains(&remaining_secs) && clean.timer_cues.final_ten_ticks {
-            events.push(PieceSoundEvent::TimerTick { remaining_secs });
         }
         events
     }

@@ -25,3 +25,5 @@ Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, n
 - `docs/ordinary-names.txt`; the cards bedside-dock-winddown-focus-and-pins and spatial-audio-clocks-soundboard-and-gyro.
 - `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5) if a person would notice.
 - ADR: none expected unless the change alters a file format or a protocol.
+
+Note (2026-12-22, worktree-agent-add010ccde36c685f): Written 2026-12-22, not built or run: see docs/plans/untested/sound-the-dead-pin-chime-box-goes.md. The box and step_memory_pin_countdown are gone. Left: the stored field memory_pin_countdown_chime (taking it out makes parts_lost report it as lost in shows saved with the box off, so it is a show-file change, not written first), its line in docs/ordinary-names.txt (another crew holds the file), and the two try-out cards. The due sound is three rising notes in the code, not a bowl.

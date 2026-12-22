@@ -267,7 +267,7 @@ fn quiet_window_focus_wind_down_asleep_and_show_gating() {
 }
 
 #[test]
-fn timer_and_memory_pin_countdown_cues_fire_cleanly() {
+fn timer_countdown_cues_fire_cleanly() {
     let cfg = PieceAudioConfig::from_preset(PieceAudioPreset::SoftQuartz);
     let gate = AudioGateState::default();
     let mut sched = PieceAudioScheduler::new();
@@ -287,14 +287,5 @@ fn timer_and_memory_pin_countdown_cues_fire_cleanly() {
     assert_eq!(
         sched.step_timer(0, true, true, 60, &cfg, 12.0, &gate),
         vec![PieceSoundEvent::TimerComplete { is_break: true }]
-    );
-
-    // Memory-pin countdown completion.
-    assert!(sched
-        .step_memory_pin_countdown(1, true, &cfg, 12.0, &gate)
-        .is_empty());
-    assert_eq!(
-        sched.step_memory_pin_countdown(0, true, &cfg, 12.0, &gate),
-        vec![PieceSoundEvent::TimerComplete { is_break: false }]
     );
 }

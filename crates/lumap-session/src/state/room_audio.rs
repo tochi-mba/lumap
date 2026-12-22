@@ -631,9 +631,8 @@ impl Editor {
             with_audio_rt_mut(self.session_id, |rt| {
                 rt.fired_pins.insert(pin.id.clone(), due);
             });
-            let mut pin_cfg =
+            let pin_cfg =
                 PieceAudioConfig::from_preset(lumap_core::piece_audio::PieceAudioPreset::ZenBowl);
-            pin_cfg.timer_cues.memory_pin_countdown_chime = true;
             let clip = resolve_piece_event_clip(
                 None,
                 &pin_cfg,

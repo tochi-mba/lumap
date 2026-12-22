@@ -1,10 +1,11 @@
 //! A show's room sound ends with the show: New, Open and every other way one show replaces
-//! another go through `Editor::adopt_services`.
+//! another go through `Editor::adopt_services`. And a memory pin that is due rings, once.
 #![allow(clippy::unwrap_used)]
 
 use super::super::soundboard::write_soundboard_loops;
 use super::*;
-use lumap_core::project::demo_project;
+use lumap_core::project::{demo_project, parts_lost, Piece};
+use lumap_core::room_clock::Zone;
 use lumap_sources::audio::mixer::ClipDecoder;
 use std::time::{Duration, Instant};
 
@@ -71,4 +72,44 @@ fn an_opened_show_plays_its_own_loops_and_the_last_ones_end() {
         "the opened show's loop plays"
     );
     assert!(falls_silent(&old_out), "the old show's loop played on");
+}
+
+/// *Memory-pin countdown chime* was a tick box that changed nothing. A show saved with it off
+/// opens as it is, nothing in it is called lost, and its pins ring as they always did.
+#[test]
+fn a_pin_that_is_due_rings_once_whatever_an_older_show_says_of_its_chime() {
+    let mut project = demo_project();
+    let wall = project.surfaces[0].id.clone();
+    let source = project.sources[0].id.clone();
+    let mut piece = Piece::new("timer", &wall, &source);
+    piece.audio.timer_cues.memory_pin_countdown_chime = false;
+    project.ambient.put(piece);
+    let file = project.to_toml().unwrap();
+    assert!(
+        file.contains("memory_pin_countdown_chime = false"),
+        "{file}"
+    );
+    assert_eq!(parts_lost(&file), None);
+
+    let out = headless();
+    let mut show = Editor::new(Project::from_toml(&file).unwrap(), None);
+    show.use_room_mixer(Arc::clone(&out));
+    let due = 1_800_000_000_u64;
+    show.add_memory_pin(&wall, [0.5, 0.5], "Tea", None, Some(due), None)
+        .unwrap();
+    let mut at = |after_due: f64| {
+        let utc = due as f64 + after_due;
+        show.tick_rule_clock_at(utc, Some(Zone::fixed(0)), 10.0 + after_due);
+    };
+
+    at(-1.0);
+    let _ = out.render_block(BLOCK_FRAMES);
+    assert_eq!(out.active_channels(), 0, "rang before it was due");
+    at(0.0);
+    let heard = out.render_block(BLOCK_FRAMES * 8);
+    assert!(heard.iter().any(|s| *s != 0), "the pin was not heard");
+    assert_eq!(out.active_channels(), 1);
+    at(1.0);
+    assert_eq!(out.active_channels(), 1, "rang a second time");
+    assert!(falls_silent(&out));
 }
