@@ -62,3 +62,15 @@ object's real top edge. Key constraints:
 - All dome physics and rendering run deterministically on CPU with zero `unsafe` code and zero
   platform-specific `cfg` branches.
 - Any new UI labels added for the dome inspector must remain listed in `docs/ordinary-names.txt`.
+
+## Amended 2026-12-22
+
+- The source in the project was a full-frame white solid that only the running app replaced, so
+  `lumap render` and a show whose object was gone lit the whole wall. It is transparent black now
+  (`lumap-core/src/stand_in.rs`), opening an older show turns it black without a schema change,
+  colour addresses do not reach it, and a dome without its object draws nothing. Hidden Strip
+  Lights had the same fault and are held to the same rule.
+- A flake lives in the round of the dome (`u` across, `z` toward you, `v` up) instead of in
+  pixels, and what rests is drawn as one drift. Scan edges no longer catch snow: they also run
+  through wallpaper and shadows, and snow lay in mid-air.
+- The dome gives at most a set share of the light of a white wall (`draw::MOST_LIGHT`).

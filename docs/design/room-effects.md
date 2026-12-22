@@ -204,8 +204,8 @@ evenly all around.
 
 ## Dome over Your Mug
 
-*Dome over Your Mug* (Design > *Library* under *Creatures & 3D*) places a thin glass dome with a
-wall-side wooden foot around one mapped object surface (such as a mug on a shelf). Particles stay
-inside the dome, occlude behind the object, light up in front, drift along the object's top edge,
-and swirl when shaken by a controller, *Shake dome*, musical bars, `/source/<id>/shake`, or a hand
-passing through. See [Mote and 3D illusions](creatures-and-illusions.md#dome-over-your-mug).
+*Dome over Your Mug* (Design > *Library* under *Creatures & 3D*) stands a glass snow globe on a
+wooden foot round one mapped object, such as a mug on a shelf. Its snow lies on the object's own
+top edge and flies up when you shake a controller, press *Shake dome*, set `/source/<id>/shake` or
+pass a hand through it.
+See [Mote and 3D illusions](creatures-and-illusions.md#dome-over-your-mug).

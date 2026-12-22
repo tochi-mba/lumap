@@ -1,16 +1,22 @@
-//! Inspector card for Dome over Your Mug (`Object`, `Dome size`, `What falls`,
-//! `Shake with controller`, `Matte surface`, `Shake dome` button, `Take dome off`).
+//! Inspector card for Dome over Your Mug: which object it stands over (and what to do when that
+//! one is gone), `Dome size`, `What falls`, `Shake dome`, `Shake with controller`, `Matte
+//! surface` and `Take dome off`.
 
 use super::super::super::Editor;
 use super::super::midi_learn_button;
 use super::super::param_menu::{moved, param_menu, plain};
+use crate::editor::Selection;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
+use lumap_core::params::ParamValue;
 use lumap_core::snow_dome::{
-    is_snow_dome_source, read_snow_dome, write_snow_dome, DomeFalls, SnowDomeSettings,
-    MAX_DOME_SCALE, MIN_DOME_SCALE,
+    read_snow_dome, write_snow_dome, DomeFalls, SnowDomeSettings, MAX_DOME_SCALE, MIN_DOME_SCALE,
 };
-use lumap_session::room::snow_dome::{snow_dome_for_surface, take_off_snow_dome};
+use lumap_core::stand_in::is_app_drawn;
+use lumap_session::room::snow_dome::{
+    dome_trouble, move_dome_to, shake_dome, snow_dome_for_surface, take_off_dome_source,
+    take_off_snow_dome,
+};
 
 /// Attaches Dome over Your Mug onto every surface in `surfaces`.
 pub(super) fn apply_snow_dome_to_surfaces(editor: &mut Editor, surfaces: &[String]) {
@@ -58,158 +64,159 @@ pub(super) fn toggle_snow_dome_off(
 }
 
 /// Settings card for Dome over Your Mug when a dome source or its target surface is selected.
-#[allow(clippy::too_many_lines)]
 pub(in crate::editor::panels) fn snow_dome_controls(ui: &mut egui::Ui, editor: &mut Editor) {
     let active = match &editor.selection {
-        crate::editor::Selection::Surface { id, .. } => snow_dome_for_surface(&editor.project, id),
-        crate::editor::Selection::Source(id) => {
-            read_snow_dome(&editor.project, id).map(|cfg| (id.clone(), cfg))
-        }
+        Selection::Surface { id, .. } => snow_dome_for_surface(&editor.project, id),
+        Selection::Source(id) => read_snow_dome(&editor.project, id).map(|cfg| (id.clone(), cfg)),
         _ => None,
     };
-    let Some((source_id, mut cfg)) = active else {
+    let Some((source_id, cfg)) = active else {
         return;
     };
-    let mut changed = false;
-    let mut done_drag = false;
     let mut take_off = false;
+    crate::theme::card_frame().show(ui, |ui| {
+        ui.label(RichText::new("Dome over Your Mug").small().strong());
+        let trouble = dome_trouble(&editor.project, &source_id);
+        if let Some(trouble) = &trouble {
+            ui.label(RichText::new(trouble.said()).color(crate::theme::WARNING));
+        }
+        object_choice(ui, editor, &source_id, &cfg);
+        ui.horizontal_wrapped(|ui| {
+            let shake = ui
+                .add_enabled(trouble.is_none(), egui::Button::new("Shake dome"))
+                .on_hover_text(format!(
+                    "Throws the snow up. It settles in about 20 seconds.\n\
+                     From a rule or another program: /source/{source_id}/shake"
+                ))
+                .on_disabled_hover_text("Choose an object for the dome first.");
+            if shake.clicked() {
+                shake_dome(editor, &source_id);
+                editor.sync_live_sources();
+            }
+            take_off = ui.small_button("Take dome off").clicked();
+        });
+        dome_size(ui, editor, &source_id, cfg.dome_scale);
+        dome_choices(ui, editor, &source_id, cfg);
+    });
+    if take_off {
+        take_off_dome_source(editor, &source_id);
+    }
+    ui.add_space(4.0);
+}
+
+/// Which mapped surface the dome stands over. Choosing one moves the dome to its projector.
+fn object_choice(ui: &mut egui::Ui, editor: &mut Editor, dome: &str, cfg: &SnowDomeSettings) {
+    let there = editor.project.surface(&cfg.object).is_some();
     let candidates: Vec<String> = editor
         .project
         .surfaces
         .iter()
-        .filter(|s| !is_snow_dome_source(&editor.project, &s.source))
+        .filter(|s| !is_app_drawn(&editor.project, &s.source))
         .map(|s| s.id.clone())
         .collect();
-
-    crate::theme::card_frame().show(ui, |ui| {
-        ui.label(
-            RichText::new(format!("Dome over Your Mug ({})", cfg.object))
-                .small()
-                .strong(),
-        );
-        ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_label("Object")
-                .selected_text(if cfg.object.is_empty() {
-                    "(none)"
-                } else {
-                    cfg.object.as_str()
-                })
-                .show_ui(ui, |ui| {
-                    for sid in &candidates {
-                        if ui
-                            .selectable_value(&mut cfg.object, sid.clone(), sid.as_str())
-                            .clicked()
-                        {
-                            changed = true;
-                        }
-                    }
-                });
-        });
-
-        let scale_addr = format!("/source/{source_id}/dome_scale");
-        let sr = ui
-            .horizontal(|ui| {
-                let r = ui
-                    .add(
-                        egui::Slider::new(&mut cfg.dome_scale, MIN_DOME_SCALE..=MAX_DOME_SCALE)
-                            .text("Dome size"),
-                    )
-                    .on_hover_text("1.2 to 2.5 times the object");
-                midi_learn_button(ui, editor, &scale_addr, MidiMode::Fader);
-                r
-            })
-            .inner;
-        param_menu(
-            &sr,
-            editor,
-            &scale_addr,
-            Some((f64::from(MIN_DOME_SCALE), f64::from(MAX_DOME_SCALE))),
-            plain,
-        );
-        changed |= moved(&sr);
-        done_drag |= sr.drag_stopped() || sr.lost_focus();
-
-        egui::ComboBox::from_label("What falls")
-            .selected_text(cfg.falls.label())
-            .show_ui(ui, |ui| {
-                for f in DomeFalls::ALL {
-                    if ui
-                        .selectable_value(&mut cfg.falls, f, f.label())
-                        .clicked()
-                    {
-                        changed = true;
-                    }
+    let mut chosen = None;
+    egui::ComboBox::from_label("Object")
+        .selected_text(if there {
+            cfg.object.as_str()
+        } else {
+            "Choose an object"
+        })
+        .show_ui(ui, |ui| {
+            for id in &candidates {
+                if ui
+                    .selectable_label(cfg.object == *id, id.as_str())
+                    .clicked()
+                {
+                    chosen = Some(id.clone());
                 }
-            });
-
-        if crate::theme::toggle(ui, &mut cfg.shake_with_controller, "Shake with controller")
-            .changed()
-        {
-            changed = true;
-        }
-        if crate::theme::toggle(ui, &mut cfg.matte_surface, "Matte surface")
-            .on_hover_text(
-                "Off keeps the warm wooden foot on the wall side of the ledge so a shiny table does not glare.",
-            )
-            .changed()
-        {
-            changed = true;
-        }
-
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Shake dome")
-                .on_hover_text("Throws settled flakes back into swirl without a controller")
-                .clicked()
-            {
-                cfg.shake_nonce = cfg.shake_nonce.wrapping_add(1);
-                changed = true;
             }
-            if ui.small_button("Take dome off").clicked() {
-                take_off = true;
+            if candidates.is_empty() {
+                ui.label("Map the object as a surface first.");
             }
         });
-        ui.label(
-            RichText::new(format!("OSC / rule: /source/{source_id}/shake"))
-                .weak()
-                .small(),
-        );
-    });
-
-    if take_off {
-        let obj = cfg.object.clone();
-        take_off_snow_dome(editor, &obj);
-        return;
+    if let Some(object) = chosen {
+        move_dome_to(editor, dome, &object);
+        editor.sync_live_sources();
     }
-    if changed {
-        let next: SnowDomeSettings = cfg;
+}
+
+fn dome_size(ui: &mut egui::Ui, editor: &mut Editor, dome: &str, scale: f32) {
+    let address = format!("/source/{dome}/dome_scale");
+    let mut scale = scale;
+    let r = ui
+        .horizontal(|ui| {
+            let r = ui
+                .add(
+                    egui::Slider::new(&mut scale, MIN_DOME_SCALE..=MAX_DOME_SCALE)
+                        .text("Dome size"),
+                )
+                .on_hover_text("1.2 to 2.5 times as wide as the object");
+            midi_learn_button(ui, editor, &address, MidiMode::Fader);
+            r
+        })
+        .inner;
+    param_menu(
+        &r,
+        editor,
+        &address,
+        Some((f64::from(MIN_DOME_SCALE), f64::from(MAX_DOME_SCALE))),
+        plain,
+    );
+    if moved(&r) {
+        editor.set_param(&address, ParamValue::Number(f64::from(scale)));
+        editor.sync_live_sources();
+    }
+    super::super::finish_drag(editor, &r);
+}
+
+/// What falls, the controller and the table.
+fn dome_choices(ui: &mut egui::Ui, editor: &mut Editor, dome: &str, cfg: SnowDomeSettings) {
+    let mut next = cfg.clone();
+    egui::ComboBox::from_label("What falls")
+        .selected_text(next.falls.label())
+        .show_ui(ui, |ui| {
+            for f in DomeFalls::ALL {
+                ui.selectable_value(&mut next.falls, f, f.label());
+            }
+        })
+        .response
+        .on_hover_text(
+            "By the hour: petals in the morning, gold at sunset, snow at night. The flakes change one by one.",
+        );
+    crate::theme::toggle(ui, &mut next.shake_with_controller, "Shake with controller");
+    let pad = editor.remote_pad();
+    if next.shake_with_controller && !(pad.connected && pad.motion) {
+        ui.label(
+            RichText::new(
+                "No controller that feels a shake is connected. Press Shake dome instead; the dome also stirs by itself now and then.",
+            )
+            .weak()
+            .small(),
+        );
+    }
+    crate::theme::toggle(ui, &mut next.matte_surface, "Matte surface").on_hover_text(
+        "Turn on when the table does not shine: the wooden foot then comes down in front of the ledge. Off, no light falls on the table.",
+    );
+    if next != cfg {
         editor.edit_named("Edit Dome over Your Mug", |p| {
-            write_snow_dome(p, &source_id, next.clone());
+            write_snow_dome(p, dome, next);
         });
         editor.sync_live_sources();
     }
-    if done_drag {
-        editor.commit();
-    }
-    ui.add_space(4.0);
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use egui_kittest::kittest::Queryable as _;
+    use egui_kittest::Harness;
     use lumap_core::project::demo_project;
     use lumap_session::room::snow_dome::apply_snow_dome;
 
-    #[test]
-    fn snow_dome_controls_render_and_shake_button_triggers_nonce() {
-        use egui_kittest::kittest::Queryable as _;
-        let mut editor = Editor::new(demo_project(), None);
-        let dome_id = apply_snow_dome(&mut editor, "logo").unwrap();
-        editor.selection = crate::editor::Selection::Source(dome_id.clone());
-
-        let mut h = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(380.0, 480.0))
+    fn card(editor: Editor) -> Harness<'static, Editor> {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(380.0, 520.0))
             .build_ui_state(
                 |ui, ed: &mut Editor| {
                     if ui.ctx().cumulative_frame_nr() == 0 {
@@ -222,21 +229,72 @@ mod tests {
                 editor,
             );
         h.run_steps(2);
-        assert!(h.query_by_label("Object").is_some());
+        h
+    }
+
+    fn with_dome() -> (Editor, String) {
+        let mut editor = Editor::new(demo_project(), None);
+        let dome = apply_snow_dome(&mut editor, "logo").unwrap();
+        editor.selection = Selection::Source(dome.clone());
+        (editor, dome)
+    }
+
+    #[test]
+    fn the_card_shows_every_control_and_shake_dome_leaves_no_undo_step() {
+        let (editor, dome) = with_dome();
+        let mut h = card(editor);
+        for label in [
+            "Object",
+            "What falls",
+            "Shake with controller",
+            "Matte surface",
+            "Shake dome",
+            "Take dome off",
+        ] {
+            assert!(h.query_by_label(label).is_some(), "{label}");
+        }
         assert!(h.query_all_by_label("Dome size").next().is_some());
-        assert!(h.query_by_label("What falls").is_some());
-        assert!(h.query_by_label("Shake with controller").is_some());
-        assert!(h.query_by_label("Matte surface").is_some());
-        assert!(h.query_by_label("Shake dome").is_some());
-        assert!(h.query_by_label("Take dome off").is_some());
+        assert!(
+            h.query_by_label_contains("No controller that feels a shake")
+                .is_some(),
+            "says what to do with no controller"
+        );
 
         h.get_by_label("Shake dome").click();
         h.run_steps(2);
-        assert_eq!(
-            read_snow_dome(&h.state().project, &dome_id)
+        let shakes = |h: &Harness<'_, Editor>| {
+            read_snow_dome(&h.state().project, &dome)
                 .unwrap()
-                .shake_nonce,
-            1
-        );
+                .shake_nonce
+        };
+        assert_eq!(shakes(&h), 1);
+        // The last thing to undo is still the dome itself, not the shake.
+        assert!(h.state_mut().undo());
+        assert!(read_snow_dome(&h.state().project, &dome).is_none());
+    }
+
+    #[test]
+    fn a_dome_whose_object_is_gone_says_so_and_takes_another() {
+        let (mut editor, dome) = with_dome();
+        assert!(editor.edit(|p| p.surfaces.retain(|s| s.id != "logo")));
+        let other = editor
+            .project
+            .surfaces
+            .iter()
+            .find(|s| s.source != dome)
+            .map(|s| s.id.clone())
+            .unwrap();
+        let mut h = card(editor);
+        assert!(h
+            .query_by_label_contains("The object this dome stood over is gone")
+            .is_some());
+        h.get_by_label("Object").click();
+        h.run_steps(2);
+        h.get_by_label(&other).click();
+        h.run_steps(3);
+        let project = &h.state().project;
+        assert_eq!(read_snow_dome(project, &dome).unwrap().object, other);
+        assert_eq!(dome_trouble(project, &dome), None);
+        assert!(h.query_by_label_contains("stood over is gone").is_none());
     }
 }

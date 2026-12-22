@@ -542,7 +542,7 @@ pub fn apply_hidden_strip(editor: &mut Editor, target_surface: &str) -> Option<S
             p.sources.push(Source {
                 id: id.clone(),
                 kind: SourceKind::Solid {
-                    color: [1.0, 0.82, 0.58, 1.0],
+                    color: lumap_core::stand_in::STAND_IN,
                 },
             });
             write_hidden_strip(
