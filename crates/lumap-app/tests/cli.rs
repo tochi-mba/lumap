@@ -108,7 +108,7 @@ fn migrate_rewrites_legacy_files() {
         .args(["migrate", legacy.to_str().unwrap()])
         .assert()
         .success()
-        .stdout(predicate::str::contains("kept what it held before as"));
+        .stdout(predicate::str::contains("kept what it held before in"));
     assert!(std::fs::read_to_string(&legacy)
         .unwrap()
         .contains("schema_version = 2"));

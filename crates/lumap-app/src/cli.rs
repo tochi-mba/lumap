@@ -175,10 +175,7 @@ pub fn migrate(path: &Path, out: Option<&Path>) -> anyhow::Result<ExitCode> {
     for sentence in repaired.into_iter().chain(private.left_out()) {
         println!("{sentence}");
     }
-    keep_before(target, &project, target != path)?;
-    project
-        .save(target)
-        .with_context(|| format!("writing {}", target.display()))?;
+    save_over(&project, target, Some(path))?;
     println!(
         "wrote {} (schema {})",
         target.display(),
@@ -187,19 +184,30 @@ pub fn migrate(path: &Path, out: Option<&Path>) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Keeps what `target` holds as an earlier version before `project` is written over it: an old
-/// format is not written again. `arrives` when it is another show's file.
-fn keep_before(target: &Path, project: &Project, arrives: bool) -> anyhow::Result<()> {
-    use lumap_session::versions::{Before, NO_COPY};
+/// Writes `project` to `target`, and keeps what a show's file there held before as an earlier
+/// version. `from` is the file the show was read from: any other is another show's. A copy that
+/// cannot be made is said and stops nothing.
+fn save_over(project: &Project, target: &Path, from: Option<&Path>) -> anyhow::Result<()> {
+    use lumap_session::versions::{one_file, Before, Store, NO_COPY};
+    let writing = || format!("writing {}", target.display());
     if !target.is_file() {
-        return Ok(());
+        return project.save(target).with_context(writing);
     }
     // Its name and the rule's days are in local time.
     lumap_sources::live_input::localtime::wait_ready(Duration::from_secs(3));
+    let arrives = from.is_none_or(|from| !one_file(from, target));
     let before = Before::read(target, &project.to_toml()?, arrives);
-    match before.keep() {
-        Ok(Some(copy)) => println!("kept what it held before as {}", copy.display()),
-        Ok(None) => {}
+    let folder = Store::of(target).folder().to_path_buf();
+    let made = before
+        .keep_around(|| project.save(target).map_err(|e| e.to_string()))
+        .map_err(anyhow::Error::msg)
+        .with_context(writing)?;
+    match made {
+        // Nothing is, when the file held just this already.
+        Ok(()) if folder.is_dir() => {
+            println!("kept what it held before in {}", folder.display());
+        }
+        Ok(()) => {}
         Err(why) => println!("{NO_COPY} {why}"),
     }
     Ok(())
@@ -245,9 +253,7 @@ pub fn new_project(path: &Path, force: bool, look: Option<&str>) -> anyhow::Resu
             look.apply(&mut project, s);
         }
     }
-    project
-        .save(path)
-        .with_context(|| format!("writing {}", path.display()))?;
+    save_over(&project, path, None)?;
     println!("wrote {}", path.display());
     Ok(ExitCode::SUCCESS)
 }
@@ -562,8 +568,7 @@ pub fn import_mapping(
     refuse_to_lose(&private, project, target)?;
     let (m, rep) = crate::mappings::apply_to_project(&mut p, Some(target), mapping)
         .map_err(anyhow::Error::msg)?;
-    p.save(target)
-        .with_context(|| format!("writing {}", target.display()))?;
+    save_over(&p, target, Some(project))?;
     for sentence in private.left_out() {
         println!("{sentence}");
     }
