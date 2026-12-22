@@ -153,6 +153,7 @@ impl LumapApp {
         }
         self.end_unwatched_hands();
         self.watch_fist(now);
+        self.set_the_camera_for_hands(now);
         elsewhere.or(here)
     }
 

@@ -88,6 +88,9 @@ pub struct Settings {
     pub prove_camera: bool,
     /// For a scan, hold a webcam's focus and exposure, and put its own settings back after it.
     pub set_camera_for_scan: bool,
+    /// While hands are followed, have a webcam take shorter pictures, and put its own settings
+    /// back after it.
+    pub set_camera_for_hands: bool,
     /// Power, battery, and OS Energy Saver efficiency preferences.
     pub power: PowerSettings,
     /// AI Assistant panel, budget, model, and photo-sending consent preferences.
@@ -672,6 +675,7 @@ impl Default for Settings {
             scan_closeups: true,
             prove_camera: true,
             set_camera_for_scan: true,
+            set_camera_for_hands: true,
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,

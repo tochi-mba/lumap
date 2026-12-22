@@ -416,6 +416,16 @@ fn preview(
             .weak()
             .small(),
     );
+    if state.try_hand.camera.held.as_deref() == Some(device) {
+        ui.label(
+            RichText::new(
+                "lumap set this camera for quick hands, so the picture can look darker or \
+                 grainier. Try your hands has the switch.",
+            )
+            .weak()
+            .small(),
+        );
+    }
     if let Some(bars) = &state.cameras_ui.bars {
         ui.add(egui::Label::new(RichText::new(bars).color(crate::theme::WARNING).small()).wrap());
     }

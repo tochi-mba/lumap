@@ -17,6 +17,7 @@ pub use clock::{
     CARRY_ON_MAX_SECS, GLIDE_SECS, HISTORY_SECS, STEER_LAG_MAX_SECS,
 };
 
+use crate::hand_look::{Look, Looker};
 use hand_runner::{map_mark, mask_for_hands, HandRunner};
 use lumap_core::cammap::{PRESS_AT, RELEASE_AT};
 use lumap_core::geom::Vec2;
@@ -197,6 +198,8 @@ pub struct Seen {
     pub hands: Vec<HandPose>,
     /// Gesture readings for the first hand.
     pub gestures: Vec<GestureReading>,
+    /// How well the camera's settings suit the first hand, while hands are looked for.
+    pub look: Look,
     /// Camera picture size.
     pub size: (u32, u32),
     /// Frames analysed per second.
@@ -570,6 +573,7 @@ struct VisionDetectors<'a> {
     skipped_duplicates: u64,
     classifier: GestureClassifier,
     hands: HandRunner,
+    looker: Looker,
     /// Each projector's [`map_mark`]: another one means that the camera or the room moved.
     maps: HashMap<String, u64>,
     handless: Option<String>,
@@ -662,6 +666,7 @@ fn run(
         skipped_duplicates: 0,
         classifier: GestureClassifier::new(),
         hands: HandRunner::default(),
+        looker: Looker::default(),
         maps: HashMap::new(),
         handless: hands_missing(models),
         rgba: Rgba::default(),
@@ -859,6 +864,7 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
         };
         report.hands = det.hands.follow(&det.rgba, search, t_det, det.models);
         report.gestures = det.classifier.update(report.hands.first(), t_det);
+        report.look = det.looker.look(&det.grey, &report.hands, t_det);
     }
     report.fps = det.fps;
     if let Some((energy, centre)) = det.depth.fallback_presence() {
