@@ -639,16 +639,28 @@ fn estimate_camera_move(
         NowPhotos::Mid(mid) => masked(mid).map(|r| (r, &room_scan, mid, Some(mask.as_slice()))),
     };
     if let Some((res, scan, photo, mask)) = res {
-        if !res.moved(settings.still_cam_px) {
-            let still = (Homography::identity(), res.score, res.max_corner_shift);
-            return Ok(CameraMove::from_measure(still));
-        }
-        let min_signal = settings.ecc.min_signal;
-        if !room_vote::room_moved_with(scan, photo, mask, &res.homography, min_signal) {
+        let moved = res.moved(settings.still_cam_px);
+        // A move of under a camera pixel is taken as none, which is right in a dim or plain room
+        // whatever its correlation. But a thing that moved can also leave the measure there, with
+        // a low correlation, so the room is then asked as well.
+        if (moved || res.score < fit::CAMERA_TRUST)
+            && !room_vote::room_moved_with(
+                scan,
+                photo,
+                mask,
+                &res.homography,
+                settings.ecc.min_signal,
+            )
+        {
             return Ok(CameraMove::not_believed(res.score));
         }
-        let moved = (res.homography, res.score, res.max_corner_shift);
-        return Ok(CameraMove::from_measure(moved));
+        let h = if moved {
+            res.homography
+        } else {
+            Homography::identity()
+        };
+        let measure = (h, res.score, res.max_corner_shift);
+        return Ok(CameraMove::from_measure(measure, settings));
     }
     // No answer comes both when the scan's photos have too little texture to measure anything
     // (a bare wall: the camera is taken as still) and when they have enough and the photo now

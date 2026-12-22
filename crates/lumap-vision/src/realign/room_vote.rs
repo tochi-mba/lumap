@@ -50,9 +50,12 @@ impl Sums {
 /// picture's tiles match the photo now better through `h` than where the scan saw them.
 ///
 /// The threshold is from drawn rooms (the rates bench's, 2026-12-22): a camera knocked by 0.4
-/// to 1.5 degrees wins nearly every tile, and a cabinet moved 1 to 45 cm wins at most two in
-/// three, with scores of the whole picture up to 0.98. `scan` and `now` are the same size and `mask`
-/// marks the pixels of `scan` to read, as `shift::ecc_homography_masked` was given them.
+/// to 1.5 degrees wins nearly every tile, and the bench's cabinet moved 1 to 45 cm wins at
+/// most two in three, with scores of the whole picture up to 0.98. One that covers over a quarter
+/// of the picture can still win. An `h` that is no move at all wins no tile.
+///
+/// `scan` and `now` are the same size and `mask` marks the pixels of `scan` to read, as
+/// `shift::ecc_homography_masked` was given them.
 pub(super) fn room_moved_with(
     scan: &Gray,
     now: &Gray,

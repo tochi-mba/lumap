@@ -51,12 +51,13 @@ what moved:
   dots, the camera's move taken out, sit within a camera pixel of where the scan saw them, the
   projector has not moved and is left alone.
 - **One object** (only its dots disagree): nothing changes, and the message names the surface to
-  fit again. A thing that moved never moves the picture.
+  fit again. A thing that moved does not move the picture. Something that fills a quarter
+  of the picture or more can still mislead the check: after moving that, scan again.
 - **Nothing** (under one camera pixel): nothing changes.
 
 When the photos cannot tell (half the dots unread, somebody standing in most of the picture, a
 fit that is not clearly better than what is there, something big that moved or stands in the
-picture, or a room too dim or plain, so that the camera's own move cannot be told, or a projector move larger or more slanted than a knock gives)
+picture, a room so dim or plain that the camera's own move cannot be told, or a projector move larger or more slanted than a knock gives)
 nothing changes, and the message says why and to scan again. A scan made before lumap kept these places has them chosen from its own
 photos at the moment of the check, which works the same.
 

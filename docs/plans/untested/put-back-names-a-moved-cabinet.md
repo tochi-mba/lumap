@@ -15,9 +15,11 @@ cabinet moved by -30 to +60 cm in 360 drawn rooms, the picture or the scan was w
 - `crates/lumap-vision/src/realign/room_vote.rs` (new): whether three in four of the picture's
   tiles agree that the camera moved.
 - `crates/lumap-vision/src/realign.rs`: `estimate_camera_move` returns the `CameraMove` itself
-  and asks the vote before believing a move of a camera pixel or more.
-- `crates/lumap-vision/src/realign/fit.rs`: a correlation under 0.75 is never trusted, also when
-  the measured move is under a camera pixel; `CameraMove::not_believed`; the reason's words.
+  and asks the vote before believing a move of a camera pixel or more, or any measure with a
+  correlation under 0.75.
+- `crates/lumap-vision/src/realign/fit.rs`: at a correlation under 0.75 the projector is not
+  moved when the dots show that it stayed (`still_projector`); `CameraMove::not_believed`; the
+  reason's words.
 - `crates/lumap-vision/src/shift.rs`: `sample_f32_bilinear` is `pub(crate)`.
 - `crates/lumap-vision/src/realign/{tests,rates_tests}.rs`,
   `crates/lumap-app/src/editor/put_back_tests.rs`: tests.
@@ -30,9 +32,15 @@ cabinet moved by -30 to +60 cm in 360 drawn rooms, the picture or the scan was w
   `cargo nextest run -p lumap-vision a_cabinet_moved_by_a_little`
 - `a_pulled_cabinet_nobody_mapped_never_moves_the_picture`:
   `cargo nextest run -p lumap-vision a_pulled_cabinet_nobody_mapped`
-- `a_camera_move_believed_only_from_a_room_that_still_looks_like_the_scan`, one assertion
-  changed: it asked for trust at correlation 0.6 when the measured move is under a camera pixel,
-  which is the fault. The comment there says so. A reviewer should agree to it.
+- `a_pulled_cabinet_that_leaves_the_camera_looking_still_never_moves_the_picture` (two drawn
+  rooms, through `realign_from_dot_photos`):
+  `cargo nextest run -p lumap-vision a_pulled_cabinet_that_leaves`
+- `a_projector_bumped_in_a_dim_plain_room_is_put_back` (five drawn rooms, the same way in):
+  `cargo nextest run -p lumap-vision a_projector_bumped_in_a_dim`
+- `a_projector_corner_moved_with_three_kept_is_not_a_cabinet_in_that_corner`, one assertion added:
+  the same nudge at a correlation of 0.6 is still put back.
+- `a_camera_move_believed_only_from_a_room_that_still_looks_like_the_scan` is as it was before
+  this change (its assertion had been changed; see the rework below).
 - `a_camera_move_that_cannot_be_trusted_changes_nothing_and_says_what_to_do`:
   `cargo nextest run -p lumap-app a_camera_move_that_cannot_be_trusted`
 - Everything near it, the rates runs (their 95 % is untouched) included:
@@ -71,9 +79,11 @@ measured a little wrong. No line is needed in a file another crew holds.
 
 ## Changelog line
 
-*Put it back* no longer moves the picture when only a cabinet or another big thing in the room was moved; it says so and changes nothing.
+*Put it back* is no longer misled by a cabinet or another thing in the room that was moved a little: it says so and changes nothing.
 
 ## Second reading
+
+(The rule and the changed assertion it speaks of first are gone since: see the rework below.)
 
 Read by a second agent on 2026-12-22; nothing built or run in Rust. Numbers below are from the
 writer's Python port, run again.
@@ -138,3 +148,74 @@ photos and lowers the score). On the rig, bump the projector in a dim room and s
 still put back; if it is refused, the 0.75 for moves under a pixel is the thing to look at.
 
 Verdict: ready for the lane, with doubts (a bumped projector in a dim, plain room may now be refused; the first rates run has no margin)
+
+## Rework after the second reading
+
+2026-12-22; nothing built or run in Rust. The question: must a correlation under 0.75 be refused
+also when the measured camera move is under a camera pixel (rule B), or does the tile vote (rule
+A) do it alone? Both, and forms between, were run in the Python port on the same rooms.
+
+- **A**: the vote, for a measured move of a camera pixel or more. **A+B**: as second read.
+- **A+V**: the vote is asked at a correlation under 0.75 too, whatever the measured move.
+- **A+D**: at a correlation under 0.75 the projector is not moved when at least half the dots
+  stayed, spread over the picture, and no one move explains the rest.
+- **A+V+D**: what is in the code now.
+
+Wrong repairs, with the largest wrong move in camera pixels (a projector pixel is half of one):
+
+| Rooms where only a cabinet moved | neither | A | A+B | A+V | A+D | A+V+D |
+|---|---|---|---|---|---|---|
+| 360, by -30 to +60 cm | 150 (9.7) | 0 | 0 | 0 | 0 | 0 |
+| 144, not mapped, pulled 30 to 45 cm | 1 (4.3) | **1 (4.3)** | 0 | 0 | 0 | 0 |
+| 96 answered of 128, by 0.5 to 5 cm, most of them dim or plain | 27 (2.5) | 0 | 0 | 0 | 0 | 0 |
+| 986 answered of 1200, cabinets 0.4 to 1.6 m wide, not mapped, a quarter of the rooms dim or plain | 367 (15.1) | 24 (15.1) | 16 (9.9) | 17 (9.9) | 19 (15.1) | 16 (9.9) |
+| 32 from all these rows and 192 more dim or plain rooms, measure under a pixel and under 0.75 | 9 (15.1) | **9 (15.1)** | 0 | 1 (2.9) | 3 (15.1) | 0 |
+
+(150, not 151: one of the 151 named the cabinet and gave a projector move with it, which changes
+nothing.)
+
+What must stay right:
+
+| Rooms | neither | A | A+B | A+V | A+D | A+V+D |
+|---|---|---|---|---|---|---|
+| Rates runs, of 20 and 20 | 19, 20 | 19, 20 | 19, 20 | 19, 20 | 19, 20 | 19, 20 |
+| Bumped projector, dim or plain, put back: the reader's ten | 5 | 5 | **1** | 5 | 5 | 5 |
+| The same, thirty (those ten and 20 more) | 15 | 15 | **2** | 15 | 15 | 15 |
+| Bumped by 0.1 to 0.6 degrees, dim or plain, 200: put back | 49 | 49 | **10** | 49 | 49 | 49 |
+| The same bumps in an ordinary room, 100: put back | 48 | 48 | 48 | 48 | 48 | 48 |
+| Unmoved, dim or plain, 30: *Unchanged* | 30 | 30 | 30 | 30 | 30 | 30 |
+
+(Of the small bumps, 92 of the 200 and 52 of the 100 are under a camera pixel and say *Unchanged*
+with every rule.) The repairs in the thirty rooms are within 1.1 camera pixels of the real bump.
+
+**So A alone is not enough.** A cabinet that moved a little (up to 5 cm) never gave a measure under
+a pixel at a low score that did harm: those three said *Unchanged*. The harm comes from one pulled
+further: its measure comes out under a pixel, or the camera's search finds nothing better than no
+move, and that passes for a still camera. The fit through the dots then moves the picture by 3 to
+15 camera pixels.
+
+**And B as it was is too wide.** V and D together stop every wrong repair B stopped in these rooms
+and lose none of the repairs A keeps, so B is gone. The assertion that had been changed (trust at
+0.6 with a move under a pixel) is what it was on the base again, and
+`a_pulled_cabinet_nobody_mapped_never_moves_the_picture` is unchanged and holds by D. V and D
+refuse only where B refused, so everything the second reading proved about *only refuses more*
+still holds.
+
+What each new test pins, from the port: `a_pulled_cabinet_that_leaves_the_camera_looking_still...`
+fails with A alone (8.6 and 15.9 projector pixels wrong; the second room needs V);
+`a_projector_bumped_in_a_dim_plain_room_is_put_back` fails with B (five rooms at 0.70 to 0.74, the measure at 0.46 to 0.72 pixels, all the tiles
+or all but one won, the repairs within 0.4 projector pixels);
+`a_pulled_cabinet_nobody_mapped...` fails without D.
+
+**Least sure of**
+
+- Why the tiles agree in a dim room where nothing moved the camera: reading the photo between its
+  pixels, as a small move does, smooths its noise, so nearly every tile matches better. That is
+  the port's noise, drawn for each pixel on its own; a real camera smooths and packs its picture.
+  If the tiles split there, a bump in a dim room is refused as with B, never moved wrongly.
+- A room with fewer than four tiles that have texture, a low score and a measure under a pixel is
+  now refused, as with B.
+- Wide cabinets still move the picture in 15 of 986 rooms with every rule, B too: on the to-do.
+
+**On the rig, besides the above:** bump the projector in a dim room and ask *Put it back*; it
+should be put back, or refused, never moved to a wrong place.

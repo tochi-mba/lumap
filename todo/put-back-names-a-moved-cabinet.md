@@ -47,6 +47,11 @@ not write it.
 - Prove it: both rates runs at 19 of 20, and the new tests, in CI.
 - Say what moved in the room's words (`sentence` in `crates/lumap-app/src/editor/put_back.rs`):
   "The cabinet on the left has moved; the projector has not. Nothing needs putting back."
+- A wide cabinet (in the port over a quarter of the picture, 1.2 to 1.6 m of 2.4 m) can win three
+  tiles in four, and the picture is still moved wrongly: 15 of 986 drawn rooms with cabinets of
+  many sizes, by up to 10 camera pixels. One more there was a small cabinet at a correlation of
+  0.93 with the measure under a camera pixel; the still dots (`still_projector` in
+  `realign/fit.rs`) would refuse it if they were read at any correlation, not only under 0.75.
 - For an expert: the measured camera move and its score in the log and `/lab/projector_check`.
 - Projector Follow and the drift check read `shift::ecc_homography` without the vote of
   `realign/room_vote.rs`: check whether a moved cabinet misleads them too.

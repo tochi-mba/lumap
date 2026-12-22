@@ -8,12 +8,13 @@ use crate::{correspondence::Correspondence, homography, shift};
 use lumap_core::geom::{Homography, Vec2};
 use std::collections::HashMap;
 
-/// The least ECC correlation at which the camera's measure is believed, whether it says that
-/// the camera moved or that it did not. A knocked camera in an otherwise unchanged room correlates at about 0.98 with the
+/// The least ECC correlation at which a measured camera move (a camera pixel or more) is
+/// believed. A knocked camera in an otherwise unchanged room correlates at about 0.98 with the
 /// scan; a cabinet pulled out from the wall (its face, the wall it hid and its new shadow all
 /// change) at about 0.6, and the move the ECC then finds is the cabinet's pull, not the
-/// camera's: in one drawn room under a camera pixel, which passed for a still camera and put
-/// the picture 8.6 projector pixels off.
+/// camera's. A dim or plain room scores under it too with nothing moved, so a measure that says
+/// the camera stayed is not refused for its correlation alone: the room is asked
+/// (`room_vote`), and so are the dots that stayed ([`fit_a_moved_projector`]).
 pub(super) const CAMERA_TRUST: f64 = 0.75;
 
 /// Which named face each dot is on, and where every named face's guard spots are.
@@ -43,11 +44,14 @@ pub(super) struct CameraMove {
 }
 
 impl CameraMove {
-    /// The move to read the dots through, from the camera's measure (its move, its correlation
-    /// and its largest corner shift): one with a correlation under [`CAMERA_TRUST`] is
+    /// The move to read the dots through, from the camera's measure: a move of a camera pixel
+    /// or more measured with a correlation under [`CAMERA_TRUST`] is
     /// [not believed](Self::not_believed).
-    pub(super) fn from_measure((homography, score, shift_px): (Homography, f64, f64)) -> Self {
-        if score < CAMERA_TRUST {
+    pub(super) fn from_measure(
+        (homography, score, shift_px): (Homography, f64, f64),
+        settings: &RealignSettings,
+    ) -> Self {
+        if shift_px >= settings.still_cam_px && score < CAMERA_TRUST {
             Self::not_believed(score)
         } else {
             Self {
@@ -170,7 +174,26 @@ fn object_on_a_still_projector(
     mut res: RealignResult,
 ) -> Option<RealignVerdict> {
     let ppc = proj_per_cam(corr);
-    let tol = settings.still_cam_px * ppc;
+    let mask = still_projector(pairs, corr, settings)?;
+    let id = Homography::identity();
+    let faces = detect_moved_objects(pairs, tags, &mask, &id, ppc)?;
+    let rms = rms_for_mask(pairs, &mask, &id);
+    res.inliers = mask.iter().filter(|&&k| k).count();
+    res.rms_proj_px = rms;
+    res.rms_cam_px = rms / ppc;
+    res.rms_before_proj_px = rms;
+    res.subject = MovedSubject::Object { faces };
+    Some(RealignVerdict::ObjectMoved(res))
+}
+
+/// The dots that show that the projector stayed (see [`object_on_a_still_projector`]), or `None`
+/// when they do not show it.
+fn still_projector(
+    pairs: &[(Vec2, Vec2)],
+    corr: &Correspondence,
+    settings: &RealignSettings,
+) -> Option<Vec<bool>> {
+    let tol = settings.still_cam_px * proj_per_cam(corr);
     let mask: Vec<bool> = pairs.iter().map(|&(a, b)| a.distance(b) < tol).collect();
     let still = mask.iter().filter(|&&k| k).count();
     if still < settings.min_spots || still * 2 < pairs.len() {
@@ -184,18 +207,7 @@ fn object_on_a_still_projector(
     if !spans_half(kept, corr.proj_w, corr.proj_h) {
         return None;
     }
-    if one_move_explains(pairs, &mask, corr, tol) {
-        return None;
-    }
-    let id = Homography::identity();
-    let faces = detect_moved_objects(pairs, tags, &mask, &id, ppc)?;
-    let rms = rms_for_mask(pairs, &mask, &id);
-    res.inliers = still;
-    res.rms_proj_px = rms;
-    res.rms_cam_px = rms / ppc;
-    res.rms_before_proj_px = rms;
-    res.subject = MovedSubject::Object { faces };
-    Some(RealignVerdict::ObjectMoved(res))
+    (!one_move_explains(pairs, &mask, corr, tol)).then_some(mask)
 }
 
 /// The share of all the read dots one move of the projector or the camera must explain
@@ -313,6 +325,14 @@ fn fit_a_moved_projector(
             reason: "The projector's fitted move is larger or more slanted than a bump gives; \
                      scan again."
                 .into(),
+        };
+    }
+    // A room that hardly looks like the scan any more, and dots that show that the projector
+    // stayed: a thing no surface is mapped on moved, and the fit took in some of its dots. A
+    // bumped projector in a dim or plain room scores as low, but leaves no such dots.
+    if cam.score < CAMERA_TRUST && still_projector(pairs, corr, settings).is_some() {
+        return RealignVerdict::ScanAgain {
+            reason: cam.why_not_trusted(),
         };
     }
     res.subject = MovedSubject::Projector;
@@ -513,7 +533,7 @@ mod tests {
         } else {
             Homography::identity()
         };
-        CameraMove::from_measure((h, score, shift_px))
+        CameraMove::from_measure((h, score, shift_px), &RealignSettings::default())
     }
 
     /// The verdict on `pairs`, whose dots are the grid of [`dots`] in order (their faces in
@@ -541,9 +561,10 @@ mod tests {
 
     #[test]
     fn a_camera_move_believed_only_from_a_room_that_still_looks_like_the_scan() {
-        let knocked = CameraMove::from_measure((Homography::identity(), 0.98, 3.0));
+        let s = RealignSettings::default();
+        let knocked = CameraMove::from_measure((Homography::identity(), 0.98, 3.0), &s);
         assert!(knocked.trusted && (knocked.shift_px - 3.0).abs() < 1e-12);
-        let pulled = CameraMove::from_measure((zoomed(1.0, Vec2::new(2.5, 0.0)), 0.6, 2.5));
+        let pulled = CameraMove::from_measure((zoomed(1.0, Vec2::new(2.5, 0.0)), 0.6, 2.5), &s);
         assert!(!pulled.trusted && pulled.shift_px.abs() < 1e-12);
         assert!(
             pulled
@@ -553,13 +574,8 @@ mod tests {
                 .distance(Vec2::new(10.0, 10.0))
                 < 1e-9
         );
-        let still = CameraMove::from_measure((Homography::identity(), 0.98, 0.4));
+        let still = CameraMove::from_measure((Homography::identity(), 0.6, 0.4), &s);
         assert!(still.trusted);
-        // This asserted trust at 0.6 until 2026-12-22. A pulled cabinet's measure can also come
-        // out under a camera pixel, and a repair then rested on it (see
-        // `a_pulled_cabinet_nobody_mapped_never_moves_the_picture`).
-        let hidden = CameraMove::from_measure((Homography::identity(), 0.6, 0.4));
-        assert!(!hidden.trusted);
     }
 
     #[test]
@@ -733,7 +749,10 @@ mod tests {
             .map(|&(x, y, dx, dy)| (Vec2::new(x - dx, y - dy), Vec2::new(x, y)))
             .collect();
         // The camera's measure in that room: 0.8 camera pixels, correlation 0.668.
-        let cam = CameraMove::from_measure((Homography::identity(), 0.668, 0.8));
+        let cam = CameraMove::from_measure(
+            (Homography::identity(), 0.668, 0.8),
+            &RealignSettings::default(),
+        );
         let v = verdict(&pairs, &[None; 21], cam);
         let RealignVerdict::ScanAgain { reason } = &v else {
             panic!("expected scan again, got {v:?}");
@@ -769,6 +788,9 @@ mod tests {
         assert_eq!(r.subject, MovedSubject::Projector);
         let q = r.projector_move.map(Vec2::new(30.0, 20.0)).unwrap();
         assert!(q.distance(keystone.map(Vec2::new(30.0, 20.0)).unwrap()) < 0.5);
+        // The same in a dim room: the dots that stayed do not speak against that one move.
+        let v = verdict(&pairs, &tags, camera(0.0, 0.6));
+        assert!(matches!(v, RealignVerdict::Repaired(_)), "{v:?}");
         // With a camera that is not believed, nothing is repaired, and no cabinet is named.
         let v = verdict(&pairs, &tags, camera(2.5, 0.6));
         assert!(matches!(v, RealignVerdict::ScanAgain { .. }), "{v:?}");
