@@ -285,6 +285,32 @@ fn camera_glare_does_not_hijack_paddle_after_manual_steering() {
 }
 
 #[test]
+fn pass_it_on_lights_the_one_controller_in_the_colour_of_who_has_it() {
+    use lumap_core::arcade::{player_rgb, GameKind};
+    let mut e = Editor::new(demo_project(), None);
+    e.project.game.lightbar.reactive = true;
+    assert!(e.start_room_game_named("pass it on"));
+    assert_eq!(e.builtin_game_kind(), Some(GameKind::PassItOn));
+    let press = ArcadeInput {
+        launch: true,
+        ..ArcadeInput::default()
+    };
+    let t0 = Instant::now();
+    let shown = |e: &Editor| e.game.game_reactive_rgb.unwrap().0;
+    e.tick_builtin_game(t0 + Duration::from_millis(50), press);
+    assert_eq!(shown(&e), player_rgb(1));
+    for k in 2..=16 {
+        e.tick_builtin_game(t0 + Duration::from_millis(k * 50), ArcadeInput::default());
+    }
+    assert_eq!(shown(&e), player_rgb(1), "nobody took it yet");
+    e.tick_builtin_game(t0 + Duration::from_millis(850), press);
+    assert_eq!(shown(&e), player_rgb(2), "the next one pressed: theirs");
+    assert_eq!(e.builtin_game_hud().unwrap().lives, 3);
+    e.stop_builtin_game();
+    assert!(!e.builtin_game_active());
+}
+
+#[test]
 fn exit_game_mode_for_content_stops_game_and_restores_normal_scene() {
     let mut e = Editor::new(demo_project(), None);
     e.start_builtin_game();
