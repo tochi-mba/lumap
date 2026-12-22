@@ -478,6 +478,7 @@ mod multicam_tests {
         corr.proj = vec![[80.0, 45.0]; (W * H) as usize];
         let mut t = two_cameras_with_corr("Main cam, nudge test", "Side cam, backup", corr);
         t.app.editor.show_mode = true;
+        t.app.live.hands.at_the_wall = true;
         let t0 = Instant::now();
         t.app.watch_camera(t0);
         assert!(!t.app.live.moved.lost_proof("Main cam, nudge test"));
@@ -598,6 +599,30 @@ mod multicam_tests {
         assert!(about(hand_at(&mut t, side, 140.0), 0.7));
         // What the main camera said last is not placed any more.
         assert!(!about(hand_at(&mut t, main, 60.0), 0.3));
+    }
+
+    #[test]
+    fn the_second_camera_is_let_go_at_once_when_cameras_go_off_or_nothing_follows_hands() {
+        for (main, side, off) in [
+            ("Main cam, before off", "Side cam, turned off", true),
+            ("Main cam, before hands end", "Side cam, not needed", false),
+        ] {
+            let mut t = live_with_hands(main, side);
+            let t0 = Instant::now();
+            t.app.watch_camera(t0);
+            t.see((5, 0), (0, 0));
+            t.app.watch_camera(t0 + NUDGE_EVERY);
+            assert_eq!(t.app.live.moved.hands_through(), Some(side));
+            if off {
+                t.app.set_camera_busy(None, true);
+            } else {
+                t.app.live.hands.at_the_wall = false;
+            }
+            // Before the next check of the cameras is due.
+            t.app
+                .watch_camera(t0 + NUDGE_EVERY + Duration::from_millis(20));
+            assert_eq!(t.app.live.moved.hands_through(), None, "{side}");
+        }
     }
 
     #[test]

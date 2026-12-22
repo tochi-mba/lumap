@@ -76,10 +76,10 @@ on dimming all the same. A camera that is off is started for this, and the point
 has started; an action camera is never started by itself.
 
 The pointer waits where it was for up to a second, then glides to where the second camera sees your
-hand, so what you hold does not jump. The status line says it: *Hands now through Sofa: the main one
+hand, so it does not jump. The status line says it: *Hands now through Sofa: the main one
 moved.* Put the main camera back and hands go back to it once it has been good for two seconds.
 
-Only the pointer goes over, with what it holds and the menus it opens on the wall. Hand paint,
+Only the pointer goes over. Hand paint,
 signs, zones, lights, shadows and games stay with the main camera and wait for it.
 
 ## Place by light

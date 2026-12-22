@@ -5,7 +5,6 @@
 
 use super::Watch;
 use crate::editor::camera::CameraHub;
-use crate::editor::panels::steps::camera_light::unasked;
 use crate::editor::vision::{self, Seen, Vision, Wants};
 use crate::editor::LumapApp;
 use lumap_core::geom::Vec2;
@@ -53,11 +52,15 @@ impl Watch {
 }
 
 impl LumapApp {
+    /// Whether a live show follows hands at the wall now, and nothing measures the room.
+    fn follows_hands_live(&self) -> bool {
+        self.editor.show_mode && self.live.hands.at_the_wall && !self.optical_scan_active()
+    }
+
     /// Notices that the main camera shows nothing any more, in a live show that follows hands
     /// through it, and has another one looked for at once.
     pub(super) fn watch_feed(&mut self, now: Instant) {
-        let watched =
-            self.editor.show_mode && self.live.hands.at_the_wall && !self.optical_scan_active();
+        let watched = self.follows_hands_live();
         let main = if watched { self.camera_device() } else { None };
         let shows = main
             .as_deref()
@@ -69,7 +72,8 @@ impl LumapApp {
     }
 
     /// How the camera in `slot` is now, for the trust table. One that is off may be started only
-    /// while something follows hands at the wall, and never an action camera nobody asked for.
+    /// while something follows hands at the wall, and never an action camera: its one
+    /// picture is a person's to spend.
     fn how_it_is(&self, slot: &CameraSlot) -> CameraLiveStatus {
         let key = slot.hub_key();
         let stream = self.camera.stream(&key);
@@ -77,7 +81,7 @@ impl LumapApp {
             shows_the_room(&self.camera, &key)
         } else {
             self.live.hands.at_the_wall
-                && !unasked(&self.camera, &key)
+                && !slot.is_actioncam()
                 && self.camera.problem(&key).is_none()
         };
         let lent = self.camera_is_busy(&slot.id) || self.camera_is_busy(&key);
@@ -94,7 +98,7 @@ impl LumapApp {
     /// Chooses who follows hands: `main`, or a second camera while that one is lost in a live
     /// show. The main one has them back once it has been good for two seconds.
     pub(super) fn choose_hands_camera(&mut self, main: Option<&str>) {
-        let follows = self.editor.show_mode && !self.editor.hands.off;
+        let follows = self.follows_hands_live();
         let w = &self.live.moved;
         let lost = main.filter(|_| follows).and_then(|m| {
             if w.untrusted(m) {
@@ -120,15 +124,19 @@ impl LumapApp {
         w.lost_how = how;
     }
 
-    /// Keeps the second camera on and looking for hands, and says that it does.
+    /// Keeps the second camera on and looking for hands, and says that it does. It is let go in
+    /// the frame that nothing follows hands any more, or that the camera is turned off.
     pub(super) fn keep_second_camera(&mut self, now: Instant) {
-        if self.optical_scan_active() {
+        if !self.follows_hands_live() {
+            self.live.moved.end_handover();
             return;
         }
         let Some(second) = self.live.moved.second.clone() else {
             return;
         };
         let Some(stream) = self.camera.ensure(&second.key, now) else {
+            // Turned off, lent or starting again: the worker would hold its stream open.
+            self.live.moved.backup_worker = None;
             return;
         };
         let delay = self.editor.scans.lag(&second.key).unwrap_or_default();
@@ -224,7 +232,8 @@ impl LumapApp {
     /// camera before it had one, and what it holds is not let go.
     pub(in crate::editor) fn wait_for_the_hand(&mut self, camera: &str, now: Instant) {
         let w = &self.live.moved;
-        if self.editor.hands.trying || self.is_at_the_desk(camera) {
+        let followed = self.live.hands.at_the_wall && !self.editor.hands.trying;
+        if !followed || self.is_at_the_desk(camera) {
             return;
         }
         if let Some(places) = w.swap.waits(camera, w.is_second(camera), now) {

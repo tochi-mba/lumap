@@ -56,3 +56,49 @@ No test covers: a second camera that is off and is started; `hand_from_second` c
 
 ## Changelog line
 In a live show, when the main camera is knocked, unplugged or freezes, a second camera from the scan follows your hand in its place: the pointer glides over, the status line says so, and hands go back once the main camera is good again.
+
+## Second reading
+
+Read 2026-12-22 against the source, by somebody who did not write it. Nothing was built or run except `rustfmt --check` and `todo.py check`.
+
+**Fixed, in one commit**
+- A second camera that lumap had started stayed on after nothing followed hands any more, until the main camera was back: `choose_hands_camera` asked for a live show and *Follow hands*, not for something that follows hands. Now `follows_hands_live` decides, and the handover ends in the same frame.
+- *Turn the camera off* closed the second camera in the hub, but its worker held the stream for up to half a second longer, and for as long as a check of the wall lasted. The worker now goes in the same frame.
+- A spent action camera that was off counted as one that may be started, and after a battery change that costs its one picture. An action camera that is off is now never started.
+- The pointer no longer waits where it was when nothing follows hands (*Follow hands* just switched off).
+- The guide said that the pointer keeps what it holds and its menus. In a live show menus, wall buttons, grabbing and corners are paused, so those words are gone.
+- The nudge test sets `at_the_wall`, as a show that follows hands has it. New test: `the_second_camera_is_let_go_at_once_when_cameras_go_off_or_nothing_follows_hands`.
+
+**What was asked**
+1. *Cameras that start by themselves.* Only a *Second view* camera that looks at the wall and has its own map from the scan, on an enabled projector, in a live show that follows hands, while the main one is lost. A USB, phone or network camera is started, with its kept password; an address that waits for a person's yes still waits, because the hub's opener refuses it. *Turn the camera off* and lending win twice: `how_it_is` refuses a busy camera, and `CameraHub::ensure` gives nothing for a lent one. "Off" for one camera alone exists only as lending; one that is merely not in use is started. *Camera on* lists every camera that sends pictures, so it is true that the second one is on; what it is used for is overstated (on the to-do).
+2. *Light off people.* `beams.rs` and `lumap_session::beam` are untouched. The hub keeps one stream a camera; the handover's `ensure` and the beam's come in the same frame with the same time; pictures are read as "the latest" and not taken away; no exposure is set (`set_the_camera_for_hands` takes the desk's or the wall's worker only); the handover never closes or restarts a stream, and the beam asks for its own each frame. What remains is processor time for one more hand model: a late judgement leaves the projector dark, which is the safe side. Measure it on the rig.
+3. *Scan map without a quick check.* A camera moved more than 12 px while it was off is believed, and the pointer is then in the wrong place: `camera-second-one-moved-far-is-not-believed`. In a live show the pointer draws the ring, shakes a snow dome and counts as somebody in the room, and nothing else. Signs, the fist, Blackout, cues, zones and paint read the main camera's report alone, and stay with it, also while it is knocked.
+4. *A lingering pinch* cannot drag or paint: hand paint does not read the pointer, and corners, grabbing and menus are paused in a live show.
+5. *Flapping.* A main camera that is good and bad every second stays lost: it needs two seconds on end, by both checks. One handover, one line. A second camera that fails is chosen again about once a second: `camera-second-one-that-fails-is-left-to-rest`.
+6. *Tests.* The nudge test compares the exact words; that is stricter than before. The hub calls a camera quiet after 3 s without a picture, and only looks when `ensure` is called with that time. The side camera is asked at 0.5, 1.0 and 2.5 s and gets a new picture before each, and is not asked at 3.1 s; the main one is never asked by these tests. So neither goes quiet, and frozen needs 30 equal pictures. The numbers of the glide, the feed and the map (0.3 and 0.7 across) were worked by hand and hold.
+7. *Held files* are untouched. No file is over 1000 lines. No new name for `docs/ordinary-names.txt` was found, but `cargo xtask docs` has to be run and says for certain.
+
+**Merging with this crew's other two** (`git merge-tree`; each merges with this branch without a conflict)
+- `w4/game-mode-follows-hands-by-itself`: git says nothing and the result is wrong. In `watching.rs`, `asked`, change `self.live.hands.at_the_wall = hands;` to `self.live.hands.at_the_wall = used && !off;`. Else a second camera is started for a game that never hears it.
+- `w4/hands-off-switch-while-live`: nothing to change. This branch no longer reads `hands.off` itself; `at_the_wall` has it from `off` in `asked`, which that branch sets from `hands_on()`.
+- Those two conflict with each other in `live_hands.rs` and `live_hands_tests.rs`. In the tests keep both sides. In `live_hands.rs` keep the game branch's `for_the_show`, `only_for_a_game` and `without_hands`, and write:
+
+```rust
+    pub(super) fn for_the_game<'a>(&self, seen: &'a Seen) -> Cow<'a, Seen> {
+        let off = !self.editor.hands_on();
+        if !(off || self.editor.hands.trying) {
+            return Cow::Borrowed(seen);
+        }
+        let mut heard = without_hands(seen).into_owned();
+        if off {
+            heard.depth.hands.clear();
+        }
+        Cow::Owned(heard)
+    }
+```
+
+  and in `hand_cursor`: `if !self.editor.hands_on() || self.only_for_a_game(seen) || !self.allow_hand_cursor(seen) {`.
+
+**Watch when it compiles**: the borrows in `choose_hands_camera` (`w` across `end_handover`) and `wait_for_the_hand`; the closure `other` in `keep_second_camera`, used before `stream` moves; clippy on the three-part rank in `second_camera`. The app tests start a real vision worker and sleep 1.1 s of real time. On a loaded computer the first one is the likeliest to be late: more than a second between `carry_over` and the two reads after it fails it.
+
+Verdict: ready for the lane, with doubts (a second camera moved far is believed, and one that fails is asked again every second: both are to-dos, and should be done before this is tried with a network camera or in front of people)
