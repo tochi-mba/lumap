@@ -519,9 +519,13 @@ fn pending_phone_rows(ui: &mut egui::Ui, pending: &[PendingPhoneRow]) {
 fn known_phone_rows(ui: &mut egui::Ui, phones: &[KnownPhoneRow]) {
     if phones.is_empty() {
         ui.label(
-            RichText::new("No phones remembered yet. Scan the code or enter a PIN on a phone.")
-                .weak()
-                .small(),
+            RichText::new(
+                "No phones remembered yet. The code above lets a phone in, but lumap does not \
+                 remember it. For that, press Make 10-minute PIN and type the PIN on the phone, \
+                 under More, This phone.",
+            )
+            .weak()
+            .small(),
         );
     } else {
         for phone in phones {

@@ -2,9 +2,9 @@
 id: a-program-cannot-remove-the-owners-phone
 title: A program with the full link cannot remove the owner's remembered phone
 status: open
-priority: 2
+priority: 1
 area: remote
-files: []
+files: [crates/lumap-control/src/web/phones/http.rs, crates/lumap-control/src/web/let_in_tests.rs]
 depends: []
 added: 2026-12-22
 ---
@@ -16,3 +16,5 @@ Found by reading, 2026-12-22 (while writing only-a-person-lets-a-phone-in). `/ap
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, second reading of only-a-person-lets-a-phone-in): priority 1, because the owner's phone is thrown out as often as the program likes, and every "do it on a phone lumap knows" then has no phone. Take the second choice: `may_let_in` for removing a phone that is not a Guest or Game one, and for `/api/phones/deny` too. Deny matters because a program that also has a Full invitation's code can turn the real phone away and wait in its place under the same name; the two digits then differ (a bare token no longer reads them), so a person who compares them still sees it. Party's over stays open to a full link.

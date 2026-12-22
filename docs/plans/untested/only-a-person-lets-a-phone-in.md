@@ -101,3 +101,76 @@ hands stay "on" with nothing ticking them down.
 ## Left on the to-do
 
 Nothing.
+
+## Second reading 2026-12-22
+
+By an agent that did not write it. No Rust was compiled or run. Verdict: ready for the lane.
+
+**The chain of trust.** From a fresh lumap with no remembered phone, every way to become remembered:
+
+| Way | Roles | Who acts, by what proof | Can it start with no person at the computer? |
+|---|---|---|---|
+| *Allow* in lumap's window | Full, Show | a person's own click | closed: `controllers.rs`, `refuse_all_but_a_person` at *Allow* |
+| `POST /api/phones/allow` | Full, Show | a remembered Full phone's own key | closed: `may_let_in` in `phones/http.rs` |
+| A 10-minute PIN typed at `/api/pair` | any | whoever types it; it is made only in lumap's window | **open to the lab, or a phone's pointer or keyboard**: *Make 10-minute PIN* takes any click |
+| Guessing that PIN | any | nobody | **open by luck**: at most 1 in 62 000 in its 10 minutes from 254 addresses |
+| An open Room, Guest or Game invitation | that role | nobody after the link was made; its code is the proof | **open for Room, Guest and Game**; never Full or Show (`requires_approval`) |
+| The session's PIN, or the QR code's link | none | - | closed: they give the bare token and no phone id |
+| An MCP key, OSC, MIDI, the command bus | none | - | closed: none reaches the phone store |
+| `phones.json` edited, a remembered phone's cookie copied | any | whoever has the computer or the phone | open, and not lumap's to close |
+
+**Can something that began without a person become a remembered Full phone, or pass for a person?**
+
+- With the bare Full token alone: no. It cannot allow, make an invitation or make a PIN.
+- Through the lab or a phone's pointer: yes, by making a PIN or invitation. The lab reads it from the window. A
+  phone's token alone shows it no picture of lumap's window, but `/api/companion/view.png` is the room camera's
+  picture, and a PIN 32 points high on a laptop in view might be read there. Commit a61bfdd1 (another branch) closes
+  making both.
+- Through a **Room invitation**: not to Full, but it passes for a person here, because
+  `companion_asker_for` gives a remembered Room phone `CompanionAsker::Phone`. What it gains over the bare Room
+  token: ends *Friends are here*; sends words for the wall while friends are here; says yes or no to what the
+  companion asked, by button and by typing. It does not gain recording (`/record/` is not in the Room's
+  addresses), *Allow*, windows, the Co-Pilot's cards, or *Noted* (Full and Show links, on another branch, and
+  open to a bare token there, so it is no person test). Commit 5212f74d (companion-yes-needs-the-owner) makes the
+  Room phone a `RoomPhone` that `may_say_yes` refuses; `friends_refusal` asks the same function, so landing it
+  closes all three. `ERR_FRIENDS_FROM_A_LINK` and `ERR_WORDS_FROM_A_LINK` must then say "with the Full remote":
+  their advice, "open an invitation on it", would be false for a Room invitation.
+- **By fooling the person at *Allow***: was open, and is fixed here. The bare token could read every waiting
+  phone's two digits (`GET /api/phones`) and turn phones away. With the invitation's code as well, a program could
+  ask again and again until it drew the real phone's digits, under the same name, and then deny the real one. The
+  person compared the digits, and they matched. A caller that may not allow now gets the list without the digits.
+  Denying is still open: `a-program-cannot-remove-the-owners-phone`, now priority 1.
+
+**The guard.** The caller is found by the SHA-256 (or HMAC) of the key it shows, compared in constant time with every
+phone's (`verify_token`). A forgotten phone fails there, and `is_revoked` asks again just before the approval; the
+moment between those two locks is left, and is harmless. No route changes a role, so none can be lowered under it. A
+waiting phone cannot allow itself: its record is made only inside `approve`, and its claim secret is hashed into the
+waiting entry, never into `phones`. The role comes from the invitation; the request body has no field for one, so
+nothing raises it. A request that shows both the bare token in `?token=` and a cookie counts as the bare token: it
+refuses too much, never too little, and the page sends none.
+
+**The owner's first phone.** The way in is not said where the QR code is. The one sentence that spoke of it was false
+("No phones remembered yet. Scan the code or enter a PIN on a phone."): a scanned phone is never remembered. It now
+names the way. The line under the code itself is a new to-do, `the-first-phone-is-told-how-to-get-a-name`,
+priority 1. On the phone the refusals are right and complete. The live panel (`show_mode.rs`) shows the code but has
+neither *Allow* nor *Make 10-minute PIN*.
+
+**For whoever merges 682618a1 and a61bfdd1.** This guard is the fuller one: it also asks for the Full role by itself and
+that the phone is still remembered. From 682618a1 drop, in `phones/http.rs`, the constant `A_LINK_LETS_NOBODY_IN`, the
+arm `("POST", "/api/phones/allow") if caller.is_none()` with its comment, and the second `caller` parameter; in
+`phones_owner_tests.rs` its whole hunk (its `redeem_pin` call lacks the `PinFrom` this base needs, so it would not
+compile). Keep its CHANGELOG and plan words that are not about Allow. From a61bfdd1 keep every guard. In
+`controllers.rs` put its `if held && !refuse_all_but_a_person(..)` round this branch's `big_pin` line, not round
+`ui.monospace`, and keep the guard at *Allow*, which that branch lacks. In its `remote_hands_tests.rs`, change
+`query_by_label_contains(" PIN: ")` to `" PIN:"`: the label now ends at the colon, so its last check would fail.
+
+**The tests.** `a_program_...`, `a_phone_removed_...`, `a_phone_that_has_the_pointer_...` and the changed step fail without
+the change; `the_computer_or_a_known_full_phone_...` is a guard, as the writer says. New:
+`only_a_known_full_phone_reads_the_two_digits_a_person_compares`, which fails without this reading's fix. All but
+`a_phone_removed_...` (which must catch a race, so it calls the handler) go through the real socket or the real card.
+
+**For the lane.** First `cargo nextest run -p lumap-control --all-features -E 'test(/let_in|phones/)'`, then
+`cargo nextest run -p lumap-app --all-features -E 'test(/lets_no_phone_in|known_phones_card/)'`. Most likely to fail:
+the closure that moves `applied` in `known_phones_tests.rs`; the row of the *Known phones* card, whose sentence is
+longer now, in any picture test of it; `handle_phones_admin` with seven arguments, which is clippy's limit and passes.
+`controllers.rs` has 964 lines.

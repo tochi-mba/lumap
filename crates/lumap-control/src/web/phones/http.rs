@@ -130,11 +130,21 @@ fn handle_phones_admin(
         return jresp(403, &json!({ "error": "forbidden" }), None);
     }
     match (method, path) {
-        ("GET", "/api/phones") => jresp(
-            200,
-            &json!({ "ok": true, "phones": store.list_phones(now), "pending": store.list_pending(now) }),
-            None,
-        ),
+        ("GET", "/api/phones") => {
+            let mut pending = store.list_pending(now);
+            // The two digits are what a person compares before Allow. A program that could read
+            // the real phone's would ask again until it had the same, and turn the real one away.
+            if !may_let_in(store, caller) {
+                for p in &mut pending {
+                    p.code.clear();
+                }
+            }
+            jresp(
+                200,
+                &json!({ "ok": true, "phones": store.list_phones(now), "pending": pending }),
+                None,
+            )
+        }
         ("POST", "/api/phones/party-over") => jresp(
             200,
             &json!({ "ok": true, "revoked": store.party_over(now) }),

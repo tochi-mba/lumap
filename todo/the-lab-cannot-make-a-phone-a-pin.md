@@ -4,7 +4,7 @@ title: The lab or a phone's pointer cannot make a PIN or an invite link in lumap
 status: open
 priority: 2
 area: security
-files: []
+files: [crates/lumap-app/src/editor/panels/steps/controllers.rs, crates/lumap-app/src/editor/panels/steps/invite_links.rs]
 depends: []
 added: 2026-12-22
 ---
@@ -16,3 +16,5 @@ Found by reading, 2026-12-22 (while writing only-a-person-lets-a-phone-in; decis
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, second reading of only-a-person-lets-a-phone-in): commit a61bfdd1 (remote-keyboard-cannot-press-yes-in-lumap, another branch, not landed) puts `refuse_all_but_a_person` on *Make 10-minute PIN*, *Make an invite link* and *Hold to show PIN*. When it has landed, what is left is *Copy invite link* and the text of a PIN or link that is already on the card, which the lab can read. UI/UX: a refused press says why on the status line, as Allow does; no new words.

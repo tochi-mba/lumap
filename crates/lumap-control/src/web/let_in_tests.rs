@@ -148,3 +148,21 @@ fn a_phone_removed_while_its_request_was_on_its_way_lets_nobody_in() {
     assert_eq!(status, 403, "{said}");
     assert_eq!(let_in(&server, &waiting), None);
 }
+
+#[test]
+fn only_a_known_full_phone_reads_the_two_digits_a_person_compares() {
+    let server = RemoteServer::bind(0).unwrap();
+    let waiting = wait_to_join(&server, RemoteRole::Full);
+    let code = server.phones().list_pending(unix_secs())[0].code.clone();
+    let read = |headers: &str| {
+        let (status, _, said) = http(local(&server), "GET", "/api/phones", headers, "");
+        assert_eq!(status, 200, "{said}");
+        let said: Value = serde_json::from_str(&said).unwrap();
+        said["pending"][0].clone()
+    };
+    let program = read(&bearer(server.token()));
+    assert_eq!(program["pending_id"], waiting.id.as_str());
+    assert_eq!(program["code"], "", "a program cannot copy them");
+    let phone = read(&known_phone(&server, RemoteRole::Full));
+    assert_eq!(phone["code"], code.as_str());
+}
