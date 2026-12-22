@@ -38,6 +38,7 @@ mod list_limit_tests;
 mod names;
 pub mod netcam;
 pub mod netcam_discover;
+mod netcam_moves;
 pub mod netcam_probe;
 pub mod netcam_wakeup;
 mod parse;
@@ -47,6 +48,7 @@ mod quiet_tests;
 mod reap;
 #[cfg(test)]
 mod reap_tests;
+mod remembered;
 mod reopen;
 mod source;
 #[cfg(test)]
@@ -82,6 +84,11 @@ pub use netcam_probe::{
 pub(crate) use parse::explain;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
 pub use power::TURNED_OFF;
+pub use remembered::{
+    forget_password, keep_password, kept_places, name_of, password_news, password_state, place_of,
+    places_of, probe_remembered, try_password_again, use_store, PasswordNews, PasswordState,
+    PasswordStore, PASSWORD_REFUSED_MSG, STORE_SILENT_MSG,
+};
 pub use reopen::{
     Pause, Reopener, FIRST_PICTURE, FIRST_RETRY, LOOK, QUIET, QUIET_STEADY, SLOWEST_RETRY, STEADY,
 };

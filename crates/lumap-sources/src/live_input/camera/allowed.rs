@@ -162,6 +162,17 @@ pub fn refusal(scope: u64, device: &str) -> Option<String> {
     (!lock(rules()).may(scope, &calls)).then(|| WAITING_FOR_YOU.to_string())
 }
 
+/// True when a person allowed an address at `place` (scheme, host and port, as
+/// [`super::place_of`] writes it) for `scope`.
+pub(super) fn has_a_yes_at(scope: u64, place: &str) -> bool {
+    match lock(rules()).allowed.get(&scope) {
+        Some(allowed) => allowed
+            .iter()
+            .any(|a| super::place_of(a).as_deref() == Some(place)),
+        None => scope != 0,
+    }
+}
+
 /// Says which cameras a person said no to for `scope`, each by every address it is called at with
 /// a space between. They are as closed as one nobody answered about, and nothing asks for them.
 pub fn refused(scope: u64, cameras: &BTreeSet<String>) {

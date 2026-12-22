@@ -41,6 +41,7 @@ fn test_config_with_ports(scan_ports: Vec<u16>) -> ProbeConfig {
         http_cgi_port: 0,
         generalplus_ports: (0, 0),
         scope: 0,
+        only_this_address: false,
     }
 }
 
