@@ -419,7 +419,7 @@ impl Editor {
             let aside = self.path.as_deref().is_some_and(|p| {
                 autosave::is_replaced(p, &before)
                     || autosave::is_other(p, &before)
-                    || autosave::fallback_path(p).as_ref() == Some(&before)
+                    || autosave::safety_copies(p).any(|copy| copy == before)
             });
             if aside && self.autosaved.as_ref() != Some(&before) && self.wrote_autosave(&before) {
                 autosave::remove(&before);

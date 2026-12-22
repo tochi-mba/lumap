@@ -16,6 +16,7 @@
 //! saving editor's next autosave does not write over it, and offered at the next open.
 
 use lumap_core::project::{Project, ProjectError};
+use std::cell::LazyCell;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -109,17 +110,22 @@ const ASIDE_MAX: u32 = 20;
 /// deleted, so nobody is asked about it. With none beside the file, the first autosave set aside
 /// when another show was saved over it ([`replaced_path`]) is offered, by the same rule, and
 /// then the first set aside because another editor saved this file ([`other_path`]). One kept in
-/// lumap's own folder because the show's folder could not be written ([`fallback_path`]) is
+/// lumap's own folder because the show's folder could not be written ([`safety_copies`]) is
 /// offered like the one beside the file, and before it when it was written later.
 pub fn recoverable(project: &Path) -> Option<PathBuf> {
-    let beside = offered(project, autosave_path(project));
-    let own_folder = fallback_path(project).and_then(|kept| offered(project, kept));
-    newer(beside, own_folder).or_else(|| {
-        (1..=ASIDE_MAX)
-            .map(|n| replaced_path(project, n))
-            .chain((1..=ASIDE_MAX).map(|n| other_path(project, n)))
-            .find_map(|aside| offered(project, aside))
-    })
+    // Read once at most, and only when there is something to compare it with: the folder of the
+    // show may be one that takes long to say that it is away.
+    let saved = LazyCell::new(|| Project::load(project).ok());
+    let beside = offered(&saved, autosave_path(project));
+    safety_copies(project)
+        .filter_map(|kept| offered(&saved, kept))
+        .fold(beside, |best, kept| newer(best, Some(kept)))
+        .or_else(|| {
+            (1..=ASIDE_MAX)
+                .map(|n| replaced_path(project, n))
+                .chain((1..=ASIDE_MAX).map(|n| other_path(project, n)))
+                .find_map(|aside| offered(&saved, aside))
+        })
 }
 
 /// The one of two autosaves on offer that was written last: the one in lumap's own folder was
@@ -134,7 +140,7 @@ fn newer(beside: Option<PathBuf>, own_folder: Option<PathBuf>) -> Option<PathBuf
 
 /// The folder in lumap's own folder where a show's safety copy is kept while the folder of the
 /// show cannot be written.
-const FALLBACK_DIR: &str = "safety-copies";
+pub const FALLBACK_DIR: &str = "safety-copies";
 
 /// Where the autosave of `project` is kept when it cannot be written beside the show: in
 /// lumap's own folder, under the file's name and a number made from where the file is, so two
@@ -143,9 +149,26 @@ pub fn fallback_path(project: &Path) -> Option<PathBuf> {
     fallback_path_from(crate::settings::settings_path(), project)
 }
 
-/// The two places this show's autosave is written to: beside it, and in lumap's own folder.
+/// Every name a safety copy of `project` may have in lumap's own folder: [`fallback_path`], then
+/// the same with `-2`, `-3` and on. A copy that is somebody's (opened in place of a show that does
+/// not open, on offer, or another window's) is never written over: the next one takes the first
+/// name that is free.
+pub fn safety_copies(project: &Path) -> impl Iterator<Item = PathBuf> {
+    let first = fallback_path(project);
+    (1..=ASIDE_MAX).filter_map(move |n| {
+        let first = first.as_ref()?;
+        if n == 1 {
+            return Some(first.clone());
+        }
+        let name = first.file_name()?.to_string_lossy();
+        let stem = name.strip_suffix(".autosave")?;
+        Some(first.with_file_name(format!("{stem}-{n}.autosave")))
+    })
+}
+
+/// Every place this show's autosave is written to: beside it, and in lumap's own folder.
 pub fn written_places(project: &Path) -> impl Iterator<Item = PathBuf> {
-    std::iter::once(autosave_path(project)).chain(fallback_path(project))
+    std::iter::once(autosave_path(project)).chain(safety_copies(project))
 }
 
 /// [`fallback_path`] beside the settings file `settings`.
@@ -167,9 +190,12 @@ pub fn fallback_path_from(settings: Option<PathBuf>, project: &Path) -> Option<P
     )
 }
 
-/// `auto` when it is a file holding another show than `project` does; one with nothing of its
-/// own is deleted.
-fn offered(project: &Path, auto: PathBuf) -> Option<PathBuf> {
+/// `auto` when it is a file holding another show than the show's own file does (`saved`, `None`
+/// when that cannot be read); one with nothing of its own is deleted.
+fn offered<F: FnOnce() -> Option<Project>>(
+    saved: &LazyCell<Option<Project>, F>,
+    auto: PathBuf,
+) -> Option<PathBuf> {
     if !auto.is_file() {
         return None;
     }
@@ -181,7 +207,7 @@ fn offered(project: &Path, auto: PathBuf) -> Option<PathBuf> {
             return None;
         }
     };
-    if Project::load(project).is_ok_and(|saved| saved == kept) {
+    if matches!(&**saved, Some(show) if *show == kept) {
         remove(&auto);
         return None;
     }

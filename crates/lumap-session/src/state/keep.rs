@@ -268,8 +268,8 @@ impl Editor {
         let open = self.for_the_file(&self.project);
         // Only the copy that is this editor's latest: one left from before a later copy beside the
         // show lacks what that one holds, and would be offered in its place as the newer.
-        let held = crate::autosave::fallback_path(path)
-            .filter(|kept| self.autosaved.as_ref() == Some(kept) && self.wrote_autosave(kept))
+        let held = crate::autosave::safety_copies(path)
+            .find(|kept| self.autosaved.as_ref() == Some(kept) && self.wrote_autosave(kept))
             .and_then(|kept| Project::load(&kept).ok());
         let show = if let Some(held) = &held {
             let mut show = held.clone();

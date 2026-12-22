@@ -214,6 +214,42 @@ fn the_autosave_of_a_damaged_show_is_offered_and_opens_without_touching_the_file
 }
 
 #[test]
+fn a_safety_copy_opened_while_the_folder_is_away_is_kept_in_a_new_file_beside_it() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let stick = dir.path().join("stick");
+    let path = stick.join("Birthday.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let copy = crate::autosave::fallback_path(&path).unwrap();
+    let mut kept = demo_project();
+    kept.name = "From the safety copy".into();
+    crate::autosave::write(&kept, &copy, &crate::autosave::writer_id()).unwrap();
+    let bytes = std::fs::read(&copy).unwrap();
+    std::fs::rename(&stick, dir.path().join("unplugged")).unwrap();
+
+    let mut h = started(&path, false);
+    let button = card(&h).autosave_button().unwrap();
+    click(&mut h, &button);
+    settle(&mut h);
+    let editor = &mut h.state_mut().editor;
+    assert_eq!(editor.project.name, "From the safety copy");
+    assert!(editor.edit(|p| p.name = "Edited since".into()));
+    let later = std::time::Instant::now() + std::time::Duration::from_mins(1);
+    assert!(editor.maybe_autosave(later));
+    settle(&mut h);
+    // On the screen, with the folder's name.
+    let said = h.state().panels.error.clone().unwrap();
+    assert!(said.contains(crate::autosave::FALLBACK_DIR), "{said}");
+    let new = crate::autosave::safety_copies(&path).nth(1).unwrap();
+    assert_eq!(
+        lumap_core::project::Project::load(&new).unwrap().name,
+        "Edited since"
+    );
+    assert_eq!(std::fs::read(&copy).unwrap(), bytes);
+    assert!(!stick.exists());
+}
+
+#[test]
 fn an_earlier_version_of_a_damaged_show_is_offered_and_opens_without_touching_the_file() {
     let _settings = settings_guard();
     let (_dir, path) = birthday(Some(NOT_A_SHOW));

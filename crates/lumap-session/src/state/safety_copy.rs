@@ -6,15 +6,23 @@
 //! wait that doubles from 5 seconds to 5 minutes, and it is said once, with what to do. When
 //! the folder can be written again the copy goes back beside the show by itself. During a show a
 //! folder that failed is not tried at all until the show ends.
+//!
+//! A copy that is somebody's is never written over, the one a person opened because the show's
+//! folder is away above all: this editor's goes beside it under the next free name
+//! (`autosave::safety_copies`).
 
 use super::Editor;
-use crate::autosave::{self, Backoff, LONGEST_RETRY};
+use crate::autosave::{self, Backoff, FALLBACK_DIR, LONGEST_RETRY};
 use lumap_core::project::{Project, ProjectError};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// What every notice about a safety copy that cannot be written starts with.
 pub const CANNOT: &str = "lumap cannot save a safety copy";
+
+/// Why nothing is written beside a show whose folder is away. Making the folder anew would put the
+/// copy where nobody looks: under the drive, once that is plugged in again.
+const AWAY: &str = "the show's folder is not there";
 
 /// Said on the status line when the folder of the show can be written again.
 pub const SAVED_AGAIN: &str = "Safety copy saved";
@@ -38,19 +46,24 @@ pub struct Trouble {
 }
 
 impl Trouble {
-    /// True when the person is to be told: not told yet, and either it failed twice or the work
-    /// is kept nowhere.
-    fn to_say(&self) -> bool {
-        !self.said && (self.tries > 1 || self.kept_in.is_none())
+    /// True when the person is to be told: not told yet, and either it failed twice, or the work
+    /// is kept nowhere, or the show's own file did not open either (`opened`).
+    fn to_say(&self, opened: bool) -> bool {
+        !self.said && (opened || self.tries > 1 || self.kept_in.is_none())
     }
 
     /// The notice for the person: what is wrong, that the work is safe, and what to do.
     pub fn notice(&self) -> String {
         if self.kept_in.is_some() {
+            let why = if self.why == AWAY {
+                "its folder is not there (a drive unplugged, or a network folder that is away)"
+            } else {
+                "the folder cannot be written (or the disk is full)"
+            };
             format!(
-                "{CANNOT} next to your show: the folder cannot be written (or the disk is \
-                 full). Your work is still open. The safety copy is now kept in lumap's own \
-                 folder. To keep the show, use Save As and choose another folder."
+                "{CANNOT} next to your show: {why}. Your work is still open. The safety copy is \
+                 now kept in lumap's own folder, {FALLBACK_DIR}. To keep the show, use Save As and \
+                 choose another folder."
             )
         } else {
             format!(
@@ -128,7 +141,8 @@ impl Editor {
         if self.show_mode {
             return;
         }
-        let Some(trouble) = self.safety.as_mut().filter(|t| t.to_say()) else {
+        let opened = self.file_did_not_open;
+        let Some(trouble) = self.safety.as_mut().filter(|t| t.to_say(opened)) else {
             return;
         };
         trouble.said = true;
@@ -151,8 +165,10 @@ impl Editor {
         if !self.waits_to_retry(beside, now) {
             // Another window's copy that would not move is never written over (an untitled
             // show has no such place, `make_way_for_autosave`).
-            let theirs = self.path.is_some() && beside.is_file() && !self.wrote_autosave(beside);
-            let written = if theirs {
+            let theirs = || self.path.is_some() && beside.is_file() && !self.wrote_autosave(beside);
+            let written = if self.folder_is_away() {
+                Err(AWAY.to_string())
+            } else if theirs() {
                 Err("another window's copy is there and cannot be moved".to_string())
             } else {
                 autosave::write(file, beside, &self.autosave_id).map_err(|e| e.to_string())
@@ -175,6 +191,15 @@ impl Editor {
         }
         trouble.kept_in.clone_from(&kept);
         kept.ok_or_else(|| trouble.notice())
+    }
+
+    /// True when the show's folder is not there. For a show whose own file did not open, also
+    /// when that file is not there: an unplugged drive can leave an empty folder in its place.
+    fn folder_is_away(&self) -> bool {
+        self.path.as_deref().is_some_and(|path| {
+            let folder = path.parent().filter(|p| !p.as_os_str().is_empty());
+            folder.is_some_and(|f| !f.is_dir()) || (self.file_did_not_open && !path.is_file())
+        })
     }
 
     /// True while a show runs whose folder has failed, before or during it: `beside` and the
@@ -234,9 +259,8 @@ impl Editor {
         }
         // Asked of the disk and not of the trouble: one written earlier is there still when a
         // later try in that folder failed too.
-        let kept = self.path.as_deref().and_then(autosave::fallback_path);
-        if let Some(kept) = kept.filter(|k| self.recovery.as_ref() != Some(k)) {
-            if self.wrote_autosave(&kept) {
+        for kept in self.path.iter().flat_map(|p| autosave::safety_copies(p)) {
+            if self.is_mine_to_write(&kept) {
                 autosave::remove(&kept);
             }
         }
@@ -246,15 +270,24 @@ impl Editor {
         }
     }
 
-    /// Writes the copy in lumap's own folder. `None` when there is none, when it will not be
-    /// written, or when the file there is somebody else's unsaved work.
+    /// True when the safety copy `kept` holds this editor's own work and nobody still has to
+    /// decide about it: it is neither on offer nor the one opened in place of the show.
+    fn is_mine_to_write(&self, kept: &Path) -> bool {
+        self.recovery.as_deref() != Some(kept)
+            && !self.is_opened_autosave(kept)
+            && self.wrote_autosave(kept)
+    }
+
+    /// Writes the copy in lumap's own folder: over this editor's own, else under the first free
+    /// name, never over one that is somebody else's. `None` when lumap has no folder, when it
+    /// will not be written, or when every name is taken.
     fn keep_in_own_folder(&self, file: &Project) -> Option<PathBuf> {
-        let kept = autosave::fallback_path(self.path.as_deref()?)?;
-        let taken = self.recovery.as_ref() == Some(&kept)
-            || (kept.is_file() && !self.wrote_autosave(&kept));
-        if taken {
-            return None;
-        }
+        let path = self.path.as_deref()?;
+        let kept = autosave::safety_copies(path)
+            .find(|copy| self.is_mine_to_write(copy))
+            .or_else(|| {
+                autosave::safety_copies(path).find(|copy| copy.symlink_metadata().is_err())
+            })?;
         match autosave::write(file, &kept, &self.autosave_id) {
             Ok(()) => Some(kept),
             Err(e) => {
@@ -269,3 +302,8 @@ impl Editor {
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 #[path = "safety_copy_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "opened_copy_tests.rs"]
+mod opened_copy_tests;

@@ -130,9 +130,12 @@ fn try_again_does_not_wait_and_a_save_elsewhere_ends_the_notice() {
 fn with_nowhere_to_keep_the_copy_it_is_still_not_tried_every_frame() {
     let dir = tempfile::tempdir().unwrap();
     let (mut e, path, start) = in_a_folder_that_cannot_be_written(dir.path());
-    // The file in lumap's own folder is somebody's unsaved work, still on offer: not written over.
+    // Every name in lumap's own folder holds somebody's unsaved work, one still on offer: none is
+    // written over.
     let kept = autosave::fallback_path(&path).unwrap();
-    autosave::write(&demo_project(), &kept, "another lumap").unwrap();
+    for taken in autosave::safety_copies(&path) {
+        autosave::write(&demo_project(), &taken, "another lumap").unwrap();
+    }
     e.offer_recovery(kept.clone());
     let (tried_at, notices) = run(&mut e, start, Duration::ZERO, Duration::from_mins(10));
     assert_eq!(tried_at, [10, 15, 25, 45, 85, 165, 325]);

@@ -433,6 +433,12 @@ and longer waits, up to every 5 minutes, and when it works the status line says 
 saved*. During a show it leaves that folder alone until the show ends, so the picture never waits for
 it more than once; what you change live is in the safety copy and goes into the show's file then.
 
+A safety copy you open because the show's folder is away (an unplugged drive, a network folder that
+is gone) is never written over. What you change goes into a new copy beside it in `safety-copies`,
+lumap says so, and the newest copy is offered the next time you start lumap with that show. lumap
+does not make the missing folder again by itself. **Save As** to a folder you choose, and the copies
+you worked in go once that file is written.
+
 If **Save** says the file is in use by another program, a sync tool such as OneDrive or an
 antivirus was holding it: lumap has already tried three times over about a second (once during a
 show, so the picture never waits for it). Wait a moment and press Save again, or save somewhere
