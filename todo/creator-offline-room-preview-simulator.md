@@ -8,7 +8,6 @@ files: [crates/lumap-app/src/editor/panels/show_mode.rs, crates/lumap-app/src/ed
 depends: []
 added: 2026-12-18
 ---
-
 Creators building a multi-surface film or Blender VJ show in another app often work during the day, on a laptop away from the projector, or want to iterate rapidly without waking up the whole room. lumap already has Practice Wall view and the saved room scan photo, so creators should be able to drop any rendered video/PNG or Story Pack onto Practice Wall and see realistic projected lighting on their actual room immediately.
 
 Add a zero-projector **Preview Film on My Real Room** workflow:
@@ -100,3 +99,5 @@ show*; 3. the CLI.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, lane-text): 2026-12-22: the word is Practice wall, not Wall Sim: one-word-for-one-thing owns the names and decided it, and the app says 'Practice wall' on six controls by now. Read 'Wall Sim' in this task as 'Practice wall', and do not rename the button to Wall Sim.

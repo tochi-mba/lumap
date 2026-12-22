@@ -33,3 +33,5 @@ A 21st, `tool_stage_results`, is only renamed and tested; no code was found that
 - The new `docs/adr/` record, and `docs/adr/README.md` if it lists them.
 - `CLAUDE.md`, Conventions: when a setting may be kept in `extra`, if the decision allows it at all.
 - `CHANGELOG.md`: no line, a person using lumap notices nothing.
+
+Note (2026-12-22, lane-text): 2026-12-22: the silent loss described here (a table that cannot be read becomes the defaults, and the next change writes over it) is its own to-do now, settings-lumap-cannot-read-are-kept, because it loses a person's saved settings today and this task is a document only. The decision here should build on the one way to read and write that it brings.
