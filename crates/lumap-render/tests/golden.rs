@@ -2,9 +2,9 @@
 //!
 //! Every case under `tests/golden/cases` is rendered by the software oracle and compared with
 //! the committed PNG in `tests/golden`. Set `UPDATE_GOLDENS=1` to rewrite them. When a GPU
-//! adapter is available (lavapipe on CI, a real card on a workstation) the same scene is
-//! rendered with wgpu and compared with the oracle; set `LUMAP_REQUIRE_GPU=1` to turn a
-//! missing adapter into a failure.
+//! adapter is available (on CI lavapipe on Linux and DirectX 12 on Windows, a real card on a
+//! workstation) the same scene is rendered with wgpu and compared with the oracle; set
+//! `LUMAP_REQUIRE_GPU=1` to turn a missing adapter into a failure, as CI does on both.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stderr)]
 
@@ -12,8 +12,8 @@ use lumap_core::geom::Vec2;
 use lumap_core::project::{demo_project, BlendMode, Fit, FitMode, Project, Surface};
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_render::compare::{diff, diff_image, Thresholds};
-use lumap_render::gpu::{GpuContext, GpuRenderer};
-use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
+use lumap_render::gpu::{preferred_backends, GpuContext, GpuRenderer};
+use lumap_render::scene::{MaskCache, Scene, DEFAULT_MESH_DENSITY};
 use lumap_render::software;
 use lumap_sources::SourceSet;
 use std::path::{Path, PathBuf};
@@ -63,15 +63,56 @@ fn scenes(project: &Project) -> Vec<Scene> {
         .collect()
 }
 
-fn gpu() -> Option<GpuRenderer> {
+fn context() -> Option<GpuContext> {
     match GpuContext::headless() {
-        Ok(ctx) => Some(GpuRenderer::new(ctx.device, ctx.queue)),
+        Ok(ctx) => Some(ctx),
         Err(e) => {
-            assert!(!require_gpu(), "LUMAP_REQUIRE_GPU is set but: {e}");
-            eprintln!("skipping GPU comparison: {e}");
+            let said = format!("no adapter: parity not proved here ({e})");
+            assert!(!require_gpu(), "LUMAP_REQUIRE_GPU is set but: {said}");
+            eprintln!("{said}");
             None
         }
     }
+}
+
+fn gpu() -> Option<GpuRenderer> {
+    context().map(|ctx| GpuRenderer::new(ctx.device, ctx.queue))
+}
+
+/// Fails unless the GPU draws `scene` as the oracle drew it in `oracle`; gives its picture back.
+fn assert_gpu_agrees(
+    gpu: &mut GpuRenderer,
+    scene: &Scene,
+    oracle: &image::RgbaImage,
+) -> image::RgbaImage {
+    let actual = gpu.render_to_image(scene, GOLDEN_W, GOLDEN_H).unwrap();
+    let d = diff(oracle, &actual, Thresholds::GPU.tolerance).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+    actual
+}
+
+/// Fails unless `a` and `b` differ by more than the GPU comparison forgives: otherwise a GPU
+/// that left the thing under test out altogether would pass.
+fn assert_comparison_would_notice(a: &image::RgbaImage, b: &image::RgbaImage) {
+    let d = diff(a, b, Thresholds::GPU.tolerance).unwrap();
+    assert!(!Thresholds::GPU.accepts(&d), "too small a change: {d:?}");
+}
+
+/// CI runs this once more on its own and shows what it prints ("Say which graphics adapter the
+/// GPU tests ran on" in `ci.yml`, which looks for these words).
+#[test]
+fn the_graphics_adapter_is_of_the_kind_lumap_asks_for() {
+    let Some(ctx) = context() else { return };
+    let info = ctx.adapter.get_info();
+    eprintln!(
+        "GPU parity runs on: {} ({:?}, {:?}, driver {} {})",
+        info.name, info.backend, info.device_type, info.driver, info.driver_info
+    );
+    // On Windows that is DirectX 12 alone, unless WGPU_BACKEND says otherwise.
+    assert!(
+        preferred_backends().contains(info.backend.into()),
+        "{info:?}"
+    );
 }
 
 #[test]
@@ -351,6 +392,114 @@ fn a_mirrored_surface_is_drawn_the_same_on_the_gpu_as_in_the_oracle() {
 }
 
 #[test]
+fn a_mirrored_mesh_is_drawn_the_same_on_the_gpu_as_in_the_oracle() {
+    let bezier = Project::load(&golden_dir().join("cases/bezier.lumap.toml")).unwrap();
+    let plain = software::render_at(&scenes(&bezier)[0], GOLDEN_W, GOLDEN_H);
+    let mut gpu = gpu();
+    // Reflected without `flip_horizontal`'s reordering, so that every triangle winds the other way.
+    let mirrors: [fn(Vec2) -> Vec2; 2] =
+        [|p| Vec2::new(1.0 - p.x, p.y), |p| Vec2::new(p.x, 1.0 - p.y)];
+    for mirror in mirrors {
+        let mut mirrored = bezier.clone();
+        for s in &mut mirrored.surfaces {
+            assert!(matches!(s.warp, WarpKind::Bezier(_)));
+            s.warp = s.warp.map_points(mirror);
+        }
+        let scene = &scenes(&mirrored)[0];
+        let oracle = software::render_at(scene, GOLDEN_W, GOLDEN_H);
+        assert_comparison_would_notice(&plain, &oracle);
+        let Some(gpu) = gpu.as_mut() else { continue };
+        assert_gpu_agrees(gpu, scene, &oracle);
+    }
+}
+
+#[test]
+fn sharpening_without_linear_light_is_the_same_on_the_gpu_as_in_the_oracle() {
+    let at = |amount: f64| {
+        let mut project = demo_project();
+        for o in &mut project.outputs {
+            o.color.linear_light = false;
+            o.color.sharpen = amount;
+        }
+        scenes(&project).remove(1)
+    };
+    let scene = at(2.0);
+    let oracle = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+    let plain = software::render_at(&at(0.0), GOLDEN_W, GOLDEN_H);
+    assert_comparison_would_notice(&plain, &oracle);
+    let Some(mut gpu) = gpu() else { return };
+    assert_gpu_agrees(&mut gpu, &scene, &oracle);
+}
+
+#[test]
+fn the_night_filter_and_its_sliver_are_the_same_on_the_gpu_as_in_the_oracle() {
+    use lumap_core::night::NightAppearance;
+    let (warmth, max_luminance) = (0.75, 0.55);
+    let mut scene = scenes(&demo_project()).remove(1);
+    let plain = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+    scene.apply_night_appearance(NightAppearance {
+        mix: 1.0,
+        warmth,
+        max_luminance,
+        ..NightAppearance::default()
+    });
+    let evening = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+    assert_comparison_would_notice(&plain, &evening);
+    // Asleep: nothing on the wall but the sliver.
+    let mut asleep = scene.clone();
+    asleep.draws.clear();
+    asleep.add_orientation_sliver(&mut MaskCache::default(), warmth, max_luminance);
+    let sliver = software::render_at(&asleep, GOLDEN_W, GOLDEN_H);
+    // The sliver is dimmer than the comparison's tolerance, so it is looked at by itself.
+    let only_a_warm_glimmer = |img: &image::RgbaImage| {
+        let [r, g, b, _] = img.get_pixel(GOLDEN_W / 2, GOLDEN_H - 2).0;
+        assert!(r > 0 && r >= g && g >= b, "no warm sliver: {r} {g} {b}");
+        assert_eq!(img.get_pixel(GOLDEN_W / 2, GOLDEN_H / 2).0[..3], [0, 0, 0]);
+    };
+    only_a_warm_glimmer(&sliver);
+    let Some(mut gpu) = gpu() else { return };
+    assert_gpu_agrees(&mut gpu, &scene, &evening);
+    only_a_warm_glimmer(&assert_gpu_agrees(&mut gpu, &asleep, &sliver));
+}
+
+#[test]
+fn a_sketch_on_a_surface_is_the_same_on_the_gpu_as_in_the_oracle() {
+    use lumap_core::sketchpad::{SketchBrush, SketchStroke, SketchThickness};
+    let project = demo_project();
+    let mut scene = scenes(&project).remove(1);
+    let plain = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+    let strokes: Vec<_> = project
+        .surfaces_for_output(&scene.output_id)
+        .into_iter()
+        .map(|s| {
+            SketchStroke::new(
+                "cross",
+                &s.id,
+                SketchBrush::KeepSketch,
+                SketchThickness::Marker,
+                [0, 255, 128],
+                vec![[0.1, 0.1], [0.9, 0.9], [0.9, 0.1], [0.1, 0.9]],
+                "phone",
+                0.0,
+            )
+        })
+        .collect();
+    scene.add_sketch_overlays(
+        &project,
+        &strokes,
+        0.0,
+        false,
+        DEFAULT_MESH_DENSITY,
+        &mut MaskCache::default(),
+    );
+    assert!(scene.draws.iter().any(|d| d.id.starts_with("sketch:")));
+    let oracle = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+    assert_comparison_would_notice(&plain, &oracle);
+    let Some(mut gpu) = gpu() else { return };
+    assert_gpu_agrees(&mut gpu, &scene, &oracle);
+}
+
+#[test]
 fn gpu_renders_are_stable_across_frames_and_sizes() {
     let Some(mut gpu) = gpu() else { return };
     let project = demo_project();
@@ -585,13 +734,7 @@ fn a_still_preview_is_not_blurred_again() {
     use lumap_core::optics::{BlurField, RoomOptics};
     use lumap_render::focus::gpu::FocusBlur;
     use std::sync::Arc;
-    let ctx = match GpuContext::headless() {
-        Ok(ctx) => ctx,
-        Err(e) => {
-            assert!(!require_gpu(), "LUMAP_REQUIRE_GPU is set but: {e}");
-            return;
-        }
-    };
+    let Some(ctx) = context() else { return };
     let mut gpu = GpuRenderer::new(ctx.device.clone(), ctx.queue.clone());
     let mut blur = FocusBlur::new(ctx.device, ctx.queue);
     let format = lumap_render::gpu::COMPOSITE_FORMAT;
