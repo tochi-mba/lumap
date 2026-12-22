@@ -73,3 +73,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 Note (2026-12-22, worktree-agent-a58c7328fa52d4575): Written 2026-12-22, not built or run: see docs/plans/untested/look-the-lit-fuse.md
 
 Note (2026-12-22, worktree-agent-a58c7328fa52d4575): Not in that change: starting from the beginning by itself on a surface or a cue, and what else is under 'Left on the to-do' there.
+
+Note (2026-12-22, second reading): STILL TO DO, and the main point of this task: the fuse does not start from the beginning when it is put on a surface or when its cue fires (`Look::apply` and the cues do not touch `restart_token`). Until it does, do not close this.

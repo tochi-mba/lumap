@@ -36,12 +36,13 @@ this folder in `generator/looks.rs`; without those it does not compile and pass.
 - `the_spark_runs_steadily_then_slows_to_a_stop_at_the_end_of_the_last_side`
 - `the_endings_take_turns_and_each_is_what_it_says`
 - `it_is_never_white_and_mostly_black_and_lights_little_at_full`
-- `nothing_brightens_in_one_step_up_to_the_sliders_top_speed`
+- `nothing_brightens_in_one_step_at_the_top_speed_any_address_gives`
 - `no_place_flashes_three_times_a_second_at_speed_10_with_a_fast_song`
 - `it_comes_round_and_every_part_starts_from_nothing`
 - `a_beat_throws_the_embers_and_makes_nothing_brighter`
 - `it_draws_at_any_shape_the_same_each_time_and_ends_in_black`
 - `the_dial_sets_how_long_it_burns_as_the_show_draws_it`
+- `a_dial_dragged_from_end_to_end_in_a_second_never_flashes_and_lights_the_fuse_anew`
 - `a_fuse_of_ten_seconds_and_one_of_ten_minutes_end_on_time_too`
 
 `cargo nextest run -p lumap-app the_lit_fuse_goes_on_a_surface_and_starts_again_from_its_settings`
@@ -59,14 +60,13 @@ Changed tests: `cargo nextest run -p lumap-core looks project`
    single ember passing a pixel, about 4 pixels across at 256: at speeds near 10 a pixel beside the
    spark may see more than three embers a second. Measured by place, as `flash_tests` measures, it
    is far under a tenth of full light. So `flashes_per_second` has no entry for it.
-   The one thing that can hurry the endings is a hand on the dial late in a show: how long it
-   burns decides where in its round the look is, so sweeping the dial skips through rounds. That
-   cannot make a flash either: at no moment are 16 of 64 places lit by a tenth of full light (the
-   Python copy gave 8 at most, the flag), and a test holds it there.
+   A hand on the dial cannot hurry the endings: moving it lights a new fuse
+   (`GeneratorKind::dial_sets_its_length`), which begins as a dim cord. And at no moment are 16 of
+   64 places lit by a tenth of full light (9 at most, the flag); a test holds it there.
 2. **Nothing white.** The hottest colour is held at `HOT`, whose blue is under 0.79 even with a
    white tint; the flag is a little over half light. The test asserts it over three whole rounds.
-3. **Eased.** The burst swells over half a second (the to-do said a quarter; at speed 4 a quarter
-   would be two pictures). The next cord is laid over two seconds before the round ends, so the
+3. **Eased.** The burst swells over 1.2 s, the flag drops over 3 s and the flame grows over 2 s
+   (see Second reading). The next cord is laid over two seconds before the round ends, so the
    last picture is the first. Start again in the middle is a cut, as it is for Tetris: it goes to
    the dim cord, so it is a drop in light, never a rise worth the name.
 4. **The tests that loop over every look or kind**, as read:
@@ -106,7 +106,7 @@ Changed tests: `cargo nextest run -p lumap-core looks project`
 ## Least sure of
 
 - Every number in the tests comes from the Python copy. The likeliest to need another look: the
-  0.1 a place in `nothing_brightens_in_one_step_...` (the copy gave 0.077) and the pixels named in
+  0.1 a place and 0.01 in all in `nothing_brightens_in_one_step_...` (a copy gave 0.070 and 0.005) and the pixels named in
   `the_endings_take_turns_...`.
 - `#[path = "lit_fuse_tests.rs"]` inside `library/lit_fuse.rs` is taken from the folder the file is
   in, as `door.rs` does it; not tried one folder deeper.
@@ -116,8 +116,8 @@ Changed tests: `cargo nextest run -p lumap-core looks project`
 - The app test clicks Undo, Redo and Start again by their labels, and expects the first press of
   Start again to be counted as 1 in the project.
 - 24 embers and not the to-do's forty: fewer pass any one pixel.
-- Moving the dial while it burns moves the spark at once, and late in a show may land it in
-  another round. Start again puts it right. Smoothing that needs memory, which a look has not.
+- Moving the dial while it burns lights a new fuse at every step. A cue that fades the dial, or
+  holds another setting of it, does the same.
 - The endings take turns in order, so the first after Start again is always the burst.
 
 ## Left on the to-do
@@ -133,3 +133,47 @@ Changed tests: `cargo nextest run -p lumap-core looks project`
 
 **The lit fuse**: a fuse fizzes all the way round the frame, slows down, seems to go out, and then
 ends in a burst of sparks, a flag that says BANG, or a candle lit in the middle.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. Read, not compiled and not run. The numbers come
+from a second, separate copy of the sums in Python, which is not the Rust code.
+
+**Read:** every line of the change as a compiler (paths, what is visible from `library/`,
+signatures, `match`es, the pinned lists, lints), and each test that loops over looks or kinds.
+Nothing was found there that must be refused. The flag's letters are a small bitmap in the file,
+no font.
+
+**Changed:**
+- `lit_fuse.rs`: `SWELL` 0.5 to 1.2 s; the flag's cloth drops over `DROP` 3 s (was 1); the
+  candle's flame grows over `GROWS` 2 s (was 0.9). The slider stops at speed 4, but an address, a
+  cue or the lab may set 10, and there the flag came up in a tenth of a second.
+- `lit_fuse_tests.rs`: the test of steps ran at 4; it runs at 10, with the whole picture's limit
+  halved to 0.01. The first version fails it by the copy's numbers (0.157 a place, 0.011 in all).
+- Merged `crew5/base` 00202ac, and `dial_sets_its_length` names this look, so a drag of the dial
+  no longer cuts between moments of different rounds. One new test drags it end to end in a
+  second with the flag up, through `FrameSource::configure`, at speeds 1 and 10.
+
+**The four checks:**
+1. FLASH: each large light comes up once a round, and the shortest round is 24 s, 2.4 s at speed
+   10. At speed 10 the burst swells in 0.12 s of real time, shorter than the 0.3 s asked for: it
+   is allowed because it is under `flash_tests`' measure, no place of 64 reaching a tenth of full
+   light (0.08 at most) and the whole picture 0.013. The flag takes 0.3 s there, and lights 9 of
+   64 places at 0.19 at most; a flash needs 16. Embers: a place swings by 0.04 at most, under the
+   tenth that counts; four pixels of 65536 saw more than three in a second with music. Left alone.
+2. WHITE: the bluest anything gets is 200 of 255, on points; the flag is 0.58 at most. Asserted.
+3. EASING: the end of a round and its start are the same dim cord. Start again and the dial cut to
+   that cord, which is a fall in light and not a rise.
+4. LOOPS: each looping test was read against it, as listed above. One gate the list leaves out:
+   `cargo xtask check-docs` counts looks and patterns from the code, so it fails until the docs
+   and README say 60 and 64.
+
+**A build is most likely to reject:** a clippy pedantic lint; a pixel or a number in the tests
+taken from Python; the app test's labels.
+
+**Open, and it is the to-do's main point:** the fuse does NOT start from the beginning when it is
+put on a surface or when its cue fires. `Look::apply` does not touch `restart_token` and cues do
+not hold it. Put on mid-show, it is part burnt until somebody presses Start again. The to-do says
+that without this it is not worth shipping, so the to-do stays open.
+
+**Verdict:** ready for the proving lane. The look is not finished: see Open.

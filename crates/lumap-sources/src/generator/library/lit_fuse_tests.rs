@@ -194,17 +194,18 @@ fn it_is_never_white_and_mostly_black_and_lights_little_at_full() {
 }
 
 #[test]
-fn nothing_brightens_in_one_step_up_to_the_sliders_top_speed() {
-    // Thirty pictures a second of the look at speed 4, through each ending.
+fn nothing_brightens_in_one_step_at_the_top_speed_any_address_gives() {
+    // Thirty pictures a second of the look at speed 10, through each ending. The speed slider
+    // stops at 4; a cue or `/source/<id>/speed` may set 10.
     for lap in 0..3 {
         let mut before: Option<Vec<f64>> = None;
-        for i in 0..105 {
-            let t = f64::from(lap) * ROUND + SECONDS + f64::from(i) * 4.0 / 30.0;
+        for i in 0..42 {
+            let t = f64::from(lap) * ROUND + SECONDS + f64::from(i) * 10.0 / 30.0;
             let now = places(&render_sized(KIND, t, WHITE, 96, 96));
             if let Some(before) = &before {
                 let rise = |v: &[f64]| v.iter().sum::<f64>() / 64.0;
                 let whole = rise(&now) - rise(before);
-                assert!(whole < 0.02, "the picture by {whole} at {t} s");
+                assert!(whole < 0.01, "the picture by {whole} at {t} s");
                 for (a, b) in before.iter().zip(&now) {
                     assert!(b - a < 0.1, "a place by {} at {t} s", b - a);
                 }
@@ -334,6 +335,46 @@ fn the_dial_sets_how_long_it_burns_as_the_show_draws_it() {
     }
     let corner = (INSET * 256.0) as usize;
     assert!(spark_row(&g.frame(20.0).unwrap()).abs_diff(corner) <= 1);
+}
+
+#[test]
+fn a_dial_dragged_from_end_to_end_in_a_second_never_flashes_and_lights_the_fuse_anew() {
+    // It begins calmly: a dim cord and nothing else.
+    assert!(places(&at(0.0)).iter().all(|v| *v < 0.05));
+    let c = Canvas::new(64, 64);
+    for speed in [1.0_f32, 10.0] {
+        let mut g = GeneratorSource::new(KIND, speed, WHITE);
+        g.size = (64, 64);
+        // Minutes into the show, with the flag up: the most light the look has.
+        let start = (4.0 * ROUND + SECONDS + GOES + 4.2) / f64::from(speed);
+        let mut low = places(&g.frame(start).unwrap());
+        assert!(low.iter().any(|v| *v >= 0.1), "the flag is up");
+        let mut rises = [0; 64];
+        for i in 0..=30_u8 {
+            let set = SourceKind::Generator {
+                pattern: KIND,
+                speed,
+                color: WHITE,
+                audio_reactive: false,
+                beats_per_cycle: None,
+                dial: Some(f32::from(i) / 30.0),
+                restart_token: 0,
+            };
+            FrameSource::configure(&mut g, &set);
+            let f = g.frame(start + f64::from(i + 1) / 30.0).unwrap();
+            for (place, v) in places(&f).into_iter().enumerate() {
+                if v - low[place] >= 0.1 {
+                    rises[place] += 1;
+                    low[place] = v;
+                }
+                low[place] = low[place].min(v);
+            }
+        }
+        assert_eq!(rises, [0; 64], "speed {speed}");
+        let last = g.frame(start + 31.0 / 30.0).unwrap();
+        let new = burning(0.0, 600.0, c, WHITE, AudioPulse::QUIET);
+        assert_eq!(*last, new, "a new fuse of ten minutes at speed {speed}");
+    }
 }
 
 #[test]

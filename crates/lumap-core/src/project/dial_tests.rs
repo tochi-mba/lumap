@@ -104,6 +104,9 @@ fn the_lit_fuse_burns_from_10_seconds_to_10_minutes_and_45_seconds_as_it_comes()
     assert_eq!(d.value(Some(0.0)), 10.0);
     assert_eq!(d.value(Some(1.0)), 600.0);
     assert_eq!(d.value(Some(d.at(20.0))), 20.0);
+    // It sets how long the round lasts, so moving it lights a new fuse; a count does not.
+    assert!(GeneratorKind::LitFuse.dial_sets_its_length());
+    assert!(!GeneratorKind::Stars.dial_sets_its_length());
     // A file names it in snake case.
     let p = with_look("lit_fuse");
     assert!(matches!(

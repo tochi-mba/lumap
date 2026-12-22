@@ -25,9 +25,10 @@ const SECONDS: f64 = 45.0;
 const ENDING: f64 = 14.0;
 /// How long after the spark arrives the ending goes off: it seems to have gone out.
 const GOES: f64 = 1.8;
-/// How long the burst takes to swell. Half a second, so that it is still no single step at
-/// four times the speed, the most the speed slider gives.
-const SWELL: f64 = 0.5;
+/// How long the burst takes to swell: a third of a second of real time at four times the speed,
+/// the most the speed slider gives. An address may give ten times: the burst is then quicker,
+/// and small enough that no 64th of the picture reaches a tenth of full light.
+const SWELL: f64 = 1.2;
 
 /// How far in from the picture's edge the cord runs, in the square measure.
 const INSET: f64 = 0.05;
@@ -47,6 +48,9 @@ const HOT: f64 = 0.85;
 
 /// Half the flag's width, its top edge and its height.
 const FLAG: (f64, f64, f64) = (0.31, -0.13, 0.26);
+/// How long the flag's cloth takes to drop, the largest light here: a third of a second of real
+/// time even at ten times the speed, the most any address gives.
+const DROP: f64 = 3.0;
 /// How wide and high one square of the flag's letters is.
 const SQUARE: f64 = 0.024;
 /// BANG, each letter five squares wide and seven high, a row's leftmost square its highest bit.
@@ -69,6 +73,8 @@ const BANG: [[u8; 7]; 4] = [
 const WICK: f64 = 0.04;
 /// How long the spark takes to run in from the end of the cord to the candle.
 const RUN: f64 = 1.8;
+/// How long the candle's flame takes to grow.
+const GROWS: f64 = 2.0;
 
 /// Draws the look at `t` seconds on its own clock, a new fuse lit at 0, with its dial (how many
 /// seconds it burns) at `dial`, `None` for its default.
@@ -331,7 +337,7 @@ fn flag(px: f64, py: f64, x: f64, pixel: f64) -> f64 {
         * smoothstep(0.1, 0.7, x)
         * cover(half + 0.025 - px.abs(), pixel)
         * cover(0.007_f64.max(0.7 * pixel) - (py - top).abs(), pixel);
-    let drop = smoothstep(0.6, 1.6, x);
+    let drop = smoothstep(0.6, 0.6 + DROP, x);
     // The cloth stirs slowly, more the further it hangs below the rod.
     let stir = (9.0 * px + 1.5 * x).sin();
     let y = py - 0.03 * stir * (py - top).max(0.0);
@@ -351,7 +357,7 @@ fn flag(px: f64, py: f64, x: f64, pixel: f64) -> f64 {
 /// of the dark as the spark runs in, and the flame grows on the wick when it gets there.
 fn candle(px: f64, py: f64, x: f64, pixel: f64) -> [f64; 3] {
     let there = 1.0 - smoothstep(7.2, 8.7, x);
-    let burn = smoothstep(RUN, RUN + 0.9, x) * there;
+    let burn = smoothstep(RUN, RUN + GROWS, x) * there;
     let mut rgb = [0.0; 3];
     let wax = cover(0.045 - px.abs(), pixel)
         * cover(py - WICK - 0.012, pixel)
