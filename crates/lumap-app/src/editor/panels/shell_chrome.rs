@@ -399,6 +399,8 @@ fn error_toast(ui: &mut egui::Ui, state: &mut PanelState, actions: Option<&mut A
                         } else {
                             act.open_stage_view = true;
                         }
+                        // The welcome page shows errors too, and would stay in front of Rig.
+                        state.home = false;
                         state.error = None;
                     }
                 }

@@ -163,14 +163,15 @@ fn go_to_rig_on_a_camera_error_lands_on_the_camera_card() {
 }
 
 #[test]
-fn go_to_rig_on_a_projector_error_still_opens_the_stage() {
+fn go_to_rig_on_a_projector_error_opens_the_stage_from_the_welcome_page() {
     let _settings = settings_guard();
-    let mut h = harness(Editor::new(demo_project(), None));
+    let mut h = welcome(demo_project(), 1, Settings::default());
     h.state_mut()
         .editor
         .problem("Add a projector and a surface first, then pick a look.");
     settle(&mut h);
     click(&mut h, "Go to Rig");
+    assert!(!h.state().panels.home);
     assert_eq!(h.state().panels.workspace, Workspace::Rig);
     assert_eq!(h.state().canvas.view, CanvasView::Stage);
 }
