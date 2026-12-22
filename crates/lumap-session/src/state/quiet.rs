@@ -7,6 +7,7 @@
 
 use super::Editor;
 use lumap_core::companion::{COMPANION_BUBBLE_SURFACE_ID, COMPANION_SURFACE_ID};
+use lumap_core::params::ParamValue;
 use lumap_core::presence::PresenceState;
 use lumap_core::project::{Project, SourceKind};
 use lumap_core::quiet::{room_allows, QuietHours, RoomKind, RoomMoment, RoomRest, QUIET_FLOOR};
@@ -371,7 +372,7 @@ impl Editor {
     }
 
     /// `/ambient/quiet`: 0 lifts the quiet for tonight, 1 keeps it again.
-    pub(super) fn quiet_osc_control(&mut self, value: &lumap_core::params::ParamValue) -> bool {
+    pub(super) fn quiet_osc_control(&mut self, value: &ParamValue) -> bool {
         match value.as_bool() {
             Some(true) => {
                 let _ = self.keep_quiet_again();
@@ -512,9 +513,20 @@ impl Editor {
         false
     }
 
-    /// Whether a rule's buzz may come now. Says in `notes` when not.
-    pub(super) fn rule_buzz_allowed(&mut self, fired: &FiredRule, notes: &mut Vec<String>) -> bool {
-        self.rule_comes_through(RoomKind::Sound, fired, notes) || !self.is_silent(RoomKind::Sound)
+    /// Sends a rule's buzz as `/game/rumble` through the command bus, unless the quiet keeps it
+    /// silent. Says in `notes` when it is held or refused.
+    pub(super) fn rule_buzz(
+        &mut self,
+        spec: &str,
+        fired: &FiredRule,
+        now_s: f64,
+        notes: &mut Vec<String>,
+    ) {
+        let through = self.rule_comes_through(RoomKind::Sound, fired, notes);
+        if through || !self.is_silent(RoomKind::Sound) {
+            let buzz = ParamValue::Text(spec.to_string());
+            self.rule_param("/game/rumble".into(), buzz, now_s, notes);
+        }
     }
 
     /// `rgb` and its blink as a lamp may show them now: dimmed, and steady, in the quiet.

@@ -6,7 +6,8 @@ use crate::state::ambient_studio::RoomMode;
 use crate::state::cast::CastRequest;
 use crate::state::notify::{NoticeOrigin, WallToastDisplay};
 use lumap_core::cast_rules::CastKind;
-use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::command::Actor;
+use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::project::{demo_project, Piece, Source};
 use lumap_core::rules::{Notification, Rule, RuleAction};
 use std::time::Duration;
@@ -178,6 +179,42 @@ fn a_toast_a_lamp_and_a_buzz_are_held_too() {
     assert_eq!(toast_light(&e), 255);
     assert!(e.rules.notice_lightbar.unwrap().1, "by day it blinks");
     assert!(e.game.pending_rumble.is_some());
+}
+
+#[test]
+fn a_rules_buzz_goes_through_the_command_bus_once_and_not_while_it_is_held() {
+    let buzz = |spec: &str| RuleAction::Rumble { spec: spec.into() };
+    // Whether each buzz a rule sent was done, oldest first.
+    let sent = |e: &Editor| -> Vec<bool> {
+        let log = e.bus.recent_audit().iter();
+        log.filter(|a| a.actor == Actor::Rule && a.says == "set /game/rumble")
+            .map(|a| a.accepted)
+            .collect()
+    };
+    let mut e = bedroom(0.0, vec![buzz("heavy")]);
+    let now = run(&mut e, 3.0, 0.0, 4.0);
+    e.dispatch_notification(Notification::new("doorbell", "Door", "one"), now);
+    assert!(e.game.pending_rumble.is_none());
+    assert!(sent(&e).is_empty(), "held, so never sent");
+    assert_eq!(
+        e.quiet_held_line().as_deref(),
+        Some("Held once: Someone at the door at 3:00.")
+    );
+
+    let now = run(&mut e, 12.0, now, 70.0);
+    e.dispatch_notification(Notification::new("doorbell", "Door", "two"), now);
+    assert!(e.game.pending_rumble.is_some());
+    assert_eq!(sent(&e), [true], "once, in the log");
+
+    // A buzz lumap does not know is said at the rule, not lost without a word.
+    e.game.pending_rumble = None;
+    e.project.rules[0].actions = vec![buzz("wobble")];
+    let now = now + 60.0;
+    e.dispatch_notification(Notification::new("doorbell", "Door", "three"), now);
+    assert!(e.game.pending_rumble.is_none());
+    assert_eq!(sent(&e), [true, false]);
+    let says = bell_says(&e, now);
+    assert!(says.contains("/game/rumble"), "{says}");
 }
 
 #[test]

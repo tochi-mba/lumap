@@ -204,6 +204,10 @@ as automation, so a person's change by hand holds it off. OSC, MCP and the phone
 same command (`{"cmd": "apply_atmosphere", "preset": "Calm night"}`). A rule edited, added or switched while
 live is written to the show file a moment later, so the room keeps it after a restart.
 
+A rule's Rumble is sent as `/game/rumble`, so it is in the command log like everything else, and a
+rumble lumap does not know, such as a haptic clip you deleted, is said in the rule's trace. In the
+[quiet hours](room-switch.md#quiet-hours) it is not sent at all, and the trace says that too.
+
 ### What a rule leaves in Undo
 
 While you edit the show, a rule that fires by itself changes the show you will save, so what it

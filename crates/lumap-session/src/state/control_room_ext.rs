@@ -410,10 +410,11 @@ impl Editor {
         now_s: f64,
     ) -> Result<(), String> {
         match action {
-            RuleAction::Rumble { spec } => {
-                self.game_rumble_control(&ParamValue::Text(spec.clone()));
-                Ok(())
-            }
+            RuleAction::Rumble { spec } => self.dispatch_menu_param(
+                "/game/rumble".into(),
+                ParamValue::Text(spec.clone()),
+                now_s,
+            ),
             RuleAction::LightbarFlash { rgb, blink, .. } => {
                 let (rgb, blink) = self.lamp_flash_allowed(*rgb, *blink, false);
                 let (on, off) = if blink { (22, 22) } else { (0, 0) };

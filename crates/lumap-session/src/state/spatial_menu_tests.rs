@@ -81,6 +81,24 @@ fn wall_button_fires_across_hand_gyro_laser_and_bridge_touch_with_cooldown() {
 }
 
 #[test]
+fn a_wall_buttons_buzz_is_in_the_command_log_and_an_unknown_one_is_refused() {
+    let mut ed = Editor::new(demo_project(), None);
+    let press = |ed: &mut Editor, spec: &str| {
+        ed.execute_wall_rule_action(&RuleAction::Rumble { spec: spec.into() }, 1.0)
+    };
+    press(&mut ed, "heavy").unwrap();
+    assert!(ed.game.pending_rumble.is_some());
+    let last = ed.bus.recent_audit().back().unwrap();
+    assert_eq!(last.actor, lumap_core::command::Actor::Person);
+    assert!(last.accepted && last.says == "set /game/rumble");
+
+    ed.game.pending_rumble = None;
+    let why = press(&mut ed, "wobble").unwrap_err();
+    assert!(why.contains("/game/rumble"), "{why}");
+    assert!(ed.game.pending_rumble.is_none());
+}
+
+#[test]
 fn menu_pauses_cleanly_during_show_mode() {
     let mut ed = Editor::new(demo_project(), None);
     ed.set_spatial_menu_enabled(true);

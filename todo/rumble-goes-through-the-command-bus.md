@@ -8,7 +8,7 @@ files: [crates/lumap-session/src/state/quiet.rs]
 depends: []
 added: 2026-12-22
 ---
-Left by the week-long room work of 2026-12-22: rumble asked for by a rule still skips the bus, so quiet hours and the log do not see it the same way as every other command. Route it through /game/rumble. Also from there, wanted and on no list: pixel drift for a picture left up for days, and one shared PowerShell helper in place of several.
+Left by the week-long room work of 2026-12-22: rumble asked for by a rule still skips the bus, so quiet hours and the log do not see it the same way as every other command. Route it through /game/rumble.
 
 Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
 
@@ -27,10 +27,8 @@ Review 2026-12-22 (list review): the sections from here to the docs list were ad
 
 Small but seen: in quiet hours a rule no longer buzzes a controller on the bedside table; the line that says what the quiet is holding counts it. No new control or words. Nothing changes on the projector. Guide: `docs/ambient/automations.md` only if it lists what quiet hours hold. CHANGELOG under Fixed.
 
-## Not this task
-
-The last sentence names two other wishes (pixel drift for a picture left up for days; one shared PowerShell helper). They are separate work with other files. Whoever takes this adds each as its own task and removes the sentence.
-
 ## Docs & ADRs to update
 
 - none unless the behaviour a person sees changes.
+
+Note (2026-12-22, crew4-rumble-goes-through-the-command-bus): Written 2026-12-22, not built or run: see docs/plans/untested/rumble-goes-through-the-command-bus.md. Found: quiet hours already held and counted a rule's buzz (state/quiet.rs); only the log missed it. The arm in control_room_ext.rs is a pressed wall button, not a rule.

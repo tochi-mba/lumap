@@ -691,11 +691,7 @@ impl Editor {
             return;
         }
         match action {
-            RuleAction::Rumble { spec } => {
-                if self.rule_buzz_allowed(fired, notes) {
-                    self.game_rumble_control(&ParamValue::Text(spec.clone()));
-                }
-            }
+            RuleAction::Rumble { spec } => self.rule_buzz(spec, fired, now_s, notes),
             RuleAction::LightbarFlash {
                 rgb,
                 duration_ms,
