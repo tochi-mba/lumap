@@ -172,12 +172,14 @@ fn it_comes_round_with_no_jump() {
 #[test]
 fn nothing_is_near_white_and_nowhere_brightens_more_than_three_times_a_second() {
     // Every picture, at the fastest speed and the shortest staring time there are, thirty
-    // pictures a second.
-    let (c, stare) = (Canvas::new(24, 24), 12.0);
+    // pictures a second. Just big enough to have the words, whose shade lifts as they go.
+    let (c, stare) = (Canvas::new(WORDS_FROM, WORDS_FROM), 12.0);
+    assert!(!lettering(&c).is_empty());
     let frames = (30.0 * 4.0 * round(stare) / 10.0) as usize;
-    let mut low = vec![0.0; 24 * 24];
-    let mut high = vec![0.0; 24 * 24];
-    let mut rises = vec![Vec::new(); 24 * 24];
+    let places = (c.w * c.h) as usize;
+    let mut low = vec![0.0; places];
+    let mut high = vec![0.0; places];
+    let mut rises = vec![Vec::new(); places];
     for i in 0..frames {
         let f = timed(i as f64 / 3.0, c, WHITE, stare);
         assert!(brightest(&f) < 230, "{} at picture {i}", brightest(&f));

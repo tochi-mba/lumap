@@ -317,6 +317,8 @@ fn colours_you_made_up_goes_on_a_surface_and_can_be_started_again() {
     click(&mut h, "Undo");
     assert_eq!(h.state().editor.project.surfaces, before);
     click(&mut h, "Redo");
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
     // Its settings have its staring time and run it from its beginning.
     h.state_mut().editor.selection = Selection::Source(id.into());
     settle(&mut h);

@@ -126,3 +126,77 @@ that is not there; for a plain pale wall.
   Several looks will want the same: one change for all of them.
 - A colour strength of its own, if the wall shows one is wanted.
 - The counts and the line in the guides, the changelog, and three people in front of a wall.
+
+## Second reading
+
+Read against the source on 2026-12-22 by someone who did not write it. No cargo was run.
+
+**Verdict: not ready. Moving the staring time while the look runs flashes the whole wall.**
+
+`moment` works out where in a round it is from `t` divided by the round's length, and the dial sets
+that length. After the first round, each second the dial moves throws the picture to an unrelated
+moment: dark, coloured or grey, in one cut. Copied into a throwaway Python script, a one-second
+drag of the slider from 12 to 30 made one place brighten by a tenth of full light or more 7 times
+at 10 minutes in, 5 at 30 minutes, 6 at an hour and 6 at two hours. The limit is three. The slider
+is live while it is dragged, and `/source/<id>/dial` from a fader or over OSC does the same. No
+test sees it: every one keeps the dial still. It also breaks the "never a cut" rule.
+
+What would settle it, for whoever holds the file or the design (not done here):
+
+- **Start the round again when the dial moves.** `GeneratorSource::configure` in
+  `crates/lumap-sources/src/generator/mod.rs` (another crew's file) already has the hook for Start
+  again. For this kind, the line that sets it becomes
+  `self.start_again |= *restart_token != self.restart_token || (*pattern == GeneratorKind::ColoursYouMadeUp && *dial != self.dial);`
+  A drag then goes dark once and stays at the dot until it stops. The ten-second rest stays.
+- Or give every round the same length, the rest taking what the staring does not. That stays in
+  the look's own file, but at the default the rest is 20 s, not the ten the to-do asks for, and a
+  dial moved to and fro can still flash.
+
+Either way it needs a test that runs a `GeneratorSource` for some minutes, moves the dial from end
+to end in a second through `FrameSource::configure`, and counts the rises.
+
+### The four checks
+
+1. **Flash: fails, by the dial (above).** With the dial still it holds at every speed. The app
+   clamps speed to 10 (`params.rs`, and `safe_speed` for a file); the shortest round is then 3.05 s
+   and a place brightens at most three times in it, never twice within a second.
+   The change to grey **is** a rise in some places. The coloured picture is even at 0.25 of full
+   light, but the grey keeps the picture's own light, 0 to 0.57, so pale places go up by as much as
+   0.3 and dark ones down. "A small step in light" above holds for the average only. It counts as one
+   of the three. Part way through the turn a strong colour dips by about 0.02 at most, so no extra
+   rise.
+2. **White: holds.** Most is 0.7 of full light in one colour (218 of 255), the grey of white is 199,
+   dot and words 204. Asserted under 230 over all four pictures, and 204 for the grey.
+3. **Easing: fails, by the dial (above).** Otherwise every part eases, the turn takes 0.25 s and the
+   loop comes round on the same dot and words. The dot and words are there at once when the look is
+   first put on, and Start again cuts to them, as Tetris does.
+4. **Loops: holds, by reading.** `flash_tests`, `wall_tests`, the `ALL` loops in `generator/mod.rs`,
+   `helpers_tests`, `illusions.rs`, `looks.rs`, `parity_all_content.rs`, and in lumap-core
+   `looks_tests`, `dial_tests`, `tests` and `flashing`.
+
+### Also checked
+
+- The dial: `render` passes `None`, which is `8/18`, which rounds to 20 s, so it and
+  `render_dialled` agree. The match is `Some(match kind { .., _ => return None })`, so another look
+  adds one line. No other `match` over `GeneratorKind` needs an arm.
+- Start again puts the look's clock at 0: the dot and the words, before the first picture.
+- The lock on the kept pictures is held while one is painted, as `helpers::TimedLayer` does. It
+  survives a panic, and nothing under it waits for the drawing threads. The kinetic column and the
+  stars keep only per-thread buffers. More than six sizes and pictures in use at once would paint on
+  every frame.
+- The words: `status::canvas`, the embedded Inter SemiBold through `banner::layout::font`, both
+  visible from here. Plain ASCII.
+- The UI test: "Redo" is clicked the same way in `core_tests.rs`, and "Start again" is a label only
+  in `source_settings.rs` (the arcade's is hover text).
+
+### Fixed
+
+- `colours_you_made_up_tests.rs`, the flash and white test: drawn at 120 pixels, not 24, so it has
+  the words and the shade that lifts when they go. At 24 it never saw either.
+- `looks_tests.rs`: after Redo, assert that the look is back on the surface, as the comment says.
+
+### What a build is most likely to reject
+
+Nothing found that should not compile. The likeliest trouble is a threshold in the look's own tests
+(over 40 greys, half the picture strongly coloured), and the time the flash test now takes: 366
+pictures of 120 by 120. `crew5/base` has since changed `library/mod.rs` too; git merges the two cleanly.
