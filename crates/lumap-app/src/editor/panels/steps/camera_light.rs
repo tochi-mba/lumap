@@ -4,7 +4,7 @@
 
 use crate::theme::PillTone;
 use eframe::egui::{self, RichText};
-use lumap_sources::camera_hub::{CameraHub, CameraStatus, Health, Reason};
+use lumap_sources::camera_hub::{CameraHub, CameraStatus, Health, NightVision, Reason};
 use lumap_sources::live_input::camera::actioncam::{self, Life, ACTIONCAM_COST};
 use lumap_sources::live_input::camera::CameraStream;
 
@@ -36,6 +36,13 @@ pub fn more(health: &Health) -> String {
 pub fn pill(ui: &mut egui::Ui, health: &Health) {
     crate::theme::pill_tone(ui, health.reason.pill(), tone(health.reason))
         .on_hover_text(more(health));
+}
+
+/// The badge of a camera that sees in infrared now, or may do. Nothing for one that does not.
+pub fn night_pill(ui: &mut egui::Ui, sight: NightVision) {
+    if sight != NightVision::No {
+        crate::theme::pill_tone(ui, sight.pill(), PillTone::Neutral).on_hover_text(sight.say());
+    }
 }
 
 /// Under a camera in trouble: what it means, and the button that opens it again where that

@@ -38,6 +38,7 @@ mod dark;
 mod film;
 pub mod frozen;
 pub mod health;
+mod night_vision;
 pub(crate) mod stuck_rule;
 mod users;
 use dark::Dark;
@@ -46,6 +47,8 @@ pub use film::RESIZED;
 use frozen::{Stuck, Trouble};
 pub use frozen::{WENT_QUIET, WENT_STILL};
 pub use health::{Health, Reason};
+use night_vision::Night;
+pub use night_vision::NightVision;
 pub use users::User;
 
 /// A camera something asked for.
@@ -62,6 +65,8 @@ struct Wanted {
     dark: Dark,
     /// Whether its stream is stuck on one picture, or has gone quiet.
     stuck: Stuck,
+    /// Whether it sees in infrared.
+    night: Night,
 }
 
 impl Wanted {
@@ -428,6 +433,7 @@ impl CameraHub {
                     camera: Reopener::new(device, now),
                     dark: Dark::default(),
                     stuck: Stuck::default(),
+                    night: Night::default(),
                 });
                 self.wanted.len() - 1
             });
@@ -439,6 +445,7 @@ impl CameraHub {
             .filter(|s| s.error().is_none())
             .cloned();
         if let Some(stream) = running {
+            wanted.night.watch(&*stream, now);
             if wanted.dark.gone(&*stream, now) {
                 log::warn!("a camera has sent no picture for a while: starting it again");
                 // How long black is borne grows each time (`Dark`): that is the back-off, so
@@ -484,6 +491,7 @@ impl CameraHub {
         if let Some(wanted) = self.wanted.iter_mut().find(|w| w.camera.device() == device) {
             wanted.dark = Dark::default();
             wanted.stuck = Stuck::default();
+            wanted.night.rest(now);
         }
         self.ensure(device, now)
     }
@@ -609,6 +617,16 @@ impl CameraHub {
             .iter()
             .find(|w| w.camera.device() == device)
             .is_some_and(Wanted::seeing)
+    }
+
+    /// Whether `device` sees in infrared now, so that its colours are not real. People and
+    /// movement can still be believed. [`NightVision::No`] for a camera that is not running.
+    #[must_use]
+    pub fn night_vision(&self, device: &str) -> NightVision {
+        self.wanted
+            .iter()
+            .find(|w| w.camera.device() == device && w.camera.running())
+            .map_or(NightVision::No, |w| w.night.is())
     }
 
     /// The cameras that stopped a moment ago and are being started again.

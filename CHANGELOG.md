@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- lumap notices when a camera switches to infrared in the dark and shows *Night vision* beside it; *Borrow a Colour* and *Place by light* then say why they cannot go by its colours.
 - A room asleep for the night stays asleep: a restart at 3 am comes back dark however lumap starts and whatever show it opens, a *Wake me* time always wakes the room, turning over in bed no longer lights the wall (*Movement wakes the room at night* gives a dim light instead), the morning comes up over a minute, and a countdown due in the night rings once, in the morning. Any camera zone can be ticked as the bed, whatever it is called.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.

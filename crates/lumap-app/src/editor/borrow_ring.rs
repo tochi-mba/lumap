@@ -5,6 +5,7 @@
 use super::super::{panels, LumapApp};
 use eframe::egui;
 use lumap_session::borrow_ring::CameraNow;
+use lumap_sources::camera_hub::NightVision;
 use std::time::Instant;
 
 const NO_DISPLAY: &str =
@@ -13,13 +14,23 @@ const NO_DISPLAY: &str =
 const CLOSED: &str = "The projector's window was closed, so the ring went away.";
 const WALL_TAKEN: &str =
     "A scan or a check is using the wall. Show the ring again when it is done.";
+const NIGHT_VISION: &str =
+    "This camera sees in black and white just now, so it cannot pick up a colour. Turn its night \
+     light off, or choose another camera.";
 
 impl LumapApp {
     /// Moves the ring on by a frame. `camera` is the show's camera, when there is one.
     pub(crate) fn tick_borrow(&mut self, ctx: &egui::Context, camera: Option<&str>, now: Instant) {
         // The tile and the ring's settings say so before anybody presses anything.
         let missing = camera.is_none() && (self.live.camera_busy || !self.camera.looking());
-        self.editor.borrow.no_camera = missing.then(|| self.no_camera());
+        // A camera in night vision has no colour to give: the ring would take a wrong one.
+        let sight = camera.map_or(NightVision::No, |d| self.camera.night_vision(d));
+        self.editor.borrow.may_see_no_colour = sight == NightVision::NotSure;
+        self.editor.borrow.no_camera = if missing {
+            Some(self.no_camera())
+        } else {
+            (sight == NightVision::Yes).then(|| NIGHT_VISION.into())
+        };
         if !self.editor.borrow.on_the_wall() {
             self.live.borrow_window = false;
             return;

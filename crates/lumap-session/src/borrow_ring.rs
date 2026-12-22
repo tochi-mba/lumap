@@ -152,8 +152,12 @@ pub struct Borrow {
     /// What came of the last ring, or why there was none.
     said: Option<String>,
     told: HashMap<String, Told>,
-    /// Why there is no camera, when there is none: the app keeps it up to date.
+    /// Why there is no camera to borrow through, when there is none: the app keeps it up to
+    /// date. One that sees in black and white counts as none.
     pub no_camera: Option<String>,
+    /// The camera's picture has no colour, and that may be the camera or the room: the app keeps
+    /// this up to date too.
+    pub may_see_no_colour: bool,
 }
 
 impl Borrow {

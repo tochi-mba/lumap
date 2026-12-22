@@ -19,7 +19,7 @@ use lumap_core::project::{
     strip_url_credentials, CameraKind, CameraRole, CameraSlot, WifiCamProtocol, ACTIONCAM_ADDRESS,
     EXPOSURE_LIMIT,
 };
-use lumap_sources::camera_hub::Health;
+use lumap_sources::camera_hub::{Health, NightVision};
 use lumap_sources::live_input::camera::actioncam::{
     self, ExposureState, Life, ACTIONCAM_AWAY_MSG, ACTIONCAM_COST, ACTIONCAM_KEEP,
     ACTIONCAM_OPENING,
@@ -159,8 +159,9 @@ fn slot_row(
     (slot, st): (&CameraSlot, &CameraStatus),
 ) {
     let health = hub.health(&slot.hub_key());
+    let sight = hub.night_vision(&slot.hub_key());
     ui.group(|ui| {
-        ui.horizontal_wrapped(|ui| name_and_status(ui, editor, state, slot, &health));
+        ui.horizontal_wrapped(|ui| name_and_status(ui, editor, state, slot, (&health, sight)));
         wifi_edit::wifi_cam_meta_row(ui, slot);
         ui.horizontal_wrapped(|ui| {
             let mut role = slot.role;
@@ -397,7 +398,7 @@ fn name_and_status(
     editor: &mut Editor,
     state: &mut PanelState,
     slot: &CameraSlot,
-    health: &Health,
+    (health, sight): (&Health, NightVision),
 ) {
     let is_renaming = state
         .cameras_ui
@@ -431,6 +432,7 @@ fn name_and_status(
         wifi_edit::wifi_cam_badge(ui, slot);
     }
     camera_light::pill(ui, health);
+    camera_light::night_pill(ui, sight);
     if camera_light::named_button(ui, "Rename", &format!("Rename {}", slot.name))
         .on_hover_text("Rename this camera")
         .clicked()

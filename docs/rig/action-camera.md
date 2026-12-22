@@ -25,6 +25,11 @@ Open **Wi-Fi cameras** on Rig's Camera card or in the Calibration Studio. It has
 - **Manual URL & credentials:** Enter a **Stream URL** (`rtsp://...` or `http://...`), choose a **Protocol** (*Auto*, *RTSP*, *HTTP MJPEG*, *JPEG Snapshot*, *Novatek RTSP*, *Viidure RTSP*, *Generalplus ActionCam*), optional **Username** and **Password** (kept until lumap closes, or [remembered](#the-password-of-a-network-camera)), and an optional **Wi-Fi adapter** bind. lumap sends the password only to the camera's own address: a wake-up address in a show file that points at another computer is called without it, an address written in a way two programs could read as two different computers (a `#` or a second `@` before the path, a backslash or a space in the address, or an IP address written as one long number) is refused, and lumap's own picture readers do not follow a camera that sends them on to another address. An `https://` or RTSP stream is decoded by ffmpeg, which is given the password in the address. Before that, lumap asks an `rtsp://` camera without the password whether it sends callers on to another address, and does not open one that does. A camera that only does so after it has the password, and an `https://` or `rtsps://` one, is not caught by this.
 - Use **Auto-probe IP** or **Test stream** to verify a 1-frame preview before clicking **Add camera**.
 
+## Cameras with night vision
+
+A body camera or a network camera may switch to infrared in the dark. See
+[When a camera sees in the dark](camera.md#when-a-camera-sees-in-the-dark) for what that changes.
+
 ## The password of a network camera
 
 Type it once and tick **Remember it on this computer**. The camera then opens by itself the next

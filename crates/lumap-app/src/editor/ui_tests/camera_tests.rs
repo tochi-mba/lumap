@@ -886,3 +886,79 @@ fn wifi_cam_shows_protocol_and_redacted_url_without_battery_pull_copy() {
     assert!(h.query_by_label_contains("one picture").is_none());
     assert!(h.query_by_label("Exposure of bodycam").is_none());
 }
+
+#[test]
+fn a_camera_that_goes_over_to_night_vision_has_a_badge_until_colour_is_back() {
+    use crate::editor::camera::fakes::{room, watch_room};
+    use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+    use lumap_sources::live_input::camera::CameraInfo;
+    use std::sync::Mutex;
+    let _settings = settings_guard();
+    let name = "Camera at night (ui test)";
+    let seen = Arc::new(Mutex::new(room(0, false)));
+    let from = Arc::clone(&seen);
+    let camera = Arc::new(FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        Arc::new(move |_| from.lock().unwrap().clone()),
+    ));
+    // The same camera is the show's and has a row of its own: both say it.
+    let mut editor = Editor::new(demo_project(), None);
+    editor.project.camera.device = name.into();
+    editor.project.camera.views.push(CameraSlot {
+        id: "night".into(),
+        name: "Night camera".into(),
+        kind: CameraKind::Device {
+            device: name.into(),
+        },
+        role: CameraRole::SecondView,
+        view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
+        looks_at: None,
+    });
+    let mut h = harness(editor);
+    h.state_mut().editor.cameras = Arc::clone(&camera) as Arc<_>;
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&camera) as Arc<_>));
+    workspace(&mut h, "Rig");
+    click(&mut h, "Look through it");
+    assert!(eventually(|| {
+        camera.advance();
+        h.run_steps(1);
+        h.query_by_label("Camera picture").is_some()
+    }));
+    let start = Instant::now();
+    let mut show = |f| {
+        *seen.lock().unwrap() = f;
+        camera.advance();
+    };
+    let badges = |h: &Harness<'static, LumapApp>| h.query_all_by_label("Night vision").count();
+    watch_room(
+        &mut h.state_mut().camera,
+        name,
+        start,
+        1..21,
+        false,
+        &mut show,
+    );
+    h.run_steps(2);
+    assert_eq!(badges(&h), 0);
+    watch_room(
+        &mut h.state_mut().camera,
+        name,
+        start,
+        21..36,
+        true,
+        &mut show,
+    );
+    h.run_steps(2);
+    assert_eq!(badges(&h), 2, "on the Camera card and on the row");
+    watch_room(
+        &mut h.state_mut().camera,
+        name,
+        start,
+        36..51,
+        false,
+        &mut show,
+    );
+    h.run_steps(2);
+    assert_eq!(badges(&h), 0);
+}

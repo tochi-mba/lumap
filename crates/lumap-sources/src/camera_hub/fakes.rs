@@ -3,6 +3,7 @@ use super::{
     channel, Arc, CameraBackend, CameraHub, CameraInfo, CameraStream, Duration, Instant, Receiver,
 };
 use crate::live_input::camera::{CaptureSettings, FakeCamera};
+use crate::Frame;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Mutex;
@@ -148,4 +149,35 @@ pub fn eventually(mut what: impl FnMut() -> bool) -> bool {
         std::thread::sleep(Duration::from_millis(1));
     }
     what()
+}
+
+/// Picture `n` of a furnished room, 64 by 36: in colour, or as a camera's night vision shows it.
+/// Every picture differs from the one before, as a real camera's do.
+pub fn room(n: u32, grey: bool) -> Frame {
+    Frame::from_fn(64, 36, |x, y| {
+        // Eight by six things of different brightness, and a little grain.
+        let v = 60 + ((x / 8 * 7 + y / 6 * 5) % 9) as u8 * 16 + ((x + y + n) % 3) as u8;
+        if grey {
+            [v, v, v, 255]
+        } else {
+            [v, v - 12, v - 30, 255]
+        }
+    })
+}
+
+/// Has `hub` look at the room through `device` once a second, for the seconds in `secs` after
+/// `from`: no test waits for a camera's watches. `show` is given each picture, for the camera
+/// to send.
+pub fn watch_room(
+    hub: &mut CameraHub,
+    device: &str,
+    from: Instant,
+    secs: std::ops::Range<u32>,
+    grey: bool,
+    mut show: impl FnMut(Frame),
+) {
+    for s in secs {
+        show(room(s, grey));
+        hub.ensure(device, from + Duration::from_secs(u64::from(s)));
+    }
 }

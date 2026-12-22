@@ -64,7 +64,8 @@ The card in the library says what the ring sees, and what to do:
 - *Where the ring waits* is the side of the wall, or a surface. On a scanned wall the ring moves a
   little, to a bare spot.
 
-Without a camera the ring does not stay up. Use *Match object* on the phone, or choose a colour
+Without a camera, or with one that [sees in the dark](../rig/camera.md#when-a-camera-sees-in-the-dark)
+in black and white, the ring does not stay up. Use *Match object* on the phone, or choose a colour
 beside *Pick a colour* and press *Use this colour*. While a show runs nothing is borrowed, and the
 colours on the wall stay as they are. The ring goes away by itself when nobody uses it for a minute
 and a half, and when a scan or a blackout needs the wall.
