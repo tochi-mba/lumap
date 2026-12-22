@@ -1507,11 +1507,14 @@ Presence fade
 Presence fine tuning
 Presence state
 Presence: Active
+Presence: Active (held)
 Presence: Cannot see
 Presence: Dark
+Presence: Dark (held)
 Presence: Greeting
 Presence: Manual only
 Presence: Resting
+Presence: Resting (held)
 Preset
 Preset or l,r,ms,hz (e.g. 1.0,1.0,900,12)
 Press it once

@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- When the camera's picture stops or is too dark, the presence card says when somebody was last seen and why it cannot tell, instead of *Manual only*.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.

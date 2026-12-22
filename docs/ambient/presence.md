@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [room-switch.md, automations.md]
 ---
 # Presence and the manual override
@@ -27,9 +27,10 @@ the whole picture, and the badge beside the switch says what it decided:
 - **Presence: Cannot see**: the camera view is too dark or unavailable to judge presence. The
   room holds its last state instead of going dark by mistake.
 - **Presence: Manual only**: there is no fresh camera picture (none is set up, it would not
-  open, or its pictures stopped coming for three seconds, as a phone webcam's do). With no
-  camera at all, presence decides nothing: the scene stays as bright as it is set and the room
-  is run by hand. Pictures that stop after presence has had some are a gap, below.
+  open, or its pictures have been away for 30 seconds). With no camera at all, presence decides
+  nothing: the scene stays as bright as it is set and the room is run by hand.
+- **Presence: Active (held)**, **Presence: Resting (held)** or **Presence: Dark (held)**: the
+  pictures stopped after presence had some. That is a gap, below, and the room stays as it was.
 
 When a scan is on the wall, presence subtracts lumap's own projected picture before looking for
 people, and estimates the phone camera's exposure per frame, so a moving look or blinking clock
@@ -37,6 +38,10 @@ never wakes an empty room. An active hand, controller, or phone remote tap also 
 someone** beside the badge and keeps the room awake. Pick **Less sensitive**, **Normal**, or
 **More sensitive** directly on the card, or open *Presence fine tuning* for the individual timings and
 thresholds.
+
+Presence goes by movement, not by people: a television, a swaying curtain or a pet in the camera's
+view counts as somebody, even on *Less sensitive*. Point the camera away from them. One camera is
+read: an extra camera set to look at the people if there is one, else the show's main camera.
 
 A scan or a position check needs the camera for itself. Presence then holds still: the quiet time
 goes on from where it was once the camera looks at the room again.
@@ -50,6 +55,10 @@ as usual, once they have been seen for *Wake after motion for*. If the pictures 
 30 seconds the scene is drawn as bright as it is set, so a room is never left dark by a camera
 that has gone, but presence still holds its state and the rules hear nothing until the camera is
 back.
+
+While the camera cannot tell, because its pictures stopped or are too dark, a line on the card says
+when somebody was last seen and why: *Last seen 4 min ago. The camera's picture has stopped.*
+"Cannot see" is never counted as "nobody is here".
 
 lumap waits a moment before it believes a change, so a flicker never wakes a dark room and someone
 sitting still is not dimmed on: waking needs motion over *Wake threshold* that lasts *Wake after
