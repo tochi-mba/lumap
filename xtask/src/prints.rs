@@ -55,8 +55,8 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "the surface score over the drawn rooms: the table it prints is its output",
     ),
     (
-        "crates/lumap-session/examples/surface_score/steps.rs",
-        "the surface score's steps: the table it prints is its output",
+        "crates/lumap-session/examples/surface_score/shape.rs",
+        "the surface score's list of weighed shapes: the table it prints is its output",
     ),
     (
         "crates/lumap-vision/examples/scan_bench.rs",

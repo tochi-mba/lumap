@@ -44,6 +44,10 @@ pub struct ScanData {
     pub edges: Gray,
     /// Surfaces worth mapping, best first.
     pub found: Vec<find::Suggestion>,
+    /// How many of [`Self::found`], from the first, to show at once; the rest are less sure.
+    pub found_first: usize,
+    /// Why nothing was found, when nothing was.
+    pub found_nothing: Option<find::Nothing>,
     /// For each found surface, how much more the projector's pixels stretch on it than on the
     /// main wall (see [`lumap_vision::square::stretch`]); over
     /// [`lumap_vision::square::SHALLOW`] it is too shallow to map. `None` where it could not
@@ -357,8 +361,17 @@ impl ScanData {
         // Edges, surfaces and snaps never follow the border of the light (see `room_edges`).
         let reach = lumap_vision::reach::Reach::of_scan(&corr, &map);
         let edges = reach.room_edges(&grey);
-        let mut found = find::from_camera(color, &corr, &find::FindSettings::default());
-        found.retain(|f| !reach.is_outline(&f.points));
+        let scene = find::Scene {
+            photo: color,
+            black: Some(&black),
+            map: &corr,
+            reach: Some(&reach),
+        };
+        let find::Found {
+            offers: found,
+            first: found_first,
+            nothing: found_nothing,
+        } = find::in_scan(&scene, &find::FindSettings::default());
         let snap = snap::SnapIndex::build(&photo, Some(&reach));
         // A wide-angle camera bends the wall: its pixels are straightened before any plane is
         // fitted to them, or the far parts of a flat wall read as standing off it.
@@ -387,6 +400,8 @@ impl ScanData {
             photo,
             edges,
             found,
+            found_first,
+            found_nothing,
             stretch,
             snap,
             wall,

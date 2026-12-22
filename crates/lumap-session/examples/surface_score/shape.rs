@@ -1,10 +1,11 @@
-//! Outlines compared and drawn.
+//! Outlines compared, listed and drawn.
 
 use lumap_core::geom::Vec2;
+use lumap_vision::find::Weighed;
 use lumap_vision::Rgba;
 
 /// Whether `p` is inside the outline.
-pub fn inside(p: Vec2, outline: &[Vec2]) -> bool {
+fn inside(p: Vec2, outline: &[Vec2]) -> bool {
     let mut odd = false;
     for (i, a) in outline.iter().enumerate() {
         let b = outline[(i + 1) % outline.len()];
@@ -121,5 +122,49 @@ pub fn number(img: &mut Rgba, at: Vec2, n: usize) {
                 dot(img, x0 + x, y0 + y, colour);
             }
         }
+    }
+}
+
+/// An outline as text: `x,y x,y ...`.
+pub fn places(outline: &[Vec2]) -> String {
+    let each: Vec<String> = outline
+        .iter()
+        .map(|p| format!("{:.2},{:.2}", p.x, p.y))
+        .collect();
+    each.join(" ")
+}
+
+/// Every shape the finder weighed, a line each, its parts between tabs.
+pub fn list(name: &str, shapes: &[Weighed], projector: (u32, u32)) {
+    println!("SIZE\t{name}\t{}\t{}", projector.0, projector.1);
+    for w in shapes {
+        let numbers = [
+            w.shown,
+            w.least,
+            w.closed,
+            f64::from(u8::from(w.backed)),
+            w.step.0,
+            w.step.1,
+            w.across,
+            w.read,
+            w.light.0,
+            w.light.1,
+            w.on_plane,
+            w.placed,
+            w.beyond,
+            w.lean.0,
+            w.lean.1,
+            w.border,
+            w.offer.score,
+        ]
+        .map(|n| format!("{n:.3}"))
+        .join("\t");
+        println!(
+            "SHAPE\t{name}\t{:?}\t{:?}\t{numbers}\t{}\t{}",
+            w.source,
+            w.offer.kind,
+            places(&w.camera),
+            places(&w.offer.points)
+        );
     }
 }
