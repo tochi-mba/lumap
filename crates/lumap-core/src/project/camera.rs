@@ -34,6 +34,10 @@ pub struct CameraSetup {
     /// there while the show is made, and no audience sees it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hand_ring_live: bool,
+    /// A person switched hands off in this show: none draws, moves a corner or makes a sign
+    /// until a person switches them on again. The camera and what else it does go on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hands_off: bool,
     /// What zones and gestures drive.
     #[serde(flatten)]
     pub map: CamMap,
@@ -49,6 +53,7 @@ impl CameraSetup {
             && self.views.is_empty()
             && self.zones.is_empty()
             && !self.hand_ring_live
+            && !self.hands_off
             && self.map.mappings.is_empty()
     }
 
@@ -778,6 +783,7 @@ mod tests {
                 crop: Some([388, 0, 893, 720]),
             },
             hand_ring_live: true,
+            hands_off: true,
             ..CameraSetup::default()
         };
         setup
@@ -800,6 +806,10 @@ mod tests {
         let old: CameraSetup = toml::from_str("device = \"Phone\"\n").unwrap();
         assert!(old.views.is_empty());
         assert!(!old.hand_ring_live, "no audience sees it unasked");
+        assert!(
+            !old.hands_off,
+            "a show made before the switch follows hands"
+        );
         assert_eq!(old.camera_for(CameraRole::Main).as_deref(), Some("Phone"));
         assert_eq!(old.camera_for(CameraRole::SecondView), None);
         assert_eq!(old.all_slots().len(), 1);
@@ -839,5 +849,33 @@ mod tests {
         let serialized = toml::to_string(&multi).unwrap();
         let back: CameraSetup = toml::from_str(&serialized).unwrap();
         assert_eq!(back, multi);
+    }
+
+    #[test]
+    fn hands_are_a_switch_left_out_of_the_file_while_on() {
+        use crate::params::{ParamAddress, ParamPatch, ParamValue};
+        use crate::project::{demo_project, Project};
+        let hands = ParamAddress::parse("/camera/hands").unwrap();
+        let set = |p: &mut Project, value: ParamValue| {
+            p.apply_patch(&ParamPatch {
+                address: hands.clone(),
+                value,
+            })
+        };
+        let mut p = demo_project();
+        assert_eq!(p.get_param(&hands), Some(ParamValue::Bool(true)));
+        assert!(!p.to_toml().unwrap().contains("hands_off"));
+        // 0 is off, as a controller sends it.
+        set(&mut p, ParamValue::Number(0.0)).unwrap();
+        assert_eq!(p.get_param(&hands), Some(ParamValue::Bool(false)));
+        let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
+        assert!(
+            back.camera.hands_off,
+            "kept with a camera that has nothing else set"
+        );
+        assert!(set(&mut p, ParamValue::Text("maybe".into())).is_err());
+        assert!(p.camera.hands_off, "a refused value changes nothing");
+        set(&mut p, ParamValue::Bool(true)).unwrap();
+        assert!(!p.camera.hands_off);
     }
 }

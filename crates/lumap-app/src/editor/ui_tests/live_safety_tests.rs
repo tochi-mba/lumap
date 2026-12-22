@@ -104,3 +104,28 @@ fn saving_a_live_show_that_has_no_file_asks_nothing() {
     h.state_mut().settings.recent.clear();
     h.state().settings.save();
 }
+
+#[test]
+fn a_live_show_has_a_switch_that_stops_every_hand() {
+    use super::super::panels::hands_pill::{OFF, ON};
+    let mut h = harness(Editor::new(demo_project(), None));
+    assert!(h.query_by_label(ON).is_none(), "not while a show is made");
+    h.state_mut().editor.show_mode = true;
+    settle(&mut h);
+    click(&mut h, ON);
+    assert!(!h.state().editor.hands_on());
+    assert!(h.query_by_label(ON).is_none());
+    // Off the lock, and live again: it is as it was left, and the sheet says so.
+    h.state_mut().editor.show_mode = false;
+    settle(&mut h);
+    assert!(h.query_by_label(OFF).is_none());
+    click(&mut h, "Go live");
+    assert!(h
+        .query_by_label_contains("Follow hands, in Try your hands, turns them on")
+        .is_some());
+    click(&mut h, "Not yet");
+    h.state_mut().editor.show_mode = true;
+    settle(&mut h);
+    click(&mut h, OFF);
+    assert!(h.state().editor.hands_on());
+}

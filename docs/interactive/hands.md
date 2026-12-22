@@ -50,11 +50,20 @@ that fills while you hold it: when the line is full, the sign counts. The *Camer
 right, thumbs up and point. Each gets a tick once lumap has read it from you.
 
 **Switches.** *Follow hands* turns all of it off: no hand draws, moves a corner or makes a sign until
-you turn it on again or start lumap anew. *Show the ring in a live show* is off at first: the ring
+you turn it on again. It is kept with the show, so the next live show starts as you left it. *Show the ring in a live show* is off at first: the ring
 that marks your hand on the wall is there while you make the show, and gone when you go live. Turn
 it on if you paint in front of people and want to see where your hand is. It is kept with the show,
 and Undo takes it back. *Bring the paint back* is there after a wipe, and on the bar of a live show.
 *Done* or `Escape` closes the window, and so does going live.
+
+## Hands off in a live show
+
+A live show has the same switch on its **LIVE LOCK** bar. It says **Hands on** or **Hands off**; click
+it to change it. Off, no hand draws, wipes, moves a corner or makes a sign, and what a sign was
+holding is let go at once. The camera, its zones, a film and every key go on as they are, so `B` still
+blacks the wall out. Off is written into the show, so it is still off after a restart, until you click it again. While you
+are live, hands also stay off when a setlist opens its next show; that show's own file is not changed. *Before you go live* says "Hands are off" when they are. A
+controller can switch it too, with [`/camera/hands`](../reference/osc.md#camera).
 
 ## Quick hands
 

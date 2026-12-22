@@ -236,8 +236,10 @@ pub(super) fn phone_pointers_status(ui: &mut egui::Ui, editor: &Editor) {
     }
 }
 
-/// Draws top-bar Screen Cover/Uncover pill and `"A phone can move the pointer"` notice.
+/// Draws the hands switch of a live show, the Screen Cover/Uncover pill and the
+/// `"A phone can move the pointer"` notice.
 pub(super) fn top_bar_privacy_and_pointer(ui: &mut egui::Ui, editor: &mut Editor) {
+    super::panels::hands_pill::hands_pill(ui, editor);
     if editor.couch_policy.allow_phone_pointer {
         let r = ui
             .add(

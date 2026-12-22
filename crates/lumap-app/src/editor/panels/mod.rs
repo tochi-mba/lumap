@@ -965,6 +965,7 @@ pub mod command_palette;
 pub mod first_light;
 pub mod follow_wizard;
 pub mod golive;
+pub mod hands_pill;
 mod inspectors;
 mod lab_pill;
 pub mod lab_progress;

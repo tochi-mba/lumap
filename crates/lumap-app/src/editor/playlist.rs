@@ -445,6 +445,10 @@ impl LumapApp {
         next.adopt_services(&mut self.editor);
         next.show_mode = self.editor.show_mode;
         next.open_outputs.clone_from(&self.editor.open_outputs);
+        // Hands a person turned off in front of people do not come back with the next show.
+        if next.show_mode && !self.editor.hands_on() {
+            next.project.camera.hands_off = true;
+        }
         self.editor = next;
         self.canvas.reset_view();
         self.panels.home = false;
@@ -675,6 +679,20 @@ mod tests {
         assert_eq!(app.editor.project.name, "Show B");
         assert!(app.editor.show_mode);
         assert!(app.live.playlist.show_started, "its cue 0 was fired");
+    }
+
+    #[test]
+    fn hands_turned_off_live_stay_off_in_the_next_show() {
+        let dir = tempfile::tempdir().unwrap();
+        let (show_b, _) = write_show_with_a_picture(dir.path(), "Show B");
+        let (mut app, moved) = live_setlist_to(&show_b, true);
+        assert!(app.editor.toggle_hands(0.0));
+        app.tick_playlist(moved + NEXT_SHOW_WAIT);
+        assert_eq!(app.editor.project.name, "Show B");
+        assert!(!app.editor.hands_on());
+        // The show's own file is not written for it.
+        let file = lumap_core::project::Project::load(&show_b).unwrap();
+        assert!(!file.camera.hands_off);
     }
 
     #[test]

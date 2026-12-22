@@ -301,6 +301,11 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/ambient/presence/rest_level 0.3",
     ),
     value(
+        "/camera/hands",
+        "Follow hands; 0 stops every hand and leaves the camera and a film alone",
+        "/camera/hands 0",
+    ),
+    value(
         "/surface/<id>/opacity",
         "How solid a surface is",
         "/surface/wall/opacity 0.5",

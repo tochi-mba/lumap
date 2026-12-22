@@ -108,3 +108,20 @@ fn a_hand_that_is_only_tried_has_its_ring_and_moves_nothing() {
     e.hands.trying = false;
     assert_eq!(e.hand_ring("left"), None);
 }
+
+#[test]
+fn hands_off_is_one_undo_step_in_the_editor() {
+    let mut e = Editor::new(demo_project(), None);
+    assert!(e.hands_on());
+    assert!(e.toggle_hands(0.0));
+    assert!(!e.hands_on());
+    assert!(e.dirty);
+    assert_eq!(
+        e.status,
+        "Hands are off: no hand draws or makes a sign until you turn them on."
+    );
+    assert_eq!(e.undo_name(), Some("Follow hands"));
+    assert!(e.undo());
+    assert!(e.hands_on());
+    assert!(!e.can_undo());
+}

@@ -235,3 +235,21 @@ fn an_ambient_piece_put_live_is_in_the_show_file_after_a_restart() {
     assert!(e.write_kept(f64::INFINITY));
     assert!(!on_disk(&path).ambient.sound);
 }
+
+#[test]
+fn hands_turned_off_live_are_off_after_a_restart() {
+    let (_dir, path, mut e) = saved();
+    e.enter_show_mode();
+    assert!(e.toggle_hands(10.0));
+    assert!(!e.hands_on());
+    assert!(!e.history.can_undo(), "nothing for Undo to bring back");
+    assert!(e.write_kept(10.0 + SETTLE_SECONDS));
+    assert!(on_disk(&path).camera.hands_off);
+    let mut again = Editor::open(&path).unwrap();
+    assert!(!again.hands_on());
+    // On again, live, is kept the same way.
+    again.enter_show_mode();
+    assert!(again.toggle_hands(1.0));
+    assert!(again.write_kept(f64::INFINITY));
+    assert!(!on_disk(&path).camera.hands_off);
+}

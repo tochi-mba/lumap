@@ -453,3 +453,30 @@ fn a_fist_wipes_nothing_while_hands_are_only_tried() {
     }
     assert!(!app.editor.can_bring_paint_back());
 }
+
+#[test]
+fn hands_off_acts_at_once_while_the_camera_still_tells_of_the_hand() {
+    let (mut app, id) = by_a_corner("Hands Off Cam");
+    let closed = report("", 1.0, (Some(Shape::Fist), START, 1.0), Gesture::Fist);
+    app.camera_events(&closed);
+    let before = corner(&app, &id);
+    assert!(app.editor.toggle_hands(0.0));
+    // What the sign held is let go, though the report still has it.
+    let signs = app.signs(&closed, Instant::now());
+    assert_eq!(told(&signs, Gesture::Fist), 0.0);
+    let heard = app.for_the_show(&closed);
+    assert!(heard.hands.is_empty() && heard.gestures.is_empty());
+    // A pinch by the corner takes no hold of it, and no ring follows the hand.
+    for i in 1..20_u32 {
+        let at = START + Vec2::new(f64::from(i), 0.0);
+        let picture = f64::from(i) * 0.1;
+        pinch(
+            &mut app,
+            "Hands Off Cam",
+            picture,
+            (Some(Shape::Pinch), at, 1.0),
+        );
+        assert!(app.editor.hand_cursor.is_empty());
+    }
+    assert_eq!(corner(&app, &id), before);
+}

@@ -63,6 +63,8 @@ into the lens.
 - Turn off **Follow hands**: nothing follows a hand anywhere in lumap until you turn it on.
 - Turn on **Show the ring in a live show**, go live: the ring is on the wall. `Ctrl+Z` after
   the show takes it back.
+- In a live show click **Hands on** on the LIVE LOCK bar: it says **Hands off**, and no sign or pinch
+  does anything, while a film and `B` go on. Close lumap and start it again: hands are still off.
 - Wipe the paint with an open hand in *Paint with your hand*, then **Bring the paint back**.
 - Go live with the window open: it closes.
 

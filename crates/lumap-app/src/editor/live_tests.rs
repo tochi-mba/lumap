@@ -314,3 +314,62 @@ fn a_sent_show_s_game_sends_nothing_to_another_computer_before_a_yes() {
     let n = heard.recv(&mut buf).unwrap();
     assert!(buf[..n].starts_with(b"/lumap/stage/hand"));
 }
+
+#[test]
+fn hands_off_in_a_live_show_stops_a_sign_and_nothing_else() {
+    let mut app = app();
+    let door = RuleTrigger::CameraZone {
+        zone: "door".into(),
+    };
+    let fist = RuleTrigger::HandGesture {
+        gesture: "fist".into(),
+    };
+    app.editor.add_rule(automation("visitor", door));
+    app.editor.add_rule(automation("stop", fist));
+    app.editor.show_mode = true;
+    assert!(app.editor.toggle_hands(0.0));
+    // The camera still tells of the hand it saw last.
+    let both = Seen {
+        zones: vec![("door".into(), 1.0)],
+        gestures: vec![GestureReading {
+            gesture: Gesture::Fist,
+            value: 1.0,
+        }],
+        ..Seen::default()
+    };
+    app.camera_events(&both);
+    let fired = |app: &LumapApp, id: &str| app.editor.rules.engine.last_fired(id).is_some();
+    assert!(!fired(&app, "stop"));
+    assert!(fired(&app, "visitor"), "a zone is not a hand");
+    assert!(app.editor.toggle_hands(2.0));
+    app.camera_events(&both);
+    assert!(fired(&app, "stop"), "on again, a sign answers");
+
+    // The Blackout key does not go by hands.
+    assert!(app.editor.toggle_hands(3.0));
+    assert!(app.editor.toggle_blackout(4.0));
+    assert!(app.editor.project.blackout);
+}
+
+#[test]
+fn hands_off_leaves_the_camera_running_for_a_zone() {
+    let (mut app, fake, somebody) = watched();
+    let door = RuleTrigger::CameraZone {
+        zone: "door".into(),
+    };
+    let fist = RuleTrigger::HandGesture {
+        gesture: "fist".into(),
+    };
+    app.editor.add_rule(automation("visitor", door));
+    app.editor.add_rule(automation("stop", fist));
+    run_until(&mut app, &fake, "the camera never reported", reported);
+    assert!(app.live.hands.wanted);
+    app.editor.show_mode = true;
+    assert!(app.editor.toggle_hands(0.0));
+    app.tick_vision(Instant::now());
+    assert!(!app.live.hands.wanted, "nothing looks for hands");
+    assert!(app.vision.is_some(), "the camera goes on");
+    somebody.store(true, Ordering::SeqCst);
+    let fired = |app: &LumapApp| app.editor.rules.engine.last_fired("visitor").is_some();
+    run_until(&mut app, &fake, "the zone never fired", fired);
+}

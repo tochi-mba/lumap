@@ -85,6 +85,12 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/ambient/presence/dark_after_secs` | Seconds without anybody before the room goes dark | 2 to 86400 | `/ambient/presence/dark_after_secs 1800` | no |
 | `/ambient/presence/rest_level` | How bright the resting room is | 0.05 to 0.9 | `/ambient/presence/rest_level 0.3` | no |
 
+## /camera
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/camera/hands` | Follow hands; 0 stops every hand and leaves the camera and a film alone | 0 or 1 | `/camera/hands 0` | no |
+
 ## /surface
 
 | Address | What it does | Value | Example | In cues |

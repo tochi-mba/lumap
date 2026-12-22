@@ -109,7 +109,7 @@ impl LumapApp {
         let companion_vision = companion.enabled
             && companion.follow_camera != lumap_core::companion::FollowCameraMode::Off;
         // Switched off, no camera looks for hands, whatever would use them.
-        let off = self.editor.hands.off;
+        let off = !self.editor.hands_on();
         let desk = desk.filter(|_| !off);
         let trying = self.panels.try_hand.open && desk.is_none();
         let signs = gesture_mapped || learning || self.editor.rules_need_hands();

@@ -1,18 +1,16 @@
-//! What hands do in the editor beside pointing: whether they are followed at all, wiping the
-//! paint and bringing it back, and where the ring round a hand may show.
+//! What hands do in the editor beside pointing: the switch that says whether they are followed
+//! at all, wiping the paint and bringing it back, and where the ring round a hand may show.
 
 use super::Editor;
 use crate::room;
 use lumap_core::geom::Vec2;
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{PaintInput, SourceKind};
 use std::collections::HashMap;
 
 /// The hands' part of the [`Editor`].
 #[derive(Debug, Clone, Default)]
 pub struct Hands {
-    /// True while the person has switched following hands off. It is on again with the next
-    /// start: a switch set once and forgotten would look like a fault.
-    pub off: bool,
     /// Somebody tries their hands in "Try your hands": they are followed and shown, and nothing
     /// in the show hears of them.
     pub trying: bool,
@@ -36,7 +34,48 @@ struct Wiped {
 /// What Undo calls a wipe.
 pub const WIPE: &str = "Wipe the paint";
 
+/// The address of the switch: 1 follows hands, 0 does not.
+pub const HANDS: &str = "/camera/hands";
+
+/// What Undo calls that switch.
+const FOLLOW: &str = "Follow hands";
+
 impl Editor {
+    /// Whether this show follows hands. Off is kept with the show.
+    #[must_use]
+    pub fn hands_on(&self) -> bool {
+        !self.project.camera.hands_off
+    }
+
+    /// Hands on or off. In the editor it is one undo step; in show mode, where edits are locked,
+    /// it goes live like a controller would and is written into the show file by itself. The
+    /// camera and a film are not touched.
+    pub fn toggle_hands(&mut self, now: f64) -> bool {
+        let value = ParamValue::Bool(!self.hands_on());
+        let ok = if self.show_mode {
+            let Ok(address) = ParamAddress::parse(HANDS) else {
+                return false;
+            };
+            self.handle_control(&ParamPatch { address, value }, now)
+        } else {
+            self.history.commit();
+            let ok = self.set_param(HANDS, value);
+            if ok {
+                self.history.name_top(FOLLOW);
+            }
+            self.commit();
+            ok
+        };
+        if ok {
+            self.status = if self.hands_on() {
+                "Hands are on.".into()
+            } else {
+                "Hands are off: no hand draws or makes a sign until you turn them on.".into()
+            };
+        }
+        ok
+    }
+
     /// Wipes the paint sources `ids`, as one step that [`Editor::undo`] takes back. False when
     /// none of them runs.
     pub fn wipe_paint(&mut self, ids: &[String]) -> bool {

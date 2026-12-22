@@ -312,8 +312,20 @@ impl Editor {
         out.extend(self.preflight_osc());
         out.extend(self.preflight_midi(midi_ports));
         out.extend(self.preflight_power());
+        out.extend(self.preflight_hands());
         out.extend(self.preflight_cameras(camera));
         out
+    }
+
+    /// Hands that were switched off stay off, so the sheet says it before somebody waves at a
+    /// wall that will not answer.
+    fn preflight_hands(&self) -> Option<Check> {
+        (!self.hands_on()).then(|| {
+            Check::ok(
+                "Hands are off: no hand draws or makes a sign. Follow hands, in Try your hands, \
+                 turns them on",
+            )
+        })
     }
 
     /// [`Self::preflight_files`], cached for two seconds per show, file list and which of them
@@ -763,6 +775,11 @@ mod tests {
         assert!(texts[0].starts_with("Blackout is on"));
         assert!(texts[1].starts_with("OSC is not listening: port 9000 is taken"));
         assert!(texts[2].starts_with("Eco is on"));
+        e.project.camera.hands_off = true;
+        let checks = e.preflight_live(None, off);
+        assert_eq!(checks.len(), 4, "{checks:?}");
+        assert!(checks[3].ok, "it is a choice, not a fault");
+        assert!(checks[3].text.starts_with("Hands are off"));
     }
 
     #[test]

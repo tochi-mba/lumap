@@ -340,12 +340,16 @@ fn follow_hands_stops_and_starts_following_them() {
     settle(&mut h);
     assert!(h.state().live.hands.wanted, "the open window looks for one");
     click(&mut h, FOLLOW);
-    assert!(h.state().editor.hands.off);
+    assert!(h.state().editor.project.camera.hands_off);
     assert!(!h.state().live.hands.wanted);
     assert!(h.query_by_label(&HandSight::Off.words()).is_some());
     click(&mut h, FOLLOW);
-    assert!(!h.state().editor.hands.off);
+    assert!(!h.state().editor.project.camera.hands_off);
     assert!(h.state().live.hands.wanted);
+    // It is an edit of the show, so Undo takes it back.
+    assert_eq!(h.state().editor.undo_name(), Some(FOLLOW));
+    assert!(h.state_mut().editor.undo());
+    assert!(h.state().editor.project.camera.hands_off);
 }
 
 #[test]

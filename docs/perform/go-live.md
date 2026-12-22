@@ -30,6 +30,8 @@ What stays live:
 - **Big moments** in that console, when a room effect on the wall has one: a button each
   ([Big moment now](../design/room-effects.md#big-moment-now));
 - **Record show** (`R`, twice to stop) and **Wall Sim** on the lock bar;
+- **Hands on** or **Hands off** on the lock bar: whether a hand in front of the camera does
+  anything ([Hands off in a live show](../interactive/hands.md#hands-off-in-a-live-show));
 - the keys `Space`, `B`, `A`, `M`, `R`, `E`, `?` and `Ctrl+S`.
 
 If a film, a picture or a Spout sender stops while the show is live, the wall does not say it: the

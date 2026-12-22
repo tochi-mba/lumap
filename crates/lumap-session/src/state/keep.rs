@@ -8,8 +8,8 @@
 //! that arrives while live is written to the show file by itself, a moment after the last one.
 //! So is the ambient scene: a clock or a sound put on the wall while live is part of the room,
 //! and a restart must not take it away. So are the automation rules: a rule switched on,
-//! edited or added while live runs the room tomorrow too. Nothing else of the live show is
-//! written.
+//! edited or added while live runs the room tomorrow too. So is the switch for hands: hands
+//! turned off while live stay off. Nothing else of the live show is written.
 
 use super::Editor;
 use lumap_core::params::ParamPatch;
@@ -20,7 +20,7 @@ use std::path::Path;
 /// Seconds after the last change before it is written: a fader being moved writes once.
 pub const SETTLE_SECONDS: f64 = 2.0;
 
-/// Output settings changed while live and not yet in the show file.
+/// What was changed while live and is not yet in the show file.
 #[derive(Debug, Clone, Default)]
 pub struct Kept {
     /// The changes, oldest first; a later one for the same address replaces the earlier.
@@ -59,10 +59,11 @@ pub fn keep_ambient(show: &mut Project, from: &Project) {
     );
 }
 
-/// True for a value that belongs to a projector and is kept when changed live.
+/// True for a value that is kept when changed live: every one that belongs to a projector, and
+/// whether hands are followed.
 #[must_use]
 pub fn kept_when_live(patch: &ParamPatch) -> bool {
-    patch.address.segments().first().map(String::as_str) == Some("output")
+    patch.address.seg(0) == Some("output") || patch.address.to_string() == super::hands::HANDS
 }
 
 impl Editor {
@@ -97,7 +98,7 @@ impl Editor {
         self.kept.last = Some(self.sources.time());
     }
 
-    /// Writes the kept output settings into the show file once they have settled for
+    /// Writes the kept settings into the show file once they have settled for
     /// [`SETTLE_SECONDS`] (at once with `now = f64::INFINITY`). Only those values change in the
     /// file: an edit made before going live and not saved stays unsaved. Returns true when it
     /// wrote.
@@ -182,7 +183,7 @@ impl Editor {
                     },
                     if rules { " and the rules" } else { "" },
                     path.display(),
-                    settings = count(patches.len(), "projector setting")
+                    settings = count(patches.len(), "setting")
                 );
                 if show == self.project {
                     self.dirty = false;

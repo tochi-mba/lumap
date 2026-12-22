@@ -107,12 +107,17 @@ impl LumapApp {
         open || (self.editor.hands.trying && makes_one)
     }
 
-    /// The report `seen` as the show hears it: without the hands somebody only tries.
+    /// The report `seen` as the show hears it: without the hands somebody only tries, and
+    /// without any once hands are off. The camera may tell of a hand for a moment longer.
     pub(super) fn for_the_show<'a>(&self, seen: &'a Seen) -> Cow<'a, Seen> {
-        if !self.editor.hands.trying {
+        let off = !self.editor.hands_on();
+        if !(off || self.editor.hands.trying) {
             return Cow::Borrowed(seen);
         }
         let mut seen = seen.clone();
+        if off {
+            seen.depth.hands.clear();
+        }
         seen.hands.clear();
         seen.gestures.clear();
         Cow::Owned(seen)
@@ -156,7 +161,7 @@ impl LumapApp {
     pub(super) fn hand_cursor(&mut self, seen: &Seen) {
         self.editor.hand_cursor.clear();
         self.editor.hands.tried.clear();
-        if !self.allow_hand_cursor(seen) {
+        if !self.editor.hands_on() || !self.allow_hand_cursor(seen) {
             self.release_grab_of(&seen.camera);
             return;
         }
@@ -380,7 +385,7 @@ impl LumapApp {
         behind: Duration,
         now: Instant,
     ) -> HandSight {
-        if self.editor.hands.off {
+        if !self.editor.hands_on() {
             return HandSight::Off;
         }
         if let Some(why) = self.panels.try_hand.missing(now) {
