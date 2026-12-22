@@ -76,4 +76,4 @@ While a text field has the keyboard, keys go to the field: `Space`, `B`, `Delete
 
 ## While a question is open
 
-While a dialog or a sheet is open, keys go to it: `Escape` closes it, and nothing behind it answers. In a live show two keys still act, whatever is on the screen: `B` blacks the wall out and `B` again brings the light back, and `Space` is GO. Holding `B`, `Space` or `Escape` down counts as one press.
+While a dialog or a sheet is open, keys go to it: `Escape` closes it, and nothing behind it answers. In a live show two keys still act, whatever is on the screen: `B` blacks the wall out and `B` again brings the light back, and `Space` is GO. Holding `Space` or `Escape` down counts as one press. A `B` that is held ends dark: tap it to bring the light back.

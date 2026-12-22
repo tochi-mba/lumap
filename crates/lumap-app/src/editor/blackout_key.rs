@@ -1,9 +1,10 @@
 //! Blackout's key, `B`, in every lumap window of a live show.
 //!
-//! It always darkens at once. A `B` that would bring the light back is ignored for [`HOLD`]
-//! after the wall went dark, so a key that bounces ends dark, and so is one whose key-up never
-//! came: that is a held key which another lumap window goes on hearing. Only the key is held
-//! back: the button, a phone, OSC, MIDI and a rule lift a blackout at once.
+//! On a lit wall it always darkens at once, a repeat of a held key too. A `B` that would bring
+//! the light back is ignored for [`HOLD`] after the wall went dark, so a key that bounces ends
+//! dark, and so is one whose key-up never came: that is a held key which another lumap window
+//! goes on hearing. Only the key is held back: the button, a phone, OSC, MIDI and a rule lift a
+//! blackout at once.
 
 use super::shortcuts::consume_press;
 use super::Editor;
@@ -38,14 +39,18 @@ impl Heard {
 /// Reads `B` in the window that is being drawn, and acts on it. Every frame of a live show calls
 /// this for the editor's window, which is how it knows when something else darkened the wall.
 ///
-/// All that is remembered only ever keeps a dark wall dark: on a lit one it is not asked.
+/// All that is remembered only ever keeps a dark wall dark: on a lit one it is not asked, and
+/// every key-down darkens, whether egui takes it for a repeat or not. So a `B` that is held on
+/// after it brought the light back takes it away again.
 pub(super) fn heed(ctx: &egui::Context, editor: &mut Editor, now: Instant) {
     let id = egui::Id::unique("lumap-blackout-key");
     let mut heard = ctx.data(|d| d.get_temp::<Heard>(id)).unwrap_or_default();
     let live = editor.show_mode;
-    let (presses, held_on) = ctx.input_mut(|i| {
+    let (key_down, presses, held_on) = ctx.input_mut(|i| {
         // A window that loses the focus is sent a key-up for a key that is still down.
         let left = i.events.contains(&Event::WindowFocused(false));
+        // Any key-down, and those from the first that is not a repeat on.
+        let mut key_down = false;
         let mut presses = 0_usize;
         // Whether the key was still down from before when the first press came.
         let mut held_on = false;
@@ -59,11 +64,14 @@ pub(super) fn heed(ctx: &egui::Context, editor: &mut Editor, now: Instant) {
             } = event
             {
                 if *pressed {
-                    if !*repeat && modifiers.matches_logically(Modifiers::NONE) {
-                        if presses == 0 {
+                    if modifiers.matches_logically(Modifiers::NONE) {
+                        key_down = true;
+                        if presses > 0 {
+                            presses += 1;
+                        } else if !*repeat {
                             held_on = heard.down;
+                            presses = 1;
                         }
-                        presses += 1;
                     }
                     heard.down = true;
                 } else if !left {
@@ -77,15 +85,21 @@ pub(super) fn heed(ctx: &egui::Context, editor: &mut Editor, now: Instant) {
                 .retain(|e| !matches!(e, Event::Text(t) if t.eq_ignore_ascii_case("b")));
         }
         consume_press(i, Modifiers::NONE, Key::B);
-        (presses, held_on)
+        (key_down, presses, held_on)
     });
     heard.look(editor, now);
     let just_dark = heard
         .dark_since
         .is_some_and(|since| now.saturating_duration_since(since) < HOLD);
-    // Of two presses in one slow frame the first lifts and the second darkens: it stays dark.
-    let stays_dark = live && editor.project.blackout && (presses > 1 || held_on || just_dark);
-    if presses > 0 && !stays_dark {
+    let acts = if !live {
+        presses > 0
+    } else if editor.project.blackout {
+        // Of two presses in one slow frame the first lifts and the second darkens: it stays dark.
+        presses == 1 && !held_on && !just_dark
+    } else {
+        key_down
+    };
+    if acts {
         let clock = editor.sources.time();
         editor.toggle_blackout(clock);
         heard.look(editor, now);
@@ -242,6 +256,49 @@ mod tests {
         assert!(room.at(3.1, projector, vec![key(false)]));
         // Let go and pressed again, it is a press like any other.
         assert!(!room.at(3.2, projector, vec![key(true)]));
+    }
+
+    #[test]
+    fn a_tool_that_sends_only_key_downs_darkens_a_wall_the_button_lit() {
+        // egui writes the repeat flag itself, from the keys it has not heard come up.
+        for repeat in [false, true] {
+            let mut room = Room::live();
+            let down = || {
+                let mut event = key(true);
+                if let Event::Key { repeat: flag, .. } = &mut event {
+                    *flag = repeat;
+                }
+                vec![event]
+            };
+            assert!(room.editor_at(1.0, down()));
+            assert!(room.editor_at(5.0, down()), "it never lifts");
+            room.editor.toggle_blackout(6.0);
+            assert!(!room.editor_at(6.0, Vec::new()), "End blackout");
+            assert!(room.editor_at(9.0, down()), "and darkens every time");
+        }
+    }
+
+    #[test]
+    fn a_held_key_never_lifts_and_darkens_again_what_the_button_lit() {
+        let mut room = Room::live();
+        assert!(room.editor_at(1.0, vec![key(true)]));
+        for repeat in 0..60 {
+            let time = 1.5 + f64::from(repeat) / 30.0;
+            assert!(room.editor_at(time, vec![key(true)]), "at {time}");
+        }
+        room.editor.toggle_blackout(4.0);
+        assert!(!room.editor_at(4.0, Vec::new()), "End blackout");
+        assert!(room.editor_at(4.03, vec![key(true)]), "its next repeat");
+        assert!(room.editor_at(4.5, vec![key(true)]));
+        assert!(room.editor_at(4.6, vec![key(false)]));
+        // Let go and pressed once, it lifts.
+        assert!(!room.editor_at(4.7, vec![key(true)]));
+        assert!(!room.editor_at(4.8, vec![key(false)]));
+        // Held on after lifting, it darkens: every key-down does on a lit wall.
+        assert!(room.editor_at(5.5, vec![key(true), key(false)]));
+        assert!(!room.editor_at(6.0, vec![key(true)]));
+        assert!(room.editor_at(6.5, vec![key(true)]), "the first repeat");
+        assert!(room.editor_at(7.5, vec![key(true)]), "and no strobe");
     }
 
     #[test]

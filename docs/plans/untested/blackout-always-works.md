@@ -188,27 +188,30 @@ Outside a live show nothing changed: a focused widget still keeps `B`.
 **Text fields a person can reach live: two**, *Spot name* and *Placement reminder* in *Save room
 spot*. That dialog is not closed when a phone, OSC or a timer starts a show, and `live_frame` draws it
 once Help or the closing question is opened. `B` darkens there and its letter is not typed; left as it
-was found, for the lead. Everything else that is typed in live is a number: *Master*, *Music level*,
+was found: the lead keeps it so. Everything else that is typed in live is a number: *Master*, *Music level*,
 *Ambient level*. Cue names are locked, and the film kit's boxes are closed when a show starts.
 
 ### The key-up that is never heard
 
 - **It cannot delay or stop a darkening.** `held_on`, the 0.3 s and the two-presses rule meet in one
-  expression, `stays_dark`, which needs `project.blackout` to be true already. On a lit wall it is
-  false whatever is remembered, and the press darkens in the frame it arrives in.
+  branch of `heed`, taken only when `project.blackout` is true already. On a lit wall any key-down
+  darkens in the frame it arrives in, whatever is remembered and whether or not it is a repeat.
 - **Light can always be got back.** Normal case: a second `B`, 0.3 s or more after the wall went dark.
 - **Key-up lost once** (B down, then Alt+Tab, let go in the other program): back in lumap the first
   `B` is taken for the held key and does nothing; its own key-up is heard, and the second `B` lifts.
-- **Worst case: key-ups never come at all** (a macro tool that sends only key-downs, or B jammed
-  down). `B` never lifts. *End blackout* on the live console does, at once, and so do a phone, OSC and
-  MIDI. With the closing question open, answer it first: it covers the button.
+- **Worst case 1, a tool that sends only key-downs:** `B` never lifts. *End blackout* on the live
+  console does, at once, and so do a phone, OSC and MIDI; the tool's next `B` darkens again. With the
+  closing question open, answer it first: it covers the button.
+- **Worst case 2, `B` jammed or held down** with a lumap window in front: whatever lifts the blackout,
+  the next repeat darkens again, so there is no light until the key is let go (one flash for each
+  try, no strobe). Letting go and pressing once lifts. Another program in front stops it too.
 - **A key that bounces on every press** ends dark on every press, by the lead's rule: use the button.
 
-What can still stop a darkening is older than this rule and not part of it: egui marks a key-down
-whose key-up it never heard, with the focus kept, as a repeat, and a repeat is not a press. So after
-such a macro tool darkened and the *button* lifted, its next `B` is dead until a key-up or a change of
-focus. Counting repeats on a lit wall would cure it and make a held `B` undo its own lifting. Ctrl+B
-is not Blackout either, as before.
+**The lead's decision: a `B` on a lit wall always darkens, repeat or not.** Repeats and unheard
+key-ups are ignored for lifting only. It has a consequence in ordinary use: a `B` held on past the
+keyboard's repeat delay (0.25 to 1 s in Windows) after it brought the light back takes it away again,
+once. A tap lifts. The held-key test in `live_safety_tests.rs` expected light after such a hold and now
+expects dark, then light after a tap. Ctrl+B is not Blackout, as before.
 
 ### Paths and state
 
@@ -273,3 +276,16 @@ Most likely to fail to compile: the closures given to `darkens_with_focus_on`; t
 ```
 WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features --no-fail-fast -E 'test(/blackout_key|live_safety|scan_again|wall_sim/)'
 ```
+
+### For the crew that draws focus on buttons in a live show
+
+- **Where:** `LumapApp::handle_shortcuts` in `crates/lumap-app/src/editor/shortcuts.rs` calls
+  `blackout_key::heed` (`crates/lumap-app/src/editor/blackout_key.rs`) when `show_mode` is on, before
+  `read_keys` and every early return. `LumapApp::frame` (`frame.rs`) calls it before any panel is
+  drawn, so no focused widget sees the key first. Keep that order.
+- **Only `B` is read there.** Space (GO), `A`, `M`, `R`, `E`, `?` and Escape still go through
+  `read_keys`, which gives them up while anything is focused. With a focused button Space presses that
+  button and is not GO: a ring that leaves focus on buttons more often makes that more common.
+- **Tests that press `B` with a control focused**, in `ui_tests/live_safety_tests.rs`:
+  `blackout_darkens_live_whichever_kind_of_control_has_the_keyboard` (button, slider, combo box, number
+  box, checkbox) and `blackout_works_live_while_a_button_or_a_number_box_has_the_keyboard`.
