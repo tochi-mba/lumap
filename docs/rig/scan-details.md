@@ -298,7 +298,8 @@ reads it from the scan.
   only when they lower the misfit by more than chance (an F-test at 1 %). When the photo has long
   straight edges, the k1 that makes them straightest is weighed with the light's: if the two
   differ by more than 3 errors, the edges win only when three or more of them lie in different
-  parts of the picture.
+  parts of the picture. An extra camera's bend is checked the same way, on its own photo of the
+  white.
 - The gate: the rule is kept only when the middle reading lies within its own error of its
   line, and more than 10 % of the cells stand off the main plane by 3 errors. A flat wall, or a
   camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
