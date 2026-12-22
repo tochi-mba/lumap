@@ -34,7 +34,7 @@ pub const SNAP_HINT: &str = "Corners, sides and whole surfaces catch on the edge
      drag to move freely.";
 
 /// Which handle is being dragged or nudged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Handle {
     /// Quad corner `n` or Bezier control point `n` (row-major).
     Warp(usize),
@@ -116,6 +116,36 @@ pub fn handles(warp: &WarpKind, mask: Option<&Mask>) -> Vec<(Handle, Vec2)> {
         .enumerate()
         .map(|(i, p)| (Handle::Warp(i), p))
         .collect()
+}
+
+/// The [`handles`] that show and can be grabbed: for a curve, its points and the bend handles of
+/// the one that is chosen (`active`), so a fine net can be read.
+pub fn shown(warp: &WarpKind, mask: Option<&Mask>, active: Option<Handle>) -> Vec<(Handle, Vec2)> {
+    let mut list = handles(warp, mask);
+    if let (WarpKind::Bezier(b), None) = (warp, mask) {
+        let width = b.width() as usize;
+        let chosen = match active {
+            Some(Handle::Warp(i)) => Some(bends(i, width)),
+            _ => None,
+        };
+        list.retain(|(h, _)| match *h {
+            Handle::Warp(i) => is_bend(i, width).is_none_or(|point| chosen == Some(point)),
+            _ => true,
+        });
+    }
+    list
+}
+
+/// The column and row of the point on the curve that control point `i`, of a net `width` points
+/// across, belongs to: itself, or the one it is a bend handle of.
+pub(super) fn bends(i: usize, width: usize) -> (usize, usize) {
+    ((i % width + 1) / 3 * 3, (i / width + 1) / 3 * 3)
+}
+
+/// The point control point `i` is a bend handle of, or `None` when it is on the curve itself.
+pub(super) fn is_bend(i: usize, width: usize) -> Option<(usize, usize)> {
+    let point = bends(i, width);
+    (point != (i % width, i / width)).then_some(point)
 }
 
 /// Nearest handle to `pos` within `radius` screen pixels.
@@ -307,7 +337,8 @@ fn draw_drag(
 }
 
 /// Draws the handles of the chosen surface and returns the ones that can be grabbed: its points
-/// and, while no cut-out is edited, the middles of the sides that have room for one.
+/// (of a curve's bend handles only those of the chosen point) and, while no cut-out is edited, the
+/// middles of the sides that have room for one.
 fn show_handles(
     ui: &egui::Ui,
     painter: &egui::Painter,
@@ -321,10 +352,21 @@ fn show_handles(
         return Vec::new();
     }
     let mask = mask_index.and_then(|i| masks.get(i));
-    let mut grips = handles(warp, mask);
+    let mut grips = shown(warp, mask, state.active);
     draw_handles(painter, map, warp, &grips, state.active);
     if mask.is_some() {
         return grips;
+    }
+    if let WarpKind::Bezier(b) = warp {
+        for (handle, p) in &grips {
+            if let Handle::Warp(i) = *handle {
+                if is_bend(i, b.width() as usize).is_some() {
+                    let words = format!("Bend handle, point {} of {id}", i + 1);
+                    let chosen = state.active == Some(*handle);
+                    sides::tell(ui, response, *handle, &words, map.to_screen(*p), chosen);
+                }
+            }
+        }
     }
     let shown = sides::handles(map, warp, response.rect.intersect(ui.clip_rect()));
     let mut drawn = shown.clone();
@@ -338,7 +380,8 @@ fn show_handles(
     for (handle, p) in &drawn {
         if let Handle::Side(i) = handle {
             let chosen = state.active == Some(*handle);
-            sides::tell(ui, response, id, *i, map.to_screen(*p), chosen);
+            let words = format!("{} of {id}", sides::name(*i));
+            sides::tell(ui, response, *handle, &words, map.to_screen(*p), chosen);
         }
     }
     grips.extend(shown);

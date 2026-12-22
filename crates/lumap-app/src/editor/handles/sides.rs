@@ -293,17 +293,10 @@ pub fn draw(
     }
 }
 
-/// Names side `i` of `surface` for a screen reader and says whether the keys move it. It only
-/// names the place: the canvas itself takes the clicks and the drags.
-pub fn tell(ui: &egui::Ui, canvas: &Response, surface: &str, i: usize, at: Pos2, chosen: bool) {
+/// Names `handle` for a screen reader and says whether the keys move it. It only names the place:
+/// the canvas itself takes the clicks and the drags.
+pub fn tell(ui: &egui::Ui, canvas: &Response, handle: Handle, words: &str, at: Pos2, chosen: bool) {
     let rect = Rect::from_center_size(at, EVec2::splat(HIT_SIDE));
-    let place = ui.interact(rect, canvas.id.with(("side", i)), egui::Sense::hover());
-    place.widget_info(|| {
-        egui::WidgetInfo::selected(
-            egui::Role::Button,
-            true,
-            chosen,
-            format!("{} of {surface}", name(i)),
-        )
-    });
+    let place = ui.interact(rect, canvas.id.with(handle), egui::Sense::hover());
+    place.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, words));
 }

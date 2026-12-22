@@ -13,7 +13,8 @@ shows its share, warped through its scan's camera-to-projector map, so one pictu
 every surface and every projector, the joins where the camera sees them. Content for a room view
 is laid out in camera space: an image the size of the camera's picture (`<show>.scan/<projector>/camera.png`
 is a good thing to paint over) lands on the room where the camera saw it. A surface that shows a
-room view draws through the scan and ignores its own corners; its opacity, level, blend mode,
+room view draws through the scan and ignores its own corners (*Let me move it myself* in its
+inspector gives it the content without the scan, and corners to drag); its opacity, level, blend mode,
 masks (in camera space) and layer order still apply. Where the room steps back (the edge of
 anything standing in front of the wall) the cells of the warp that straddle a jump of more than
 about 14 camera pixels are left out, so content does not smear across the step; the content

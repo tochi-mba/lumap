@@ -74,7 +74,7 @@ pub(super) fn shape_section(
     one_picture(ui, editor, id, surface, has_scan);
 }
 
-/// A room view draws through the scan's mesh: its corners do nothing until it is converted.
+/// A room view draws through the scan: its corners do nothing until it stops following it.
 fn room_view_note(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) {
     let is_room_view = editor
         .project
@@ -84,17 +84,19 @@ fn room_view_note(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Su
         return;
     }
     egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.colored_label(crate::theme::LIVE, "Corners locked by Room View");
-        ui.label(
-            RichText::new(
-                "This surface draws through the whole-room scan mesh rather than corner pins.",
-            )
-            .weak()
-            .small(),
-        );
-        if ui.small_button("Convert to Quad").clicked() {
+        ui.label("This surface follows the room scan, so its corners cannot be dragged.");
+        if ui
+            .button("Let me move it myself")
+            .on_hover_text("Give this surface four corners of its own to drag")
+            .clicked()
+        {
             editor.convert_room_view_surface_to_quad(id);
         }
+        ui.label(
+            RichText::new("It will stop following the scan. Ctrl+Z brings that back.")
+                .weak()
+                .small(),
+        );
     });
     ui.add_space(4.0);
 }
@@ -121,6 +123,23 @@ fn mesh_stepper(ui: &mut egui::Ui, state: &mut PanelState) {
     );
 }
 
+/// The curve whose size the steppers were last given: its surface, patches across and down.
+type SizeShown = (String, u32, u32);
+
+fn size_shown() -> egui::Id {
+    egui::Id::unique("lumap-curve-size-shown")
+}
+
+/// Gives the steppers the size of the curve on `id` when another curve is chosen or its size has
+/// changed, so they hold what a person set until then.
+fn load_curve_size(ui: &egui::Ui, state: &mut PanelState, id: &str, b: &BezierMesh) {
+    let size: SizeShown = (id.to_string(), b.cols, b.rows);
+    if ui.data(|d| d.get_temp::<SizeShown>(size_shown())).as_ref() != Some(&size) {
+        (state.mesh_cols, state.mesh_rows) = (b.cols, b.rows);
+        ui.data_mut(|d| d.insert_temp(size_shown(), size));
+    }
+}
+
 /// One number of the curve's grid, named for screen readers and tests by `name`.
 fn grid_field(ui: &mut egui::Ui, value: &mut u32, name: &str, hint: &str) {
     let r = ui
@@ -144,6 +163,13 @@ fn four_corners(
     surface: &Surface,
     has_scan: bool,
 ) {
+    if ui
+        .data_mut(|d| d.remove_temp::<SizeShown>(size_shown()))
+        .is_some()
+    {
+        // The size of the curve that was chosen before is not this surface's.
+        (state.mesh_cols, state.mesh_rows) = (2, 2);
+    }
     ui.label(
         RichText::new("Four corners: drag them onto the object. Shift-drag moves it all.")
             .weak()
@@ -327,7 +353,7 @@ fn curved(
 ) {
     ui.label(
         RichText::new(format!(
-            "Curved: {}×{} patches. Drag the control points onto the curve.",
+            "Curved: {}×{} patches. Drag the points onto the curve; click one for its bend handles.",
             b.cols, b.rows
         ))
         .weak()
@@ -335,15 +361,24 @@ fn curved(
     );
     ui.horizontal_wrapped(|ui| {
         ui.label("Curve grid");
+        load_curve_size(ui, state, id, b);
         mesh_stepper(ui, state);
         let differs = (state.mesh_cols, state.mesh_rows) != (b.cols, b.rows);
         if ui
             .add_enabled(differs, egui::Button::new("Apply patches").small())
-            .on_hover_text("Redraw the curve with this many patches, keeping its shape")
-            .on_disabled_hover_text("The curve already has this many patches.")
+            .on_hover_text(
+                "More or fewer points. The shape stays; fewer points follow it less closely.",
+            )
+            .on_disabled_hover_text("Already this size")
             .clicked()
         {
-            apply_patches(editor, id, b, state.mesh_cols, state.mesh_rows);
+            match b.resampled(state.mesh_cols, state.mesh_rows) {
+                Ok(same) => {
+                    editor.set_warp(id, WarpKind::Bezier(same));
+                    editor.commit();
+                }
+                Err(e) => state.error = Some(e.to_string()),
+            }
         }
     });
     ui.horizontal_wrapped(|ui| {
@@ -358,24 +393,6 @@ fn curved(
             editor.commit();
         }
     });
-}
-
-/// Gives a curve `cols` by `rows` patches, keeping the shape it has.
-fn apply_patches(editor: &mut Editor, id: &str, b: &BezierMesh, cols: u32, rows: u32) {
-    let Ok(mut resampled) = BezierMesh::flat(cols, rows) else {
-        return;
-    };
-    let gw = resampled.width();
-    let gh = resampled.height();
-    for j in 0..gh {
-        let v = f64::from(j) / f64::from(gh - 1);
-        for i in 0..gw {
-            let u = f64::from(i) / f64::from(gw - 1);
-            resampled.set_point(i, j, b.evaluate(u, v));
-        }
-    }
-    editor.set_warp(id, WarpKind::Bezier(resampled));
-    editor.commit();
 }
 
 /// One picture across surfaces: the selected ones, or every scanned surface in the room.

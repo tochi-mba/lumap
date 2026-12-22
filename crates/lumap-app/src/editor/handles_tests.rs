@@ -407,3 +407,28 @@ fn a_whole_surface_catches_on_the_nearest_line() {
     assert_eq!(delta, Vec2::ZERO);
     assert_eq!(guides, vec![SnapGuide::Vertical(0.5)]);
 }
+
+#[test]
+fn a_curve_shows_its_points_and_the_bend_handles_of_the_chosen_one() {
+    let curved = WarpKind::Bezier(BezierMesh::flat(16, 16).unwrap());
+    let width = 49;
+    assert_eq!(handles(&curved, None).len(), 2401);
+    assert_eq!(shown(&curved, None, None).len(), 17 * 17);
+    assert_eq!(shown(&curved, None, Some(Handle::All)).len(), 17 * 17);
+    // In the middle of the net: the eight around it, the same when one of them is chosen.
+    let point = 6 * width + 9;
+    let list = shown(&curved, None, Some(Handle::Warp(point)));
+    assert_eq!(list.len(), 17 * 17 + 8);
+    for i in [point - width - 1, point - 1, point + 1, point + width + 1] {
+        assert!(list.iter().any(|(h, _)| *h == Handle::Warp(i)), "{i}");
+        assert_eq!(shown(&curved, None, Some(Handle::Warp(i))), list);
+    }
+    // At a corner there are three.
+    assert_eq!(
+        shown(&curved, None, Some(Handle::Warp(0))).len(),
+        17 * 17 + 3
+    );
+    // Four corners always show.
+    let flat = WarpKind::Quad(Quad::full_frame());
+    assert_eq!(shown(&flat, None, None).len(), 4);
+}

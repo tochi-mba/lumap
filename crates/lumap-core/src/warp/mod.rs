@@ -261,6 +261,51 @@ impl BezierMesh {
         }
     }
 
+    /// The same surface on a net of `cols` by `rows` patches.
+    ///
+    /// The new surface goes through this one at every third of every new patch, both ways. Where
+    /// each new patch lies inside one old patch (any whole multiple of the size) that is the same
+    /// surface; otherwise it is as near as the new net can follow it.
+    ///
+    /// # Errors
+    ///
+    /// When this mesh or the size asked for is not valid.
+    pub fn resampled(&self, cols: u32, rows: u32) -> Result<Self, WarpError> {
+        self.validate()?;
+        // A flat mesh's points are the places to read this one at.
+        let mut mesh = Self::flat(cols, rows)?;
+        for p in &mut mesh.control_points {
+            *p = self.evaluate(p.x, p.y);
+        }
+        for j in 0..mesh.height() {
+            for col in 0..cols {
+                mesh.bend_through(|k| (3 * col + k, j));
+            }
+        }
+        for i in 0..mesh.width() {
+            for row in 0..rows {
+                mesh.bend_through(|k| (i, 3 * row + k));
+            }
+        }
+        Ok(mesh)
+    }
+
+    /// Takes the four points `at(0)` to `at(3)` as places on a cubic a third of the way apart, and
+    /// moves the middle two to where they are its control points.
+    fn bend_through(&mut self, at: impl Fn(u32) -> (u32, u32)) {
+        let [a, b, c, d] = [0, 1, 2, 3].map(|k| {
+            let (i, j) = at(k);
+            self.point(i, j).unwrap_or_default()
+        });
+        let control = |end: Vec2, near: Vec2, far: Vec2, other: Vec2| {
+            (near.scale(18.0) - end.scale(5.0) - far.scale(9.0) + other.scale(2.0)).scale(1.0 / 6.0)
+        };
+        let (i, j) = at(1);
+        self.set_point(i, j, control(a, b, c, d));
+        let (i, j) = at(2);
+        self.set_point(i, j, control(d, c, b, a));
+    }
+
     /// The four outer corner control points `[top_left, top_right, bottom_right, bottom_left]`,
     /// preserving the mesh's perimeter when converting back to a four-corner [`Quad`].
     #[must_use]
