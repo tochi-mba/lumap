@@ -56,3 +56,38 @@ Neighbours:
   ask for one there: leave it so, or decide otherwise.
 - A mark in the dock is not clicked by itself: a click on the card picks its projector up, as before.
 - A surface the scan read nothing of has no place in *Whole room*, so no mark; the status bar still says it.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. Read only: nothing was built or run. Verdict: **ready to build**.
+
+Checked:
+
+- **Never on the wall.** `trouble_marks::{over, on_projector, on_stage}` paint only with the painter they are
+  handed. Their callers are `canvas::show`, `room_canvas::show` (called by `canvas::show` only), `stage::show` and
+  `stage::dock::paint_card`, and all of those start in `LumapApp::editor_workspace_panels` (`frame.rs`), the main
+  window's central panel. `outputs::show_output_windows` (projector windows and *Edit on the wall*) and the practice
+  wall call none of them, and nothing goes into a `Scene`, so the phone's preview and a recording cannot have it.
+- **A click is not an edit.** `Editor::select_surface` sets `selection` and `extra_selected` only: no undo step, and
+  the lock is not touched. The mark is `Sense::hover()`, and egui 0.37's `hit_test` gives clicks and drags only to
+  widgets that sense them, so the view under it gets the click, the drag and the right-click.
+- **Names.** A surface is on one projector, so its mark is there once in a view. No `get_by_label` or
+  `query_by_label_contains` in `ui_tests` matches "<surface>: no picture, ...", and none pins the old canvas words.
+- **Lengths.** `stage::show` has 100 lines as clippy counts (no blank or comment lines), and the lint fires above
+  100: one more line trips it. The longest file touched is `canvas.rs`, 875.
+- **Colour.** The mark is `TEXT` on `INK`; the outline is `TEXT`, or `SIGNAL` for a selected surface.
+- **Tests.** Each looks the mark up by a name that did not exist before, in the real app frame.
+
+Fixed:
+
+- `room_canvas.rs`: a surface with sides longer than 0.6 of the camera's picture had no mark, because every piece
+  of its outline was left out as a jump (12 pieces a side, 0.05 at most) before it was counted in `bounds`. The
+  whole-room test's `wall-left` is such a surface, so that test would have failed. The bounds are now taken first.
+- `docs/reference/whats-new/0-16.md`: the heading was `## 0.16.1`, it is `## New in 0.16.1`.
+
+Doubts:
+
+- The outline and name of such a big surface are still not drawn in *Whole room*. That is older than this change:
+  to-do `editor-whole-room-outlines-big-surfaces`.
+- `stage/dock.rs:180`: pointing at a mark on a card may show the card's tip and the mark's together. Look at it.
+- No test right-clicks a mark, or checks that a click on one adds no undo step.

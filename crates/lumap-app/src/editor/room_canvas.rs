@@ -486,14 +486,16 @@ pub fn show(
                 ) else {
                     continue;
                 };
+                // Before the jumps are left out: a big surface's own pieces can be that long, and
+                // its mark must not go with them.
+                bounds.extend_with(to_screen(a));
+                bounds.extend_with(to_screen(b));
                 // A piece that jumps across the picture crosses a step: leave it out.
                 if a.distance(b) > 0.05 {
                     continue;
                 }
                 let (a, b) = (to_screen(a), to_screen(b));
                 painter.line_segment([a, b], stroke);
-                bounds.extend_with(a);
-                bounds.extend_with(b);
                 if top.is_none_or(|t| a.y < t.y) {
                     top = Some(a);
                 }
