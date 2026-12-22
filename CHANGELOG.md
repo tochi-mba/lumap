@@ -11,6 +11,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A web page opened on a surface where something else took an earlier page's place uses that page's entry in the content list again, with the name and pointer setting you gave it, instead of adding another.
 - `Ctrl+V` puts a picture or files copied in another program on the selected surface on Linux too, through `wl-paste` or `xclip`; when that program is missing, lumap says which one to install.
 - For developers: `cargo xtask check-uncalled` lists public code that nothing outside tests uses. The check before a push does not run it yet. Nothing in the app changes.
+- The website and the guide say what to do when Windows stops the installer, why it does, and how to check that your download is the file on the release page.
 - One list inside lumap now says what kind each built-in thing is, what it is called and what it needs. Nothing on screen reads it yet, so nothing looks different.
 - For developers: during a show the log's heartbeat and slow-frame lines also say how long the graphics card took, and by which clock.
 - For developers: `cargo xtask shelf-film` films a room effect or a look on lumap's drawn practice room, always the same way: a poster and a short silent clip that loops.
