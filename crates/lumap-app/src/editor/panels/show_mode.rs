@@ -343,20 +343,22 @@ fn status(
                 None => "OSC off".into(),
             }
         );
-        let fps_color = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
-            crate::theme::TEXT
-        } else if slow.is_some() || (fps > 0.0 && fps < crate::editor::pace::WARN_FPS) {
-            crate::theme::SIGNAL
-        } else {
-            crate::theme::MUTED
-        };
+        let busy = pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS);
+        let slowing = slow.is_some() || (fps > 0.0 && fps < crate::editor::pace::WARN_FPS);
         let mut numbers = crate::editor::flight::numbers(pace, now);
         if let Some((_, why)) = slow {
             numbers = format!("{why}\n{numbers}");
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(fps_line).color(fps_color).small())
-                .on_hover_text(numbers);
+            let words = RichText::new(fps_line).small();
+            let said = if busy {
+                crate::theme::fault(ui, words)
+            } else if slowing {
+                crate::theme::caution(ui, words)
+            } else {
+                ui.label(words.color(crate::theme::MUTED))
+            };
+            said.on_hover_text(numbers);
             crate::editor::trouble_marks::status(ui, editor);
             ui.label(
                 RichText::new("Escape twice unlocks the editor")

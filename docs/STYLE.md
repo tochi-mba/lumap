@@ -62,9 +62,9 @@ A page is one kind. When a page tries to be two, split it.
   `Alt+[`, `Space`, `F10`. Write a range with a hyphen: `1-5`.
 - OSC addresses, file names, commands, settings in the project file and anything typed go in
   backticks: `/cue/go`, `show.lumap.toml`, `lumap validate`.
-- In the app red (the theme's live colour) means one thing: this removes something or stops the
-  show. A warning, a failure or a piece of news has no colour of its own; it has an icon and says
-  so in words. Do not write "the red message" or "turns amber": say what the words or the icon are.
+- In the app red (the theme's live colour) on a button means one thing: this removes something or
+  stops the show. Elsewhere it marks show mode, recording and learning. A warning, a failure or a
+  piece of news has no colour of its own; it has an icon and says so in words. Do not write "the red message" or "turns amber": say what the words or the icon are.
 - Four verbs take things away: "Delete" for a thing in the show, "Remove" for taking something off
   a list, "Clear" for emptying, "Forget" for something lumap remembered.
 - British spelling, as the app has it: colour, centre, licence (the noun).
