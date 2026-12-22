@@ -36,9 +36,56 @@ pub fn without_names(text: &str) -> String {
         .fold(text.to_string(), |text, name| text.replace(name, STAND_IN))
 }
 
+/// Whether the camera called `name` is a phone, as far as its name tells: Windows' connected
+/// camera, or one of the apps that make a phone a webcam. One it does not tell of is not called
+/// a phone, so nobody with a webcam is told to wake one.
+#[must_use]
+pub fn is_phone(name: &str) -> bool {
+    const PHONES: [&str; 8] = [
+        "phone",
+        "iphone",
+        "android",
+        "droidcam",
+        "iriun",
+        "camo",
+        "epoccam",
+        "ivcam",
+    ];
+    let lower = name.to_lowercase();
+    lower.contains("(windows virtual camera")
+        || lower
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| PHONES.contains(&word))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phone_is_told_from_a_webcam_by_its_name() {
+        for phone in [
+            "Phone",
+            "Galaxy S23 (Windows Virtual Camera)",
+            "DroidCam Source 3",
+            "Iriun Webcam",
+            "Reincubate Camo",
+            "iPhone Camera",
+            "Android Webcam",
+        ] {
+            assert!(is_phone(phone), "{phone}");
+        }
+        for other in [
+            "HD Pro Webcam C920",
+            "USB Camera with Microphone",
+            "OBS Virtual Camera",
+            "actioncam://192.168.100.1",
+            "Camouflage cam",
+            "",
+        ] {
+            assert!(!is_phone(other), "{other}");
+        }
+    }
 
     #[test]
     fn a_camera_s_name_is_taken_out_and_the_rest_stays() {

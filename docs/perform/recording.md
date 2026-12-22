@@ -45,10 +45,18 @@ the running time is in the top bar and on the show-mode screen.
   If the film gets jerky or pieces of it are missing, lumap goes back to the usual size by itself.
 - **Where the files go.** `recordings` beside the show file, named `<show> - take 01.mp4`,
   `take 02` and so on. A show that is not saved yet records to `lumap` in your Videos folder.
-  *Recordings folder* in Settings chooses another place for every show.
+  *Recordings folder* in Settings chooses another place for every show. When a film is done, the
+  Recording card says its name and its folder, and **Show the film** opens that folder (on Windows
+  and the Mac with the film selected).
+- **A folder that does not take the film.** When lumap cannot save films in the folder you chose, or
+  its disk is almost full, the film goes to the next place it can (the folder beside the show, then
+  Videos) and the Recording card says so, with **Choose another folder** and **Use the folder beside
+  the show**.
 - **The camera is the one the show uses.** Scans, camera content and the recording share one
   picture; a recording never opens the camera a second time. The film starts with the first
-  picture of the room: while a phone is still connecting the pill says *waiting for the camera*.
+  picture of the room: until then the pill says *waiting for the camera*, and for a phone the card
+  asks you to wake it. The first recording may take a little longer: lumap tries which way of writing
+  video works here, and says *Getting ready to record...* meanwhile.
   If the camera drops out or a phone locks itself, the film runs on with the last picture (or
   the phone's own sign) until the camera is back, and the result says for how long there was no
   picture.
@@ -65,7 +73,10 @@ the running time is in the top bar and on the show-mode screen.
   the setlist, and no camera when the show starts, the pill says *REC waiting: no camera*. lumap
   looks for one every few seconds and films from the moment it is there; the result says how much of
   the show is not in the film. **Stop waiting** gives it up. If no camera comes before the show ends,
-  the status line says that it was not recorded.
+  the **REC** pill's place says *Show not recorded* and the Recording card says why, with *What to
+  do*, until you press *I have read it*. The same goes for a show whose recording failed in any other
+  way. The check before going live also says how much film fits on the disk, and when the folder is
+  missing. Shows ticked in the setlist count for it as well.
 - **A camera that runs behind.** What a phone shows is what the wall showed a moment ago, so
   after you stop, the recording goes on for that camera's delay and a second more
   (two and a half seconds when it was never measured, ten at most). The end of the show is in
@@ -99,12 +110,15 @@ the running time is in the top bar and on the show-mode screen.
 - **Whatever happens, the file plays.** While it records the file is `... .recording.mp4`, and
   it plays as it is after a crash, a power cut or a forced quit, up to its last two seconds.
   The next recording in that folder finishes such leftovers into ordinary `.mp4` files.
-  Closing lumap while it records waits for the file, for up to fifteen seconds, and for the
-  music to be added, for up to two minutes; after that the video stays silent.
+  Closing lumap while it records opens a small window that says how far the film is. lumap closes by
+  itself when the film is done, after fifteen seconds at most, or two minutes while the music is
+  being added; after that the video stays silent. **Close now, keep what there is** does not wait,
+  and **Cancel** leaves lumap open.
 - A recording started by hand runs until you stop it, also after the show ends. Opening or
   starting another show ends it. Updates never install while one is being written.
 - It needs ffmpeg (the Windows installer brings it; see *Where ffmpeg comes from*). lumap uses
   the fastest way of writing the film that works on this computer. Each way is tried on two
   frames before the first recording; one whose try takes longer than 20 seconds is stopped and
   the next is tried, down to MPEG-4, which every ffmpeg can write. The log says why each way
-  was passed over.
+  was passed over, and holds ffmpeg's own words when it fails; on the screen lumap says it in plain
+  ones.

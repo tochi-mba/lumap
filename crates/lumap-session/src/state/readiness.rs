@@ -346,13 +346,26 @@ impl Editor {
         Some(Check::ok("Projector position matches its scan"))
     }
 
-    /// The recording's line of the check, when every show is recorded: whether the camera is
+    /// Whether the film of a show that is recorded by itself would fit, and has a folder.
+    pub fn preflight_film_room(view: &crate::record::View) -> Option<Check> {
+        if !view.by_itself() || view.active() || view.blocked.is_some() {
+            return None;
+        }
+        let (ok, said) = view.room.as_ref()?.says()?;
+        Some(if ok {
+            Check::ok(said)
+        } else {
+            Check::fix(said, Fix::Settings)
+        })
+    }
+
+    /// The recording's line of the check, when shows are recorded by themselves: whether the camera is
     /// ready to film it, and whether what it films would be the show: a picture that is stuck or
     /// not of the wall is no film of it. The sheet keeps the camera on while it is up, so a phone that needs
     /// half a minute to answer has had it by the time the show starts.
     pub fn preflight_recording(view: &crate::record::View) -> Option<Check> {
         use crate::record::Blocked;
-        if !view.every_show {
+        if !view.by_itself() {
             return None;
         }
         Some(match view.blocked {
@@ -371,10 +384,14 @@ impl Editor {
             },
             _ => Check {
                 ok: false,
-                text: format!(
-                    "{}: the recording starts with its first picture",
-                    crate::lab::warm::WAKE_PHONE
-                ),
+                text: if view.phone {
+                    format!(
+                        "{}: the recording starts with its first picture",
+                        crate::record::WAKE_THE_PHONE
+                    )
+                } else {
+                    "The camera is starting: the recording starts with its first picture".into()
+                },
                 fix: None,
             },
         })

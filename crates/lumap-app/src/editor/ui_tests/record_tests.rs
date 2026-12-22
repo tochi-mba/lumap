@@ -101,6 +101,12 @@ fn the_show_step_records_through_the_camera_and_says_how_it_went() {
     // On the card, and in the status that turns into a toast.
     assert!(h.query_all_by_label(&last.summary()).count() >= 1);
     assert!(h.query_by_label("Copy recordings folder").is_some());
+    // Which film, where it is, and the way to it.
+    let name = last.files[0].file_name().unwrap().to_string_lossy();
+    assert!(h.query_by_label(&format!("Saved: {name}")).is_some());
+    let folder = format!("In {}", dir.path().display());
+    assert!(h.query_by_label(&folder).is_some());
+    assert!(h.query_by_label("Show the film").is_some());
     assert!(!h.state().on_air());
 
     // Opening another show ends the recording of this one.
@@ -369,7 +375,7 @@ fn closing_lumap_waits_for_the_recording_to_be_finished() {
 }
 
 /// Gives the show one long song and a player that makes no sound of its own.
-fn with_music(h: &mut Harness<'static, LumapApp>) {
+pub(super) fn with_music(h: &mut Harness<'static, LumapApp>) {
     use lumap_core::soundtrack::Track;
     use lumap_session::jukebox::Jukebox;
     use lumap_sources::audio::player::FakeOut;

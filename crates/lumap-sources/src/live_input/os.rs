@@ -10,6 +10,29 @@ pub fn open_in_file_manager(dir: &std::path::Path) {
     let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
 }
 
+/// Shows `file` in the platform's file manager, selected where the platform can do that, else
+/// its folder. Does not block the caller.
+pub fn show_in_file_manager(file: &std::path::Path) {
+    let (program, args) = showing(host_platform(), file);
+    if let Err(e) = std::process::Command::new(program).args(args).spawn() {
+        log::warn!("cannot open the file manager: {e}");
+    }
+}
+
+/// The program, and what it is told, that shows `file` on `host`.
+fn showing(
+    host: HostPlatform,
+    file: &std::path::Path,
+) -> (&'static str, Vec<std::ffi::OsString>) {
+    match host {
+        HostPlatform::Windows => ("explorer", vec!["/select,".into(), file.into()]),
+        HostPlatform::MacOs => ("open", vec!["-R".into(), file.into()]),
+        HostPlatform::Linux | HostPlatform::Other => {
+            ("xdg-open", vec![file.parent().unwrap_or(file).into()])
+        }
+    }
+}
+
 /// Formats `path` (and an optional `#fragment`) as a `file://` URL suitable for opening in a
 /// web browser across Windows, macOS, and Linux.
 #[must_use]
@@ -715,6 +738,37 @@ mod tests {
         assert_eq!(
             parsed[2].topology(),
             lumap_core::room_sound::SpeakerTopology::Mono
+        );
+    }
+
+    #[test]
+    fn a_film_is_shown_selected_where_the_file_manager_can_and_else_its_folder() {
+        let film = std::path::Path::new("shows/recordings/Dream - take 01.mp4");
+        let told = |host| {
+            let (program, args) = showing(host, film);
+            let args: Vec<String> = args
+                .iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            (program, args.join("|"))
+        };
+        assert_eq!(
+            told(HostPlatform::Windows),
+            (
+                "explorer",
+                "/select,|shows/recordings/Dream - take 01.mp4".to_string()
+            )
+        );
+        assert_eq!(
+            told(HostPlatform::MacOs),
+            (
+                "open",
+                "-R|shows/recordings/Dream - take 01.mp4".to_string()
+            )
+        );
+        assert_eq!(
+            told(HostPlatform::Linux),
+            ("xdg-open", "shows/recordings".to_string())
         );
     }
 

@@ -466,6 +466,9 @@ impl LumapApp {
         if let Some(dir) = actions.open_folder {
             lumap_sources::live_input::os::open_in_file_manager(&dir);
         }
+        if let Some(film) = actions.show_film {
+            lumap_sources::live_input::os::show_in_file_manager(&film);
+        }
         if actions.open_settings {
             self.panels.settings_open = true;
         }
@@ -729,11 +732,7 @@ impl LumapApp {
         }
         self.live.close_of_show = super::live::CloseOfShow::Agreed;
         if self.record.active() {
-            let now = Instant::now();
-            self.record.stop(std::time::Duration::ZERO, now);
-            self.live.record_next = None;
-            self.live.closing = Some(now);
-            self.editor.status = "Finishing the recording, then closing.".into();
+            self.close_after_recording(Instant::now());
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             return;
         }

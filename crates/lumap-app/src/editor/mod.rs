@@ -834,6 +834,10 @@ impl LumapApp {
         if !ctx.input(|i| i.viewport().close_requested()) || self.close_confirmed {
             return;
         }
+        if self.live.closing.is_some() {
+            // Held for a recording: the rest is asked once its film is finished.
+            return;
+        }
         if self.party_holds_the_close(ctx) {
             return;
         }

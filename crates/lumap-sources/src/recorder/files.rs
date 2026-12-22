@@ -33,6 +33,18 @@ pub fn sound_temp(file: &Path) -> PathBuf {
     file.with_file_name(name)
 }
 
+/// The file `done` is written as until it ends well.
+pub fn part_of(done: &Path) -> PathBuf {
+    let mut name = done.file_stem().unwrap_or(done.as_os_str()).to_os_string();
+    name.push(PART_SUFFIX);
+    done.with_file_name(name)
+}
+
+/// The folder for the recordings of the show in the file `show`, when it has one.
+pub fn beside(show: &Path) -> Option<PathBuf> {
+    show.parent().map(|dir| dir.join("recordings"))
+}
+
 /// What a recording needs to know about where it goes.
 #[derive(Clone)]
 pub struct Plan {
@@ -69,8 +81,8 @@ pub fn folders(chosen: &str, show: Option<&Path>, videos: Option<PathBuf>) -> Ve
     if !chosen.trim().is_empty() {
         add(PathBuf::from(chosen.trim()));
     }
-    if let Some(dir) = show.and_then(Path::parent) {
-        add(dir.join("recordings"));
+    if let Some(dir) = show.and_then(beside) {
+        add(dir);
     }
     if let Some(videos) = videos {
         add(videos.join("lumap"));
@@ -317,6 +329,7 @@ mod tests {
         let (part, done) = claim(&folder, "Dream").unwrap();
         assert!(part.ends_with("Dream - take 01.recording.mp4") && part.is_file());
         assert!(done.ends_with("Dream - take 01.mp4") && !done.exists());
+        assert_eq!(part_of(&done), part);
         // The claimed number is taken, whether its file is still a part file or finished.
         let (second, _) = claim(&folder, "Dream").unwrap();
         assert!(second.ends_with("Dream - take 02.recording.mp4"));

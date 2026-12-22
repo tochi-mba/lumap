@@ -2,7 +2,7 @@
 //! the other cameras that film it too and the projectors' sync flash, how the last recording
 //! went, and pulling an action camera's own clip off its card.
 
-use super::super::super::record::{Ask, Blocked, Phase, View};
+use super::super::super::record::{files, Ask, Blocked, Phase, Refused, View};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use crate::settings::RecordPolicy;
@@ -24,6 +24,14 @@ pub struct Card {
     pub pull: Option<String>,
     /// The Test shot and what the film's camera is set to.
     pub film: super::test_shot::FilmCard,
+    /// The recordings folder that did not take the last film, until another is chosen.
+    pub refused: Option<Refused>,
+    /// Why a show that was to be recorded by itself was not, until it was read.
+    pub missed: Option<String>,
+    /// *What to do* about that was asked.
+    pub advice: bool,
+    /// Closing lumap was let through although a film is still being finished.
+    pub let_close: bool,
 }
 
 /// The cameras of the show that may film a take beside the show's camera, each with the name
@@ -91,9 +99,84 @@ pub fn pill(ui: &mut egui::Ui, view: &View) {
         crate::theme::PillTone::Live
     };
     let shown = crate::theme::pill_tone(ui, &text, tone);
-    if let Some(why) = view.warning() {
+    if let Some(why) = view.missed.as_deref().filter(|_| !view.active() && !view.waits()) {
+        shown.on_hover_text(format!(
+            "{} The Recording card in Perform says what to do.",
+            not_recorded(why)
+        ));
+    } else if let Some(why) = view.warning() {
         shown.on_hover_text(why);
     }
+}
+
+/// That a show was to be recorded by itself and was not.
+fn not_recorded(why: &str) -> String {
+    format!("Tonight's show was not recorded: {why}.")
+}
+
+/// What helps before the next one.
+const NEXT_TIME: &str = "Press Test shot to see that the camera sends a picture, then Record now \
+                         for a few seconds. If that does not work either, look at Recordings \
+                         folder and ffmpeg in Settings.";
+
+/// A show that was not recorded, until somebody has read it.
+fn missed(ui: &mut egui::Ui, card: &mut Card) {
+    let Some(why) = &card.missed else {
+        return;
+    };
+    let said = not_recorded(why);
+    ui.label(RichText::new(said).color(crate::theme::WARNING).small());
+    if card.advice {
+        ui.label(RichText::new(NEXT_TIME).small());
+    }
+    let mut read = false;
+    ui.horizontal_wrapped(|ui| {
+        if !card.advice && ui.small_button("What to do").clicked() {
+            card.advice = true;
+        }
+        read = ui
+            .small_button("I have read it")
+            .on_hover_text("Takes this message away")
+            .clicked();
+    });
+    if read {
+        (card.missed, card.advice) = (None, false);
+    }
+}
+
+/// A recordings folder that did not take the film, and the ways to another.
+fn refused(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &mut Actions) {
+    let Some(refused) = &state.record_card.refused else {
+        return;
+    };
+    ui.label(
+        RichText::new(refused.says())
+            .color(crate::theme::WARNING)
+            .small(),
+    );
+    // The folder beside the show is one to offer when the show has a file and it is another.
+    let beside = editor
+        .path
+        .as_deref()
+        .and_then(files::beside)
+        .is_some_and(|dir| std::path::absolute(&dir).unwrap_or(dir) != refused.folder);
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .small_button("Choose another folder")
+            .on_hover_text("Where every film goes from the next one on")
+            .clicked()
+        {
+            actions.browse_recordings = true;
+        }
+        if beside
+            && ui
+                .small_button("Use the folder beside the show")
+                .on_hover_text("Films go to a recordings folder beside the show's file")
+                .clicked()
+        {
+            state.record_folder_set = Some(String::new());
+        }
+    });
 }
 
 /// Lets go of a show's recording that waits for a camera.
@@ -160,6 +243,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         ui.label(RichText::new(why).color(crate::theme::WARNING).small());
     }
     super::test_shot::fix(ui, state, view);
+    missed(ui, &mut state.record_card);
+    refused(ui, editor, state, actions);
     if !details_open {
         return;
     }
@@ -180,10 +265,14 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     if view.active() {
         if view.phase == Phase::Waiting {
             ui.label(
-                RichText::new(format!(
-                    "{}; recording starts automatically when a picture arrives.",
-                    crate::editor::lab::warm::WAKE_PHONE
-                ))
+                RichText::new(if view.preparing {
+                    view.waiting().to_string()
+                } else {
+                    format!(
+                        "{}; recording starts automatically when a picture arrives.",
+                        view.waiting()
+                    )
+                })
                 .color(crate::theme::SIGNAL)
                 .small(),
             );
@@ -221,6 +310,9 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         ui.label(RichText::new("The last take was deleted.").weak().small());
         return;
     }
+    if let Some(name) = last.files.last().and_then(|f| f.file_name()) {
+        ui.label(format!("Saved: {}", name.to_string_lossy()));
+    }
     ui.horizontal_wrapped(|ui| {
         let line = ui.add(
             egui::Label::new(RichText::new(last.summary()).weak().small())
@@ -230,15 +322,16 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
             super::music_menus::take_menu(ui, &line, "the last take", actions, file, state);
         }
     });
-    if let Some(folder) = last.files.last().and_then(|f| f.parent()) {
+    if let Some((film, folder)) = last.files.last().and_then(|f| Some((f, f.parent()?))) {
         let folder = folder.display().to_string();
+        ui.label(RichText::new(format!("In {folder}")).weak().small());
         ui.horizontal_wrapped(|ui| {
             if ui
-                .small_button("Open recordings folder")
-                .on_hover_text(&folder)
+                .small_button("Show the film")
+                .on_hover_text("Opens the film's folder")
                 .clicked()
             {
-                actions.open_folder = Some(std::path::PathBuf::from(&folder));
+                actions.show_film = Some(film.clone());
             }
             if ui
                 .small_button("Copy recordings folder")

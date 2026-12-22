@@ -35,6 +35,7 @@ pub fn sheet(
     checks.extend(editor.preflight_wall());
     checks.extend(editor.preflight_here());
     checks.extend(Editor::preflight_recording(&state.record));
+    checks.extend(Editor::preflight_film_room(&state.record));
     // A controller the show counts on is looked for while the check is open.
     if editor.midi.is_some() || !editor.project.midi.mappings.is_empty() {
         state.poll_midi_ports(std::time::Instant::now());

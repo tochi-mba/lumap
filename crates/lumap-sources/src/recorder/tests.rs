@@ -506,6 +506,19 @@ fn nowhere_to_record_and_nothing_to_record_with_are_said() {
         why.contains("cannot write video") && why.contains("good"),
         "{why}"
     );
+    // The folder is told of by itself; the encoder is not the second folder's fault.
+    let refused = lock(&rig.shared.report).refused.take().unwrap();
+    assert_eq!(
+        (refused.folder.clone(), refused.full, refused.went.clone()),
+        (blocked.clone(), false, None)
+    );
+    assert_eq!(
+        refused.says(),
+        format!(
+            "lumap cannot save films in {} (it is read-only or missing).",
+            blocked.display()
+        )
+    );
     assert_eq!(std::fs::read_dir(&good).unwrap().count(), 0);
 }
 
@@ -559,6 +572,27 @@ fn times_and_endings_read_plainly() {
         view(Phase::Waiting, 0.0).pill().as_deref(),
         Some("REC waiting for the camera")
     );
+    // What it waits for: a phone, any other camera, or lumap itself.
+    let waiting = view(Phase::Waiting, 0.0);
+    assert_eq!(waiting.waiting(), NO_PICTURE_YET);
+    let phone = View {
+        phone: true,
+        ..waiting.clone()
+    };
+    assert_eq!(phone.waiting(), WAKE_THE_PHONE);
+    let trying = View {
+        preparing: true,
+        ..phone
+    };
+    assert_eq!(trying.waiting(), GETTING_READY);
+    assert_eq!(trying.pill().as_deref(), Some("REC getting ready"));
+    assert!(waiting.warns() && !trying.warns());
+    let missed = View {
+        missed: Some("there was no camera".into()),
+        ..View::default()
+    };
+    assert_eq!(missed.pill().as_deref(), Some("Show not recorded"));
+    assert!(missed.warns() && !missed.active());
     assert_eq!(
         view(Phase::Recording, 83.0).pill().as_deref(),
         Some("REC 1:23")
@@ -620,6 +654,58 @@ fn times_and_endings_read_plainly() {
     let failed = film(Sound::Failed("the disk is full".into())).summary();
     assert!(failed.starts_with("Recorded 1:23 to Dream - take 01.mp4. The music could not"));
     assert!(failed.ends_with("be added (the disk is full), so the video is silent."));
+}
+
+#[test]
+fn a_folder_that_refuses_the_film_is_told_of_once_and_the_film_goes_to_the_next() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a file"), b"x").unwrap();
+    let (blocked, good) = (
+        dir.path().join("a file").join("films"),
+        dir.path().join("good"),
+    );
+    let fake = FakeEncoders::default();
+    let free = Arc::new(AtomicU64::new(ROOMY));
+    let cam = Cam::new("camera for a refused folder (record test)");
+    let mut rec = Recorder::new(Arc::new(fake.clone()));
+    let record = |rec: &mut Recorder, folders: &[&Path]| {
+        assert!(rec.start(plan(folders, &free), By::Hand));
+        rec.feed(Some(Arc::clone(&cam.stream)));
+        cam.show(room(90));
+        assert!(eventually(|| rec.phase() == Phase::Recording));
+    };
+    let finish = |rec: &mut Recorder| {
+        rec.stop(Duration::ZERO, Instant::now());
+        let mut outcome = None;
+        assert!(eventually(|| {
+            outcome = rec.poll(Instant::now());
+            outcome.is_some()
+        }));
+        outcome.unwrap()
+    };
+    record(&mut rec, &[&blocked, &good]);
+    let refused = rec.take_refused().unwrap();
+    assert_eq!(
+        refused.says(),
+        format!(
+            "lumap cannot save films in {} (it is read-only or missing). This film went to {}.",
+            blocked.display(),
+            good.display()
+        )
+    );
+    assert_eq!(rec.take_refused(), None, "said once");
+    let outcome = finish(&mut rec);
+    assert!(outcome.files[0].starts_with(&good) && !outcome.of_show);
+    assert_eq!(rec.take_refused(), None);
+    // Nobody asked while it ran: it is still known afterwards.
+    record(&mut rec, &[&blocked, &good]);
+    rec.show_began(Instant::now(), Late::Camera);
+    assert!(finish(&mut rec).of_show);
+    assert_eq!(rec.take_refused().unwrap().folder, blocked);
+    // A folder that takes the film says nothing.
+    record(&mut rec, &[&good]);
+    finish(&mut rec);
+    assert_eq!(rec.take_refused(), None);
 }
 
 /// Waits for something another thread brings about, for up to ten seconds.

@@ -74,6 +74,55 @@ impl Late {
     }
 }
 
+/// A folder a film was to go to and could not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused {
+    /// The folder.
+    pub folder: PathBuf,
+    /// Its disk is full; else it cannot be written to.
+    pub full: bool,
+    /// Where the film went instead, when it went anywhere.
+    pub went: Option<PathBuf>,
+}
+
+impl Refused {
+    /// What is wrong, in a sentence, and where the film goes instead.
+    pub fn says(&self) -> String {
+        let why = if self.full {
+            "its disk is almost full"
+        } else {
+            "it is read-only or missing"
+        };
+        let mut said = format!(
+            "lumap cannot save films in {} ({why}).",
+            self.folder.display()
+        );
+        if let Some(went) = &self.went {
+            let _ = write!(said, " This film went to {}.", went.display());
+        }
+        said
+    }
+}
+
+/// Why no file could be started in a folder.
+enum No {
+    /// Its disk is almost full.
+    Full,
+    /// It cannot be written to.
+    Folder(String),
+    /// The encoder did not start: not the folder's fault.
+    Encoder(String),
+}
+
+impl No {
+    fn why(&self) -> &str {
+        match self {
+            Self::Full => "the disk is almost full",
+            Self::Folder(why) | Self::Encoder(why) => why,
+        }
+    }
+}
+
 /// How a recording ended.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outcome {
@@ -91,6 +140,8 @@ pub struct Outcome {
     /// How many seconds of the show's beginning are not in it, and why, when that is worth a
     /// word.
     pub late: Option<(f64, Late)>,
+    /// It was to film a show by itself, without anybody pressing Record.
+    pub of_show: bool,
     /// Why it ended, when it was not asked to.
     pub problem: Option<String>,
     /// What else happened on the way.
@@ -193,6 +244,10 @@ impl Outcome {
 pub(super) struct Report {
     /// The file being written, once there is one.
     pub file: Option<PathBuf>,
+    /// The first file is being started: the camera is there, and an encoder is being tried.
+    pub opening: bool,
+    /// The first folder that could not take the film, until the app has heard of it.
+    pub refused: Option<Refused>,
     /// Slots written so far.
     pub frames: u64,
     /// Free bytes on the recording's disk, when that is getting low.
@@ -352,7 +407,10 @@ impl Writer {
             let Some(first) = first else {
                 return Some(LOOK);
             };
-            match self.open(&first, now) {
+            lock(&self.shared.report).opening = true;
+            let opened = self.open(&first, now);
+            lock(&self.shared.report).opening = false;
+            match opened {
                 Ok(roll) => self.roll = Some(roll),
                 Err(why) => return self.end(Some(why)),
             }
@@ -480,6 +538,7 @@ impl Writer {
         let name = files::clean_name(&self.plan.show);
         let luma = luma(first);
         let mut why = String::from("there is no folder to record into");
+        let mut refused: Option<Refused> = None;
         // Starting a file can take seconds (an encoder tried for the first time, an
         // interrupted recording finished first): the film's clock starts after that, or the
         // wait would count as film the computer was too busy to write.
@@ -490,6 +549,7 @@ impl Writer {
                 Ok((sink, part, done)) => {
                     log::info!("recording to {}", part.display());
                     *lock(&self.shared.killer) = Some(sink.killer());
+                    self.say_refused(refused, Some(&dir));
                     lock(&self.shared.report).file = Some(done.clone());
                     let open_elapsed = (self.clock)().saturating_duration_since(began);
                     return Ok(Roll {
@@ -511,13 +571,36 @@ impl Writer {
                         lumas: Vec::new(),
                     });
                 }
-                Err(e) => {
-                    log::warn!("cannot record into {}: {e}", dir.display());
-                    why = format!("{e} ({})", dir.display());
+                Err(no) => {
+                    log::warn!("cannot record into {}: {}", dir.display(), no.why());
+                    why = format!("{} ({})", no.why(), dir.display());
+                    if matches!(no, No::Encoder(_)) {
+                        // No other folder makes an encoder start.
+                        break;
+                    }
+                    if refused.is_none() {
+                        refused = Some(Refused {
+                            folder: dir,
+                            full: matches!(no, No::Full),
+                            went: None,
+                        });
+                    }
                 }
             }
         }
+        self.say_refused(refused, None);
         Err(why)
+    }
+
+    /// Tells the app that the folder the film was to go to did not take it. Only of the show's
+    /// camera's film and only as it starts: one that has to move on later says so in its result.
+    fn say_refused(&self, refused: Option<Refused>, went: Option<&Path>) {
+        if let (Some(refused), None, false) = (refused, &self.angle, self.moved) {
+            lock(&self.shared.report).refused = Some(Refused {
+                went: went.map(Path::to_path_buf),
+                ..refused
+            });
+        }
     }
 
     /// Starts a file in `dir`: room on its disk, interrupted recordings finished, the next
@@ -527,21 +610,21 @@ impl Writer {
         dir: &Path,
         name: &str,
         size: (u32, u32),
-    ) -> Result<(Box<dyn Sink>, PathBuf, PathBuf), String> {
+    ) -> Result<(Box<dyn Sink>, PathBuf, PathBuf), No> {
         if (self.plan.space)(dir).is_some_and(|free| free < FLOOR) {
-            return Err("the disk is almost full".into());
+            return Err(No::Full);
         }
         files::leftovers(&*self.encoders, dir, SystemTime::now());
         let claimed = match &self.angle {
             Some((camera, take)) => files::claim_angle(dir, &self.plan.show, *take, camera),
             None => files::claim(dir, name),
         };
-        let (part, done) = claimed.map_err(|e| plain(&e.to_string()))?;
+        let (part, done) = claimed.map_err(|e| No::Folder(plain(&e.to_string())))?;
         match self.encoders.start(size, &self.plan.show, &part) {
             Ok(sink) => Ok((sink, part, done)),
             Err(e) => {
                 let _ = std::fs::remove_file(&part);
-                Err(e)
+                Err(No::Encoder(e))
             }
         }
     }
@@ -625,6 +708,7 @@ impl Writer {
                 .as_mut()
                 .map_or_else(Vec::new, |watch| watch.finish(self.frames)),
             late: None,
+            of_show: false,
             problem,
             notes: std::mem::take(&mut self.notes),
             sound: Sound::None,

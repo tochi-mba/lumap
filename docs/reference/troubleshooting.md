@@ -501,6 +501,8 @@ The lines are advice: **Go live anyway** is always there.
 | *Projector position not checked since opening* | **Check position** |
 | *Something stands in the light of ...* | Step out of the light, then **Check position** |
 | *The show will not be recorded: ...* | **Open Settings** (ffmpeg) |
+| *Only 6 minutes of film fit on this disk...* | **Open Settings** and choose another *Recordings folder*, or free some space |
+| *lumap cannot save films in ...* | **Open Settings** and choose another *Recordings folder*, or plug its drive back in |
 | *There is no camera: the show is recorded from when one is connected* | **Open Rig**, or plug one in during the show |
 | *The camera's picture is stuck, so a film of the show would stand still* | **Open Rig**; open the phone's camera app again, or unplug the camera and plug it back in |
 | *The wall is burnt out in the camera's picture: press Test shot* | **Not yet**, then *Test shot* on the Recording card in Perform, and *Set the camera for the film* |

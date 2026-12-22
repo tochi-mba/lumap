@@ -343,7 +343,7 @@ mod tests {
             (PLAY_SETLIST, "Play from here"),
             (RECORD_IT, "Record this show"),
             (REMOVE_SHOW, "Remove"),
-            (SHOW_TAKE, "Open recordings folder"),
+            (SHOW_TAKE, "Show the film"),
         ] {
             assert_ne!(mine, theirs);
         }

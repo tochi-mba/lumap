@@ -135,7 +135,7 @@ impl LumapApp {
             }
             PlaylistAction::Stop => {
                 let playing = self.live.playlist.active_recording;
-                let missed = playing.then(|| self.forget_next_recording()).flatten();
+                let missed = playing.then(|| self.miss_next_recording()).flatten();
                 if self.live.playlist.active_recording && self.record.active() {
                     self.record_ask(Ask::Stop, super::record::By::Hand, now);
                 }
@@ -353,7 +353,7 @@ impl LumapApp {
             .live
             .playlist
             .active_recording
-            .then(|| self.forget_next_recording())
+            .then(|| self.miss_next_recording())
             .flatten()
             .map_or_else(String::new, |missed| format!(". {missed}"));
         let filming = self.record.active() && self.record.phase() != Phase::Finishing;

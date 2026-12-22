@@ -231,7 +231,10 @@ fn an_encoder_that_fails_its_trial_is_passed_over_and_a_full_disk_is_said() {
     ));
     let e = broken.codec().unwrap_err();
     assert!(
-        e.contains("cannot write video") && e.contains("opening encoder"),
+        // ffmpeg's own words are for the log, not for whoever pressed Record.
+        e.contains("cannot write video")
+            && e.contains("ffmpeg stopped with an error")
+            && !e.contains("opening encoder"),
         "{e}"
     );
     assert!(broken.start((4, 2), "t", &part).is_err());

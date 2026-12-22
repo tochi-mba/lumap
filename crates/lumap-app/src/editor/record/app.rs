@@ -1,9 +1,8 @@
-//! The recorder's place in the app: who may start and stop it, what keeps its camera on, and
-//! what closing lumap does to a recording under way.
+//! The recorder's place in the app: who may start and stop it and what keeps its camera on.
 
 use super::{
     angles, files, tail, takes, Ask, Blocked, By, CardTarget, Music, Phase, Sound, Trouble,
-    NO_CAMERA_YET,
+    GETTING_READY, NO_CAMERA_YET, WAKE_THE_PHONE,
 };
 use crate::editor::panels::steps::test_shot::ShotSeen;
 use crate::editor::scan::times::How;
@@ -14,11 +13,6 @@ use lumap_session::sighting::Sees;
 use lumap_session::state::private_here::Say;
 use std::time::{Duration, Instant};
 
-/// How long closing lumap waits for a recording's file to be finished.
-const CLOSE_WAIT: Duration = Duration::from_secs(15);
-/// How long it waits when the show's music is being laid under the film: that reads every
-/// song that was heard, which a long show needs longer for.
-const CLOSE_WAIT_SOUND: Duration = Duration::from_mins(2);
 /// Said of a film with music from a camera whose delay nobody has measured.
 const UNMEASURED: &str = "The music may be out of step: this camera's delay is not measured yet. \
                           A scan measures it, and so does the flash at the start of a recording.";
@@ -44,9 +38,18 @@ impl LumapApp {
         // film of them all.
         let every_show = self.settings.record_policy == RecordPolicy::EveryLiveShow;
         self.follow_show(every_show, now);
-        // While the go-live check is up with every live show recorded, the camera is already
-        // started: a phone needs up to half a minute, and the check can say how it stands.
-        let warming = self.panels.golive && every_show;
+        let ticked = self.settings.record_policy == RecordPolicy::PlaylistOptIn
+            && self
+                .panels
+                .playlist
+                .playlist
+                .entries
+                .iter()
+                .any(|e| e.record);
+        // While the go-live check is up with shows to be recorded by themselves, the camera is
+        // already started: a phone needs up to half a minute, and the check can say how it
+        // stands.
+        let warming = self.panels.golive && (every_show || ticked);
         self.tick_film(warming, now);
         let (camera_ready, trouble) = if self.record.wants_camera() || warming {
             self.feed_recorder(now)
@@ -84,6 +87,10 @@ impl LumapApp {
             self.panels.cut.ask = Some(crate::editor::panels::steps::record_cut::CutAsk::Scan);
         }
         self.start_next_recording(now);
+        if let Some(refused) = self.record.take_refused() {
+            self.editor.status = refused.says();
+            self.panels.record_card.refused = Some(refused);
+        }
         self.editor.jukebox.note(self.record.wants_camera());
         self.record_preferences();
         let mut view = self.record.view();
@@ -92,6 +99,10 @@ impl LumapApp {
         view.camera_ready = camera_ready;
         view.trouble = view.trouble.or(trouble.filter(|_| !view.active()));
         view.wanted = self.show_waits();
+        view.ticked = ticked;
+        view.phone = (warming || view.active()) && self.films_with_a_phone();
+        view.room = self.room_for_film(warming, now);
+        view.missed.clone_from(&self.panels.record_card.missed);
         self.say_trouble(&view);
         self.editor.recording = view.active();
         self.panels.record = view;
@@ -100,6 +111,15 @@ impl LumapApp {
     /// Says it once when something goes wrong with the film under way, and once when it is right
     /// again: the pill shows it all the while, and this is what calls somebody to the pill.
     fn say_trouble(&mut self, view: &super::View) {
+        let waited = [WAKE_THE_PHONE, GETTING_READY].contains(&self.editor.status.as_str());
+        if view.phase == Phase::Recording && waited {
+            let dark = self.editor.project.blackout && !self.editor.show_mode;
+            self.editor.status = if dark && self.settings.record_flash {
+                format!("Recording through the camera. {NO_FLASH_UNDER_BLACKOUT}")
+            } else {
+                "Recording through the camera.".into()
+            };
+        }
         let was = &self.panels.record;
         if view.phase != Phase::Recording || view.trouble == was.trouble {
             return;
@@ -111,6 +131,29 @@ impl LumapApp {
             }
             None => return,
         };
+    }
+
+    /// Whether the show's camera is a phone, as far as its name tells.
+    fn films_with_a_phone(&mut self) -> bool {
+        let Some(key) = self.camera_device() else {
+            return false;
+        };
+        let listed = self.camera.devices().iter().find(|c| c.id == key);
+        lumap_sources::live_input::camera::is_phone(listed.map_or(&key, |c| &c.name))
+    }
+
+    /// Where the next film would go and how much of it fits, while the go-live check asks.
+    fn room_for_film(&mut self, asked: bool, now: Instant) -> Option<super::Room> {
+        if !asked {
+            self.record.forget_room();
+            return None;
+        }
+        let size = self.panels.record_card.film.size.unwrap_or((1280, 720));
+        let plan = files::Plan {
+            crop: None,
+            ..self.record_plan(None)
+        };
+        self.record.room(now, || (plan, size))
     }
 
     /// Keeps the show's camera on and hands the recorder its stream, and the other cameras' that
@@ -185,6 +228,10 @@ impl LumapApp {
             }
         }
         self.film_was_whole(outcome, main);
+        if outcome.of_show && outcome.files.is_empty() {
+            let why = outcome.problem.as_deref();
+            self.show_missed(why.unwrap_or("the camera sent no picture"));
+        }
         let mut said = outcome.summary();
         let measured = lag.is_some() || outcome.lags.iter().any(|(camera, _)| camera.is_none());
         if outcome.sound == Sound::Added && !measured {
@@ -307,7 +354,11 @@ impl LumapApp {
         }
         self.panels.record_policy = self.settings.record_policy;
         if let Some(folder) = self.panels.record_folder_set.take() {
-            changed |= self.settings.record_folder != folder;
+            if self.settings.record_folder != folder {
+                changed = true;
+                // What was said of the folder before is not said of this one.
+                self.panels.record_card.refused = None;
+            }
             self.settings.record_folder = folder;
         }
         if changed {
@@ -371,6 +422,7 @@ impl LumapApp {
                 return;
             }
             let camera = self.camera_device();
+            let ready = self.panels.record.camera_ready;
             let mut plan = self.record_plan(camera.as_deref());
             if let Some(name) = self.live.record_name.take() {
                 plan.show = name;
@@ -381,12 +433,13 @@ impl LumapApp {
                 if self.settings.record_flash && !self.editor.show_mode && !dark {
                     self.record.ask_flash(now);
                 }
-                self.editor.status = if self.record.phase() == Phase::Waiting {
-                    crate::editor::lab::warm::WAKE_PHONE.into()
-                } else if dark && self.settings.record_flash && !self.editor.show_mode {
-                    format!("Recording through the camera. {NO_FLASH_UNDER_BLACKOUT}")
+                let card = &mut self.panels.record_card;
+                (card.refused, card.let_close) = (None, false);
+                // `say_trouble` says when it films.
+                self.editor.status = if !ready && self.films_with_a_phone() {
+                    WAKE_THE_PHONE.into()
                 } else {
-                    "Recording through the camera.".into()
+                    GETTING_READY.into()
                 };
                 self.record_feedback(true);
             } else if let Some(last) = self.record.last() {
@@ -494,41 +547,6 @@ impl LumapApp {
     pub(crate) fn record_ends_with_its_show(&mut self) {
         if self.record.active() || self.show_waits() {
             self.record_ask(Ask::Stop, By::Hand, Instant::now());
-        }
-    }
-
-    /// Closing lumap while it records: the close is held until the file is finished, for up
-    /// to [`CLOSE_WAIT`]. After that lumap closes anyway; the file then plays up to its last
-    /// two seconds and is finished the next time a recording starts in its folder. While the
-    /// show's music is being laid under the film the close is held for up to
-    /// [`CLOSE_WAIT_SOUND`]; after that the film stays silent.
-    pub(crate) fn hold_close_for_recording(&mut self, ctx: &egui::Context, now: Instant) {
-        let asked = ctx.input(|i| i.viewport().close_requested());
-        match self.live.closing {
-            None if asked && self.record.active() => {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.record.stop(Duration::ZERO, now);
-                self.live.record_next = None;
-                self.live.closing = Some(now);
-                self.editor.status = "Finishing the recording, then closing.".into();
-            }
-            Some(since) => {
-                let waited = now.saturating_duration_since(since);
-                let patience = if self.record.sounding() {
-                    self.editor.status = "Adding the music to the recording, then closing.".into();
-                    CLOSE_WAIT_SOUND
-                } else {
-                    CLOSE_WAIT
-                };
-                if !self.record.active() || waited >= patience {
-                    self.record.give_up_sound();
-                    self.live.closing = None;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                } else if asked {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                }
-            }
-            None => {}
         }
     }
 

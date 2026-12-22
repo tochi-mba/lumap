@@ -71,7 +71,7 @@ pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
 pub use film_size::{best_film_size, parse_dshow_sizes, set_film_size, Offer, FILM_SIZE};
 pub use glance::{bars_at_a_glance, glance};
-pub use names::without_names;
+pub use names::{is_phone, without_names};
 pub use netcam::{
     clear_stream_credentials, get_stream_credentials, redact_url, set_stream_credentials,
     stream_metadata, CameraCredentials, NetCamBackend, NetCamConfig, NetCamStream, NetCamTarget,

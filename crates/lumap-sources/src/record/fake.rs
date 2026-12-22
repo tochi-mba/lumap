@@ -62,6 +62,7 @@ struct FakeState {
     written: Mutex<Vec<Written>>,
     starts: Mutex<Vec<PathBuf>>,
     refuse: AtomicUsize,
+    start_stalls: AtomicBool,
     doomed: AtomicUsize,
     doomed_after: AtomicUsize,
     stalled: AtomicBool,
@@ -106,6 +107,11 @@ impl FakeEncoders {
     /// The next `starts` recordings cannot start at all (no usable encoder).
     pub fn refuse(&self, starts: usize) {
         self.state.refuse.store(starts, Ordering::Release);
+    }
+
+    /// While set, starting a recording does not come back, as while an encoder is tried.
+    pub fn start_stalls(&self, on: bool) {
+        self.state.start_stalls.store(on, Ordering::Release);
     }
 
     /// The next `recordings` to start fail after `frames` frames, as if their disk were full.
@@ -250,6 +256,9 @@ impl Sink for FakeSink {
 
 impl Encoders for FakeEncoders {
     fn start(&self, size: (u32, u32), _title: &str, out: &Path) -> Result<Box<dyn Sink>, String> {
+        while self.state.start_stalls.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         let take = |n: &AtomicUsize| {
             n.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| v.checked_sub(1))
                 .is_ok()

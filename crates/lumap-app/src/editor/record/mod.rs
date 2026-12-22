@@ -1,6 +1,7 @@
 //! Recording app bindings and UI/frame ticker over [`lumap_session::record`].
 
 mod app;
+mod closing;
 mod cut;
 mod film;
 mod show;

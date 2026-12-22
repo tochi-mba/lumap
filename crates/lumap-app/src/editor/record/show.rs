@@ -42,8 +42,14 @@ impl LumapApp {
         // One that never began is over with its show, or when it is no longer asked for.
         let waits = matches!(self.live.record_next, Some((_, By::Show)));
         if waits && !(live && every_show) {
-            if let Some(missed) = self.forget_next_recording() {
-                self.editor.status = missed;
+            // Over with its show it was missed; no longer asked for, it was not.
+            let said = if live {
+                self.forget_next_recording()
+            } else {
+                self.miss_next_recording()
+            };
+            if let Some(said) = said {
+                self.editor.status = said;
             }
         }
     }
@@ -60,9 +66,26 @@ impl LumapApp {
         self.record_ask(Ask::Start, by, now);
         if self.live.record_next.is_some() {
             self.wait_for(Late::LastFilm, now);
-        } else {
+        } else if self.record.active() {
             self.record.show_began(now, Late::Camera);
+        } else {
+            self.show_could_not_start();
         }
+    }
+
+    /// A show's recording was to begin by itself and did not: why, on the card and in the pill.
+    fn show_could_not_start(&mut self) {
+        let last = self.record.last().and_then(|last| last.problem.clone());
+        let why = match self.record_blocked() {
+            Some(blocked) => blocked.text().trim_end_matches('.').to_string(),
+            None => last.unwrap_or_else(|| "the recording did not start".into()),
+        };
+        self.show_missed(&why);
+    }
+
+    /// Keeps why a show was not recorded until somebody has read it.
+    pub(super) fn show_missed(&mut self, why: &str) {
+        self.panels.record_card.missed = Some(why.to_string());
     }
 
     fn wait_for(&mut self, why: Late, now: Instant) {
@@ -100,6 +123,9 @@ impl LumapApp {
         if !self.record.active() {
             // Nothing of the playlist's to stop when its show ends.
             self.live.playlist.active_recording = false;
+            if waited.is_some() {
+                self.show_could_not_start();
+            }
         } else if let Some(waits) = waited {
             self.record.show_began(waits.began, waits.why);
         }
@@ -118,14 +144,27 @@ impl LumapApp {
         }
     }
 
-    /// Lets go of a recording that still waits for its turn. Returns what to tell the user: that
-    /// show is not recorded, and why.
+    /// Lets go of a recording that still waits for its turn, because somebody said so. Returns
+    /// what to tell the user: that show is not recorded, and why.
     pub(crate) fn forget_next_recording(&mut self) -> Option<String> {
+        let (show, why) = self.drop_next_recording()?;
+        Some(format!("{show} was not recorded: {why}."))
+    }
+
+    /// [`Self::forget_next_recording`] for one whose show is over before it could begin: that
+    /// stays on the card until it was read.
+    pub(crate) fn miss_next_recording(&mut self) -> Option<String> {
+        let (show, why) = self.drop_next_recording()?;
+        self.show_missed(why);
+        Some(format!("{show} was not recorded: {why}."))
+    }
+
+    fn drop_next_recording(&mut self) -> Option<(String, &'static str)> {
         let (show, _) = self.live.record_next.take()?;
         let why = match self.live.record_waits.take().map(|w| w.why) {
             Some(Late::Camera) => "there was no camera",
             _ => "the recording before it was still being finished",
         };
-        Some(format!("{show} was not recorded: {why}."))
+        Some((show, why))
     }
 }

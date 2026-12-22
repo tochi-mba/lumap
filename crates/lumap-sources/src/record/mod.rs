@@ -101,8 +101,7 @@ impl Codec {
     /// setting, else a bit rate that grows with the picture (8 Mbit/s at 1280x720).
     #[must_use]
     pub fn quality(self, size: (u32, u32)) -> Vec<String> {
-        let pixels = u64::from(size.0) * u64::from(size.1);
-        let rate = format!("{}k", (pixels * 8000 / 921_600).clamp(1500, 16000));
+        let rate = format!("{}k", kilobits(size));
         let own: &[&str] = match self {
             Self::X264 => &["-preset", "veryfast", "-crf", "21"],
             Self::OpenH264 => &["-b:v", &rate],
@@ -119,6 +118,19 @@ impl Codec {
         };
         own.iter().map(ToString::to_string).collect()
     }
+}
+
+/// The bit rate of a film of `size` in thousands of bits a second: 8 Mbit/s at 1280x720.
+fn kilobits(size: (u32, u32)) -> u64 {
+    let pixels = u64::from(size.0) * u64::from(size.1);
+    (pixels * 8000 / 921_600).clamp(1500, 16000)
+}
+
+/// About how many bytes a minute of film of `size` takes. An encoder that goes by quality
+/// takes less for a dark or quiet wall.
+#[must_use]
+pub fn bytes_a_minute(size: (u32, u32)) -> u64 {
+    kilobits(size) * 1000 / 8 * 60
 }
 
 /// The size a camera picture of `size` is recorded at: no larger than [`MAX_SIZE`], the same
@@ -257,10 +269,18 @@ pub fn tidy_args(part: &Path, done: &Path) -> Vec<OsString> {
     args
 }
 
-/// What ffmpeg's last words mean, for someone who does not read ffmpeg: the usual reasons a
+/// What the system's words mean, for someone who does not read them: the usual reasons a
 /// recording stops, in plain words, or the words themselves.
 #[must_use]
 pub fn plain(words: &str) -> String {
+    known(words).unwrap_or(words).to_string()
+}
+
+/// Said when ffmpeg stopped for a reason lumap has no plain words for.
+const FFMPEG_FAILED: &str = "ffmpeg stopped with an error (lumap's log has the details)";
+
+/// The usual reasons a file cannot be written, in plain words.
+fn known(words: &str) -> Option<&'static str> {
     let lower = words.to_lowercase();
     let known = [
         ("no space left", "the disk is full"),
@@ -283,7 +303,7 @@ pub fn plain(words: &str) -> String {
     known
         .iter()
         .find(|(sign, _)| lower.contains(sign))
-        .map_or_else(|| words.to_string(), |(_, meaning)| (*meaning).to_string())
+        .map(|(_, meaning)| *meaning)
 }
 
 /// Ends an encoder from another thread: for a recording whose disk stopped answering, where
@@ -491,7 +511,7 @@ impl Run {
         }
         match status {
             Some(s) if s.success() => Ok(()),
-            Some(_) => Err(plain(&self.last_words())),
+            Some(_) => Err(self.why()),
             None if halt.raised() => Err(HALTED.into()),
             None => Err(format!(
                 "ffmpeg did not finish within {} s",
@@ -500,12 +520,19 @@ impl Run {
         }
     }
 
-    /// The last lines ffmpeg printed, joined for a message.
-    fn last_words(&self) -> String {
-        let log = lock(&self.log);
-        if log.is_empty() {
+    /// Why ffmpeg failed, for a person: its own words go to the log.
+    fn why(&self) -> String {
+        let words = self.last_words();
+        if words.is_empty() {
             return "ffmpeg stopped without a word".into();
         }
+        log::warn!("ffmpeg failed: {words}");
+        known(&words).unwrap_or(FFMPEG_FAILED).to_string()
+    }
+
+    /// The last lines ffmpeg printed, joined.
+    fn last_words(&self) -> String {
+        let log = lock(&self.log);
         let skip = log.len().saturating_sub(2);
         log.iter()
             .skip(skip)

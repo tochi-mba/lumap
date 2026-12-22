@@ -26,6 +26,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Between 23:00 and 7:00 flashes, notifications, casts and lamps are held to a glow and sounds are off, except safety alerts and the one thing you let through; the Ambient workspace says so and can lift it for tonight.
 - The show opens on its projector, not the laptop, after a restart or on another socket; when lumap is not sure, it asks.
 - A recording says when its picture is stuck, missing, jerky or not of the wall, and a show waits for a late camera.
+- A recording says where its film is and shows it to you, says when a folder will not take it or a show was not recorded, and the check before going live says how much film fits. Closing lumap shows how far the film is, and *Close now* does not wait.
 - *Test shot* shows how the wall will look in a film, one button sets the camera so colours stay, and films use 1080p where the camera suits.
 - While lumap follows your hand, it has a Windows webcam take shorter pictures, so a quick hand is not lost as a smear, then gives the camera its own settings back. *Set the camera for quick hands* in *Try your hands* turns it off.
 - TouchDesigner can draw on your mapped walls and hear the room's beat, hands and controllers, from one script in the Complete Game Kit.

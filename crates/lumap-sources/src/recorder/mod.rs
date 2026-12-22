@@ -28,6 +28,8 @@ pub mod finish;
 mod finish_tests;
 pub mod montage;
 pub mod multicam;
+mod progress;
+mod room;
 pub mod sound;
 #[cfg(test)]
 mod sound_tests;
@@ -38,9 +40,10 @@ pub mod trouble;
 mod writer;
 
 pub use card_film::{CardTarget, PullStage};
+pub use room::Room;
 pub use sound::{Music, Sound};
 pub use trouble::{Mark, Trouble};
-pub use writer::{clock, Late, Outcome};
+pub use writer::{clock, Late, Outcome, Refused};
 
 use crate::live_input::camera::CameraStream;
 use crate::record::{Encoders, Ffmpeg, Halt, FPS};
@@ -49,7 +52,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use writer::{lock, Shared, Writer};
+use writer::{lock, Report, Shared, Writer};
 
 /// How long after it was told to stop a recording may go on writing before its encoder is
 /// ended by force: a disk that stopped answering leaves the writer stuck in a write.
@@ -157,9 +160,35 @@ pub struct View {
     /// A show is on that is to be recorded and is not yet: it starts by itself as soon as it
     /// can.
     pub wanted: bool,
+    /// The camera is there and the film is being started: an encoder may be tried first.
+    pub preparing: bool,
+    /// The show's camera is a phone, which may have to be woken.
+    pub phone: bool,
+    /// The setlist has shows that are recorded by themselves.
+    pub ticked: bool,
+    /// Where the next film would go, while the check before a show is up.
+    pub room: Option<Room>,
+    /// Why a show that was to be recorded by itself was not, until somebody has read it.
+    pub missed: Option<String>,
 }
 
 impl View {
+    /// What a recording that was asked for and does not film yet waits for.
+    pub fn waiting(&self) -> &'static str {
+        if self.preparing {
+            GETTING_READY
+        } else if self.phone {
+            WAKE_THE_PHONE
+        } else {
+            NO_PICTURE_YET
+        }
+    }
+
+    /// True when going live may lead to a recording nobody pressed Record for.
+    pub fn by_itself(&self) -> bool {
+        self.every_show || self.ticked
+    }
+
     /// True from the asking until the file is finished.
     pub fn active(&self) -> bool {
         self.phase != Phase::Off
@@ -173,8 +202,8 @@ impl View {
     /// True when the pill says that something is wrong, not only that it records.
     pub fn warns(&self) -> bool {
         match self.phase {
-            Phase::Off => self.waits(),
-            Phase::Waiting => true,
+            Phase::Off => self.waits() || self.missed.is_some(),
+            Phase::Waiting => !self.preparing,
             Phase::Recording => self.trouble.is_some() || self.low_space.is_some(),
             Phase::Finishing => false,
         }
@@ -195,7 +224,9 @@ impl View {
     /// What the pill in the top bar and on the show-mode screen says, when there is one.
     pub fn pill(&self) -> Option<String> {
         match self.phase {
-            Phase::Off => self.waits().then(|| "REC waiting: no camera".into()),
+            Phase::Off if self.waits() => Some("REC waiting: no camera".into()),
+            Phase::Off => self.missed.is_some().then(|| "Show not recorded".into()),
+            Phase::Waiting if self.preparing => Some("REC getting ready".into()),
             Phase::Waiting => Some("REC waiting for the camera".into()),
             Phase::Recording => {
                 let time = clock(self.seconds);
@@ -210,6 +241,13 @@ impl View {
         }
     }
 }
+
+/// Said while a recording waits for a phone.
+pub const WAKE_THE_PHONE: &str = "Wake your phone and open its camera app";
+/// Said while a film is being started.
+pub const GETTING_READY: &str = "Getting ready to record...";
+/// Said while a recording waits for any other camera.
+pub const NO_PICTURE_YET: &str = "The camera has not sent a picture yet";
 
 /// Said while a show that is to be recorded has no camera.
 pub const NO_CAMERA_YET: &str =
@@ -279,6 +317,12 @@ pub struct Recorder {
     card_port: u16,
     /// Writes the small files kept beside a take's films, on the thread that finishes it.
     keep: finish::Keep,
+    /// The folder the last film could not go to, until the app has heard of it.
+    refused: Option<Refused>,
+    /// Where the next film would go.
+    look: room::Look,
+    /// How far finishing the film is, once somebody asked.
+    progress: Option<progress::Progress>,
 }
 
 /// How long a card pull waits for the camera at any one step.
@@ -295,6 +339,9 @@ impl Recorder {
             card_last: None,
             card_port: crate::live_input::camera::actioncam::ACTIONCAM_GPSOCKET_PORT,
             keep: finish::on_disk(),
+            refused: None,
+            look: room::Look::default(),
+            progress: None,
         }
     }
 
@@ -401,6 +448,53 @@ impl Recorder {
         if let Some(f) = self.job.as_ref().and_then(|job| job.finishing.as_ref()) {
             f.halt.raise();
         }
+    }
+
+    /// The folder the film was to go to and could not, once per film.
+    pub fn take_refused(&mut self) -> Option<Refused> {
+        let theirs = self
+            .job
+            .as_ref()
+            .and_then(|job| lock(&job.shared.report).refused.take());
+        theirs.or_else(|| self.refused.take())
+    }
+
+    /// Where the next film would go, as the disk last answered. `plan` is asked for the plan and
+    /// the size of the camera's picture when it is time to ask the disk again.
+    pub fn room(
+        &mut self,
+        now: Instant,
+        plan: impl FnOnce() -> (files::Plan, (u32, u32)),
+    ) -> Option<Room> {
+        self.look.ask(now, plan);
+        self.look.room()
+    }
+
+    /// Forgets the room there was: the next question starts afresh.
+    pub fn forget_room(&mut self) {
+        self.look = room::Look::default();
+    }
+
+    /// How far finishing the film (or laying the music under it) is, in percent.
+    pub fn progress(&mut self) -> u8 {
+        let Some(job) = &self.job else {
+            return 0;
+        };
+        let copies = match &job.film {
+            None => {
+                let file = lock(&job.shared.report).file.clone();
+                let films = file.into_iter().map(|done| (files::part_of(&done), done));
+                films.collect()
+            }
+            Some(film) => {
+                let angles = film.angles.iter().map(|a| &a.file);
+                let films = film.files.iter().chain(angles);
+                films.map(|f| (f.clone(), files::sound_temp(f))).collect()
+            }
+        };
+        self.progress
+            .get_or_insert_with(progress::Progress::start)
+            .of(copies)
     }
 
     /// Who started the recording under way.
@@ -749,7 +843,11 @@ impl Recorder {
 
     /// The recording is over: how finishing its take went goes into what it says.
     fn ended(&mut self, mut outcome: Outcome, finished: finish::Finished) -> Outcome {
-        self.job = None;
+        self.progress = None;
+        if let Some(job) = self.job.take() {
+            outcome.of_show = job.since.is_some();
+            self.refused = lock(&job.shared.report).refused.take();
+        }
         outcome.sound = finished.sound;
         outcome.notes.extend(finished.notes);
         self.last = Some(outcome.clone());
@@ -758,19 +856,33 @@ impl Recorder {
 
     /// What the panels show.
     pub fn view(&self) -> View {
-        let (frames, file, low_space, trouble) =
-            self.job.as_ref().map_or((0, None, None, None), |job| {
+        let report = self
+            .job
+            .as_ref()
+            .map(|job| {
                 let report = lock(&job.shared.report);
-                let (file, low) = (report.file.clone(), report.low_space);
-                (report.frames, file, low, report.trouble)
-            });
+                Report {
+                    file: report.file.clone(),
+                    frames: report.frames,
+                    low_space: report.low_space,
+                    trouble: report.trouble,
+                    opening: report.opening,
+                    ..Report::default()
+                }
+            })
+            .unwrap_or_default();
         View {
             phase: self.phase(),
-            trouble,
+            trouble: report.trouble,
             wanted: false,
-            seconds: frames as f64 / f64::from(FPS),
-            file,
-            low_space,
+            preparing: report.opening,
+            phone: false,
+            ticked: false,
+            room: None,
+            missed: None,
+            seconds: report.frames as f64 / f64::from(FPS),
+            file: report.file,
+            low_space: report.low_space,
             last: self.last.clone(),
             blocked: None,
             every_show: false,
