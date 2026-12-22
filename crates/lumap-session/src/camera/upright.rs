@@ -3,10 +3,11 @@
 //!
 //! The view itself is kept in the show (`project.camera.view`) and applied where camera
 //! pictures enter lumap ([`lumap_sources::live_input::camera::set_view`]). A scan is made in the
-//! upright picture and only used while the view is the same (see `scan::data`).
+//! upright picture and turned along when the view changes (see `scan::reorient`).
 
 use super::CameraHub;
 pub use lumap_core::camview::CameraView;
+use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
 use lumap_sources::live_input::camera::{bars, Bars};
 use lumap_vision::correspondence::ProjectorMap;
@@ -76,12 +77,15 @@ pub fn suggestion<'a>(
 }
 
 impl crate::state::Editor {
-    /// Sets `project.camera.view` to `view`, remaps normalised camera zones into the new upright
-    /// orientation inside the same undo step, and reorients the ready scans that can follow it.
+    /// Sets `project.camera.view` to `view` in one undo step, with everything the show keeps in
+    /// the camera's picture moved along: its zones and where its controllers were seen. The
+    /// scans follow by themselves. `raw_size` is the size of the picture the camera sends.
     pub fn set_camera_view(&mut self, view: CameraView, raw_size: Option<(u32, u32)>) {
-        let old = self.project.camera.view;
-        if view == old {
+        if view == self.project.camera.view {
             return;
+        }
+        if let Some(raw) = raw_size {
+            self.scans.note_raw_size(raw);
         }
         self.edit(move |p| {
             let prev = p.camera.view;
@@ -90,10 +94,27 @@ impl crate::state::Editor {
                     *pt = prev.remap_norm(view, *pt, raw_size);
                 }
             }
+            for place in p.game.places_mut() {
+                turn_place(place, |pt| prev.remap_norm(view, pt, raw_size));
+            }
             p.camera.view = view;
         });
-        // Turned, flipped or cropped differently: the scans follow (see `scan::reorient`).
-        self.scans.reorient_all(view);
+    }
+}
+
+/// Moves where the camera saw a controller. One put by hand with no scan has the projector's
+/// place copied there, which no camera saw; one no projector reaches stands on the stage where
+/// the camera saw it.
+#[allow(clippy::float_cmp)] // Copied or not: the very same numbers.
+fn turn_place(place: &mut ControllerLocation, turned: impl Fn(Vec2) -> Vec2) {
+    let was = place.camera_pos;
+    if place.by_hand && place.projector_pos == Some(was) {
+        return;
+    }
+    let now = turned(Vec2::new(was[0], was[1]));
+    place.camera_pos = [now.x, now.y];
+    if place.projector.is_none() && place.stage_pos == was {
+        place.stage_pos = place.camera_pos;
     }
 }
 

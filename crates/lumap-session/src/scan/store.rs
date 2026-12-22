@@ -4,8 +4,11 @@
 pub mod room_model_io;
 
 use super::data::ScanData;
+use super::reorient::{self, Misfit, Wanted};
+use super::names;
 use super::times::{CameraTimes, How, Timing};
 use lumap_core::camview::CameraView;
+use lumap_core::project::CameraSetup;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::{find, screen, Gray, Rgba};
 use std::collections::HashMap;
@@ -122,26 +125,69 @@ pub(super) fn load_rgba(path: &Path) -> Result<Rgba, String> {
 
 /// A scan being loaded or ready.
 enum Slot {
+    /// Being read from its folder, or moved along with its camera.
     Loading(PathBuf),
-    Ready(Arc<ScanData>),
+    Ready(Kept),
+    /// Being turned the way the camera's picture is set upright now. The scan as it was taken.
+    Turning(Arc<ScanData>),
     Failed(String),
-    /// Taken with the camera set upright another way: kept on disk, not used, until the camera
-    /// is turned back or the projector scanned again.
-    Turned(PathBuf, CameraView),
+    /// It cannot be turned that way: kept as it was taken, not used, until it can.
+    Unfit(Arc<ScanData>, Misfit),
 }
 
-/// Why a scan taken with the camera turned another way is not used.
-pub const TURNED: &str = "The camera has been turned since this projector was scanned: scan again.";
+impl Slot {
+    /// Whether it is, or would be, the scan in `folder`.
+    fn is_in(&self, folder: &Path) -> bool {
+        match self {
+            Self::Loading(path) => path == folder,
+            Self::Ready(kept) => kept.now.folder == folder && kept.taken().folder == folder,
+            Self::Turning(scan) | Self::Unfit(scan, _) => scan.folder == folder,
+            Self::Failed(_) => true,
+        }
+    }
+}
 
-type ScanInboxMsg = (String, PathBuf, Result<ScanData, String>);
+/// A scan in use.
+struct Kept {
+    /// As the camera's picture is set upright now.
+    now: Arc<ScanData>,
+    /// As it was taken, when that is another way: every turn starts from this one, so that
+    /// turning back gives the very scan and a cut never costs what it cut off.
+    taken: Option<Arc<ScanData>>,
+}
+
+impl Kept {
+    fn taken(&self) -> &Arc<ScanData> {
+        self.taken.as_ref().unwrap_or(&self.now)
+    }
+}
+
+/// What a thread made of a projector's scan.
+struct Made {
+    projector: String,
+    folder: PathBuf,
+    result: Result<ScanData, String>,
+    from: Origin,
+}
+
+/// What it was made from.
+enum Origin {
+    /// Its folder.
+    Files,
+    /// The scan that was in use, whose found areas the names given this session are for: it
+    /// was moved along with its camera and is as good as taken anew.
+    Moved(Arc<ScanData>),
+    /// The scan as it was taken, turned.
+    Turned(Arc<ScanData>),
+}
 
 /// The scans of a show's projectors, loaded in the background from their folders.
 #[derive(Default)]
 pub struct ScanStore {
     slots: HashMap<String, Slot>,
-    inbox: Option<(Sender<ScanInboxMsg>, Receiver<ScanInboxMsg>)>,
-    /// How the show's camera is set upright now.
-    view: CameraView,
+    inbox: Option<(Sender<Made>, Receiver<Made>)>,
+    /// How the show's cameras are set upright now.
+    wanted: Wanted,
     /// Names the user gave found surfaces this session, by projector and place in its list.
     names: HashMap<(String, usize), String>,
     /// The found surfaces a person switched on or off for mapping, for as long as their scan is
@@ -174,11 +220,7 @@ impl ScanStore {
     /// Makes the store match the show: starts loading scans it names and has not got, and
     /// forgets scans of projectors that are gone or point elsewhere.
     pub fn sync(&mut self, project: &lumap_core::Project, base: &Path) {
-        let view = project.camera.view;
-        let expected_slots = project.outputs.iter().filter(|o| o.scan.is_some()).count();
-        if self.view == view && expected_slots == 0 && self.slots.is_empty() {
-            return;
-        }
+        self.wanted = Wanted::of(&project.camera, self.wanted.raw);
         let wanted: HashMap<String, PathBuf> = project
             .outputs
             .iter()
@@ -188,13 +230,12 @@ impl ScanStore {
                     .map(|s| (o.id.clone(), lumap_sources::resolve(s, base)))
             })
             .collect();
-        self.view = view;
+        if wanted.is_empty() && self.slots.is_empty() {
+            return;
+        }
         self.named.extend(wanted.values().cloned());
         self.slots.retain(|id, slot| match (wanted.get(id), slot) {
-            (Some(path), Slot::Ready(d)) => &d.folder == path && d.stats.view == view,
-            (Some(path), Slot::Turned(p, v)) => p == path && *v != view,
-            (Some(path), Slot::Loading(p)) => p == path,
-            (Some(_), Slot::Failed(_)) => true,
+            (Some(path), slot) => slot.is_in(path),
             (None, _) => false,
         });
         for (id, path) in wanted {
@@ -203,8 +244,9 @@ impl ScanStore {
             }
             let (tx, _) = self.inbox.get_or_insert_with(channel);
             let tx = tx.clone();
-            // Another scan: what was switched off in the one before says nothing about it.
-            self.switched.retain(|(p, _), _| *p != id);
+            // Another scan: what was named or switched off in the one before says nothing about
+            // it. The names it was given itself are read with it.
+            self.forget_areas(&id);
             self.slots.insert(id.clone(), Slot::Loading(path.clone()));
             std::thread::spawn(move || {
                 let result = ScanData::load(&id, &path);
@@ -212,10 +254,94 @@ impl ScanStore {
                 if let Ok(scan) = &result {
                     let _ = scan.room_model();
                 }
-                let _ = tx.send((id, path, result));
+                let _ = tx.send(Made {
+                    projector: id,
+                    folder: path,
+                    result,
+                    from: Origin::Files,
+                });
             });
         }
+        self.follow_all();
         self.sync_done_check();
+    }
+
+    /// Turns every scan the way the show's cameras are set upright now, each on a thread of its
+    /// own; one that is that way already, or was when it was taken, is in use at once. A scan
+    /// on its way in follows when it arrives. Returns how many are being turned.
+    pub fn follow_cameras(&mut self, camera: &CameraSetup) -> usize {
+        self.wanted = Wanted::of(camera, self.wanted.raw);
+        self.follow_all()
+    }
+
+    /// Notes the size of the picture the main camera itself sends (before it is cut and
+    /// turned): scans that waited to know it follow now.
+    pub fn note_raw_size(&mut self, raw: (u32, u32)) {
+        if self.wanted.raw != Some(raw) {
+            self.wanted.raw = Some(raw);
+            self.follow_all();
+        }
+    }
+
+    /// The size of the picture the main camera itself sends, when it is known.
+    #[must_use]
+    pub fn raw_size(&self) -> Option<(u32, u32)> {
+        self.wanted.raw
+    }
+
+    fn follow_all(&mut self) -> usize {
+        let due: Vec<(String, Arc<ScanData>)> = self
+            .slots
+            .iter()
+            .filter_map(|(id, slot)| match slot {
+                Slot::Ready(kept) if !self.wanted.met_by(&kept.now) => {
+                    Some((id.clone(), Arc::clone(kept.taken())))
+                }
+                Slot::Unfit(scan, _) => Some((id.clone(), Arc::clone(scan))),
+                // One being turned arrives, is seen not to fit, and is turned again.
+                Slot::Turning(scan) if self.wanted.met_by(scan) => {
+                    Some((id.clone(), Arc::clone(scan)))
+                }
+                _ => None,
+            })
+            .collect();
+        for (id, scan) in due {
+            self.follow(id, scan);
+        }
+        self.slots
+            .values()
+            .filter(|s| matches!(s, Slot::Turning(_)))
+            .count()
+    }
+
+    /// Puts projector `id`'s scan, as it was `taken`, in use the way it is wanted now.
+    fn follow(&mut self, id: String, taken: Arc<ScanData>) {
+        if self.wanted.met_by(&taken) {
+            let kept = Kept {
+                now: taken,
+                taken: None,
+            };
+            self.slots.insert(id, Slot::Ready(kept));
+            return;
+        }
+        if let Err(why) = reorient::can_follow(&taken, &self.wanted) {
+            log::warn!("{id}: {}", why.told());
+            self.slots.insert(id, Slot::Unfit(taken, why));
+            return;
+        }
+        let (tx, _) = self.inbox.get_or_insert_with(channel);
+        let (tx, wanted) = (tx.clone(), self.wanted.clone());
+        self.slots
+            .insert(id.clone(), Slot::Turning(Arc::clone(&taken)));
+        std::thread::spawn(move || {
+            let result = reorient::follow(&taken, &wanted).map_err(|why| why.told().to_string());
+            let _ = tx.send(Made {
+                projector: id,
+                folder: taken.folder.clone(),
+                result,
+                from: Origin::Turned(taken),
+            });
+        });
     }
 
     /// Forgets the scans that did not load, so that the next [`ScanStore::sync`] tries them
@@ -231,61 +357,116 @@ impl ScanStore {
 
     /// Takes in scans that finished loading. Returns `true` when at least one scan updated.
     pub fn receive(&mut self) -> bool {
-        let Some((_, rx)) = &self.inbox else {
-            return false;
-        };
         let mut any = false;
-        while let Ok((id, path, result)) = rx.try_recv() {
-            let current = matches!(self.slots.get(&id), Some(Slot::Loading(p)) if *p == path);
-            if current {
-                any = true;
-                let slot = match result {
-                    Ok(d) if d.stats.view != self.view => {
-                        log::warn!("{}: {TURNED}", path.display());
-                        Slot::Turned(path, d.stats.view)
-                    }
-                    Ok(d) => {
-                        for (idx, face) in d.room_model().face.iter().enumerate() {
-                            if face.name_from == "user" && !face.name.trim().is_empty() {
-                                self.names
-                                    .entry((id.clone(), idx))
-                                    .or_insert_with(|| face.name.clone());
-                            }
-                        }
-                        Slot::Ready(Arc::new(d))
-                    }
-                    Err(e) => {
-                        log::warn!("the scan in {} did not load: {e}", path.display());
-                        Slot::Failed(e)
-                    }
-                };
-                self.slots.insert(id, slot);
-            }
+        while let Some(made) = self.inbox.as_ref().and_then(|(_, rx)| rx.try_recv().ok()) {
+            any |= self.take_in(made);
         }
         any
     }
 
-    /// Names the found surface at `index` of a projector's scan, for this session: the scan
-    /// sheet and Map show it, and a surface made from the area takes it. An empty name gives
-    /// the scan's own name back.
+    /// Takes in one scan a thread made, unless the show has another by now.
+    fn take_in(&mut self, made: Made) -> bool {
+        let Made {
+            projector: id,
+            folder,
+            result,
+            from,
+        } = made;
+        let slot = self.slots.get(&id);
+        let awaited = match &from {
+            Origin::Turned(taken) => matches!(slot, Some(Slot::Turning(t)) if Arc::ptr_eq(t, taken)),
+            Origin::Files | Origin::Moved(_) => {
+                matches!(slot, Some(Slot::Loading(p)) if *p == folder)
+            }
+        };
+        if !awaited {
+            return false;
+        }
+        match (result, from) {
+            (Ok(scan), Origin::Turned(taken)) => {
+                if self.wanted.met_by(&scan) {
+                    let kept = Kept {
+                        now: Arc::new(scan),
+                        taken: Some(taken),
+                    };
+                    self.slots.insert(id, Slot::Ready(kept));
+                } else {
+                    // Turned again while it was being turned.
+                    self.follow(id, taken);
+                }
+            }
+            (Ok(scan), Origin::Files) => {
+                self.read_names(&scan);
+                self.follow(id, Arc::new(scan));
+            }
+            (Ok(scan), Origin::Moved(before)) => {
+                self.carry_areas(&before, &scan);
+                self.follow(id, Arc::new(scan));
+            }
+            (Err(e), _) => {
+                log::warn!("the scan in {} did not load: {e}", folder.display());
+                self.slots.insert(id, Slot::Failed(e));
+            }
+        }
+        true
+    }
+
+    /// Forgets what a person said of the areas of `projector`'s scan.
+    fn forget_areas(&mut self, projector: &str) {
+        self.names.retain(|(p, _), _| p != projector);
+        self.switched.retain(|(p, _), _| p != projector);
+    }
+
+    /// Takes up the names kept with `scan`.
+    fn read_names(&mut self, scan: &ScanData) {
+        for (index, name) in names::of(scan) {
+            self.names
+                .entry((scan.projector.clone(), index))
+                .or_insert(name);
+        }
+    }
+
+    /// What a person said of the areas of `old` holds for the same places of `new`, the same
+    /// scan made again: they may be found in another order.
+    fn carry_areas(&mut self, old: &ScanData, new: &ScanData) {
+        let id = &new.projector;
+        let there = |index: usize| {
+            let area = &old.found.get(index)?.points;
+            Some((id.clone(), names::same_area(area, &new.found)?))
+        };
+        let of_it = |(p, _): &(String, usize)| p == id;
+        let named: Vec<_> = self.names.extract_if(|k, _| of_it(k)).collect();
+        let switched: Vec<_> = self.switched.extract_if(|k, _| of_it(k)).collect();
+        self.names.extend(
+            named
+                .into_iter()
+                .filter_map(|((_, i), name)| Some((there(i)?, name))),
+        );
+        self.switched.extend(
+            switched
+                .into_iter()
+                .filter_map(|((_, i), on)| Some((there(i)?, on))),
+        );
+    }
+
+    /// Names the found surface at `index` of a projector's scan: the scan sheet and Map show
+    /// it, a surface made from the area takes it, and it is kept with the scan. An empty name
+    /// gives the scan's own name back.
     pub fn rename_found(&mut self, projector: &str, index: usize, name: &str) {
         let key = (projector.to_string(), index);
-        let name = name.trim();
-        if name.is_empty() {
-            self.names.remove(&key);
-        } else {
-            self.names.insert(key, name.to_string());
-            if let Some(Slot::Ready(scan)) = self.slots.get(projector) {
-                if let Some(face) = scan.room_model().face.get(index) {
-                    let _ = scan.apply_room_edit(lumap_vision::room_model::RoomEdit {
-                        kind: lumap_vision::room_model::EditKind::Renamed,
-                        target: face.id.clone(),
-                        detail: None,
-                        coords: Vec::new(),
-                        text: Some(name.to_string()),
-                        value: None,
-                    });
-                }
+        let name = Some(name.trim()).filter(|n| !n.is_empty());
+        let had = match name {
+            Some(name) => self.names.insert(key, name.to_string()),
+            None => self.names.remove(&key),
+        };
+        if name.is_none() && had.is_none() {
+            return;
+        }
+        if let Some(Slot::Ready(kept)) = self.slots.get(projector) {
+            // The one as it was taken last: its room is what the folder keeps.
+            names::keep(&kept.now, index, name);
+            if let Some(taken) = &kept.taken {
+                names::keep(taken, index, name);
             }
         }
     }
@@ -356,29 +537,44 @@ impl ScanStore {
     /// One that is in use this very moment does.
     pub fn relocate(&mut self, projector: &str, folder: &Path) {
         self.named.insert(folder.to_path_buf());
-        if let Some(Slot::Ready(scan)) = self.slots.get_mut(projector) {
+        let scans = match self.slots.get_mut(projector) {
+            Some(Slot::Ready(kept)) => vec![Some(&mut kept.now), kept.taken.as_mut()],
+            Some(Slot::Unfit(scan, _)) => vec![Some(scan)],
+            _ => Vec::new(),
+        };
+        for scan in scans.into_iter().flatten() {
             if let Some(scan) = Arc::get_mut(scan) {
                 scan.folder = folder.to_path_buf();
             }
         }
     }
 
-    /// Adopts a scan just taken. Names given to the old scan's found surfaces go with it.
+    /// Adopts a scan just taken. Names given to the old scan's found surfaces go with it. One
+    /// taken with the camera's picture set upright another way than now is turned first.
     pub fn put(&mut self, data: ScanData) {
-        self.named.insert(data.folder.clone());
-        self.names.retain(|(p, _), _| *p != data.projector);
-        self.switched.retain(|(p, _), _| *p != data.projector);
-        self.slots
-            .insert(data.projector.clone(), Slot::Ready(Arc::new(data)));
+        self.put_shared(Arc::new(data));
     }
 
     /// Adopts a scan that is already shared: the one a repair replaced, back after an undo, or
     /// the repaired one again after a redo.
     pub fn put_shared(&mut self, data: Arc<ScanData>) {
         self.named.insert(data.folder.clone());
-        self.names.retain(|(p, _), _| *p != data.projector);
-        self.switched.retain(|(p, _), _| *p != data.projector);
-        self.slots.insert(data.projector.clone(), Slot::Ready(data));
+        self.forget_areas(&data.projector);
+        // Only a room already looked at has names, and looking takes a while.
+        if data.room.get().is_some() {
+            self.read_names(&data);
+        }
+        self.follow(data.projector.clone(), data);
+    }
+
+    /// Adopts the projector's scan made again with more read into it (a close-up): what a
+    /// person said of its areas stays.
+    pub fn put_again(&mut self, data: ScanData) {
+        if let Some(before) = self.as_taken(&data.projector) {
+            self.carry_areas(&before, &data);
+        }
+        self.named.insert(data.folder.clone());
+        self.follow(data.projector.clone(), Arc::new(data));
     }
 
     /// Shifts every ready scan by a camera move (see [`ScanData::shifted`]) on threads of
@@ -396,47 +592,15 @@ impl ScanStore {
                 if result.is_ok() {
                     super::tape::note_moved(&scan.folder, (dx, dy), scan.stats.view);
                 }
-                let _ = tx.send((scan.projector.clone(), scan.folder.clone(), result));
+                let _ = tx.send(Made {
+                    projector: scan.projector.clone(),
+                    folder: scan.folder.clone(),
+                    result,
+                    from: Origin::Moved(scan),
+                });
             });
         }
         ready.len()
-    }
-
-    /// Reorients ready scans in-place on worker threads when the camera view is rotated,
-    /// mirrored or cropped differently, so scans stay in use across turns and trimmed
-    /// letterboxes. Returns how many.
-    pub fn reorient_all(&mut self, new_view: CameraView) -> usize {
-        self.view = new_view;
-        let targets: Vec<(String, PathBuf, Arc<ScanData>)> = self
-            .slots
-            .iter()
-            .filter_map(|(id, slot)| match slot {
-                Slot::Ready(scan)
-                    if super::reorient::can_reorient(
-                        scan.stats.view,
-                        new_view,
-                        (scan.corr.cam_w, scan.corr.cam_h),
-                    ) =>
-                {
-                    Some((id.clone(), scan.folder.clone(), Arc::clone(scan)))
-                }
-                _ => None,
-            })
-            .collect();
-        if targets.is_empty() {
-            return 0;
-        }
-        let (tx, _) = self.inbox.get_or_insert_with(channel);
-        let count = targets.len();
-        for (id, folder, scan) in targets {
-            let tx = tx.clone();
-            self.slots.insert(id.clone(), Slot::Loading(folder.clone()));
-            std::thread::spawn(move || {
-                let result = super::reorient::reorient_scan(&scan, new_view);
-                let _ = tx.send((id, folder, result));
-            });
-        }
-        count
     }
 
     /// Every scan folder the show named, or was given, this session (see `scan::takes`).
@@ -466,15 +630,41 @@ impl ScanStore {
         self.created.iter().map(PathBuf::as_path)
     }
 
-    /// True while any scan is loading (or being shifted).
+    /// True while any scan is loading (or being shifted or turned).
     pub fn any_loading(&self) -> bool {
-        self.slots.values().any(|s| matches!(s, Slot::Loading(_)))
+        let busy = |s: &Slot| matches!(s, Slot::Loading(_) | Slot::Turning(_));
+        self.slots.values().any(busy)
     }
 
     /// A projector's scan, when ready.
     pub fn get(&self, projector: &str) -> Option<Arc<ScanData>> {
         match self.slots.get(projector) {
-            Some(Slot::Ready(d)) => Some(Arc::clone(d)),
+            Some(Slot::Ready(kept)) => Some(Arc::clone(&kept.now)),
+            _ => None,
+        }
+    }
+
+    /// The projector's scan as it was taken or put in, whatever way it is turned for use now.
+    pub fn as_taken(&self, projector: &str) -> Option<Arc<ScanData>> {
+        match self.slots.get(projector)? {
+            Slot::Ready(kept) => Some(Arc::clone(kept.taken())),
+            Slot::Turning(scan) | Slot::Unfit(scan, _) => Some(Arc::clone(scan)),
+            Slot::Loading(_) | Slot::Failed(_) => None,
+        }
+    }
+
+    /// The projector's scan with the main camera's picture set upright as `view`, to compare
+    /// with photos taken that way: the one in use when it is, else turned here and now.
+    pub fn seen_as(&self, projector: &str, view: CameraView) -> Option<Arc<ScanData>> {
+        self.get(projector)
+            .filter(|s| s.stats.view == view)
+            .or_else(|| reorient::seen_as(&self.as_taken(projector)?, view))
+    }
+
+    /// Why a projector's scan does not fit the camera's picture and is not used.
+    pub fn unfit(&self, projector: &str) -> Option<Misfit> {
+        match self.slots.get(projector) {
+            Some(Slot::Unfit(_, why)) => Some(*why),
             _ => None,
         }
     }
@@ -483,14 +673,17 @@ impl ScanStore {
     pub fn error(&self, projector: &str) -> Option<&str> {
         match self.slots.get(projector) {
             Some(Slot::Failed(e)) => Some(e),
-            Some(Slot::Turned(..)) => Some(TURNED),
+            Some(Slot::Unfit(_, why)) => Some(why.told()),
             _ => None,
         }
     }
 
-    /// True while a scan is still loading.
+    /// True while a scan is still loading, or being turned.
     pub fn loading(&self, projector: &str) -> bool {
-        matches!(self.slots.get(projector), Some(Slot::Loading(_)))
+        matches!(
+            self.slots.get(projector),
+            Some(Slot::Loading(_) | Slot::Turning(_))
+        )
     }
 
     /// Every ready scan.
@@ -498,7 +691,7 @@ impl ScanStore {
         self.slots
             .values()
             .filter_map(|s| match s {
-                Slot::Ready(d) => Some(Arc::clone(d)),
+                Slot::Ready(kept) => Some(Arc::clone(&kept.now)),
                 _ => None,
             })
             .collect()

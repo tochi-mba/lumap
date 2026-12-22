@@ -435,9 +435,10 @@ impl AimWatching {
                     if let Some(g) = res.guide {
                         self.guide = g;
                     }
-                    // Preserve any frames pushed on the main thread while the worker ran by
-                    // carrying over only the worker's verdict judgement.
-                    let _ = res.judge;
+                    // What it learned, the camera's delay first of all: without it every look
+                    // would be the slow first one again. The pictures added here while it
+                    // worked stay.
+                    self.judge.learn(res.judge);
                 }
                 Err(TryRecvError::Empty) => {
                     self.thinking = Some(rx);

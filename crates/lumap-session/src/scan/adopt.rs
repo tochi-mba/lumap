@@ -110,7 +110,8 @@ impl ScanSession {
         }
         let scans: Vec<Arc<ScanData>> = scans.into_iter().map(Arc::new).collect();
         let moves: Vec<Vec<Moved>> = if self.kind == Kind::Realign {
-            let old = |new: &ScanData| editor.scans.get(&new.projector);
+            // Compared by camera pixel: in the picture as it was while the new one was taken.
+            let old = |new: &ScanData| editor.scans.seen_as(&new.projector, new.stats.view);
             let moved = |new: &Arc<ScanData>| Some(realigned(editor, &*old(new)?, new));
             scans.iter().filter_map(moved).collect()
         } else {

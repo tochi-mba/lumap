@@ -4,9 +4,11 @@
 
 use super::{DriftReport, Finished, Kind, Phase, Purpose, ScanSession};
 use crate::scan::multicam::MultiCamCapture;
+use crate::scan::reorient::seen_as;
 use crate::scan::times::How;
 use crate::scan::ScanData;
 use crate::state::Editor;
+use lumap_core::camview::CameraView;
 use lumap_vision::graycode::{DecodeSettings, Decoder};
 use lumap_vision::{realign, Rgba};
 use std::sync::mpsc::channel;
@@ -48,9 +50,10 @@ impl ScanSession {
         if careful {
             self.carefully.push(id.to_string());
         }
-        let camera = self.camera.clone();
+        let (camera, upright) = (self.camera.clone(), self.upright);
         let id = id.to_string();
-        let old = editor.scans.get(&id);
+        // Compared by camera pixel: in the picture this scan was taken in.
+        let old = editor.scans.seen_as(&id, upright.0);
         let multicam = self.multicam.take();
         std::thread::spawn(move || {
             let result = match (kind, old) {
@@ -64,6 +67,7 @@ impl ScanSession {
                         id,
                         folder,
                         camera,
+                        upright,
                         decoder,
                         color: &color,
                         careful,
@@ -188,6 +192,9 @@ pub(super) struct Reading<'a> {
     /// The folder its files are written to afterwards.
     pub folder: std::path::PathBuf,
     pub camera: String,
+    /// How the camera's picture was set upright for the photos, and the size of the picture the
+    /// camera itself sent.
+    pub upright: (CameraView, Option<(u32, u32)>),
     /// Every pattern's photo.
     pub decoder: Decoder,
     /// The white photo in colour.
@@ -210,8 +217,10 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
     // The readings each error was measured for: laying over an earlier scan and the median
     // filter replace some, whose errors then fall back to their bands.
     let decoded = scan.correspondence.proj.clone();
+    let (view, raw_size) = job.upright;
     let merged = job
         .earlier
+        .and_then(|earlier| seen_as(&earlier, view))
         .is_some_and(|earlier| super::careful::lay_over(&earlier, &mut scan, &id));
     if scan.stats.valid_fraction < 0.02 {
         return Err(format!(
@@ -252,6 +261,7 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
         job.color,
         &scan.stats,
     );
+    data.taken_through(view, raw_size);
     data.stats.troubles = troubles.iter().map(Into::into).collect();
     data.stats.careful = careful;
     data.stats.merged = merged;

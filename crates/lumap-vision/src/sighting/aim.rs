@@ -447,6 +447,17 @@ impl AimJudge {
         }
     }
 
+    /// Takes over what `from`, a copy of this judge that worked out a [`AimJudge::verdict`]
+    /// elsewhere, learned by it: the camera's delay, that a first answer was given, when it was
+    /// last judged and what was said. The pictures added here meanwhile stay.
+    pub fn learn(&mut self, from: Self) {
+        self.known_delay = from.known_delay;
+        self.first_settled = from.first_settled;
+        self.last_judged_at = from.last_judged_at;
+        self.last_guide = from.last_guide;
+        self.raw_turn = from.raw_turn;
+    }
+
     /// Returns the latest aiming guide once an answer is ready, or `Some(Moving)` while moving.
     pub fn verdict(&mut self) -> Option<AimGuide> {
         let now = self.judge.looks.back()?.at;

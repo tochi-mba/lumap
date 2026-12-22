@@ -15,6 +15,7 @@ use super::sync::{self, thumbnail, Watch};
 use crate::camera::{self, CameraHub};
 use crate::state::Editor;
 use careful::Care;
+use lumap_core::camview::CameraView;
 use lumap_sources::Frame;
 use lumap_vision::graycode::{Decoder, GrayCode, PatternFrame};
 use lumap_vision::{Gray, Rgba};
@@ -174,6 +175,10 @@ pub struct ScanSession {
     /// What it is for.
     pub kind: Kind,
     camera: String,
+    /// How the camera's picture was set upright when the projector being photographed began,
+    /// and the size of the picture the camera itself sends: every photo of it is taken so, also
+    /// when the show turns the camera meanwhile. The scan is turned once it is taken.
+    upright: (CameraView, Option<(u32, u32)>),
     projectors: Vec<(String, u32, u32)>,
     current: usize,
     code: Option<GrayCode>,
@@ -318,6 +323,7 @@ impl ScanSession {
         Self {
             kind,
             camera: camera.to_string(),
+            upright: (lumap_sources::live_input::camera::view_of(camera), None),
             projectors,
             current: 0,
             code: None,

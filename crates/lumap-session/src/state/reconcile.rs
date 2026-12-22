@@ -198,20 +198,25 @@ impl Editor {
         // With the new colours, not a frame after them: a borrowed one runs in, taken or undone.
         self.tell_last_light();
 
-        let view_changed = prev.camera.view != self.project.camera.view;
-        let crop_changed = prev.camera.view.crop != self.project.camera.view.crop;
-        if view_changed && !crop_changed {
-            self.scans.reorient_all(self.project.camera.view);
-        }
         let outputs_scan_changed = prev.outputs.len() != self.project.outputs.len()
             || prev
                 .outputs
                 .iter()
                 .zip(&self.project.outputs)
                 .any(|(a, b)| a.id != b.id || a.scan != b.scan);
-        if crop_changed || outputs_scan_changed {
+        if outputs_scan_changed {
             let base = self.base_dir();
             self.scans.sync(&self.project, &base);
+        }
+        // Any camera's picture turned, flipped or cut another way: the scans follow it.
+        let camera = &self.project.camera;
+        let turned = prev.camera.view != camera.view
+            || camera.views.iter().any(|slot| {
+                let was = prev.camera.views.iter().find(|s| s.id == slot.id);
+                was.is_none_or(|was| was.view != slot.view)
+            });
+        if turned {
+            self.scans.follow_cameras(camera);
         }
 
         if prev.companion != self.project.companion

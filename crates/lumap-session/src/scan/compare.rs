@@ -109,7 +109,9 @@ impl ScanSession {
                 self.comparing = Comparing::Loading;
                 return false;
             }
-            old.push(matters(scan).then(|| editor.scans.get(&scan.projector)));
+            // In the picture the new one was taken in, when the camera was turned since.
+            let had = || editor.scans.seen_as(&scan.projector, scan.stats.view);
+            old.push(matters(scan).then(had));
         }
         if old.iter().all(Option::is_none) {
             self.comparing = Comparing::No;

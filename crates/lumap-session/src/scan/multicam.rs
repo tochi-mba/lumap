@@ -238,7 +238,6 @@ impl MultiCamCapture {
             corr.median_filter();
             let map = corr.invert();
             let dev = entry.slot.kind.device_name().to_string();
-            let key = entry.slot.hub_key();
             let info = ScanInfo {
                 camera: dev.clone(),
                 projector_size: (corr.proj_w, corr.proj_h),
@@ -252,7 +251,10 @@ impl MultiCamCapture {
                 troubles: Vec::new(),
                 careful: self.careful,
                 merged: false,
-                view: lumap_sources::live_input::camera::view_of(&key),
+                // As its pictures were set upright from the first one (`extra_cams`), whatever
+                // the show has done with it since.
+                view: entry.slot.view,
+                raw_size: None,
                 closeups: Vec::new(),
                 lens: lumap_vision::lens::fit_from_scan(&corr)
                     .filter(|f| !f.lens.is_identity())

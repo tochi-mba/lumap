@@ -1,7 +1,6 @@
 //! Persistence, versioning, edit replay, and photo-rebuild fallback for `room.toml`.
 
 use super::super::data::{ScanData, ScanInfo};
-use super::load_rgba;
 use lumap_vision::room_model::{RoomEdit, RoomModel, REBUILT_NOTICE, ROOM_MODEL_VERSION};
 use lumap_vision::{facets, Rgba};
 use std::path::Path;
@@ -92,7 +91,7 @@ pub fn build_from_scan(scan: &ScanData, camera_photo: Option<&Rgba>) -> RoomMode
     let loaded_cam;
     let cam: &Rgba = if let Some(img) = camera_photo {
         img
-    } else if let Ok(img) = load_rgba(&scan.folder.join("camera.png")) {
+    } else if let Ok(img) = scan.camera_rgba() {
         loaded_cam = img;
         &loaded_cam
     } else {
@@ -112,6 +111,16 @@ pub fn build_from_scan(scan: &ScanData, camera_photo: Option<&Rgba>) -> RoomMode
     )
 }
 
+/// Makes `scan`'s room model from `camera_photo`, its colour photo, unless it has one.
+pub(in crate::scan) fn make(scan: &ScanData, camera_photo: &Rgba) {
+    let _ = scan.room.get_or_init(|| {
+        Mutex::new(RoomState {
+            model: build_from_scan(scan, Some(camera_photo)),
+            notice: None,
+        })
+    });
+}
+
 pub(in crate::scan) fn save_for_scan(
     scan: &ScanData,
     camera_photo: Option<&Rgba>,
@@ -126,7 +135,7 @@ pub(in crate::scan) fn save_for_scan(
         let guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
         guard.model.clone()
     };
-    save_room_model(&scan.folder, &model)
+    save_room_model(&scan.folder, &scan.room_as_kept(model))
 }
 
 pub(in crate::scan) fn load_into_scan(scan: &ScanData, camera_photo: Option<&Rgba>) {
@@ -183,24 +192,27 @@ impl ScanData {
 
     /// Applies and persists a manual correction (`[[edit]]`) onto this scan's [`RoomModel`].
     pub fn apply_room_edit(&self, edit: RoomEdit) -> Result<RoomModel, String> {
-        let updated = {
-            let lock = self.room.get_or_init(|| {
-                Mutex::new(RoomState {
-                    model: build_from_scan(self, None),
-                    notice: None,
-                })
-            });
-            let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut next = guard.model.clone();
-            next.replay_edits(&[edit]);
-            next.validate().map_err(|e| e.join("; "))?;
-            guard.model = next.clone();
-            next
-        };
+        let updated = self.edit_room(edit)?;
         if !self.folder.as_os_str().is_empty() && self.folder.exists() {
-            save_room_model(&self.folder, &updated)?;
+            save_room_model(&self.folder, &self.room_as_kept(updated.clone()))?;
         }
         Ok(updated)
+    }
+
+    /// Applies a manual correction without writing it: for a scan that is about to be saved.
+    pub(in crate::scan) fn edit_room(&self, edit: RoomEdit) -> Result<RoomModel, String> {
+        let lock = self.room.get_or_init(|| {
+            Mutex::new(RoomState {
+                model: build_from_scan(self, None),
+                notice: None,
+            })
+        });
+        let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut next = guard.model.clone();
+        next.replay_edits(&[edit]);
+        next.validate().map_err(|e| e.join("; "))?;
+        guard.model = next.clone();
+        Ok(next)
     }
 
     /// Writes the current [`RoomModel`] to `<folder>/room.toml`.

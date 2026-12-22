@@ -85,7 +85,7 @@ pub use power::TURNED_OFF;
 pub use reopen::{
     Pause, Reopener, FIRST_PICTURE, FIRST_RETRY, LOOK, QUIET, QUIET_STEADY, SLOWEST_RETRY, STEADY,
 };
-pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
+pub use view::{apply as apply_view, bars, held_as, set_view, view_of, Bars};
 pub(crate) use watched::Watch;
 
 use crate::{Frame, FrameSource, SourceError};

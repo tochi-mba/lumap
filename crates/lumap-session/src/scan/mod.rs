@@ -18,6 +18,7 @@ pub mod home;
 pub mod light;
 pub mod map_room;
 pub mod multicam;
+pub(crate) mod names;
 pub mod placement;
 pub mod preview;
 pub mod rematch;
@@ -42,8 +43,9 @@ pub mod walkaround_store;
 pub use lumap_vision::walkaround;
 pub use store::room_model_io::{load_room_model, save_room_model};
 
-pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble, TURNED};
+pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble};
 pub use light::ScanLight;
+pub use reorient::Misfit;
 pub use session::careful::Care;
 pub use session::how_long;
 pub use session::story::{Pair, RepeatReason, Stage, SuspectPair, AIM_HOLD};

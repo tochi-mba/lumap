@@ -3,6 +3,8 @@
 use super::{surface_area_norm, Editor, ScanData};
 use crate::scan::guard_spots::{self, GuardSource};
 use crate::scan::light::ScanLight;
+use crate::scan::names;
+use lumap_core::camview::CameraView;
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
@@ -31,6 +33,11 @@ pub struct BumpedRealignBackup {
     valid_fraction: f64,
     mean_contrast: f64,
     applied_edit: bool,
+    /// How the camera's picture was set upright for the photos, and what size it was before.
+    view: CameraView,
+    raw_size: Option<(u32, u32)>,
+    /// What a person named, and where, in projector pixels.
+    names: Vec<(Vec<Vec2>, String)>,
 }
 
 /// Outcome returned by [`realign_after_bump`] and [`realign_after_bump_white_black`].
@@ -519,6 +526,11 @@ fn carry(scan: &ScanData, verdict: RealignVerdict) -> PutBackSolved {
     if light.is_known() {
         new_scan.set_light(light);
     }
+    new_scan.taken_through(scan.stats.view, scan.stats.raw_size);
+    // What a person named keeps its name where the projector's light finds it now.
+    names::carry(scan, &new_scan, &photo, |p| {
+        res.projector_move.map(p).unwrap_or(p)
+    });
     PutBackSolved {
         verdict,
         carried: Some(Carried {
@@ -563,19 +575,12 @@ fn carried_light(scan: &ScanData, camera_move: &Homography) -> ScanLight {
     }
 }
 
-/// The scan's colour photo (`camera.png`), when its folder has one.
+/// The scan's colour photo (`camera.png`), set upright as the scan is, when its folder has one.
 fn camera_png(scan: &ScanData) -> Option<Rgba> {
     if scan.folder.as_os_str().is_empty() {
         return None;
     }
-    let img = image::open(scan.folder.join("camera.png"))
-        .ok()?
-        .into_rgba8();
-    Some(Rgba {
-        width: img.width(),
-        height: img.height(),
-        data: img.into_raw(),
-    })
+    scan.camera_rgba().ok()
 }
 
 fn grey_photo(g: &Gray) -> Rgba {
@@ -678,6 +683,9 @@ pub fn apply_put_back_reviving(
         valid_fraction: scan.stats.valid_fraction,
         mean_contrast: scan.stats.mean_contrast,
         applied_edit: step.is_some(),
+        view: scan.stats.view,
+        raw_size: scan.stats.raw_size,
+        names: names::areas(scan),
     };
     editor.scans.put(carried.scan);
     BumpedRealignReport {
@@ -701,7 +709,7 @@ pub fn backup_scan(backup: &BumpedRealignBackup) -> ScanData {
         bits_x: 0,
         bits_y: 0,
     };
-    ScanData::build(
+    let mut scan = ScanData::build(
         &backup.projector,
         backup.folder.clone(),
         &backup.camera,
@@ -710,7 +718,10 @@ pub fn backup_scan(backup: &BumpedRealignBackup) -> ScanData {
         backup.black.clone(),
         &backup.photo,
         &stats,
-    )
+    );
+    scan.taken_through(backup.view, backup.raw_size);
+    names::give(&scan, backup.names.clone(), &backup.photo);
+    scan
 }
 
 /// Takes a repair back: its one undo step, and `scan` (from [`backup_scan`]) in place of the
