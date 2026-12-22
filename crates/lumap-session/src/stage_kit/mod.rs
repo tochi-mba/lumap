@@ -4,14 +4,12 @@
 
 pub mod film_kit;
 mod packs;
-pub mod room_pictures;
 
 pub use packs::{pack_files, touchdesigner_script, KitPacks};
 
 use anyhow::Context;
 use lumap_core::game::StageKit;
 use lumap_core::project::Project;
-use room_pictures::{RoomPictures, RoomScan};
 use std::path::{Path, PathBuf};
 
 /// Writes `stage.json` and `stage_template.png` for `project` into `dir`.
@@ -61,27 +59,12 @@ pub struct GameKitReport {
 /// Writes the Complete Game Kit into `dir`: `stage.json` (from `kit`, which may carry the room
 /// features and the legibility map the editor knows), `stage_template.png`, the baked warps
 /// when asked, and the chosen engine starter packs in `unity/`, `godot/` and `touchdesigner/`.
-/// It knows no scan, so a pack that asks for a picture of the room is refused: see
-/// [`write_game_kit_with`].
 pub fn write_game_kit(
     project: &Project,
     kit: &StageKit,
     dir: &Path,
     packs: KitPacks,
 ) -> anyhow::Result<GameKitReport> {
-    write_game_kit_with(project, kit, dir, packs, &[])
-}
-
-/// [`write_game_kit`] with the room's scans, for `depth.png` and `room.jpg` when `packs` asks
-/// for them. Nothing is written when one it asks for cannot be made.
-pub fn write_game_kit_with(
-    project: &Project,
-    kit: &StageKit,
-    dir: &Path,
-    packs: KitPacks,
-    scans: &[RoomScan],
-) -> anyhow::Result<GameKitReport> {
-    let pictures = RoomPictures::draw(project, kit, packs, scans)?;
     let json = write_stage_files(kit, dir)?;
     let mut files = vec![dir.join("stage.json"), dir.join("stage_template.png")];
     let mut baked_outputs = 0;
@@ -104,7 +87,6 @@ pub fn write_game_kit_with(
         std::fs::write(&path, contents).with_context(|| format!("writing {}", path.display()))?;
         files.push(path);
     }
-    files.extend(pictures.save(dir)?);
     Ok(GameKitReport {
         kit: kit.clone(),
         json,

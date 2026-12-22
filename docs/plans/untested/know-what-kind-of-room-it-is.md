@@ -296,3 +296,12 @@ Least sure of:
 - A room with a faulty two-view rule is refused though sound (2 of 68); the Rust draws other samples.
 - The two new tests judge 27 rooms and draw 8 more: some seconds, not measured.
 - Whoever reads this next should not be its writer.
+
+## Proved by the lane
+
+On the fourth crew's integration branch, merged on top of the pull request's tip 8eff8319 and the crew's first eleven changes, built on Linux.
+
+- Stands at: tests pass.
+- `cargo nextest run --workspace --all-features --no-fail-fast` on the merged tree: 6353 tests run: 6314 passed (1 slow), 39 failed, 16 skipped; 37 of the 39 are on the list of failures of the untouched tip, the other two (a beam test once under load, the source inspector's pattern test) passed when run again alone and each has a to-do. `cargo clippy --workspace --all-targets --all-features -- -D warnings`: finished, no warning, after the lane's two small fixes.
+- Formatting, file lengths and the website's docs check pass on the same tree.
+- Not done here: the Windows and macOS builds, and everything under "To check by hand" and "To check on the real rig".

@@ -40,7 +40,7 @@ pub(crate) fn transpose(m: &M3) -> M3 {
     [0, 1, 2].map(|i| [0, 1, 2].map(|j| m[j][i]))
 }
 
-pub(crate) fn mul(a: &M3, b: &M3) -> M3 {
+fn mul(a: &M3, b: &M3) -> M3 {
     let b = transpose(b);
     a.map(|row| [0, 1, 2].map(|j| dot3(row, b[j])))
 }
@@ -133,7 +133,7 @@ fn eight_point(pairs: &[([f64; 3], [f64; 3])]) -> Option<M3> {
 }
 
 /// How far, in pixels, the pair of rays is from meeting (Sampson's distance).
-pub(crate) fn off_line(e: &M3, ra: [f64; 3], rb: [f64; 3], fa: f64, fb: f64) -> f64 {
+fn off_line(e: &M3, ra: [f64; 3], rb: [f64; 3], fa: f64, fb: f64) -> f64 {
     let l = mul_v(e, ra);
     let m = mul_v(&transpose(e), rb);
     let slope =
@@ -150,7 +150,7 @@ pub(crate) struct Step {
 }
 
 impl Step {
-    pub(crate) fn essential(&self) -> M3 {
+    fn essential(&self) -> M3 {
         mul(&skew(self.way), &self.turn)
     }
 
@@ -336,17 +336,6 @@ pub(crate) struct Refine<'a> {
     across: ([f64; 3], [f64; 3]),
 }
 
-/// Two directions across `way` and each other.
-pub(crate) fn across(way: [f64; 3]) -> ([f64; 3], [f64; 3]) {
-    let aside = if way[0].abs() < 0.7 {
-        [1.0, 0.0, 0.0]
-    } else {
-        [0.0, 1.0, 0.0]
-    };
-    let one = norm3(cross3(way, aside));
-    (one, cross3(way, one))
-}
-
 /// One set of unknowns, spelled out.
 pub(crate) struct Views {
     pub fa: f64,
@@ -364,13 +353,19 @@ impl<'a> Refine<'a> {
         points: &'a [Match],
         first: Step,
     ) -> Self {
+        let aside = if first.way[0].abs() < 0.7 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        let across = norm3(cross3(first.way, aside));
         Self {
             eyes,
             projector: (projector.0 / 2.0, projector.1),
             points,
             first,
             first_p: None,
-            across: across(first.way),
+            across: (across, cross3(first.way, across)),
         }
     }
 
@@ -438,7 +433,7 @@ impl<'a> Refine<'a> {
     }
 
     /// How far every point is off, pair of views by pair of views, in pixels.
-    pub(crate) fn errors(&self, x: &[f64]) -> Option<Vec<f64>> {
+    fn errors(&self, x: &[f64]) -> Option<Vec<f64>> {
         let v = self.views(x)?;
         let ab = v.b.essential();
         let Some(p) = v.p else {
@@ -552,7 +547,7 @@ fn spread(r: &[f64]) -> Option<f64> {
     median(&mut sizes).map(|m| (1.4826 * m).max(1e-3))
 }
 
-pub(crate) fn cost(r: &[f64], sigma: f64) -> f64 {
+fn cost(r: &[f64], sigma: f64) -> f64 {
     r.iter()
         .map(|v| {
             let e = v.abs() / sigma;
@@ -565,10 +560,9 @@ pub(crate) fn cost(r: &[f64], sigma: f64) -> f64 {
         .sum()
 }
 
-/// Levenberg and Marquardt's descent from `x` on what `errors` says of it (`None` where it may
-/// not go), outliers weighed down.
-pub(crate) fn refine(errors: impl Fn(&[f64]) -> Option<Vec<f64>>, mut x: Vec<f64>) -> Option<Fit> {
-    let mut r = errors(&x)?;
+/// Levenberg and Marquardt's descent from `x`, outliers weighed down.
+pub(crate) fn refine(of: &Refine<'_>, mut x: Vec<f64>) -> Option<Fit> {
+    let mut r = of.errors(&x)?;
     let mut damping = 1e-3_f64;
     let mut fit = None;
     for _ in 0..40 {
@@ -579,7 +573,7 @@ pub(crate) fn refine(errors: impl Fn(&[f64]) -> Option<Vec<f64>>, mut x: Vec<f64
                 let nudged = |h: f64| {
                     let mut y = x.clone();
                     y[k] += h;
-                    errors(&y).unwrap_or_else(|| r.clone())
+                    of.errors(&y).unwrap_or_else(|| r.clone())
                 };
                 let (up, down) = (nudged(1e-6), nudged(-1e-6));
                 up.iter().zip(&down).map(|(u, d)| (u - d) / 2e-6).collect()
@@ -606,14 +600,14 @@ pub(crate) fn refine(errors: impl Fn(&[f64]) -> Option<Vec<f64>>, mut x: Vec<f64
             }
             let next = solve(&damped, &pull).and_then(|d| {
                 let y: Vec<f64> = x.iter().zip(&d).map(|(x, d)| x - d).collect();
-                let off = errors(&y)?;
-                Some((y, off))
+                let errors = of.errors(&y)?;
+                Some((y, errors))
             });
-            if let Some((y, off)) = next {
-                let now = cost(&off, sigma);
+            if let Some((y, errors)) = next {
+                let now = cost(&errors, sigma);
                 if now < was {
                     gained = (was - now) / was;
-                    (x, r) = (y, off);
+                    (x, r) = (y, errors);
                     damping = (damping * 0.2).max(1e-9);
                     break;
                 }

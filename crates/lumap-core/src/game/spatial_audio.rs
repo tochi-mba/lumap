@@ -571,9 +571,6 @@ pub struct LiveAudioFeatures {
     pub bands: [f32; 3],
     /// True while music or ambient sound is actively playing.
     pub active: bool,
-    /// True when this is the sound of another program, whose beats are guessed as they are
-    /// heard; false for lumap's own sound.
-    pub heard: bool,
 }
 
 /// Collapses lumap's 16-band spectrum into normalized `[low, mid, high]` floats (`0..1`).
@@ -713,7 +710,6 @@ pub fn build_live_audio_features(
         energy,
         bands,
         active: playing || energy > 0.01,
-        heard: false,
     }
 }
 

@@ -55,6 +55,4 @@ Size: one change.
 
 - CHANGELOG.md if a person would notice; the page that describes it.
 
-Note (2026-12-22, w4/game-kit-carries-depth-and-photo): Written 2026-12-22, not built or run: see docs/plans/untested/beat-from-other-programs-reaches-games.md. Two things above are not so: room_stage.rs sends nothing to engines (it is a drawn room for tests), and stage_kit/mod.rs holds no beat; the sender is live_audio_features in state/game.rs and emit_stage_audio in the app's live_camera_osc.rs. Left: the delay of heard beats is not measured.
-
-Note (2026-12-22, crew4-beat-from-other-programs-reaches-games): Reworked 2026-12-22 after the second reading, not built or run: what is heard goes to a game only after a press on Listen to other programs in this run of lumap. See docs/plans/untested/beat-from-other-programs-reaches-games.md.
+Note (2026-12-22, lane-next): Written on the same branch as game-kit-carries-depth-and-photo, built by the lane and SENT BACK: editor::live::tests::a_game_gets_the_beat_of_another_program_s_music_and_is_told_when_it_stops fails, the game keeps being sent heard 1.000 after the music stopped (it was built together with pulse-beats-never-faster-than-three-a-second, which also changes adopt_services and the pulse: try it with and without). A builder starts from that test.

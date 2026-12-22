@@ -32,7 +32,6 @@ MESSAGES = {
     '/lumap/stage/audio/beat': 'beat',
     '/lumap/stage/audio/energy': 'energy',
     '/lumap/stage/audio/bands': 'low mid high',
-    '/lumap/stage/audio/heard': 'heard',
     '/lumap/stage/hand/<n>': 'hand{}_x hand{}_y hand{}_pinch hand{}_seen hand{}_depth hand{}_sure',
     '/lumap/stage/point/0': 'light_x light_y light_strength light_seen',
     '/lumap/stage/touch/<id>': '- - touch_{}_strength touch_{}',
@@ -169,7 +168,7 @@ def onReceiveOSC(dat, rowIndex, message, bytes, timeStamp, address, args, peer):
     table, new = node('tableDAT', 'room_table', 200, 400)
     if new:
         table.clear()
-    ready = ['beat', 'energy', 'low', 'mid', 'high', 'heard', 'lumap_hello']
+    ready = ['beat', 'energy', 'low', 'mid', 'high', 'lumap_hello']
     ready += ['light_x', 'light_y', 'light_strength', 'light_seen']
     ready += ['hand%d_%s' % (n, what) for n in (0, 1) for what in ('x', 'y', 'pinch', 'seen')]
     ready += [

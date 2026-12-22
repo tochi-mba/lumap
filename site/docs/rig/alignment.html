@@ -233,12 +233,14 @@ every corner and every point of a <a class="term" data-term="bezier-mesh" href="
 dots, the camera's move taken out, sit within a camera pixel of where the scan saw them, the
 projector has not moved and is left alone.</li>
 <li><strong>One object</strong> (only its dots disagree): nothing changes, and the message names the surface to
-fit again. A thing that moved never moves the picture.</li>
+fit again. lumap checks that a thing that moved is not taken for a bumped
+projector, but it can still be misled, most of all by something that fills a quarter of the
+picture or more: after moving that, scan again. If a repair looks wrong, <strong>Undo</strong> takes it back.</li>
 <li><strong>Nothing</strong> (under one camera pixel): nothing changes.</li>
 </ul>
 <p>When the photos cannot tell (half the dots unread, somebody standing in most of the picture, a
-fit that is not clearly better than what is there, a room that looks too different from the scan
-to believe the camera's move, or a projector move larger or more slanted than a knock gives)
+fit that is not clearly better than what is there, something big that moved or stands in the
+picture, a room so dim or plain that the camera's own move cannot be told, or a projector move larger or more slanted than a knock gives)
 nothing changes, and the message says why and to scan again. A scan made before lumap kept these places has them chosen from its own
 photos at the moment of the check, which works the same.</p>
 <p><em>Put it back</em> is on the bar <em>The projector was bumped. Put the picture back?</em>, beside the
@@ -250,6 +252,12 @@ wall (a scan, its <em>Review surface positions</em> sheet, <a class="term" data-
 <em>Put it back</em> waits for, and the bar stays up until it starts; nothing else lights the wall
 meanwhile. When the photos could not tell, the go-live check's <strong>Re-align</strong> line offers <em>Scan
 again</em> instead.</p>
+<p><strong>Re-align</strong> in <a class="term" data-term="it-looks-wrong" href="scan.html#it-looks-wrong">It looks wrong</a> takes the same two photos, and the window
+stays open for the answer. When they could not tell, it says why and offers <strong>Scan again</strong>: that
+scans the projector and moves its surfaces to follow. The scan puts bright patterns on the wall, so
+it starts only when you press that button, never by itself, and not under <strong>Blackout</strong> or in <a class="term" data-term="show-mode" href="../perform/go-live.html">show
+mode</a>. While something else has the wall, <em>Re-align</em> says what, and does nothing later: press it
+again when the wall is free.</p>
 <p>A show that was saved before the repair is saved with it. If it had other changes nobody saved,
 lumap saves nothing by itself: the message ends <em>Save to keep it.</em>, and the repaired scan is
 kept in its folder when you save. Close without saving and the show and its scan are both as

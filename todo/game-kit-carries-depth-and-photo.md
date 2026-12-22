@@ -32,6 +32,4 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 
 - CHANGELOG.md if a person would notice; the page that describes it.
 
-Note (2026-12-22, w4/game-kit-carries-depth-and-photo): Written 2026-12-22, not built or run: see docs/plans/untested/game-kit-carries-depth-and-photo.md. Left: depth from a walkaround (one camera, two spots), which only the walkaround panel knows, and the Game card's own line saying what went in (the status line does).
-
-Note (2026-12-22, crew4-game-kit-carries-depth-and-photo): Reworked 2026-12-22 after the second reading, not built or run: the status line says when an earlier room.jpg is still in the folder, and only a person can press Put it in. See docs/plans/untested/game-kit-carries-depth-and-photo.md.
+Note (2026-12-22, lane-next): Written and read on a branch of the fourth crew (w4/game-kit-carries-depth-and-photo, in the backup branch), then built by the lane and SENT BACK: ui_tests::game_tests::the_photo_of_the_room_is_asked_about_and_no_leaves_it_out_of_the_kit fails at its first check, the photo is not in the kit after a yes. One test needed egui_kittest's NodeT trait in scope. A builder starts from that test.

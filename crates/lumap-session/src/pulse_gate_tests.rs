@@ -152,7 +152,7 @@ fn a_song_handing_over_to_the_live_ear_and_back_never_beats_too_soon() {
         let told = a_minute(rate, |f, secs, now| {
             let outside = ear.hear(secs, 140.0);
             // lumap's own song at 150 beats a minute for 1.7 s, then other music for 1.7 s.
-            if (secs / 1.7) as u32 % 2 == 0 {
+            if ((secs / 1.7) as u32).is_multiple_of(2) {
                 let beats = secs * 2.5;
                 let known = KnownBeat {
                     beat_at: beats.floor() / 2.5,
@@ -261,7 +261,8 @@ fn sound_that_cuts_in_and_out_never_lifts_the_bass_more_than_three_times_a_secon
         for frames in 1..=20 {
             for own in [false, true] {
                 let told = a_minute(rate, |f, secs, now| {
-                    let sounds = (secs * f64::from(rate)).round() as u32 / frames % 2 == 0;
+                    let sounds =
+                        ((secs * f64::from(rate)).round() as u32 / frames).is_multiple_of(2);
                     if own {
                         let level = sounds.then_some([0.9, 0.9]);
                         f.follow_with_live([level, None], &OutsideHearing::default(), None, now)
