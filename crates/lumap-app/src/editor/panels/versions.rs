@@ -35,6 +35,9 @@ pub const UNDONE: &str = "Undone: the show is as it was before.";
 
 /// Why a version cannot be put back while a scan runs.
 const SCANNING: &str = "A scan is running. Wait for it to finish, or stop it.";
+/// Why no version can be put back while the list is read again: what it says is of the show as
+/// it was before.
+const READING: &str = "The list is being read again. Wait a moment.";
 /// Why the version that is the show as it is now has nothing to put back.
 const IS_OPEN: &str = "This is the show as it is now.";
 /// The heading over the versions of the show the file held before.
@@ -46,14 +49,22 @@ pub struct Open {
     reader: Option<Reader>,
     /// The folder they are in.
     folder: PathBuf,
-    /// What was read, or why nothing was; `None` until it is.
+    /// What was read last, or why nothing was; `None` until it is.
     rows: Option<Result<Vec<Row>, String>>,
+    /// They are being read, the first time or again: until then nothing is put back.
+    reading: bool,
     /// The pictures drawn so far. `None` for one that cannot be.
     pictures: BTreeMap<PathBuf, Option<egui::TextureHandle>>,
     /// What the last button did, or why it did nothing.
     said: Option<Result<String, String>>,
     /// A scan ran when they were read: nothing is put back under one.
     scanning: bool,
+    /// Set by a test, so that what the thread has read waits in `held`.
+    #[cfg(test)]
+    pub(in crate::editor) hold: bool,
+    /// What a test keeps from the window.
+    #[cfg(test)]
+    pub(in crate::editor) held: Vec<News>,
 }
 
 /// What the panels ask the app to do.
@@ -117,6 +128,8 @@ pub fn sheet(ctx: &egui::Context, editor: &Editor, open: &mut Option<Open>, acti
             }
             egui::ScrollArea::vertical()
                 .max_height(max_h)
+                .min_scrolled_height(max_h)
+                .auto_shrink([false, !window.lists()])
                 .show(ui, |ui| window.list(ui, actions));
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
@@ -142,17 +155,23 @@ impl Open {
             reader: None,
             folder: PathBuf::new(),
             rows: None,
+            reading: false,
             pictures: BTreeMap::new(),
             said: None,
             scanning,
+            #[cfg(test)]
+            hold: false,
+            #[cfg(test)]
+            held: Vec::new(),
         };
         window.read(editor, ctx);
         window
     }
 
-    /// Reads them again, compared with the show as it is now. The pictures stay.
+    /// Reads them again, compared with the show as it is now. What was read before stays
+    /// until then, and the pictures stay.
     fn read(&mut self, editor: &Editor, ctx: &egui::Context) {
-        self.rows = None;
+        self.reading = editor.path.is_some();
         let Some(show) = editor.path.clone() else {
             self.reader = None;
             self.rows = Some(Err(NOT_SAVED.into()));
@@ -167,9 +186,15 @@ impl Open {
 
     /// Takes in what the thread has read since the last frame.
     fn take_news(&mut self, ctx: &egui::Context) {
-        for news in self.reader.iter().flat_map(Reader::news) {
+        let news: Vec<News> = self.reader.iter().flat_map(Reader::news).collect();
+        #[cfg(test)]
+        let news = self.held_back(news);
+        for news in news {
             match news {
-                News::Rows(rows) => self.rows = Some(rows),
+                News::Rows(rows) => {
+                    self.rows = Some(rows);
+                    self.reading = false;
+                }
                 News::Picture(file, drawn) => {
                     let texture = drawn.map(|picture| {
                         let size = [picture.width() as usize, picture.height() as usize];
@@ -179,6 +204,36 @@ impl Open {
                     self.pictures.insert(file, texture);
                 }
             }
+        }
+    }
+
+    /// `news` and what was held before it, or nothing while a test holds it.
+    #[cfg(test)]
+    fn held_back(&mut self, news: Vec<News>) -> Vec<News> {
+        self.held.extend(news);
+        if self.hold {
+            Vec::new()
+        } else {
+            std::mem::take(&mut self.held)
+        }
+    }
+
+    /// True while there are versions to list, or may be. The list is then as high as it can be,
+    /// so the buttons under it stay where they are when it gains or loses one.
+    fn lists(&self) -> bool {
+        match &self.rows {
+            None => true,
+            Some(Ok(rows)) => !rows.is_empty(),
+            Some(Err(_)) => false,
+        }
+    }
+
+    /// Why no version at all can be put back just now.
+    fn wait(&self) -> Option<&'static str> {
+        if self.scanning {
+            Some(SCANNING)
+        } else {
+            self.reading.then_some(READING)
         }
     }
 
@@ -220,9 +275,13 @@ impl Open {
                 ui.label("Another show was saved over it. Putting one back puts that show here.");
             }
             ui.add_space(6.0);
-            theme::card_frame().show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                self.row(ui, row, actions);
+            // By its file, so a press is never taken for one on the version that comes to stand
+            // in its place.
+            ui.push_id(&row.file, |ui| {
+                theme::card_frame().show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    self.row(ui, row, actions);
+                });
             });
         }
     }
@@ -234,11 +293,11 @@ impl Open {
         if wide {
             ui.horizontal_top(|ui| {
                 self.picture(ui, row, size);
-                ui.vertical(|ui| words(ui, row, self.scanning, actions));
+                ui.vertical(|ui| words(ui, row, self.wait(), actions));
             });
         } else {
             self.picture(ui, row, size);
-            words(ui, row, self.scanning, actions);
+            words(ui, row, self.wait(), actions);
         }
     }
 
@@ -266,8 +325,9 @@ impl Open {
     }
 }
 
-/// When a version is from, what it is and what it changes, and its button.
-fn words(ui: &mut egui::Ui, row: &Row, scanning: bool, actions: &mut Actions) {
+/// When a version is from, what it is and what it changes, and its button, greyed out while
+/// there is something to `wait` for.
+fn words(ui: &mut egui::Ui, row: &Row, wait: Option<&str>, actions: &mut Actions) {
     ui.horizontal_wrapped(|ui| {
         ui.strong(row.when.as_str());
         if row.why == Why::Played {
@@ -285,9 +345,9 @@ fn words(ui: &mut egui::Ui, row: &Row, scanning: bool, actions: &mut Actions) {
     if !row.no_scan.is_empty() {
         ui.colored_label(theme::WARNING, no_scan_words(&row.no_scan));
     }
-    let why_not = if scanning { SCANNING } else { IS_OPEN };
-    let can = !scanning && !row.same;
-    let button = theme::primary_button_enabled(ui, can, PUT_BACK, why_not);
+    let why_not = wait.or(row.same.then_some(IS_OPEN));
+    let can = why_not.is_none();
+    let button = theme::primary_button_enabled(ui, can, PUT_BACK, why_not.unwrap_or_default());
     let name = put_back_name(&row.when);
     button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, name.as_str()));
     if button.clicked() {
