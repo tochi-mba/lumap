@@ -22,6 +22,7 @@ mod secrets;
 mod shelf;
 mod shelf_film;
 mod site_docs;
+mod uncalled;
 
 /// Longest a source file may be; longer ones get split into modules.
 pub const MAX_FILE_LINES: usize = 1000;
@@ -631,6 +632,7 @@ fn main() -> anyhow::Result<()> {
         "check-platforms-isolation" => run_platforms_isolation(),
         "check-prints" => prints::run(&root()),
         "check-secrets" => secrets::run(&root()),
+        "check-uncalled" => uncalled::run(&root()),
         "icon" => run(
             "icon",
             cargo(&[
@@ -684,7 +686,7 @@ fn main() -> anyhow::Result<()> {
             };
             licences::run(&root(), out.as_deref())
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|shelf|check-shelf|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|icon|licences|scan-bench|coverage|check-coverage FILE|shelf-film ID|check-shelf-films>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|shelf|check-shelf|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|check-uncalled|icon|licences|scan-bench|coverage|check-coverage FILE|shelf-film ID|check-shelf-films>"),
     }
 }
 
