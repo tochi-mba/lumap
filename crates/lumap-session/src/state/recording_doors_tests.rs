@@ -10,7 +10,7 @@ use lumap_control::mcp::McpProfile;
 use lumap_control::web::RemoteRole;
 use lumap_core::params::ParamValue;
 use lumap_core::project::demo_project;
-use lumap_core::recording::BUTTON_DOES_NOT_START;
+use lumap_core::recording::{Asker, BUTTON_DOES_NOT_START, CAMERA_DOES_NOT_START};
 use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
 use lumap_core::spatial_menu::WallButton;
 use serde_json::{json, Value};
@@ -77,7 +77,7 @@ fn after_the_doorbell(address: &str, value: &ParamValue) -> (Editor, Rule) {
 fn a_rule_set_off_over_osc_starts_no_recording_and_says_so() {
     for (address, value) in starts() {
         let (e, rule) = after_the_doorbell(address, &value);
-        assert_eq!(e.record_ask, None, "{address}");
+        assert_eq!(e.recording_asked(), None, "{address}");
         let trace = e.rules.engine.trace("door-film").unwrap();
         let line = trace.line(trace.at);
         assert!(
@@ -96,7 +96,7 @@ fn a_rule_set_off_over_osc_starts_no_recording_and_says_so() {
 fn a_rule_set_off_over_osc_may_stop_a_recording() {
     for (address, value) in stops() {
         let (e, _) = after_the_doorbell(address, &value);
-        assert_eq!(e.record_ask, Some(Ask::Stop), "{address}");
+        assert_eq!(e.recording_asked(), Some(Ask::Stop), "{address}");
     }
 }
 
@@ -171,17 +171,17 @@ fn an_mcp_key_starts_no_recording_and_is_told_why_and_may_stop_one() {
         let (mut e, _dir) = remote();
         for (address, value) in starts() {
             let result = mcp_sets(&mut e, profile, address, &value);
-            assert_eq!(e.record_ask, None, "{address}");
+            assert_eq!(e.recording_asked(), None, "{address}");
             assert_eq!(result["isError"], true, "{address}: {result}");
             let why = result["content"][0]["text"].as_str().unwrap();
             assert!(why.contains("only a person can start a recording"), "{why}");
             assert!(why.contains("/record/stop"), "{why}");
         }
         for (address, value) in stops() {
-            e.record_ask = None;
+            e.take_recording_ask();
             let result = mcp_sets(&mut e, profile, address, &value);
             assert_ne!(result["isError"], true, "{address}: {result}");
-            assert_eq!(e.record_ask, Some(Ask::Stop), "{address}");
+            assert_eq!(e.recording_asked(), Some(Ask::Stop), "{address}");
         }
     }
 }
@@ -202,9 +202,9 @@ fn a_links_token_starts_no_recording_and_may_stop_one() {
             format!("Cookie: lumap_session={token}\r\n"),
         ] {
             for (address, value) in starts() {
-                e.record_ask = None;
+                e.take_recording_ask();
                 let (status, said) = post(&mut e, "/api/param", &who, &setting(address, &value));
-                assert_eq!(e.record_ask, None, "{address}");
+                assert_eq!(e.recording_asked(), None, "{address}");
                 assert_eq!(status, 403, "{address}: {said}");
                 // The page shows the reason by this, whatever the words are.
                 assert_eq!(said["code"], "recording_needs_a_person");
@@ -212,10 +212,10 @@ fn a_links_token_starts_no_recording_and_may_stop_one() {
                 assert!(why.contains("Only a person can start a recording"), "{why}");
             }
             for (address, value) in stops() {
-                e.record_ask = None;
+                e.take_recording_ask();
                 let (status, said) = post(&mut e, "/api/param", &who, &setting(address, &value));
                 assert_eq!(status, 200, "{address}: {said}");
-                assert_eq!(e.record_ask, Some(Ask::Stop), "{address}");
+                assert_eq!(e.recording_asked(), Some(Ask::Stop), "{address}");
             }
         }
     }
@@ -236,11 +236,11 @@ fn a_phone_that_joined_keeps_its_record_button() {
             .unwrap();
         let who = format!("Authorization: Bearer {key}\r\n");
         for (on, ask) in [(true, Ask::Start), (false, Ask::Stop)] {
-            e.record_ask = None;
+            e.take_recording_ask();
             let press = setting("/record/active", &ParamValue::Bool(on));
             let (status, said) = post(&mut e, "/api/param", &who, &press);
             assert_eq!(status, 200, "{said}");
-            assert_eq!(e.record_ask, Some(ask));
+            assert_eq!(e.recording_asked(), Some(ask));
         }
     }
 }
@@ -266,13 +266,13 @@ fn a_wall_button_pressed_by_a_plain_link_starts_no_recording_and_may_stop_one() 
         let who = format!("Authorization: Bearer {token}\r\n");
         let asks = starts().map(|s| (s, None)).into_iter();
         for ((address, value), ask) in asks.chain(stops().map(|s| (s, Some(Ask::Stop)))) {
-            e.record_ask = None;
+            e.take_recording_ask();
             e.status.clear();
             let id = wall_button(&mut e, address, &value);
             let press = json!({ "kind": "wall_button", "id": id, "action": "press" });
             let (status, said) = post(&mut e, "/api/wall/item/action", &who, &press);
             assert_eq!(status, 200, "the press itself is allowed: {said}");
-            assert_eq!(e.record_ask, ask, "{address}");
+            assert_eq!(e.recording_asked(), ask, "{address}");
             assert_eq!(
                 e.status == BUTTON_DOES_NOT_START,
                 ask.is_none(),
@@ -289,7 +289,63 @@ fn a_wall_button_pressed_on_the_wall_starts_no_recording_and_says_so() {
     for (address, value) in starts() {
         let id = wall_button(&mut e, address, &value);
         assert!(e.trigger_wall_button(&id, 1.0), "{address}: it was found");
-        assert_eq!(e.record_ask, None, "{address}");
+        assert_eq!(e.recording_asked(), None, "{address}");
         assert_eq!(e.status, BUTTON_DOES_NOT_START, "{address}");
+    }
+}
+
+/// **Test** on a zone does what somebody in the zone does, and says what it did not do.
+#[test]
+fn a_zones_test_starts_no_recording_and_says_so_and_may_stop_one() {
+    use lumap_core::cammap::CamKey;
+    use lumap_core::midimap::MidiMode;
+    for (address, ask) in [
+        ("/record/start", None),
+        ("/record/toggle", None),
+        ("/record/stop", Some(Ask::Stop)),
+    ] {
+        let mut e = Editor::new(demo_project(), None);
+        let zone = CamKey::Zone {
+            zone: "door".into(),
+        };
+        e.project.camera.map.learn(zone, address, MidiMode::Button);
+        let tied = e.project.camera.map.clone();
+        e.test_fire_zone("door", 1.0);
+        assert_eq!(e.recording_asked(), ask, "{address}");
+        let says = e.status.ends_with(CAMERA_DOES_NOT_START);
+        assert_eq!(says, ask.is_none(), "{address}: {}", e.status);
+        assert_eq!(e.project.camera.map, tied, "{address}: kept as it was");
+    }
+}
+
+/// Who took a show live stays so until it is over, and goes with it to the next show of a
+/// setlist.
+#[test]
+fn a_live_show_knows_whether_a_person_took_it_live() {
+    let film = |by_a_person| Asker::LiveShow { by_a_person };
+    for (who, person) in [
+        (Asker::Hand, true),
+        (Asker::JoinedPhone, true),
+        (Asker::Midi, true),
+        (Asker::Lab, false),
+        (Asker::StartUp, false),
+        (Asker::Companion, false),
+        (Asker::Mcp, false),
+        (Asker::Unsaid, false),
+    ] {
+        let mut e = Editor::new(demo_project(), None);
+        assert_eq!(e.live_show_asker(), film(false), "it is not live");
+        e.enter_show_mode_by(who);
+        assert_eq!(e.live_show_asker(), film(person), "{who:?}");
+        // Live already: a second Go live changes nobody.
+        let other = if person { Asker::Lab } else { Asker::Hand };
+        e.enter_show_mode_by(other);
+        assert_eq!(e.live_show_asker(), film(person), "{who:?}");
+        let mut next = Editor::new(demo_project(), None);
+        next.goes_on_live_from(&e);
+        assert!(next.show_mode);
+        assert_eq!(next.live_show_asker(), film(person), "{who:?}");
+        e.exit_show_mode();
+        assert_eq!(e.live_show_asker(), film(false), "{who:?}");
     }
 }

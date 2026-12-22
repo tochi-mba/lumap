@@ -4,6 +4,7 @@
 use super::Editor;
 use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::project::IdKind;
+use lumap_core::recording::{self, Asker};
 
 impl Editor {
     /// Renames camera zone `old` to `new` (spaces become dashes), and the camera-learn ties
@@ -41,10 +42,16 @@ impl Editor {
         let patches = self.project.camera.map.translate(&event);
         let fired = patches
             .iter()
-            .filter(|patch| self.handle_control(patch, now))
+            .filter(|patch| self.handle_control_by(patch, Asker::CameraLearn, now))
             .count();
         self.dispatch_camera_rules(std::slice::from_ref(&event), now);
         self.status = format!("fired camera zone {zone}: {fired} tied");
+        let refused = patches.iter().find_map(|patch| {
+            recording::refused(&patch.address.to_string(), &patch.value, Asker::CameraLearn)
+        });
+        if let Some(why) = refused {
+            self.status = format!("{}. {why}", self.status);
+        }
         fired
     }
 }

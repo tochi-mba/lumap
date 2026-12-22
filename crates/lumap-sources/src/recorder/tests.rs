@@ -9,6 +9,7 @@ use super::*;
 use crate::live_input::camera::{CameraBackend, CameraInfo, CaptureSettings, FakeCamera};
 use crate::record::FakeEncoders;
 use crate::Frame;
+use lumap_core::recording;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -62,6 +63,16 @@ impl Cam {
         *self.shown.lock().unwrap() = picture;
         self.cameras.advance();
     }
+}
+
+/// The leave to record a person's own press gets.
+pub(super) fn by_hand() -> MayStart {
+    recording::may_start(Asker::Hand).unwrap()
+}
+
+/// The leave the film of a show a person took live gets.
+fn with_the_show() -> MayStart {
+    recording::may_start(Asker::LiveShow { by_a_person: true }).unwrap()
 }
 
 /// A plan that records into `folders`, on a disk with `free` bytes left.
@@ -646,9 +657,9 @@ fn a_recording_runs_on_a_thread_of_its_own_until_it_is_told_to_stop() {
         (Phase::Off, false, None)
     );
     assert!(!rec.stop(Duration::ZERO, Instant::now()));
-    assert!(rec.start(plan(&[dir.path()], &free), By::Show));
+    assert!(rec.start(plan(&[dir.path()], &free), with_the_show()));
     // One recording at a time.
-    assert!(!rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(!rec.start(plan(&[dir.path()], &free), by_hand()));
     assert_eq!((rec.phase(), rec.by()), (Phase::Waiting, Some(By::Show)));
     assert!(rec.wants_camera() && rec.poll(Instant::now()).is_none());
     // The camera's first picture starts the film.
@@ -674,7 +685,7 @@ fn a_recording_runs_on_a_thread_of_its_own_until_it_is_told_to_stop() {
     assert_eq!((rec.phase(), rec.last()), (Phase::Off, Some(&outcome)));
     assert_eq!(rec.view().last, Some(outcome));
     // The next recording is the next take.
-    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(plan(&[dir.path()], &free), by_hand()));
     rec.feed(Some(Arc::clone(&cam.stream)));
     assert!(eventually(
         || rec.view().file == Some(dir.path().join("Dream - take 02.mp4"))
@@ -693,7 +704,7 @@ fn a_recording_stuck_in_its_encoder_is_ended_by_force_and_keeps_its_file() {
     let free = Arc::new(AtomicU64::new(ROOMY));
     let cam = Cam::new("camera for a stuck recording (record test)");
     let mut rec = Recorder::new(Arc::new(fake.clone()));
-    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(plan(&[dir.path()], &free), by_hand()));
     rec.feed(Some(Arc::clone(&cam.stream)));
     cam.show(room(90));
     assert!(eventually(|| fake.frames() >= 2));
@@ -729,7 +740,7 @@ fn recording_waits_with_no_file_for_dead_frames_then_starts_on_first_real_room_f
     let free = Arc::new(AtomicU64::new(ROOMY));
     let cam = Cam::new("camera sleeping before record (record test)");
     let mut rec = Recorder::new(Arc::new(fake.clone()));
-    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(plan(&[dir.path()], &free), by_hand()));
     rec.feed(Some(Arc::clone(&cam.stream)));
     // Black & padlock sign frames keep recorder waiting with zero files created.
     cam.show(Frame::solid(W, H, [0, 0, 0, 255]));

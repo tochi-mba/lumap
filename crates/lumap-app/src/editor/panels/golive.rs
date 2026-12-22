@@ -225,7 +225,7 @@ pub fn sheet(
     }
     if go {
         state.golive = false;
-        editor.enter_show_mode();
+        editor.enter_show_mode_by(lumap_core::recording::Asker::Hand);
     } else if close || modal.should_close() {
         state.golive = false;
     }

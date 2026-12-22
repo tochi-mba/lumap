@@ -10,6 +10,7 @@ use lumap_core::companion::{CompanionCommand, CompanionMood};
 use lumap_core::looks;
 use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::project::Overlay;
+use lumap_core::recording::Asker;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use std::time::Instant;
@@ -332,17 +333,18 @@ fn did_you_mean(needle: &str, candidates: &[&str]) -> String {
 }
 
 impl Editor {
-    /// Centralized typed command funnel enforcing authorization scopes, live Show Mode safety,
-    /// hardware optical busy guards, dry-run checks, audit logging, and event broadcast.
+    /// [`Editor::dispatch`] for `who`, where the actor alone does not say who asks.
     #[allow(clippy::needless_pass_by_value)]
-    pub fn dispatch(&mut self, env: CommandEnvelope, now: f64) -> Result<CommandOutcome, String> {
+    pub(super) fn dispatch_as(
+        &mut self,
+        env: CommandEnvelope,
+        who: Asker,
+        now: f64,
+    ) -> Result<CommandOutcome, String> {
         let meta = env.command.meta();
         if !self.scope_allows(&env, &meta) {
-            let msg = format!(
-                "{} is not authorized to invoke {}",
-                env.actor.label(),
-                meta.id
-            );
+            let by = env.actor.label();
+            let msg = format!("{by} is not authorized to invoke {}", meta.id);
             self.bus.record(&env, &meta, false, Some(msg.clone()));
             return Err(msg);
         }
@@ -369,7 +371,7 @@ impl Editor {
             self.bus.record(&env, &meta, false, Some(msg.clone()));
             return Err(msg);
         }
-        if let Some(why) = self.refused_before_it_runs(&env) {
+        if let Some(why) = self.refused_before_it_runs(&env, who) {
             self.bus.record(&env, &meta, false, Some(why.clone()));
             return Err(why);
         }
@@ -393,7 +395,7 @@ impl Editor {
         // copy of the whole show: OSC, MIDI and the rest run many times a second.
         let before = matches!(env.actor, Actor::Companion(_)).then(|| self.companion_before());
         let was = self.value_sent(&env);
-        let outcome = self.execute_command(&env, &meta, now);
+        let outcome = self.execute_command(&env, &meta, who, now);
         match &outcome {
             Ok(out) => {
                 if let Some(before) = before {
@@ -428,6 +430,7 @@ impl Editor {
         &mut self,
         env: &CommandEnvelope,
         meta: &CommandMeta,
+        who: Asker,
         now: f64,
     ) -> Result<CommandOutcome, String> {
         let mut changed = true;
@@ -451,11 +454,12 @@ impl Editor {
                 ) || self.show_mode
                     || super::control::is_never_an_edit(&address);
                 if by_controller && !edits {
-                    changed = self.handle_control(
+                    changed = self.handle_control_by(
                         &ParamPatch {
                             address: addr,
                             value,
                         },
+                        who,
                         now,
                     );
                     if !changed {
@@ -498,12 +502,8 @@ impl Editor {
             }
             Command::SetWallHeld { held } => self.set_wall_held(held),
             Command::PushToWall => self.push_to_wall(),
-            Command::GoLive => {
-                self.enter_show_mode();
-            }
-            Command::LeaveLive => {
-                self.exit_show_mode();
-            }
+            Command::GoLive => self.enter_show_mode_by(who),
+            Command::LeaveLive => self.exit_show_mode(),
             Command::SetAmbientEnabled { enabled } => {
                 changed = self.ambient_settings(|a| a.enabled = enabled);
             }

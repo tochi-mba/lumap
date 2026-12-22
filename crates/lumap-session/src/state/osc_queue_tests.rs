@@ -637,7 +637,11 @@ fn osc_never_starts_a_recording_and_says_why() {
         client.send_to(packet, addr).unwrap();
         wait_for(&mut e, 1);
         assert_eq!(e.poll_osc(), 0, "{address}");
-        assert_eq!(e.record_ask, None, "{address} asks the recorder nothing");
+        assert_eq!(
+            e.recording_asked(),
+            None,
+            "{address} asks the recorder nothing"
+        );
         assert_eq!(e.bus.osc_refused().total(), total);
         assert_eq!(e.bus.osc_refused().last(), Some(why(address).as_str()));
         if total == 1 {
@@ -653,7 +657,7 @@ fn osc_never_starts_a_recording_and_says_why() {
         client.send_to(&rosc_packet(address, 0.0), addr).unwrap();
         wait_for(&mut e, 1);
         e.poll_osc();
-        assert_eq!(e.record_ask, None, "{address} 0");
+        assert_eq!(e.recording_asked(), None, "{address} 0");
     }
     assert_eq!(e.bus.osc_refused().total(), 7);
 }
@@ -666,14 +670,14 @@ fn osc_may_always_stop_a_recording() {
         rosc_packet("/record/stop", 1.0),
         rosc_packet("/record/active", 0.0),
     ] {
-        e.record_ask = None;
+        e.take_recording_ask();
         client.send_to(&packet, addr).unwrap();
         wait_for(&mut e, 1);
         e.poll_osc();
-        assert_eq!(e.record_ask, Some(Ask::Stop));
+        assert_eq!(e.recording_asked(), Some(Ask::Stop));
     }
     // A start sent behind the stop does not take its place.
-    e.record_ask = None;
+    e.take_recording_ask();
     let both = bundle(&[
         message("/record/stop", None),
         message("/record/start", None),
@@ -681,7 +685,7 @@ fn osc_may_always_stop_a_recording() {
     client.send_to(&both, addr).unwrap();
     wait_for(&mut e, 2);
     e.poll_osc();
-    assert_eq!(e.record_ask, Some(Ask::Stop));
+    assert_eq!(e.recording_asked(), Some(Ask::Stop));
     assert_eq!(e.bus.osc_refused().total(), 1);
 }
 
@@ -725,7 +729,7 @@ fn no_spelling_of_a_recording_gets_past_osc() {
     client.send_to(&bundle(&[bundle(&all)]), addr).unwrap();
     wait_for(&mut e, read.len());
     assert_eq!(e.poll_osc(), 0);
-    assert_eq!(e.record_ask, None);
+    assert_eq!(e.recording_asked(), None);
     assert_eq!(e.bus.osc_refused().total(), 14, "each one refused");
 }
 
@@ -740,7 +744,7 @@ fn a_recording_is_stopped_in_one_frame_behind_a_flood_of_faders() {
         client.send_to(&stop, addr).unwrap();
         wait_for(&mut e, sent + 1);
         e.poll_osc();
-        assert_eq!(e.record_ask, Some(Ask::Stop));
+        assert_eq!(e.recording_asked(), Some(Ask::Stop));
     }
 }
 

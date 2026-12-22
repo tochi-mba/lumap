@@ -7,7 +7,7 @@ use lumap_control::web::{
 };
 use lumap_core::cues::capture;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
-use lumap_core::recording;
+use lumap_core::recording::{self, Asker};
 
 /// A value as the console says it: `0.50`, `true`, or the text itself.
 fn plain(value: &ParamValue) -> String {
@@ -34,47 +34,18 @@ pub(super) fn is_never_an_edit(address: &str) -> bool {
     STARTS.iter().any(|start| address.starts_with(start)) || super::big_moment::is_moment(address)
 }
 
-/// Why `env` may not start a recording through the camera, when that is what it asks for: the
-/// camera films the room, so only a person starts one. A stop is never refused.
-fn recording_refused(env: &lumap_core::command::CommandEnvelope) -> Option<String> {
-    use lumap_core::command::{Actor, Command};
-    let Command::SetParam { address, value } = &env.command else {
-        return None;
-    };
-    if !recording::setting_starts_a_recording(address, value) {
-        return None;
-    }
-    match env.actor {
-        Actor::Rule => Some(recording::RULE_DID_NOT_START.into()),
-        Actor::Mcp | Actor::Osc => Some(format!("{address} {}", recording::NEEDS_A_PERSON)),
-        // A person's own press. The phone remote refuses a link's bare token before it gets
-        // here; the Co-Pilot's step ran only once a person approved its card; the lab runs only
-        // when the person started lumap with it. The companion's rights refuse it.
-        Actor::Person
-        | Actor::Palette
-        | Actor::Shortcut
-        | Actor::Midi
-        | Actor::PhoneRemote
-        | Actor::Assistant
-        | Actor::Lab
-        | Actor::Companion(_) => None,
-    }
-}
-
 impl Editor {
-    /// Why the command bus refuses `env` before anything of it runs.
-    pub(super) fn refused_before_it_runs(
-        &self,
-        env: &lumap_core::command::CommandEnvelope,
-    ) -> Option<String> {
-        recording_refused(env).or_else(|| self.command_precheck(&env.command))
-    }
-
     /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
     /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/cue/back`, `/cue/pause`, `/cue/resume` and
     /// `/cue/seek <seconds>`) are handled here; everything else goes to the
-    /// project directly, without undo, and is echoed to OSC feedback.
+    /// project directly, without undo, and is echoed to OSC feedback. Nobody is said to ask, so
+    /// it starts no recording: what may goes through [`Self::handle_control_by`].
     pub fn handle_control(&mut self, patch: &ParamPatch, now: f64) -> bool {
+        self.handle_control_by(patch, Asker::Unsaid, now)
+    }
+
+    /// [`Self::handle_control`] for `who`.
+    pub fn handle_control_by(&mut self, patch: &ParamPatch, who: Asker, now: f64) -> bool {
         let segs: Vec<&str> = patch
             .address
             .segments()
@@ -91,7 +62,7 @@ impl Editor {
         }
         // Asked before the patch lands: it reaches a whole-room effect on every projector.
         let kin = self.kin_patches(patch);
-        let ok = self.dispatch_control(&segs, patch, now, &kin);
+        let ok = self.dispatch_control(&segs, patch, who, now, &kin);
         if ok {
             // Leaves no step in Undo, so a try running now must not put the show back over it.
             self.note_live_touch();
@@ -115,6 +86,7 @@ impl Editor {
         &mut self,
         segs: &[&str],
         patch: &ParamPatch,
+        who: Asker,
         now: f64,
         kin: &[ParamPatch],
     ) -> bool {
@@ -136,7 +108,7 @@ impl Editor {
             },
             ["cue", id, "go"] => released || self.cue_go_id(id, now),
             ["paint", id, "clear"] => self.wipe_paint(&[(*id).to_string()]),
-            ["record", verb] => self.record_control(verb, &patch.value),
+            ["record", verb] => self.record_control(verb, &patch.value, who),
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
             }
@@ -290,15 +262,11 @@ impl Editor {
     }
 
     /// `/record/start`, `/record/stop`, `/record/toggle`, and `/record/active` with a value (see
-    /// [`recording::asked`]). From OSC, a rule and MCP only a stop gets this far: `run_osc` and
-    /// [`Self::refused_before_it_runs`] refuse the rest.
-    fn record_control(&mut self, verb: &str, value: &ParamValue) -> bool {
+    /// [`recording::asked`]). False when `who` may not ask it.
+    fn record_control(&mut self, verb: &str, value: &ParamValue, who: Asker) -> bool {
         match verb {
             "active" | "start" | "stop" | "toggle" => {
-                if let Some(ask) = recording::asked(verb, value) {
-                    self.record_ask = Some(ask);
-                }
-                true
+                recording::asked(verb, value).is_none_or(|ask| self.ask_recording(ask, who))
             }
             _ => false,
         }
@@ -595,18 +563,7 @@ impl Editor {
                 self.person_touched();
                 Ok(self.set_friends_here(here))
             }
-            RemoteCommand::Param(p) => self
-                .dispatch(
-                    lumap_core::command::CommandEnvelope::new(
-                        lumap_core::command::Actor::PhoneRemote,
-                        lumap_core::command::Command::SetParam {
-                            address: p.address.to_string(),
-                            value: p.value,
-                        },
-                    ),
-                    now,
-                )
-                .map(|o| o.changed),
+            RemoteCommand::Param(p) => self.phone_sets(p, Asker::Link, now),
             RemoteCommand::Bus(command) => self
                 .dispatch(
                     lumap_core::command::CommandEnvelope::new(

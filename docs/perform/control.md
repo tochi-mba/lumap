@@ -62,7 +62,9 @@ longer work over OSC, from this computer or from another one: a message does not
 and a recording films the people in the room. Start one with **Record now** or `R`, a MIDI button,
 or a phone that [joined](../interactive/phone-remote.md). `/record/stop` and `/record/active 0` still stop one, and lumap still sends
 `/record/active` back for a light on your controller. An automation cannot start one either,
-[whatever sets it off](recording.md).
+[whatever sets it off](recording.md), and neither can a zone or a hand sign: something that you tied
+to `/record/start` or `/record/toggle` with *Camera learn* stays in the show, and its row says that it
+will not start one. Tie it to `/record/stop` to stop one.
 
 ## MIDI learn
 

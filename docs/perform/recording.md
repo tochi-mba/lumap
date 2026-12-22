@@ -11,16 +11,21 @@ the wall through the show's camera into a video file that every phone and comput
 pictures a second, at 1280x720 or, from a camera that suits, 1920x1080, **with the show's music** when music
 played. *Record by itself*, there and in Settings, chooses
 which shows are recorded without being asked: *Never*, *Ticked in the setlist* (the shows
-with *Record this show* ticked in the **Setlist**) or *Every live show* (from going live
-until the show ends, a whole playlist as one film; the check before going live then holds the
+with *Record this show* ticked in the **Setlist**) or *Every live show* (from the moment you take a show live
+until it ends, a whole playlist as one film; the check before going live then holds the
 camera open and says whether it is ready, or that its picture is stuck, burnt out or not of the wall). While it records, a **REC** pill with
 the running time is in the top bar and on the show-mode screen.
 
 - **Only a person starts a recording.** The camera films the people in the room, so a program cannot
   switch it on. *Record now*, `R`, a MIDI button and a phone that joined by an invitation or a PIN
-  start one. An OSC message, an automation, an outside AI (MCP), a button on the wall and a phone that only holds a link do
-  not: each is told so. A step Claude proposes waits for your yes on its card. Everything may stop a
-  recording, always: `/record/stop`.
+  start one, and so does a ticked show of a setlist you play. An OSC message, an automation, an outside AI (MCP),
+  the companion, a hand sign or a zone tied to it with Camera learn, a button on the wall and a phone that only holds a
+  link do not: lumap says why. A step Claude proposes waits for your yes on its card. The lab, which runs only when you
+  start lumap with it, may start one; the **REC** pill shows as always. To stop a recording, a program sends
+  `/record/stop`: that is not refused for who sent it. `/record/toggle` from a program does nothing, even while one runs.
+- **Every live show means one that you took live**, with **Go live**, `F10` or **Party now**. When lumap goes live by
+  itself (it started with the computer or with `--show`, or came back after a crash) or the lab takes it live, the show
+  runs and nothing is filmed. The status line says so once; press `R` to film it.
 - **Only where the projectors show.** With a scan, the film is cut to the part of the
   camera's picture where the projectors show: around the visible surfaces as the scan places
   them in the camera's view (the projectors' light alone when no surface is mapped, which

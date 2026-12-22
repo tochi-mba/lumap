@@ -13,8 +13,14 @@ use lumap_core::cammap::CamKey;
 use lumap_core::geom::Vec2;
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{LooksAt, Zone};
+use lumap_core::recording::{self, Asker};
 use lumap_session::hand_point::meant;
 use lumap_session::plain_words::address;
+
+/// Said on a tie that asks for a recording. The tie is kept as it is.
+pub const WILL_NOT_RECORD: &str =
+    "A recording starts only from a person, so moving here or making \
+     this sign will not start one. Press Record now in Perform, or R. It may stop one.";
 
 /// The Camera card.
 #[allow(clippy::too_many_lines)]
@@ -127,7 +133,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     "/cue/go",
                     "/show/blackout",
                     "/ambient/on",
-                    "/record/toggle",
+                    "/record/stop",
                     "/lightbar/brightness",
                 ] {
                     ui.selectable_value(&mut state.cam_address, addr.to_string(), address(addr));
@@ -201,6 +207,11 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 }
             });
         });
+        let on = lumap_core::params::ParamValue::Bool(true);
+        if recording::refused(&m.address, &on, Asker::CameraLearn).is_some() {
+            let note = RichText::new(WILL_NOT_RECORD).small();
+            ui.label(note.color(crate::theme::WARNING));
+        }
     }
 }
 

@@ -22,4 +22,4 @@ do not open the MCP endpoint. Stopping the remote makes new keys, so copy the se
 
 **Recording.** No key starts a recording: the camera films the people in the room, so only a person
 starts one. Setting `/record/start`, `/record/toggle` or `/record/active` on comes back as an error
-(`isError`) that says so. `/record/stop` always works.
+(`isError`) that says so, also while a recording runs. `/record/stop` always works.

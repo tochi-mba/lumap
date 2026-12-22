@@ -5,6 +5,7 @@ use crate::autosave::{self};
 use crate::displays::{placed_on, MonitorInfo};
 use crate::scan::home;
 use lumap_core::project::{Output, Project};
+use lumap_core::recording::Asker;
 use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -381,8 +382,15 @@ impl Editor {
     /// first, as nothing writes it during the show, and the show as it is played is kept as an
     /// earlier version (`versions.rs`). A rule or zone still being tried is ended
     /// first (`rule_tries.rs`): the show goes live as it was before the try, never to be put
-    /// back by the try once it runs.
+    /// back by the try once it runs. Nobody is said to take it live, so *Every live show* does
+    /// not film it: a person's press goes through [`Self::enter_show_mode_by`].
     pub fn enter_show_mode(&mut self) {
+        self.enter_show_mode_by(Asker::Unsaid);
+    }
+
+    /// [`Self::enter_show_mode`], taken live by `who`. Already live, it stays whoever's it was.
+    pub fn enter_show_mode_by(&mut self, who: Asker) {
+        self.record_door.goes_live(self.show_mode, who);
         self.stop_trying();
         let try_ended = if self.show_mode {
             None
@@ -440,6 +448,7 @@ impl Editor {
         self.end_live_game_mode();
         self.write_kept(f64::INFINITY);
         self.show_mode = false;
+        self.record_door.show_is_over();
         self.forget_companion_ask();
         self.escape_armed = None;
         // An untick that could not be kept is still said.

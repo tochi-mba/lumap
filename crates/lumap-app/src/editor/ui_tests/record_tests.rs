@@ -8,7 +8,7 @@
 use super::*;
 use crate::editor::camera::fakes::listed;
 use crate::editor::camera::CameraHub;
-use crate::editor::record::{Phase, Recorder};
+use crate::editor::record::{Asker, Phase, Recorder};
 use crate::settings::RecordPolicy;
 use egui_kittest::kittest::NodeT;
 use lumap_sources::live_input::camera::FakeCamera;
@@ -126,7 +126,7 @@ fn the_record_key_starts_at_once_and_stops_a_live_show_only_when_pressed_twice()
     until(&mut h, Phase::Off);
 
     // Live: one press starts, one more only arms, the second within two seconds stops.
-    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
     settle(&mut h);
     h.key_press(Key::R);
     settle(&mut h);
@@ -140,7 +140,7 @@ fn the_record_key_starts_at_once_and_stops_a_live_show_only_when_pressed_twice()
     h.state_mut().editor.exit_show_mode();
     settle(&mut h);
     assert_eq!(h.state().panels.record.phase, Phase::Recording);
-    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
     settle(&mut h);
     h.key_press(Key::R);
     settle(&mut h);
@@ -191,7 +191,7 @@ fn record_every_show_starts_with_the_show_ends_with_it_and_is_in_the_check() {
     h.state_mut().panels.golive = false;
 
     // Going live starts the recording; leaving the show ends it.
-    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
     settle(&mut h);
     until(&mut h, Phase::Recording);
     h.state_mut().editor.exit_show_mode();
@@ -208,7 +208,7 @@ fn record_every_show_starts_with_the_show_ends_with_it_and_is_in_the_check() {
     assert_eq!(h.state().settings.record_policy, RecordPolicy::Off);
     // Nothing is recorded on its own now, and the go-live check does not speak of it.
     h.state_mut().panels.settings_open = false;
-    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
     settle(&mut h);
     assert_eq!(h.state().panels.record.phase, Phase::Off);
     h.state_mut().editor.exit_show_mode();
@@ -251,7 +251,7 @@ fn a_playlist_follows_the_recording_policy() {
 
     // Every live show: one film from going live until the show is left, whatever is ticked.
     h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
-    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
     settle(&mut h);
     until(&mut h, Phase::Recording);
     play(&mut h, PlaylistAction::PlayFrom(0));
@@ -321,13 +321,13 @@ fn a_show_that_goes_live_while_the_last_film_is_finished_is_recorded_after_it() 
     let _settings = settings_guard();
     let (mut h, fake, _dir) = show_step("camera for a show after a show (ui test)");
     h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
-    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
     h.run_steps(1);
     until(&mut h, Phase::Recording);
     h.state_mut().editor.exit_show_mode();
     h.run_steps(1);
     assert_eq!(h.state().panels.record.phase, Phase::Finishing);
-    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
     h.run_steps(1);
     assert_eq!(
         h.state().editor.status,

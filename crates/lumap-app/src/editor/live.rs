@@ -84,8 +84,9 @@ pub struct LiveState {
     pub was_live: bool,
     /// When the recording key was last pressed in show mode (it stops on the second press).
     pub record_armed: Option<Instant>,
-    /// The show whose recording waits for the one before it to be finished, and who asked.
-    pub record_next: Option<(String, super::record::By)>,
+    /// The show whose recording waits for the one before it to be finished, and the leave to
+    /// start it.
+    pub record_next: Option<(String, super::record::MayStart)>,
     /// Since when that show has waited, and for what, when it is recorded by itself.
     pub(crate) record_waits: Option<super::record::Waits>,
     /// The Test shot, and what the film holds of its camera.

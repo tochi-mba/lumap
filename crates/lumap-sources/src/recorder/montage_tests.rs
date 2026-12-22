@@ -442,8 +442,8 @@ fn a_camera_that_started_first_is_cut_later_in_its_own_film_and_never_before_its
 
 #[test]
 fn several_cameras_recorded_together_are_found_by_their_flash_and_cut_across() {
-    use crate::recorder::tests::{eventually, plan as record_plan, room, Cam, ROOMY};
-    use crate::recorder::{By, Recorder};
+    use crate::recorder::tests::{by_hand, eventually, plan as record_plan, room, Cam, ROOMY};
+    use crate::recorder::Recorder;
     use std::sync::atomic::AtomicU64;
     let dir = tempfile::tempdir().unwrap();
     let fake = FakeEncoders::default();
@@ -452,7 +452,7 @@ fn several_cameras_recorded_together_are_found_by_their_flash_and_cut_across() {
     let side = Cam::new("side camera of a take to cut (montage test)");
     let streams = vec![("Side".to_string(), Some(Arc::clone(&side.stream)))];
     let mut rec = Recorder::new(Arc::new(fake.clone()));
-    assert!(rec.start(record_plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(record_plan(&[dir.path()], &free), by_hand()));
     rec.ask_flash(Instant::now());
     rec.feed(Some(Arc::clone(&main.stream)));
     main.show(room(50));

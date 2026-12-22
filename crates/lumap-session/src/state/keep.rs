@@ -204,7 +204,7 @@ impl Editor {
     /// a thread of its own and shows black until its first picture, and is tried again until
     /// it answers.
     pub fn start_up(&mut self) {
-        self.enter_show_mode();
+        self.enter_show_mode_by(lumap_core::recording::Asker::StartUp);
         // Asked for whatever the scene holds: one with nothing to draw now keeps the wall dark,
         // and lights it when the clock reaches a part of the day it has a piece for.
         self.ambient.show();

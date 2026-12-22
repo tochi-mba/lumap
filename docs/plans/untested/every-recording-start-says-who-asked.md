@@ -1,0 +1,149 @@
+# every-recording-start-says-who-asked: one function decides every start of a recording, and the recorder starts with nothing else
+
+Written by reading. Nothing here has been compiled and no test run. This is the dangerous kind (the
+camera, roles, MCP, OSC): a second agent who did not write it must read it before it lands.
+
+`lumap_core::recording::may_start(Asker)` is the one function. It gives a `MayStart` (private field, no
+`Clone`, made nowhere else) or the reason in a sentence. `Recorder::start` takes a `MayStart`, so a new
+way to start a recording does not compile until it names an `Asker`. `Ask` stays *what* is asked
+(start, stop, toggle); `Asker` is *who*. `allow(ask, who)` lets every stop pass. In the editor what was
+allowed waits in `RecordDoor`, whose fields are private to `state/record_door.rs`.
+
+Who may: the person at the computer, a joined phone, MIDI, a Co-Pilot step a person said yes to, the
+lab, a ticked show of a setlist, and *Every live show* when a person took the show live. Who may not: a
+link, OSC, a rule, a wall button, Camera learn, MCP, the companion, lumap's own start, and a caller that
+does not say (`Unsaid`).
+
+## Files changed
+
+- `crates/lumap-core/src/recording.rs`: `Asker`, `MayStart`, `may_start`, `Allowed`, `allow`, `refused`,
+  the reasons. `starts_a_recording` and `setting_starts_a_recording` are gone.
+- `crates/lumap-sources/src/recorder/mod.rs`: `Recorder::start(plan, MayStart)`; `By` is now read from it.
+- `crates/lumap-session/src/state/record_door.rs` (new): `ask_recording`, `take_recording_ask`,
+  `recording_asked`, `live_show_asker`, `goes_on_live_from`, `dispatch`, `refused_before_it_runs`,
+  `phone_sets`.
+- `crates/lumap-control/src/web/roles.rs`, `routes.rs`: `refused_recording` asks the same function; a
+  joined phone's start travels as `RemoteCommand::Asked` so that the editor knows the phone.
+- `crates/lumap-app/src/editor/panels/steps/watch.rs`: the sentence on a tie's row; the list *What it
+  does* offers *Stop recording* instead of *Record on or off*.
+- `crates/lumap-session/src/plain_words.rs`, `settings.rs`: words.
+- `docs/perform/recording.md`, `docs/perform/control.md`, `docs/developers/mcp.md`,
+  `docs/developers/lab.md`, `CHANGELOG.md`.
+
+Every call site changed, and who it says asks:
+
+| Where | Asker |
+|---|---|
+| `record/app.rs` `record_key` (R) | `Hand` |
+| `panels/show_mode.rs`, `panels/steps/record.rs` (buttons), `live_gamepad.rs` (a stop) | `Hand` |
+| `state/command_bus.rs` `dispatch_as`, `execute_command` | from the `Actor`, or as told |
+| `state/control_midi.rs` (unchanged, by its `Actor`) | `Midi` |
+| The Co-Pilot's tools (unchanged, by their `Actor`) | `CoPilotApproved` |
+| `state/companion_rights.rs` `run_asked_command` | `JoinedPhone` |
+| `state/control.rs` `run_remote_command`, `web/roles.rs` | `Link` |
+| `state/osc_queue.rs` `run_osc` | `Osc` |
+| Rules (by their `Actor`), `rule_asks_for_one` | `Rule` |
+| `state/control_room_ext.rs` `execute_wall_rule_action` | `WallButton` |
+| `live_camera.rs` `send_camera_patches`, `state/camera_zones.rs` `test_fire_zone` | `CameraLearn` |
+| MCP, the companion (by their `Actor`) | `Mcp`, `Companion` |
+| `lab/act.rs` `recording`; the lab's `param` (by its `Actor`) | `Lab` |
+| `playlist.rs` (a ticked show) | `Setlist` |
+| `record/show.rs` `follow_show` | `LiveShow { by_a_person }` |
+| `state/control.rs` `handle_control` (everything else) | `Unsaid` |
+
+Who took the show live is given to `enter_show_mode_by`: `panels/golive.rs`, `shortcuts.rs` (F10) and
+`party.rs` say `Hand`; `editor/mod.rs` (`--show`), `state/keep.rs` (`start_up`) and `resume.rs` say
+`StartUp`; `Command::GoLive` says who dispatched it. `enter_show_mode()` stays for callers with nobody to
+name and counts as nobody. A setlist's next show keeps it (`goes_on_live_from`).
+
+To make again, not done: `cargo xtask docs` (`site/docs`). Until then the stale-page check fails.
+
+## Tests written (name, and the exact command that runs them)
+
+`cargo test -p lumap-core recording::` (new; none of the types exist without the change):
+`only_a_person_or_what_a_person_set_going_may_start_a_recording`, `everybody_may_stop_a_recording`
+(a stop, for every variant), `a_program_whose_toggle_is_refused_is_told_how_to_stop_one`,
+`an_actor_is_a_person_here_only_when_it_is_one`,
+`only_a_start_a_toggle_and_active_on_could_start_a_recording` (the old table, asked of `refused`).
+
+`cargo test -p lumap-session recording_doors_tests`: `a_zones_test_starts_no_recording_and_says_so_and_may_stop_one`
+(before, `test_fire_zone` asked for the start), `a_live_show_knows_whether_a_person_took_it_live` (before,
+nothing kept who did). The older tests there, in `osc_queue_tests.rs` and in `control_tests.rs` read
+`recording_asked()` where they read the field; `control_tests.rs` asks as `Midi`.
+
+`cargo test -p lumap-app recording_askers_tests`: the app's real `Recorder` with `FakeEncoders`. The
+tests marked * fail without the change by what they see. The others hold doors that were right already:
+they fail when that asker's arm in `may_start` is turned round, not on the old behaviour.
+
+- `the_key_starts_and_stops_a_recording`, `a_midi_button_starts_and_stops_a_recording`,
+  `an_approved_step_of_the_co_pilot_starts_and_stops_a_recording`,
+  `the_labs_recording_action_starts_and_stops_a_recording`,
+  `a_phone_that_joined_starts_and_stops_a_recording` (fails also when `RemoteRole::asked` does not name
+  the phone), `a_ticked_show_of_a_setlist_a_person_plays_is_filmed`,
+  `every_live_show_films_one_a_person_took_live` (F10 twice; fails when F10 does not say `Hand`).
+- `a_links_token_starts_no_recording_and_stops_one`, `an_outside_ai_starts_no_recording_and_stops_one`,
+  `a_button_on_the_wall_starts_no_recording_and_stops_one`, `osc_starts_no_recording_and_stops_one`,
+  `a_rule_starts_no_recording_and_stops_one`, `the_companion_starts_no_recording`.
+- * `camera_learn_starts_no_recording_and_stops_one`,
+  * `a_way_in_that_does_not_say_who_asks_starts_no_recording_and_stops_one`,
+  * `every_live_show_does_not_film_one_that_nobody_took_live_and_says_so_once` (the lab, the start of the
+  computer, a crash), * `a_show_started_live_from_the_command_line_was_taken_live_by_nobody`,
+  * `a_tie_that_asks_for_a_recording_says_on_its_row_that_it_will_not_start_one`.
+
+Changed: the *Every live show* tests in `record_tests.rs` and `record_show_tests.rs` take the show live as
+`Hand`. The recorder's own tests start it with `by_hand()` or `with_the_show()`.
+
+## To check by hand in the app
+
+- *Record by itself* on *Every live show*: **Go live** films. Start lumap with `--show`: it is live, no
+  REC pill, and the status line says that the show is not being filmed. `R` films it.
+- Perform, Control, Camera: a tie to `/record/toggle` from an older show has the amber sentence on its
+  row; the list offers *Stop recording*.
+- Run a rule that starts a recording: its trace gives the reason.
+
+## To check on the real rig
+
+- A MIDI pad mapped to `/record/toggle` starts and stops a film.
+- A hand sign tied to `/record/toggle` starts none and does not stop one; tied to `/record/stop`, it stops one.
+- A joined phone's Record button works both ways; a phone with only the link is refused.
+- Restart the computer with lumap starting by itself and *Every live show* on: nothing is filmed.
+
+## Least sure of (the specific lines or assumptions most likely not to compile or not to work, and why)
+
+Compiling:
+
+- `state/command_bus.rs` is at exactly 1000 lines: a reformat that adds one fails `file-lengths`.
+- `state/record_door.rs` holds `Editor::dispatch`, which passes `env` by value to `dispatch_as`.
+- `web/roles.rs` `asked`: a match guard that borrows `command` while it is matched by value.
+- The closures passed as `&dyn Fn(&mut Ui, &str)` in `recording_askers_tests.rs`.
+
+Working:
+
+- `follow_show` adds its sentence to the status line. Something later in the same frame may write over it.
+- The app tests press `R` in show mode and wait on real threads.
+- An OSC blackout runs before other messages, so the OSC test's *it was read* mark can come a little early.
+
+Ways I can still think of that a program alone gets the camera filming:
+
+- The lab: its `recording` action (accepted), its `param` with `/record/start` (the same asker), and its
+  click on **Record now** or **Go live**, which the app cannot tell from a hand.
+- Any program that moves the mouse or types on this computer, and the phone remote's trackpad and
+  keyboard: `R`, **Record now**, F10 (`remote-keyboard-cannot-press-yes-in-lumap`).
+- A program that holds a joined phone's key, or a Full link that lets its own phone in
+  (`a-link-cannot-let-its-own-phone-in`).
+- A program that sends to a virtual MIDI port: MIDI counts as a hand.
+- A setlist a person set going films its later ticked shows with nobody there.
+- The lab leaving and going live again within one frame while a person's *Every live show* film runs:
+  `follow_show` sees no change and the film goes on.
+
+The other way round, not filmed though a person was there: a show the companion or the Co-Pilot takes
+live after a person's yes, and a shortcut icon with `--show`.
+
+The companion's own rights refuse it everything under `/record`, a stop too. That was so before.
+
+## Left on the to-do
+
+- Build it, run the tests, a second reading, `cargo xtask docs`.
+- `a-wall-button-can-start-a-recording` stays open: no press starts one and the reason is on this
+  computer's status line, but a phone and a shortcut's address that press the button are still answered as
+  if it ran, so *it says why where it was pressed* does not hold.

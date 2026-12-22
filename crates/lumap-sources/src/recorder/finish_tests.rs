@@ -6,7 +6,7 @@
 
 use super::finish::Keep;
 use super::sound_tests::{filmed_by, music};
-use super::tests::{eventually, plan, room, Cam, ROOMY};
+use super::tests::{by_hand, eventually, plan, room, Cam, ROOMY};
 use super::*;
 use crate::record::FakeEncoders;
 use std::path::Path;
@@ -163,7 +163,7 @@ fn a_take_whose_disk_hung_keeps_nothing_beside_its_film() {
     let free = Arc::new(AtomicU64::new(ROOMY));
     let cam = Cam::new("camera for a hung disk with music (record test)");
     let mut rec = Recorder::new(Arc::new(fake.clone())).with_keep(disk.keep());
-    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(plan(&[dir.path()], &free), by_hand()));
     rec.feed(Some(Arc::clone(&cam.stream)));
     cam.show(room(90));
     assert!(eventually(|| fake.frames() >= 2));

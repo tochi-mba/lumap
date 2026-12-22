@@ -8,7 +8,7 @@
 //! or have failed, or [`NEXT_SHOW_WAIT`] has passed; then it takes the wall and fires cue 0.
 //! Outside a show the next one takes the editor at once.
 
-use super::record::{Ask, Phase};
+use super::record::{Allowed, Asker, Phase};
 use super::{Editor, LumapApp, Pending};
 use crate::settings::RecordPolicy;
 use lumap_core::playlist::{PlaylistCommand, PlaylistEntry, PlaylistPhase};
@@ -137,7 +137,7 @@ impl LumapApp {
                 let playing = self.live.playlist.active_recording;
                 let missed = playing.then(|| self.forget_next_recording()).flatten();
                 if self.live.playlist.active_recording && self.record.active() {
-                    self.record_ask(Ask::Stop, super::record::By::Hand, now);
+                    self.record_ask(Allowed::Stop, now);
                 }
                 self.live.playlist.active_recording = false;
                 self.live.playlist.show_started = false;
@@ -358,7 +358,7 @@ impl LumapApp {
             .map_or_else(String::new, |missed| format!(". {missed}"));
         let filming = self.record.active() && self.record.phase() != Phase::Finishing;
         if self.live.playlist.active_recording && filming {
-            self.record_ask(Ask::Stop, super::record::By::Hand, now);
+            self.record_ask(Allowed::Stop, now);
         }
         self.live.playlist.active_recording = false;
         match cmd {
@@ -443,7 +443,7 @@ impl LumapApp {
         self.reset_placed_check();
         self.editor.keep_unsaved();
         next.adopt_services(&mut self.editor);
-        next.show_mode = self.editor.show_mode;
+        next.goes_on_live_from(&self.editor);
         next.open_outputs.clone_from(&self.editor.open_outputs);
         self.editor = next;
         self.canvas.reset_view();
@@ -458,7 +458,9 @@ impl LumapApp {
         let free = !self.record.active() || self.record.phase() == Phase::Finishing;
         if record && !off && free {
             // Without a camera it waits for one, and ends with this show all the same.
-            self.record_show(super::record::By::Hand, now);
+            if let Ok(may) = lumap_core::recording::may_start(Asker::Setlist) {
+                self.record_show(may, now);
+            }
             self.live.playlist.active_recording = self.record.active() || self.show_waits();
         }
         let playing = format!("Playlist: playing {}{missed}", self.editor.project.name);

@@ -13,7 +13,8 @@
 //! file of its own and on a thread of its own ([`angles`]), lined up with it afterwards.
 //!
 //! A recording is not part of the show: it is not saved with it, not in its cues and not
-//! undone. Controllers start and stop it the way they fire a cue ([`Ask`]).
+//! undone. Controllers stop it, and those a person holds start it, the way they fire a cue
+//! ([`Ask`]).
 
 #[cfg(test)]
 mod angle_tests;
@@ -38,7 +39,7 @@ pub mod trouble;
 mod writer;
 
 pub use card_film::{CardTarget, PullStage};
-pub use lumap_core::recording::Ask;
+pub use lumap_core::recording::{Allowed, Ask, Asker, MayStart};
 pub use sound::{Music, Sound};
 pub use trouble::{Mark, Trouble};
 pub use writer::{clock, Late, Outcome};
@@ -208,7 +209,8 @@ pub const NO_CAMERA_YET: &str =
 
 /// A recording under way.
 struct Job {
-    by: By,
+    /// The leave it was started with, which says who asked.
+    asked: MayStart,
     /// When the show it films began, and what kept the film from beginning with it.
     since: Option<(Instant, Late)>,
     shared: Arc<Shared>,
@@ -395,7 +397,13 @@ impl Recorder {
 
     /// Who started the recording under way.
     pub fn by(&self) -> Option<By> {
-        self.job.as_ref().map(|j| j.by)
+        self.job.as_ref().map(|job| {
+            if job.asked.ends_with_its_show() {
+                By::Show
+            } else {
+                By::Hand
+            }
+        })
     }
 
     /// How the last recording ended.
@@ -403,8 +411,9 @@ impl Recorder {
         self.last.as_ref()
     }
 
-    /// Starts a recording. False when one is under way, or when its thread cannot be started.
-    pub fn start(&mut self, plan: files::Plan, by: By) -> bool {
+    /// Starts a recording, with the leave [`lumap_core::recording::may_start`] gave whoever
+    /// asked. False when one is under way, or when its thread cannot be started.
+    pub fn start(&mut self, plan: files::Plan, asked: MayStart) -> bool {
         if self.job.is_some() {
             return false;
         }
@@ -414,7 +423,7 @@ impl Recorder {
         match writer::spawn(writer) {
             Ok(thread) => {
                 self.job = Some(Job {
-                    by,
+                    asked,
                     since: None,
                     shared,
                     thread: Some(thread),

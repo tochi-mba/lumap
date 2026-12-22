@@ -16,3 +16,5 @@ Found by reading, nothing run. The refusal of a recording asked for by a program
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, every-recording-start-says-who-asked): Written 2026-12-22, not built or run: see docs/plans/untested/every-recording-start-says-who-asked.md

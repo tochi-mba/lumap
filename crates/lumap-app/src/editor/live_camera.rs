@@ -10,6 +10,7 @@ use eframe::egui;
 use live_camera_osc::floats_text;
 use lumap_core::cammap::{CamEvent, CamKey, PRESS_AT};
 use lumap_core::geom::Vec2;
+use lumap_core::recording::Asker;
 use lumap_core::warp::WarpKind;
 use lumap_session::state::game_dev::OscDir;
 use lumap_vision::Gray;
@@ -291,7 +292,8 @@ impl LumapApp {
     fn send_camera_patches(&mut self, events: &[CamEvent], pressed: &[CamEvent], clock: f64) {
         let map = &self.editor.project.camera.map;
         for patch in map.patches(&self.live.previous, events, pressed) {
-            self.editor.handle_control(&patch, clock);
+            self.editor
+                .handle_control_by(&patch, Asker::CameraLearn, clock);
         }
     }
 

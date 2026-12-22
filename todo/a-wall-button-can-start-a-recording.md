@@ -20,3 +20,5 @@ Done: such a button starts no recording unless a person at this computer or a ph
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, worktree-agent-aa55ba41262822737): Written in the second reading of a-recording-starts-only-from-a-person, not built or run: execute_wall_rule_action refuses it for every press, a joined phone's and Test included. Left: build, tests, and the shortcut's address, which still answers that it ran.
+
+Note (2026-12-22, every-recording-start-says-who-asked): The refusal is now the one in lumap_core::recording::may_start (Asker::WallButton), not built or run. Still left: a phone and a shortcut's address that press the button are answered as if it ran, so the reason is only on the computer's status line.

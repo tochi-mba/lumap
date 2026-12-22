@@ -8,7 +8,7 @@ use super::record_tests::{show_step, until};
 use super::*;
 use crate::editor::camera::fakes::listed;
 use crate::editor::camera::CameraHub;
-use crate::editor::record::{Late, Phase, Trouble, View};
+use crate::editor::record::{Asker, Late, Phase, Trouble, View};
 use crate::settings::RecordPolicy;
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_sources::live_input::camera::FakeCamera;
@@ -31,7 +31,7 @@ fn a_camera_that_appears_during_a_show_films_it_from_then_on() {
     let (mut h, fake, _dir) = show_step("camera unplugged before the show (ui test)");
     h.state_mut().camera = no_camera();
     h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
-    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
     h.run_steps(3);
     // The show runs and nothing films it: said, in the warning's pill, and it stays wanted.
     assert_eq!(h.state().panels.record.phase, Phase::Off);
@@ -70,7 +70,7 @@ fn a_show_that_never_gets_a_camera_says_that_it_was_not_recorded() {
     let (mut h, fake, _dir) = show_step("camera that never comes (ui test)");
     h.state_mut().camera = no_camera();
     h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
-    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
     h.run_steps(3);
     h.state_mut().editor.exit_show_mode();
     h.run_steps(1);
@@ -82,7 +82,7 @@ fn a_show_that_never_gets_a_camera_says_that_it_was_not_recorded() {
     assert!(!h.state().panels.record.waits());
 
     // Given up by hand, it stays given up when a camera comes.
-    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
     h.run_steps(3);
     click(&mut h, "Stop waiting");
     let camera = FakeCamera::solid("camera nobody waits for (ui test)", 64, 36, [90; 4]);

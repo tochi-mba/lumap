@@ -31,6 +31,7 @@ pub fn address(address: &str) -> String {
         ["ambient", "toggle"] => "Ambient on or away".into(),
         ["ambient", "on"] => "Ambient".into(),
         ["record", "toggle"] => "Record on or off".into(),
+        ["record", "stop"] => "Stop recording".into(),
         ["lightbar", rest @ ..] => format!("lamp {}", colour(&plain(rest))),
         ["surface" | "output" | "source", id, rest @ ..] if !rest.is_empty() => {
             format!("{id} {}", plain(rest))

@@ -241,11 +241,12 @@ fn feedback_and_remote() {
 
 #[test]
 fn controllers_start_and_stop_the_recording_like_a_transport() {
-    use crate::record::Ask;
+    use crate::record::{Ask, Asker};
     let mut e = editor();
     let ask = |e: &mut Editor, a: &str, v: ParamValue| {
-        e.record_ask = None;
-        (e.handle_control(&patch(a, v), 0.0), e.record_ask)
+        e.take_recording_ask();
+        let did = e.handle_control_by(&patch(a, v), Asker::Midi, 0.0);
+        (did, e.recording_asked())
     };
     let (yes, no) = (ParamValue::Bool(true), ParamValue::Number(0.0));
     assert_eq!(

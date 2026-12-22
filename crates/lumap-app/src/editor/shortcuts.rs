@@ -351,7 +351,8 @@ impl LumapApp {
             // With the check before going live open, F10 again is its Go live button.
             if k.show && !live && active_modal == Some(ActiveModal::GoLive) {
                 self.panels.golive = false;
-                self.editor.enter_show_mode();
+                self.editor
+                    .enter_show_mode_by(lumap_core::recording::Asker::Hand);
             }
             return;
         }

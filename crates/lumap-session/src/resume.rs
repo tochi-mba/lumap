@@ -35,7 +35,7 @@ impl Resumed {
             return;
         }
         let said = std::mem::take(&mut editor.status);
-        editor.enter_show_mode();
+        editor.enter_show_mode_by(lumap_core::recording::Asker::StartUp);
         let clock = editor.sources.time();
         // Before the cue, so the wall is never lit for a frame it was not lit before.
         self.put_back_the_light(editor, clock);

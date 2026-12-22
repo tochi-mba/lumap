@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::angles::Sync;
-use super::tests::{eventually, plan, room, Cam, ROOMY};
+use super::tests::{by_hand, eventually, plan, room, Cam, ROOMY};
 use super::*;
 use crate::record::FakeEncoders;
 use std::sync::atomic::AtomicU64;
@@ -32,7 +32,7 @@ fn several_cameras_film_a_take_side_by_side_lined_up_by_the_flash() {
         ("Top".to_string(), Some(Arc::clone(&top.stream))),
     ];
     let mut rec = Recorder::new(Arc::new(fake.clone()));
-    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(plan(&[dir.path()], &free), by_hand()));
     rec.ask_flash(Instant::now());
     // Nothing films until the show's camera has claimed the take.
     rec.feed_angles(&streams);
@@ -116,7 +116,7 @@ fn without_a_flash_the_films_line_up_by_when_they_started() {
     let side = Cam::new("side camera of a take with no flash (record test)");
     let streams = vec![("Side".to_string(), Some(Arc::clone(&side.stream)))];
     let mut rec = Recorder::new(Arc::new(fake.clone()));
-    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(plan(&[dir.path()], &free), by_hand()));
     rec.feed(Some(Arc::clone(&main.stream)));
     main.show(room(60));
     side.show(room(60));
@@ -153,7 +153,7 @@ fn a_camera_that_never_sends_a_picture_films_nothing_and_says_so() {
     let dead = Cam::new("camera that never shows the room (record test)");
     let streams = vec![("Dead".to_string(), Some(Arc::clone(&dead.stream)))];
     let mut rec = Recorder::new(Arc::new(fake.clone()));
-    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(plan(&[dir.path()], &free), by_hand()));
     rec.ask_flash(Instant::now());
     rec.feed(Some(Arc::clone(&main.stream)));
     main.show(room(60));
@@ -188,7 +188,7 @@ fn blackout_takes_back_a_flash_on_the_wall_and_the_films_are_not_lined_up_by_it(
     let free = Arc::new(AtomicU64::new(ROOMY));
     let main = Cam::new("show camera of a take blacked out mid-flash (record test)");
     let mut rec = Recorder::new(Arc::new(fake.clone()));
-    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(plan(&[dir.path()], &free), by_hand()));
     // Nothing to take back before a flash is asked for.
     assert!(!rec.drop_flash(Instant::now()));
     rec.ask_flash(Instant::now());
@@ -218,7 +218,7 @@ fn a_flash_already_over_is_kept_when_blackout_goes_on() {
     let free = Arc::new(AtomicU64::new(ROOMY));
     let main = Cam::new("show camera of a take blacked out after its flash (record test)");
     let mut rec = Recorder::new(Arc::new(fake.clone()));
-    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(plan(&[dir.path()], &free), by_hand()));
     rec.ask_flash(Instant::now());
     rec.feed(Some(Arc::clone(&main.stream)));
     main.show(room(60));
@@ -250,7 +250,7 @@ fn a_card_is_pulled_only_while_nothing_records_and_its_end_is_said_once() {
         show: "Dream".into(),
         take: 1,
     };
-    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert!(rec.start(plan(&[dir.path()], &free), by_hand()));
     assert_eq!(
         rec.pull_card(target.clone()),
         Err("a recording is under way".into())

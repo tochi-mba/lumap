@@ -308,7 +308,8 @@ impl LumapApp {
         self.place_the_party(was);
         let here = self.editor_monitor.clone();
         self.editor.tick_screens(&self.monitors, here.as_deref());
-        self.editor.enter_show_mode();
+        self.editor
+            .enter_show_mode_by(lumap_core::recording::Asker::Hand);
         // While lumap is still reading which display is which, it is looked at again after.
         if !self.editor.screens.displays.looking(Instant::now()) {
             self.party.looked_at.clone_from(&self.monitors);

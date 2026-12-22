@@ -643,6 +643,10 @@ impl Editor {
                 Some(text) => self.type_to_companion(text, asker, who.as_deref(), now),
                 None => self.run_remote_command(RemoteCommand::TrackpadKeyboard(typed), now),
             },
+            // The Record button: the server says which phone pressed it when lumap knows it.
+            RemoteCommand::Param(patch) if who.is_some() => {
+                self.phone_sets(patch, lumap_core::recording::Asker::JoinedPhone, now)
+            }
             other => self.run_remote_command(other, now),
         }
     }

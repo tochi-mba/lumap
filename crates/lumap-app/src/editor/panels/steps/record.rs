@@ -2,7 +2,7 @@
 //! the other cameras that film it too and the projectors' sync flash, how the last recording
 //! went, and pulling an action camera's own clip off its card.
 
-use super::super::super::record::{Ask, Blocked, Phase, View};
+use super::super::super::record::{Ask, Asker, Blocked, Phase, View};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use crate::settings::RecordPolicy;
@@ -103,7 +103,7 @@ pub fn stop_waiting(ui: &mut egui::Ui, editor: &mut Editor) {
         .on_hover_text("The show is not recorded, also when a camera comes")
         .clicked()
     {
-        editor.record_ask = Some(Ask::Stop);
+        editor.ask_recording(Ask::Stop, Asker::Hand);
     }
 }
 
@@ -135,7 +135,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
                         .map_or("Recording cannot start right now.", Blocked::text),
                 );
             if button.clicked() {
-                editor.record_ask = Some(Ask::Start);
+                editor.ask_recording(Ask::Start, Asker::Hand);
             }
         }
         Phase::Waiting | Phase::Recording => {
@@ -143,7 +143,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
                 .on_hover_text("Finishes the video file (R)")
                 .clicked()
             {
-                editor.record_ask = Some(Ask::Stop);
+                editor.ask_recording(Ask::Stop, Asker::Hand);
             }
         }
         Phase::Finishing => {

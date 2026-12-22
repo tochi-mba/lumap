@@ -445,8 +445,8 @@ fn apply(
             return rig::rotate_camera(app, *degrees, *mirror, now).map(Some);
         }
         Action::Recording { on, name } => {
-            use crate::editor::record::Ask;
-            e.record_ask = Some(if *on { Ask::Start } else { Ask::Stop });
+            use crate::editor::record::{Ask, Asker};
+            e.ask_recording(if *on { Ask::Start } else { Ask::Stop }, Asker::Lab);
             if *on {
                 rig::name_recording(app, name.as_deref());
             }

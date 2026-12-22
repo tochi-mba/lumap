@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- *Every live show* films only a show that you took live yourself, and says so when lumap went live by itself. A zone or a hand sign tied with Camera learn can no longer start a recording; it may still stop one.
 - OSC messages can no longer start a recording through the camera: start one on this computer, with a MIDI button or on the phone remote. `/record/stop` still works.
 - An OSC blackout runs first and is never lost behind a flood of fader values; GO, Back and stop do not wait either, and a stop or pause drops every GO still waiting. A message lumap refuses is said on the status line and answered on `/lumap/error`, and the OSC page lists 33 addresses it had left out.
 - On the phone remote, scanning the guest code no longer turns the owner's phone into a guest, a one-tap link shows a button instead of acting when the page loads or reloads, a full room says *The room is full* instead of *Reconnecting...* for ever, and Master and the show's position move on a drag, not a tap.

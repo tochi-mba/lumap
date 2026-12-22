@@ -5,7 +5,7 @@
 //! remote), the status line, and the monitors, large, in the middle.
 
 use super::super::canvas::CanvasState;
-use super::super::record::Ask;
+use super::super::record::{Ask, Asker};
 use super::super::Editor;
 use super::steps::bus::{self, BusCtx};
 use super::{param_slider, steps, Actions, PanelState};
@@ -213,14 +213,14 @@ fn recorder(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         let view = state.record.clone();
         steps::test_shot::fix(ui, state, &view);
         if crate::theme::danger_button(ui, "Stop recording").clicked() {
-            editor.record_ask = Some(Ask::Stop);
+            editor.ask_recording(Ask::Stop, Asker::Hand);
         }
     } else if ui
         .button("Record show")
         .on_hover_text("Films the wall through the camera (R)")
         .clicked()
     {
-        editor.record_ask = Some(Ask::Start);
+        editor.ask_recording(Ask::Start, Asker::Hand);
     }
 }
 

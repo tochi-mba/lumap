@@ -4,8 +4,9 @@
 //! before it is still being finished or because no camera is there, waits and begins as soon as
 //! it can, and says afterwards how much of the show it missed.
 
-use super::{Ask, Blocked, By, Late, NO_CAMERA_YET};
+use super::{Allowed, Blocked, By, Late, MayStart, NO_CAMERA_YET};
 use crate::editor::LumapApp;
+use lumap_core::recording::may_start;
 use std::time::{Duration, Instant};
 
 /// How often the cameras are listed again while a show waits for one: a list is a program run,
@@ -29,18 +30,30 @@ fn passes(why: Option<Blocked>) -> bool {
 }
 
 impl LumapApp {
-    /// A film of every live show begins and ends with the show.
+    /// A film of every live show a person took live begins and ends with the show. One that a
+    /// program took live is not filmed, and that is said once.
     pub(super) fn follow_show(&mut self, every_show: bool, now: Instant) {
         let live = self.editor.show_mode;
         let changed = live != self.live.was_live;
         self.live.was_live = live;
         if changed && live && every_show {
-            self.record_show(By::Show, now);
+            match may_start(self.editor.live_show_asker()) {
+                Ok(may) => self.record_show(may, now),
+                Err(why) => {
+                    let said = self.editor.status.trim_end_matches('.');
+                    self.editor.status = if said.is_empty() {
+                        why.into()
+                    } else {
+                        format!("{said}. {why}")
+                    };
+                }
+            }
         } else if changed && !live && self.record.by() == Some(By::Show) {
-            self.record_ask(Ask::Stop, By::Show, now);
+            self.record_ask(Allowed::Stop, now);
         }
         // One that never began is over with its show, or when it is no longer asked for.
-        let waits = matches!(self.live.record_next, Some((_, By::Show)));
+        let next = self.live.record_next.as_ref();
+        let waits = next.is_some_and(|(_, may)| may.ends_with_its_show());
         if waits && !(live && every_show) {
             if let Some(missed) = self.forget_next_recording() {
                 self.editor.status = missed;
@@ -49,15 +62,15 @@ impl LumapApp {
     }
 
     /// Records the show that begins now, or as soon as that is possible.
-    pub(crate) fn record_show(&mut self, by: By, now: Instant) {
+    pub(crate) fn record_show(&mut self, may: MayStart, now: Instant) {
         if !self.record.active() && passes(self.record_blocked()) {
             let show = self.editor.project.name.clone();
-            self.live.record_next = Some((show, by));
+            self.live.record_next = Some((show, may));
             self.wait_for(Late::Camera, now);
             self.editor.status = NO_CAMERA_YET.into();
             return;
         }
-        self.record_ask(Ask::Start, by, now);
+        self.record_ask(Allowed::Start(may), now);
         if self.live.record_next.is_some() {
             self.wait_for(Late::LastFilm, now);
         } else {
@@ -84,9 +97,9 @@ impl LumapApp {
         if self.record.active() || self.live.closing.is_some() {
             return;
         }
-        let Some(by) = self.live.record_next.as_ref().map(|(_, by)| *by) else {
+        if self.live.record_next.is_none() {
             return;
-        };
+        }
         if self.live.record_waits.is_some() {
             let blocked = self.record_blocked();
             if passes(blocked) {
@@ -94,9 +107,11 @@ impl LumapApp {
                 return;
             }
         }
-        self.live.record_next = None;
+        let Some((_, may)) = self.live.record_next.take() else {
+            return;
+        };
         let waited = self.live.record_waits.take();
-        self.record_ask(Ask::Start, by, now);
+        self.record_ask(Allowed::Start(may), now);
         if !self.record.active() {
             // Nothing of the playlist's to stop when its show ends.
             self.live.playlist.active_recording = false;

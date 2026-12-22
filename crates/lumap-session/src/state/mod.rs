@@ -233,8 +233,8 @@ pub struct Editor {
     pub last_midi: Option<MidiEvent>,
     /// OSC feedback destination.
     pub feedback: Option<OscFeedback>,
-    /// A controller, a key or a button asked to start or stop the recording; the app takes it.
-    pub record_ask: Option<crate::record::Ask>,
+    /// What was asked of the recording and by whom, and who took the show live.
+    record_door: record_door::RecordDoor,
     /// A recording is under way (the app says so each frame), for the phone remote.
     pub recording: bool,
     /// What this computer agreed to for this show: camera view, microphone, internet.
@@ -564,7 +564,7 @@ impl Editor {
             midi_learn: None,
             last_midi: None,
             feedback: None,
-            record_ask: None,
+            record_door: record_door::RecordDoor::default(),
             recording: false,
             consents,
             here,
@@ -842,6 +842,7 @@ pub mod quiet;
 mod readiness;
 mod rebuild_song;
 pub mod reconcile;
+mod record_door;
 pub mod room_audio;
 pub mod room_edges;
 pub mod room_games;

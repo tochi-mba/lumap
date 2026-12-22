@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::tests::{eventually, plan, room, Cam, ROOMY};
+use super::tests::{by_hand, eventually, plan, room, Cam, ROOMY};
 use super::*;
 use crate::jukebox::Heard;
 use crate::record::{FakeEncoders, FAKE_SOUND, HALTED};
@@ -48,7 +48,7 @@ pub(super) fn filmed_by(
     let free = Arc::new(AtomicU64::new(ROOMY));
     let cam = Cam::new(camera);
     let before = fake.frames();
-    assert!(rec.start(plan(&[dir], &free), By::Hand));
+    assert!(rec.start(plan(&[dir], &free), by_hand()));
     rec.feed(Some(Arc::clone(&cam.stream)));
     cam.show(room(90));
     assert!(eventually(|| fake.frames() >= before + 6));
@@ -93,7 +93,7 @@ fn the_music_heard_meanwhile_is_laid_under_the_film_before_the_recording_is_over
     assert_eq!(view.pill().as_deref(), Some("REC adding the music"));
     assert!(!rec.start(
         plan(&[dir.path()], &Arc::new(AtomicU64::new(ROOMY))),
-        By::Hand
+        by_hand()
     ));
     assert!(rec.poll(Instant::now()).is_none(), "still at it");
     // Done: the film under the same name has the sound, and the recording says so.

@@ -312,10 +312,8 @@ impl Editor {
             &address,
             super::game_dev::value_text(&patch.value),
         );
-        // Here, where every OSC message passes, and not in `handle_control`: a MIDI button and
-        // the phone remote's Record button go through that too, and a person presses those.
-        if recording::starts_a_recording(patch) {
-            let why = format!("{address} {}", recording::NEEDS_A_PERSON);
+        // Said here, before the bus says the same, so that it is one message refused in words.
+        if let Some(why) = recording::refused(&address, &patch.value, recording::Asker::Osc) {
             self.bus.osc_refused.note(&why);
             return false;
         }

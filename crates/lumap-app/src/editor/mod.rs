@@ -409,7 +409,7 @@ impl LumapApp {
         } else if let Some(resumed) = launch.resumed.as_ref().filter(|r| r.show) {
             resumed.go_live(&mut editor);
         } else if launch.show {
-            editor.enter_show_mode();
+            editor.enter_show_mode_by(lumap_core::recording::Asker::StartUp);
         }
         editor.tell_what_waits_live();
         let heartbeat = Heartbeat::new();

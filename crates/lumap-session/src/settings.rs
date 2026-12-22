@@ -177,8 +177,8 @@ impl RecordPolicy {
         match self {
             Self::Off => "lumap records only when you press Record now.",
             Self::EveryLiveShow => {
-                "Recording starts when a show goes live and stops when it ends. A playlist is one \
-                 film."
+                "Recording starts when you take a show live and stops when it ends. A playlist is \
+                 one film."
             }
             Self::PlaylistOptIn => {
                 "Only shows with Record this show ticked in the Setlist are recorded."

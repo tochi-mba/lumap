@@ -2,14 +2,15 @@
 //! what closing lumap does to a recording under way.
 
 use super::{
-    angles, files, tail, takes, Ask, Blocked, By, CardTarget, Music, Phase, Sound, Trouble,
-    NO_CAMERA_YET,
+    angles, files, tail, takes, Allowed, Ask, Asker, Blocked, CardTarget, Music, Phase, Sound,
+    Trouble, NO_CAMERA_YET,
 };
 use crate::editor::panels::steps::test_shot::ShotSeen;
 use crate::editor::scan::times::How;
 use crate::editor::LumapApp;
 use crate::settings::RecordPolicy;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::recording::allow;
 use lumap_session::sighting::Sees;
 use lumap_session::state::private_here::Say;
 use std::time::{Duration, Instant};
@@ -37,8 +38,8 @@ impl LumapApp {
     /// shows that go live, the camera kept on and handed over, and how a recording that ended
     /// went. Runs before the camera hub's own tick, which lets go of a camera nobody asked for.
     pub(crate) fn tick_record(&mut self, now: Instant) {
-        if let Some(ask) = self.editor.record_ask.take() {
-            self.record_ask(ask, By::Hand, now);
+        if let Some(asked) = self.editor.take_recording_ask() {
+            self.record_ask(asked, now);
         }
         // A recording that starts with the show ends with the show; under a playlist it is one
         // film of them all.
@@ -338,11 +339,15 @@ impl LumapApp {
     }
 
     /// Starts or stops the recording, as asked. One asked for while the last is being finished
-    /// starts when that is done.
-    pub(crate) fn record_ask(&mut self, ask: Ask, by: By, now: Instant) {
+    /// starts when that is done. A start brings its own leave
+    /// ([`lumap_core::recording::may_start`]), and the recorder starts with nothing else.
+    pub(crate) fn record_ask(&mut self, asked: Allowed, now: Instant) {
+        let ask = asked.ask();
+        let may = asked.into_start();
         if self.record.phase() == Phase::Finishing {
             if ask == Ask::Start {
-                self.live.record_next = Some((self.editor.project.name.clone(), by));
+                let show = self.editor.project.name.clone();
+                self.live.record_next = may.map(|may| (show, may));
                 self.live.record_waits = None;
                 self.editor.status = RECORD_NEXT.into();
                 return;
@@ -363,9 +368,8 @@ impl LumapApp {
             };
             return;
         }
-        let start = matches!(ask, Ask::Start | Ask::Toggle) && !active;
         let stop = matches!(ask, Ask::Stop | Ask::Toggle) && active;
-        if start {
+        if let Some(may) = may.filter(|_| !active) {
             if let Some(why) = self.record_blocked() {
                 self.editor.status = format!("Cannot record: {}", why.text());
                 return;
@@ -375,7 +379,7 @@ impl LumapApp {
             if let Some(name) = self.live.record_name.take() {
                 plan.show = name;
             }
-            if self.record.start(plan, by) {
+            if self.record.start(plan, may) {
                 // Lights the projectors only when no show is on and the wall is not blacked out.
                 let dark = self.editor.project.blackout;
                 if self.settings.record_flash && !self.editor.show_mode && !dark {
@@ -403,16 +407,24 @@ impl LumapApp {
         self.live.record_armed = None;
     }
 
+    /// Asks for `ask` as the person at this computer, at once.
+    fn record_by_hand(&mut self, ask: Ask, now: Instant) {
+        match allow(ask, Asker::Hand) {
+            Ok(asked) => self.record_ask(asked, now),
+            Err(why) => self.editor.status = why.into(),
+        }
+    }
+
     /// The recording key. In the editor it starts and stops. In show mode it starts at once,
     /// and stops only on a second press: a stray key must not end the film of a live show.
     pub(crate) fn record_key(&mut self, now: Instant) {
         if !(self.editor.show_mode && self.record.active()) {
-            self.record_ask(Ask::Toggle, By::Hand, now);
+            self.record_by_hand(Ask::Toggle, now);
             return;
         }
         match self.live.record_armed {
             Some(at) if now.saturating_duration_since(at) <= TWICE => {
-                self.record_ask(Ask::Stop, By::Hand, now);
+                self.record_by_hand(Ask::Stop, now);
             }
             _ => {
                 self.live.record_armed = Some(now);
@@ -493,7 +505,7 @@ impl LumapApp {
     /// was started in.
     pub(crate) fn record_ends_with_its_show(&mut self) {
         if self.record.active() || self.show_waits() {
-            self.record_ask(Ask::Stop, By::Hand, Instant::now());
+            self.record_ask(Allowed::Stop, Instant::now());
         }
     }
 

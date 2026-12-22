@@ -8,7 +8,7 @@ use lumap_core::command::Command;
 use lumap_core::companion::rights::{
     command_right, guest_phrase_permitted, CompanionAsker, CompanionRight, GuestCooldown,
 };
-use lumap_core::recording::starts_a_recording;
+use lumap_core::recording::{refused, Asker};
 use serde::{Deserialize, Serialize};
 
 /// Room Breaker's difficulty: the one game setting a player's link may change, because the
@@ -23,7 +23,7 @@ pub enum RemoteRole {
     #[default]
     Full,
     /// The show operator: cues, GO, blackout, master, outputs and surfaces, recording (starting
-    /// one takes a remembered phone, [`records_without_a_person`]).
+    /// one takes a remembered phone, [`refused_recording`]).
     Show,
     /// The room: ambient scene, room lamp, notices, the companion, and blackout.
     Room,
@@ -33,21 +33,24 @@ pub enum RemoteRole {
     Game,
 }
 
-/// Why a link alone cannot start a recording, and what can.
-pub const ERR_RECORD_FROM_A_LINK: &str = "Only a person can start a recording, and this link may \
-     be a program. Start it on the computer, or on a phone lumap knows by name: open an invitation \
-     on it, or type a PIN made for it under This phone. Stopping one always works.";
-
-/// The `code` beside [`ERR_RECORD_FROM_A_LINK`] in the answer: the page goes by it, never by the
-/// words.
+/// The `code` beside the reason ([`refused_recording`]) in the answer: the page goes by it, never
+/// by the words.
 pub const CODE_RECORD_FROM_A_LINK: &str = "recording_needs_a_person";
 
-/// Whether `command` would start a recording through the camera with nothing to show that a
-/// person asked: a link's bare token, which is all a program has, and not a remembered
-/// (paired) phone, the one thing [`RemoteRole::companion_asker_for`] goes by too.
+/// Why `command` may not start the recording it asks for: a link's bare token is all a program
+/// has. A remembered (paired) phone is a person's, the one thing
+/// [`RemoteRole::companion_asker_for`] goes by too.
 #[must_use]
-pub fn records_without_a_person(command: &RemoteCommand, remembered_phone: bool) -> bool {
-    !remembered_phone && matches!(command, RemoteCommand::Param(patch) if starts_a_recording(patch))
+pub fn refused_recording(command: &RemoteCommand, remembered_phone: bool) -> Option<String> {
+    let who = if remembered_phone {
+        Asker::JoinedPhone
+    } else {
+        Asker::Link
+    };
+    match command {
+        RemoteCommand::Param(patch) => refused(&patch.address.to_string(), &patch.value, who),
+        _ => None,
+    }
 }
 
 /// Whether `address` asks a room effect on the wall for its big moment.
@@ -231,7 +234,8 @@ impl RemoteRole {
         }
     }
 
-    /// Wraps a companion request, or an answer to a Co-Pilot card, this role sent in
+    /// Wraps a companion request, an answer to a Co-Pilot card, or a remembered phone's start of
+    /// a recording, this role sent in
     /// [`RemoteCommand::Asked`], naming who asked so the companion's rights apply to them;
     /// anything else is returned as it is. `phone` is the
     /// remembered (paired) phone the request came from, and only that: never a seat code, which
@@ -254,6 +258,16 @@ impl RemoteRole {
             // Words typed or pasted to the companion on the couch keyboard are a message to it.
             RemoteCommand::TrackpadKeyboard(ref typed)
                 if typed.text_for_the_companion().is_some() =>
+            {
+                RemoteCommand::Asked {
+                    asker,
+                    who: phone,
+                    command: Box::new(command),
+                }
+            }
+            // The editor starts no recording for a link: only for a phone it is told of.
+            RemoteCommand::Param(_)
+                if phone.is_some() && refused_recording(&command, false).is_some() =>
             {
                 RemoteCommand::Asked {
                     asker,
