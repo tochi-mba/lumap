@@ -726,3 +726,24 @@ fn a_name_that_cannot_be_said_opens_no_camera_view() {
     assert_eq!(room.heard(10.0, NOT_LUMAPS), 1);
     assert_eq!(room.picture(), 503);
 }
+
+#[test]
+fn a_name_heard_without_its_sound_time_opens_no_camera_view() {
+    // A helper that sends bare text: these may be the companion's own words, which a program
+    // chose, heard back from the loudspeaker after it stopped talking.
+    let mut room = TalkingRoom::new(false);
+    room.ears
+        .push_final(&format!("Nova, {NOT_LUMAPS}"), None, None);
+    assert_eq!(room.at(10.0), 1);
+    assert_eq!(
+        room.e.companion.tell.last_sent_to,
+        Some(Listener::OutsideAi)
+    );
+    assert_eq!(room.picture(), 503);
+
+    // Nor does its name alone cover the talk after it.
+    room.ears.push_final("Nova", None, None);
+    assert_eq!(room.at(20.0), 0);
+    assert_eq!(room.heard(23.0, NOT_LUMAPS), 1);
+    assert_eq!(room.picture(), 503);
+}

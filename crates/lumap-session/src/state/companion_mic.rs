@@ -480,10 +480,15 @@ impl HubState {
     /// Whether somebody meant `text` for the companion: they said its name, now or alone just
     /// before, or held the button to talk. Talk heard only because the companion had asked
     /// something is not that: a program can make it ask, and the room was talking anyway.
+    ///
+    /// A name counts only in `timed` words. Without the sound's own time lumap cannot tell its
+    /// own voice, heard back from the loudspeaker, from a person's, and a program picks what it
+    /// says.
     fn meant_for_companion(
         &self,
         text: &str,
         span: (f64, f64),
+        timed: bool,
         now_s: f64,
         ptt: bool,
         wake: &str,
@@ -494,8 +499,7 @@ impl HubState {
             WakeMatch::WakeOnly => true,
             WakeMatch::Ignored => false,
         };
-        named
-            || self.named_until_s.is_some_and(|u| now_s <= u)
+        (timed && (named || self.named_until_s.is_some_and(|u| now_s <= u)))
             || (ptt && self.ptt_tracker.overlaps_sound(span.0, span.1))
     }
 
@@ -808,11 +812,12 @@ impl Editor {
                 continue;
             };
             let span = hub.s.heard_span(s0, s1, now_s);
+            let timed = s0.or(s1).is_some();
             match hub.s.decide(&text, span, now_s, ptt_mode, wake) {
                 UtteranceDecision::Emit(utt) => {
                     let meant = hub
                         .s
-                        .meant_for_companion(&text, span, now_s, ptt_mode, wake);
+                        .meant_for_companion(&text, span, timed, now_s, ptt_mode, wake);
                     hub.s.close_follow_up();
                     let data = json!({ "transcript": utt, "push_to_talk": ptt_mode });
                     self.push_companion_event(
@@ -830,7 +835,9 @@ impl Editor {
                 }
                 UtteranceDecision::OpenFollowUp => {
                     hub.open_follow_up_window();
-                    hub.s.named_until_s = hub.s.follow_up_until_s;
+                    if timed {
+                        hub.s.named_until_s = hub.s.follow_up_until_s;
+                    }
                 }
                 UtteranceDecision::Drop if hub.s.follow_up_until_s.is_some_and(|u| now_s <= u) => {
                     hub.s.close_follow_up();
