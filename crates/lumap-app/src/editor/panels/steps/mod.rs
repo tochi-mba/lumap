@@ -39,6 +39,7 @@ pub mod control_menus;
 pub mod controller_menu;
 pub mod controllers;
 mod controllers_smart_home;
+mod cue_keeps;
 pub mod cue_menu;
 mod door_sides;
 pub mod game;

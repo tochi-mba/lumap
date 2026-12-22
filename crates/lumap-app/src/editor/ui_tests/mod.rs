@@ -300,6 +300,7 @@ mod context_menu_tests;
 mod control_tests;
 mod copilot_first_use_tests;
 mod core_tests;
+mod cue_keeps_tests;
 mod cue_pictures;
 mod disabled_reason_tests;
 mod drop_tests;

@@ -6,8 +6,8 @@ related: [self-running-list.md, console.md]
 
 Keep a look as a cue, and fade from one to the next.
 
-A **cue** is a snapshot of every live parameter (opacities, visibility, master, blackout,
-output levels, blend widths, transport) plus a fade time.
+A **cue** is a snapshot of the look (every surface's opacity and visibility, the projectors' levels,
+whether films play, loop and how fast, and the room lamp) plus a fade time.
 
 - **Keep this look as a new cue** (Perform, *Cues*) keeps the live look as a new cue after the selected
   one, with the name and fade typed above it (in [a list that runs itself](self-running-list.md),
@@ -29,7 +29,7 @@ output levels, blend widths, transport) plus a fade time.
 - The **GO guard** on the same bar (`/show/go_guard`, 0 to 5 seconds, 0 is off) ignores a
   second GO of the next cue that comes that soon after one, wherever it comes from: a doubled
   press does not skip a cue. A cue's own GO and Back are never held.
-- **Blackout** (`B`) and **master** are always live and are captured by cues too.
+- **Blackout** (`B`) and **master** are always live and are not part of a look you keep.
 
 ## The Storyboard
 
@@ -76,6 +76,14 @@ lumap remembers the view you picked while the show is open, and the show file do
 Right-click a cue for *Quick fade*: *Cut (0 s)* changes at once, the others take 1, 2 or 5 seconds.
 *Save what is on now into this cue* is there too: it overwrites the cue with what is on the
 wall now. Undo brings the old one back.
+
+A cue can set more than that: an address you wrote into it in the show file, such as `/show/master`,
+its big moment, or the colour and speed *Remix look* gave it. Saving into the cue leaves those in it, and lumap says
+how many: *Changed 2 settings in Opening. Kept 3 more that it sets.* A colour or a speed the cue
+sets takes what is on now. What belongs to a surface, projector or content that has left the show
+goes, and so does ending a blackout: a cue you save again leaves a dark wall dark. In the **Cue
+list**, *Also sets 3 more things* on the selected cue lists them; point at one for its address. To
+be rid of them, keep the look as a new cue and delete the old one.
 
 When a controller is the room lamp, a cue that has its light in it shows a small colour beside its
 name. Click that to change the colour of the light in this cue.

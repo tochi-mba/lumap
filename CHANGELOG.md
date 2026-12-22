@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- *Save what is on now into this cue* no longer deletes what you wrote into the cue by hand in the show file: it stays, lumap says how much changed and how much was kept, and *Also sets 3 more things* on the cue lists it.
 - **Who sees what**, on the Camera card in Rig: a small map of each scanned projector shows which part every camera sees, and says in words where no camera looks.
 - The last page of **Light up my wall** says how to see your show again tomorrow, the pill in the top bar says *Wall: on* or *Wall: off*, *Scan my room* on an empty show asks for a projector first, *Go to Rig* on a camera error goes to the camera, and *Start fresh instead* is remembered.
 - A look that is too heavy for your computer is named: the status bar and the show screen say *Aurora is slow here* instead of *Smooth*, and films and cameras keep moving beside it.

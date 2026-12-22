@@ -10,6 +10,7 @@ use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Project, SourceKind};
 use lumap_core::soundtrack::clock;
 use lumap_core::timeline::{self, Timed, NEAR_BAR};
+use std::collections::BTreeMap;
 
 /// Two times closer than this are the same.
 const SAME: f64 = 1e-5;
@@ -43,6 +44,43 @@ fn rest_stays(before: &[Cue], after: &[Cue], about: &str) -> String {
         ),
         None => "The rest stays in time.".into(),
     }
+}
+
+/// Whether a cue still sets `address` once the live look is saved into it. What it asks for as it
+/// goes and what a person wrote in the show file stay; a thing that has left the show does not,
+/// and neither does ending a blackout, which cues of an older lumap did.
+fn stays(project: &Project, address: &str, value: &ParamValue) -> bool {
+    if is_moment(address) {
+        return true;
+    }
+    let mut parts = address.split('/').skip(1);
+    match (parts.next(), parts.next()) {
+        (Some("show"), Some("blackout")) => value.as_bool() != Some(false),
+        (Some("surface"), Some(id)) => project.surface(id).is_some(),
+        (Some("output"), Some(id)) => project.output(id).is_some(),
+        (Some("source"), Some(id)) => project.source(id).is_some(),
+        _ => true,
+    }
+}
+
+/// What is on now at `address`, when it is a colour or a speed of some content: *Remix look*
+/// puts those in a cue, so they are part of its look though a new cue does not store them.
+/// `None` for any other address, and when `stored` is that value already (a colour is kept with
+/// fewer digits than a cue has).
+fn remixed_now(project: &Project, address: &str, stored: &ParamValue) -> Option<ParamValue> {
+    let parsed = ParamAddress::parse(address).ok()?;
+    if !matches!(
+        (parsed.seg(0), parsed.seg(2)),
+        (Some("source"), Some("color" | "speed"))
+    ) {
+        return None;
+    }
+    let now = project.get_param(&parsed)?;
+    let same = match (stored.as_f64(), now.as_f64()) {
+        (Some(a), Some(b)) => (a - b).abs() < SAME,
+        _ => *stored == now,
+    };
+    (!same).then_some(now)
 }
 
 impl Editor {
@@ -142,19 +180,72 @@ impl Editor {
         score.songs.into_iter().flat_map(|s| s.bars).collect()
     }
 
-    /// Overwrites a cue's values with the live look.
+    /// What cue `index` would hold with the live look saved into it: every live value as it is
+    /// now, and whatever else the cue sets ([`Editor::cue_keeps`]).
+    #[must_use]
+    pub fn look_saved_into(&self, index: usize) -> Option<BTreeMap<String, ParamValue>> {
+        let cue = self.project.cues.get(index)?;
+        let mut out: BTreeMap<String, ParamValue> = cue
+            .values
+            .iter()
+            .filter(|(address, value)| stays(&self.project, address, value))
+            .map(|(address, value)| {
+                let now = remixed_now(&self.project, address, value);
+                (address.clone(), now.unwrap_or_else(|| value.clone()))
+            })
+            .collect();
+        out.extend(capture(&self.project));
+        Some(out)
+    }
+
+    /// The addresses cue `index` sets that a new cue would not store, and that stay in it when
+    /// the live look is saved into it: written in the show file by hand, or put there by
+    /// *Remix look*. A big moment has its own tick, so it is not one of them.
+    #[must_use]
+    pub fn cue_keeps(&self, index: usize) -> Vec<String> {
+        let Some(cue) = self.project.cues.get(index) else {
+            return Vec::new();
+        };
+        let live = capture(&self.project);
+        cue.values
+            .iter()
+            .filter(|(address, value)| {
+                !live.contains_key(*address)
+                    && !is_moment(address)
+                    && stays(&self.project, address, value)
+            })
+            .map(|(address, _)| address.clone())
+            .collect()
+    }
+
+    /// Saves the live look into a cue. What else the cue sets stays in it, and the status line
+    /// says how much changed and how much was kept.
     pub fn update_cue(&mut self, index: usize) -> bool {
-        if index >= self.project.cues.len() {
+        let Some(values) = self.look_saved_into(index) else {
             return false;
-        }
-        let values = capture(&self.project);
-        self.edit_named("Update cue", move |p| {
+        };
+        let changed = crate::plain_words::cue_changes(self, index).len();
+        let cue = &self.project.cues[index];
+        let name = title(cue).to_string();
+        let kept = self
+            .cue_keeps(index)
+            .iter()
+            .filter(|address| cue.values.get(*address) == values.get(*address))
+            .count();
+        let done = self.edit_named("Update cue", move |p| {
             if let Some(c) = p.cues.get_mut(index) {
-                // What it asks for as it goes is no part of the look.
-                c.values.retain(|address, _| is_moment(address));
-                c.values.extend(values);
+                c.values = values;
             }
-        })
+        });
+        if done && changed > 0 {
+            let settings = if changed == 1 { "setting" } else { "settings" };
+            self.status = if kept > 0 {
+                format!("Changed {changed} {settings} in {name}. Kept {kept} more that it sets.")
+            } else {
+                format!("Changed {changed} {settings} in {name}.")
+            };
+        }
+        done
     }
 
     /// Deletes a cue. In a list that runs itself the cue before it gets its time.

@@ -1,9 +1,7 @@
 //! Parameter addresses and values in the words a person uses. `/surface/logo/opacity` is for
 //! OSC; the screen says "logo opacity".
 
-use crate::state::big_moment::is_moment;
 use crate::Editor;
-use lumap_core::cues::capture;
 use lumap_core::params::ParamValue;
 
 /// What `address` is called on the screen: the thing first, then what changes about it.
@@ -61,11 +59,13 @@ pub fn value(value: &ParamValue) -> String {
 /// What saving the live look into cue `index` would change, one line each, in the order of the
 /// show's addresses. Empty when it would change nothing.
 pub fn cue_changes(editor: &Editor, index: usize) -> Vec<String> {
-    let Some(cue) = editor.project.cues.get(index) else {
+    let (Some(cue), Some(saved)) = (
+        editor.project.cues.get(index),
+        editor.look_saved_into(index),
+    ) else {
         return Vec::new();
     };
-    let now = capture(&editor.project);
-    let mut out: Vec<String> = now
+    let mut out: Vec<String> = saved
         .iter()
         .filter_map(|(at, new)| match cue.values.get(at) {
             Some(old) if old == new => None,
@@ -73,12 +73,12 @@ pub fn cue_changes(editor: &Editor, index: usize) -> Vec<String> {
             None => Some(format!("{}: {} (new in this cue)", address(at), value(new))),
         })
         .collect();
-    out.extend(
-        cue.values
-            .keys()
-            .filter(|at| !now.contains_key(*at) && !is_moment(at))
-            .map(|at| format!("{}: no longer in the show", address(at))),
-    );
+    out.extend(cue.values.keys().filter(|at| !saved.contains_key(*at)).map(
+        |at| match at.as_str() {
+            "/show/blackout" => "Blackout: this cue will not end it any more".to_string(),
+            at => format!("{}: no longer in the show", address(at)),
+        },
+    ));
     out
 }
 

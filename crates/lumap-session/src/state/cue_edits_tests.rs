@@ -371,3 +371,69 @@ fn a_live_show_stores_nothing_and_leaves_the_selection() {
     assert_eq!(e.selected_cue, Some(1));
     assert_eq!(e.status, said, "and says nothing it did not do");
 }
+
+#[test]
+fn saving_the_look_into_a_cue_keeps_what_else_it_sets() {
+    let mut e = Editor::new(demo_project(), None);
+    let paint = e.add_source(SourceKind::Solid {
+        color: [0.25, 0.5, 1.0, 1.0],
+    });
+    e.store_cue("Opening", 1.0);
+    let colour = format!("/source/{paint}/color/r");
+    for (address, value) in [
+        // Written by hand.
+        ("/surface/logo/z", ParamValue::Number(4.0)),
+        ("/music/volume", ParamValue::Number(0.3)),
+        // As Remix look writes it.
+        (colour.as_str(), ParamValue::Number(1.0)),
+        // Its big moment, of a surface that is gone, and from a lumap that stored Blackout.
+        ("/show/moment", ParamValue::Bool(true)),
+        ("/surface/gone/opacity", ParamValue::Number(1.0)),
+        ("/show/blackout", ParamValue::Bool(false)),
+    ] {
+        e.project.cues[0].values.insert(address.into(), value);
+    }
+    let before = e.project.cues[0].values.clone();
+    let steps = e.history.undo_len();
+    let mut kept = vec![
+        "/music/volume".to_string(),
+        colour.clone(),
+        "/surface/logo/z".into(),
+    ];
+    kept.sort();
+    assert_eq!(e.cue_keeps(0), kept);
+    assert_eq!(
+        crate::plain_words::cue_changes(&e, 0),
+        [
+            format!("{paint} color r: 100 % to 25 %"),
+            "Blackout: this cue will not end it any more".into(),
+            "gone opacity: no longer in the show".into(),
+        ]
+    );
+
+    assert!(e.update_cue(0));
+    let values = &e.project.cues[0].values;
+    assert_eq!(values["/surface/logo/z"], ParamValue::Number(4.0));
+    assert_eq!(values["/music/volume"], ParamValue::Number(0.3));
+    assert_eq!(values[&colour], ParamValue::Number(0.25), "what is on now");
+    assert_eq!(values["/show/moment"], ParamValue::Bool(true));
+    assert!(!values.contains_key("/surface/gone/opacity"));
+    assert!(!values.contains_key("/show/blackout"), "Blackout holds");
+    assert_eq!(
+        e.status,
+        "Changed 3 settings in Opening. Kept 2 more that it sets."
+    );
+    assert!(crate::plain_words::cue_changes(&e, 0).is_empty());
+    assert_eq!(e.history.undo_len(), steps + 1);
+    assert!(e.undo());
+    assert_eq!(e.project.cues[0].values, before);
+
+    // A cue that turns Blackout on was meant to.
+    let values = &mut e.project.cues[0].values;
+    values.insert("/show/blackout".into(), ParamValue::Bool(true));
+    assert!(e.update_cue(0));
+    assert_eq!(
+        e.project.cues[0].values["/show/blackout"],
+        ParamValue::Bool(true)
+    );
+}

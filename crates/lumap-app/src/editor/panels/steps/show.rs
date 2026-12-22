@@ -714,6 +714,7 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
             editor.delete_cue(i);
         }
     });
+    super::cue_keeps::fold(ui, editor, i);
 }
 
 /// Why *Save what is on now into this cue* is greyed out.
