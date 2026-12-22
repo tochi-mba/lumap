@@ -16,7 +16,7 @@
 //!   centimetres of drawn depth hold from every seat in a room; deep holes do not.
 
 use super::canvas::{smoothstep, Canvas};
-use super::{architectural, door, nature, render_live, window};
+use super::{architectural, door, library, nature, render_live, window};
 use crate::{AudioPulse, Frame, ShowHour};
 use lumap_core::project::GeneratorKind;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -80,6 +80,17 @@ pub(super) fn render_tuned(
         (GeneratorKind::SomebodysInThere, Tuning { dial: Some(_), .. }) => {
             door::light(t, Canvas::new(width, height), color, pulse, tuning.dial)
         }
+        // A look of the Library's folder that has a dial takes it itself; any other kind falls
+        // through to `render_live`, as it always did.
+        (_, Tuning { dial: Some(_), .. }) => library::render_dialled(
+            kind,
+            t,
+            Canvas::new(width, height),
+            color,
+            pulse.clamped(),
+            tuning.dial,
+        )
+        .unwrap_or_else(|| render_live(kind, t, color, width, height, pulse)),
         _ => render_live(kind, t, color, width, height, pulse),
     }
 }

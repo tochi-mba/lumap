@@ -18,3 +18,19 @@ pub(super) fn render(
         _ => return None,
     })
 }
+
+/// Renders a look of this folder that has a dial ([`GeneratorKind::dial`]) with the dial set
+/// at `dial` (0 to 1), or `None` for a kind that has no dial here. A look with a dial adds its
+/// arm here as well as in [`render`], which draws it at the dial's default.
+pub(super) fn render_dialled(
+    kind: GeneratorKind,
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+) -> Option<Frame> {
+    // No look here has a dial yet: the first replaces this with a `match kind` like `render`'s.
+    let _ = (kind, t, c, color, pulse, dial);
+    None
+}
