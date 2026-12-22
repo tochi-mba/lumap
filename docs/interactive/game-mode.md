@@ -24,11 +24,14 @@ ends the game and gives the wall back to your surfaces through the stage's one o
   **Normal** plays as Room Breaker always did; **Arcade** is faster with a narrower paddle.
   The other games are slower and more forgiving in Chill and faster in Arcade. Changing it while
   a game plays starts it again.
-- Starting, restarting or resuming the game lets go of the editor's keyboard focus, whichever
+- Starting, pausing, restarting or resuming the game lets go of the editor's keyboard focus, whichever
   button, menu or palette entry did it, so Space and the arrows reach the game.
 - Pressing or dragging on the canvas steers the paddle or the cursor to the pointer; a click
   launches a waiting ball, starts a round, or presses where the game has something to press. With the game on one surface, the pointer is placed through that surface's
   perspective, and the other projector steers nothing.
+- While the game is paused the wall says who paused it and how it goes on
+  ([how they are played](room-games.md#how-they-are-played)). A blackout holds the game still until it
+  ends, and *Resume game* waits for that.
 - Going to the **Design** workspace pauses the game, and the canvas says so instead of
   quietly taking your clicks; *Resume game* plays on there.
 - The *Edit on the wall* handles leave the projector windows while the game plays and come

@@ -2,6 +2,7 @@
 //! pausing it while the map tools are out, its sound effects' mute and volume, the editor's
 //! focus let go of when it starts, and giving the wall back when it ends.
 
+use super::game_pause::PausedBy;
 use super::stage::StageTarget;
 use super::Editor;
 use lumap_core::arcade::ArcadeInput;
@@ -15,22 +16,12 @@ impl Editor {
     }
 
     /// Holds the running built-in game still, or lets it go on. With no game running it does
-    /// nothing.
+    /// nothing, and in a blackout the game stays still.
     pub fn pause_builtin_game(&mut self, paused: bool) {
-        let waited = paused && self.stop_waiting();
-        let took_over = paused && self.builtin_game_active() && self.owner_takes_phone_pause();
-        if !self.builtin_game_active() || (self.game.paused == paused && !waited && !took_over) {
-            return;
-        }
-        self.game.paused = paused;
         if paused {
-            self.status = format!(
-                "{} paused: Resume game to play on, or Exit to wall",
-                self.builtin_game_title()
-            );
+            self.pause_game_by(PausedBy::Computer, Instant::now());
         } else {
-            self.game.release_focus = true;
-            self.status = format!("{} resumed", self.builtin_game_title());
+            self.resume_game();
         }
     }
 

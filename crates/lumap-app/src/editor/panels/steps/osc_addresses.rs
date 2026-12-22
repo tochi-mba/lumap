@@ -492,6 +492,18 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/game/rumble heartbeat",
     ),
     command(
+        "/game/pause",
+        "Pause the built-in game that runs",
+        PRESS,
+        "/game/pause 1",
+    ),
+    command(
+        "/game/resume",
+        "Let it go on; a blackout holds it still until the blackout ends",
+        PRESS,
+        "/game/resume 1",
+    ),
+    command(
         "/game/hello",
         "A game's answer to `/lumap/hello`: it hears lumap",
         "1",

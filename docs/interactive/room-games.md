@@ -32,7 +32,16 @@ of that out.
 |---|---|---|---|
 | Move | Left stick, D-pad, touchpad | Arrows or WASD | Drag on the canvas, the phone remote's Game page |
 | Press | Cross / A | Space or Enter | A click on the canvas, *Launch* on the phone |
-| Start again | Options / Start, or Cross / A once it is over | R | *Restart game* |
+| Pause, and go on | Options / Start | | *Pause game* and *Resume game*, `/game/pause` and `/game/resume` over [OSC](../reference/osc.md) |
+| Start again | Hold Options / Start for a second and a half while it is paused, or Cross / A once it is over | R, once it is over | *Restart game* |
+| End the game | Hold Share / Back for a second and a half while it is paused | Escape | *End the game* |
+
+Anybody who plays can pause. The wall says who did and how to go on, and any player's controller goes
+on, starts again or ends the game. One press never costs anybody their score.
+
+A **blackout** pauses the game too, so no life and no second is lost in the dark; the music plays on.
+Nothing in the game can end the blackout or shine through it. When the light is back, a round that was
+being played stays paused until somebody presses Options / Start or *Resume game*.
 
 Up to eight play together, each with a controller. Press any button and you are in: one that is only
 switched on is nobody. Everybody has a colour and a shape in the middle of their ring, and their

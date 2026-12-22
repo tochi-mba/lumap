@@ -147,7 +147,7 @@ pub(super) fn restart(ui: &mut egui::Ui, label: &str, scored: bool) -> bool {
     if !scored {
         return ui
             .small_button(label)
-            .on_hover_text("Start again (R)")
+            .on_hover_text("Start again")
             .clicked();
     }
     let mut confirmed = false;

@@ -141,7 +141,7 @@ pub struct ArcadeInput {
     pub axis_x: f32,
     /// Launch ball from paddle (`Space` or Cross / A).
     pub launch: bool,
-    /// Restart (`R` or Options / Start).
+    /// Restart (`R` once the game is over, or the phone).
     pub restart: bool,
     /// Optional normalised pointer X (`0..=1`) from DS4 touchpad or camera tracking.
     pub pointer_x: Option<f32>,

@@ -148,6 +148,8 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/game/vibration` | Controllers may vibrate | 0 or 1 | `/game/vibration 1` | no |
 | `/game/vibration_percent` | How strongly they vibrate | 0 to 100 | `/game/vibration_percent 70` | no |
 | `/game/rumble` | Vibrate the player's controller | 0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz | `/game/rumble heartbeat` | no |
+| `/game/pause` | Pause the built-in game that runs | nothing, or 1; 0 is ignored | `/game/pause 1` | no |
+| `/game/resume` | Let it go on; a blackout holds it still until the blackout ends | nothing, or 1; 0 is ignored | `/game/resume 1` | no |
 | `/game/hello` | A game's answer to `/lumap/hello`: it hears lumap | 1 | `/game/hello 1` | no |
 | `/game/sound/place` | Play a game sound from a place in the room on the room's speakers | text: sound, x, y (0 to 1) and gain | `/game/sound/place "brick 0.2 0.5 1"` | no |
 | `/game/lightbar` | The controller's light while a game runs; release hands it back | a colour name, #RRGGBB, r,g,b, r,g,b,on,off, or release | `/game/lightbar #E86F2C` | no |

@@ -809,6 +809,7 @@ pub mod game;
 pub mod game_dev;
 mod game_input;
 pub mod game_osc;
+pub mod game_pause;
 pub mod game_players;
 pub mod game_scores;
 pub mod groups;

@@ -304,6 +304,7 @@ mod disabled_reason_tests;
 mod drop_tests;
 pub(crate) mod every_control_tests;
 mod first_light_tests;
+mod game_pause_tests;
 mod game_pictures;
 mod game_tests;
 mod golive_tests;

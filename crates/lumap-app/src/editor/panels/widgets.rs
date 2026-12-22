@@ -275,7 +275,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("Left / Right or A / D", "Move paddle / ship"),
             ("Space", "Launch ball / fire"),
-            ("R", "Restart game"),
+            ("R", "Play again once the game is over"),
             ("Escape", "Stop game"),
         ],
     ),

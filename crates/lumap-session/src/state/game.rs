@@ -131,8 +131,6 @@ pub struct GameRuntime {
     pub gamepad_state: GamepadState,
     /// Previous frame's South (Cross / A) state for rising-edge Launch detection.
     pub prev_south: bool,
-    /// Previous frame's Options (Start) state for rising-edge Restart detection.
-    pub prev_start: bool,
     /// Queued controller rumble pulse waiting to be flushed to the live gamepad hub.
     pub pending_rumble: Option<RumblePulse>,
     /// UI indicator expiry while controller rumble motors are active.
@@ -183,6 +181,8 @@ pub struct GameRuntime {
     pub sticks: super::stick_rest::StickCare,
     /// The running built-in game is held still (switching to the map tools pauses it).
     pub paused: bool,
+    /// Who holds it still, and the buttons that do.
+    pub(super) pause: super::game_pause::GamePause,
     /// Who plays the running built-in game, and the one it waits for.
     pub players: super::game_players::GamePlayers,
     /// Whether the keyboard and pad have split into separate seats.
@@ -232,7 +232,6 @@ impl Default for GameRuntime {
             queued_input: None,
             gamepad_state: GamepadState::default(),
             prev_south: false,
-            prev_start: false,
             pending_rumble: None,
             rumble_flash_until: None,
             active_rumble_motors: (0.0, 0.0),
@@ -258,6 +257,7 @@ impl Default for GameRuntime {
             pads: super::pads::PadRoster::default(),
             sticks: super::stick_rest::StickCare::default(),
             paused: false,
+            pause: super::game_pause::GamePause::default(),
             players: super::game_players::GamePlayers::default(),
             shared_control: super::game_input::SharedControl::default(),
             sfx_muted: false,
@@ -456,6 +456,10 @@ impl Editor {
     /// This is the game's one step of a frame: call it once a frame, from one place. Anything
     /// else with input for the game queues it.
     pub fn tick_builtin_game(&mut self, now: Instant, input: ArcadeInput) {
+        self.mind_the_pause_buttons(now);
+        if self.blackout_holds_the_game(now) {
+            return;
+        }
         let Some(arcade) = self.game.arcade.clone() else {
             return;
         };
@@ -470,20 +474,22 @@ impl Editor {
         // back, or it would wait for that phone for good.
         self.check_phone_heartbeats(now);
         if self.game.paused {
-            // Held still: nothing queued while paused is played when it goes on.
-            (
-                self.game.queued_input,
-                self.game.phone_launch,
-                self.game.phone_restart,
-            ) = (None, false, false);
+            self.drop_game_input(now);
+            self.say_who_paused(now);
             return;
         }
+        self.clear_pause_words();
         self.game.ticks += 1;
         let mut input = self
             .game
             .queued_input
             .take()
             .map_or(input, |q| super::game_input::merged(q, input));
+        // The R key: another round once one is over. In the middle of one it would only ever
+        // be a slip of the finger that costs everybody their score.
+        input.restart &= self.builtin_game_hud().is_some_and(|hud| {
+            hud.game_over || hud.night.is_some_and(|night| night.next.is_some())
+        });
         self.phone_steers(now, &mut input);
         self.merge_phone_seats_input(now, &mut input);
         input.held = self.who_holds(&input);
@@ -780,15 +786,15 @@ impl Editor {
     }
 
     /// Merges live [`GamepadState`] (`DS4Windows` / `XInput`) into `input` using rising-edge
-    /// triggers for Launch (Cross / A) and Restart (Options / Start) plus configurable deadzone.
+    /// triggers for Launch (Cross / A) plus configurable deadzone. Options (Start) pauses, for
+    /// every player alike (`game_pause.rs`).
     pub fn apply_gamepad(&mut self, pad: GamepadState, input: &mut ArcadeInput) {
         self.game.gamepad_state = pad;
         if !pad.connected {
-            (self.game.prev_south, self.game.prev_start) = (false, false);
+            self.game.prev_south = false;
             return;
         }
         let south = pad.buttons.has(GamepadButtons::SOUTH);
-        let start = pad.buttons.has(GamepadButtons::OPTIONS);
         input.left |= pad.buttons.has(GamepadButtons::DPAD_LEFT);
         input.right |= pad.buttons.has(GamepadButtons::DPAD_RIGHT);
         input.up |= pad.buttons.has(GamepadButtons::DPAD_UP);
@@ -804,11 +810,10 @@ impl Editor {
             input.axis_y = ly;
         }
         input.launch |= south && !self.game.prev_south;
-        input.restart |= start && !self.game.prev_start;
         if let Some((tx, ty)) = pad.touch {
             (input.pointer_x, input.pointer_y) = (Some(tx), Some(ty));
         }
-        (self.game.prev_south, self.game.prev_start) = (south, start);
+        self.game.prev_south = south;
     }
 
     /// Updates Game Mode settings in one undoable edit and rebinds the Spout receiver if needed.
