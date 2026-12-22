@@ -1,5 +1,5 @@
 //! The zip: joined below the pull and parted above it, stuck once on its way, never white, and
-//! no place brightening more than three times a second.
+//! no place brightening more than twice a second.
 
 use super::super::super::helpers::{render_tuned, Tuning};
 use super::super::super::{render_live, render_sized, GeneratorSource};
@@ -76,8 +76,8 @@ fn the_teeth_are_joined_below_the_pull_and_parted_above_it() {
 
 #[test]
 fn it_opens_sticks_half_way_backs_up_goes_and_shuts_itself() {
-    let far = 1.8;
-    let at = |notch: f64| way(notch * BEAT, far);
+    let slip = SLIP_MOST / 1.8;
+    let at = |notch: f64| way(notch * BEAT, slip);
     assert_eq!((at(0.0), at(1.9)), (0.0, 0.0));
     assert!(at(OPENS + 3.0) > at(OPENS + 2.0));
     // Two notches it goes nowhere, and wags; then back a little, then on.
@@ -100,8 +100,11 @@ fn it_opens_sticks_half_way_backs_up_goes_and_shuts_itself() {
     assert!(((SHUT - CLOSES) * BEAT - 8.0).abs() < 1e-9);
     for i in 0..4400 {
         let t = f64::from(i) * 0.005;
-        let step = (way(t + 0.005, far) - way(t, far)).abs();
+        let step = (way(t + 0.005, slip) - way(t, slip)).abs();
         assert!(step < 0.003, "{step} at {t} s");
+        // Only the pull backs up: the sides never close again before it is open.
+        let parted = way(t + 0.005, 0.0) - way(t, 0.0);
+        assert!(parted > -1e-9 || t % ROUND > (CLOSES - 0.1) * BEAT, "{t} s");
         let swing = (wag(t + 0.005) - wag(t)).abs();
         assert!(swing < 0.01, "{swing} at {t} s");
     }
@@ -145,7 +148,7 @@ fn it_fills_any_shape_and_runs_along_the_long_side() {
             assert!(f.rgba.chunks_exact(4).all(|p| p[3] == 255), "{w}x{h}");
             assert!(f.rgba.chunks_exact(4).any(|p| p[0] > 100), "{w}x{h}");
         }
-        let f = render_sized(KIND, GOING, WHITE, w, h);
+        let f = render_sized(KIND, STUCK, WHITE, w, h);
         let (w, h) = (i64::from(w), i64::from(h));
         let (behind, ahead) = if w > h {
             (f.pixel(1, h / 2), f.pixel(w - 2, h / 2))
@@ -229,11 +232,11 @@ fn the_same_moment_is_the_same_picture_and_a_beat_only_swells_it() {
     }
 }
 
-/// How much light each pixel of a picture gives over a black wall, 0 to 1 (WCAG's relative
-/// luminance).
-fn light(f: &Frame) -> Vec<f64> {
+/// How much light each pixel of a picture gives over a wall lit `beneath` (0 black, 1 white), 0 to
+/// 1 (WCAG's relative luminance).
+fn light(f: &Frame, beneath: f64) -> Vec<f64> {
     let part = |v: u8, alpha: f64| {
-        let v = f64::from(v) / 255.0 * alpha;
+        let v = f64::from(v) / 255.0 * alpha + beneath * (1.0 - alpha);
         if v <= 0.040_45 {
             v / 12.92
         } else {
@@ -290,22 +293,24 @@ fn beating(real: f64) -> AudioPulse {
 }
 
 #[test]
-fn no_place_brightens_more_than_three_times_a_second_at_any_speed() {
+fn no_place_brightens_more_than_twice_a_second_at_any_speed() {
     // It can count: up and down four times in eight pictures.
     let blink: Vec<Vec<f64>> = (0..8).map(|i| vec![f64::from(i % 2)]).collect();
     assert_eq!(most_rises(&blink), 4);
-    for (w, h) in [(48, 48), (36, 72), (120, 20)] {
-        // Past the speed it is held at, too.
-        for speed in [3.0, 6.0, 8.0, 10.0] {
-            let pictures = (1.5 * ROUND / speed * RATE as f64) as usize;
+    // Nothing holds this look: it runs as fast as it is set, and 10 is the fastest there is.
+    assert_eq!(KIND.safe_speed(50.0), 10.0);
+    for size in [(48, 48), (36, 72), (120, 20)] {
+        for (speed, inside, beneath) in [(5.0, 0.0, 0.0), (10.0, 0.5, 0.0), (-10.0, 1.0, 1.0)] {
+            let pictures = (1.5 * ROUND / f64::abs(speed) * RATE as f64) as usize;
             let lit: Vec<Vec<f64>> = (0..pictures)
                 .map(|i| {
                     let real = i as f64 / RATE as f64;
-                    light(&render_live(KIND, real * speed, WHITE, w, h, beating(real)))
+                    let f = dialled(real * speed, inside, size, beating(real));
+                    light(&f, beneath)
                 })
                 .collect();
             let n = most_rises(&lit);
-            assert!((1..=3).contains(&n), "{n} on {w}x{h} at speed {speed}");
+            assert!((1..=2).contains(&n), "{n} on {size:?} at speed {speed}");
         }
     }
 }
@@ -325,38 +330,35 @@ fn a_song_asked_to_run_it_far_too_fast_does_not() {
                 bpm: 180.0,
             }));
             g.set_audio_pulse(beating(real));
-            light(&g.frame(real).unwrap())
+            light(&g.frame(real).unwrap(), 0.0)
         })
         .collect();
     let n = most_rises(&lit);
-    assert!((1..=3).contains(&n), "{n}");
+    assert!((1..=2).contains(&n), "{n}");
 }
 
 #[test]
 fn dragging_the_dial_from_end_to_end_is_no_flash() {
-    // Minutes into the show, over a black wall, from sky to clear in a second and back in the
-    // next, wherever in its round the zip is.
+    // Minutes into the show, over a black wall, from sky to clear in twenty steps in a second
+    // and back in the next, wherever in its round the zip is.
     for start in 0..8 {
         let from = 10.0 * ROUND + f64::from(start) * ROUND / 8.0;
         let lit: Vec<Vec<f64>> = (0..RATE * 2)
             .map(|i| {
                 let real = i as f64 / RATE as f64;
                 let dial = if real < 1.0 { real } else { 2.0 - real };
-                light(&dialled(
-                    from + real,
-                    dial as f32,
-                    (40, 64),
-                    AudioPulse::QUIET,
-                ))
+                let dial = ((dial * 20.0).floor() / 20.0) as f32;
+                let f = dialled(from + real, dial, (40, 64), AudioPulse::QUIET);
+                light(&f, 0.0)
             })
             .collect();
         let n = most_rises(&lit);
-        assert!(n <= 3, "{n} from {from} s");
+        assert!(n <= 2, "{n} from {from} s");
         // No step of the drag cuts the picture as a whole.
         for pair in lit.windows(2) {
             let mean = |f: &[f64]| f.iter().sum::<f64>() / f.len() as f64;
             let step = (mean(&pair[1]) - mean(&pair[0])).abs();
-            assert!(step < 0.03, "{step} from {from} s");
+            assert!(step < 0.05, "{step} from {from} s");
         }
     }
 }

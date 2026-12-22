@@ -15,7 +15,8 @@ it. That says something about the design and nothing about this code.
   An added variant that no old file holds: no `SCHEMA_VERSION` bump. An older lumap cannot read a
   show that uses it, as with every look added before.
 - `crates/lumap-core/src/project/generators.rs`: `ALL` (64), category Illusions, label, dial, cycle.
-- `crates/lumap-core/src/project/flashing.rs`: its rate, 0.375 (see Safety), and one assert.
+- `crates/lumap-core/src/project/flashing.rs`: the fewest beats of a round, 16 (the rate of 0.375 it had is gone: see
+  Second reading), and two asserts.
 - `crates/lumap-core/src/looks.rs`: the look, last of the Illusions group.
 - Pinned by tests: `looks_tests.rs` (60 looks), `project/tests.rs` (64 kinds),
   `project/dial_tests.rs` (in the list of looks with a dial, and one new test).
@@ -38,7 +39,7 @@ No other `match` on `GeneratorKind` lacks a `_` arm: `category` and `label` are 
 - `the_dial_goes_from_sky_through_gold_to_clear`
 - `the_tint_is_the_cloths_and_the_sky_stays_blue`
 - `the_same_moment_is_the_same_picture_and_a_beat_only_swells_it`
-- `no_place_brightens_more_than_three_times_a_second_at_any_speed`
+- `no_place_brightens_more_than_twice_a_second_at_any_speed`
 - `a_song_asked_to_run_it_far_too_fast_does_not`
 - `dragging_the_dial_from_end_to_end_is_no_flash`
 
@@ -56,18 +57,9 @@ Shared tests it meets: `cargo nextest run -p lumap-core looks project::`,
 
 ### The four safety checks
 
-1. **At most three brightenings a second, anywhere.** An opening edge takes a place from cloth down
-   into the dark and then up into the light: one rise. A bright pull and bright parted teeth added
-   rises of their own (the first numpy version had places that rose five times), so the pull is
-   dark steel and parted teeth are in shade. Sticking adds at most two. In numpy no pixel rose by a
-   tenth of full light (relative luminance, as `flash_tests.rs` measures) more than three times in
-   any second at speeds 2 to 10, on eight shapes, with a beat every third of a second, with sky or
-   gold and three tints. The rate in `flashing.rs` (the hold every kind already goes through, not a
-   limiter of its own) draws it no faster than speed 8, and gives a round on a song at least 8
-   beats; without it a round of a quarter beat could be asked for over OSC.
-   Counting one colour part's byte instead of luminance, numpy found up to five steps of a tenth in
-   a second in a few pixels: brass, dark and sky differ in red. Those are changes of colour.
-2. **Nothing white.** The brightest part of any colour is 0.86 x 1.06 = 0.912 (233), under a white
+1. **At most three brightenings a second, anywhere.** Redrawn by the second reader: at most two, at
+   every speed, with no hold. The argument and the numbers are under Second reading.
+2. **Nothing white.** The brightest part of any colour is 0.86 x 1.04 = 0.894 (228), under a white
    tint and a beat. Open, the sky is about two fifths of the picture. Asserted under 240.
 3. **Eased.** Every notch is a smooth step, shut at both ends of the round, so there is no jump. The dial
    blends between its three; it is not whole numbers for that reason.
@@ -75,7 +67,7 @@ Shared tests it meets: `cargo nextest run -p lumap-core looks project::`,
    - `looks_tests.rs`: unique name, has a look, label is its name, plain id, not in the list that
      moves with the music (it comes with that off, so `beats_per_cycle` is `None`).
    - `project/dial_tests.rs`: added to the list, first as in `ALL`; default in 0 to 1, ASCII label.
-   - `flashing.rs`: held at 8, above the 1.2 asked for; no warning at 1.1; 32 beats is over its 8.
+   - `flashing.rs`: no rate of its own, so no warning at any speed; 32 beats is over its 16.
    - `flash_tests.rs`: one opening and one shutting in any two seconds at the fastest.
    - `wall_tests.rs`: at 12 s it has just begun to shut, at 20 s it has just shut, both smooth;
      256 square when nothing says where it is shown.
@@ -110,8 +102,6 @@ Shared tests it meets: `cargo nextest run -p lumap-core looks project::`,
 - `the_same_moment_...` and the "clear" equality want bytes to match exactly between two drawings.
 - `library/mod.rs` `render_dialled`: every look with a dial replaces the same placeholder, so the
   lane will meet a small conflict there; keep every arm.
-- The rate of 0.375 is a hold chosen from the numpy counts. "A quarter of the picture", as that
-  table's words have it, never flashes that often: here it stands for any one place.
 - The alpha is written after `Canvas::paint`, as `Canvas` has one alpha for the whole picture. The
   graphics card's drawing of a partly clear look against the reference is not covered by a test.
 - Frame time is not measured. An exponential once a row; a pixel takes a sine and a few smooth steps.
@@ -145,3 +135,74 @@ called "Animation speed", not "Speed"; `generator/mod.rs` is 944 lines now.
 ## Line for the looks page
 
 **Unzipped**: a zip runs down the middle of a denim door, sticks half way, and opens on flat blue daylight, gold, or whatever is beneath it.
+
+## Second reading
+
+By an agent that did not write it. Read, not built or run. `rustfmt --check` and
+`scripts/todo.py check` pass. The numbers are from a new C copy of the drawing (dither, bytes and
+alpha as in the Rust), not from the Rust; its pictures were looked at, shut to open.
+
+**What was wrong.** As written, a place rose by a tenth of full light **3** times a second at speed
+10 with nothing touched, and **4** with a beat at 13 or with the dial dragged. The table's hold at speed
+8 was what kept it to 3. Three causes: the sides closed again and reopened when the pull backed up;
+the swinging tab covered and uncovered bright teeth and cloth; the roll of the cloth was brighter
+than the cloth. The rate of 0.375 was not true in the table's own terms (a quarter of the picture),
+and the warning and the project check would have printed it.
+
+**Changed, in `unzipped.rs`:**
+- While it is stuck only the pull moves (`Zip::pull`); the sides stay parted as they were
+  (`Zip::parted`). It backs up by 0.05 of the short side, not 0.1.
+- Daylight comes up behind the pull over 0.55 of the short side (`REACH_IN`, `Zip::days`), from a
+  fifth of itself (`DUSK`), so the pull backs up over what is dark already. While the zip stands open
+  it is even all the way down (`flood`). The dial's clear comes up the same way.
+- The pull shades the joined teeth to just past its tab (`SHADE`), the dark tape is wider than the
+  tab swings (`TAPE` 0.05 to 0.065), and `CREST` 0.55 to 0.5, `STEEL` and `SHOULDER` a little less.
+- `SWELL` 0.06 to 0.04: at 0.06 the blue of the sky alone passed a tenth on each beat.
+- The second pass for clear skips pixels well on the cloth.
+
+**Changed elsewhere:** `flashing.rs` has no rate for it; `fewest_beats_per_cycle` says 16, half its own
+32. Tests: at most 2, not 3; at speeds 5, 10 and -10, with sky, gold, and clear over white; the dial
+in twenty steps a second. `it_fills_any_shape_...` looks at the stuck moment, as on a square the
+light at the top is not all up at the earlier one. The drag's limit for one step of the whole picture is 0.05, not 0.03:
+twenty steps a second are three times as big as the sixty it was measured with.
+
+**The four checks**
+1. FLASH. Opening, a place goes bright tooth, shaded tooth, dark metal, light: one rise. Shutting is
+   that backwards: one more. Counted per pixel at 60 pictures a second on 48x48, 36x72, 120x20 and
+   64x36, at speeds 10, -10 and 5, sky, gold and clear (over black and over white), with no music
+   and with a beat that is any value in any picture: **2** at the worst place, and still 2 counting
+   rises of 0.08; counting red, green or blue alone it is 2 as well. The seam is in those spans.
+   A round of 16 beats at 300 a minute is speed 6.7, under the 10 counted. A seek in the song cuts
+   to another moment once: one rise.
+   The dial from end to end in twenty steps in a second: 1 rise at speed 1, 2 there and back, 2 at
+   speed 6. At speed 10 with the dial dragged to and fro it is 3 at some places, the limit; the
+   dial's own rise comes on top of the zip's two. The whole picture moves by at most 0.044 a step, a
+   place by at most 0.10 over black and 0.20 over a white picture beneath, always one way.
+2. WHITE. 0.86 x 1.04 = 0.894 of full in one part, 228 of 255, under a white tint; the palest pixel's
+   lowest part is under 170. Fully open, the light is about 43 % of a door, 41 % of a 16:9 wall, 29 %
+   of a square and 58 % of a shelf 400x40. The mean light of a door goes from 0.20 shut to 0.25 open
+   under a white tint, so it is no burst of light. What lies beneath a clear zip is its own to answer for.
+3. EASING. Each notch and the light behind the pull are smooth steps; it is shut at both ends of its
+   round, and `flood` is gone there.
+4. LOOPS. Opaque at 1.25 s: it starts to open at 1.33 s and a shut zip has no gap at all, for every
+   value of the dial (`the_dial_goes_...` compares sky and clear while shut). No red under a tint
+   without red. The frame at 0 s is all cloth. 60 looks, 64 kinds, the list of dials in `ALL`'s
+   order: read, and they agree. No `match` lacks an arm.
+
+**Clear.** The alpha is straight: the drawing divides the colour by how much of the pixel there is,
+and `software.rs` and `surface.wgsl` multiply it back. Where alpha is 0 the colour is black, so
+reading between two pixels can only darken the edge, which is dark already: no bright fringe.
+No test asks the graphics card for it.
+
+**Compiler doubts.** `Canvas::paint`'s bound gives the closure its return type, so `from_fn` after an
+early return is inferred; `&mut 0.0` is legal and no pedantic lint names it. Likeliest to be
+refused now: a type in the rise test's array of tuples (`f64::abs(speed)` is what fixes it).
+
+**Look at:** the light is dim just behind the pull and full further up, no longer one flat field until
+the zip stands open. That is the price of the flash count, and reads as the depth of the V.
+The to-do asked for flat; on a square the light is full only near the top until then.
+
+More than thirty lines are the second reader's own logic (`days`, `flood`, `parted`, `SHADE`): a
+third agent should read them.
+
+Verdict: ready for the proving lane, once that third reading is done.

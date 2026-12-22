@@ -4,13 +4,13 @@
 //! goes. Then it stands open, and zips itself shut. The dial changes what is inside, from sky
 //! through gold to clear (alpha 0), where whatever lies beneath the surface shows.
 //!
-//! What keeps it safe to look at. A place's light goes one way as an edge passes it: the cloth
-//! turns away into the dark, then teeth in shade, then the light. So the pull is dark metal and
-//! parted teeth are dim against the sky, and neither is one more brightening. The pull sticks
-//! once, and backs up once. That makes at most three brightenings of a place in any ten seconds
-//! of the look's own time, and a round of [`ROUND`] seconds; its rate in `lumap-core`'s
-//! `flashing.rs` holds the speed, and how few beats of a song a round may last. A beat lifts the
-//! light by [`SWELL`], under the tenth that counts as a flash.
+//! What keeps it safe to look at, at any speed, is the way it is drawn. A place's light goes one
+//! way as the zip opens past it: bright teeth, teeth in the shade of the pull, dark metal, then
+//! daylight that comes up slowly behind the pull ([`REACH_IN`]). Shutting is the same the other
+//! way, so a place brightens once as the zip opens and once as it shuts. While it is stuck only
+//! the pull moves, over what is dark already: the sides stay as far apart as they were. A beat
+//! lifts the light by [`SWELL`], under the tenth that counts as a flash. `lumap-core`'s
+//! `flashing.rs` says how few beats of a song a round may last.
 //!
 //! The pull always moves a notch at a time, a notch every [`BEAT`] seconds and [`BEATS`] to a
 //! round, so held on a song (*Keep the song's beat*) each beat pulls it one notch. It takes its
@@ -43,9 +43,10 @@ const NOTCHES: [f64; 13] = [
     0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.5, 0.5, 0.5, 0.6, 0.75, 0.9, 1.0,
 ];
 const SLIPS: usize = 8;
-/// How far it backs up: this share of its way, and never further than this length.
+/// How far it backs up: this share of its way, and never further than this length. The sides stay
+/// where they are, so this must be less than what the pull and its shade cover.
 const SLIP: f64 = 0.06;
-const SLIP_MOST: f64 = 0.1;
+const SLIP_MOST: f64 = 0.05;
 /// How many notches after it starts to open it begins to wag, for how many, and how far each
 /// way, in radians.
 const WAGS: f64 = 5.0;
@@ -60,8 +61,17 @@ const GAP: f64 = 0.33;
 const REACH: f64 = 0.6;
 /// How far under the pull the two sides already part.
 const LIP: f64 = 0.045;
-/// How wide the dark tape beside the teeth is, and the roll of an open side.
-const TAPE: f64 = 0.05;
+/// How far behind the pull the daylight is all there, and at most this share of the pull's way;
+/// and how bright it is right behind the pull, as a share of that.
+const REACH_IN: f64 = 0.55;
+const REACH_SHARE: f64 = 0.6;
+const DUSK: f64 = 0.2;
+/// How far under the pull its shade on the joined teeth starts to end, and where it has ended:
+/// past the tab, so a tab that swings uncovers no bright tooth.
+const SHADE: (f64, f64) = (0.23, 0.33);
+/// How wide the dark tape beside the teeth is (wider than the tab swings), and the roll of an
+/// open side.
+const TAPE: f64 = 0.065;
 const ROLL: f64 = 0.12;
 /// A tooth, along the zip: 4 % of the short side, and never under four pixels. How far it
 /// reaches past the edge of its side, and back onto it.
@@ -71,7 +81,7 @@ const ROOT: f64 = 0.036;
 /// The pull's body: how far it reaches either way along the zip, and half its width at the top
 /// and at the bottom.
 const BODY: f64 = 0.045;
-const SHOULDER: f64 = 0.075;
+const SHOULDER: f64 = 0.07;
 const WAIST: f64 = 0.053;
 /// The tab that hangs from it: where it hangs from, its middle from there, half its length and
 /// half its width, and how round its corners are.
@@ -80,21 +90,22 @@ const TAB_MIDDLE: f64 = 0.075;
 const TAB_HALF: (f64, f64) = (0.085, 0.036);
 const TAB_ROUND: f64 = 0.02;
 
-/// How bright the cloth is, the roll where it catches the light, and where it turns away.
+/// How bright the cloth is, the roll before it turns away (no brighter, or it would be one more
+/// brightening), and where it has turned away.
 const CLOTH: f64 = 0.5;
-const CREST: f64 = 0.55;
+const CREST: f64 = 0.5;
 const DARK: f64 = 0.15;
 const TAPE_LIGHT: f64 = 0.2;
-/// Teeth joined, and in shade once they have parted.
+/// Teeth joined, and in the shade of the pull or parted.
 const TOOTH_LIGHT: f64 = 0.86;
 const TOOTH_SHADE: f64 = 0.34;
 /// What is inside: a light blue sky and gold, both well short of white.
 const SKY: [f64; 3] = [0.42, 0.66, 0.86];
 const GOLD: [f64; 3] = [0.86, 0.64, 0.26];
 const BRASS: [f64; 3] = [0.86, 0.68, 0.32];
-const STEEL: [f64; 3] = [0.32, 0.33, 0.35];
+const STEEL: [f64; 3] = [0.28, 0.29, 0.31];
 /// How much brighter all of it is on a beat.
-const SWELL: f64 = 0.06;
+const SWELL: f64 = 0.04;
 
 /// Draws the zip at time `t`, with its dial at `dial` (`None`: sky inside).
 pub(super) fn draw(
@@ -117,9 +128,10 @@ pub(super) fn draw(
     let drawn = Arc::clone(&zip);
     let mut frame = c.paint([1.0, 1.0, 1.0, color[3]], move |x, y| {
         let (cloth, open) = drawn.pixel(x, y);
-        let shown = open * (1.0 - clear);
+        let day = drawn.day(x, y);
+        let shown = open * (1.0 - clear) * (DUSK + (1.0 - DUSK) * day);
         // How much of the pixel there is at all: the colour is what that much is painted.
-        let there = 1.0 - open * clear;
+        let there = 1.0 - open * clear * day;
         if there <= 0.0 {
             return [0.0; 3];
         }
@@ -130,18 +142,21 @@ pub(super) fn draw(
         let wide = c.w as usize * 4;
         for (y, row) in (0..c.h).zip(frame.rgba.chunks_exact_mut(wide)) {
             for (x, pixel) in (0..c.w).zip(row.chunks_exact_mut(4)) {
-                let (_, open) = zip.pixel(x, y);
-                if open > 0.0 {
-                    pixel[3] = (f64::from(pixel[3]) * (1.0 - open * clear)).round() as u8;
+                let (_, b, gap) = zip.place(x, y);
+                if b.abs() > gap + zip.px {
+                    continue;
                 }
+                let gone = zip.pixel(x, y).1 * clear * zip.day(x, y);
+                pixel[3] = (f64::from(pixel[3]) * (1.0 - gone)).round() as u8;
             }
         }
     }
     frame
 }
 
-/// How far down its way the pull is at time `t`, 0 to 1, on a way `far` long.
-fn way(t: f64, far: f64) -> f64 {
+/// How far down its way the pull is at time `t`, 0 to 1, when it backs up by `slip` of its way.
+/// With no slip, how far down the sides have parted.
+fn way(t: f64, slip: f64) -> f64 {
     let beat = t.rem_euclid(ROUND) / BEAT;
     // Which notch it is on, and how much of it is done: it moves, then rests a moment.
     let notch = |since: f64| (since.floor(), smoothstep(0.0, 0.8, since.fract()));
@@ -149,7 +164,7 @@ fn way(t: f64, far: f64) -> f64 {
         let (k, done) = notch(beat - OPENS);
         let at = |k: usize| {
             if k == SLIPS {
-                NOTCHES[k] - SLIP.min(SLIP_MOST / far)
+                NOTCHES[k] - slip
             } else {
                 NOTCHES[k]
             }
@@ -166,6 +181,13 @@ fn way(t: f64, far: f64) -> f64 {
     }
 }
 
+/// How much of the daylight has come in where the pull has not left room for it, at time `t`: none
+/// but while the zip stands open.
+fn flood(t: f64) -> f64 {
+    let beat = t.rem_euclid(ROUND) / BEAT;
+    smoothstep(OPEN - 1.0, OPEN + 1.0, beat) * smoothstep(CLOSES + 1.0, CLOSES - 1.0, beat)
+}
+
 /// How far the tab swings to one side at time `t`, in radians: once each way while it is stuck.
 fn wag(t: f64) -> f64 {
     let since = t.rem_euclid(ROUND) / BEAT - OPENS - WAGS;
@@ -176,11 +198,11 @@ fn wag(t: f64) -> f64 {
     WAG * (TAU * since / WAG_LASTS).sin() * ends
 }
 
-/// How far each side stands back from the middle at `a` along the zip, with the pull at `pull`.
-fn gap(a: f64, pull: f64) -> f64 {
-    // Nothing at all while the pull is at its top stop: shut is shut.
-    let lip = LIP * smoothstep(0.0, 0.06, pull - STOP);
-    let behind = (pull + lip - a.max(STOP)).max(0.0);
+/// How far each side stands back from the middle at `a` along a zip parted down to `parted`.
+fn gap(a: f64, parted: f64) -> f64 {
+    // Nothing at all while it is parted no further than its top stop: shut is shut.
+    let lip = LIP * smoothstep(0.0, 0.06, parted - STOP);
+    let behind = (parted + lip - a.max(STOP)).max(0.0);
     GAP * (1.0 - (-behind / REACH).exp())
 }
 
@@ -198,12 +220,16 @@ struct Zip {
     wide: bool,
     /// One pixel, in the square measure.
     px: f64,
-    /// Where the pull is along the zip.
+    /// Where the pull is along the zip, and how far down the sides have parted: the same but
+    /// while the pull backs up.
     pull: f64,
+    parted: f64,
     /// The sine and cosine of the tab's swing.
     swing: (f64, f64),
     /// How far each side stands back at each row (each column of a wide picture).
     gaps: Vec<f64>,
+    /// How much of the daylight has come up at each row, 0 to 1.
+    days: Vec<f64>,
     /// How long one tooth's place is.
     tooth: f64,
     /// The cloth's colour, and how much of each part any other colour keeps: the metal and the
@@ -218,15 +244,20 @@ impl Zip {
         let (long, count) = if wide { (c.ax, c.w) } else { (c.ay, c.h) };
         // `long` is at least 1, so there is always some way to go.
         let far = long - 2.0 * STOP;
-        let pull = STOP + way(t, far) * far;
+        let pull = STOP + way(t, SLIP.min(SLIP_MOST / far)) * far;
+        let parted = STOP + way(t, 0.0) * far;
+        let (reach, flood) = (REACH_IN.min(REACH_SHARE * far), flood(t));
+        let along = |i: u32| (f64::from(i) + 0.5) * c.px;
         let tint: [f64; 3] = std::array::from_fn(|i| f64::from(color[i].clamp(0.0, 1.0)));
         Self {
             wide,
             px: c.px,
             pull,
+            parted,
             swing: wag(t).sin_cos(),
-            gaps: (0..count)
-                .map(|i| gap((f64::from(i) + 0.5) * c.px, pull))
+            gaps: (0..count).map(|i| gap(along(i), parted)).collect(),
+            days: (0..count)
+                .map(|i| smoothstep(0.0, 1.0, (parted + LIP - along(i)) / reach + flood))
                 .collect(),
             tooth: TOOTH.max(4.0 * c.px),
             tint,
@@ -234,13 +265,25 @@ impl Zip {
         }
     }
 
+    /// Where a pixel is along the zip and across it from its middle, and how far each side stands
+    /// back there.
+    fn place(&self, x: u32, y: u32) -> (f64, f64, f64) {
+        let (row, column) = if self.wide { (x, y) } else { (y, x) };
+        let a = (f64::from(row) + 0.5) * self.px;
+        let b = (f64::from(column) + 0.5) * self.px - 0.5;
+        (a, b, self.gaps[row as usize])
+    }
+
+    /// How much of the daylight has come up at a pixel, 0 to 1.
+    fn day(&self, x: u32, y: u32) -> f64 {
+        let row = if self.wide { x } else { y };
+        self.days[row as usize]
+    }
+
     /// Everything but the light inside at a pixel: its colour, already scaled by how much of the
     /// pixel it covers, and how much of the pixel is open.
     fn pixel(&self, x: u32, y: u32) -> ([f64; 3], f64) {
-        let (row, column) = if self.wide { (x, y) } else { (y, x) };
-        let gap = self.gaps[row as usize];
-        let a = (f64::from(row) + 0.5) * self.px;
-        let b = (f64::from(column) + 0.5) * self.px - 0.5;
+        let (a, b, gap) = self.place(x, y);
         // How far onto its side the point is from that side's edge; negative in the gap.
         let on = b.abs() - gap;
         // No line of light down a zip that is shut.
@@ -254,7 +297,8 @@ impl Zip {
         rgb = rgb.map(|part| part * (1.0 - open));
         if on.abs() < ROOT + self.px {
             let share = self.teeth(a, b, gap);
-            let lit = TOOTH_LIGHT + (TOOTH_SHADE - TOOTH_LIGHT) * smoothstep(0.0, 0.06, gap);
+            let clear_of = smoothstep(SHADE.0, SHADE.1, a - self.parted);
+            let lit = TOOTH_SHADE + (TOOTH_LIGHT - TOOTH_SHADE) * clear_of;
             lay(&mut rgb, &mut open, self.metal(BRASS, lit), share);
         }
         let below = a - self.pull;

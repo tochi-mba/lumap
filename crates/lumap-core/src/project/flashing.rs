@@ -61,9 +61,6 @@ impl GeneratorKind {
             Self::Scan | Self::Wireframe => 0.6,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.
             Self::Noise => 0.4,
-            // Its opening edge brightens a place at most three times in eight seconds: stuck half
-            // way it goes over the same places again.
-            Self::Unzipped => 0.375,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,
             _ => return None,
@@ -90,9 +87,13 @@ impl GeneratorKind {
 
     /// The fewest beats of a song one cycle may last when the kind keeps the beat, so that a
     /// kind that flashes more than once in a cycle still flashes at most once a beat. Zero for
-    /// every other kind.
+    /// every other kind but one: *Unzipped* is drawn so that a place brightens at most twice a
+    /// round, and a round of four bars at the least keeps those apart on any song.
     #[must_use]
     pub fn fewest_beats_per_cycle(self) -> f64 {
+        if self == Self::Unzipped {
+            return 16.0;
+        }
         let flashes = self
             .cycle()
             .zip(self.flashes_per_second(1.0))
@@ -176,7 +177,9 @@ mod tests {
         assert_eq!(GeneratorKind::Scan.fewest_beats_per_cycle(), 3.0);
         assert_eq!(GeneratorKind::Disco.fewest_beats_per_cycle(), 0.0);
         assert_eq!(GeneratorKind::Radar.fewest_beats_per_cycle(), 0.0);
-        assert_eq!(GeneratorKind::Unzipped.fewest_beats_per_cycle(), 8.0);
+        // Four bars at the least for a zip to open and shut, though it is no flash.
+        assert_eq!(GeneratorKind::Unzipped.fewest_beats_per_cycle(), 16.0);
+        assert_eq!(GeneratorKind::Unzipped.flashes_per_second(10.0), None);
         for kind in GeneratorKind::ALL {
             if let Some((_, beats)) = kind.cycle() {
                 assert!(beats >= kind.fewest_beats_per_cycle(), "{kind:?}");
