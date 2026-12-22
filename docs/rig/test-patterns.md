@@ -1,18 +1,36 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [edge-blending.md, ../design/corner-pin.md]
 ---
 # Test patterns
 
 Put a grid, colour bars or plain white on a projector while you set it up.
 
-Test patterns are per projector, all in the one **Test pattern** picker: off, grid, crosshair,
-colour bars, grey steps, blend check, checker and black. The choice is saved in the project and
-never shown in show mode. A pattern reaches the wall through the projector's window; while
-that is closed the inspector offers *Play the room on the wall*.
+**Before you start:** the projector is [on its display](projectors.md).
 
-The patterns under *Set up* in the [content library](../design/library.md#light-and-set-up) are
-another way to put one up for a moment: they are not saved, and `Esc` takes them off. Only one of
-the two is up at a time: a pattern chosen here takes a Set up pattern off first.
+1. In Rig, click the projector.
+2. Under **Calibration**, choose a pattern in **Test pattern**.
+3. If lumap says that this projector's window is closed, press **Open its window**.
+4. When you are done, press **Take it away**, or choose **Off**.
 
-A scan takes a Set up pattern off before it starts, so it is never in the scan.
+**You should see:** the pattern on the wall, and its name on the projector's card. It stays up until you take
+it away. It never shows during a show.
+
+| Pattern | Use it to |
+| --- | --- |
+| **Grid** | Straighten and square the picture |
+| **Crosshair** | Find the middle and the corners |
+| **Colour bars** | Compare the colours of two projectors |
+| **Grey steps** | Match the greys. **Match the greys** beside the picker puts the same one up |
+| **Blend check (white)** | See a [seam](edge-blending.md): any band in flat white comes from the blend |
+| **Checker** | Focus the lens |
+| **Black** | See how dark the projector gets |
+
+**If it goes wrong:**
+
+- The picker is greyed out: a show is running. Stop it first.
+- Your pattern has gone: another one replaced it. Only one is up at a time.
+
+**Note:** the patterns under **Set up** in the [Library](../design/library.md#light-and-set-up) are another
+way to put one up for a moment. They are not saved, and `Esc` takes them off. Choosing a pattern here takes a
+Set up pattern off first, and a scan takes one off before it starts.
