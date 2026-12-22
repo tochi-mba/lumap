@@ -45,8 +45,8 @@ Takes about 15 minutes. Do not look into the projector's lens.
   (it made one thing of everything). Send the scan.
 - A cluttered shelf that became one big dark shape with smoke only round the outside.
 - Smoke in stripes that crawl or step, or too faint to see: try it dark, with a lamp on, and on the
-  weakest projector you have. A streak's head should give about an eighth of the projector's full
-  light, and its tail much less.
+  weakest projector you have. A streak's head should give about a fifteenth of the projector's
+  full light, and its tail less.
 - Note: a short film from the sofa, the scan's folder, and the newest log.
 
 ## Edge cases to poke

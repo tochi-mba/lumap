@@ -162,7 +162,7 @@ it, with small eddies that leave one side and then the other. Look for the wake 
   finds people by the shadow they make in the rest of the picture, so with nothing but Wind Tunnel on
   a dark wall it may not find them.
 - The light is slow on purpose: no place brightens or dims fast enough to flash, at any speed. It is
-  never full white, and dimmer still on a pale wall. A new tint fades in over about three seconds.
+  never full white, and dimmer still on a pale wall. A new tint fades in over a few seconds, seven at most.
 - With no scan, or a scan that found no things, the smoke runs straight across.
 - Take it off and it goes dark at once; it has no fade of its own at the end yet.
 

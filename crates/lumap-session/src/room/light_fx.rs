@@ -331,9 +331,9 @@ mod tests {
                     .chunks_exact(4)
                     .map(|p| f32::from(p[0].max(p[1]).max(p[2])) * f32::from(p[3]) / 255.0)
                     .collect();
-                // 0.45 of full light a second is 3.8 of 255 a frame, and 8 bits round twice.
+                // 0.18 of full light a second is 1.53 of 255 a frame, and 8 bits round twice.
                 for (now, was) in light.iter().zip(&last) {
-                    assert!((now - was).abs() <= 3.83 + 2.0, "{was} to {now}");
+                    assert!((now - was).abs() <= 1.53 + 2.0, "{was} to {now}");
                 }
                 top = light.iter().copied().fold(top, f32::max);
                 last = light;
@@ -345,8 +345,9 @@ mod tests {
 
     #[test]
     fn two_wind_tunnels_on_one_wall_are_together_no_brighter_and_no_faster_than_one() {
+        // A projector no other test draws for, and far from the clock their threads go by.
         let mut inputs = Inputs {
-            scan: Some(scan()),
+            scan: Some(Arc::new(crate::scan::leaning_scan("two winds"))),
             ..Inputs::default()
         };
         let tuning = RoomTuning {
@@ -354,13 +355,16 @@ mod tests {
             ..RoomTuning::default()
         };
         let k = kind(RoomEffect::WindTunnel, tuning);
-        // Far from the clock any other test's threads go by.
         let start = Instant::now() + Duration::from_secs(7200);
         let mut states = [State::default(), State::default()];
+        let mut alone = State::default();
         let mut last: Vec<f32> = Vec::new();
         let mut top = 0.0f32;
         for i in 0..150u32 {
             let t = f64::from(i) / 30.0;
+            // The same smoke from one that shares with nobody.
+            inputs.signals.at = None;
+            let one = render_room(&k, &inputs, &mut alone, 1.0 / 30.0, t, 0);
             inputs.signals.at = Some(start + Duration::from_secs_f64(t));
             // The most two layers can give: their light added up.
             let mut sum = vec![0.0f32; 106 * 60];
@@ -370,9 +374,14 @@ mod tests {
                     *s += f32::from(p[0].max(p[1]).max(p[2])) * f32::from(p[3]) / 255.0;
                 }
             }
-            // The first of them drew one frame before it knew of the other: a frame's light.
+            // Each of the two is rounded to 8 bits twice.
             for (now, was) in sum.iter().zip(&last) {
-                assert!((now - was).abs() <= 3.83 + 4.0, "{was} to {now} at {i}");
+                assert!((now - was).abs() <= 1.53 + 4.0, "{was} to {now} at {i}");
+            }
+            // Those roundings and its own come to 3, and light too faint to draw to 1.
+            for (two, p) in sum.iter().zip(one.rgba.chunks_exact(4)) {
+                let one = f32::from(p[0].max(p[1]).max(p[2])) * f32::from(p[3]) / 255.0;
+                assert!(*two <= one + 4.0, "{two} for {one} at {i}");
             }
             top = sum.iter().copied().fold(top, f32::max);
             last = sum;

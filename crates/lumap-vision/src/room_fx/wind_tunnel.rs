@@ -62,18 +62,19 @@ const WAKE: f32 = 13.0;
 const EDDY_SPIN: f32 = 0.7;
 
 /// The fastest a pixel may brighten or dim, in shares of full light a second. A flash is up
-/// and down again by a tenth or more; at this pace one takes 0.44 s in the frame's own
-/// numbers, and a third of a second in the light they give (which rises up to 1.32 times as
-/// fast at [`PEAK`]), so no place on the wall can flash more than three times a second.
-const RATE: f32 = 0.45;
+/// and down again by a tenth of full light or more. That takes the least where the wall is
+/// brightest, over a white picture (dark smoke) or added to one: 0.045 of the frame's numbers
+/// each way, 0.039 as 8 bits round it. So one takes 0.43 s, and no place on the wall can flash
+/// more than 2.3 times a second (2.6 while the tint moves too), whatever is under the smoke.
+const RATE: f32 = 0.18;
 /// The fastest a channel of the tint may change, a second. What it moves the light by, at most
 /// this times [`PEAK`], is taken off what the smoke may use of [`RATE`] meanwhile.
-const TINT_RATE: f32 = 0.3;
+const TINT_RATE: f32 = 0.15;
 /// The fastest light leaves a person: from [`PEAK`] to nothing in a quarter of a second.
 const FALL: f32 = 2.6;
 /// Seconds a place stays dark after a person was last seen there. Light that fell at [`FALL`]
-/// takes this long and a sixth of a second more to be a tenth up again, so a mask that
-/// flickers makes less than two flashes a second.
+/// takes this long and a fifth of a second more, at the least, to be a tenth up again, so a
+/// mask that flickers makes less than two flashes a second.
 const KEEP_OFF: f32 = 0.6;
 /// The brightest a pixel is, of full light; half this where the wall is pale.
 const PEAK: f32 = 0.66;

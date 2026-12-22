@@ -211,3 +211,67 @@ over tuples in `Wind::share` (`light_fx.rs`); the closures `lights` and `is_red`
 With the Tesla arcs branch (`worktree-agent-a84f8290395d12e95`): both add the same `LiveSignals::at`; here
 `moments.rs` fills it, there `room.rs` does, and one of the two can go. Expect conflicts in `light_fx.rs` (the
 imports, `render`).
+
+## Third reading 2026-12-22
+
+By an agent that wrote neither part; it read the second reader's commit (2c69e7b0) only. Nothing was compiled or
+run in Rust. "Model" is the second reader's Python port with the numbers below. This section replaces every 0.45,
+0.3, 2.97 and 3.4 s above.
+
+**(a) The limit.** What reaches the wall is tint times alpha, and it is held as one thing: with tint `c` and alpha
+`a`, a frame moves it by `c' da + a dc`, at most `(RATE dt - PEAK moved) + PEAK moved = RATE dt`. Cap, share and the
+border's fall-off come before the limit or only take away. A person's fall is faster (2.6 a second); no rise is.
+The clock: a change of `x` needs frames whose times add up to `x / RATE`, so 1/24, 1/30 and 1/60 s come out the same,
+and a frame later than 0.1 s moves the light *less* than its time allows.
+
+- Alone on black, exactly (not by the slope at the top): light from 0.66 falls a tenth at 0.578, 0.0823 each way,
+  so 0.45 gave 2 x 0.0823 / 0.45 = 0.366 s, 2.73 a second, and 2.87 with 8-bit rounding. The 2.97 above is the
+  slope at the very top taken all the way.
+- **The second path: what is under the smoke.** The curve is steepest at white, where a tenth of light is only
+  1 - 0.9547 = 0.0453. Smoke with a dark tint over a white picture, or a layer set to Add over a bright one, works
+  there: 2 x 0.0453 / 0.45 = 0.201 s, **5.0 a second**, and 5.7 with rounding (every 8-bit chain of alpha,
+  fall-off and output was tried: the smallest swing that does it is 0.0393). That broke the rule.
+- **Fixed**: `RATE` is 0.18. Worst case over anything: 2 x 0.0393 / 0.18 = 0.437 s, **2.3 a second**; with the tint
+  moving as well one more rounding makes it 2 x 0.0353 / 0.18 = 0.392 s, 2.55. Margin 0.45 of a flash. Two sharing
+  one wall 2.3, three 2.55, four 2.87. Alone on black 1.15.
+- `TINT_RATE` had to come down with it, or `RATE - PEAK x TINT_RATE` goes below 0 and `clamp` panics:
+  0.15 x 0.66 = 0.099 of 0.18. A whole channel takes 6.7 s.
+- **What it costs.** The smoke is dimmer: in the model (640 by 360) a streak's head at the default intensity gives
+  6.5 % of full light, where it gave 12 % at 0.45. If that cannot be seen, the way back is to hold only light on black
+  (0.37 gives 2.4 a second there, but 4.7 over white), which is the lead's to choose, or a longer `TRAIL`.
+
+**(b) Off a person.** A pixel shown to be a person is dark within 0.66 / 2.6 = 0.25 s, inside the 0.6 s hold, and
+the hold starts again with each picture that shows them. So from one rise to the next is at least 0.6 s and the rise
+itself, 0.0353 / 0.18 = 0.196 s: 0.8 s, 1.25 a second, however a person sways. An ordinary fall is under 0.22 s, less
+than the hold, so mixing the two is never faster than (a). Dark smoke that leaves a person over a bright picture is
+a rise, and has the same 0.8 s.
+
+**(c) The share.** The list is one static for the process, keyed by the scan's projector, not by wall: two walls lit
+by one projector share (dimmer than need be, never brighter), two projectors do not. With no scan the key is empty, so
+those all share. The share is 1 / n and counts itself, so it is never 0 and nothing stands still or goes black for
+good; one that is dropped leaves at once, one that rests or whose thread hangs is forgotten after 0.5 s. Not covered:
+*one* Wind Tunnel source on two surfaces that overlap is one thread and two layers of light; one that is still drawn
+but cannot be seen (a tint with no alpha) keeps its share; one that wakes after a rest shows its old picture for a
+frame at full light, a cut like any layer that is switched on.
+
+**(d) The do-nothing arm.** No path reaches it: `render` sends every effect that `draws` or `owns` names elsewhere, the
+other seven have arms, and 5 + 4 + 7 is all 16. A new effect nobody draws would panic in a debug build, first in the
+tests that loop over `RoomEffect::ALL` (`border_tests`, `moments_tests`). A release build has no such check: the source
+keeps the picture it had, black if it is new. What was lost: the compiler no longer names a new effect that is missing.
+Left as it is, for the 1000-line limit.
+
+**(e) and (f) The tests**, against the model:
+
+- The flash count now counts rises in any one second, not half the turns, also over white, and the tint's alpha is
+  switched 3.75 times a second. Without the limiter it counts 5, with the old 0.45 it counts 4 over white, with 0.18
+  one: it can fail. The person's half flickers every 60 frames, not 40, since of 40 only 15 are free of the hold
+  (15 x 1.53 = 23, under the 25.5 the test asks for).
+- `two_wind_tunnels_...` passed its picture part without the share once the light was slower. It is now held against
+  one that shares with nobody, and has a projector name of its own.
+- `half_a_share_...` is held against a whole one: with only the pace halved it is 27 over in the model.
+- The tint test did not see whether the tint is paid for. It now reads the one frame where both move.
+- Session numbers: 0.18 x 255 / 30 = 1.53 a frame, in place of 3.83. No limit was loosened.
+- The brightest pixel on a grey wall is 80 in the model, against the 60 its test asks for; on a pale one 51 against 20.
+
+**For the lane**: the same commands. Most likely to fail to compile now: the zipped pixels in `half_a_share_...`, and
+`one` (a frame, then a number) in `two_wind_tunnels_...`.
