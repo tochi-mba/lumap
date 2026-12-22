@@ -13,7 +13,8 @@ reviews it, and it is built and tested before it lands.
 
 Written already, not run (docs/plans/untested/osc-on-the-network-asks-who.md): OSC never starts
 a recording, from this computer or another, and says why; a frame runs at most eight of GO, Back,
-stop, pause, resume and seek, with Blackout first and outside that.
+resume and seek, with Blackout first and outside that. A stop or pause runs in the frame it
+arrives and drops every GO before it that has not run.
 
 What is true today, by reading. OSC listens on this computer only until *Accept messages from
 other devices on this network* is ticked (`osc_lan` in `lumap-session/src/settings.rs`,
@@ -44,10 +45,15 @@ Still to do, in this order, each a change of its own:
    the wall*, off: without it `/notify`, `/notify/<topic>` and every value that is text shown on
    the wall are refused with a sentence. Take the addresses from one function beside
    `owner_only_address`, with a test that every text address in `OSC_ADDRESSES` is in it.
-4. **A rule cannot do for OSC what OSC may not.** A rule the owner made with `/record/start` as
-   its action can be set off by an OSC `/notify` or GO. See item 6 of
-   `recorder-leftovers-are-its-own`, which owns the other ways to start a recording without a
-   person.
+4. **A switch for this computer's own controllers.** OSC may not start a recording from this
+   computer either, for now: the queue does not know who sent a message. Somebody who starts one
+   from a Stream Deck through Bitfocus Companion lost that button (a MIDI button, `R` and the phone
+   remote still work). Once 1 is there, a message from this computer can be told apart: *Programs on
+   this computer may start a recording*, off, in Settings and never in the show file. A program is
+   not a person (D2, D12), so ask the lead before writing it. From the network: never.
+
+The other ways to start a recording without a person, a rule that an OSC message sets off among
+them, are `a-recording-starts-only-from-a-person`.
 
 Tests go through the real UDP server. Loopback is always allowed, so the check itself takes an
 address and is tested with one that is not this computer's.

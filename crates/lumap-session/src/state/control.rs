@@ -48,16 +48,24 @@ fn recording_asked(verb: &str, value: &ParamValue) -> Option<Ask> {
     }
 }
 
+/// What `patch` asks of the recorder, when it is for the recorder.
+fn asked_of_the_recorder(patch: &ParamPatch) -> Option<Ask> {
+    match patch.address.segments() {
+        [first, verb] if first == "record" => recording_asked(verb, &patch.value),
+        _ => None,
+    }
+}
+
 /// Whether `patch` could start a recording through the camera: it asks the recorder for
 /// anything but a stop. A toggle counts whether or not one is running, so nothing here depends
 /// on what the recorder is doing at that moment.
 pub(super) fn starts_a_recording(patch: &ParamPatch) -> bool {
-    match patch.address.segments() {
-        [first, verb] if first == "record" => {
-            recording_asked(verb, &patch.value).is_some_and(|ask| ask != Ask::Stop)
-        }
-        _ => false,
-    }
+    asked_of_the_recorder(patch).is_some_and(|ask| ask != Ask::Stop)
+}
+
+/// Whether `patch` stops a recording and can do nothing else.
+pub(super) fn ends_a_recording(patch: &ParamPatch) -> bool {
+    asked_of_the_recorder(patch) == Some(Ask::Stop)
 }
 
 impl Editor {

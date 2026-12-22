@@ -55,7 +55,7 @@ To make again, not done: `cargo xtask reference` (`docs/reference/osc.md`), then
   sent a message, and a message is not a person. Somebody who starts recordings from a Stream Deck
   through Bitfocus Companion loses that button; a MIDI button or `R` still works. For the lead.
 - A toggle is refused while a recording runs as well: `/record/stop` is the way to stop.
-- A stop, pause or Back behind more than seven other transport messages now waits a frame or more.
+- (Changed in the second reading.) A stop, pause or Back waited behind other transport messages.
 - GO messages still waiting when another show is opened are dropped with the old editor, as before;
   with the lower bound more can be waiting.
 - `[first, verb] if first == "record"` in `starts_a_recording`: a `&String` against a `&str`.
@@ -68,3 +68,45 @@ To make again, not done: `cargo xtask reference` (`docs/reference/osc.md`), then
 
 Who is sending, the list of allowed senders, the yes for words on the wall (each designed there, none
 written), and a rule that an OSC message sets off. The rest of the audit became five to-dos.
+
+## Second reading 2026-12-22
+
+Read, not built and not run: the whole diff, what it uses, `lumap-control`'s OSC reader, `rosc`
+0.11.4's decoder, and everything that sets `record_ask`.
+
+**The refusal holds, by reading.** Only `/record/<verb>` reaches the recorder. Patterns, a trailing
+slash and `//` are refused by the server, which matches no patterns; other cases and longer addresses
+are unknown addresses. Only the first value counts, nested bundles are flattened, and there is no
+recording parameter in the project. A toggle is refused in both directions, so it cannot stop a
+recording either; the answer now says "Send /record/stop to stop one". The `&String` guard and the
+`Vec` against slice comparison should compile.
+
+**Changed here:**
+
+- A stop did wait behind GOs, and those ran first. Now `/cue/stop` and `/cue/pause` run in the frame
+  they arrive, and every GO and resume sent before them that has not run is dropped. Back drops them
+  too, but starts a cue itself, so at most eight a frame run and more of them wait. Seeks are kept.
+- `/record/stop` and `/record/active 0` were ordinary messages: behind a flood of faders they waited
+  and could be thrown away. They run in the frame they arrive now, right after a blackout.
+- Four new tests: `no_spelling_of_a_recording_gets_past_osc`,
+  `a_recording_is_stopped_in_one_frame_behind_a_flood_of_faders`,
+  `a_stop_behind_forty_gos_stops_the_show_in_one_frame_and_no_go_runs_after_it`,
+  `what_a_stop_a_pause_and_a_back_drop_from_the_queue`.
+- `a_go_never_runs_before_the_seek_sent_ahead_of_it` ended with a stop, which now drops its GO: it ends
+  with a resume instead, and still wants the exact order.
+- The other ways to start a recording moved to `a-recording-starts-only-from-a-person` (priority 1).
+
+The two older tests that count with the new bound still ask for exact numbers; neither is looser.
+`docs/reference/osc.md` was not edited by hand.
+
+**For the lead:** a GO and a Back that arrive together now go back one cue further than before, since
+the GO never runs. That is the rule as decided; a pause and a stop have no such effect.
+
+**For the lane, first:** `cargo xtask reference`, then `cargo xtask docs`, then
+`cargo nextest run -p lumap-session --all-features --no-fail-fast -E 'test(/osc|flood|refus|blackout|queue|seek|recording|stop|pause/)'`,
+then the `lumap-app` tests and the clippy line above.
+
+Most likely to fail to compile: `take_for_frame` (the `newest` closure borrows `all` until the loop
+moves it); the `frame` and `patch` closures in the last new test (borrowed text in a tuple); the
+`tagged` closure in `no_spelling_of_a_recording_gets_past_osc`. Most likely to fail when run: the count
+of 14 there, and `is_fading` once paused in the forty-GO test.

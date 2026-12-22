@@ -200,10 +200,7 @@ fn the_queue_keeps_the_transport_and_lets_the_oldest_faders_go() {
     assert_eq!(let_go, 15);
     assert_eq!(waiting.len(), OSC_WAITING_MAX);
     assert_eq!(
-        waiting
-            .iter()
-            .filter(|p| urgency(p) == Urgency::Transport)
-            .count(),
+        waiting.iter().filter(|p| urgency(p) == Urgency::Go).count(),
         5,
         "no GO was let go"
     );
@@ -578,7 +575,7 @@ fn a_go_never_runs_before_the_seek_sent_ahead_of_it() {
     waiting.extend((0..200_u32).map(|i| patch("/cue/seek", f64::from(i))));
     waiting.push_back(patch("/cue/go", 1.0));
     waiting.push_back(patch("/cue/seek", 7.0));
-    waiting.push_back(patch("/cue/stop", 1.0));
+    waiting.push_back(patch("/cue/resume", 1.0));
     let (run, let_go) = take_for_frame(&mut waiting);
     let line: Vec<(String, ParamValue)> = run
         .iter()
@@ -591,7 +588,7 @@ fn a_go_never_runs_before_the_seek_sent_ahead_of_it() {
             ("/cue/seek", 199.0),
             ("/cue/go", 1.0),
             ("/cue/seek", 7.0),
-            ("/cue/stop", 1.0)
+            ("/cue/resume", 1.0)
         ]
         .map(|(a, v)| (a.to_string(), ParamValue::Number(v))),
         "a scrub is its newest place, and the order is the one sent"
@@ -624,7 +621,7 @@ fn osc_never_starts_a_recording_and_says_why() {
     let why = |address: &str| {
         format!(
             "{address} is refused: only a person can start a recording, on this computer or on the \
-             phone remote. /record/stop works"
+             phone remote. Send /record/stop to stop one"
         )
     };
     let tries = [
@@ -686,4 +683,146 @@ fn osc_may_always_stop_a_recording() {
     e.poll_osc();
     assert_eq!(e.record_ask, Some(Ask::Stop));
     assert_eq!(e.bus.osc_refused().total(), 1);
+}
+
+#[test]
+fn no_spelling_of_a_recording_gets_past_osc() {
+    let (mut e, client, addr) = osc_editor();
+    // A message whose values are all in its type tags: T is on, F is off.
+    let tagged = |address: &str, tags: &[u8; 4]| {
+        let mut out = message(address, None);
+        out.truncate(out.len() - 4);
+        out.extend_from_slice(tags);
+        out
+    };
+    let read = [
+        tagged("/record/active", b",T\0\0"),
+        // Of two values the first counts.
+        tagged("/record/active", b",TF\0"),
+        message("/record/active", None),
+        message("/record/active", Some("1")),
+        message("/record/active", Some(" ON ")),
+        rosc_packet("/record/active", 0.4),
+        message("/record/toggle", Some("stop")),
+        // Not the recorder's addresses at all.
+        message("/Record/Start", None),
+        message("/record/start/now", None),
+    ];
+    // Patterns are not matched, and an empty part is no address.
+    let unread = [
+        "/record/*",
+        "/record/{start,toggle}",
+        "/rec?rd/start",
+        "/record/start/",
+        "//record/start",
+    ];
+    let all: Vec<Vec<u8>> = unread
+        .iter()
+        .map(|address| message(address, None))
+        .chain(read.iter().cloned())
+        .collect();
+    // In a bundle inside a bundle.
+    client.send_to(&bundle(&[bundle(&all)]), addr).unwrap();
+    wait_for(&mut e, read.len());
+    assert_eq!(e.poll_osc(), 0);
+    assert_eq!(e.record_ask, None);
+    assert_eq!(e.bus.osc_refused().total(), 14, "each one refused");
+}
+
+#[test]
+fn a_recording_is_stopped_in_one_frame_behind_a_flood_of_faders() {
+    for stop in [
+        message("/record/stop", None),
+        rosc_packet("/record/active", 0.0),
+    ] {
+        let (mut e, client, addr) = osc_editor();
+        let sent = flood(&client, addr);
+        client.send_to(&stop, addr).unwrap();
+        wait_for(&mut e, sent + 1);
+        e.poll_osc();
+        assert_eq!(e.record_ask, Some(Ask::Stop));
+    }
+}
+
+#[test]
+fn a_stop_behind_forty_gos_stops_the_show_in_one_frame_and_no_go_runs_after_it() {
+    for halt in ["/cue/stop", "/cue/pause"] {
+        let (mut e, client, addr) = osc_editor();
+        let ids: Vec<String> = (0..40)
+            .map(|i| e.store_cue(&format!("go{i}"), 600.0))
+            .collect();
+        e.set_param("/show/master", ParamValue::Number(0.2));
+        e.commit();
+        let now = e.sources.time();
+        assert!(e.cue_go_id(&ids[0], now));
+        assert!(e.cues.is_fading(), "a long fade is running");
+        let live = e.cues.current;
+        let mut messages: Vec<Vec<u8>> = ids[1..]
+            .iter()
+            .map(|id| message(&format!("/cue/{id}/go"), None))
+            .collect();
+        messages.push(message("/cue/go", None));
+        messages.push(message(halt, None));
+        client.send_to(&bundle(&messages), addr).unwrap();
+        wait_for(&mut e, 41);
+        assert_eq!(e.poll_osc(), 1, "{halt} and nothing else");
+        for _ in 0..10 {
+            assert!(
+                !e.cues.is_fading() || e.show_paused(),
+                "{halt}: nothing moves"
+            );
+            assert_eq!(e.cues.current, live, "{halt}: no GO ran");
+            assert_eq!(e.bus.osc_waiting(), 0);
+            assert_eq!(e.poll_osc(), 0);
+        }
+    }
+}
+
+#[test]
+fn what_a_stop_a_pause_and_a_back_drop_from_the_queue() {
+    let patch = |(addr, value): (&str, f64)| ParamPatch {
+        address: lumap_core::params::ParamAddress::parse(addr).unwrap(),
+        value: ParamValue::Number(value),
+    };
+    // What one frame runs of `sent`, and how many are left waiting.
+    let frame = |sent: Vec<(&str, f64)>| {
+        let mut waiting: VecDeque<ParamPatch> = sent.into_iter().map(patch).collect();
+        let (run, _) = take_for_frame(&mut waiting);
+        let run: Vec<String> = run.iter().map(|p| p.address.to_string()).collect();
+        (run.join(" "), waiting.len())
+    };
+    let twenty = |addr| vec![(addr, 1.0); 20];
+
+    // A GO sent after the stop is a new one, and runs.
+    let mut sent = twenty("/cue/go");
+    sent.extend([("/cue/stop", 1.0), ("/cue/go", 1.0)]);
+    assert_eq!(frame(sent), ("/cue/stop /cue/go".to_string(), 0));
+
+    // Back drops the GOs before it too.
+    let mut sent = twenty("/cue/go");
+    sent.push(("/cue/back", 1.0));
+    assert_eq!(frame(sent), ("/cue/back".to_string(), 0));
+
+    // A button let go drops nothing.
+    for released in ["/cue/pause", "/cue/back"] {
+        let mut sent = twenty("/cue/go");
+        sent.push((released, 0.0));
+        let (run, waiting) = frame(sent);
+        assert_eq!(run, ["/cue/go"; OSC_TRANSPORT_PER_FRAME].join(" "));
+        assert_eq!(waiting, 21 - OSC_TRANSPORT_PER_FRAME, "{released}");
+    }
+
+    // Many Backs are bounded, since each starts a cue; a stop behind them still runs now, and
+    // the Backs that did not run never do.
+    let mut sent = twenty("/cue/back");
+    let (run, waiting) = frame(sent.clone());
+    let backs = ["/cue/back"; OSC_TRANSPORT_PER_FRAME].join(" ");
+    assert_eq!(run, backs);
+    assert_eq!(waiting, 20 - OSC_TRANSPORT_PER_FRAME);
+    sent.push(("/cue/stop", 1.0));
+    assert_eq!(frame(sent), (format!("{backs} /cue/stop"), 0));
+
+    // A jump sent ahead of a pause still lands before it.
+    let sent = vec![("/cue/seek", 90.0), ("/cue/go", 1.0), ("/cue/pause", 1.0)];
+    assert_eq!(frame(sent), ("/cue/seek /cue/pause".to_string(), 0));
 }
