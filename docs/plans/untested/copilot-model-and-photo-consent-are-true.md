@@ -50,3 +50,45 @@ Nothing.
 - Prices: Haiku 5.5 past 100,000 prompt tokens is $0.50/$2.50, not $0.10/$0.50. `CACHE_READ_MULTIPLIER` (0.05) is
   right for Opus and Sonnet 5.5/5.6 only; Fable 5.1/5.2 is 0.025 and the other models are 0.1.
 - The room photo consent (no code attaches a photo) and the lab's camera wording and self-granted camera view.
+
+## Proved 2026-12-22
+
+Merged as 5ecdbea5. The lane did not write the change, but it did write the fixes below, and nobody
+else has read those yet.
+
+Run on this tree, before the other changes of the batch were merged:
+
+- `cargo check -p lumap-session --all-features --tests`: `Finished` in 8m 34s.
+- `cargo nextest run -p lumap-session --all-features --no-fail-fast -E 'test(/assistant|settings/)'`:
+  `117 tests run: 116 passed, 1 failed, 1748 skipped`. The failure is
+  `private_here::tests::a_show_saved_after_the_settings_file_went_loses_nothing`, on the list of tests that already
+  failed; it stops on `safety_sources` in a show file, which this change does not touch.
+- `node --test tests/remote/*.test.mjs`: `tests 220`, `pass 220`, `fail 0`.
+- Not run yet: the `lumap-app` tests this change edits (`companion_tests`, `cli_assistant`).
+
+Fixed:
+
+- Prices moved to `assistant_prices.rs` on this branch, and without rows of their own Opus 5.6 would have been priced
+  at $5/$25. Both 5.6 models are there now, cache prices too, and the old table in `assistant_loop.rs` stays gone.
+- `settings.rs` came to 1014 lines: the move is in `settings_model.rs`.
+- A settings file with an unreadable value moves the model and says both in the same start, instead of one start later.
+- `lumap scans` loaded the settings and dropped what loading said, so the notice could be lost. It prints it now.
+- The changelog said a model you chose yourself is kept, which is not so for `claude-opus-5-5`. The guide said accounts
+  with zero data retention cannot use 5.6; Anthropic's page says that not every such organization is eligible.
+
+Review:
+
+- Read on Anthropic's public pages on 2026-12-22, not only reported by the writer: the 5.6 prices with their cache
+  prices, both models in the refusal-fallback lists, and the ids.
+- Would each test fail without the change? Yes for the move, the fallback list, the default model and the Opus 5.6
+  price. The Sonnet 5.6 input and output price would pass anyway (the general `sonnet-5` row has the same); its cache
+  price would not. `a_model_chosen_by_hand_is_kept...` guards against moving too much.
+- The rewrite: a missing file writes nothing. A held file is not written, and the notice comes back each start. A file
+  that has the marker, as any later lumap writes, is not touched. An older file loses keys this version does not know
+  and any comments, as on every save.
+- Moving a hand-picked 5.5: acceptable. The two cannot be told apart, the price is the same, it is said, and it can be
+  put back. Someone who writes 5.5 by hand into a file without the marker is moved once more.
+- The notice is in the error banner, where every settings message goes. It is not an error; a calmer place is still
+  to do.
+
+Not proved here: the two checks by hand above, and a real request to `claude-opus-5-6`.

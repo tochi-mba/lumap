@@ -72,3 +72,4 @@ Kept by the proving lanes; one line a change, newest last.
 
 | Change | Crew | Stands at | Evidence (command and its summary line) |
 |---|---|---|---|
+| copilot-model-and-photo-consent-are-true (the model half) | 1 | compiles, reviewed; `lumap-session` tests pass, `lumap-app` tests not run yet | `cargo nextest run -p lumap-session --all-features --no-fail-fast -E 'test(/assistant\|settings/)'`: 117 tests run: 116 passed, 1 failed (`private_here`, failed before) |
