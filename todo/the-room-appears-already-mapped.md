@@ -85,3 +85,5 @@ on it. Found on 2026-12-15.
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, lumap-todos): First step that can be built on today's finder: Add as separate surfaces is one undo step for each surface (add_suggestion ends in edit_named, state/objects.rs), and a finished scan leaves the show with no surfaces at all. The finder's score is about size and flatness, not about whether sides are right: do not show it as trust.
+
+Note (2026-12-22, claude/lumap-todos-1f7576): Done 2026-12-22: one press maps everything a scan found in one undo step (crates/lumap-session/src/scan/map_room.rs), places switched on and off by name or in the picture. Left: an empty show mapped without a press, the outlines held on the wall, filled faces, Choose myself, Split, Join and Margin, sizes, Sure/Check/Guess, and the phone remote.

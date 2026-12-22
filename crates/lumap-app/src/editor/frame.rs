@@ -957,6 +957,9 @@ impl LumapApp {
         if actions.review_found {
             self.review_found();
         }
+        if actions.dress_mapped {
+            self.dress_mapped();
+        }
         if actions.show_unreached {
             self.canvas.view = canvas::CanvasView::Projector;
             self.canvas.show_unreached = true;

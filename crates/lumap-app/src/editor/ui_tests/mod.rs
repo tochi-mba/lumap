@@ -316,6 +316,7 @@ mod library_menu_tests;
 mod live_safety_tests;
 mod looks_tests;
 mod looks_wrong_tests;
+mod map_room_tests;
 mod map_tests;
 mod map_toolbar_tests;
 mod mask_pin_menu_tests;

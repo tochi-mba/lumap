@@ -412,6 +412,22 @@ impl Command {
                 auth_scope: AuthScope::LocalUi,
                 camera_sensitive: false,
             },
+            Self::MapRoom { projector, .. } => CommandMeta {
+                id: "map.map_room",
+                title: "Map the room",
+                shortcut: None,
+                says: match projector {
+                    Some(id) => format!("make a surface on every place {id}'s scan found"),
+                    None => "make a surface on every place the scan found".into(),
+                },
+                place: Some("Design"),
+                live_policy: LivePolicy::RefusedLive,
+                live_refusal: Some("Leave show mode to change the surfaces."),
+                undo_mode: UndoMode::Undoable,
+                risk: Risk::StageVisible,
+                auth_scope: AuthScope::LocalUi,
+                camera_sensitive: false,
+            },
             Self::RenameSurface { old, new } => CommandMeta {
                 id: "map.rename_surface",
                 title: "Rename surface",

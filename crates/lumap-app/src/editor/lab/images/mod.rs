@@ -6,6 +6,7 @@ use super::super::LumapApp;
 use eframe::egui;
 use lumap_control::lab::{Reply, ScanImage};
 use lumap_core::geom::Vec2;
+use lumap_session::scan::map_room::{places, Doubt, Standing};
 use lumap_vision::{Gray, Rgba};
 use serde_json::{json, Value};
 use std::time::Instant;
@@ -556,11 +557,14 @@ pub fn found(app: &LumapApp, projector: &str) -> Reply {
         return Reply::Error(404, format!("{projector} has no scan."));
     };
     let (w, h) = (f64::from(scan.photo.width), f64::from(scan.photo.height));
+    // How each stands when the room is mapped: the same list "Use these" goes by.
+    let places = places(&app.editor, projector);
     let list: Vec<Value> = scan
         .found
         .iter()
+        .zip(&places)
         .enumerate()
-        .map(|(i, s)| {
+        .map(|(i, (s, place))| {
             let stretch = scan.stretch.get(i).copied().flatten();
             // How much of its outline runs along a step back in the room: high for a thing
             // that stands in front of what is behind it, whose shape should stop there.
@@ -572,6 +576,17 @@ pub fn found(app: &LumapApp, projector: &str) -> Reply {
             json!({
                 "kind": format!("{:?}", s.kind),
                 "label": s.label,
+                "name": place.name,
+                "map": match &place.standing {
+                    Standing::On => "on",
+                    Standing::Off => "off",
+                    Standing::InShow(_) => "in_show",
+                },
+                "surface": match &place.standing {
+                    Standing::InShow(id) => Some(id),
+                    _ => None,
+                },
+                "left_out_because": place.doubt.map(Doubt::words),
                 "score": s.score,
                 "depth_step": scan.steps.along(&seen),
                 // How much more the projector's pixels stretch on it than on the wall; over

@@ -5,7 +5,7 @@ use crate::state::Editor;
 use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
 use lumap_core::warp::{Quad, WarpKind};
-use lumap_vision::find::{Suggestion, SuggestionKind};
+use lumap_vision::find::Suggestion;
 use lumap_vision::wand::Outline;
 
 /// How far in, in projector pixels, the sides of a new surface that run along a step back in the
@@ -82,30 +82,6 @@ pub fn slug(label: &str) -> String {
     out
 }
 
-/// Adds a surface shaped like a suggestion: a quad pinned to its corners, a polygon or circle as
-/// a surface over its bounds with a window cut-out of its outline.
-pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, guard: Guard<'_>) {
-    let pts = guard.apply(&s.points);
-    // A name the user gave this area in the scan sheet wins over the scan's own.
-    let index = guard.scan.found.iter().position(|f| f.points == s.points);
-    let given = index.and_then(|i| editor.scans.found_name(output, i).map(slug));
-    let name = given.unwrap_or_else(|| slug(&s.label));
-    let added = match s.kind {
-        SuggestionKind::Quad if pts.len() == 4 => {
-            let q = Quad {
-                corners: [pts[0], pts[1], pts[2], pts[3]],
-            };
-            editor.add_surface_shaped(output, &name, WarpKind::Quad(q), Vec::new())
-        }
-        _ => add_bounded(editor, output, &name, &pts, true),
-    };
-    if let (Some(id), Some(i)) = (added, index) {
-        if let Some(surface) = editor.project.surface_mut(&id) {
-            crate::scan::rematch::remember_suggestion(surface, guard.scan, i);
-        }
-    }
-}
-
 /// Adds the biggest straight screen the scan allows on `output`: a surface that looks upright
 /// and rectangular from where the camera stood. `clear` keeps it to wall with nothing standing
 /// in front; otherwise it is the whole picture squared up. One undo step. Returns the new
@@ -170,14 +146,9 @@ pub fn add_outline(editor: &mut Editor, output: &str, o: &Outline, guard: Guard<
     }
 }
 
-/// A surface covering the outline's bounding box, with an optional window cut-out of the outline.
-pub fn add_bounded(
-    editor: &mut Editor,
-    output: &str,
-    name: &str,
-    pts: &[Vec2],
-    mask: bool,
-) -> Option<String> {
+/// The upright box round an outline, and the outline in shares of that box. `None` for fewer
+/// than three points.
+pub(crate) fn bounding_quad(pts: &[Vec2]) -> Option<(Quad, Vec<Vec2>)> {
     if pts.len() < 3 {
         return None;
     }
@@ -194,6 +165,18 @@ pub fn add_bounded(
         .iter()
         .map(|p| Vec2::new((p.x - lo.x) / w, (p.y - lo.y) / h))
         .collect();
+    Some((quad, local))
+}
+
+/// A surface covering the outline's bounding box, with an optional window cut-out of the outline.
+pub fn add_bounded(
+    editor: &mut Editor,
+    output: &str,
+    name: &str,
+    pts: &[Vec2],
+    mask: bool,
+) -> Option<String> {
+    let (quad, local) = bounding_quad(pts)?;
     let masks = if mask {
         vec![Mask::window(local)]
     } else {

@@ -178,6 +178,7 @@ fn live(a: &Action) -> Live {
     match a {
         Action::Open { .. } | Action::Demo | Action::New { .. } => ANOTHER_SHOW,
         Action::StraightScreen { .. }
+        | Action::MapRoom { .. }
         | Action::OutlineSurface { .. }
         | Action::BalanceLevels
         | Action::SquareSurface { .. }

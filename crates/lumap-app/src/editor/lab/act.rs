@@ -117,6 +117,24 @@ fn apply(
             let id = crate::editor::wall::add_straight_screen(e, projector, *clear)?;
             return Ok(Some(json!({ "surface": id })));
         }
+        Action::MapRoom {
+            projector,
+            leave_out,
+        } => {
+            let had: Vec<String> = e.project.surfaces.iter().map(|s| s.id.clone()).collect();
+            let command = Command::MapRoom {
+                projector: projector.clone(),
+                leave_out: leave_out.clone(),
+            };
+            let said = ask(e, command)?.message;
+            let there = &e.project.surfaces;
+            let made: Vec<&str> = there
+                .iter()
+                .map(|s| s.id.as_str())
+                .filter(|id| !had.iter().any(|h| h == id))
+                .collect();
+            return Ok(Some(json!({ "surfaces": made, "said": said })));
+        }
         Action::OutlineSurface {
             projector,
             points,

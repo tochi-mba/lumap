@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- After a scan, one press on *Use these* puts a named surface on everything it found; tap anything to leave it out, and one Undo takes them all away.
 - A missing or broken file no longer puts a magenta pattern on the wall: the surface keeps its last picture or stays empty, lumap says what is wrong on your screen, and the picture returns by itself.
 - When you open a show that had windows on the wall, lumap names the ones it finds and one press shows them again; nothing is shared by itself, and in a show somebody sent you choose each window.
 - *Remove unused scans* lists the scans you moved away, and **Put back** returns one whole, never over another scan.

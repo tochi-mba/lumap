@@ -4,11 +4,13 @@
 //! moves when the picture is panned or zoomed, and no overlay can hide which tool is active.
 
 use super::canvas::{CanvasState, PressPreview, Tool};
+use super::panels::scan::mapped;
+use super::scan::map_room::{self, Place, Tally};
 use super::scan::ScanData;
 use super::{Editor, Selection};
 use eframe::egui::{self, Rect, RichText};
 use lumap_core::geom::Vec2;
-use lumap_session::outline_surface::{add_all_as_one, add_suggestion, Guard, GUARD};
+use lumap_session::outline_surface::{add_all_as_one, GUARD};
 use std::sync::Arc;
 
 /// One strip of the dock.
@@ -198,6 +200,36 @@ pub fn found_title(found: usize) -> String {
     }
 }
 
+/// What the found areas' strip says about how they stand, in small words.
+fn found_words(tally: Tally) -> String {
+    let mut words = Vec::new();
+    if tally.in_show > 0 {
+        words.push(format!("{} in your show already.", tally.in_show));
+    }
+    let out = tally.left_out();
+    if !out.is_empty() {
+        words.push(format!("Left out: {out}."));
+    }
+    words.push("Click one on the canvas to leave it out or use it.".into());
+    words.join(" ")
+}
+
+/// The found areas as switches in the strip's "More": the way to them without a mouse.
+fn found_switches(ui: &mut egui::Ui, editor: &mut Editor, output: &str, places: &[Place]) {
+    for place in places.iter().filter(|p| !p.in_show()) {
+        let row = ui.add(crate::theme::Switch::toggle(place.on(), &place.name));
+        PressPreview {
+            output: output.to_string(),
+            outline: place.outline.clone(),
+            words: place.name.clone(),
+        }
+        .point(&row);
+        if crate::theme::named(row, &place.spoken()).clicked() {
+            mapped::turn_over(editor, output, place);
+        }
+    }
+}
+
 /// The found areas' strip: how many the scan found and what to make of them.
 fn found_strip(
     ui: &mut egui::Ui,
@@ -208,8 +240,11 @@ fn found_strip(
     size: (f64, f64),
 ) {
     let on = state.guard_edges;
+    let places = map_room::places(editor, output);
+    let tally = Tally::of(&places);
     crate::theme::toast_frame(false).show(ui, |ui| {
         ui.label(found_title(scan.found.len()));
+        ui.label(RichText::new(found_words(tally)).small().weak());
         ui.checkbox(&mut state.guard_edges, "Keep light off depth edges")
             .on_hover_text(format!(
                 "Pull in by {GUARD:.0} px the sides that run along a step back in the room, so \
@@ -218,6 +253,8 @@ fn found_strip(
         ui.horizontal_wrapped(|ui| {
             let valid_bounds = found_bounds(scan);
             ui.menu_button("More", |ui| {
+                found_switches(ui, editor, output, &places);
+                ui.separator();
                 let combine_r = ui.button("Combine into one surface");
                 if let Some(quad) = valid_bounds {
                     PressPreview {
@@ -230,42 +267,21 @@ fn found_strip(
                 if combine_r.clicked() {
                     add_all_as_one(editor, output, &scan.found, size);
                     state.show_found = false;
-                    state.found_pick = None;
                     ui.close();
                 }
             });
-            let add_sep = crate::theme::primary_button(ui, "Add as separate surfaces");
-            if let Some(quad) = first_valid_found(scan) {
+            let use_these = mapped::use_button(ui, editor, tally, None, true);
+            if let Some(first) = places.iter().find(|p| p.on()) {
                 PressPreview {
                     output: output.to_string(),
-                    outline: quad,
-                    words: found_title(scan.found.len()),
+                    outline: first.outline.clone(),
+                    words: lumap_core::words::count(tally.on, "surface"),
                 }
-                .point(&add_sep);
+                .point(&use_these);
             }
-            if add_sep.clicked() {
-                let mut added = 0usize;
-                let mut skipped = 0usize;
-                for (i, suggestion) in scan.found.iter().enumerate() {
-                    let shallow = scan
-                        .stretch
-                        .get(i)
-                        .copied()
-                        .flatten()
-                        .is_some_and(|v| v > lumap_vision::square::SHALLOW);
-                    if shallow {
-                        skipped += 1;
-                        continue;
-                    }
-                    add_suggestion(editor, output, suggestion, Guard { scan, on });
-                    added += 1;
-                }
-                if skipped > 0 {
-                    editor.status =
-                        format!("Added {added}, skipped {skipped} too shallow to map cleanly.");
-                }
+            if use_these.clicked() {
+                mapped::use_them(editor, output, on);
                 state.show_found = false;
-                state.found_pick = None;
             }
             if ui
                 .button("Hide this bar")
@@ -276,7 +292,6 @@ fn found_strip(
                 .clicked()
             {
                 state.show_found = false;
-                state.found_pick = None;
             }
         });
         ui.label(
@@ -285,29 +300,6 @@ fn found_strip(
                 .weak(),
         );
     });
-}
-
-fn first_valid_found(scan: &ScanData) -> Option<Vec<Vec2>> {
-    let w = f64::from(scan.photo.width.max(1));
-    let h = f64::from(scan.photo.height.max(1));
-    for (i, suggestion) in scan.found.iter().enumerate() {
-        let shallow = scan
-            .stretch
-            .get(i)
-            .copied()
-            .flatten()
-            .is_some_and(|v| v > lumap_vision::square::SHALLOW);
-        if !shallow && suggestion.points.len() >= 3 {
-            return Some(
-                suggestion
-                    .points
-                    .iter()
-                    .map(|p| Vec2::new(p.x / w, p.y / h))
-                    .collect(),
-            );
-        }
-    }
-    None
 }
 
 fn found_bounds(scan: &ScanData) -> Option<[Vec2; 4]> {

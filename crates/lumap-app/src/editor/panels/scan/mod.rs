@@ -8,6 +8,7 @@
 mod adjust;
 mod done;
 pub mod done_menu;
+pub(crate) mod mapped;
 mod meters;
 pub mod place_by_light;
 pub(crate) mod places;

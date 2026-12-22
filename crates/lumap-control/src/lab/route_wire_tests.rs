@@ -18,6 +18,8 @@ fn the_wire_format_of_every_action() {
         {"do": "add_surface", "projector": "left"},
         {"do": "straight_screen", "projector": "left"},
         {"do": "straight_screen", "projector": "left", "clear": true},
+        {"do": "map_room"},
+        {"do": "map_room", "projector": "left", "leave_out": ["door"]},
         {"do": "outline_surface", "projector": "left",
          "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
         {"do": "outline_surface", "projector": "left", "name": "bowl", "guard": 0,
@@ -82,6 +84,14 @@ fn the_wire_format_of_every_action() {
         Action::StraightScreen {
             projector: "left".into(),
             clear: true,
+        },
+        Action::MapRoom {
+            projector: None,
+            leave_out: vec![],
+        },
+        Action::MapRoom {
+            projector: Some("left".into()),
+            leave_out: vec!["door".into()],
         },
         Action::OutlineSurface {
             projector: "left".into(),

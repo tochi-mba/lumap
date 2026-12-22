@@ -137,6 +137,35 @@ everything standing off the wall shaded by how far it stands off (point at it fo
 in projector pixels; *Relief* turns the shading off). Beside it: how
 much of the projector the camera saw, the surfaces found, how long the scan took. *See them in
 Design*, *Use measured blends* and *Close* are where they were.
+
+### Map the room in one press
+
+*Use these*, with the number of places that are on, makes a surface on every one of them. Each
+gets the name of its place (`door`, and `door-2` for a second one) and the first content of your
+show, and all are one undo step. With several projectors scanned, the button works on the one whose
+results show and says which.
+
+- **Leave one out.** Press its name in the list, or press the thing in the picture. It turns grey
+  and stays listed; press it again to use it after all. Double-click a name to change it first.
+- **Left out by themselves**, with the reason beside the name: places *too shallow to map* (the
+  projector's light only grazes them, so a picture there is stretched and dim) and *too thin to
+  map* (a sliver with little room for a picture). Switch one on to use it anyway.
+- **In your show already.** A place that one of your surfaces is on is marked and is not made
+  twice. Surfaces you have are never moved or changed by this.
+- **When the projector moved**, the review above is what moves your surfaces along (*Use new
+  places*). A surface it could not place is named here too, with what to do.
+
+Then *Put something on them* opens the Library with all the new surfaces selected, so the look you
+pick goes on every one. *Take them away again* is the same as Undo and is there while mapping
+was the last thing you did. If the projector's window is closed, a button opens it: until then
+nothing shows on the wall. While a show is live nothing can be added.
+
+If the scan found no flat places, it says so: outline things yourself with
+[*Pick Surface*](../design/picking-surfaces.md), or scan again with more of the room in the
+camera's picture.
+
+### The reveal
+
 At the same moment the scanned projectors play it **on the real wall** for a few seconds. This is
 the **reveal**: a line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
 then the found outlines draw on, and the show comes back. It is the proof that lumap knows the

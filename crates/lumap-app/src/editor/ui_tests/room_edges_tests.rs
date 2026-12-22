@@ -427,7 +427,7 @@ fn pictures_of_the_rooms_edges() {
 }
 
 #[test]
-fn add_as_separate_surfaces_adds_valid_and_skips_shallow_suggestions() {
+fn use_these_on_the_strip_adds_what_is_worth_mapping_and_says_what_is_left_out() {
     use lumap_vision::find::{Suggestion, SuggestionKind};
 
     let mut h = harness(Editor::new(show(), None));
@@ -463,10 +463,10 @@ fn add_as_separate_surfaces_adds_valid_and_skips_shallow_suggestions() {
     h.state_mut().canvas.show_found = true;
     settle(&mut h);
 
-    assert!(h.query_by_label("Add as separate surfaces").is_some());
+    assert!(h.query_by_label("Use this one").is_some());
     assert!(h.query_by_label("Combine into one surface").is_none());
     let before = h.state().editor.project.surfaces.len();
-    click(&mut h, "Add as separate surfaces");
+    click(&mut h, "Use this one");
 
     assert_eq!(h.state().editor.project.surfaces.len(), before + 1);
     assert!(h.state().editor.project.surface("panel-left").is_some());
@@ -476,9 +476,7 @@ fn add_as_separate_surfaces_adds_valid_and_skips_shallow_suggestions() {
         .project
         .surface("grazed-side-right")
         .is_none());
-    assert_eq!(
-        h.state().editor.status,
-        "Added 1, skipped 1 too shallow to map cleanly."
-    );
+    let said = &h.state().editor.status;
+    assert!(said.contains("Left out: 1 too shallow to map."), "{said}");
     assert!(!h.state().canvas.show_found);
 }

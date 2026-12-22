@@ -195,6 +195,7 @@ pub fn command_right_with(cmd: &Command, ctx: &RightContext) -> CompanionRight {
         | Command::SetCompanionEnabled { .. }
         | Command::DispatchNotification { .. }
         | Command::AddSurface { .. }
+        | Command::MapRoom { .. }
         | Command::RenameSurface { .. }
         | Command::SetSurfaceNicknames { .. }
         | Command::ApplyLook { .. }

@@ -91,8 +91,6 @@ pub struct CanvasState {
     pub wand_seed: Option<lumap_core::geom::Vec2>,
     /// The outline Pick Surface grew, waiting for a choice.
     pub picked: Option<lumap_vision::wand::Outline>,
-    /// The found surface clicked, waiting for a choice.
-    pub found_pick: Option<usize>,
     /// The wall photo's texture, keyed by the scan it came from.
     pub wall_tex: Option<(usize, egui::TextureHandle)>,
     /// Track hands so a pinch on the wall can grab a corner.
@@ -193,7 +191,6 @@ impl Default for CanvasState {
             wand_trim_px: 0.0,
             wand_seed: None,
             picked: None,
-            found_pick: None,
             wall_tex: None,
             hands_map: false,
             guard_edges: true,

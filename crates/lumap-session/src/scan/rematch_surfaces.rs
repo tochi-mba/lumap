@@ -244,6 +244,25 @@ fn face_of(s: &Surface, faces: &[FaceDescriptor]) -> Option<(usize, bool)> {
         .map(|(i, _)| (i, false))
 }
 
+/// How well `s` fits the thing at `place` (its corners, normalised), 0 to 1, when `s` already
+/// lights it: it covers about the same part of the picture, or it was made from it and still
+/// lies on it. `None` when it does not. A surface over the whole picture lights no one thing,
+/// and one a scan left behind stands where its thing used to be.
+pub(crate) fn fit_on(s: &Surface, place: &[Vec2; 4]) -> Option<f64> {
+    if fills_the_picture(s) || s.is_left_behind() {
+        return None;
+    }
+    let now = s.warp.outer_corners();
+    let fits = convex_quad_iou(&now, place);
+    let made = || {
+        s.made_from.as_ref().is_some_and(|m| {
+            convex_quad_iou(&m.corners, place) > SAME_FACE
+                && share_inside(&now, place) > STILL_ON_ITS_FACE
+        })
+    };
+    (fits > SAME_FACE || made()).then_some(fits)
+}
+
 /// What taking a scan in did to a projector's surfaces.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Applied {

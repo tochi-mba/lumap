@@ -144,6 +144,9 @@ pub struct ScanStore {
     view: CameraView,
     /// Names the user gave found surfaces this session, by projector and place in its list.
     names: HashMap<(String, usize), String>,
+    /// The found surfaces a person switched on or off for mapping, for as long as their scan is
+    /// the projector's (see `scan::map_room`).
+    switched: HashMap<(String, usize), bool>,
     /// How far each camera runs behind the projectors.
     times: CameraTimes,
     /// What the extra cameras read of each projector in the last quick (coarse) check, by
@@ -200,6 +203,8 @@ impl ScanStore {
             }
             let (tx, _) = self.inbox.get_or_insert_with(channel);
             let tx = tx.clone();
+            // Another scan: what was switched off in the one before says nothing about it.
+            self.switched.retain(|(p, _), _| *p != id);
             self.slots.insert(id.clone(), Slot::Loading(path.clone()));
             std::thread::spawn(move || {
                 let result = ScanData::load(&id, &path);
@@ -293,6 +298,18 @@ impl ScanStore {
             .map(String::as_str)
     }
 
+    /// Switches the found surface at `index` of a projector's scan on or off for mapping the
+    /// room.
+    pub fn switch_found(&mut self, projector: &str, index: usize, on: bool) {
+        self.switched.insert((projector.to_string(), index), on);
+    }
+
+    /// Whether a person switched the found surface at `index` on or off; `None` when nobody did.
+    #[must_use]
+    pub fn found_switch(&self, projector: &str, index: usize) -> Option<bool> {
+        self.switched.get(&(projector.to_string(), index)).copied()
+    }
+
     /// Keeps the cameras' delays in `file` from now on, and takes up what it holds.
     pub fn keep_times(&mut self, file: &Path) {
         self.times = CameraTimes::open(file);
@@ -350,6 +367,7 @@ impl ScanStore {
     pub fn put(&mut self, data: ScanData) {
         self.named.insert(data.folder.clone());
         self.names.retain(|(p, _), _| *p != data.projector);
+        self.switched.retain(|(p, _), _| *p != data.projector);
         self.slots
             .insert(data.projector.clone(), Slot::Ready(Arc::new(data)));
     }
@@ -359,6 +377,7 @@ impl ScanStore {
     pub fn put_shared(&mut self, data: Arc<ScanData>) {
         self.named.insert(data.folder.clone());
         self.names.retain(|(p, _), _| *p != data.projector);
+        self.switched.retain(|(p, _), _| *p != data.projector);
         self.slots.insert(data.projector.clone(), Slot::Ready(data));
     }
 

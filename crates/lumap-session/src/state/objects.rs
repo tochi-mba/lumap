@@ -9,6 +9,46 @@ use lumap_core::project::{
 };
 use lumap_core::warp::{Quad, WarpKind};
 
+/// What a show with nothing in it starts with, so that a new surface has something to show.
+pub(crate) const fn starting_content() -> SourceKind {
+    SourceKind::TestPattern {
+        pattern: TestPattern::Grid,
+    }
+}
+
+/// A surface called `id` with a shape (and cut-outs) found on the wall, and everything else as
+/// a new surface has it.
+pub(crate) fn surface_shaped(
+    id: &str,
+    output: &str,
+    source: &str,
+    z: i32,
+    warp: WarpKind,
+    masks: Vec<Mask>,
+) -> Surface {
+    Surface {
+        id: id.to_string(),
+        output: output.to_string(),
+        source: source.to_string(),
+        z,
+        visible: true,
+        opacity: 1.0,
+        level: 1.0,
+        source_quad: None,
+        pins: Vec::new(),
+        blend_mode: lumap_core::project::BlendMode::Normal,
+        crop: Crop::default(),
+        fit: Fit::default(),
+        warp,
+        masks,
+        locked: false,
+        face_anchor: None,
+        nicknames: Vec::new(),
+        room_edge: None,
+        made_from: None,
+    }
+}
+
 impl Editor {
     /// Sets or clears the calibration overlay of an output. A Set up tool would cover a new
     /// one, so it comes off first.
@@ -93,9 +133,7 @@ impl Editor {
             return None;
         }
         if self.project.sources.is_empty() {
-            self.add_source(SourceKind::TestPattern {
-                pattern: TestPattern::Grid,
-            });
+            self.add_source(starting_content());
         }
         self.project.sources.first().map(|s| s.id.clone())
     }
@@ -273,27 +311,8 @@ impl Editor {
         let output = output.to_string();
         self.edit_named(format!("Add surface {id}"), |p| {
             let z = p.next_z_for_output(&output);
-            p.surfaces.push(Surface {
-                id: new_id,
-                output: output.clone(),
-                source,
-                z,
-                visible: true,
-                opacity: 1.0,
-                level: 1.0,
-                source_quad: None,
-                pins: Vec::new(),
-                blend_mode: lumap_core::project::BlendMode::Normal,
-                crop: Crop::default(),
-                fit: Fit::default(),
-                warp,
-                masks,
-                locked: false,
-                face_anchor: None,
-                nicknames: Vec::new(),
-                room_edge: None,
-                made_from: None,
-            });
+            p.surfaces
+                .push(surface_shaped(&new_id, &output, &source, z, warp, masks));
             p.normalize_surface_order(&output);
         });
         self.selection = Selection::Surface {

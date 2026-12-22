@@ -257,6 +257,13 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             fallback: Some("Design".into()),
             ..Default::default()
         },
+        // Its button is on the canvas while the found places are shown; else ring the step.
+        Action::MapRoom { projector, .. } => Place {
+            step: Some(Workspace::Design),
+            output: projector.clone(),
+            fallback: Some("Design".into()),
+            ..Default::default()
+        },
         Action::RenameSurface { surface, .. } => Place {
             step: Some(Workspace::Design),
             select: Some(Selection::Surface {

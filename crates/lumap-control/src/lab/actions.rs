@@ -66,6 +66,17 @@ pub enum Action {
         #[serde(default)]
         clear: bool,
     },
+    /// Make a surface on every place the scans found and the show has no surface on yet, all in
+    /// one undo step ("Use these" on a finished scan). Places too shallow or too thin to map, or
+    /// switched off, are left out and counted.
+    MapRoom {
+        /// Projector id; every projector with a scan when absent.
+        #[serde(default)]
+        projector: Option<String>,
+        /// Names of places to leave out as well (`name` in `GET /lab/found/<projector>`).
+        #[serde(default)]
+        leave_out: Vec<String>,
+    },
     /// Add a surface for an outline of any shape: a surface over its bounding box, showing
     /// only inside the outline.
     OutlineSurface {

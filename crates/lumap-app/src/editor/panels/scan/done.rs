@@ -3,11 +3,12 @@
 //! surfaces lumap found drawing themselves in, best first. While the reveal plays on the real
 //! wall the same moments play here over the photo.
 
+use super::super::super::scan::map_room::{self, Place};
 use super::super::super::scan::{reveal, Kind, ScanData, ScanSession, CAMERA_MOVED};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use super::{caption, fit, inked, pane, spots, texture, uv, ScanUi};
-use crate::theme::{INFO, LIVE, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL};
+use super::{caption, fit, inked, mapped, pane, spots, texture, uv, ScanUi};
+use crate::theme::{INFO, LIVE, MUTED, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 use lumap_core::project::{RoomEffect, SourceKind};
 use lumap_core::words::count;
@@ -25,8 +26,10 @@ mod next_look_ui;
 const FIRST: f32 = 0.35;
 const APART: f32 = 0.3;
 const DRAWING: f32 = 0.7;
-/// The most found surfaces drawn and listed.
-const MOST: usize = 12;
+/// The longest the last of many waits for its turn.
+const ALL_BEGUN: f32 = 4.0;
+/// More found surfaces than this are listed in a box that scrolls.
+const MANY: usize = 12;
 
 /// The pictures of one projector's results, as textures.
 pub(super) struct Results {
@@ -85,13 +88,18 @@ pub(super) fn show(
     }
     let mut next_look = next_look_ui::Said::default();
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
-        let (renamed, said) = result(ui, editor, session, &scan, max_h, ui_state, actions);
+        let (did, said) = result(ui, editor, session, &scan, max_h, ui_state, actions);
         next_look = said;
         if let Some(pressed) = next_look.pressed.take() {
             follow_advice(editor, &scan, pressed, state, actions);
         }
-        if let Some((index, name)) = renamed {
+        if let Some((index, name)) = did.renamed {
             editor.scans.rename_found(&scan.projector, index, &name);
+        }
+        if let Some(index) = did.switched {
+            if let Some(place) = map_room::places(editor, &scan.projector).get(index) {
+                mapped::turn_over(editor, &scan.projector, place);
+            }
         }
     }
     if !session.told().is_empty() {
@@ -198,13 +206,14 @@ fn action_buttons(
     ask_next_look: bool,
     actions: &mut Actions,
 ) {
+    let mapping = mapped::show(ui, editor, chosen.as_deref(), scanned.len() > 1, actions);
     if !scanned.is_empty() {
         ui.add_space(6.0);
         try_on_wall(ui, editor, actions);
     }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        let design_clicked = if ask_next_look {
+        let design_clicked = if ask_next_look || mapping {
             ui.button("See them in Design").clicked()
         } else {
             crate::theme::primary_button(ui, "See them in Design").clicked()
@@ -315,25 +324,8 @@ fn controller_beacon_banner(
         });
 }
 
-/// The names of the found surfaces that are listed: the user's where they gave one, else the
-/// scan's own.
-fn found_labels(editor: &Editor, scan: &ScanData) -> Vec<String> {
-    scan.found
-        .iter()
-        .take(MOST)
-        .enumerate()
-        .map(|(i, surface)| {
-            editor
-                .scans
-                .found_name(&scan.projector, i)
-                .map_or_else(|| surface.label.clone(), str::to_string)
-        })
-        .collect()
-}
-
-/// One projector's results: the picture, and beside it the facts. Returns a found surface the
-/// user just renamed (its place in the list and the new name) and what was said about another
-/// look.
+/// One projector's results: the picture, and beside it the facts. Returns what was done to the
+/// found surfaces' rows and what was said about another look.
 #[allow(clippy::too_many_lines)]
 fn result(
     ui: &mut egui::Ui,
@@ -343,7 +335,7 @@ fn result(
     max_h: f32,
     ui_state: &mut ScanUi,
     actions: &mut Actions,
-) -> (Option<(usize, String)>, next_look_ui::Said) {
+) -> (spots::Did, next_look_ui::Said) {
     let t = ui.input(|i| i.time);
     let key = Arc::as_ptr(scan) as usize;
     if ui_state.results.as_ref().is_none_or(|r| r.key != key) {
@@ -412,9 +404,10 @@ fn result(
         .map(|(began, ended)| ended - began);
     let mut flat = ui_state.flat;
     let Some(results) = &ui_state.results else {
-        return (None, next_look_ui::Said::default());
+        return (spots::Did::default(), next_look_ui::Said::default());
     };
-    let labels = found_labels(editor, scan);
+    let places = map_room::places(editor, &scan.projector);
+    let labels: Vec<String> = places.iter().map(|p| p.name.clone()).collect();
     let pointed = ui_state.spots.shown();
     let cut = scan
         .map
@@ -521,7 +514,7 @@ fn result(
             let edges = SIGNAL.gamma_multiply(0.3);
             painter.image(results.edges.id(), picture, uv(), edges);
             let age = (t - results.shown) as f32;
-            if found(&painter, picture, scan, &labels, age) {
+            if found(&painter, picture, &places, age) {
                 ui.ctx().request_repaint();
             }
             spots::paint_found(&painter, picture, scan, pointed);
@@ -577,14 +570,15 @@ fn result(
             Some(at) => {
                 let px = ((at.x - picture.min.x) / picture.width() * pw as f32) as u32;
                 let py = ((at.y - picture.min.y) / picture.height() * ph as f32) as u32;
-                response.on_hover_text_at_pointer(standing(scan, px.min(pw - 1), py.min(ph - 1)))
+                let measured = standing(scan, px.min(pw - 1), py.min(ph - 1));
+                response.on_hover_text_at_pointer(mapped::hint(&places, picture, at, &measured))
             }
             None => response,
         }
     };
     let pointing = &mut ui_state.spots;
     let mut hovered = None;
-    let mut renamed = None;
+    let mut did = spots::Did::default();
     let mut next_look = next_look_ui::Said::default();
     let mut stop_reveal = false;
     let projector = scan.projector.as_str();
@@ -609,12 +603,12 @@ fn result(
         let about = Facts {
             session,
             scan,
-            labels: &labels,
+            places: &places,
             cut,
             focus_stats: results.focus_stats,
             took,
         };
-        renamed = facts(ui, &about, pointing, &mut hovered, &mut menu);
+        did = facts(ui, &about, pointing, &mut hovered, &mut menu);
         next_look = next_look_ui::show(ui, scan, &labels, key);
     };
     let picture = if avail_w >= 640.0 {
@@ -639,6 +633,9 @@ fn result(
         side(ui);
         picture
     };
+    let aspect = scan.photo.width.max(1) as f32 / scan.photo.height.max(1) as f32;
+    let whole = fit(picture.rect, aspect);
+    mapped::press(editor, &scan.projector, &places, &picture, whole);
     picture.context_menu(|ui| {
         stop_reveal |= super::done_menu::show(
             ui,
@@ -675,7 +672,7 @@ fn result(
     ui_state.done_hide_troubles = !show_troubles;
     ui_state.done_features = show_features;
     ui_state.done_grey_depth = show_grey_depth;
-    (renamed, next_look)
+    (did, next_look)
 }
 
 /// What stands at a projector pixel: the wall, something off it, or nothing the camera saw.
@@ -689,50 +686,38 @@ fn standing(scan: &ScanData, x: u32, y: u32) -> String {
 }
 
 /// Draws the found surfaces as far as they have drawn in `age` seconds after the results
-/// showed: each outline runs round its surface, then its name appears. True while any is
-/// still drawing.
-fn found(
-    painter: &egui::Painter,
-    picture: Rect,
-    scan: &ScanData,
-    labels: &[String],
-    age: f32,
-) -> bool {
-    let (w, h) = (
-        scan.photo.width.max(1) as f32,
-        scan.photo.height.max(1) as f32,
-    );
+/// showed: each outline runs round its surface, then its name appears. One that is left out is
+/// grey. True while any is still drawing.
+fn found(painter: &egui::Painter, picture: Rect, places: &[Place], age: f32) -> bool {
     let mut drawing = false;
-    for (i, surface) in scan.found.iter().take(MOST).enumerate() {
-        let share = ((age - FIRST - APART * i as f32) / DRAWING).clamp(0.0, 1.0);
+    let apart = APART.min(ALL_BEGUN / places.len().max(1) as f32);
+    for (i, place) in places.iter().enumerate() {
+        let left_out = !place.on() && !place.in_show();
+        let colour = if left_out { MUTED } else { SIGNAL };
+        let share = ((age - FIRST - apart * i as f32) / DRAWING).clamp(0.0, 1.0);
         drawing |= share < 1.0;
         if share <= 0.0 {
             continue;
         }
-        let points: Vec<Pos2> = surface
-            .points
+        let points: Vec<Pos2> = place
+            .outline
             .iter()
-            .map(|p| {
-                egui::pos2(
-                    picture.min.x + p.x as f32 / w * picture.width(),
-                    picture.min.y + p.y as f32 / h * picture.height(),
-                )
-            })
+            .map(|p| picture.min + egui::vec2(p.x as f32, p.y as f32) * picture.size())
             .collect();
         // Slow, fast, slow.
         let eased = share * share * (3.0 - 2.0 * share);
         let line = reveal::drawn(&points, eased);
         if line.len() > 1 {
-            painter.add(egui::Shape::line(line, Stroke::new(2.0, SIGNAL)));
+            painter.add(egui::Shape::line(line, Stroke::new(2.0, colour)));
         }
         if let (true, Some(first)) = (share >= 1.0, points.first()) {
             inked(
                 painter,
                 *first + egui::vec2(5.0, 4.0),
                 egui::Align2::LEFT_TOP,
-                labels.get(i).map_or(surface.label.as_str(), String::as_str),
+                &place.name,
                 11.0,
-                SIGNAL,
+                colour,
             );
         }
     }
@@ -749,8 +734,8 @@ pub(super) fn diagnostic_sizes(scan: &ScanData) -> (u32, u32, u32, u32) {
 struct Facts<'a> {
     session: &'a ScanSession,
     scan: &'a ScanData,
-    /// The listed found surfaces' names.
-    labels: &'a [String],
+    /// The found surfaces and how each stands.
+    places: &'a [Place],
     /// A side of the projector's picture the camera missed, the worst first.
     cut: Option<lumap_vision::correspondence::Edge>,
     focus_stats: Option<(f64, f64, f64)>,
@@ -758,14 +743,14 @@ struct Facts<'a> {
 }
 
 /// The facts of one projector's scan. Its rows say what they point at (`hovered`) and open
-/// `menu` when right-clicked; returns a found surface the user just renamed.
+/// `menu` when right-clicked; returns what was done to the found surfaces' rows.
 fn facts(
     ui: &mut egui::Ui,
     about: &Facts<'_>,
     pointing: &mut spots::Pointing,
     hovered: &mut Option<spots::Spot>,
     menu: &mut dyn FnMut(&mut egui::Ui),
-) -> Option<(usize, String)> {
+) -> spots::Did {
     let scan = about.scan;
     ui.label(
         RichText::new(&scan.projector)
@@ -815,20 +800,18 @@ fn facts(
     ))
     .on_hover_text(
         "Flat areas lumap found on the wall, named by shape and where they sit. Point at a \
-             name to find it on the picture; double-click to rename it. Open Design to turn any of \
-             them into a surface.",
+             name to find it on the picture, press it to leave it out, double-click to rename it.",
     );
-    let renamed = spots::found_rows(ui, about.labels, pointing, hovered, menu);
-    if scan.found.len() > MOST {
-        ui.label(
-            RichText::new(format!(
-                "+ {} more found - see all in Design",
-                scan.found.len() - MOST
-            ))
-            .weak()
-            .small(),
-        );
-    }
+    let mut rows = |ui: &mut egui::Ui| spots::found_rows(ui, about.places, pointing, hovered, menu);
+    let did = if about.places.len() > MANY {
+        egui::ScrollArea::vertical()
+            .id_salt("scan-done-found")
+            .max_height(360.0)
+            .show(ui, rows)
+            .inner
+    } else {
+        rows(ui)
+    };
     if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
         // Said first: it is the room, and it is the easiest thing to put right.
         ui.add(
@@ -855,7 +838,7 @@ fn facts(
     }
     ui.add_space(4.0);
     super::studio::collapsible_diagnostics(ui, about.session, scan, about.focus_stats, about.took);
-    renamed
+    did
 }
 
 /// What a drift check found.

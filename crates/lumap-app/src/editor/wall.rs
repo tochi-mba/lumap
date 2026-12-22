@@ -4,6 +4,8 @@
 
 use super::canvas::{CanvasState, Tool};
 use super::handles::Mapping;
+use super::panels::scan::mapped;
+use super::scan::map_room::{self, Doubt, Place};
 use super::scan::ScanData;
 use super::{Editor, Selection};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
@@ -61,49 +63,14 @@ pub fn tools(
     let size = (f64::from(scan.photo.width), f64::from(scan.photo.height));
     let to_screen = |p: Vec2| map.to_screen(Vec2::new(p.x / size.0, p.y / size.1));
     let painter = ui.painter_at(map.rect.expand(2.0));
-    if state.show_found {
-        for (i, s) in scan.found.iter().enumerate() {
-            let pts: Vec<Pos2> = s.points.iter().map(|p| to_screen(*p)).collect();
-            let chosen = state.found_pick == Some(i);
-            let shallow = scan
-                .stretch
-                .get(i)
-                .copied()
-                .flatten()
-                .is_some_and(|v| v > lumap_vision::square::SHALLOW);
-            if shallow {
-                hatch(&painter, &pts);
-                if let Some(first) = pts.first() {
-                    painter.text(
-                        *first + egui::vec2(4.0, -14.0),
-                        egui::Align2::LEFT_TOP,
-                        "too shallow to map",
-                        egui::FontId::proportional(11.0),
-                        crate::theme::MUTED,
-                    );
-                }
-            }
-            dashed(
-                &painter,
-                &pts,
-                if chosen {
-                    crate::theme::SIGNAL
-                } else {
-                    Color32::from_rgba_unmultiplied(215, 255, 63, 150)
-                },
-            );
-            if chosen {
-                if let Some(first) = pts.first() {
-                    painter.text(
-                        *first + egui::vec2(4.0, 4.0),
-                        egui::Align2::LEFT_TOP,
-                        &s.label,
-                        egui::FontId::proportional(11.0),
-                        crate::theme::SIGNAL,
-                    );
-                }
-            }
-        }
+    let found = if state.show_found {
+        map_room::places(editor, output)
+    } else {
+        Vec::new()
+    };
+    // One the show has a surface on is drawn as that surface.
+    for place in found.iter().filter(|p| !p.in_show()) {
+        draw_place(&painter, map, place);
     }
     if let Some(o) = &state.picked {
         let pts: Vec<Pos2> = o.points.iter().map(|p| to_screen(*p)).collect();
@@ -132,14 +99,10 @@ pub fn tools(
                     editor.problem("Nothing to pick there: click inside an object.");
                 }
                 consumed = true;
-            } else if state.show_found {
-                let hit = scan.found.iter().position(|s| contains(&s.points, px));
-                if hit.is_some() {
-                    state.found_pick = hit;
-                    consumed = true;
-                } else {
-                    state.found_pick = None;
-                }
+            } else if let Some(place) = map_room::place_at(&found, n).filter(|p| !p.in_show()) {
+                // Off or on. One in the show is a surface there: the click selects that.
+                mapped::turn_over(editor, output, place);
+                consumed = true;
             }
         }
     }
@@ -150,6 +113,34 @@ pub fn tools(
     }
     popups(ui, editor, state, map, output, scan, size);
     consumed
+}
+
+/// A place the scan found and the show has no surface on: its outline dashed and its name, in
+/// grey while it is left out, hatched when the scan has a doubt about it.
+fn draw_place(painter: &egui::Painter, map: &Mapping, place: &Place) {
+    let pts: Vec<Pos2> = place.outline.iter().map(|p| map.to_screen(*p)).collect();
+    if place.doubt.is_some() {
+        hatch(painter, &pts);
+    }
+    let colour = if place.on() {
+        crate::theme::SIGNAL
+    } else {
+        crate::theme::MUTED
+    };
+    dashed(painter, &pts, colour);
+    let words = match place.doubt.map(Doubt::words) {
+        Some(why) if !place.on() => format!("{}: {why}", place.name),
+        _ => place.name.clone(),
+    };
+    if let Some(first) = pts.first() {
+        painter.text(
+            *first + egui::vec2(4.0, 4.0),
+            egui::Align2::LEFT_TOP,
+            words,
+            egui::FontId::proportional(11.0),
+            colour,
+        );
+    }
 }
 
 /// Puts a pin where the wall photo was clicked, on the selected surface. True when it did.
@@ -196,7 +187,7 @@ fn draw_pins(painter: &egui::Painter, editor: &Editor, map: &Mapping) {
     }
 }
 
-/// The little menus beside a chosen suggestion or a picked outline.
+/// The little menu beside a picked outline.
 fn popups(
     ui: &egui::Ui,
     editor: &mut Editor,
@@ -208,57 +199,6 @@ fn popups(
 ) {
     let norm = |p: Vec2| Vec2::new(p.x / size.0, p.y / size.1);
     let on = state.guard_edges;
-    if let Some(i) = state.found_pick {
-        let Some(s) = scan.found.get(i).cloned() else {
-            state.found_pick = None;
-            return;
-        };
-        let anchor = map.to_screen(norm(s.points[0])) + egui::vec2(0.0, -34.0);
-        let mut close = false;
-        egui::Area::new(egui::Id::unique("lumap-found-menu"))
-            .fixed_pos(anchor)
-            .order(egui::Order::Foreground)
-            .show(ui.ctx(), |ui| {
-                crate::theme::toast_frame(false).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        if crate::theme::primary_button(
-                            ui,
-                            &format!("Keep all {} separate", scan.found.len()),
-                        )
-                        .clicked()
-                        {
-                            for (idx, suggestion) in scan.found.iter().enumerate() {
-                                let is_shallow = scan
-                                    .stretch
-                                    .get(idx)
-                                    .copied()
-                                    .flatten()
-                                    .is_some_and(|v| v > lumap_vision::square::SHALLOW);
-                                if !is_shallow {
-                                    add_suggestion(editor, output, suggestion, Guard { scan, on });
-                                }
-                            }
-                            close = true;
-                        }
-                        if ui.button("Use only this").clicked() {
-                            add_suggestion(editor, output, &s, Guard { scan, on });
-                            close = true;
-                        }
-                        if ui.button("Combine all into one").clicked() {
-                            add_all_as_one(editor, output, &scan.found, size);
-                            state.show_found = false;
-                            close = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close = true;
-                        }
-                    });
-                });
-            });
-        if close {
-            state.found_pick = None;
-        }
-    }
     if let Some(o) = state.picked.clone() {
         let anchor = map.to_screen(norm(o.points[0])) + egui::vec2(0.0, -34.0);
         let selected = match &editor.selection {

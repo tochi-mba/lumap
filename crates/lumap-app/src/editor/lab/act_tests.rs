@@ -114,6 +114,7 @@ pub(super) fn samples(save_path: &std::path::Path) -> Vec<Action> {
         s(json!({"do": "add_source", "content": {"kind": "device_status", "style": "neon"}})),
         s(json!({"do": "set_content", "surface": "wall-left", "source": "bars"})),
         s(json!({"do": "align_check"})),
+        s(json!({"do": "map_room", "projector": "left"})),
         s(json!({"do": "align_check", "surfaces": ["wall-left"], "apply": true, "tolerance": 0.5})),
         s(json!({"do": "align_check", "auto": true, "tolerance": 0})),
         s(json!({"do": "scan_closer", "surface": "wall-left"})),

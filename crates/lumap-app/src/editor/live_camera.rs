@@ -482,6 +482,13 @@ impl LumapApp {
         self.close_scan();
     }
 
+    /// Goes to the Library, where a pick goes on every selected surface.
+    pub(crate) fn dress_mapped(&mut self) {
+        self.panels.workspace = panels::shell::Workspace::Design;
+        self.panels.design_tab = panels::DesignTab::Library;
+        self.close_scan();
+    }
+
     /// Prompts for a folder and exports the Complete Game Kit there.
     pub(crate) fn export_game_kit_dialog(&mut self, packs: lumap_session::stage_kit::KitPacks) {
         self.choose(

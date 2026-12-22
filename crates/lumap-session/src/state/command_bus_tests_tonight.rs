@@ -487,6 +487,14 @@ fn runnable(e: &mut Editor, cmd: Command) -> Command {
             body: s("Someone is at the door"),
         },
         Command::AddSurface { .. } => Command::AddSurface { output: s("left") },
+        Command::MapRoom { .. } => {
+            let door = [("Door", [120.0, 60.0, 50.0, 90.0])];
+            e.scans.put(crate::scan::map_room::scan_of("left", &door));
+            Command::MapRoom {
+                projector: Some(s("left")),
+                leave_out: Vec::new(),
+            }
+        }
         Command::RenameSurface { .. } => Command::RenameSurface {
             old: s("logo"),
             new: s("mantel"),
@@ -549,6 +557,7 @@ fn every_asks_first_command_runs_after_a_yes_and_every_never_is_refused() {
         "companion.enable",
         "rules.notify",
         "map.add_surface",
+        "map.map_room",
         "map.rename_surface",
         "map.surface_nicknames",
         "content.apply_look",

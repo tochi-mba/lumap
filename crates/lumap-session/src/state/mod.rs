@@ -866,6 +866,7 @@ mod music;
 mod new_show;
 pub mod notify;
 mod objects;
+pub(crate) use objects::{starting_content, surface_shaped};
 pub mod own_games;
 mod owner_only;
 pub mod pad_book;

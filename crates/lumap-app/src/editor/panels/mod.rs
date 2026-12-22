@@ -127,6 +127,8 @@ pub struct Actions {
     pub measured_blends: bool,
     /// Go to Map with the wall photo and the found surfaces showing.
     pub review_found: bool,
+    /// Go to the Library to put something on the surfaces a scan was mapped to.
+    pub dress_mapped: bool,
     /// Play what the scan found on the real wall.
     pub scan_reveal: bool,
     /// Enable the unreached-shadow overlay on the canvas.

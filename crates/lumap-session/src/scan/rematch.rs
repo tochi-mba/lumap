@@ -901,7 +901,7 @@ use geometry::{
 };
 #[path = "rematch_surfaces.rs"]
 mod surfaces;
-pub(crate) use surfaces::leave_all_behind;
+pub(crate) use surfaces::{fit_on, leave_all_behind};
 #[path = "rematch_answers.rs"]
 mod answers;
 pub use answers::Answered;

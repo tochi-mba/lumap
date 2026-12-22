@@ -220,6 +220,10 @@ fn lab_rule(action: &Action) -> LiveRule {
         Action::AddSurface { projector, .. } => like(Command::AddSurface {
             output: projector.clone(),
         }),
+        Action::MapRoom { projector, .. } => like(Command::MapRoom {
+            projector: projector.clone(),
+            leave_out: Vec::new(),
+        }),
         Action::RenameSurface { surface, name } => like(Command::RenameSurface {
             old: surface.clone(),
             new: name.clone(),
@@ -485,21 +489,14 @@ impl Editor {
             }
             Command::StopShow => self.cue_stop(),
             Command::StoreCue { name, fade_seconds } => {
-                let id = self.store_cue(&name, fade_seconds);
-                message = Some(id);
+                message = Some(self.store_cue(&name, fade_seconds));
             }
-            Command::ToggleBlackout => {
-                changed = self.toggle_blackout(now);
-            }
+            Command::ToggleBlackout => changed = self.toggle_blackout(now),
             Command::Identify => {
                 self.identify(Instant::now());
             }
-            Command::SetWallHeld { held } => {
-                self.set_wall_held(held);
-            }
-            Command::PushToWall => {
-                self.push_to_wall();
-            }
+            Command::SetWallHeld { held } => self.set_wall_held(held),
+            Command::PushToWall => self.push_to_wall(),
             Command::GoLive => {
                 self.enter_show_mode();
             }
@@ -659,12 +656,14 @@ impl Editor {
                 changed = false;
             }
             Command::AddSurface { output } => {
-                let id = self.add_surface_named(&output, None, None, true)?;
-                message = Some(id);
+                message = Some(self.add_surface_named(&output, None, None, true)?);
             }
+            Command::MapRoom {
+                projector: only,
+                leave_out: out,
+            } => message = Some(crate::scan::map_room::command(self, only.as_deref(), &out)?),
             Command::RenameSurface { old, new } => {
-                let renamed = self.rename_surface_live(&old, &new, true)?;
-                message = Some(renamed);
+                message = Some(self.rename_surface_live(&old, &new, true)?);
             }
             Command::SetSurfaceNicknames { surface, nicknames } => {
                 self.set_surface_nicknames(&surface, &nicknames)?;

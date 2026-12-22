@@ -375,6 +375,13 @@ pub fn presenter_action(cmd: &Command) -> Option<Action> {
             name: None,
             corners: None,
         },
+        Command::MapRoom {
+            projector,
+            leave_out,
+        } => Action::MapRoom {
+            projector,
+            leave_out,
+        },
         Command::OpenWindow { output } => Action::OpenWindow { projector: output },
         Command::CloseWindow { output } => Action::CloseWindow { projector: output },
         Command::GoLive => Action::GoLive,

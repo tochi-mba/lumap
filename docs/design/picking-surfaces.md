@@ -12,9 +12,11 @@ All of these are in Design, the toolbar's *Tools* menu, and need a scan of the p
 
 **Find surfaces.** The scan looks for flat areas in the room. *Find surfaces* (with the count in
 brackets) shows them as dashed outlines, and a strip in the canvas corner says how many areas
-were found. Click one for *Combine all into one*, *Use only this*, *Keep all ... separate* or
-*Cancel*; the strip itself has *Combine into one surface*, *Add as separate surfaces* and
-*Hide*. *Keep light off depth edges* (on by default) pulls in the sides that run along a step
+were found. *Use these*, with the number that are on, makes a named surface on each, all in one undo
+step. Click an outline to leave it out (it turns grey) and again to use it; *More* on the strip has
+the same switches for the keyboard, and *Combine into one surface*, which makes one box round them
+all. Places too shallow or too thin to map start off, with the reason on them, and a place your
+show has a surface on is not made twice. *Hide this bar* puts the strip away. *Keep light off depth edges* (on by default) pulls in the sides that run along a step
 back in the room, so light meant for an object does not spill onto the wall behind it.
 *Found surfaces* in *Overlays* shows the same outlines.
 

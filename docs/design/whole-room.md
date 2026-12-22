@@ -31,8 +31,8 @@ where the camera stood, however the projector leans: *Whole picture* squares up 
 projection (what stands in front of the wall is lit too), *Clear wall only* keeps to wall with
 nothing in front of it. Put the camera where the audience sits before scanning, then fine-tune
 the corners by hand if you like.
-*Tools ▸ Find surfaces* shows what the scan found as dashed outlines: click one, then *Use only
-this* or *Combine all into one*. *Tools ▸ Pick Surface*: click anything on the photo to outline
+*Tools ▸ Find surfaces* shows what the scan found as dashed outlines: click one to leave it out,
+then *Use these* makes a surface on each of the others. *Tools ▸ Pick Surface*: click anything on the photo to outline
 it, then *Make a surface* or *Cut it out of* the selected surface. The strip of the tool in use,
 the found areas and the *How sharp it will look* pill are stacked in the canvas's top-left corner,
 so none covers another. *Hands* appears beside *Edit on the wall* while that is on: pinch near a

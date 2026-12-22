@@ -16,6 +16,7 @@ pub mod folders;
 pub mod guard_spots;
 pub mod home;
 pub mod light;
+pub mod map_room;
 pub mod multicam;
 pub mod placement;
 pub mod preview;

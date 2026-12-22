@@ -64,7 +64,6 @@ Add a show first
 Add a surface first
 Add a surface to this projector
 Add a zone
-Add as separate surfaces
 Add drop rule
 Add Follower
 Add frame folder...
@@ -419,7 +418,6 @@ Colour B
 Colour bars
 Colour cycle
 Colour seam
-Combine all into one
 Combine into one surface
 Comes back after
 Comes on between shows by itself
@@ -934,7 +932,6 @@ Join (network)
 Jump to pin
 Just now
 Kaleidoscope
-Keep all ... separate
 Keep away from pin
 Keep game window focused
 Keep it
@@ -1510,6 +1507,7 @@ Put it back
 Put it over the whole room
 Put on a display
 Put on...
+Put something on them
 Puts the pattern on the wall
 Puts this camera's picture away
 Quick fade
@@ -2043,6 +2041,7 @@ Take off the last library choice
 Take photo from here
 Take that look
 Take the pattern down
+Take them away again
 Take this layer off
 Take this song off
 Takes (min)
@@ -2228,7 +2227,9 @@ Use only my surfaces
 Use only this
 Use that one
 Use the new words
+Use these
 Use these notes
+Use this one
 Use what is on the wall
 Use whole scanned wall
 Value
