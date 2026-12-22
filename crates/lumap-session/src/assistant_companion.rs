@@ -296,6 +296,8 @@ impl AssistantState {
         if !self.has_custom_sidecar && !has_key {
             return false;
         }
+        // The drawer shows this run's steps from here on, not the Co-Pilot's last question.
+        self.chat.file_now();
         self.roll_to_today();
         if settings.companion_day_limit_usd > 0.0
             && self.today_cost_usd >= settings.companion_day_limit_usd
@@ -556,7 +558,10 @@ impl AssistantState {
             OFFLINE_COMPANION_REPLY.to_string()
         } else {
             match (&self.last_summary, &self.last_error) {
-                (_, Some(why)) => format!("I could not do that: {why}"),
+                (_, Some(why)) => format!(
+                    "I could not do that: {}",
+                    super::assistant_chat::trouble(why).says
+                ),
                 (Some(summary), None) if !summary.trim().is_empty() => summary.clone(),
                 _ => "Done.".to_string(),
             }

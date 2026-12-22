@@ -360,10 +360,12 @@ fn settings_claude_key_and_companion_card_cost_and_queue_are_visible() {
     assert!(h.query_by_label("Forget").is_some());
     assert!(h.query_by_label("Companion model").is_some());
     assert!(h.query_all_by_label("Companion day limit").next().is_some());
-    assert_eq!(
-        h.query_all_by_label("Today's Claude cost: $0.0012 / $0.25")
-            .count(),
-        2
-    );
+    // Settings has the one count beside both limits; only the companion's card measures it
+    // against the companion's alone.
+    assert!(h
+        .query_by_label(
+            "Claude has cost $0.0012 today. The companion stops at $0.25, the Co-Pilot at $5.00."
+        )
+        .is_some());
     click(&mut h, "Close settings");
 }

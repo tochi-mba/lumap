@@ -5,6 +5,7 @@
 pub mod assistant;
 pub mod assistant_anthropic;
 pub mod assistant_bus;
+pub mod assistant_chat;
 pub mod assistant_companion;
 pub mod assistant_day;
 pub mod assistant_eval;

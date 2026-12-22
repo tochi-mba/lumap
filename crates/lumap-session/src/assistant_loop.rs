@@ -17,6 +17,13 @@ pub use super::assistant_prices::{
 /// Embedded canonical show-making skill used to generate and verify the assistant prompt.
 pub const SKILL_MD: &str = include_str!("../../../.claude/skills/lumap-show/SKILL.md");
 
+/// How the title of a step holding the model's own words starts (`Turn 1`).
+pub const TURN_STEP: &str = "Turn ";
+
+/// What is said when an answer hit its length ceiling: the run ended, but it is not done.
+pub const CUT_SHORT: &str =
+    "The answer stopped early: it reached the longest answer allowed. Ask \"go on\" for the rest.";
+
 /// Header marker present in every prompt generated from [`SKILL_MD`].
 pub const PROMPT_MARKER: &str = "<!-- generated from .claude/skills/lumap-show/SKILL.md -->";
 
@@ -674,7 +681,7 @@ impl AgentLoop {
             if !turn.text.is_empty() {
                 final_text.clone_from(&turn.text);
                 t.emit(AssistantEvent::Step {
-                    title: format!("Turn {}", turn_idx + 1),
+                    title: format!("{TURN_STEP}{}", turn_idx + 1),
                     detail: turn.text.clone(),
                 });
             }
@@ -682,6 +689,11 @@ impl AgentLoop {
                 let msg = "Claude declined this request.".to_string();
                 t.emit(AssistantEvent::Error(msg.clone()));
                 return self.outcome(msg, turn_idx + 1, false, t);
+            }
+            // The companion's short spoken answers are said as far as they got.
+            if turn.stop_reason == StopReason::MaxTokens && mode != PromptMode::Companion {
+                t.emit(AssistantEvent::Error(CUT_SHORT.into()));
+                return self.outcome(CUT_SHORT.into(), turn_idx + 1, false, t);
             }
             if turn.tool_calls.is_empty() || turn.stop_reason != StopReason::ToolUse {
                 t.emit(AssistantEvent::Done {

@@ -1,5 +1,5 @@
 //! Settings -> Companion / AI: assistant toggle, Claude API key (OS password store),
-//! companion model choice, daily spending limit, and today's cost.
+//! companion model choice, daily spending limits, and today's cost.
 
 use super::{Actions, PanelState};
 use crate::settings::Settings;
@@ -153,11 +153,24 @@ pub fn section(
         .on_hover_text("Maximum USD the companion may spend with Claude in one day.");
     });
 
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Co-Pilot day limit");
+        ui.add(
+            egui::Slider::new(&mut a.copilot_day_limit_usd, 0.50..=20.00)
+                .prefix("$")
+                .fixed_decimals(2),
+        )
+        .labelled_by(lbl.id)
+        .on_hover_text("The Co-Pilot stops for the day once Claude has cost this much.");
+    });
+
+    // One count for both: each stops once the day's whole cost reaches its own limit.
     ui.label(
         RichText::new(format!(
-            "Today's Claude cost: {} / ${:.2}",
+            "Claude has cost {} today. The companion stops at ${:.2}, the Co-Pilot at ${:.2}.",
             format_usd(state.companion_today_usd),
-            a.companion_day_limit_usd
+            a.companion_day_limit_usd,
+            a.copilot_day_limit_usd
         ))
         .weak()
         .small(),

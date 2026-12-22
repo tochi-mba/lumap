@@ -506,6 +506,22 @@ fn a_setting_there_but_unreadable_takes_the_cautious_side() {
 }
 
 #[test]
+fn the_copilots_day_limit_is_kept_and_an_unreadable_one_is_the_lowest() {
+    let mut s = Settings::default();
+    s.assistant.copilot_day_limit_usd = 3.0;
+    let back: Settings = toml::from_str(&toml::to_string_pretty(&s).unwrap()).unwrap();
+    assert!((back.assistant.copilot_day_limit_usd - 3.0).abs() < 1e-9);
+
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, "[assistant]\ncopilot_day_limit_usd = \"plenty\"\n").unwrap();
+    let (s, _) = Settings::load_or_set_aside(&path);
+    assert!(
+        (s.assistant.copilot_day_limit_usd - cautious::CAUTIOUS_COPILOT_DAY_LIMIT_USD).abs() < 1e-9
+    );
+}
+
+#[test]
 fn a_setting_missing_from_an_older_file_takes_the_documented_default() {
     let dir = sandboxed_dir();
     let path = dir.path().join("settings.toml");

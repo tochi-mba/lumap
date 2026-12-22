@@ -372,6 +372,9 @@ impl TextSize {
 /// Default daily USD spend limit for the companion's small-talk Claude runs.
 pub const DEFAULT_COMPANION_DAY_LIMIT_USD: f64 = 0.25;
 
+/// Default daily USD spend limit for the Co-Pilot's runs.
+pub const DEFAULT_COPILOT_DAY_LIMIT_USD: f64 = 5.0;
+
 fn default_companion_day_limit() -> f64 {
     DEFAULT_COMPANION_DAY_LIMIT_USD
 }
@@ -394,6 +397,8 @@ pub struct AssistantSettings {
     /// Daily USD spending limit for companion small-talk Claude runs (`0.25` default).
     #[serde(default = "default_companion_day_limit")]
     pub companion_day_limit_usd: f64,
+    /// The Co-Pilot starts no run once today's Claude cost reaches this many USD (0: no limit).
+    pub copilot_day_limit_usd: f64,
     /// Use the full Co-Pilot model instead of the fast Haiku small-talk model for the companion.
     #[serde(default)]
     pub companion_use_full_model: bool,
@@ -414,6 +419,7 @@ impl Default for AssistantSettings {
             allow_photos: false,
             auto_approve_read_only: true,
             companion_day_limit_usd: DEFAULT_COMPANION_DAY_LIMIT_USD,
+            copilot_day_limit_usd: DEFAULT_COPILOT_DAY_LIMIT_USD,
             companion_use_full_model: false,
             today_day: 0,
             today_cost_usd: 0.0,

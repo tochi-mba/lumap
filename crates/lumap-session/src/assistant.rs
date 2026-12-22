@@ -6,7 +6,7 @@ use super::assistant_bus::{AssistantEdit, BusTools};
 pub use super::assistant_day::{
     current_epoch_day, current_epoch_day_or, current_local_day, local_day, DayClock,
 };
-use super::assistant_loop::{ModelTurn, ToolCall, ToolExecutor, TurnMessage};
+use super::assistant_loop::{ToolCall, ToolExecutor, TurnMessage};
 pub use super::assistant_native::{NativeSidecar, ToolJob};
 use super::Editor;
 use crate::settings::AssistantSettings;
@@ -21,12 +21,12 @@ pub const COMPANION_HISTORY_MAX: usize = 6;
 /// Maximum age of the newest companion exchange before short-term memory expires (10 minutes).
 pub const COMPANION_HISTORY_MAX_AGE: Duration = Duration::from_mins(10);
 
-/// One completed companion small-talk exchange kept in short-term memory.
+/// One question and its answer, kept in the companion's short-term memory or the Co-Pilot's chat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompanionExchange {
     /// What the person asked.
     pub user: String,
-    /// What the companion answered.
+    /// What Claude answered.
     pub assistant: String,
     /// When the exchange finished.
     pub at: Instant,
@@ -362,6 +362,8 @@ pub struct AssistantState {
     pub queued_prompts: VecDeque<String>,
     /// Short-term companion conversation memory (up to 6 exchanges, < 10 min old).
     pub companion_history: VecDeque<CompanionExchange>,
+    /// What was asked and answered in the drawer since *New chat*.
+    pub chat: super::assistant_chat::Chat,
     /// Optional Claude API key loaded from the OS password store.
     pub api_key: Option<String>,
     /// True until a network/connectivity failure occurs (reset on success or *Test*).
@@ -402,6 +404,7 @@ impl Default for AssistantState {
             companion: super::assistant_companion::CompanionRun::default(),
             queued_prompts: VecDeque::new(),
             companion_history: VecDeque::new(),
+            chat: super::assistant_chat::Chat::default(),
             api_key: None,
             last_try_ok: true,
             today_day: current_epoch_day(),
@@ -503,15 +506,7 @@ impl AssistantState {
         if now.saturating_duration_since(newest.at) >= COMPANION_HISTORY_MAX_AGE {
             return Vec::new();
         }
-        let mut out = Vec::with_capacity(self.companion_history.len() * 2);
-        for ex in &self.companion_history {
-            out.push(TurnMessage::user(&ex.user));
-            out.push(TurnMessage::assistant(&ModelTurn {
-                text: ex.assistant.clone(),
-                ..ModelTurn::default()
-            }));
-        }
-        out
+        super::assistant_chat::as_history(self.companion_history.iter())
     }
 
     /// Opens the drawer and starts a Co-Pilot run with the show lock (or queues if one is active).
@@ -543,7 +538,8 @@ impl AssistantState {
     }
 
     /// Starts a run (see [`Self::start_run`]) spending at most `cap_usd` when given (what is
-    /// left of a day limit), never more than the run budget in Settings.
+    /// left of a day limit), never more than the run budget in Settings or what is left of the
+    /// Co-Pilot's own day limit; with none of that left it says so and asks Claude nothing.
     pub(crate) fn start_capped(
         &mut self,
         editor: &Editor,
@@ -562,6 +558,12 @@ impl AssistantState {
         }
         if self.running || self.pending_approval.is_some() {
             self.open = true;
+            if self.queued_prompts.len() >= super::assistant_chat::QUEUE_MAX {
+                let why = super::assistant_chat::QUEUE_FULL;
+                self.record_phone_event("error", "Not queued", why);
+                self.steps.push(("Not queued".into(), why.into()));
+                return;
+            }
             self.queued_prompts.push_back(trimmed.clone());
             self.record_phone_event("queued", "Queued", &trimmed);
             self.steps.push(("Queued".into(), trimmed));
@@ -574,19 +576,29 @@ impl AssistantState {
         self.companion.told_waiting = false;
         self.last_summary = None;
         self.last_error = None;
+        self.companion = super::assistant_companion::CompanionRun::default();
+        self.chat.begin(&trimmed, fix_scan);
+        self.record_phone_event("prompt", "Asked", &trimmed);
+        self.roll_to_today();
+        let left = self.copilot_left_today(settings);
+        if left <= 0.0 {
+            let limit = settings.copilot_day_limit_usd;
+            self.run_failed(super::assistant_chat::day_limit_sentence(limit));
+            return;
+        }
         self.last_undone_steps = 0;
         self.run_cost_credited = 0.0;
         self.ledger.clear();
         self.waiting.clear();
-        self.companion = super::assistant_companion::CompanionRun::default();
-        self.record_phone_event("prompt", "Asked", &trimmed);
         self.read_only = !editor.wall_can_be_borrowed();
         let req = SidecarRequest::Start {
             prompt: trimmed,
             model: settings.model.clone(),
-            max_budget_usd: cap_usd.map_or(settings.max_budget_usd.max(0.05), |cap| {
-                settings.max_budget_usd.max(0.05).min(cap)
-            }),
+            max_budget_usd: settings
+                .max_budget_usd
+                .max(0.05)
+                .min(cap_usd.unwrap_or(f64::INFINITY))
+                .min(left),
             allow_photos: settings.allow_photos,
             read_only: self.read_only,
             effort: None,
@@ -595,7 +607,7 @@ impl AssistantState {
                 .map(|p| p.to_string_lossy().into_owned()),
             companion: false,
             system_prompt: None,
-            history: Vec::new(),
+            history: self.chat.history(),
             max_turns: None,
             max_tokens: None,
             api_key: self.api_key.clone(),
@@ -606,13 +618,7 @@ impl AssistantState {
     pub(crate) fn dispatch_start_request(&mut self, req: SidecarRequest) {
         if let Err(why) = self.sidecar.send(req) {
             self.running = false;
-            if super::assistant_anthropic::is_offline_error(&why) {
-                self.last_try_ok = false;
-                if self.companion.active {
-                    self.companion.offline_error = true;
-                }
-            }
-            self.last_error = Some(why);
+            self.run_failed(why);
         } else {
             self.running = true;
             self.tick();
@@ -634,7 +640,6 @@ impl AssistantState {
         let prompt = format!(
             "Review {target}, diagnose trouble zones or alignment gaps, and propose safe surface fixes."
         );
-        self.prompt.clone_from(&prompt);
         self.start(editor, settings, &prompt, true);
     }
 
@@ -888,7 +893,10 @@ impl AssistantState {
             "events": self.phone_events,
             "pending_approval": self.pending_approval,
             "last_summary": self.last_summary,
-            "last_error": self.last_error,
+            "last_error": self
+                .last_error
+                .as_deref()
+                .map(|why| super::assistant_chat::trouble(why).says),
         })
     }
 
@@ -938,9 +946,13 @@ impl AssistantState {
                     self.pending_approval = None;
                     self.companion.told_waiting = false;
                     self.last_try_ok = true;
-                    if self.companion.active && self.companion.hand_over_reason.is_none() {
-                        let user = self.companion.user_text.clone();
-                        self.record_companion_exchange_at(&user, &summary, Instant::now());
+                    if self.companion.active {
+                        if self.companion.hand_over_reason.is_none() {
+                            let user = self.companion.user_text.clone();
+                            self.record_companion_exchange_at(&user, &summary, Instant::now());
+                        }
+                    } else {
+                        self.chat.answered(&summary);
                     }
                     self.record_phone_event("done", "Done", &summary);
                     self.last_summary = Some(summary);
@@ -949,14 +961,7 @@ impl AssistantState {
                     self.running = false;
                     self.pending_approval = None;
                     self.companion.told_waiting = false;
-                    if super::assistant_anthropic::is_offline_error(&why) {
-                        self.last_try_ok = false;
-                        if self.companion.active {
-                            self.companion.offline_error = true;
-                        }
-                    }
-                    self.record_phone_event("error", "Error", &why);
-                    self.last_error = Some(why);
+                    self.run_failed(why);
                 }
             }
         }
