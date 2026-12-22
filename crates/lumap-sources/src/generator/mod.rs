@@ -425,7 +425,10 @@ impl FrameSource for GeneratorSource {
         } = kind
         {
             if (*dial, *restart_token) != (self.dial, self.restart_token) {
-                self.start_again |= *restart_token != self.restart_token;
+                // A dial that sets how long the look's round lasts would cut the picture to an
+                // unrelated moment at every step of a drag: such a look starts again instead.
+                self.start_again |= *restart_token != self.restart_token
+                    || (*dial != self.dial && pattern.dial_sets_its_length());
                 (self.dial, self.restart_token) = (*dial, *restart_token);
                 self.last_t = None;
             }
