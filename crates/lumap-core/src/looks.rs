@@ -536,6 +536,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Two sets of fine rings drifting past each other in a slow moire. Best on a flat, sharp surface.",
     },
     Look {
+        name: "The paper door",
+        kind: GeneratorKind::PaperDoor,
+        color: [1.0, 0.86, 0.66, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: true,
+        blurb: "A door of lamplit paper with a cat walking past behind it. For a door or a tall panel.",
+    },
+    Look {
         name: "Rain on glass",
         kind: GeneratorKind::Water,
         color: [0.35, 0.7, 1.0, 1.0],

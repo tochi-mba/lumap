@@ -1,6 +1,6 @@
 ---
 id: look-the-paper-door
-title: New look: The paper door, lamplit paper with people walking behind it
+title: The paper door: people walk behind it too, and one comes to listen
 status: open
 priority: 3
 area: library
@@ -8,6 +8,25 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
+**What is left (2026-12-22).** The paper, its lattice and the cat are written
+(crates/lumap-sources/src/generator/library/paper_door.rs), not built or run: see
+docs/plans/untested/look-the-paper-door.md. Still to do, in this order:
+1. The walking figures: somebody with a tray, a child with a balloon, side view, six joints, loose
+   robes over the legs. `Cat` has what they need: feet that hang on the distance walked
+   (`Cat::paw`), the shadow rule (`Cat::cast`) and tapering parts (`Bone`). Legs under a robe
+   must not pass a place more than three times a second at the speed `flashes_per_second` holds.
+   The name's blurb then says people.
+2. The one that comes to the paper in a quiet passage, and figures that sway to the music. Today
+   music only swings the cat's tail wider.
+3. The dial, "How busy the house is" (default 0.4; at its low end only the cat and far figures).
+   It needs an arm in `GeneratorKind::dial`, one in `render_tuned`
+   (crates/lumap-sources/src/generator/helpers.rs), and the list in
+   `only_some_looks_have_a_dial_a_beginning_or_the_hour`.
+4. A hand that slides along the top of a panel now and then.
+5. The pages, the counts, the glossary entry, the changelog line, the measured frame time, and
+   renders looked at by a person.
+
+The rest of this file is the look as it was first asked for.
 
 Pitch: The door turns to lamplit paper, and people walk about behind it.
 
@@ -69,3 +88,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a44c8e2e21bcf6d1c): Written 2026-12-22, not built or run: see docs/plans/untested/look-the-paper-door.md

@@ -48,6 +48,7 @@ fn the_party_looks_place_generators_that_move_with_the_music() {
             "Wire cube",
             "Bauhaus grid",
             "CRT phosphor",
+            "The paper door",
             "Disco floor",
             "Kaleido",
             "Laser lissajous",
@@ -263,5 +264,5 @@ fn a_source_id_is_letters_digits_and_dashes() {
 #[test]
 fn the_docs_count_the_looks_right() {
     // README, the manual and the website say "fifty-nine"; change them together with this list.
-    assert_eq!(LOOKS.len(), 59);
+    assert_eq!(LOOKS.len(), 60);
 }

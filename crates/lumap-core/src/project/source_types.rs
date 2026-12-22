@@ -164,6 +164,8 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// A door of lamplit paper in a dark lattice, and a cat walking past behind it.
+    PaperDoor,
 }
 
 /// Built-in test patterns.
