@@ -73,3 +73,40 @@ Scan with a phone's wide camera with a long shelf along the top of its picture, 
 ## Changelog line
 
 A long shelf near the border of a wide-angle phone's picture is found as one edge with both its ends, instead of breaking in two.
+
+## Second reading
+
+Read line by line as a compiler and as an engineer, by an agent that did not write it. Nothing was built
+or run. The numbers come from a throwaway Python copy of the drawn rooms, the lens fit and the whole
+edge finder (its wall fit and light border are simplified), so they are a forecast, not a proof.
+
+- **The drawn room is the same as before.** `scan` hands `scan_through` a lens with `k1` and `k2` 0, and
+  `LensDistortion::undistort` returns its argument untouched for such a lens. Loops, sampling, rounding and
+  grain (a hash of the place, not a random stream) are unchanged, so every pixel and reading is equal to the bit.
+- **The direction is right.** `distort` goes from the straight picture to the camera's, `undistort` back:
+  the same as in `screen.rs` and `ReliefMap`. There and back is off by under 1e-12 px at `k1` 0.03, and
+  `Wall::to_projector` is rightly given the camera's own pixels.
+- **No lens is the old arithmetic.** `None` and a lens of no bend both pass every point through untouched.
+- **The writer's figures hold.** 877 of 880 px with the lens and 535 px without.
+- **The new tests should pass.** The high shelf ends 15 px off without a bend, 15 through the lens, 377
+  through it with the lens not known. Over the seven rooms no end moves by more than about 3 projector px
+  (`SAME_END` allows 12), nothing is missed, and nothing vouched for through the lens is invented.
+- **No false lens on the drawn rooms.** The copy fits exactly 0 in seven rooms drawn with no bend, so
+  the old path runs. Forcing a small false `k1` (0.0015, 0.003) did not change which edges are found.
+- **No existing test in `lumap-session` or `lumap-app` asserts where a drawn room's edge lies.** Those in
+  `room_edges_tests.rs` need more than three rows and one sure edge. The tight ones are in `lumap-vision`
+  (`room_features/tests.rs`, 45 px, tightest at 43) and pass no lens.
+- **`SAME_END` is in the tests only.** No tolerance that joins or merges edges changed in the product.
+- No held file is touched, every caller of a changed signature is changed, and no file is over 1000 lines.
+
+Fixed: nothing in the code needed it.
+
+Not confirmed: that it compiles; the figures on saved scans from the real rig. A lens fitted with a strong
+barrel bend (`k1` under about -0.11 with `k2` 0) cannot be undone in the photo's far corners, where
+`undistort` gives a place far outside the picture, so edges there may be lost. The wall fit already
+has that limit; no test covers it here.
+
+Watch in the lane: `cargo nextest run -p lumap-vision room_features`, then `-p lumap-session room_edges`
+and `-p lumap-app room_edges`.
+
+Verdict: ready for the lane
