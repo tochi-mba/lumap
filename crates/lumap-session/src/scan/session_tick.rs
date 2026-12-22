@@ -376,6 +376,7 @@ impl ScanSession {
                 .summary(count, now.duration_since(self.began), &self.lags)
         );
         self.note_far(id);
+        self.keep_checked(id);
         self.dimming.next_projector();
         self.dispatch(editor, id);
         self.current += 1;

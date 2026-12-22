@@ -288,6 +288,10 @@ fn two_px_nudge_at_pair_twelve_is_found_measured_and_corrected() {
         state.check_closing("p", &w_shifted, &b_shifted),
         Some(RepeatReason::CameraMoved)
     );
+    // Half a pixel is no move, as for a stripe pair.
+    let w_near = shift_image(&white, 0.5, 0.0);
+    let b_near = shift_image(&black, 0.5, 0.0);
+    assert_eq!(state.check_closing("p", &w_near, &b_near), None);
 }
 
 #[test]

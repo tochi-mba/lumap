@@ -116,6 +116,9 @@ impl ScanSession {
             return 0;
         }
         let scans = self.put_in_place(editor, scans);
+        // A projector that keeps its old scan is not judged by what went on during the new one.
+        let checked = &mut self.story.checked;
+        checked.retain(|c| scans.iter().any(|s| s.projector == c.projector));
         if scans.is_empty() {
             return 0;
         }

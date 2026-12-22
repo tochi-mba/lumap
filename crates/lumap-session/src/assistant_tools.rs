@@ -9,6 +9,7 @@
 //!    `append_note`).
 
 use super::Editor;
+use crate::scan::verdict::{self, Verdict};
 use lumap_core::cues::{capture, Cue};
 use lumap_core::geom::Vec2;
 use lumap_core::looks::{self, Look};
@@ -58,16 +59,15 @@ pub fn preflight_check(editor: &Editor, projector: &str) -> PreflightVerdict {
     let brightness = (white_sum as f64 / n) / 255.0;
     let contrast = scan.stats.mean_contrast;
     let mut issues = Vec::new();
-    if contrast < 12.0 {
+    // What the person is told of the scan, by the same limits.
+    if contrast < verdict::FAINT {
         issues.push(format!(
             "Low projector contrast ({contrast:.1} levels): dim room lights or close curtains."
         ));
     }
-    if scan.stats.coverage < 0.15 {
-        issues.push(format!(
-            "Low coverage ({:.0}%): aim camera to capture more of the projected area.",
-            scan.stats.coverage * 100.0
-        ));
+    let judged = verdict::judge(&scan, None);
+    if judged.verdict == Verdict::Again {
+        issues.push(judged.why);
     }
     if !scan.stats.troubles.is_empty() {
         issues.push(format!(

@@ -4,10 +4,11 @@
 //! wall the same moments play here over the photo.
 
 use super::super::super::scan::map_room::{self, Place};
+use super::super::super::scan::verdict::{self, Judged, Verdict};
 use super::super::super::scan::{reveal, Kind, ScanData, ScanSession, CAMERA_MOVED};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use super::{caption, fit, inked, mapped, pane, spots, texture, uv, ScanUi};
+use super::{caption, fit, inked, mapped, pane, spots, texture, uv, verdict_ui, ScanUi};
 use crate::theme::{INFO, LIVE, MUTED, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 use lumap_core::project::{RoomEffect, SourceKind};
@@ -35,6 +36,7 @@ const MANY: usize = 12;
 pub(super) struct Results {
     /// The scan they show, by where it is kept.
     key: usize,
+    judged: Judged,
     photo: egui::TextureHandle,
     edges: egui::TextureHandle,
     relief: Option<egui::TextureHandle>,
@@ -87,9 +89,11 @@ pub(super) fn show(
         ui.add_space(4.0);
     }
     let mut next_look = next_look_ui::Said::default();
+    let mut verdict = None;
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
         let (did, said) = result(ui, editor, session, &scan, max_h, ui_state, actions);
         next_look = said;
+        verdict = ui_state.results.as_ref().map(|r| r.judged.verdict);
         if let Some(pressed) = next_look.pressed.take() {
             follow_advice(editor, &scan, pressed, state, actions);
         }
@@ -127,7 +131,15 @@ pub(super) fn show(
     }
     ui.add_space(6.0);
     controller_beacon_banner(ui, editor, state, actions);
-    action_buttons(ui, editor, &scanned, chosen, next_look.offers, actions);
+    action_buttons(
+        ui,
+        editor,
+        &scanned,
+        chosen,
+        next_look.offers,
+        verdict,
+        actions,
+    );
 }
 
 /// Goes where the advice on another look points: to the walk around the room, to a new scan or
@@ -215,16 +227,33 @@ fn action_buttons(
     scanned: &[String],
     chosen: Option<String>,
     ask_next_look: bool,
+    verdict: Option<Verdict>,
     actions: &mut Actions,
 ) {
-    let mapping = mapped::show(ui, editor, chosen.as_deref(), scanned.len() > 1, actions);
+    let again = verdict == Some(Verdict::Again);
+    let several = scanned.len() > 1;
+    // One bright button on the sheet: advice on another look has its own.
+    let bright = !again && !ask_next_look;
+    let mapping = mapped::show(ui, editor, chosen.as_deref(), several, bright, actions);
     if !scanned.is_empty() {
         ui.add_space(6.0);
         try_on_wall(ui, editor, actions);
     }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        let design_clicked = if ask_next_look || mapping {
+        let scan_again = match verdict {
+            Some(Verdict::Again) => crate::theme::primary_button(ui, "Scan again").clicked(),
+            Some(Verdict::Usable) => ui.button("Scan again").clicked(),
+            Some(Verdict::Good) | None => false,
+        };
+        if scan_again {
+            actions.scan = Some((Kind::Full, chosen.clone()));
+        }
+        let design_clicked = if again {
+            ui.button(verdict_ui::ANYWAY)
+                .on_hover_text("Goes to Design with what this scan found.")
+                .clicked()
+        } else if ask_next_look || mapping {
             ui.button("See them in Design").clicked()
         } else {
             crate::theme::primary_button(ui, "See them in Design").clicked()
@@ -396,6 +425,7 @@ fn result(
             .map(|u| texture(ctx, "scan-done-unreached", &u, soft));
         ui_state.results = Some(Results {
             key,
+            judged: verdict::judge(scan, session.checked(&scan.projector)),
             photo: texture(ctx, "scan-photo", &scan.photo, soft),
             edges: texture(ctx, "scan-edges", &reveal::glow(&scan.edges, 960), soft),
             relief: scan
@@ -417,6 +447,7 @@ fn result(
     let Some(results) = &ui_state.results else {
         return (spots::Did::default(), next_look_ui::Said::default());
     };
+    verdict_ui::show(ui, &results.judged);
     let places = map_room::places(editor, &scan.projector);
     let labels: Vec<String> = places.iter().map(|p| p.name.clone()).collect();
     let pointed = ui_state.spots.shown();
@@ -616,11 +647,15 @@ fn result(
             scan,
             places: &places,
             cut,
+            judged: &results.judged,
             focus_stats: results.focus_stats,
             took,
         };
         did = facts(ui, &about, pointing, &mut hovered, &mut menu);
-        next_look = next_look_ui::show(ui, scan, &labels, key);
+        // A scan to do again needs no advice on a second look at it.
+        if results.judged.verdict != Verdict::Again {
+            next_look = next_look_ui::show(ui, scan, &labels, key);
+        }
     };
     let picture = if avail_w >= 640.0 {
         let width = (avail_w * 0.60).min(max_pic_h * 16.0 / 9.0).floor();
@@ -749,6 +784,7 @@ struct Facts<'a> {
     places: &'a [Place],
     /// A side of the projector's picture the camera missed, the worst first.
     cut: Option<lumap_vision::correspondence::Edge>,
+    judged: &'a Judged,
     focus_stats: Option<(f64, f64, f64)>,
     took: Option<f64>,
 }
@@ -848,7 +884,14 @@ fn facts(
         spots::trouble_rows(ui, scan, pointing, hovered);
     }
     ui.add_space(4.0);
-    super::studio::collapsible_diagnostics(ui, about.session, scan, about.focus_stats, about.took);
+    super::studio::collapsible_diagnostics(
+        ui,
+        about.session,
+        scan,
+        about.judged,
+        about.focus_stats,
+        about.took,
+    );
     did
 }
 
@@ -904,7 +947,7 @@ mod tests {
                         ui.ctx().request_repaint();
                         return;
                     }
-                    action_buttons(ui, ed, &scanned, Some("left".into()), false, act);
+                    action_buttons(ui, ed, &scanned, Some("left".into()), false, None, act);
                 },
                 (editor, actions),
             );

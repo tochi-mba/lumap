@@ -510,6 +510,16 @@ fn a_scan_through_a_camera_that_lags_like_a_phone_still_decodes() {
     assert!(lag >= Duration::from_millis(250), "measured lag {lag:?}");
     let scan = editor.scans.get("p").unwrap();
     assert!(scan.stats.coverage > 0.5, "{:?}", scan.stats);
+    // What it found out about itself outlives the scan, and it need not be done again.
+    let checked = session.checked("p").unwrap();
+    assert_eq!(checked.closing, None, "{checked:?}");
+    assert!(checked.placed.is_some());
+    let judged = crate::scan::verdict::judge(&scan, Some(checked));
+    assert_ne!(
+        judged.verdict,
+        crate::scan::verdict::Verdict::Again,
+        "{judged:?}"
+    );
     assert!(
         error < STEADY_ERROR && read > 0.5,
         "error {error:.2} px over {read:.2}"
