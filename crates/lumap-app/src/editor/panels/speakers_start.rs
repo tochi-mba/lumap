@@ -11,10 +11,6 @@ use std::thread::JoinHandle;
 /// Reads this computer's saved speakers and, once the sound outputs are known, plays through
 /// them. Returns at once: asking the system for its outputs takes a moment, so that is done on
 /// a thread, and sound is plain stereo until it answers.
-#[expect(
-    dead_code,
-    reason = "waits for its one line in the start-up path: todo/surround-live-after-restart.md"
-)]
 pub fn use_saved_speakers() {
     use_saved_speakers_with(audio_output_formats);
 }

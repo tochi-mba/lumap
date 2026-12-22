@@ -8,6 +8,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The AI Companion card has a list, *What it remembers*, of the names and named spots it knows from this show.
+- A piece's sound can be put where you want it: *From here...* under *Piece sound* opens a small picture of the room where you drag it along the wall and farther away.
+- On a show made on a song, a moment's timing pill says when it starts and which part of the song it is on, with the time to a tenth when you point at it.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.
@@ -219,6 +222,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- A scan works out how blurred the projector is in finer steps, so on a softly focused surface it places its readings, and says how far off they may be, more truly.
+- An extra camera's lens bend is now checked against the straight edges in its own photo, as the main camera's is.
+- Camera learn no longer takes the first thing that moves: say whether it is a hand sign or a zone, do it three times, and nothing is tied to it until you say yes.
+- Security: the companion's live camera picture now leaves lumap only for 30 seconds after a person asks a connected AI something, by voice, in lumap or on a paired phone; a program that only polls gets none.
 - Every room effect now starts in a colour of its own instead of white, and Fireflies glow, light the shelves they land on, and send a ring of light across the room now and then. Shows you saved keep their colours.
 - Double-clicking a show file while lumap is already open now opens that show in the open lumap and brings its window forward (asking about unsaved changes first); during a live show, or while lumap is waiting for you to answer a question, it opens nothing and says why.
 - Game Mode now switches on and off whole from OSC (`/game/enabled`), the phone and the lab. During a show the switch lasts only until you leave show mode and is never saved, and a cue GO never ends a game the show has on. A game message lumap can't use is refused with a short reason on the status line and on OSC feedback.
@@ -239,6 +246,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Calibrated surround speakers are in use from the start, opening Settings no longer puts them back to plain stereo, and the Speakers card says when your saved speakers were not found.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".
