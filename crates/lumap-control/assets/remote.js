@@ -39,7 +39,7 @@ const blankState = () => ({
   transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null, room_edges: null,
   moments: null,
   memory_pins: null, window: null,
-  secure_port: null, wall: '', guest_ask: false,
+  secure_port: null, wall: '', last_night: '', guest_ask: false,
   room_surfaces: [], wall_items: [], phone_pointers: [],
   sketch: null, soundboard: null, shortcuts: null, private_inbox: null, screens: [],
   allow_phone_pointer: false, allow_remote_keyboard: false, auto_locked: false,
@@ -467,6 +467,7 @@ function applyState(s) {
   state.window = s.window || null;
   state.secure_port = s.secure_port || null;
   state.wall = s.wall || '';
+  state.last_night = s.last_night || '';
   state.guest_ask = !!s.guest_ask;
   state.room_surfaces = s.room_surfaces || [];
   state.wall_items = s.wall_items || [];
@@ -642,6 +643,8 @@ function renderChrome() {
   if (sync.online) setStatus(state.name || 'connected');
   $('wall-line').hidden = !state.wall;
   $('wall-line').textContent = state.wall;
+  $('last-night').hidden = !state.last_night;
+  setText($('last-night-line'), state.last_night);
   $('room-dot').hidden = !(state.ambient && state.ambient.showing);
   $('game-dot').hidden = !(state.game && state.game.active);
 }

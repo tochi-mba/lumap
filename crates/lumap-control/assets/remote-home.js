@@ -131,6 +131,10 @@ function renderHome() {
 }
 
 function bindHome() {
+  // The words go with it: a note that says something else by now has not been read, and stays.
+  onTap($('last-night-noted'), () => {
+    setParam('/show/last_night_noted', state.last_night, $('last-night-noted'));
+  });
   onTap($('guest-play'), () => switchTab('game'));
   onTap($('guest-draw'), () => openMore('more-point', $('sketchpad-panel-slot')));
   onTap($('guest-ask-send'), sendGuestAsk);

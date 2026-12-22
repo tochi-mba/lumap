@@ -168,3 +168,31 @@ test('a guest is told what is not for guests, by the link and by the companion a
   await settle();
   assert.equal(h.$('guest-ask-says').textContent, 'Guests cannot change that. Ask the host.');
 });
+
+// ---- what came back from last night -----------------------------------------------------
+
+const NIGHT = 'Projector left is off. Live Show Mode stays off until you press Go live.';
+
+test("last night's note is said in the app's words above every tab, and Noted sends it back", async () => {
+  const h = load();
+  await h.push('state', showState());
+  assert.equal(shown(h.$('last-night')), false, 'nothing to say, nothing there');
+  await h.push('patch', { set: { last_night: NIGHT } });
+  assert.equal(shown(h.$('last-night')), true);
+  assert.equal(h.$('last-night-line').textContent, NIGHT);
+  h.tap(h.$('last-night-noted'));
+  await settle();
+  const [url, body] = h.posts().at(-1);
+  assert.equal(url, '/api/param');
+  assert.equal(body.address, '/show/last_night_noted');
+  assert.equal(body.value, NIGHT, 'which words were read, so new ones are not taken away unread');
+  await h.push('patch', { set: { last_night: '' } });
+  assert.equal(shown(h.$('last-night')), false);
+});
+
+test("the room's link reads last night's note and has no Noted", async () => {
+  const h = load();
+  await h.push('state', showState({ role: 'room', last_night: NIGHT }));
+  assert.equal(shown(h.$('last-night-line')), true);
+  assert.equal(shown(h.$('last-night-noted')), false);
+});

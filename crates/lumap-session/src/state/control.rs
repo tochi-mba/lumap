@@ -562,6 +562,9 @@ impl Editor {
                 self.person_touched();
                 Ok(self.set_friends_here(here))
             }
+            RemoteCommand::Param(p) if p.address.to_string() == "/show/last_night_noted" => {
+                self.last_night_noted(&p.value)
+            }
             RemoteCommand::Param(p) => self
                 .dispatch(
                     lumap_core::command::CommandEnvelope::new(

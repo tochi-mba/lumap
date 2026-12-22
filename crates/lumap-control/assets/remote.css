@@ -47,6 +47,8 @@ main, .topbar, .tabs, .pin-card { max-width: 680px; margin-left: auto; margin-ri
 .brand-row { flex-basis: 100%; }
 #status { max-width: 100%; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wall-line { max-width: 680px; margin: -4px auto 12px; color: var(--text); font-size: 13px; }
+.last-night { max-width: 680px; margin: -4px auto 12px; font-size: 13px; }
+.last-night button { flex: none; }
 .awake { color: var(--muted); font-size: 11px; white-space: nowrap; }
 /* The silent clip that keeps the screen on over plain http: on the page, but not to be seen. */
 .keep-awake { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; }

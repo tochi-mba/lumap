@@ -238,7 +238,7 @@ function settlePress() {
 // ---- sheets ---------------------------------------------------------------------------
 
 const sheet = { el: null, from: null };
-const BEHIND_SHEET = ['.topbar', '#wall-line', '#tabs', 'main'];
+const BEHIND_SHEET = ['.topbar', '#wall-line', '#last-night', '#tabs', 'main'];
 
 function behindSheet(off) {
   BEHIND_SHEET.forEach(what => document.querySelectorAll(what).forEach(el => { el.inert = off; }));

@@ -97,6 +97,7 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "go": if show { json!(state.go) } else { Value::Null },
         "recording": show && state.recording,
         "wall": if show || room { state.wall.as_str() } else { "" },
+        "last_night": if show || room { state.last_night.as_str() } else { "" },
         "guest_ask": role == RemoteRole::Guest && companion_is_on(state),
         "transport": state
             .transport
@@ -565,6 +566,7 @@ mod tests {
                 "go",
                 "guest_ask",
                 "has_lamp",
+                "last_night",
                 "memory_pins",
                 "moments",
                 "name",
@@ -708,6 +710,27 @@ mod tests {
     }
 
     #[test]
+    fn last_nights_note_goes_to_whoever_runs_the_show_or_the_room() {
+        let mut state = busy();
+        assert_eq!(wire_state(&state, RemoteRole::Full)["last_night"], "");
+        let before = wire_state(&state, RemoteRole::Show);
+        state.last_night = "Projector left is off.".into();
+        for role in [RemoteRole::Full, RemoteRole::Show, RemoteRole::Room] {
+            let wire = wire_state(&state, role);
+            assert_eq!(wire["last_night"], "Projector left is off.", "{role:?}");
+        }
+        for role in [RemoteRole::Guest, RemoteRole::Game] {
+            let wire = wire_state(&state, role);
+            assert_eq!(wire["last_night"], "", "{role:?}");
+            assert!(!wire.to_string().contains("Projector left"), "{role:?}");
+        }
+        assert_eq!(
+            diff_wire(&before, &wire_state(&state, RemoteRole::Show)).unwrap(),
+            json!({ "set": { "last_night": "Projector left is off." } })
+        );
+    }
+
+    #[test]
     fn a_guest_is_told_only_that_the_companion_can_be_asked() {
         let mut state = busy();
         if let Some(companion) = state.companion.as_mut() {
@@ -737,7 +760,7 @@ mod tests {
         let keys =
             |wire: &Value| -> Vec<String> { wire.as_object().unwrap().keys().cloned().collect() };
         assert_eq!(keys(&wire), keys(&wire_state(&busy(), RemoteRole::Full)));
-        assert_eq!(wire.as_object().unwrap().len(), 35);
+        assert_eq!(wire.as_object().unwrap().len(), 36);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["memory_pins"], Value::Null);

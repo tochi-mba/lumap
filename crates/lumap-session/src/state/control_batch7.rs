@@ -309,6 +309,20 @@ impl Editor {
         Ok(changed)
     }
 
+    /// *Noted* pressed on a phone whose note about last night's show reads `line`. A note that
+    /// says something else by now stays: nobody has read that one.
+    pub(super) fn last_night_noted(&mut self, line: &ParamValue) -> Result<bool, String> {
+        let Some(note) = &self.stage.last_night else {
+            return Ok(false);
+        };
+        if *line != ParamValue::Text(note.line()) {
+            return Err("The note says something new. Read it, then press Noted.".into());
+        }
+        self.stage.last_night = None;
+        self.remote_dirty = true;
+        Ok(true)
+    }
+
     /// Populates Batch 7 Phone Remote snapshot fields (`screens`, `couch_policy`, `auto_locked`, `game.crowd`).
     pub(super) fn populate_batch7_remote_state(&self, state: &mut RemoteState) {
         state.screens = self
@@ -330,6 +344,12 @@ impl Editor {
             blackout: self.project.blackout,
         };
         state.window = self.window_remote_state();
+        state.last_night = self
+            .stage
+            .last_night
+            .as_ref()
+            .map(crate::resume_note::LastNightNote::line)
+            .unwrap_or_default();
         state.auto_locked = self.cover_screens.auto_locked_reason.is_some();
         if let Some(game) = state.game.as_mut() {
             game.crowd = Some(self.remote_crowd_state(None, game.crowd_count));
@@ -477,3 +497,8 @@ impl Editor {
 #[allow(clippy::unwrap_used)]
 #[path = "keyboard_companion_tests.rs"]
 mod keyboard_companion_tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "last_night_phone_tests.rs"]
+mod last_night_phone_tests;

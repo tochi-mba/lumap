@@ -44,3 +44,5 @@ Size: one change.
 ## Docs & ADRs to update
 
 - The page under docs/ that describes it, docs/terms.json for new names, CHANGELOG.md.
+
+Note (2026-12-22, phone-page-writer): Written 2026-12-22, not built or run: see docs/plans/untested/phone-shows-last-night-note.md
