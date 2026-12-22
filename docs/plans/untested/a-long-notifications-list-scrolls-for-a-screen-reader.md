@@ -50,3 +50,52 @@ Nothing.
 ## Left on the to-do
 
 Nothing, once the tests pass.
+
+## Second reading
+
+Read 2026-12-22 by an agent that did not write it, against the source of egui 0.37.0, egui_kittest
+0.37.0 and accesskit 0.25.2. Nothing was built or run. `rustfmt --check` passes on both Rust files.
+
+**The sum in `bring_into_list` is right.** egui's `Prepared::end` (`containers/scroll_area.rs`) sets a
+centred target to `middle - content top - clip height / 2`; the item spacing counts as nothing for
+`Align::Center`. The code gives it `rows top + to + clip height / 2`, so the list ends at `to`:
+
+- List off the page: the clip height is negative, in both places, and cancels out.
+- List partly clipped: the same, whatever is left of it. `to` itself is worked out from `shown`, the
+  whole height of the list, not from what the page leaves of it.
+- Everything fits: `most` is 0, so `to` is 0, the list stays and only the page moves.
+- `shown.top()` is the offset the rows were drawn with, so `rect` moved by `shown.top() - to` is where
+  the row is on the next frame. Both scroll areas take their new offset at the start of that frame.
+- It holds while the scroll areas' `content_margin` is zero (egui's default; nothing in lumap sets it).
+
+**An open choice's menu.** The menu has a scroll area of its own that uses the ask up. The event is
+gone from the list of events all the same, so the count drops and the row is centred; the menu
+follows its button on the next frame.
+
+**Nothing changes for a sighted person.** `max_height(280.0)` stays, `show` is `show_viewport` without
+the second argument, and the scope round a row adds no space of its own. Both new scrolls run only
+when a row used up an ask.
+
+**Ids.** `key` is the key of the map the list is read from, so no two rows share one. Two apps may
+show the same name and still have different keys. The list is drawn in one place.
+
+**The tests** send a real `Event::AccessKitActionRequest` with `ScrollIntoView` for the node, through
+`Node::scroll_to_me`, the event a screen reader's ask becomes. Without the change the page does not
+move and the click misses, and the plain label's id counts from the top of the list: both should fail.
+"Program 45" is the only label with that text: the Focus card has it as a text field's value.
+
+**"Fixed for eight apps or fewer"** is on no branch here, nor on `claude/lumap-todos-1f7576` as fetched
+today (c7650de): the only commits that touch `notices.rs` are da7a65c, 84645d7 and this one. If such a
+fix turns up, keep this version of `list` and `row`, that is one scroll area for any number of apps,
+and drop the branch that draws a few rows straight on the page: with both, a row's parent, and so
+its ids, change between eight and nine. Keep that fix's tests; they should pass here.
+
+**Fixed:** the line in `docs/reference/whats-new/0-16.md` moved from "Also new" to its own
+`## New in 0.16.1`, before "Everything else". Other branches add the same heading: merge them into one.
+
+**Doubts, none in the way:** several asks in one frame bring only the last into view (as in egui). The
+site's pages are not regenerated (`cargo xtask docs`). Narrator itself was not tried.
+
+Not of the never-written-first kind.
+
+Verdict: **ready to build**.
