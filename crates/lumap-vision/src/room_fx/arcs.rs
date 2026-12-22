@@ -18,9 +18,9 @@
 
 use super::fx_kit::{light_edges_near, Afterglow, BigMoments, Canvas};
 use super::light_kit::{fits, unit, Drive, Rng};
-use super::lines::{bit, dist, lamp_tone, mixed, turned, Ears};
+use super::lines::{bit, dist, lamp_tone, mixed, room_lines, turned, Ears};
 use super::{apply_clutter_mask, Lamp, Lamps, MAX_LAMPS};
-use crate::image::Rgba;
+use crate::image::{Gray, Rgba};
 use crate::paint::light::{self, Bloom};
 use crate::room_fields::RoomFields;
 use lumap_core::geom::Vec2;
@@ -129,6 +129,8 @@ pub struct RoomArcs {
     height: u32,
     nodes: Vec<[f32; 2]>,
     links: Vec<(usize, usize)>,
+    /// The room's lines, for the light a strike puts on them.
+    lines: RoomFields,
     bolts: Vec<Bolt>,
     /// How far each node is from the start of a chain, in links.
     steps: Vec<usize>,
@@ -164,6 +166,7 @@ impl RoomArcs {
             steps: vec![usize::MAX; nodes.len()],
             nodes,
             links,
+            lines: room_lines(fields, |w, h, _| Gray::new(w, h), seed).0,
             bolts: Vec::with_capacity(MOST_BOLTS),
             glow: Afterglow::new(w, h),
             bloom: Bloom::default(),
@@ -395,7 +398,7 @@ impl RoomArcs {
     }
 
     /// Moves the bolts on and lights the edges where one strikes.
-    fn step(&mut self, fields: &RoomFields, strength: f32, dt: f32) {
+    fn step(&mut self, strength: f32, dt: f32) {
         self.glow.fade(dt, TAU);
         let short = self.width.min(self.height) as f32;
         let (reach, fall) = (short * 0.17, short * 0.06);
@@ -412,7 +415,7 @@ impl RoomArcs {
                 .zip(bolt.rgb)
             {
                 let lit = [r, g, b, 0.95 * strength * bolt.energy];
-                light_edges_near(&mut self.glow, fields, end, lit, reach, fall);
+                light_edges_near(&mut self.glow, &self.lines, end, lit, reach, fall);
             }
             // The channel goes on glowing, a shade deeper.
             for (seg, pair) in bolt.path.windows(2).enumerate() {
@@ -541,7 +544,7 @@ impl RoomArcs {
             }
         }
         self.lamp_strikes(&lamps, heard.pulled, 1.4 * power, rgb, dt);
-        self.step(fields, strength, dt);
+        self.step(strength, dt);
         self.glow.draw(out);
         for bolt in &self.bolts {
             Self::draw(out, bolt, strength);

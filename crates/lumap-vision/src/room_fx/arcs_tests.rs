@@ -1,7 +1,6 @@
 //! Tests of Tesla arcs.
 
 use super::*;
-use crate::image::Gray;
 use crate::room_fields::{Anchor, Field, Peak, RoomAnchors, VecField};
 
 fn fields(w: u32, h: u32, anchors: RoomAnchors) -> RoomFields {
