@@ -785,7 +785,7 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
     };
     let t_det = match stamp {
         Some(s) => det.clock.next_detector_secs(s.taken_secs),
-        None => det.last_taken_secs.unwrap_or(t_arrived).max(0.0),
+        None => det.clock.detector_secs(),
     };
     let report_at = if same_picture {
         det.shared

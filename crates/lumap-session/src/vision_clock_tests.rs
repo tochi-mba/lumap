@@ -137,9 +137,17 @@ fn slow_camera_over_half_second_behind_never_steers_same_spot() {
     assert_eq!(tracks[0].cameras, vec!["quick", "slow"]);
 }
 
-#[test]
-fn handover_between_quick_and_slow_camera_glides_and_caps_carry_on() {
-    let mut world = WorldClock::default();
+/// What a walk between a quick and a slow camera comes out as, in metres.
+#[derive(Debug)]
+struct Handover {
+    middle_error: f64,
+    worst_twentieth: f64,
+    sharp_jump: f64,
+    drawn_jump: f64,
+}
+
+fn hand_over(config: WorldConfig) -> Handover {
+    let mut world = WorldClock::new(config);
     let delay_q = 0.12;
     let delay_s = 0.95;
     let mut sharp_errs = Vec::new();
@@ -189,11 +197,45 @@ fn handover_between_quick_and_slow_camera_glides_and_caps_carry_on() {
 
     assert!(seen_slow_only, "slow camera should steer when alone");
     sharp_errs.sort_by(f64::total_cmp);
-    let max_sharp_jump = sharp_jumps.into_iter().fold(0.0_f64, f64::max);
-    let max_drawn_jump = drawn_jumps.into_iter().fold(0.0_f64, f64::max);
+    let most = |jumps: Vec<f64>| jumps.into_iter().fold(0.0_f64, f64::max);
+    Handover {
+        middle_error: sharp_errs[sharp_errs.len() / 2],
+        worst_twentieth: sharp_errs[sharp_errs.len() * 95 / 100],
+        sharp_jump: most(sharp_jumps),
+        drawn_jump: most(drawn_jumps),
+    }
+}
+
+#[test]
+fn handover_between_quick_and_slow_camera_glides_and_caps_carry_on() {
+    let walk = hand_over(WorldConfig::default());
+    // The plan's limit for one clock (docs/plans/people-and-cameras.md). Its limits for the
+    // worst twentieth and the jumps are not met on this walk: see `one-room-many-eyes`.
+    assert!(walk.middle_error <= 0.07, "{walk:?}");
     assert!(
-        max_drawn_jump < max_sharp_jump,
-        "gliding ({max_drawn_jump:.3}) must be smoother than sharp ({max_sharp_jump:.3})"
+        walk.drawn_jump < walk.sharp_jump,
+        "gliding must be smoother than sharp: {walk:?}"
+    );
+    // Counting one person while the slow camera catches up costs the handover nothing.
+    let without = hand_over(WorldConfig {
+        bridge_speed: 0.0,
+        ..WorldConfig::default()
+    });
+    assert!(
+        walk.middle_error <= without.middle_error + 1e-9,
+        "{walk:?} {without:?}"
+    );
+    assert!(
+        walk.worst_twentieth <= without.worst_twentieth + 1e-9,
+        "{walk:?} {without:?}"
+    );
+    assert!(
+        walk.sharp_jump <= without.sharp_jump + 1e-9,
+        "{walk:?} {without:?}"
+    );
+    assert!(
+        walk.drawn_jump <= without.drawn_jump + 1e-9,
+        "{walk:?} {without:?}"
     );
 }
 
@@ -294,4 +336,37 @@ fn delay_offset_suggestion_detects_along_path_drift_only() {
         })
         .collect();
     assert!(suggest_delay_offset(&sideways).is_none());
+}
+
+#[test]
+fn time_passes_for_the_detectors_from_a_slow_cameras_first_picture_on() {
+    let mut clock = FrameClock::new();
+    // A camera 1.5 s late, 10 pictures a second: the first were taken before its worker began.
+    let told: Vec<f64> = (0..30)
+        .map(|i| clock.next_detector_secs(f64::from(i) * 0.1 - 1.5))
+        .collect();
+    assert!(told[0] >= 0.0);
+    for pair in told.windows(2) {
+        assert!((pair[1] - pair[0] - 0.1).abs() < 1e-9, "{told:?}");
+    }
+    assert!((clock.detector_secs() - told[29]).abs() < 1e-12);
+    // The delay turns out 0.6 s longer: time never goes back, and goes on with the next picture.
+    let grown = clock.next_detector_secs(0.9);
+    assert!((grown - told[29]).abs() < 1e-12);
+    assert!((clock.next_detector_secs(1.0) - grown - 0.1).abs() < 1e-9);
+}
+
+#[test]
+fn two_people_seen_by_a_camera_each_are_two_once_the_slow_one_has_caught_up() {
+    let mut world = WorldClock::default();
+    for i in 20..60 {
+        let now = f64::from(i) * 0.1;
+        world.push_sight(sight("quick", now - 0.1, 0.1, Vec2::new(0.5, 1.0)));
+        world.push_sight(sight("phone", now - 1.5, 1.5, Vec2::new(2.5, 1.0)));
+        let people = world.evaluate(now).len();
+        // The webcam's first picture was taken at 1.9 s, and the phone's of then comes at 3.4 s.
+        if now > 3.55 {
+            assert_eq!(people, 2, "at {now:.1} s");
+        }
+    }
 }
