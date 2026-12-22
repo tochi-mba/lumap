@@ -14,8 +14,8 @@ All of these are in Design, the toolbar's *Tools* menu, and need a scan of the p
 brackets) shows them as dashed outlines, and a strip in the canvas corner says how many areas
 were found. *Use these*, with the number that are on, makes a named surface on each, all in one undo
 step. Click an outline to leave it out (it turns grey) and again to use it; *More* on the strip has
-the same switches for the keyboard, and *Combine into one surface*, which makes one box round them
-all. Places too shallow or too thin to map start off, with the reason on them, and a place your
+the same switches for the keyboard, and *Combine into one surface*, which makes one surface round
+them all. Places too shallow or too thin to map start off, with the reason on them, and a place your
 show has a surface on is not made twice. *Hide this bar* puts the strip away. *Keep light off depth edges* (on by default) pulls in the sides that run along a step
 back in the room, so light meant for an object does not spill onto the wall behind it.
 *Found surfaces* in *Overlays* shows the same outlines.
@@ -31,7 +31,8 @@ level, and the outline is kept as its *Window*, so light still ends at the objec
 picture on it is not squeezed however slanted the wall is: a round clock gets a square, and a
 circle drawn on it is round. The four corner handles are that rectangle's corners, so on a slanted
 wall they can lie a little outside the object, or outside the picture. *Combine into one surface*
-stays an upright box, because the places may be on several walls.
+makes the same kind of true rectangle round all the places when nearly all of them are on one wall.
+On several walls it makes a plain upright box, and says so.
 
 lumap tells how a wall leans from long straight edges on it: a skirting board, a shelf, a door
 frame. Where it sees too few, or there is no scan, the shape is a guess, and the *Transform* tab
