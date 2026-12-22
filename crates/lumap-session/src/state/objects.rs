@@ -8,6 +8,7 @@ use lumap_core::project::{
     Crop, Fit, GuessedShape, IdKind, Output, Overlay, Source, SourceKind, Surface, TestPattern,
 };
 use lumap_core::warp::{Quad, WarpKind};
+use lumap_core::words::count;
 
 /// What a show with nothing in it starts with, so that a new surface has something to show.
 pub(crate) const fn starting_content() -> SourceKind {
@@ -351,7 +352,7 @@ impl Editor {
     }
 
     /// Removes whatever is selected (a mask, a surface or an output with its surfaces),
-    /// plus every extra Shift-selected surface.
+    /// plus every extra Shift-selected surface. Locked surfaces stay, and stay selected.
     pub fn delete_selection(&mut self) {
         // Show mode locks the project; without this a deleted output's window would still
         // close (the edit is refused, the window list is not).
@@ -363,7 +364,14 @@ impl Editor {
             if let Selection::Surface { id, mask: None } = &self.selection {
                 ids.push(id.clone());
             }
-            self.edit_named(format!("Delete {} surfaces", ids.len()), |p| {
+            let (locked, ids): (Vec<String>, Vec<String>) =
+                ids.into_iter().partition(|id| self.is_locked(id));
+            if ids.is_empty() {
+                self.say_locked(&locked);
+                return;
+            }
+            let label = format!("Delete {surfaces}", surfaces = count(ids.len(), "surface"));
+            self.edit_named(label, |p| {
                 for id in &ids {
                     p.forget_id(IdKind::Surface, id);
                 }
@@ -371,6 +379,14 @@ impl Editor {
             self.extra_selected.clear();
             if matches!(&self.selection, Selection::Surface { mask: None, .. }) {
                 self.selection = Selection::None;
+            }
+            if let Some((first, rest)) = locked.split_first() {
+                self.selection = Selection::Surface {
+                    id: first.clone(),
+                    mask: None,
+                };
+                self.extra_selected = rest.to_vec();
+                self.say_locked(&locked);
             }
             return;
         }
@@ -404,13 +420,18 @@ impl Editor {
                 if let Some(mut masks) = self.project.surface(&id).map(|s| s.masks.clone()) {
                     if i < masks.len() {
                         masks.remove(i);
-                        self.set_masks(&id, masks);
+                        if !self.set_masks(&id, masks) {
+                            return;
+                        }
                         self.commit();
                     }
                 }
                 self.selection = Selection::Surface { id, mask: None };
             }
             Selection::Surface { id, mask: None } => {
+                if self.refuse_locked(&id) {
+                    return;
+                }
                 self.edit_named(format!("Delete surface {id}"), |p| {
                     p.forget_id(IdKind::Surface, &id);
                 });
@@ -435,7 +456,9 @@ impl Editor {
             subtract: true,
         });
         let index = masks.len() - 1;
-        self.set_masks(surface, masks);
+        if !self.set_masks(surface, masks) {
+            return;
+        }
         self.commit();
         self.selection = Selection::Surface {
             id: surface.into(),
@@ -671,6 +694,9 @@ impl Editor {
             return false;
         };
         let inner = content.clone();
+        if self.refuse_locked(surface_id) {
+            return false;
+        }
         let target = surface_id.to_string();
         self.edit_named(format!("Move {target} by hand"), move |p| {
             p.put_on(&target, &inner);

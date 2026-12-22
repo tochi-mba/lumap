@@ -492,6 +492,12 @@ pub fn interact(
         (shift, alt, ctrl),
     );
 
+    if let Some((id, _, _, true, _)) = &active_surf {
+        let here = state.active.is_some() || response.contains_pointer();
+        if here && !editor.show_mode && arrows(ui, 1.0) != (0.0, 0.0) {
+            editor.refuse_locked(id);
+        }
+    }
     if !editor.show_mode {
         show_cursor(ui, state, response, map, active_surf.as_ref(), &list, alt);
     }
@@ -640,6 +646,30 @@ fn tab_to_next(
     state.active = Some(stops[next].0);
 }
 
+/// How far the arrow keys pressed in this frame go, `step` for each; nowhere while something
+/// else has the keyboard.
+fn arrows(ui: &egui::Ui, step: f32) -> (f32, f32) {
+    if ui.ctx().egui_wants_keyboard_input() {
+        return (0.0, 0.0);
+    }
+    ui.input(|i| {
+        let mut d = (0.0f32, 0.0f32);
+        if i.key_pressed(egui::Key::ArrowLeft) {
+            d.0 -= step;
+        }
+        if i.key_pressed(egui::Key::ArrowRight) {
+            d.0 += step;
+        }
+        if i.key_pressed(egui::Key::ArrowUp) {
+            d.1 -= step;
+        }
+        if i.key_pressed(egui::Key::ArrowDown) {
+            d.1 += step;
+        }
+        d
+    })
+}
+
 /// The arrow keys move what is chosen, a pixel of the projector at a time.
 #[allow(clippy::too_many_arguments)]
 fn nudge(
@@ -662,26 +692,7 @@ fn nudge(
     } else {
         1.0
     };
-    let (dx, dy) = if ui.ctx().egui_wants_keyboard_input() {
-        (0.0, 0.0)
-    } else {
-        ui.input(|i| {
-            let mut d = (0.0f32, 0.0f32);
-            if i.key_pressed(egui::Key::ArrowLeft) {
-                d.0 -= step;
-            }
-            if i.key_pressed(egui::Key::ArrowRight) {
-                d.0 += step;
-            }
-            if i.key_pressed(egui::Key::ArrowUp) {
-                d.1 -= step;
-            }
-            if i.key_pressed(egui::Key::ArrowDown) {
-                d.1 += step;
-            }
-            d
-        })
-    };
+    let (dx, dy) = arrows(ui, step);
     let output_px = editor
         .project
         .output(output_id)
@@ -764,8 +775,14 @@ pub fn flush_expired_nudge(editor: &mut Editor, state: &mut HandleState, now: st
     }
 }
 
+/// What a click that found only a locked surface says.
+pub(super) fn locked_click_words(id: &str) -> String {
+    format!("{id} is locked, so clicks go through it. Right-click it to unlock it.")
+}
+
 /// Selects at `pos` among visible surfaces: Ctrl/Cmd toggles, Alt cycles occluded layers, Shift
-/// extends, plain click selects topmost or clears selection on empty canvas.
+/// extends, plain click selects topmost or clears selection on empty canvas. Every click goes
+/// through locked surfaces to what is under them.
 fn handle_select_click(
     editor: &mut Editor,
     pos: Pos2,
@@ -775,13 +792,16 @@ fn handle_select_click(
 ) {
     let (shift, alt, ctrl) = mods;
     let p = map.to_norm(pos);
-    let hits: Vec<&str> = surfaces
+    let (locked, free): (Vec<&VisibleSurface>, Vec<&VisibleSurface>) = surfaces
         .iter()
         .rev()
         .filter(|(_, w, ..)| contains(w, p))
-        .map(|(id, ..)| id.as_str())
-        .collect();
+        .partition(|s| s.3);
+    let hits: Vec<&str> = free.iter().map(|s| s.0.as_str()).collect();
     let Some(&top) = hits.first() else {
+        if let Some((id, ..)) = locked.first() {
+            editor.status = locked_click_words(id);
+        }
         if !shift && !ctrl {
             editor.selection = Selection::None;
             editor.extra_selected.clear();

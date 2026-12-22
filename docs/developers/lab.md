@@ -306,6 +306,9 @@ action list.
   "verb": "close"}` (`start`, `cancel`, `close`, `retry`, `accept`; the last two answer a scan
   that waits, also one a person started, and the lab has it from there on), and
   `{"do": "illusion_viewpoint", "id": "sofa", "pairs": [...]}` for 3D perspective viewpoints.
+  A locked surface refuses `delete`, `align`, `curve`, `mask`, `set_corners`, `square_surface`,
+  `snap_edges`, `make_level` and a `param` of its corners, and the answer says why. Deleting a selection
+  that holds locked and unlocked surfaces takes the unlocked ones and names the others in `locked`.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
 - `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines

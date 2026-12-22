@@ -3,13 +3,19 @@
 //! `surface_masks`, and the values shown as percentages in `surface_values`.
 
 use super::super::super::{camera::CameraHub, AlignOp, Editor, Selection};
+use super::super::missing::{self, Step};
 use super::super::shell::Workspace;
 use super::super::{param_toggle, rename_box, Actions, PanelState, SurfaceTab};
 use super::map::{blend_label, pins_section};
+use super::map_actions::{delete_button, LOCKED};
 use super::surface_values::{percent_slider, LEVEL_HINT, OPACITY_HINT};
 use crate::editor::scan::align::sheet as align_sheet;
+use crate::theme::icons::{paint_icon, Icon};
 use eframe::egui::{self, RichText};
 use lumap_core::project::{BlendMode, Surface};
+
+/// What the card of a locked surface says beside its padlock.
+const LOCKED_CARD: &str = "Locked. Its shape, its place and its cut-outs stay as they are.";
 
 fn cached_occlusion_note(
     ctx: &egui::Context,
@@ -82,6 +88,9 @@ pub fn surface_panel(
         return;
     };
     nicknames_box(ui, editor, &surface);
+    if surface.locked {
+        locked_note(ui, editor, id);
+    }
 
     let mut switched_away = false;
     ui.horizontal_wrapped(|ui| {
@@ -121,13 +130,24 @@ pub fn surface_panel(
     }
 
     ui.add_space(10.0);
-    if crate::theme::danger_button(ui, &format!("Delete {id}")).clicked() {
+    if delete_button(ui, &format!("Delete {id}"), surface.locked).clicked() {
         editor.selection = Selection::Surface {
             id: id.to_string(),
             mask: None,
         };
         editor.delete_selection();
     }
+}
+
+/// The padlock of a locked surface, what it holds, and the button that takes it off.
+fn locked_note(ui: &mut egui::Ui, editor: &Editor, id: &str) {
+    ui.horizontal_wrapped(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+        paint_icon(ui.painter(), rect, Icon::Lock, crate::theme::SIGNAL);
+        ui.label(RichText::new(LOCKED_CARD).small());
+    });
+    let step = Step::Unlock(id.to_string());
+    missing::row_button(ui, editor, step, "change its shape", Vec::new());
 }
 
 fn surface_content_tab(
@@ -238,7 +258,9 @@ fn surface_transform_tab(
                 ("Centre", AlignOp::Centre),
                 ("Match the content's shape", AlignOp::MatchSourceAspect),
             ] {
-                if ui.button(label).clicked() {
+                let button =
+                    missing::waiting(ui, !surface.locked, egui::Button::new(label), LOCKED);
+                if button.clicked() {
                     editor.align(id, op);
                     ui.close();
                 }

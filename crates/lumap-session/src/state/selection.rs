@@ -220,16 +220,19 @@ impl Editor {
         let ids = self.selected_surfaces();
         let mut before = Vec::new();
         let mut after = Vec::new();
+        let mut locked = Vec::new();
         for id in ids {
             let Some(surface) = self.project.surface(&id) else {
                 continue;
             };
             if surface.locked {
+                locked.push(id.clone());
                 continue;
             }
             before.push((id.clone(), surface.warp.clone()));
             after.push((id, surface.warp.map_points(|p| p + delta)));
         }
+        self.say_locked(&locked);
         if before.is_empty() {
             return false;
         }
@@ -289,17 +292,20 @@ impl Editor {
         }
         let ids = self.selected_surfaces();
         let mut updates = Vec::new();
+        let mut locked = Vec::new();
         for id in &ids {
             let Some(surface) = self.project.surface(id) else {
                 continue;
             };
             if surface.locked {
+                locked.push(id.clone());
                 continue;
             }
             if let Some(warp) = self.aligned_warp(surface, op) {
                 updates.push((id.clone(), warp));
             }
         }
+        self.say_locked(&locked);
         if updates.is_empty() {
             return false;
         }

@@ -268,6 +268,9 @@ pub fn cut_out(editor: &mut Editor, surface: &str, o: &Outline, size: (f64, f64)
     let Some(s) = editor.project.surface(surface).cloned() else {
         return;
     };
+    if editor.refuse_locked(surface) {
+        return;
+    }
     let WarpKind::Quad(q) = &s.warp else {
         editor.status = "Cut-outs from the wall photo need a four-corner surface.".into();
         return;

@@ -20,6 +20,16 @@ pub(crate) fn run(
     now: Instant,
 ) -> Result<Option<Value>, String> {
     let e = &mut app.editor;
+    let shape_of = match action {
+        Action::Delete { surface, .. } => surface.as_deref(),
+        Action::Align { surface, .. }
+        | Action::Curve { surface, .. }
+        | Action::Mask { surface, .. } => Some(surface.as_str()),
+        _ => None,
+    };
+    if let Some(why) = shape_of.and_then(|id| e.locked_refusal(id)) {
+        return Err(why);
+    }
     match action {
         Action::Delete {
             surface,
@@ -62,8 +72,18 @@ pub(crate) fn run(
             if matches!(e.selection, Selection::None) && e.extra_selected.is_empty() {
                 return Err("Nothing is selected to delete (pass surface, cue, or source).".into());
             }
+            let mut locked = e.selected_surfaces();
+            locked.retain(|id| e.is_locked(id));
+            let before = e.project.surfaces.len();
             e.delete_selection();
-            Ok(Some(json!({ "deleted": "selection" })))
+            if locked.is_empty() {
+                return Ok(Some(json!({ "deleted": "selection" })));
+            }
+            if e.project.surfaces.len() == before {
+                return Err(e.status.clone());
+            }
+            // The others went: that is no refusal, and the answer names what stayed.
+            Ok(Some(json!({ "deleted": "selection", "locked": locked })))
         }
         Action::Duplicate { surface, cue } => {
             if let Some(id) = surface {

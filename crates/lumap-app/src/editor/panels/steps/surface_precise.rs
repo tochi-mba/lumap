@@ -32,10 +32,11 @@ fn axis_field(ui: &mut egui::Ui, corner: &str, axis: &str, value: &mut f64) -> e
             .suffix(" px"),
     );
     let shown = *value;
+    let open = r.enabled();
     let name = field_name(corner, axis);
     r.widget_info(|| {
         let mut info =
-            egui::WidgetInfo::labeled(egui::accesskit::Role::SpinButton, true, name.clone());
+            egui::WidgetInfo::labeled(egui::accesskit::Role::SpinButton, open, name.clone());
         info.value = Some(shown);
         info
     });
@@ -47,14 +48,15 @@ fn settled(x: &egui::Response, y: &egui::Response) -> bool {
     x.drag_stopped() || y.drag_stopped() || x.lost_focus() || y.lost_focus()
 }
 
-/// Corner positions in projector pixels, each row named for its corner, and MIDI learn.
+/// Corner positions in projector pixels, each row named for its corner, and MIDI learn. The
+/// corners of a locked surface can be read and not changed.
 pub(super) fn precise(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) {
     let (w, h) = editor
         .project
         .output(&surface.output)
         .map_or((1.0, 1.0), |o| (f64::from(o.width), f64::from(o.height)));
     ui.label(RichText::new(NOTE).weak().small());
-    match &surface.warp {
+    ui.add_enabled_ui(!surface.locked, |ui| match &surface.warp {
         WarpKind::Quad(q) => {
             for ((i, c), corner) in q.corners.iter().enumerate().zip(CORNERS) {
                 // Wrapped: in a narrow panel the numbers go under the corner's name.
@@ -82,7 +84,9 @@ pub(super) fn precise(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface:
             }
         }
         WarpKind::Bezier(b) => bezier_corners(ui, editor, id, b, w, h),
-    }
+    })
+    .response
+    .on_disabled_hover_text(super::map_actions::LOCKED);
     let target = format!("/surface/{id}/opacity");
     let waiting = editor
         .midi_learn

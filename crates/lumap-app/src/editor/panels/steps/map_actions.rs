@@ -3,9 +3,13 @@
 use super::super::super::canvas::{CanvasState, CanvasView};
 use super::super::super::handles::{handles, Mapping};
 use super::super::super::{AlignOp, Editor, Selection};
+use super::super::missing::waiting;
 use eframe::egui::{self, Stroke};
 use lumap_core::project::Surface;
 use lumap_core::warp::WarpKind;
+
+/// Why a control that changes the shape of a locked surface, or deletes it, is greyed out.
+pub const LOCKED: &str = "Locked. Press L to unlock.";
 
 /// What the Pins section is titled when the surface has none.
 pub const NO_PINS: &str = "No pins yet";
@@ -150,7 +154,8 @@ pub(crate) fn surface_context_menu(
                 "Move the corners so the picture is a rectangle in the camera's view, which can look right from the sofa",
             ),
         ] {
-            if ui.button(label).on_hover_text(hint).clicked() {
+            let button = waiting(ui, !locked, egui::Button::new(label), LOCKED);
+            if button.on_hover_text(hint).clicked() {
                 if let Err(e) =
                     crate::editor::square::square_surface_with_mode(editor, sid, checker, mode)
                 {
@@ -182,12 +187,19 @@ pub(crate) fn surface_context_menu(
         ui.close();
     }
     surface_group_menu_items(ui, editor, sid);
-    if ui.button("Fill the whole picture").clicked() {
+    if waiting(
+        ui,
+        !locked,
+        egui::Button::new("Fill the whole picture"),
+        LOCKED,
+    )
+    .clicked()
+    {
         editor.set_warp(sid, WarpKind::default());
         editor.commit();
         ui.close();
     }
-    if crate::theme::danger_button(ui, "Delete this surface").clicked() {
+    if delete_button(ui, "Delete this surface", locked).clicked() {
         editor.selection = Selection::Surface {
             id: sid.to_string(),
             mask: None,
@@ -196,6 +208,14 @@ pub(crate) fn surface_context_menu(
         editor.delete_selection();
         ui.close();
     }
+}
+
+/// The button `text` that deletes a surface, greyed out while that is `locked`.
+pub(super) fn delete_button(ui: &mut egui::Ui, text: &str, locked: bool) -> egui::Response {
+    ui.add_enabled_ui(!locked, |ui| {
+        crate::theme::danger_button(ui, text).on_disabled_hover_text(LOCKED)
+    })
+    .inner
 }
 
 fn surface_group_menu_items(ui: &mut egui::Ui, editor: &mut Editor, sid: &str) {
@@ -369,7 +389,7 @@ pub const MORE: [(&str, &str, MoreAction); 5] = [
 fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) {
     if ui
         .button(if surface.locked { "Unlock" } else { "Lock" })
-        .on_hover_text("No handles, no accidental drags (L)")
+        .on_hover_text("Its shape and place stay, and clicks go through it (L)")
         .clicked()
     {
         editor.set_locked(id, !surface.locked);
@@ -379,7 +399,9 @@ fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) 
     }
     let more = ui.menu_button("More", |ui| {
         for (label, hint, action) in MORE {
-            if ui.button(label).on_hover_text(hint).clicked() {
+            let open = !surface.locked || matches!(action, MoreAction::Send(_));
+            let button = waiting(ui, open, egui::Button::new(label), LOCKED);
+            if button.on_hover_text(hint).clicked() {
                 match action {
                     MoreAction::Align(op) => {
                         editor.align(id, op);

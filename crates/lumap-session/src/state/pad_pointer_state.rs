@@ -527,6 +527,9 @@ impl Editor {
             let WarpKind::Quad(q) = &surface.warp else {
                 continue;
             };
+            if surface.locked {
+                continue;
+            }
             for (idx, corner) in q.corners.iter().enumerate() {
                 let d = corner.distance(at);
                 if d <= CORNER_GRAB_RADIUS && best.as_ref().is_none_or(|(bd, _, _)| d < *bd) {
