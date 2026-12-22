@@ -49,7 +49,7 @@ fn unscanned(dir: &Path) -> Harness<'static, LumapApp> {
 /// The camera has seen every stripe: the running scan of `left` lands.
 fn land(h: &mut Harness<'static, LumapApp>, dir: &Path) {
     let scan = wall_scan("left", dir.join("new"), &[DOOR], Vec2::ZERO);
-    let session = h.state_mut().scan.as_mut().expect("a scan was started");
+    let session = h.state_mut().scan.as_mut().unwrap();
     session.land_for_test(scan).unwrap();
     h.run_steps(6);
     assert!(h.state().editor.scans.get("left").is_some(), "it landed");

@@ -83,11 +83,11 @@ fn has(h: &Harness<'static, LumapApp>, name: &str) -> bool {
 fn land(h: &mut Harness<'static, LumapApp>) {
     let dir = tempfile::tempdir().unwrap();
     let scan = wall_scan("projector-1", dir.path().join("new"), &[DOOR], Vec2::ZERO);
-    let session = h.state_mut().scan.as_mut().expect("the look was started");
+    let session = h.state_mut().scan.as_mut().unwrap();
     session.land_for_test(scan).unwrap();
     let asked = Instant::now();
     while page(h) == Some(Page::Looking) {
-        assert!(asked.elapsed() < Duration::from_secs(60), "it never came");
+        assert!(asked.elapsed() < Duration::from_mins(1), "it never came");
         // What it found is shown for some seconds; nobody waits for that here.
         h.state_mut().editor.reveal = None;
         std::thread::sleep(Duration::from_millis(5));
@@ -174,10 +174,7 @@ fn a_thing_on_the_wall_can_be_picked_in_place_of_all_of_it() {
     }
     land(&mut h);
     let found = wear::things(&h.state().editor);
-    click(
-        &mut h,
-        &found.first().expect("the camera found the door").name,
-    );
+    click(&mut h, &found.first().unwrap().name);
     let p = &h.state().editor.project;
     assert!(!p.surface("projector-1-wall").unwrap().visible);
     let door = p.surfaces.iter().find(|s| s.visible).unwrap();
@@ -300,7 +297,7 @@ fn without_a_camera_the_corners_are_dragged_and_the_light_follows() {
             .unwrap();
         match &wall.warp {
             WarpKind::Quad(q) => q.corners[0],
-            _ => panic!("four corners"),
+            WarpKind::Bezier(_) => panic!("four corners"),
         }
     };
     let at = h.get_by_label(CORNERS[0]).rect().center();

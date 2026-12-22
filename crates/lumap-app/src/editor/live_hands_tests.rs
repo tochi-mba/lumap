@@ -263,7 +263,7 @@ fn seen_through(controls: &FakeControls, camera: &str) -> Seen {
     let value = |kind| controls.real(kind).unwrap();
     let exposure = value(ControlKind::Exposure);
     let time = if exposure.auto { -4 } else { exposure.value };
-    let gain = (1.0 + f64::from(value(ControlKind::Gain).value) / 64.0) / 2.0;
+    let gain = f64::midpoint(1.0, f64::from(value(ControlKind::Gain).value) / 64.0);
     let light = (120.0f64 / 255.0).powf(2.2) * 2f64.powi(time + 4) * gain;
     let bright = 255.0 * light.min(1.0).powf(1.0 / 2.2);
     let now = Instant::now();

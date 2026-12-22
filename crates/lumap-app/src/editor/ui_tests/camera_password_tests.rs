@@ -158,7 +158,7 @@ fn a_refused_password_is_asked_for_once_and_the_right_one_is_remembered_and_forg
         app.editor.status.contains("is remembered on this computer")
     });
     assert!(drawer.text().contains(RIGHT));
-    assert!(h.query_all_by_label_contains(said).count() == 0);
+    assert_eq!(h.query_all_by_label_contains(said).count(), 0);
     assert!(h.state().panels.cameras_ui.passwords.is_empty());
     let project = toml::to_string(&h.state().editor.project).unwrap();
     assert!(!project.contains("made-up"));
