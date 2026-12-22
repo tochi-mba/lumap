@@ -1,14 +1,21 @@
 //! *Koi under the table*: a table top turned into a dark pond, with slow orange and white fish
 //! that turn at its real edges. Now and then one comes up, breaks the surface with a ring and
-//! rolls over gold; more gold with music.
+//! rolls over gold.
 //!
 //! Each fish swims round a closed loop of its own that never leaves the picture less [`INSET`],
 //! at one pace, and its body follows its head along that loop, so it bends as a fish does. The
 //! loops change shape slowly, so no two rounds are the same. A picture is a pure function of
-//! the time and the music.
+//! the time.
 //!
 //! What is laid on the picture is always mixed in, never added, so nothing is ever brighter
 //! than the palest colour here, whatever swims over what.
+//!
+//! **It is safe at every speed by how it is drawn.** A fish that swims over a place is a rise of
+//! light there. Its colours are those of a fish seen through water, dim enough that the step
+//! from its orange to its white is less than a tenth of full light: so its patches and its tail
+//! make no rises of their own, and a fish going by is one. [`PACE`] and [`EVERY`] are slow
+//! enough that, at speed 10 (the fastest there is), fish and rises come to no more than three a
+//! second at any one place. The test at the end counts them; run it when any constant changes.
 //!
 //! What it costs: twenty small discs and three fins a fish, a dozen glints and one ring.
 
@@ -35,28 +42,34 @@ const LONG: (f64, f64) = (0.22, 0.06);
 /// How much bigger a fish is at the top of its rise.
 const NEARER: f64 = 0.12;
 /// How far a fish swims in a second at speed 1.
-const PACE: f64 = 0.05;
+const PACE: f64 = 0.04;
+/// How many times a second its tail beats at speed 1.
+const WAG: f64 = 0.2;
 /// How many points its loop is measured at.
 const SAMPLES: usize = 128;
 /// How many discs its body is drawn with.
 const DISCS: usize = 20;
 /// Half a fish's width, as a share of its length.
 const HALF_WIDE: f64 = 0.115;
+/// How much darker its sides are than its back, so that it comes and goes softly.
+const SHADE: f64 = 0.6;
 
-/// How often one rises, in seconds at speed 1: one cycle of the look
-/// ([`lumap_core::project::GeneratorKind::cycle`]), so a song that is known brings it on a beat.
-const EVERY: f64 = 4.0;
+/// How often one rises, in seconds at speed 1.
+const EVERY: f64 = 8.0;
 /// How long a rise takes, and how far into it the fish breaks the surface.
-const RISE: f64 = 3.4;
-const BREAKS: f64 = 1.2;
+const RISE: f64 = 5.0;
+const BREAKS: f64 = 1.8;
+/// How long the ring it leaves there lasts: gone before the next fish rises.
+const RING_LASTS: f64 = 4.0;
 
 /// How many glints of moonlight lie on the water, and how long each lasts.
 const GLINTS: usize = 12;
 const GLINT_LASTS: f64 = 7.0;
 
-const ORANGE: [f64; 3] = [0.92, 0.36, 0.06];
-const PALE: [f64; 3] = [0.9, 0.84, 0.72];
-const GOLD: [f64; 3] = [0.92, 0.68, 0.2];
+// Orange gives 0.11 of full light and the white 0.16: never a tenth apart (see the top).
+const ORANGE: [f64; 3] = [0.62, 0.24, 0.04];
+const PALE: [f64; 3] = [0.47, 0.435, 0.365];
+const GOLD: [f64; 3] = [0.64, 0.47, 0.14];
 const GLINT: [f64; 3] = [0.35, 0.6, 0.9];
 const RING: [f64; 3] = [0.5, 0.72, 0.92];
 
@@ -174,7 +187,7 @@ impl Koi {
             long: LONG.0 + LONG.1 * h(1),
             way,
             nose,
-            wag: TAU * (0.4 * t + h(9)),
+            wag: TAU * (WAG * t + h(9)),
             bright: 0.78 + 0.22 * h(10),
             pale: h(11) < 0.4,
             patches: std::array::from_fn(|i| {
@@ -243,7 +256,7 @@ impl Koi {
                 let here = along - (dx * b.fwd.0 + dy * b.fwd.1) / long;
                 let skin = mix(base, patch, self.patched(here, off / (HALF_WIDE * long)));
                 // Rounded: darker towards its sides.
-                let lit = bright * (1.0 - 0.45 * (off / r).powi(2).min(1.0));
+                let lit = bright * (1.0 - SHADE * (off / r).powi(2).min(1.0));
                 let skin = mix(skin, GOLD, gold).map(|v| v * lit);
                 dots[i] = mix(dots[i], skin, share);
             });
@@ -293,7 +306,7 @@ impl Koi {
 /// How thick a fish is `along` it, as a share of its thickest: a blunt nose, thickest a third
 /// of the way back, thin at the root of the tail.
 fn girth(along: f64) -> f64 {
-    (PI * (0.9 * along + 0.08).powf(0.7)).sin().max(0.22)
+    (PI * (0.9 * along + 0.08).powf(0.7)).sin().max(0.3)
 }
 
 /// The rise that is on at time `t`: when it began, which fish it is, and how long ago.
@@ -337,7 +350,7 @@ fn lay_glints(t: f64, c: &Canvas, dots: &mut [[f64; 3]]) {
 /// The ring a fish leaves where it broke the surface, `since` seconds into its rise: it fades
 /// in, spreads and is gone before the next fish rises.
 fn lay_ring(c: &Canvas, dots: &mut [[f64; 3]], at: Point, since: f64) {
-    let spread = (since - BREAKS) / (EVERY - BREAKS);
+    let spread = (since - BREAKS) / RING_LASTS;
     if !(0.0..1.0).contains(&spread) {
         return;
     }
@@ -353,14 +366,14 @@ fn lay_ring(c: &Canvas, dots: &mut [[f64; 3]], at: Point, since: f64) {
     });
 }
 
-/// The whole pond at time `t`, with `party` (0 to 1) of the music in it.
-fn pond(t: f64, c: &Canvas, party: f64) -> Vec<[f64; 3]> {
+/// The whole pond at time `t`.
+fn pond(t: f64, c: &Canvas) -> Vec<[f64; 3]> {
     let mut dots = c.dots();
     lay_glints(t, c, &mut dots);
     let (began, who, since) = rising(t);
     for k in 0..FISH {
         let up = if k == who { height(since) } else { 0.0 };
-        Koi::new(k, c, t).lay(c, &mut dots, up, up * (0.45 + 0.55 * party));
+        Koi::new(k, c, t).lay(c, &mut dots, up, up);
     }
     if since > BREAKS {
         let broke = Koi::new(who, c, began + BREAKS).back(0.0, LONG.0).at;
@@ -369,14 +382,10 @@ fn pond(t: f64, c: &Canvas, party: f64) -> Vec<[f64; 3]> {
     dots
 }
 
-/// Draws the pond at `t` (seconds on the look's own clock), tinted `color`. The music only
-/// makes the fish that rises more golden, by how loud the last bar was: a slow swell, so a
-/// beat never jumps.
-pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    // Full by the most a softly heard song gives (`AudioPulse::softened`): above speed 0.7
-    // that is how this look hears every song.
-    let party = smoothstep(0.01, 0.06, f64::from(pulse.bass));
-    let dots = Arc::new(pond(t, &c, party));
+/// Draws the pond at `t` (seconds on the look's own clock), tinted `color`. The music does not
+/// move it: a pond is calm whatever plays.
+pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], _pulse: AudioPulse) -> Frame {
+    let dots = Arc::new(pond(t, &c));
     let wide = c.w as usize;
     let drawn = {
         let dots = Arc::clone(&dots);
@@ -393,8 +402,9 @@ pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Fra
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
-    use super::super::super::{render_live, render_sized};
+    use super::super::super::{render_live, render_sized, GeneratorSource};
     use super::*;
+    use crate::{FrameSource, SongPlace};
     use lumap_core::project::GeneratorKind;
 
     const KIND: GeneratorKind = GeneratorKind::KoiUnderTheTable;
@@ -473,20 +483,18 @@ mod tests {
     fn fish_of_both_colours_on_black_at_any_shape_and_nothing_near_white() {
         for (w, h) in SHAPES {
             for t in [0.0, 1.7, 5.4, 61.0] {
-                for pulse in [AudioPulse::QUIET, LOUD] {
-                    let f = render_live(KIND, t, WHITE, w, h, pulse);
-                    assert_eq!((f.width, f.height), (w, h));
-                    let all = (w * h) as usize;
-                    let black = count(&f, |p| p == [0; 3]);
-                    assert!(black * 10 > all * 7, "{black} of {all} black at {t} s");
-                    let orange = count(&f, |p| p[0] > 90 && p[0] > 2 * p[1]);
-                    let pale = count(&f, |p| p[0] > 90 && p[2] > 70 && p[0] < 2 * p[2]);
-                    assert!(orange * 400 > all, "{orange} orange on {w}x{h} at {t} s");
-                    assert!(pale * 400 > all, "{pale} pale on {w}x{h} at {t} s");
-                    // 0.92 of full light is the palest anything here is.
-                    let most = f.rgba.chunks_exact(4).flat_map(|p| p[..3].iter()).max();
-                    assert!((100..=236).contains(most.unwrap()), "{most:?} at {t} s");
-                }
+                let f = render_sized(KIND, t, WHITE, w, h);
+                assert_eq!((f.width, f.height), (w, h));
+                let all = (w * h) as usize;
+                let black = count(&f, |p| p == [0; 3]);
+                assert!(black * 10 > all * 7, "{black} of {all} black at {t} s");
+                let orange = count(&f, |p| p[0] > 60 && p[0] > 2 * p[1]);
+                let pale = count(&f, |p| p[0] > 60 && p[2] > 40 && p[0] < 2 * p[2]);
+                assert!(orange * 400 > all, "{orange} orange on {w}x{h} at {t} s");
+                assert!(pale * 400 > all, "{pale} pale on {w}x{h} at {t} s");
+                // Tinted white, not one pixel is past two thirds of full in any colour.
+                let most = f.rgba.chunks_exact(4).flat_map(|p| p[..3].iter()).max();
+                assert!((100..=168).contains(most.unwrap()), "{most:?} at {t} s");
             }
         }
     }
@@ -494,8 +502,8 @@ mod tests {
     #[test]
     fn the_same_moment_is_the_same_picture() {
         for t in [0.0, 5.5, 3600.0, -3.0] {
-            let a = render_live(KIND, t, WHITE, 96, 54, LOUD);
-            assert_eq!(a, render_live(KIND, t, WHITE, 96, 54, LOUD), "{t}");
+            let a = render_sized(KIND, t, WHITE, 96, 54);
+            assert_eq!(a, render_sized(KIND, t, WHITE, 96, 54), "{t}");
         }
         for (w, h) in [(2, 2), (3, 200), (200, 3)] {
             assert!(render_sized(KIND, 1.0, WHITE, w, h).is_consistent());
@@ -503,82 +511,114 @@ mod tests {
     }
 
     #[test]
-    fn a_rise_comes_and_goes_softly_and_music_turns_it_gold() {
+    fn a_rise_comes_and_goes_softly_and_turns_the_fish_gold() {
         assert_eq!(height(0.0), 0.0);
         assert!(height(RISE - 1e-3) < 1e-5 && height(RISE) == 0.0);
         assert!((height(0.5 * RISE) - 1.0).abs() < 1e-9);
-        // Nothing jumps where one rise ends and the next begins, hours in as well.
-        for nth in [1.0, 2.0, 3.0, 900.0, 3600.0] {
-            let c = Canvas::new(96, 96);
-            let before = pond(nth * EVERY - 1e-6, &c, 1.0);
-            let after = pond(nth * EVERY + 1e-6, &c, 1.0);
+        // Nothing jumps where one rise ends and the next begins, hours in as well, nor where a
+        // ring comes and goes.
+        let ring = [BREAKS, BREAKS + RING_LASTS];
+        let c = Canvas::new(96, 96);
+        for seam in [1.0, 2.0, 3.0, 900.0, 3600.0]
+            .map(|nth| nth * EVERY)
+            .into_iter()
+            .chain(ring)
+        {
+            let before = pond(seam - 1e-6, &c);
+            let after = pond(seam + 1e-6, &c);
             for (a, b) in before.iter().zip(&after) {
                 let apart = a.iter().zip(b).map(|(a, b)| (a - b).abs());
                 assert!(
                     apart.fold(0.0, f64::max) < 0.01,
-                    "{a:?} to {b:?} at rise {nth}"
+                    "{a:?} to {b:?} at {seam} s"
                 );
             }
         }
-        // At the top of a rise the fish is golden, and more so with music.
-        let top = 0.5 * RISE;
-        let gold = |f: &Frame| {
-            let near = |v: u16, of: f64| (f64::from(v) - 255.0 * of).abs() < 28.0;
-            count(f, |p| (0..3).all(|i| near(p[i], GOLD[i])))
+        // At the top of a rise the fish is golden; before it, no fish is.
+        let gold = |t: f64| {
+            let near = |v: u16, of: f64| (f64::from(v) - 255.0 * of).abs() < 20.0;
+            count(&render_sized(KIND, t, WHITE, 256, 256), |p| {
+                (0..3).all(|i| near(p[i], GOLD[i]))
+            })
         };
-        let quiet = gold(&render_sized(KIND, top, WHITE, 256, 256));
-        let loud = gold(&render_live(KIND, top, WHITE, 256, 256, LOUD));
-        assert!(loud > 100 && loud > quiet, "{quiet} without, {loud} with");
-    }
-
-    #[test]
-    fn a_beat_alone_changes_nothing() {
-        let between = AudioPulse {
-            env: 0.2,
-            beat_phase: 0.6,
-            beat_hit: 0.0,
-            ..LOUD
-        };
-        assert_eq!(
-            render_live(KIND, 1.7, WHITE, 96, 96, LOUD),
-            render_live(KIND, 1.7, WHITE, 96, 96, between)
+        let (deep, risen) = (gold(0.0), gold(0.5 * RISE));
+        assert!(
+            risen > 100 && risen > 5 * deep,
+            "{deep} deep, {risen} risen"
         );
     }
 
     #[test]
-    fn a_song_brings_one_rise_a_cycle() {
-        let (seconds, beats) = KIND.cycle().unwrap();
-        assert_eq!(seconds, EVERY);
-        assert!(beats >= KIND.fewest_beats_per_cycle());
-        // Under one ring a second at the fastest it is drawn.
-        assert!(EVERY / f64::from(KIND.fastest_safe_speed()) > 1.0);
+    fn neither_the_music_nor_a_song_moves_it() {
+        // A song that starts would slide a look with a cycle on to its beat: seconds of
+        // swimming in half a second. This one has none, even in a file that asks for it.
+        let source = || {
+            GeneratorSource::new(KIND, 1.0, WHITE)
+                .with_audio_reactive(true)
+                .with_beats_per_cycle(Some(8.0))
+        };
+        let (mut calm, mut party) = (source(), source());
+        for i in 0..4 {
+            let t = 1.7 + f64::from(i) * 0.1;
+            if i > 0 {
+                party.set_audio_pulse(LOUD);
+                party.set_song_place(Some(SongPlace {
+                    beats: 100.0 + f64::from(i) * 0.5,
+                    bpm: 300.0,
+                }));
+            }
+            assert_eq!(calm.frame(t).unwrap(), party.frame(t).unwrap(), "{t}");
+        }
+        assert_eq!(KIND.cycle(), None);
+        assert_eq!(
+            render_live(KIND, 1.7, WHITE, 96, 96, LOUD),
+            render_sized(KIND, 1.7, WHITE, 96, 96)
+        );
     }
 
-    /// How much light a pixel gives, 0 to 1 (WCAG's relative luminance).
-    fn light(p: &[u8]) -> f64 {
-        let part = |c: u8| {
-            let c = f64::from(c) / 255.0;
+    /// How much light a colour gives, 0 to 1 (WCAG's relative luminance).
+    fn light(rgb: [f64; 3]) -> f64 {
+        let part = |c: f64| {
             if c <= 0.040_45 {
                 c / 12.92
             } else {
                 ((c + 0.055) / 1.055).powf(2.4)
             }
         };
-        0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2])
+        0.2126 * part(rgb[0]) + 0.7152 * part(rgb[1]) + 0.0722 * part(rgb[2])
+    }
+
+    #[test]
+    fn a_patch_on_a_fish_is_less_than_a_flash() {
+        // The two colours of a fish are under a tenth of full light apart, so its patches going
+        // by a place are no rise and fall there.
+        let step = light(PALE) - light(ORANGE);
+        assert!(step > 0.04 && step < 0.09, "{step}");
     }
 
     #[test]
     fn no_single_pixel_brightens_more_than_three_times_a_second_at_the_fastest() {
         const RATE: usize = 30;
-        let fastest = f64::from(KIND.safe_speed(10.0));
-        for (w, h) in [(48, 48), (64, 36)] {
+        // Nothing holds this look: it is drawn as fast as any address may run it.
+        let fastest = f64::from(KIND.safe_speed(1000.0));
+        assert_eq!(fastest, 10.0);
+        for (w, h, start) in [
+            (48, 48, 0.0),
+            (48, 48, 9000.0),
+            (64, 36, 500.0),
+            (36, 64, 7000.0),
+        ] {
             let frames: Vec<Vec<f64>> = (0..20 * RATE)
                 .map(|i| {
-                    let t = i as f64 / RATE as f64 * fastest;
-                    let f = render_live(KIND, t, WHITE, w, h, LOUD);
-                    f.rgba.chunks_exact(4).map(light).collect()
+                    let t = start + i as f64 / RATE as f64 * fastest;
+                    let f = render_sized(KIND, t, WHITE, w, h);
+                    f.rgba
+                        .chunks_exact(4)
+                        .map(|p| light([p[0], p[1], p[2]].map(|v| f64::from(v) / 255.0)))
+                        .collect()
                 })
                 .collect();
+            let mut often = 0;
             for at in 0..(w * h) as usize {
                 // A rise is a tenth of full light up from the last dip, counted once until
                 // it has fallen a tenth again.
@@ -602,9 +642,13 @@ mod tests {
                 let most = rises
                     .iter()
                     .map(|i| rises.iter().filter(|r| (*i..i + RATE).contains(r)).count())
-                    .max();
-                assert!(most.unwrap_or(0) <= 3, "{most:?} in a second at pixel {at}");
+                    .max()
+                    .unwrap_or(0);
+                assert!(most <= 3, "{most} in a second at pixel {at} of {w}x{h}");
+                often += usize::from(most == 3);
             }
+            // Room to spare: even three is seen by next to no pixel, never by a patch.
+            assert!(often * 200 < (w * h) as usize, "{often} pixels of {w}x{h}");
         }
     }
 }

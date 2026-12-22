@@ -596,7 +596,7 @@ pub const LOOKS: &[Look] = &[
         kind: GeneratorKind::KoiUnderTheTable,
         color: WHITE,
         speed: 0.8,
-        blend: BlendMode::Normal, audio_reactive: true,
+        blend: BlendMode::Normal, audio_reactive: false,
         blurb: "Slow orange fish in a dark pond that turn at the table's real edges. For a matte table top; put a cloth on a shiny one.",
     },
     Look {

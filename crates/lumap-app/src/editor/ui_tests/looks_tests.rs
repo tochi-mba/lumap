@@ -83,7 +83,7 @@ fn koi_under_the_table_goes_on_the_chosen_surface_and_one_undo_takes_it_away() {
         p.source("look-koi-under-the-table").unwrap().kind,
         SourceKind::Generator {
             pattern: GeneratorKind::KoiUnderTheTable,
-            audio_reactive: true,
+            audio_reactive: false,
             ..
         }
     ));

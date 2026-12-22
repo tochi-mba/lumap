@@ -4,7 +4,7 @@ title: New look: Koi under the table, fish that turn at the table's real edges
 status: open
 priority: 3
 area: library
-files: [crates/lumap-sources/src/generator/library/koi_under_the_table.rs, crates/lumap-sources/src/generator/helpers.rs, crates/lumap-core/src/project/generators.rs]
+files: [crates/lumap-sources/src/generator/library/koi_under_the_table.rs, crates/lumap-sources/src/generator/library/mod.rs, crates/lumap-core/src/project/generators.rs]
 depends: []
 added: 2026-12-15
 ---
@@ -12,27 +12,29 @@ Pitch: The table top is a dark pond, and slow orange fish turn at its real edges
 
 The look itself is written (docs/plans/untested/look-koi-under-the-table.md): seven fish on loops
 that stay inside the picture, orange and white patches that differ on each, a rise with a ring and
-a roll over gold every four seconds at speed 1 (every eight beats of a song lumap listened to),
-moonlight glints, the tile, its colour, speed and blurb. It is not proved until that file's row in
-docs/plans/untested/README.md says so.
+a roll over gold every eight seconds at speed 1, moonlight glints, the tile, its colour, speed and
+blurb. It is not proved until that file's row in docs/plans/untested/README.md says so.
 
 What is left, each small enough for a change of its own:
 
-1. **The dial, "Fish (3 to 12)", default 7.** A look in generator/library/ is not told its dial:
-   `render_tuned` in generator/helpers.rs hands it only to the kinds it names. Add an arm there, an
-   arm in `GeneratorKind::dial`, the name in `only_some_looks_have_a_dial_a_beginning_or_the_hour`
+1. **The dial, "Fish (3 to 12)", default 7.** Add an arm in `render_dialled`
+   (generator/library/mod.rs), an arm in `GeneratorKind::dial`, the name in `only_some_looks_have_a_dial_a_beginning_or_the_hour`
    (project/dial_tests.rs), and make `FISH` an argument of `pond` and `rising`. The UI test finds
-   the dial by its label.
+   the dial by its label. The count of rises at speed 10 must hold with 12 fish, and a fish must
+   come and go by a fade as the dial moves.
 2. **Fish swim round a pin.** No picture source is told anything about the surface that shows it
    but its shape (`FrameSource::set_shown_aspect`), and one source can be on several surfaces, so
    `Surface::pins` do not reach the drawing. That needs a way in first, and a decision on which
    surface's pins count. Then: no part of any fish within a hand of a pin over ten minutes, and the
    hint under the dial, "Put a pin where a bowl stands and the fish swim round it".
 3. **Late at night they slow and gather.** `GeneratorKind::knows_the_hour` and an arm in
-   `render_tuned`, as for *Sun shafts*. Slow them by the shape of the hour, never by multiplying
+   `render_told` (generator/library/mod.rs). Slow them by the shape of the hour, never by multiplying
    the time that has passed, or they jump.
-4. **A beat of music lumap has not listened to** (another app's) brings no fish up: the drawing is
-   a pure function of the time and the pulse, and the pulse does not count beats.
+4. **With music, a fish rises on a beat and rolls over gold; never more than one ring a second.**
+   The look does not answer music today, and `Move with the music` is off. Do not do it with
+   `GeneratorKind::cycle`: a song that starts then slides the whole pond by seconds of swimming
+   inside one beat, which is a flash. The rise needs a clock of its own, eased, and the count of
+   rises at speed 10 (the last test in the look's file) must still hold with it.
 
 The tint scales the whole picture, as every look's must (`every_generator_is_deterministic_and_consistent`),
 so "a tint for the glints alone" is not to be done.
