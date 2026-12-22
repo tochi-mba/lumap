@@ -887,6 +887,17 @@ fn off_plane_fraction_h(s: &FineSamples, lens: &LensDistortion, h_c2p: &Homograp
     }
 }
 
+/// How many clean, fine readings `corr` has (counted on a thinned grid, 5000 at most), and the
+/// share of the picture's cells whose best one lies over three errors off its largest plane.
+pub(crate) fn off_one_plane(corr: &Correspondence) -> (usize, f64) {
+    let Some(s) = extract_fine_samples(corr) else {
+        return (0, 1.0);
+    };
+    let off =
+        fit_flat_wall_inner(corr).map_or(1.0, |(fit, h)| off_plane_fraction_h(&s, &fit.lens, &h));
+    (s.cam.len(), off)
+}
+
 /// Fits radial lens distortion and the unified two-view room rule from `corr`, optionally
 /// checking straight photo edges (`photo`) via plumb-line estimation.
 #[must_use]
