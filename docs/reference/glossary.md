@@ -125,7 +125,7 @@ Also: Hold Wall.
 
 More about it: [The top bar and the command palette](../get-started/top-bar.md#hold-wall).
 
-Used on: [Wall Sim](../get-started/wall-sim.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Wall Sim](../get-started/wall-sim.md), [OSC and MIDI](../perform/control.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Send to the wall
 
@@ -700,13 +700,13 @@ More about it: [The whole room](../design/whole-room.md#map-with-the-wall).
 
 Used on: [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Align, lock and order](../design/align-lock-order.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
 
-### Balance levels
+### Even out bright and pale
 
 Brings pale surfaces down so they do not glare beside dark ones.
 
 More about it: [Pick surfaces from the scan](../design/picking-surfaces.md).
 
-Used on: [Surfaces](../design/surfaces.md).
+Used on: [Surfaces](../design/surfaces.md), [The lab](../developers/lab.md).
 
 ### Wall photo
 
@@ -801,9 +801,9 @@ More about it: [The content library](../design/library.md).
 Used on: [The window](../get-started/window.md), [Scan the room](../rig/scan.md), [Focus map and room realism](../design/focus-map.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Light round a closed door](../design/somebodys-in-there.md).
 
 <details>
-<summary>and 13 more</summary>
+<summary>and 14 more</summary>
 
-[Widgets](../design/widgets.md), [Device status and now playing](../design/status-and-now-playing.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md), [Design on the room](../design/design-on-the-room.md), [Screens and windows](../design/screens.md), [Paint and grab with your hand](../interactive/hands.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The show maker](../perform/show-maker.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.12](whats-new/0-12.md), [The lab](../developers/lab.md).
+[Widgets](../design/widgets.md), [Device status and now playing](../design/status-and-now-playing.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md), [Design on the room](../design/design-on-the-room.md), [Screens and windows](../design/screens.md), [Paint and grab with your hand](../interactive/hands.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The show maker](../perform/show-maker.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.12](whats-new/0-12.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -1914,6 +1914,18 @@ A look. Flowing indigo ripples that pause beside an amber dot to trigger an upwa
 
 More about it: [Looks](../design/looks.md#scenes-and-illusions).
 
+### Wheels that turn
+
+A look. Still wheels that seem to turn until you look straight at them. A film of it stands still.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
+### Colours you made up
+
+A look. Stare at the dot, and a grey picture turns to colour that is not there. For a plain pale wall.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
 ### Edge chase
 
 A look. A light running round the edge of a box, a door or a screen.
@@ -2016,6 +2028,12 @@ A look. Two sets of fine rings drifting past each other in a slow moire. Best on
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
+### The lift
+
+A look. A lift whose doors open on somewhere else every time, and now and then on somebody already standing there. For a door or a tall panel.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
 ### Rain on glass
 
 A look. Faint blue rings spreading on the dark, as if rain fell on still water. Calm on a wall or a floor.
@@ -2068,6 +2086,12 @@ More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 Used on: [Atmospheres](../ambient/atmospheres.md).
 
+### Two birds on a wire
+
+A look. Two birds on a wire, far apart at dusk and asleep on each other later. For the top of a panel or a window.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
 ### Disco floor
 
 A look. Coloured tiles that change twice a second, or on the beat of the song that plays.
@@ -2088,6 +2112,18 @@ A look. Laser ribbons tracing turning Lissajous figures over a fan of rays that 
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
+### Mirror ball spots
+
+A look. What a turning mirror ball throws: soft spots of warm light sweeping slowly over a wall or a door.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
+### The door is a loudspeaker
+
+A look. The door turns into a stack of speakers, and the cones move with the bass. For a door or a cupboard front.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
+
 ### Anniversary
 
 A look. Soft hearts drifting up the wall, beating together. For an anniversary or a first dance.
@@ -2099,6 +2135,12 @@ More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 A look. One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove.
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
+
+### Written in the steam
+
+A look. A finger nobody has draws a heart, a smile and a flower on fogged glass. For a mirror, a window or a door.
+
+More about it: [What's new in lumap 0.16](whats-new/0-16.md#0161-seven-new-looks).
 
 ### Cherry blossoms
 
@@ -2781,7 +2823,7 @@ A place you tell the AI Companion to stay out of. (How far a stick must move is 
 
 More about it: [AI Companion](../interactive/companion.md).
 
-Used on: [The canvas](../design/canvas.md), [Phone remote](../interactive/phone-remote.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [The lab](../developers/lab.md).
+Used on: [Phone remote](../interactive/phone-remote.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [The lab](../developers/lab.md).
 
 ### SafeMap
 
@@ -3056,7 +3098,7 @@ Listens to the computer's live sound output in bands with its beat so looks, the
 
 More about it: [Music](../perform/music.md).
 
-Used on: [Platforms](platforms.md).
+Used on: [Platforms](platforms.md), [What's new in lumap 0.14](whats-new/0-14.md).
 
 ### BPM
 
@@ -3599,15 +3641,11 @@ Also: Wall controls & menus.
 
 More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
 
-Used on: [Controllers](../rig/controllers.md).
-
 ### Wall Buttons
 
 Pinned physical switches on a doorway or bedside wall triggered by pointer dwell, camera tap, or controller hold.
 
 More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## The AI companion
 
@@ -3658,8 +3696,6 @@ Send web links, notes, photos, or videos from the Phone Remote onto any mapped w
 Also: Cast to wall, Flick-to-wall, Keep in room.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Gyro Aim & Dark-Room Touchpad
 
@@ -3811,7 +3847,7 @@ Also: Keep personal messages here.
 
 More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
 
-Used on: [Notifications on the wall](../ambient/notifications.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Notifications on the wall](../ambient/notifications.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Live Wall Sketchpad
 
@@ -3840,8 +3876,6 @@ Used on: [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.
 Scan the Game QR code on up to eight phones to claim player seats, colours, tailored touch pads, and host round controls.
 
 More about it: [Players and their controllers](../interactive/players.md#phones-as-players).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### The crowd has a say
 
@@ -3898,8 +3932,6 @@ Revocable local deep links (`/go/<slug>?k=<secret>`) for writing NFC tags or pin
 Also: NFC Stickers & Home-Screen Shortcuts.
 
 More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## The camera and the room
 

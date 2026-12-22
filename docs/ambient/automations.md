@@ -190,7 +190,7 @@ parameter with *+ Change setting* (a number, on or off, or text), the ambient sc
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
 bright pulse over a mapped surface on the projector (*Flash surface*), a room effect's
 [big moment](../design/room-effects.md#big-moment-now) (**+ Big moment**: one effect, or *Every effect on the wall*), an Atmosphere, a style
-pack, one ambient piece, the room pet's pose, and **Call webhook / Home Assistant** (sending a
+pack, one ambient piece, the room pet's pose, and **+ Call Home Assistant / Webhook** (sending a
 service call or JSON payload to a configured local target without stalling the frame loop).
 
 Everything a rule changes in the show goes through the same checks as a person: in show mode a

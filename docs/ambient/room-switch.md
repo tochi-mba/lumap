@@ -138,7 +138,7 @@ and expand when active:
   white glare (*Max brightness ceiling*) immediately or on a schedule, settling into sleep blackout
   (with an optional soft floor sliver) after sustained stillness.
 - **Focus / Do Not Disturb (`/ambient/focus`).** Freezes non-pinned follower screens, softens
-  casual wall notifications into a quiet corner dot (*Calm corner alert* -- dismiss with **Clear quiet alert**),
+  casual wall notifications into a quiet corner dot (dismiss it with **Clear quiet alert**),
   and mutes automatic companion TTS or piece chimes while letting safety alerts through: only those from
   a source listed in *Safety alert sources*, never because of their words (see [Notifications](notifications.md)).
 - **Saved room Atmospheres & spatial sound (`ambient-room.toml`).** Capture any room layout via
@@ -149,9 +149,9 @@ and expand when active:
   velocity-reactive **Gyro pointer audio** (*Play test sweep (L -> R)*). Spatial wall placement
   requires stereo speakers (left <-> right) or surround speakers (around the room); on a single mono
   speaker all cues still play centered.
-- **Wall controls & menus.** Open radial/list **Spatial menus** on pins, clocks, followers, and walls
+- **Wall controls & menus.** Open radial or list menus on pins, clocks, followers, and walls
   via controller stick/buttons, gyro beam, or hand dwell/pinch, and place interactive **Wall Buttons**
   (for bedroom/doorway lights, wind-down, cues, or follower pins) with anti-bounce cooldowns.
 
 Live toggles for **Evening wind-down**, **Focus / Do Not Disturb**, **Grab & move in the room**, and
-**Following / Pinned here** also appear in Perform's **Room ambient** card and the **LIVE LOCK** console.
+*Following* and *Pinned here* also appear in Perform's **Room ambient** card and the **LIVE LOCK** console.

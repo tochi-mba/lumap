@@ -14,6 +14,13 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - The AI Companion card has a list, *What it remembers*, of the names and named spots it knows from this show.
 - A piece's sound can be put where you want it: *From here...* under *Piece sound* opens a small picture of the room where you drag it along the wall and farther away.
 - On a show made on a song, a moment's timing pill says when it starts and which part of the song it is on, with the time to a tenth when you point at it.
+- New look *Wheels that turn*: a panel of still wheels that seem to turn at the edge of your sight and stop when you look straight at them. Film it: the film stands still.
+- New look *Mirror ball spots*: soft spots of warm light sweep slowly over a wall or a door, as if a mirror ball were turning in front of it.
+- New look *The lift*: a lift whose doors open on somewhere else every time, and now and then on somebody already standing there, which may startle. For a door or a tall panel.
+- New look *The door is a loudspeaker*: the door turns into a stack of speakers whose cones move in and out with the bass. For a door or a cupboard front.
+- New look *Written in the steam*: a finger nobody has draws a heart, a smile and a flower on fogged glass, until the mist creeps back and it starts again.
+- New look *Two birds on a wire*: two small birds, far apart at dusk, shuffle together over half an hour until one falls asleep on the other.
+- New look *Colours you made up*: stare at the dot, and a grey picture turns to colour that is not there. For a plain pale wall.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.
@@ -40,6 +47,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Invite links let phones in, *Take it off again* on a phone removes only your own photo, and a yes answers only the question you saw.
 - The website says in plain words what lumap does and what you need, and developers have their own section.
 - lumap's own checks finish sooner. Nothing in the app changes.
+- The guides name buttons and settings as the app does again: about forty old names are put right, and a check now refuses a name the app no longer has.
 - The phone remote opens on what you use most, with the rest under More. Guests are welcomed with what works right now, a photo is shown before it goes to a wall you name and can be taken off again, the companion can be answered with Yes or No, phones can be named, and the bedside screen dims itself.
 - Round, L-shaped and ragged things now get a true, level rectangle on their own wall, so pictures on them are not squeezed. lumap says when a shape is a guess, and things that touch are both kept.
 - A show somebody sent you can no longer make your computer call cameras or other addresses in your home when it opens: lumap asks once for each address, remembers your answer for every show on this computer, and shows "Waiting for you" until then. Your own network cameras wait for one yes after this update.
@@ -248,10 +256,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Automations start from at most four plain sentences chosen by what this room can do, each with **Try it** (does it for real for 10 seconds, then puts everything back) and **Keep it**; the rest are under *More ideas*, saying what each lacks, and the editor is behind *Change*. *Try it* is refused while a show runs.
 - **Square to the object** squares a surface on the wall itself, from the room's own straight edges (the up direction and each face's level direction, worked out as rays so a face seen straight on works too), instead of on the camera's picture; **Square as I see it** is still there. A face with too few level lines (under 3, and under a quarter of its width) is not levelled.
 - Rig's camera section says *Wi-Fi camera* and *Wi-Fi cameras*: *Camera hotspot (Wi-Fi)* scans every nearby network (likely cameras first, the rest under *Other nearby Wi-Fi*), joins with the password (**Use 12345678** for the usual one), finds the stream and shows one frame before **Add Wi-Fi camera**, or says which ports answered (**Copy probe report**); *Network camera / URL* finds ONVIF cameras or tests a stream address, with the password kept for the session only. The battery warning shows only for the action camera that needs it.
+- The Co-Pilot's default model is `claude-opus-5-6`. Settings that still held the earlier default `claude-opus-5-5` move to it once and say so; any other model is kept, and so is `claude-opus-5-5` if you set it again. For this, a settings file from an earlier lumap is written out again once when it is first read: every setting lumap knows stays, but comments you typed in the file, and entries lumap does not know, are lost. Refusal fallbacks and the cost estimate know `claude-opus-5-6` and `claude-sonnet-5-6`, and the cost lines now say *about*, since they are lumap's estimate and not a bill.
 
 ### Fixed
 
 - Calibrated surround speakers are in use from the start, opening Settings no longer puts them back to plain stereo, and the Speakers card says when your saved speakers were not found.
+- Room effects no longer speed up or stop after days of running: fireflies still circle a lamp, the wave tank's lamp still hums and Shadow portals' glow still moves after a month. Relief contours' bright lines no longer jump every 12 seconds, fireflies wander up and down as well as sideways (the same at any frame rate), and the outline round someone standing still no longer fizzes in Shadow portals or Wave tank.
+- With a camera on, lumap no longer copies each scan's camera pictures twenty times a second while it draws.
+- *Bioluminescent overgrowth* spreads over most of the wall and then breathes: each vine glows for most of a minute and withers before its place is used again, where the oldest was painted over at full glow after a few seconds and the plant stayed one patch. It also keeps growing the same however long the room is left running.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".

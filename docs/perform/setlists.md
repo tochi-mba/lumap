@@ -28,9 +28,9 @@ this computer and make the setlist again with the copy.
 
 ## Fill the list
 
-1. Save your show, open the *Show playlist* card and press *+ Current show*. *+ Add show…* picks
+1. Save your show, open the *Setlist* card and press *+ Current show*. *+ Add show…* picks
    another saved one.
-2. Set *Gap (s)*, the rest after a show, and *Countdown (s)*, how long the projectors count down
+2. Set *Pause between shows*, the rest after a show, and *Count down before each*, how long the projectors count down
    before it.
 3. Tick *Return to ambient at the end* if the room should go back to its
    [ambient scene](../ambient/room-switch.md) afterwards.

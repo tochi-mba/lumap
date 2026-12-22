@@ -179,3 +179,63 @@ fn the_tank_draws_its_crests_and_allocates_nothing_once_running() {
     tank.step(&drive, f32::NAN);
     assert_eq!(tank.steps_taken(), 0);
 }
+
+/// How many times in two seconds the water by a lamp swells up through level, from when
+/// the tank's clock stood at `clock`.
+fn hums_in_two_seconds(clock: f64) -> usize {
+    let f = fields((120, 60), None, None, None, &[]);
+    let people = Gray::new(120, 60);
+    let lamp = [60.0, 30.0];
+    let drive = Drive {
+        lamps: Lamps::one(lamp, [1.0; 3]),
+        ..Drive::quiet(&f, &people, 0.0)
+    };
+    let mut tank = AcousticRipples::new(&f, 3);
+    tank.set_clock(clock);
+    let (mut was, mut ups) = (0.0f32, 0);
+    // Ten steps for the hum to take hold, then two seconds of them.
+    for n in 0..190 {
+        tank.step(&drive, 1.0 / 90.0);
+        assert_eq!(tank.steps_taken(), 1);
+        let now = tank.height_at(lamp);
+        if n >= 10 && was <= 0.0 && now > 0.0 {
+            ups += 1;
+        }
+        was = now;
+    }
+    ups
+}
+
+#[test]
+fn a_lamp_hums_twice_a_second_at_ten_seconds_and_after_thirty_days() {
+    // Two swells a second. (An f32 clock had stopped by the third day, and the water by
+    // the lamp stood still.)
+    assert_eq!(hums_in_two_seconds(10.0), 4);
+    assert_eq!(hums_in_two_seconds(30.0 * 86_400.0), 4);
+}
+
+#[test]
+fn someone_standing_still_in_a_noisy_camera_leaves_the_water_still() {
+    use crate::room_fx::steady_mask::noisy_person;
+    let f = fields((160, 90), None, None, None, &[]);
+    // The energy in the water, on average over the fourth second someone has stood in it.
+    let settled = |noisy: bool| {
+        let mut tank = AcousticRipples::new(&f, 3);
+        let mut sum = 0.0;
+        for frame in 0..120u64 {
+            let people = noisy_person(160, 90, if noisy { frame } else { 0 });
+            tank.step(&Drive::quiet(&f, &people, 0.0), DT);
+            if frame >= 90 {
+                sum += tank.energy_in(WHOLE);
+            }
+        }
+        sum / 30.0
+    };
+    let (clean, noisy) = (settled(false), settled(true));
+    // What is left of the splash of stepping in (about 35 by then), and next to nothing on
+    // top for the camera's noise along their outline: read raw, it made over 500.
+    assert!(
+        noisy < clean * 1.3,
+        "{noisy} in a noisy camera, {clean} in a clean one"
+    );
+}

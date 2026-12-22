@@ -46,11 +46,9 @@ A plain four-corner surface again
 A projector's brightness
 A quarter turn
 A scan
-A second camera
 A short tap on both motors
 A show is running
 A surface shown or hidden
-A tile's menu
 Above
 Accent colour
 Access token (kept on this computer)
@@ -97,7 +95,6 @@ After 15 minutes
 After 2 hours
 After 30 minutes
 After 8 hours
-After a new scan
 After sunset
 Afternoon
 AI View Mode
@@ -166,7 +163,6 @@ Apply patches
 Apply redesign
 Apply to all on this projector
 Apply to selected surfaces
-Apply to: All on P1
 Apply to: No projector yet
 Apply to: S1
 Approaching controller
@@ -277,7 +273,6 @@ Bring in front of every other surface
 Bring it back
 Bring layer to front
 Bring piece forward
-Bring pointer to the wall
 Bring surface forward
 Bring surface to front
 Bring the paint back
@@ -296,7 +291,6 @@ By shape
 By the hour
 Called
 Calm
-Calm corner alert
 Camera awareness
 Camera busy
 Camera delay
@@ -326,9 +320,7 @@ Candle glow
 CandleGlow
 Cannot tell
 Card
-Cast / Flick-to-wall
 Cast this URL
-Cast URL
 Catch-up on start/wake: off
 Catch-up on start/wake: on
 Centre
@@ -488,13 +480,11 @@ Copy this take's path
 Copy trace line
 Couldn't check
 Count down before each
-Countdown (s)
 Cover
 Cozy Lamp
 Create 1 projector
 Create shortcut
 Create without saving
-Crisp pen
 Cross / A
 Crossfading 400 ms
 Crosshair
@@ -627,7 +617,6 @@ Earlier
 Edges
 Edges and corners
 Edges from
-Edges lumap is less sure of
 Edit cast rule duration
 Edit cast rule payload kind
 Edit cast rule policy
@@ -667,7 +656,6 @@ Error
 Esc Esc
 Escape twice
 Escape twice unlocks the editor
-Even out bright and pale
 Evening
 Evening wind-down
 Every 15 min
@@ -688,7 +676,6 @@ Exit
 Exit to wall
 Expand
 Expanded automatically in Studio mode
-Export & Import
 Export Complete Game Kit...
 Export mapping...
 Expressive face
@@ -712,7 +699,6 @@ Feed 1920x1080 at 60 fps
 Feedback off
 Feel it
 Fill about this much
-Fill monitor ...
 Fill the whole picture
 Film
 Films the wall through the camera (R)
@@ -769,7 +755,6 @@ Follow time of day
 Follower fine tuning
 Follower screens
 Following
-Following / Pinned here
 For game developers
 Forget
 Forget centre
@@ -786,7 +771,6 @@ Friday
 Friday 9 pm -> Start mix
 Friday night
 From every projector it was put on
-From the command line
 From what it shows
 Front
 Full
@@ -803,7 +787,6 @@ Game sounds
 Game surface
 Gap
 Gap (px)
-Gap (s)
 Get the lumap installer
 Getting the camera ready
 Give its seat away
@@ -890,6 +873,7 @@ Hour strike mode
 How bright a surface is
 How bright the resting room is
 How deep
+How far the cones move
 How loud its sounds are
 How loud the songs are
 How many stars
@@ -944,7 +928,6 @@ Its role
 Its sharpening
 Its sounds heard
 Its window fills its display
-Join (network)
 Jump to pin
 Just now
 Kaleidoscope
@@ -1027,7 +1010,6 @@ Leave them off
 Leaving
 Left / Right or A / D
 Left out
-Left out by themselves
 Left side
 Left stick drifts (rests at +0.15)
 Less
@@ -1129,7 +1111,6 @@ Manual / AI only
 Manual 4-corner pin
 Manual lamp
 Map this spot
-Map with the wall
 Mapped controls
 Mappings
 Marble run
@@ -1159,7 +1140,6 @@ Menu haptics
 Menu skin
 Message
 Messages -> Flash hallway
-Microphone
 Midday
 Midnight (0%)
 Min
@@ -1173,6 +1153,7 @@ Mirror
 Mirror left and right
 Mirror the picture
 Missing on the disk: ...
+Mist comes back after, in minutes
 Mobile devices
 Mobile hotspot
 Moments
@@ -1334,14 +1315,12 @@ On or off
 On P1, top first
 On the picture
 On the wall
-On the welcome screen
 On Windows 11, open Settings
 One camera
 One piece shown or hidden
 One projector demo
 One projector only
 One slider from relaxed to strict
-One undo step each
 One-Box
 Only on this screen
 Only when I talk to it
@@ -1406,7 +1385,6 @@ Path
 Path to folder or file
 Patrol speed
 Pattern
-Patterns & Solids
 Pause
 Pause between shows
 Pause during running shows
@@ -1439,7 +1417,6 @@ Piece all day
 Fill
 Plug in your projector
 Put back
-Put back as left.take-back
 Read this scan again
 Reading the scan again
 REC waiting: no camera
@@ -1477,7 +1454,6 @@ Play from start
 Play from this song
 Play music
 Play test sweep (L -> R)
-Play the reveal on the wall
 Play the room on the wall
 Play the three gentle knocks again
 Play this game
@@ -1588,7 +1564,6 @@ Ready to go live
 Real sunset
 Rebuild show
 REC
-Recall a spot
 Recent notifications
 Recent shows
 Reconnecting...
@@ -1696,7 +1671,6 @@ REX TECHNOLOGIES
 Rich (chip, plate, entrance)
 Right bookshelf, aimed at hallway door
 Right side
-Right-click on the canvas
 RL
 Role
 Romance
@@ -1704,7 +1678,6 @@ Room
 Room and light
 Room asleep
 Room behaviors
-Room content
 Room edges
 Room empty
 Room empty 60 min
@@ -1795,7 +1768,6 @@ Seconds
 Seconds per photo
 Seconds without anybody before the room rests
 Secret saved (hidden)
-See the focus & room realism
 See the projector picture
 See the stage
 See the whole room
@@ -1897,7 +1869,6 @@ Show notes
 Show notification pictures
 Show on
 Show on the wall
-Show on wall
 Show or hide
 Show panels
 Show position
@@ -1975,7 +1946,6 @@ Soft white light
 Soft-edged warm white light (one surface)
 Soften wall alerts
 Solid
-Somebody in the room
 Someone comes in -> Welcome
 Someone else
 Something else (its address is below)
@@ -2005,6 +1975,7 @@ Square, with a checkerboard
 Stage Layout
 Stage/Wall
 Standing by
+Staring time (12 to 30 s)
 Start
 Start again
 Start again (R)
@@ -2018,7 +1989,6 @@ Start or stop recording
 Start remote
 Start remote address
 Start timer
-Start with Windows
 Start without saving
 Starting installer...
 Starting the camera...
@@ -2111,7 +2081,6 @@ Take this layer off
 Take this song off
 Takes (min)
 Talk frames/s
-Talk now
 Tap
 Tap again to unlock editor
 Tap once to keep the screen on
@@ -2140,7 +2109,6 @@ The camera does not see the light
 The camera is not ready
 The camera missed this side
 The camera moved since the scan
-The columns are the bars
 The computer is busy
 The copied surface, centred on this spot
 The line
@@ -2185,7 +2153,6 @@ Timing, style & daylight
 Tint
 Title
 TO DO
-To move where a part begins
 TODAY
 Toggle confirm on stick release
 Toggle freeze followers in Focus
@@ -2267,7 +2234,6 @@ Twenty minutes of movement
 Two colours
 Two projector demo
 Type a short note or reminder first
-Unclear is never guessed
 Uncover
 Under
 Undid
@@ -2387,7 +2353,6 @@ What's new in this version
 Whatever needs the camera starts it again
 When
 When a show starts
-When a song cannot be listened to
 When ambient turns off
 When morning starts
 When music
@@ -2615,7 +2580,6 @@ Run this fix action now
 + Save current room as moment
 Says it, waits for a yes
 Set the corners by hand
-Settings -> Live shows
 Shift bar start
 Slow melt (3 s)
 Smooth fade (1 s)
@@ -2683,11 +2647,9 @@ Stay for 10 s
 Stay for 20 s
 The wall is blacked out
 Nothing
-One object
 Put it back: every projector
 Put it back: last night
 Realignment fit did not improve accuracy
-The camera was moved, not P1
 The projector
 It never does it
 Read more
@@ -2830,3 +2792,41 @@ Find an app
 Got it
 New
 No app has sent anything yet
+# Named on pages over the end of a line, and on the Test shot: each says what it does or how it is
+A link for the wall
+Apply to: all 3 surfaces on P1
+Bring it to the wall
+Camera could not start
+Join
+Less sensitive
+NEXT UP
+Night stand-up path light
+Not during a show
+Phone or Wi-Fi camera looks offline
+Pointer
+Runs 640 ms behind the projectors
+Select surface S1
+The camera cannot be set
+The camera was moved, not P1: ...
+Type the place the weather is for
+What the film would show
+# opens a paragraph of a guide: the guide's own words, no name in the app
+A second camera
+A tile's menu
+After a new scan
+Edges lumap is less sure of
+Export & Import
+From the command line
+Left out by themselves
+Map with the wall
+On the welcome screen
+One object
+One undo step each
+Recall a spot
+Right-click on the canvas
+Room content
+See the focus & room realism
+The columns are the bars
+To move where a part begins
+Unclear is never guessed
+When a song cannot be listened to

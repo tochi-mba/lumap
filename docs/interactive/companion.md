@@ -7,7 +7,7 @@ related: [co-pilot.md, ../developers/companion.md]
 Put a talking character on the wall.
 
 Two words on the card: **TTS** is text to speech, the computer reading words out loud.
-**Speech-to-text** is the other way round, a program that writes down what you say.
+Speech-to-text is the other way round, a program that writes down what you say.
 
 **AI Companion (`lumap.companion.v1`).** The Interactive workspace's *AI Companion* card plugs any
 assistant (HTTP/OSC/Lab or Python/Node SDK) into mapped room surfaces with an uploaded face or
@@ -168,8 +168,8 @@ the picture it gets:
   if a connected outside AI stops replying, stops with a plain sentence if *Companion day limit* is
   reached, and shows today's Claude cost on the Companion card. The limit is checked before a
   message goes to Claude: an answer already paid for is always said, and the next message is the
-  one refused. The day starts again at this computer's local midnight. With *Keep personal on
-  phone* on, an answer that streams in is one note in the phone's private inbox, filled in as it
+  one refused. The day starts again at this computer's local midnight. With *Keep personal
+  messages here* on, an answer that streams in is one note in the phone's private inbox, filled in as it
   arrives, not one note for every moment of it.
 
 *Developer plug-in (lumap.companion.v1)*, at the end of the card, saves the files a programmer needs

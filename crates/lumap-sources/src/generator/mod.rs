@@ -10,6 +10,7 @@ mod hearth;
 mod helpers;
 mod illusions;
 mod lattice;
+mod library;
 mod looks;
 mod nature;
 mod scenes;
@@ -33,6 +34,11 @@ use std::sync::Arc;
 
 /// Side length of a generated frame that is square.
 pub const GENERATOR_SIZE: u32 = 256;
+
+/// How long a look whose dial sets its length stays at its beginning after the dial last moved,
+/// in seconds of the show. A fast look comes up in a fifth of a second: started again by each
+/// step of a slow drag without this, it would flash.
+const DIAL_SETTLES: f64 = 0.5;
 
 #[inline]
 fn tint_px(v: f64, color: [f32; 4]) -> [u8; 4] {
@@ -164,8 +170,8 @@ pub fn render_sized(
     }
 }
 
-/// Renders the generators that answer the music themselves (the architectural, hearth and
-/// seasonal looks), or `None` for any other kind.
+/// Renders the generators that answer the music themselves (the architectural, hearth,
+/// seasonal and Library looks), or `None` for any other kind.
 fn moving(
     kind: GeneratorKind,
     t: f64,
@@ -176,6 +182,7 @@ fn moving(
     architectural::render(kind, t, c, color, pulse)
         .or_else(|| hearth::render(kind, t, c, color, pulse))
         .or_else(|| seasonal::render(kind, t, c, color, pulse))
+        .or_else(|| library::render(kind, t, c, color, pulse))
 }
 
 /// Renders a pattern as [`render_sized`] does, moving with the music as `pulse` says. Given
@@ -283,6 +290,9 @@ pub struct GeneratorSource {
     /// The last Start again it was told of, and whether the next frame starts from the top.
     restart_token: u32,
     start_again: bool,
+    /// When a dial that sets the look's length last moved: it waits at its beginning until the
+    /// dial has been still for [`DIAL_SETTLES`].
+    dial_moved: Option<f64>,
     /// What time it is in the show, as last told, for a look that knows the hour.
     hour: Option<ShowHour>,
 }
@@ -301,6 +311,7 @@ impl GeneratorSource {
             dial: None,
             restart_token: 0,
             start_again: false,
+            dial_moved: None,
             hour: None,
             song: None,
             lock: SongLock::default(),
@@ -379,7 +390,10 @@ impl FrameSource for GeneratorSource {
             if let Some(spare) = self.spare.take().and_then(|f| Arc::try_unwrap(f).ok()) {
                 scratch::give_rgba(spare.rgba);
             }
-            if std::mem::take(&mut self.start_again) {
+            let settling = self
+                .dial_moved
+                .is_some_and(|at| (0.0..DIAL_SETTLES).contains(&(t - at)));
+            if std::mem::take(&mut self.start_again) || settling {
                 self.phase.put(t, 0.0);
             }
             let phase = self.lock.phase(
@@ -423,7 +437,13 @@ impl FrameSource for GeneratorSource {
         } = kind
         {
             if (*dial, *restart_token) != (self.dial, self.restart_token) {
-                self.start_again |= *restart_token != self.restart_token;
+                // A dial that sets how long the look's round lasts would cut the picture to an
+                // unrelated moment at every step of a drag: such a look starts again instead.
+                let new_length = *dial != self.dial && pattern.dial_sets_its_length();
+                self.start_again |= *restart_token != self.restart_token || new_length;
+                if new_length {
+                    self.dial_moved = self.phase.last();
+                }
                 (self.dial, self.restart_token) = (*dial, *restart_token);
                 self.last_t = None;
             }

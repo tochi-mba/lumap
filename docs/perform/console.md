@@ -17,8 +17,8 @@ Perform is the console. Its layout:
   meter and the **GO guard**. Then a small monitor of every projector that is on, and health
   pills: *Camera* (when the show has one), *MIDI*, *OSC*, *Remote*, *Sound* (when the show has
   songs) and *Power* (when power saving is on). Click a pill to open the *Control* tab.
-- The left rail: **Cues** and **Layers**. *Cues* holds *New cue* (*Cue name*, *Fade*, *Store this
-  look*), *Countdown*, the **Recording** card and the *Running order*: one card per cue, with its
+- The left rail: **Cues** and **Layers**. *Cues* holds *New cue* (*Cue name*, *Fade*, *Keep this
+  look as a new cue*), *Countdown*, the **Recording** card and the *Running order*: one card per cue, with its
   own *GO* and a *live* pill on the one that is live. Select a card to rename it, to set when it
   *Goes at* on a timeline, *Save what is on now into this cue* or *Delete cue*.
 - The right rail: *Room ambient* (folded), then two tabs. **Show** has the **Music** card and the

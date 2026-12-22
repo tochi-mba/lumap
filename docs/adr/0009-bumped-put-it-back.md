@@ -44,24 +44,24 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
    rebuilt where things are now, seconds at 1080p) needs no editor and runs on its own thread;
    `follow::apply_put_back` (moving the surfaces, swapping the scan) is quick and runs on the
    editor's thread. The scan is checked to be the same one before anything is applied.
-5. **What changes, and when nothing does.** The engine's verdict decides: *Unchanged* (under
-   one camera pixel), *Repaired* (camera moved: the scan is carried; projector moved: one
+5. **What changes, and when nothing does.** The engine's verdict decides: `Unchanged` (under
+   one camera pixel), `Repaired` (camera moved: the scan is carried; projector moved: one
    homography for every surface, every corner and control point, so meshes stay curved),
-   *ObjectMoved* (nothing changes; the surface is named) or *ScanAgain* with the reason (the
+   `ObjectMoved` (nothing changes; the surface is named) or `ScanAgain` with the reason (the
    room now does not match the scan's photos, as with somebody in most of the picture; fewer
    than half the dots read; a fit worse than 2.5 camera pixels; or a fit that does not improve
    the error by 10 %; a camera move of a camera pixel or more measured with an ECC correlation under 0.75, or a
    camera's measure that only part of the room agrees with, when the dots do not show a thing that moved; or a projector move no knock
    gives: a corner moved by more than 15 % of the picture's width, the area changed by more
    than 15 % or a side by more than 8 %). A fit that moves neither the projector nor the camera
-   by a camera pixel is *Unchanged*, whatever dots it left out. The projector counts as still
+   by a camera pixel is `Unchanged`, whatever dots it left out. The projector counts as still
    when the dots, the camera's move taken out, sit within one camera pixel (root mean square)
    of where the scan saw them: the corners of a homography fitted to that leftover stretch the
    camera measure's own error out to the picture's corners and are not a projector move, so a
-   knocked camera is *Repaired* as the camera and the projector is left alone. A thing that
+   knocked camera is `Repaired` as the camera and the projector is left alone. A thing that
    moved is read before any projector fit: when at least half the dots (and six) sit within a
    camera pixel of where the scan saw them and the dots that moved are mostly a named
-   surface's, the verdict is *ObjectMoved*, so a homography fitted to the still dots and part
+   surface's, the verdict is `ObjectMoved`, so a homography fitted to the still dots and part
    of the moved ones is never taken for a projector move. Still dots in three corners are not
    proof on their own, though: a projector whose one corner moved (its four-corner keystone
    nudged) keeps the other three, so before a surface is named, one homography a bump gives is
@@ -72,8 +72,8 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
    is still named. A thing pulled out drags the
    camera's ECC with it (the room's photo correlates at about 0.6 with the scan's, against
    0.98 for a knocked camera): a move of a camera pixel or more measured
-   under 0.75 is not believed; the camera is taken as still, and from that only *Unchanged* or
-   *ObjectMoved* may follow, never a repair. A thing that moved by less (5 to 30 cm) drags the
+   under 0.75 is not believed; the camera is taken as still, and from that only `Unchanged` or
+   `ObjectMoved` may follow, never a repair. A thing that moved by less (5 to 30 cm) drags the
    measure by several camera pixels too, at correlations of 0.75 to 0.95, so the whole
    picture's correlation is not enough: a camera move of a camera pixel or more is believed
    only when at least three in four of the picture's tiles (eight across), each asked on its
@@ -85,7 +85,7 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
    put back, so the correlation alone does not refuse it. Two things do: the tiles, asked in the
    same way, or dots that show that the projector stayed (the still dots above, with no one move
    that explains the rest) when the fit would move the projector all the same. Only a scan whose photos have too little texture
-   to measure the camera at all (a bare wall) has the camera taken as still. Only *Repaired* moves anything, always as one undo step called *Put the
+   to measure the camera at all (a bare wall) has the camera taken as still. Only `Repaired` moves anything, always as one undo step called *Put the
    picture back* (`Editor::edit_repair`).
 6. **Only when asked.** `editor/put_back.rs` starts only from a person: *Put it back* on the
    moved-projector bar (whose copy is now "The projector was bumped. Put the picture back?"),
@@ -161,6 +161,6 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
 - A repair of a show with other unsaved edits is not saved by itself; the person saves when they
   choose, and until then the scan folder holds the scan their saved file goes with. The autosave
   (crash recovery) can still hold moved surfaces beside the old scan until that save.
-- Invariants: the repair is one undo step; *ScanAgain* changes nothing; the scan in place follows
+- Invariants: the repair is one undo step; `ScanAgain` changes nothing; the scan in place follows
   the step's place in the history; the scan folder is written only when the show file on disk
   goes with it.

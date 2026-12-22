@@ -35,3 +35,5 @@ Size: one change.
 ## Docs & ADRs to update
 
 - The page under docs/ that describes it, docs/terms.json for new names, CHANGELOG.md.
+
+Note (2026-12-22, lane-text): Second reading 2026-12-22 (crew 3): a first attempt called jukebox.stop() after cue_go in resume_last_night. Read, not built. It was sent back: stopping the music makes Editor::show_running() false for a cue that waits for GO, so a_show_plays() in state/ambient_night.rs turns false and the night layer (wind-down, Sleep, Path Light), 'hide during show' memory pins and the edge glow come over the show's picture, which before waited until the song ended; and a list that loops still starts its song without a GO when tick_cues comes round to the first cue (start_music(0, at) in state/music.rs). This is what the wall shows after a restart, so it is the dangerous kind: build it, test it and have a second reviewer. Candidate cures, untried: jukebox.pause(clock) instead of stop() (playing() stays true, but show_paused() turns true and the app would offer Resume), or tick_cues skipping start_music until there has been a GO. Resumed::go_live after a crash still starts the song (D6).

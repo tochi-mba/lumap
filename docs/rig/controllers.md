@@ -114,9 +114,9 @@ PlayStation DualSense and DualShock 4 motion sensors let you aim straight across
 pointer with zero camera needed:
 
 - **Point & Paint.** Under Design's Paint controls, switch input from *Camera* to **Controller**
-  (selecting a pad seat) and hold the left trigger to paint across mapped walls; press **Reset
-  center** / **Center aim** while pointing at the center of your wall to zero drift, and pick *Soft
-  brush* or *Crisp pen* style.
+  (selecting a pad seat) and hold the left trigger to paint across mapped walls.
+  Point at the middle of your wall and click the stick to centre the aim again when it drifts, and
+  choose how the paint looks in *Brush*.
 - **Game Mode pointers.** When Game Mode OSC is running, aimed controllers stream normalized
   coordinates, trigger state, and player colour to Unity/external games on `/lumap/stage/pointer/<n>`
   (and fall back onto `/lumap/point/0` when seat 0 pulls the trigger with no camera light spot).
@@ -124,7 +124,7 @@ pointer with zero camera needed:
   controller with `L2`/`R2` - or use any standard controller (`L1`/`R1` to pick an item, stick or
   D-pad to hop between walls, **Cross / A** to drop, **Circle / B** to cancel) - to rearrange
   follower screens and ambient pieces as an undoable edit.
-- **Wall controls & spatial gyro audio.** Open radial **Spatial menus** on walls, pins, and pieces
+- **Wall controls & spatial gyro audio.** Open radial menus on walls, pins, and pieces
   with your stick, gyro pointer, or hand dwell/pinch, and optionally turn on **Gyro pointer audio**
   so pointing across walls plays a directional stereo/surround sound beam.
 

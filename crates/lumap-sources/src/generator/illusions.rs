@@ -270,10 +270,12 @@ mod tests {
             .into_iter()
             .filter(|k| k.category() == lumap_core::project::GeneratorCategory::Illusions)
         {
-            let f = render(kind, 1.25, Canvas::new(48, 48), [1.0, 1.0, 1.0, 1.0]).unwrap();
+            // Through the door every look is drawn by, so an illusion kept in another file
+            // (the Library's folder) is held to the same.
+            let f = super::super::render_sized(kind, 1.25, [1.0, 1.0, 1.0, 1.0], 48, 48);
             assert_eq!((f.width, f.height), (48, 48));
             assert!(f.rgba.chunks_exact(4).any(|p| p[0] > 40), "{kind:?}");
-            let tinted = render(kind, 1.25, Canvas::new(16, 16), [0.0, 1.0, 0.0, 0.5]).unwrap();
+            let tinted = super::super::render_sized(kind, 1.25, [0.0, 1.0, 0.0, 0.5], 16, 16);
             assert!(tinted
                 .rgba
                 .chunks_exact(4)

@@ -268,7 +268,7 @@ When none of those explains it (or when you choose *Pick what you see*), it show
 
 Right-click the picture for the rest:
 
-- *Play the reveal on the wall* shows the found edges on the real wall again.
+- *Play the room on the wall* shows the found edges on the real wall again.
 - *Try an effect on the wall* starts snow, a light that traces the room, or a bouncing light.
 - *Fix the scan with Claude* is the same as the button.
 - *Shade the relief* and *Show the trouble spots* switch the shading and the numbered spots on the

@@ -204,6 +204,8 @@ impl Default for ProjectorMem {
 #[derive(Default)]
 pub struct Expect {
     projectors: HashMap<String, ProjectorMem>,
+    /// Keep to the delay that was measured, and never work one out from the pictures.
+    pub only_told: bool,
 }
 
 impl Expect {
@@ -347,7 +349,7 @@ impl Expect {
             let due = mem
                 .last_delay_fit
                 .is_none_or(|last| t - last >= DELAY_REFRESH_SECS);
-            if due {
+            if due && !self.only_told {
                 mem.last_delay_fit = Some(t);
                 update_delay(mem);
             }
