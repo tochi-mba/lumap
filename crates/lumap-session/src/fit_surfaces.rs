@@ -10,15 +10,13 @@ use lumap_core::project::{SourceKind, Surface};
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_core::words::count;
 
-/// How far from a side an edge may lie to be taken, in camera pixels.
-pub const REACH: f64 = 10.0;
 /// A surface whose corners all go less far than this, in projector pixels, was right already.
 const STAYS: f64 = 1.0;
 
 /// One way a four-corner surface follows what the scan saw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fit {
-    /// Each side onto the strongest edge near it.
+    /// Each side onto its edge, where the photo tells which that is.
     SnapToEdges,
     /// True horizontal and vertical on the wall.
     MakeLevel,
@@ -50,6 +48,8 @@ pub struct Fitted {
     pub stayed: Vec<String>,
     /// Those left as they were, each with the reason.
     pub left: Vec<(String, &'static str)>,
+    /// Sides of the others left alone, as the photo does not tell where their edge is.
+    pub sides_left: usize,
 }
 
 impl Fitted {
@@ -66,6 +66,12 @@ impl Fitted {
             0 => {}
             1 => said.push("1 fitted already.".into()),
             n => said.push(format!("{n} fitted already.")),
+        }
+        if self.sides_left > 0 {
+            let sides = count(self.sides_left, "side");
+            said.push(format!(
+                "Left {sides} alone: the photo does not tell the edge there."
+            ));
         }
         if !self.left.is_empty() {
             let each: Vec<String> = self
@@ -93,7 +99,7 @@ impl Editor {
         let mut done = Fitted::default();
         let mut warps: Vec<(String, WarpKind)> = Vec::new();
         for id in ids {
-            match self.fitted(id, fit) {
+            match self.fitted(id, fit, &mut done.sides_left) {
                 Ok(Some(corners)) => {
                     warps.push((id.clone(), WarpKind::Quad(Quad { corners })));
                     done.moved.push(id.clone());
@@ -120,8 +126,14 @@ impl Editor {
     }
 
     /// Where `fit` puts the corners of surface `id`; `None` when they are there already, and an
-    /// error with the reason when it cannot be fitted.
-    fn fitted(&self, id: &str, fit: Fit) -> Result<Option<[Vec2; 4]>, &'static str> {
+    /// error with the reason when it cannot be fitted. Sides that snapping leaves alone on a
+    /// surface that could be fitted are added to `sides_left`.
+    fn fitted(
+        &self,
+        id: &str,
+        fit: Fit,
+        sides_left: &mut usize,
+    ) -> Result<Option<[Vec2; 4]>, &'static str> {
         let surface = self.project.surface(id).ok_or("it is gone")?;
         if surface.locked {
             return Err("it is locked");
@@ -138,9 +150,18 @@ impl Editor {
             .ok_or("its projector has no scan")?;
         let from_pairs = |c: [[f64; 2]; 4]| c.map(|[x, y]| Vec2::new(x, y));
         let corners = match fit {
-            Fit::SnapToEdges => surface::snap_surface_to_edges(&scan, surface, REACH)
-                .map(from_pairs)
-                .ok_or("no strong edge near it")?,
+            Fit::SnapToEdges => {
+                let snap = surface::snap_surface_to_edges(&scan, surface, None)
+                    .ok_or("the scan read too little of it")?;
+                if snap.moved() + snap.right() == 0 {
+                    return Err("the photo does not tell where its edges are");
+                }
+                *sides_left += snap.left();
+                if snap.moved() == 0 {
+                    return Ok(None);
+                }
+                from_pairs(snap.corners)
+            }
             Fit::MakeLevel => surface::level_surface_on_wall(&scan, surface)
                 .map(from_pairs)
                 .ok_or("the scan read too little of it")?,
@@ -172,7 +193,7 @@ impl Editor {
     }
 
     /// Whether `surface` draws through the scan of the whole room, where corners do nothing.
-    fn draws_the_room(&self, surface: &Surface) -> bool {
+    pub(crate) fn draws_the_room(&self, surface: &Surface) -> bool {
         self.project
             .source(&surface.source)
             .is_some_and(|s| matches!(s.kind, SourceKind::RoomView { .. }))

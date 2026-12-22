@@ -351,7 +351,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
 | `map_room` | the finished scan's and the canvas strip's "Use these": optional `"projector"` (every scanned one without it) and `"leave_out": ["door"]`; answers `surfaces` and `said`. `GET /lab/found/<projector>` says how each place stands (`name`, `map`: `on`, `off` or `in_show`, `surface`, `left_out_because`) |
 | `add_surface`, `rename_surface`, `straight_screen`, `outline_surface` | "+ surface" (accepts optional `"name"` and `"corners"`); Rename surface (both also work live when idle); Map's "+ Add" ▸ "Straight screen"; "Tools" ▸ "Pick Surface" |
-| `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; the surface inspector's "Fit to scan" ▸ "Square to the object", "Snap to edges", "Make level"; "Tools" ▸ "Pin a point" |
+| `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; the surface inspector's "Fit to scan" ▸ "Square to the object", "Snap to edges" (answers `moved`, and `said`: which sides it left alone and why), "Make level"; "Tools" ▸ "Pin a point" |
 | `room_edge` | the library's "Light on the room's edges": a row's switch and its look, "All on", "All off" |
 | `align_check` | "Check alignment of all surfaces"; a surface inspector's "Check alignment"; the sheet's "Apply corrections" |
 | `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |

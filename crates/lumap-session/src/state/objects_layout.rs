@@ -1,6 +1,7 @@
 //! Surface edge snapping, leveling, projector display placement, and what a file becomes in a show.
 
 use super::{source_kind_for, Editor, Selection};
+use crate::scan::surface::EdgeSnap;
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Crop, Fit, Output, Project, Source, SourceKind, Surface, TestPattern};
 use lumap_core::warp::{Quad, WarpKind};
@@ -8,8 +9,16 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 impl Editor {
-    /// Snaps a quad surface's four sides onto the strongest edges seen in its projector's scan.
-    pub fn snap_surface_to_edges(&mut self, id: &str, reach: f64) -> Result<[[f64; 2]; 4], String> {
+    /// Puts each side of a four-corner surface on the edge its projector's scan shows for it,
+    /// as one undo step, and says which sides it left alone and why. A surface that is on its
+    /// edges already is good news and changes nothing; one where the scan tells of no side is
+    /// an error with the reason. `reach` is in camera pixels; without one it is as far as a
+    /// hand slips.
+    pub fn snap_surface_to_edges(
+        &mut self,
+        id: &str,
+        reach: Option<f64>,
+    ) -> Result<EdgeSnap, String> {
         if self.show_mode {
             return Err("Leave show mode to change the surfaces.".into());
         }
@@ -18,24 +27,41 @@ impl Editor {
             .surface(id)
             .cloned()
             .ok_or_else(|| format!("No surface {id}."))?;
+        if surface.locked {
+            return Err(format!("{id} is locked. Unlock it to snap it to edges."));
+        }
+        if matches!(surface.warp, WarpKind::Bezier(_)) {
+            return Err(format!(
+                "{id} is curved: only four-corner surfaces snap to edges."
+            ));
+        }
+        if self.draws_the_room(&surface) {
+            return Err(format!(
+                "{id} draws the whole room, so its corners do nothing."
+            ));
+        }
         let scan = self
             .scans
             .get(&surface.output)
             .ok_or_else(|| format!("{} has no room scan yet.", surface.output))?;
-        let corners = crate::scan::surface::snap_surface_to_edges(&scan, &surface, reach)
-            .ok_or_else(|| format!("No strong edges found near {id}."))?;
-        let quad = Quad {
-            corners: corners.map(|[x, y]| Vec2::new(x, y)),
-        };
-        let target = id.to_string();
-        self.edit(move |p| {
-            if let Some(s) = p.surface_mut(&target) {
-                s.warp = WarpKind::Quad(quad);
-            }
-        });
-        self.history.name_top(format!("Snap {id} to edges"));
-        self.status = format!("Snapped {id} to scanned edges");
-        Ok(corners)
+        let snap = crate::scan::surface::snap_surface_to_edges(&scan, &surface, reach)
+            .ok_or_else(|| format!("The scan of {} cannot place {id}.", surface.output))?;
+        if snap.moved() + snap.right() == 0 {
+            return Err(format!("{id}: {}", snap.words()));
+        }
+        if snap.moved() > 0 {
+            let quad = Quad {
+                corners: snap.corners.map(|[x, y]| Vec2::new(x, y)),
+            };
+            let target = id.to_string();
+            self.edit_named(format!("Snap {id} to edges"), move |p| {
+                if let Some(s) = p.surface_mut(&target) {
+                    s.warp = WarpKind::Quad(quad);
+                }
+            });
+        }
+        self.status = format!("{id}: {}", snap.words());
+        Ok(snap)
     }
 
     /// Squares a quad surface to real horizontal and vertical on the wall from its projector's scan.

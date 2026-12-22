@@ -690,11 +690,12 @@ pub enum Action {
         #[serde(default)]
         ambient: Option<Box<lumap_core::companion::ambient::AmbientRequest>>,
     },
-    /// Snap a quad surface's sides onto the strongest scanned camera edges within `reach` pixels.
+    /// Snap a quad surface's sides onto the edges the scan's photo shows for them within `reach`
+    /// pixels. A side stays where it is when the photo does not tell which edge is its own.
     SnapEdges {
         /// Surface id.
         surface: String,
-        /// Search distance each way in camera pixels (defaults to `10`).
+        /// Search distance each way in camera pixels (without it, 26 projector pixels).
         #[serde(default)]
         reach: Option<f64>,
     },

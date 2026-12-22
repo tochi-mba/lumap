@@ -4,6 +4,7 @@
 use super::*;
 use crate::editor::canvas_menu::{ADD_HERE, BEND, COPY, PASTE_HERE};
 use crate::editor::stage::menu::{ADD, IDENTIFY, SHOW_MODE};
+use egui_kittest::kittest::NodeT;
 use lumap_core::project::Placement;
 
 fn on_map() -> Harness<'static, LumapApp> {
@@ -166,6 +167,62 @@ fn a_right_click_on_empty_canvas_adds_pastes_and_switches_the_view() {
     right_click_at(&mut h, centre);
     item(&mut h, "See the stage");
     assert!(h.state().canvas.is_stage());
+}
+
+/// The four corners of a pale rectangle painted on the left projector's scanned wall, `inside`
+/// camera pixels in from its edges.
+fn scan_with_rectangle(h: &mut Harness<'static, LumapApp>, inside: u32) -> WarpKind {
+    let mut scan = crate::editor::wall::tests::leaning_scan("left");
+    scan.white = lumap_vision::Gray::from_fn(scan.white.width, scan.white.height, |x, y| {
+        if (40..120).contains(&x) && (22..67).contains(&y) {
+            230
+        } else {
+            20
+        }
+    });
+    let (w, d) = (f64::from(scan.map.proj_w), f64::from(scan.map.proj_h));
+    let (x0, y0, x1, y1) = (40 + inside, 22 + inside, 120 - inside, 67 - inside);
+    let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| {
+        let p = scan.corr.get(x, y).unwrap();
+        Vec2::new(p.x / w, p.y / d)
+    });
+    h.state_mut().editor.scans.put(scan);
+    WarpKind::Quad(lumap_core::warp::Quad { corners })
+}
+
+#[test]
+fn a_surface_is_snapped_to_edges_from_its_menu_which_waits_for_a_scan() {
+    const SNAP: &str = "Snap to edges";
+    let _settings = settings_guard();
+    let mut h = on_map();
+    let centre = on_canvas(&h, Vec2::new(0.5, 0.5));
+    right_click_at(&mut h, centre);
+    let greyed = h.get_all_by_label(SNAP).last().unwrap();
+    assert!(greyed.accesskit_node().is_disabled(), "nothing is scanned");
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
+
+    let rough = scan_with_rectangle(&mut h, 3);
+    h.state_mut().editor.set_warp("wall-left", rough.clone());
+    h.state_mut().editor.commit();
+    settle(&mut h);
+    let steps = h.state().editor.history.undo_len();
+    let centre = on_canvas(&h, Vec2::new(0.5, 0.5));
+    right_click_at(&mut h, centre);
+    item(&mut h, SNAP);
+    assert_eq!(
+        h.state().editor.status,
+        "wall-left: Moved all 4 sides. Undo puts it back."
+    );
+    assert_ne!(surface_warp(&h, "wall-left"), rough);
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+
+    let centre = on_canvas(&h, Vec2::new(0.5, 0.5));
+    right_click_at(&mut h, centre);
+    item(&mut h, SNAP);
+    assert_eq!(h.state().editor.status, "wall-left: Already on the edges.");
+    h.state_mut().editor.undo();
+    assert_eq!(surface_warp(&h, "wall-left"), rough);
 }
 
 /// The demo with "left" on the first display, in Rig's stage.

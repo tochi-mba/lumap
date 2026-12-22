@@ -263,8 +263,13 @@ fn apply(
             e.commit();
         }
         Action::SnapEdges { surface, reach } => {
-            let corners = e.snap_surface_to_edges(surface, reach.unwrap_or(10.0))?;
-            return Ok(Some(json!({ "surface": surface, "corners": corners })));
+            let snap = e.snap_surface_to_edges(surface, *reach)?;
+            return Ok(Some(json!({
+                "surface": surface,
+                "corners": snap.corners,
+                "moved": snap.moved(),
+                "said": snap.words(),
+            })));
         }
         Action::MakeLevel { surface } => {
             let corners = e.make_surface_level(surface)?;

@@ -57,6 +57,7 @@ pub mod screen;
 pub mod shadow;
 pub mod shadowplay;
 pub mod shift;
+pub mod side_snap;
 pub mod sides;
 pub mod sighting;
 pub mod snap;
