@@ -449,7 +449,14 @@ fn the_owners_phone_restarts_the_game_without_taking_a_seat() {
 #[test]
 fn between_rounds_quiet_phones_keep_their_seats_and_the_next_round_waits_for_them_again() {
     let dir = tempfile::tempdir().unwrap();
-    let mut e = editor(&dir, GameKind::PaintTheRoom);
+    // Narrow projectors: the round takes 1200 pictures, and none of them is looked at.
+    let mut show = demo_project();
+    for output in &mut show.outputs {
+        output.width = 270;
+    }
+    let mut e = Editor::new(show, None);
+    e.use_phone_store_dir(dir.path());
+    e.start_room_game(GameKind::PaintTheRoom);
     join(&mut e, "player", false);
     let beat = PhoneGamePacket {
         heartbeat: true,

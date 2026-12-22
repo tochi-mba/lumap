@@ -304,8 +304,12 @@ fn live_app(cue_running: bool) -> LumapApp {
     app
 }
 
-#[test]
-fn live_every_lab_action_is_refused_or_let_through_as_written_out_here() {
+/// How many tests share the actions in each state, so that they run beside each other: each
+/// action needs a live show of its own.
+const PARTS: usize = 2;
+
+/// Runs every lab action of one part in a live show, with its first cue running or not.
+fn every_action_live(cue_running: bool, part: usize) {
     let tmp = tempfile::tempdir().unwrap();
     let mut all = super::act_tests::samples(&tmp.path().join("live.lumap.toml"));
     all.extend(other_samples());
@@ -322,45 +326,63 @@ fn live_every_lab_action_is_refused_or_let_through_as_written_out_here() {
         refusals.len() > 25,
         "the list refuses something: {refusals:?}"
     );
-    for cue_running in [true, false] {
-        let state = if cue_running {
-            "with a cue running"
-        } else {
-            "between cues"
+    let state = if cue_running {
+        "with a cue running"
+    } else {
+        "between cues"
+    };
+    for a in all.iter().skip(part).step_by(PARTS) {
+        let refused = match live(a) {
+            Live::Refused(words) => Some(words),
+            Live::WhileShowRuns(words) if cue_running => Some(words),
+            Live::WhileShowRuns(_) | Live::Allowed => None,
         };
-        for a in &all {
-            let refused = match live(a) {
-                Live::Refused(words) => Some(words),
-                Live::WhileShowRuns(words) if cue_running => Some(words),
-                Live::WhileShowRuns(_) | Live::Allowed => None,
-            };
-            let mut app = live_app(cue_running);
-            let before = app.editor.project.clone();
-            let saved = before.to_toml().unwrap();
-            let undo = app.editor.history.undo_len();
-            let reply = run(&mut app, a);
-            if let Some(words) = refused {
-                assert_eq!(reply["ok"], false, "{a:?} {state} must be refused: {reply}");
-                assert_eq!(reply["error"], words, "{a:?} {state} said the wrong thing");
-                assert_eq!(
-                    app.editor.project.to_toml().unwrap(),
-                    saved,
-                    "{a:?} {state} changed the live show"
-                );
-                assert_eq!(app.editor.project, before, "{a:?} {state}");
-                assert_eq!(
-                    app.editor.history.undo_len(),
-                    undo,
-                    "{a:?} {state} left an undo step"
-                );
-                assert!(app.editor.show_mode, "{a:?} {state} left show mode");
-            } else {
-                let said = reply["error"].as_str().unwrap_or_default();
-                assert!(
-                    !refusals.contains(&said),
-                    "{a:?} {state} must not be refused for being live: {reply}"
-                );
-            }
+        let mut app = live_app(cue_running);
+        let before = app.editor.project.clone();
+        let saved = before.to_toml().unwrap();
+        let undo = app.editor.history.undo_len();
+        let reply = run(&mut app, a);
+        if let Some(words) = refused {
+            assert_eq!(reply["ok"], false, "{a:?} {state} must be refused: {reply}");
+            assert_eq!(reply["error"], words, "{a:?} {state} said the wrong thing");
+            assert_eq!(
+                app.editor.project.to_toml().unwrap(),
+                saved,
+                "{a:?} {state} changed the live show"
+            );
+            assert_eq!(app.editor.project, before, "{a:?} {state}");
+            assert_eq!(
+                app.editor.history.undo_len(),
+                undo,
+                "{a:?} {state} left an undo step"
+            );
+            assert!(app.editor.show_mode, "{a:?} {state} left show mode");
+        } else {
+            let said = reply["error"].as_str().unwrap_or_default();
+            assert!(
+                !refusals.contains(&said),
+                "{a:?} {state} must not be refused for being live: {reply}"
+            );
         }
     }
+}
+
+#[test]
+fn live_every_lab_action_is_refused_or_let_through_as_written_out_here_with_a_cue_running_part_1() {
+    every_action_live(true, 0);
+}
+
+#[test]
+fn live_every_lab_action_is_refused_or_let_through_as_written_out_here_with_a_cue_running_part_2() {
+    every_action_live(true, 1);
+}
+
+#[test]
+fn live_every_lab_action_is_refused_or_let_through_as_written_out_here_between_cues_part_1() {
+    every_action_live(false, 0);
+}
+
+#[test]
+fn live_every_lab_action_is_refused_or_let_through_as_written_out_here_between_cues_part_2() {
+    every_action_live(false, 1);
 }

@@ -225,11 +225,15 @@ fn project_without(h: &Harness<'static, LumapApp>, blackout: bool, sound: bool) 
     p.to_toml().unwrap()
 }
 
-#[test]
-fn live_space_b_a_m_r_ctrl_s_help_wall_sim_and_escape_act_every_other_key_changes_nothing() {
+/// How many tests share the keys, so that they run beside each other: each key needs a live
+/// show of its own.
+const PARTS: usize = 4;
+
+/// Presses every key of one part in a live show, and checks what it did.
+fn press_live(part: usize) {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("live keys.lumap.toml");
-    for (name, modifiers, keys, live) in live_keys() {
+    for (name, modifiers, keys, live) in live_keys().into_iter().skip(part).step_by(PARTS) {
         let mut h = live_show(&file);
         let before = seen(&h);
         let blackout = h.state().editor.project.blackout;
@@ -297,4 +301,24 @@ fn live_space_b_a_m_r_ctrl_s_help_wall_sim_and_escape_act_every_other_key_change
             );
         }
     }
+}
+
+#[test]
+fn live_space_b_a_m_r_ctrl_s_help_wall_sim_and_escape_act_every_other_key_changes_nothing_part_1() {
+    press_live(0);
+}
+
+#[test]
+fn live_space_b_a_m_r_ctrl_s_help_wall_sim_and_escape_act_every_other_key_changes_nothing_part_2() {
+    press_live(1);
+}
+
+#[test]
+fn live_space_b_a_m_r_ctrl_s_help_wall_sim_and_escape_act_every_other_key_changes_nothing_part_3() {
+    press_live(2);
+}
+
+#[test]
+fn live_space_b_a_m_r_ctrl_s_help_wall_sim_and_escape_act_every_other_key_changes_nothing_part_4() {
+    press_live(3);
 }

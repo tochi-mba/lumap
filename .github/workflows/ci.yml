@@ -152,6 +152,10 @@ jobs:
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # The built libraries are good whether or not a test then fails. Without this a pull
+          # request whose tests fail builds the ones that changed on it again at every push.
+          cache-on-failure: true
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: nextest
