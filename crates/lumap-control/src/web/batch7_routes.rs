@@ -9,7 +9,9 @@ use super::phones::{
 use super::roles::RemoteRole;
 use super::room_walk::{handle_room_walk_route, RoomWalkAction};
 use super::routes::{self, ParsedWebRequest};
-use super::trackpad_keyboard::{parse_trackpad_keyboard_route, TrackpadKeyboardCommand};
+use super::trackpad_keyboard::{
+    json_err, parse_trackpad_keyboard_route, TrackpadKeyboardCommand, ERR_YES_FROM_A_LINK,
+};
 use super::{
     cast, intake, mcp_route, send_http_text_opt, unix_secs, RequestMeta, Served, FORBIDDEN,
 };
@@ -49,7 +51,7 @@ pub(super) fn send_binary_asset(
     let _ = request.respond(response);
 }
 
-fn token_from_header<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
+pub(super) fn token_from_header<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
     if name.eq_ignore_ascii_case("Authorization") {
         value
             .get(..7)
@@ -126,6 +128,107 @@ pub(super) fn resolve_caller_at(
         return (Some(RemoteRole::Guest), None, party_at);
     }
     (None, None, party_at)
+}
+
+/// The role this phone already holds by its session cookie alone: never by the link's
+/// `?token=`, which is the thing being weighed against it.
+#[must_use]
+pub(super) fn cookie_role(
+    auth: &RemoteAuth,
+    phones: &PhoneStore,
+    headers: &[(String, String)],
+    now: u64,
+) -> Option<RemoteRole> {
+    headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("Cookie"))
+        .flat_map(|(name, value)| token_from_header(name, value))
+        .find_map(|tok| {
+            phones
+                .verify_token(tok, now)
+                .map(|phone| phone.role)
+                .or_else(|| auth.role_of_token(tok))
+        })
+}
+
+/// What opening a link with `?token=` does to the phone's session cookie.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum LinkCookie {
+    /// The link proves nothing, or carries no token: nothing is set.
+    None,
+    /// The phone takes the link's role: the `Set-Cookie` value.
+    Set(String),
+    /// The phone already holds the link's own role: its cookie stays.
+    Kept,
+    /// The phone already holds this greater role: its cookie stays, and the page says so.
+    KeptAbove(RemoteRole),
+}
+
+/// Weighs a link's `?token=` against the cookie the phone already has. A lesser link never
+/// replaces a greater cookie (the wall's guest code scanned by the owner's phone), and a
+/// link for the same role never swaps a remembered phone's long cookie for a session one.
+#[must_use]
+pub(super) fn link_cookie(
+    auth: &RemoteAuth,
+    phones: &PhoneStore,
+    headers: &[(String, String)],
+    url: &str,
+    now: u64,
+) -> LinkCookie {
+    let Some(link) = auth.query_role(url) else {
+        return LinkCookie::None;
+    };
+    match cookie_role(auth, phones, headers, now) {
+        Some(held) if held == link => LinkCookie::Kept,
+        Some(held) if held.kept_over(link) => LinkCookie::KeptAbove(held),
+        _ => LinkCookie::Set(auth.session_cookie_for(link)),
+    }
+}
+
+/// Where a phone that keeps `held` is sent when it opened a lesser link: the page for the
+/// role it has, told to say so, with the lesser token out of the address bar.
+#[must_use]
+pub(super) fn kept_role_location(held: RemoteRole) -> String {
+    if held == RemoteRole::Full {
+        "/?already=1".to_string()
+    } else {
+        format!("/?role={}&already=1", held.slug())
+    }
+}
+
+/// Sends one of the page's files for a link that may carry `?token=` (see [`link_cookie`]).
+pub(super) fn send_page_asset(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    mime: &str,
+    text: &'static str,
+) {
+    let cookie = link_cookie(
+        served.auth,
+        served.phones,
+        &meta.headers,
+        &meta.url,
+        unix_secs(),
+    );
+    match cookie {
+        LinkCookie::KeptAbove(held) if matches!(meta.path(), "/" | "/index.html") => {
+            let mut response = tiny_http::Response::empty(303);
+            for (name, value) in [
+                ("Location", kept_role_location(held)),
+                ("Cache-Control", "no-store".to_string()),
+            ] {
+                if let Ok(header) = tiny_http::Header::from_bytes(name, value.as_bytes()) {
+                    response = response.with_header(header);
+                }
+            }
+            let _ = request.respond(response);
+        }
+        LinkCookie::Set(cookie) => super::send_static(request, mime, text, Some(cookie)),
+        LinkCookie::None | LinkCookie::Kept | LinkCookie::KeptAbove(_) => {
+            super::send_static(request, mime, text, None);
+        }
+    }
 }
 
 /// The MCP endpoint's path.
@@ -243,7 +346,14 @@ pub(super) fn parse_batch7_route(
             now_ms,
         )
     };
-    if let Some(res) = tk_res {
+    if let Some(mut res) = tk_res {
+        if res
+            .command
+            .as_ref()
+            .is_some_and(|c| c.is_a_yes_it_may_not_say(role, phone_id.is_some()))
+        {
+            res = json_err(403, ERR_YES_FROM_A_LINK);
+        }
         return Some(wrap_tk_result(res.status, res.body, res.command));
     }
     if path == "/api/room-walk" || path.starts_with("/api/room-walk/") {
@@ -369,6 +479,20 @@ pub(super) fn serve_public_shortcut(
 ) {
     let method = meta.method.as_str();
     let (request, body) = if method == "POST" {
+        // As every other POST: a page on another site may not send it, whatever code it holds.
+        // An automation (iOS Shortcuts, a webhook) names no origin and needs only the code.
+        if !routes::post_same_origin(method, meta.header("Origin"), meta.header("Host")) {
+            served.gate.close_upload(request.remote_addr().copied());
+            send_http_text_opt(
+                request,
+                403,
+                "application/json",
+                FORBIDDEN.into(),
+                None,
+                true,
+            );
+            return;
+        }
         let Some((r, b)) = intake::read(request, false, served.gate) else {
             return;
         };
@@ -414,6 +538,7 @@ pub(super) fn dispatch_companion_mcp(
         body,
         snapshot,
         served.view,
+        served.view_ends,
         served.view_req,
         served.tx,
         profile,

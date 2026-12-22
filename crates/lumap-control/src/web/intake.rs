@@ -666,6 +666,7 @@ pub(super) fn serve_in_lanes(
             });
         }
         while !served.stop.load(Ordering::Relaxed) {
+            super::companion::empty_ended_view(served);
             if let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(50)) {
                 let kept = comes_from_the_show(&request, served);
                 if kept {

@@ -232,6 +232,16 @@ impl RemoteRole {
                 who: phone,
                 command: Box::new(command),
             },
+            // Words typed or pasted to the companion on the couch keyboard are a message to it.
+            RemoteCommand::TrackpadKeyboard(ref typed)
+                if typed.text_for_the_companion().is_some() =>
+            {
+                RemoteCommand::Asked {
+                    asker,
+                    who: phone,
+                    command: Box::new(command),
+                }
+            }
             // An ambient change left bare is an outside AI's, so only a phone's is wrapped.
             RemoteCommand::CompanionAmbient(_) if asker != CompanionAsker::OutsideAi => {
                 RemoteCommand::Asked {
@@ -286,6 +296,27 @@ impl RemoteRole {
             p if super::second_screen::parse_player_private_path(p).is_some() => self.plays(),
             _ => self == Self::Full,
         }
+    }
+
+    /// How much a role's link is worth when a phone that holds one opens another: the owner's
+    /// above the show's and the room's, those above a visitor's, and a visitor's (who has the
+    /// game pad too) above a player's.
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Full => 3,
+            Self::Show | Self::Room => 2,
+            Self::Guest => 1,
+            Self::Game => 0,
+        }
+    }
+
+    /// True when a phone that already holds this role keeps it on opening a link for `link`:
+    /// the same role, or a lesser one. The wall's guest code never makes the owner a guest.
+    /// The show's and the room's links are worth the same and replace each other, as a person
+    /// who opens the other one means them to.
+    #[must_use]
+    pub const fn kept_over(self, link: Self) -> bool {
+        self as u8 == link as u8 || self.rank() > link.rank()
     }
 
     /// Cues, GO and recording.

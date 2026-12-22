@@ -724,9 +724,26 @@ test('the Companion and Game tabs', async () => {
   h.tap(h.$('companion-view-toggle'));
   assert.equal(h.$('companion-view-toggle').textContent, 'Live view: On');
   assert.equal(h.$('companion-view-img').hidden, false);
-  assert.match(h.$('companion-view-img').src, /^\/api\/companion\/view\.png\?t=\d+$/);
+  await settle();
+  const view = '/api/companion/view.png';
+  const asked = () => h.requests.filter(r => r.url === view);
+  // With a header of the page's own, which a link or an <img> elsewhere cannot send.
+  assert.equal(asked().length, 1);
+  assert.ok(asked()[0].headers['x-lumap-client']);
+  const first = h.$('companion-view-img').src;
+  assert.ok(first.startsWith(`blob:${view}`), first);
+  // Refused (nobody asked in the last 30 seconds): the old picture leaves the page.
+  h.net.replies.set(view, { status: 503, body: { error: 'No picture to give' } });
+  await h.clock.advance(1000);
+  assert.equal(asked().length, 2);
+  assert.equal(h.$('companion-view-img').src, '');
+  assert.ok(h.seen.dropped.includes(first));
+  h.net.replies.delete(view);
+  await h.clock.advance(1000);
+  assert.notEqual(h.$('companion-view-img').src, '');
   h.tap(h.tab('game'));
   assert.equal(h.$('companion-view-img').hidden, true);
+  assert.equal(h.$('companion-view-img').src, '', 'no picture is kept behind a hidden view');
 
   assert.equal(h.$('game-hud').textContent, 'Score 420 - Lives 3 - Wave 2');
   assert.equal(h.$('game-dot').hidden, false);

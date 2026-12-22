@@ -228,14 +228,18 @@ function bindCues() {
   cancelStopHold = bindHold($('stop-show'), () => post('/api/cue/stop', {}, false, $('stop-show')),
     () => 'Stop the show and music?', () => 'Keep holding to stop the show and music');
   // The bar shows the finger's place while it moves and seeks once, where it is let go.
+  // A tap on its track does neither: the show's place moves on a drag (`dragOnly`).
   const bar = $('transport-position');
+  const tapped = dragOnly(bar);
   bar.addEventListener('input', () => {
+    if (tapped()) return;
     hold('transport', DRAG_HOLD_MS);
     $('transport-time').textContent = formatClock(parseFloat(bar.value));
   });
   bar.addEventListener('change', () => {
-    setParam('/cue/seek', parseFloat(bar.value));
+    const tap = tapped();
     release('transport');
+    if (!tap) setParam('/cue/seek', parseFloat(bar.value));
   });
   $('cues').addEventListener('scroll', () => {
     if (Date.now() > follow.ownUntil) follow.lookedAt = Date.now();

@@ -297,6 +297,30 @@ impl TurnState {
     }
 }
 
+/// True when `text` says yes to a question.
+#[must_use]
+pub fn says_yes(text: &str) -> bool {
+    matches!(
+        text.trim()
+            .trim_end_matches(['.', '!'])
+            .to_ascii_lowercase()
+            .as_str(),
+        "yes" | "yeah" | "yep" | "ok" | "okay" | "sure" | "do it" | "go ahead" | "yes please"
+    )
+}
+
+/// True when `text` says no to a question.
+#[must_use]
+pub fn says_no(text: &str) -> bool {
+    matches!(
+        text.trim()
+            .trim_end_matches(['.', '!'])
+            .to_ascii_lowercase()
+            .as_str(),
+        "no" | "nope" | "no thanks" | "don't" | "dont" | "leave it" | "cancel"
+    )
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -412,5 +436,18 @@ mod tests {
         assert!(expired.expired);
         assert_eq!(expired.mood, CompanionMood::Sleepy);
         assert_eq!(ts.turn, CompanionTurn::Idle);
+    }
+
+    #[test]
+    fn a_yes_and_a_no_are_whole_answers_and_nothing_else_is_either() {
+        for text in ["yes", " Yes! ", "OK.", "Go ahead", "do it", "yes please\n"] {
+            assert!(says_yes(text) && !says_no(text), "{text}");
+        }
+        for text in ["no", "No.", "cancel", " leave it "] {
+            assert!(says_no(text) && !says_yes(text), "{text}");
+        }
+        for text in ["", "yesterday", "yes put a clock up", "dimmer"] {
+            assert!(!says_yes(text) && !says_no(text), "{text}");
+        }
     }
 }

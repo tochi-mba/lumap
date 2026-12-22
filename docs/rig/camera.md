@@ -143,7 +143,8 @@ further, and each is off until you turn it on:
   gets the camera's picture up to twice a second, whether or not anyone is talking to the
   companion. Unticking it (or the permission going off any other way), turning the companion
   off, or opening another show takes that picture down at once: the remote then answers with no
-  picture until a new one is allowed. See [the AI Companion](../developers/companion.md).
+  picture until a new one is allowed. A picture also ends by itself 30 seconds after it was drawn,
+  even while lumap is idle, and a link followed from another site cannot fetch it. See [the AI Companion](../developers/companion.md).
 - **The lab.** `lumap --lab` serves camera photos to programs on this computer only; see
   [the lab](../developers/lab.md).
 

@@ -88,8 +88,9 @@ mod widget_routes;
 pub mod window_remote;
 pub mod wire;
 pub use auth::RemoteAuth;
-use companion::companion_view_response;
-pub(crate) use companion::{companion_ambient_change, parse_companion_command};
+pub(crate) use companion::{
+    companion_ambient_change, parse_companion_command, view_still_given, NO_VIEW,
+};
 pub use intake::RemoteContact;
 pub use nics::{lan_interfaces, lan_ip, rescan_lan_interfaces, LanInterface, NicKind};
 pub use roles::RemoteRole;
@@ -174,6 +175,8 @@ pub struct RemoteServer {
     phones: Arc<phones::PhoneStore>,
     hub: Arc<Hub>,
     companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
+    /// When that picture may no longer be given out (Unix seconds; `0`: there is none).
+    companion_view_ends: Arc<AtomicU64>,
     last_view_request: Arc<AtomicU64>,
     last_events_read: Arc<AtomicU64>,
     photos_in: Arc<photo_upload::PhotoUploadInbox>,
@@ -241,9 +244,6 @@ impl RequestMeta {
     }
 }
 
-/// At most this many companion view image responses may stream concurrently on their own threads.
-const MAX_VIEW_RESPONSES: usize = 16;
-
 /// The parts of a running server a request is answered from.
 struct Served<'a> {
     wake: &'a crate::InputWake,
@@ -254,6 +254,7 @@ struct Served<'a> {
     key_limiter: &'a Mutex<lumap_core::couch_input::KeyRateLimiter>,
     hub: &'a Arc<Hub>,
     view: &'a Mutex<Option<Vec<u8>>>,
+    view_ends: &'a AtomicU64,
     view_req: &'a AtomicU64,
     view_responses: &'a Arc<AtomicUsize>,
     events_read: &'a AtomicU64,
@@ -422,11 +423,7 @@ fn handle_early_static_or_upload(
                 served.gate.drop_addr(peer_addr);
                 return None;
             }
-            let cookie = served
-                .auth
-                .query_role(&meta.url)
-                .map(|role| served.auth.session_cookie_for(role));
-            send_static(request, mime, text, cookie);
+            batch7_routes::send_page_asset(request, served, meta, mime, text);
             return None;
         }
         if let Some((mime, bytes)) = batch7_routes::static_binary_asset(path) {
@@ -541,6 +538,11 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
         return;
     }
+    if companion::a_link_could_have_asked(&meta) {
+        let why = serde_json::json!({ "error": companion::HEADER_NEEDED }).to_string();
+        send_http_text(request, 403, "application/json", why, None);
+        return;
+    }
     if reads_companion_events(method, path, &body) {
         served
             .events_read
@@ -581,31 +583,7 @@ fn serve_special_get(
         let guard = batch7_routes::stream_phone_guard(served.phones, caller_phone, party);
         stream::serve(request, served.hub, role, ask_seq, caller_seat, guard);
     } else {
-        served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
-        let response = companion_view_response(served.view);
-        if served.view_responses.fetch_add(1, Ordering::SeqCst) >= MAX_VIEW_RESPONSES {
-            served.view_responses.fetch_sub(1, Ordering::SeqCst);
-            send_http_text_opt(
-                request,
-                503,
-                "application/json",
-                r#"{"error":"too many companion view requests"}"#.into(),
-                None,
-                true,
-            );
-            return;
-        }
-        let count = Arc::clone(served.view_responses);
-        if std::thread::Builder::new()
-            .name("lumap-remote-view".into())
-            .spawn(move || {
-                let _ = request.respond(response);
-                count.fetch_sub(1, Ordering::SeqCst);
-            })
-            .is_err()
-        {
-            served.view_responses.fetch_sub(1, Ordering::SeqCst);
-        }
+        companion::serve_view(request, served);
     }
 }
 
@@ -720,6 +698,7 @@ impl RemoteServer {
         ));
         let hub = Arc::new(Hub::new());
         let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
+        let companion_view_ends = Arc::new(AtomicU64::new(0));
         let last_view_request = Arc::new(AtomicU64::new(0));
         let last_events_read = Arc::new(AtomicU64::new(0));
         let photos_in = Arc::new(photo_upload::PhotoUploadInbox::default());
@@ -736,6 +715,7 @@ impl RemoteServer {
             Arc::clone(&stop),
         );
         let events_read_t = Arc::clone(&last_events_read);
+        let view_ends_t = Arc::clone(&companion_view_ends);
         let photos_in_t = Arc::clone(&photos_in);
         let previews_t = Arc::new(AtomicUsize::new(0));
         let view_responses_t = Arc::new(AtomicUsize::new(0));
@@ -751,6 +731,7 @@ impl RemoteServer {
                     key_limiter: &limiter_t,
                     hub: &hub_t,
                     view: &view_t,
+                    view_ends: &view_ends_t,
                     view_req: &view_req_t,
                     view_responses: &view_responses_t,
                     events_read: &events_read_t,
@@ -775,6 +756,7 @@ impl RemoteServer {
             phones,
             hub,
             companion_view_png,
+            companion_view_ends,
             last_view_request,
             last_events_read,
             photos_in,
@@ -904,34 +886,6 @@ impl RemoteServer {
     /// Pages listening for changes right now (open event streams).
     pub fn connected(&self) -> usize {
         self.hub.streams()
-    }
-
-    /// Publishes the latest PNG frame served on `GET /api/companion/view.png`.
-    pub fn publish_companion_view(&self, png: Option<Vec<u8>>) {
-        if let Ok(mut v) = self.companion_view_png.lock() {
-            *v = png;
-        }
-    }
-
-    /// Returns the shared buffer storing `GET /api/companion/view.png` bytes for background workers.
-    #[must_use]
-    pub fn view_png_target(&self) -> Arc<Mutex<Option<Vec<u8>>>> {
-        Arc::clone(&self.companion_view_png)
-    }
-
-    /// True if an external client fetched `/api/companion/view.png` within `within_secs`.
-    #[must_use]
-    pub fn recent_view_request(&self, within_secs: u64) -> bool {
-        let last = self.last_view_request.load(Ordering::Relaxed);
-        last > 0 && unix_secs().saturating_sub(last) <= within_secs
-    }
-
-    /// True if a client read the companion's event feed (`GET /api/companion/events` or the
-    /// MCP `companion_events` tool) within `within_secs`: an outside AI is listening.
-    #[must_use]
-    pub fn recent_events_read(&self, within_secs: u64) -> bool {
-        let last = self.last_events_read.load(Ordering::Relaxed);
-        last > 0 && unix_secs().saturating_sub(last) <= within_secs
     }
 
     /// Drains validated photos uploaded via `POST /api/photo/upload` since the last call.
