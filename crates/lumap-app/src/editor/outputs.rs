@@ -12,7 +12,7 @@ pub use super::outputs_paint::paint_scene;
 /// Paints a scene into the current egui render pass through the shared [`GpuRenderer`].
 use super::outputs_paint::{
     draw_countdown, draw_hand_cursor, draw_wall_calm_dot, draw_wall_toast, paint_edge_glow,
-    paint_pattern, paint_reveal,
+    paint_pattern,
 };
 
 /// Where and how big an output window should be, in egui points.
@@ -125,8 +125,8 @@ pub struct OutputUiState {
     pub last_pos: Option<egui::Pos2>,
     /// The scan pattern on screen, as a texture, keyed by the frame it came from.
     pub pattern: Option<(usize, egui::TextureHandle)>,
-    /// The room's edges for the reveal, as a texture, keyed by the scan they came from.
-    pub reveal: Option<(usize, egui::TextureHandle)>,
+    /// The reveal's frame as a texture, and which moment it is of.
+    pub reveal: Option<(f32, egui::TextureHandle)>,
     /// Frames this window has been shown.
     pub frames: u32,
     /// Fullscreen has been asked for.
@@ -360,18 +360,14 @@ pub fn show_output_windows(
         } else {
             editor.output_scene(&id)
         };
-        // After a scan lands, its projectors draw what it found over the show for a moment.
+        // After a scan lands, its projectors play the room it found over the show. The frame is
+        // not there yet while the reveal gets ready: the show stays until it is.
         let revealed = editor
             .reveal
             .as_ref()
-            .filter(|r| !blackout && scan.is_none() && r.covers(&id))
-            .and_then(|r| r.at(now))
-            .zip(editor.scans.get(&id));
-        let reveal_lamps: Vec<[f32; 2]> = if revealed.is_some() {
-            reveal::lamps_on_projector(editor, &id)
-        } else {
-            Vec::new()
-        };
+            .filter(|r| !blackout && !editor.show_mode && scan.is_none() && r.covers(&id))
+            .filter(|r| r.at(now).is_some())
+            .map(|r| r.picture(&id));
         let hand = editor.hand_cursor.get(&id).copied();
         let vp_tag = if spec.fullscreen && !was_embedded {
             "lumap-output-fs"
@@ -397,6 +393,7 @@ pub fn show_output_windows(
         let mut child_blackout = false;
         let mut child_go = false;
         let mut child_close_all = false;
+        let mut child_skip = false;
         let mut child_game_input: Option<lumap_core::arcade::ArcadeInput> = None;
         let mut child_ppp = 1.0f32;
         ctx.show_viewport_immediate(viewport_id, builder, |ui, class| {
@@ -450,16 +447,10 @@ pub fn show_output_windows(
                     ui.ctx().request_repaint();
                 }
             }
-            if let Some((moment, found)) = &revealed {
-                paint_reveal(
-                    ui,
-                    rect,
-                    &id,
-                    *moment,
-                    found,
-                    &reveal_lamps,
-                    &mut state.reveal,
-                );
+            if let Some(picture) = &revealed {
+                if let Some(picture) = picture {
+                    reveal::paint(ui.painter(), rect, &id, picture, &mut state.reveal);
+                }
                 ui.ctx().request_repaint_after(Duration::from_millis(16));
             }
             if !blackout {
@@ -558,6 +549,10 @@ pub fn show_output_windows(
                 if i.consume_key(shift_cmd, egui::Key::D) {
                     child_close_all = true;
                 }
+                // An embedded window shares the editor's input, which skips the reveal itself.
+                if revealed.is_some() && !state.embedded {
+                    child_skip = super::reveal_play::skips(i, false, true);
+                }
                 if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
                     child_escape = true;
                 }
@@ -604,6 +599,9 @@ pub fn show_output_windows(
         }
         if child_close_all {
             close_all_projector_windows(editor);
+        }
+        if child_skip {
+            editor.stop_reveal();
         }
         if child_escape {
             if !editor.show_mode && editor.builtin_game_active() {

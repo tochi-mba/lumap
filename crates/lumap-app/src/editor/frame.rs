@@ -759,6 +759,7 @@ impl LumapApp {
         }
         self.remember_window_size(&ctx, Instant::now(), false);
         self.handle_dropped_files(&ctx);
+        let revealed = self.skip_reveal_by_key(&ctx);
         self.handle_shortcuts(&ctx);
         let title = self.editor.title();
         if title != self.last_title {
@@ -778,6 +779,7 @@ impl LumapApp {
         } else {
             self.editor_frame(ui, &ctx, now, clock);
         }
+        self.skip_reveal_by_click(&ctx, revealed, now);
         self.pace.done(pace::Part::Panels, Instant::now());
         self.part("the projector windows");
         // The edge pointed at in the library glows on the wall, unless the wall is needed.

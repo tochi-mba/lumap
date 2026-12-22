@@ -132,6 +132,8 @@ pub struct LiveState {
     /// Keeps the light bars dark after locating while the scan sheet is up (or until the lamp
     /// is changed), so they cannot spoil a following projector scan.
     pub(crate) beacon_dark_hold: bool,
+    /// A lamp of the reveal starts to flare: the light bars are told without delay.
+    pub(crate) reveal_urgent: bool,
     /// Defer post-scan reveal playback until the automatic controller beacon finishes.
     pub(crate) reveal_after_beacon: bool,
     /// The position check under way for the go-live sheet or *Check position*.
@@ -426,7 +428,7 @@ impl LumapApp {
         // A reveal still playing gives its projectors back first: the scan remembers which
         // windows were open, to put them back the same way. Any active controller beacon also
         // stops and the lightbar turns off before the first stripe hits the wall.
-        self.end_reveal();
+        self.editor.stop_reveal();
         self.live.beacon = None;
         self.editor.game.beacon_view = None;
         self.live.reveal_after_beacon = false;
@@ -459,8 +461,11 @@ impl LumapApp {
             .scans
             .sync(&self.editor.project, &self.editor.base_dir());
         let over = |r: &scan::reveal::Reveal| r.at(now).is_none();
-        if self.editor.show_mode || self.editor.reveal.as_ref().is_some_and(over) {
-            self.end_reveal();
+        if self.editor.show_mode
+            || self.editor.project.blackout
+            || self.editor.reveal.as_ref().is_some_and(over)
+        {
+            self.editor.stop_reveal();
         }
         let mut landed = false;
         let Some(session) = &mut self.scan else {
@@ -636,52 +641,6 @@ impl LumapApp {
         }
     }
 
-    /// Plays the reveal on the wall: every scanned projector of the scan on the sheet (or,
-    /// with no scan there, of the show) draws what its scan found for a few seconds. A
-    /// projector whose window is closed gets it opened for as long as the reveal plays.
-    pub(crate) fn start_reveal(&mut self, now: Instant) {
-        if self.editor.show_mode {
-            return;
-        }
-        self.end_reveal();
-        let of_scan: Option<Vec<String>> = self
-            .scan
-            .as_ref()
-            .map(|s| s.projectors().map(str::to_string).collect());
-        let projectors: Vec<String> = self
-            .editor
-            .project
-            .outputs
-            .iter()
-            .map(|o| &o.id)
-            .filter(|id| of_scan.as_ref().is_none_or(|ids| ids.contains(id)))
-            .filter(|id| self.editor.scans.get(id).is_some())
-            .cloned()
-            .collect();
-        if projectors.is_empty() {
-            return;
-        }
-        let opened: Vec<String> = projectors
-            .iter()
-            .filter(|id| !self.editor.open_outputs.contains(id))
-            .cloned()
-            .collect();
-        self.editor.open_outputs.extend(opened.iter().cloned());
-        self.editor.reveal = Some(scan::reveal::Reveal::new(projectors, opened, now));
-    }
-
-    /// Ends the reveal, closing the projector windows that were opened for it (show mode
-    /// keeps its windows).
-    fn end_reveal(&mut self) {
-        if let Some(reveal) = self.editor.reveal.take() {
-            if !self.editor.show_mode {
-                self.editor
-                    .open_outputs
-                    .retain(|id| !reveal.opened().contains(id));
-            }
-        }
-    }
-
     /// The scan sheet, while it is up.
     pub(crate) fn scan_sheet(&mut self, ctx: &egui::Context, actions: &mut panels::Actions) {
         let closer = self.live.closer.progress();
@@ -733,6 +692,7 @@ impl LumapApp {
         }
         self.tick_lab(ctx, now);
         self.tick_scan(now);
+        self.tick_reveal(now);
         self.tick_sight(now);
         self.tick_closer(now);
         self.tick_align(now);

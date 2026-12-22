@@ -6,6 +6,7 @@
 use super::super::super::scan::{reveal, Kind, ScanData, ScanSession, CAMERA_MOVED};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
+use super::done_menu::RevealNow;
 use super::{caption, fit, inked, pane, spots, texture, uv, ScanUi};
 use crate::theme::{INFO, LIVE, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
@@ -13,7 +14,6 @@ use lumap_core::project::{RoomEffect, SourceKind};
 use lumap_core::words::count;
 use lumap_session::state::try_out::STOP_FIRST;
 use std::sync::Arc;
-use std::time::Instant;
 
 #[path = "next_look_decide.rs"]
 mod next_look_decide;
@@ -34,6 +34,8 @@ pub(super) struct Results {
     key: usize,
     photo: egui::TextureHandle,
     edges: egui::TextureHandle,
+    /// The reveal's frame while it plays, and which moment it is of.
+    playing: std::cell::RefCell<Option<(f32, egui::TextureHandle)>>,
     relief: Option<egui::TextureHandle>,
     /// Every reading's depth by the room's two-view rule, grey (`None` without a rule).
     grey_depth: Option<egui::TextureHandle>,
@@ -106,7 +108,8 @@ pub(super) fn show(
     }
     ui.add_space(6.0);
     controller_beacon_banner(ui, editor, state, actions);
-    action_buttons(ui, editor, &scanned, chosen, ask_next_look, actions);
+    let played = state.scan_ui.reveal_played;
+    action_buttons(ui, editor, &scanned, chosen, ask_next_look, played, actions);
 }
 
 /// The effects to try on the wall. One that is on says so, and the same press takes it off.
@@ -161,8 +164,10 @@ fn action_buttons(
     scanned: &[String],
     chosen: Option<String>,
     ask_next_look: bool,
+    played: bool,
     actions: &mut Actions,
 ) {
+    let reveal_now = RevealNow::of(editor.reveal.is_some(), played);
     if !scanned.is_empty() {
         ui.add_space(6.0);
         try_on_wall(ui, editor, actions);
@@ -177,28 +182,10 @@ fn action_buttons(
         if design_clicked {
             actions.review_found = true;
         }
-        let playing_reveal = editor.reveal.is_some();
-        let reveal_label = if playing_reveal {
-            super::done_menu::REVEAL_STOP
-        } else {
-            super::done_menu::REVEAL
-        };
-        let reveal_hint = if playing_reveal {
-            "Stop playing the room's edges on the real wall"
-        } else {
-            "Draws the room's edges and found surfaces on the real wall - and sweeps \
-             any located controller lightbar in sync. If outlines sit beside real edges, \
-             scan again."
-        };
+        let (reveal_label, reveal_hint) = reveal_now.button();
         if !scanned.is_empty() && ui.button(reveal_label).on_hover_text(reveal_hint).clicked() {
-            if playing_reveal {
-                if let Some(reveal) = editor.reveal.take() {
-                    if !editor.show_mode {
-                        editor
-                            .open_outputs
-                            .retain(|id| !reveal.opened().contains(id));
-                    }
-                }
+            if reveal_now == RevealNow::Playing {
+                editor.stop_reveal();
             } else {
                 actions.scan_reveal = true;
             }
@@ -224,6 +211,9 @@ fn action_buttons(
             actions.scan_close = true;
         }
     });
+    if reveal_now == RevealNow::Playing {
+        ui.label(RichText::new(super::done_menu::REVEAL_PLAYING).small());
+    }
 }
 
 fn controller_beacon_banner(
@@ -360,6 +350,7 @@ fn result(
             key,
             photo: texture(ctx, "scan-photo", &scan.photo, soft),
             edges: texture(ctx, "scan-edges", &reveal::glow(&scan.edges, 960), soft),
+            playing: std::cell::RefCell::default(),
             relief: scan
                 .relief(480)
                 .map(|relief| texture(ctx, "scan-relief", &relief, soft)),
@@ -462,25 +453,28 @@ fn result(
                 painter.image(unreached_tex.id(), picture, uv(), Color32::WHITE);
             }
         }
-        let lamps = reveal::lamps_on_projector(editor, &scan.projector);
-        let playing = editor
-            .reveal
-            .as_ref()
-            .filter(|r| r.covers(&scan.projector))
-            .and_then(|r| r.at(Instant::now()));
-        if let Some(moment) = playing {
-            // The reveal on the wall, as it is right now.
-            let edges = results.edges.id();
+        let playing = editor.reveal.as_ref();
+        if let Some(moment) = playing.and_then(|r| r.picture(&scan.projector)) {
+            // The very frame that is on the wall, over a hint of the room it lights.
             reveal::paint(
                 &painter,
                 picture,
-                moment,
-                edges,
-                &scan.found,
-                (pw, ph),
-                0.75,
-                &lamps,
+                "sheet",
+                &moment,
+                &mut results.playing.borrow_mut(),
             );
+            let light = (34.0 * moment.shut()).round() as u8;
+            let hint = Color32::from_rgba_premultiplied(light, light, light, 0);
+            painter.image(results.photo.id(), picture, uv(), hint);
+            for lamp in editor.room_lamps() {
+                let place = lamp.place.as_ref();
+                let on = place.and_then(|p| reveal::controller_on_projector(p, &scan.projector));
+                let Some([px, py]) = on else { continue };
+                let at = picture.min + egui::vec2(px, py) * picture.size();
+                let [r, g, b] = lamp.rgb;
+                painter.circle_filled(at, 4.0, Color32::from_rgb(r, g, b));
+                painter.circle_stroke(at, 5.0, Stroke::new(1.0, INFO));
+            }
             ui.ctx().request_repaint();
         } else {
             let edges = SIGNAL.gamma_multiply(0.3);
@@ -553,7 +547,7 @@ fn result(
     let mut ask_next_look = false;
     let mut stop_reveal = false;
     let projector = scan.projector.as_str();
-    let playing_reveal = editor.reveal.is_some();
+    let reveal_now = RevealNow::of(editor.reveal.is_some(), ui_state.reveal_played);
     let active_try = editor.trying().and_then(|t| match t.kind {
         SourceKind::Room { effect, .. } => Some(effect),
         _ => None,
@@ -564,7 +558,7 @@ fn result(
             stop_reveal |= super::done_menu::show(
                 ui,
                 projector,
-                playing_reveal,
+                reveal_now,
                 show_mode,
                 active_try,
                 &mut layers,
@@ -608,7 +602,7 @@ fn result(
         stop_reveal |= super::done_menu::show(
             ui,
             projector,
-            playing_reveal,
+            reveal_now,
             show_mode,
             active_try,
             &mut layers,
@@ -617,13 +611,7 @@ fn result(
     });
     if stop_reveal {
         actions.scan_reveal = false;
-        if let Some(reveal) = editor.reveal.take() {
-            if !editor.show_mode {
-                editor
-                    .open_outputs
-                    .retain(|id| !reveal.opened().contains(id));
-            }
-        }
+        editor.stop_reveal();
     }
     flat = layers.relief.map_or(flat, |shade| !shade);
     show_focus = layers.focus.unwrap_or(show_focus);
@@ -867,7 +855,8 @@ mod tests {
                         ui.ctx().request_repaint();
                         return;
                     }
-                    action_buttons(ui, ed, &scanned, Some("left".into()), false, act);
+                    let played = ed.reveal.is_none() && !ed.show_mode;
+                    action_buttons(ui, ed, &scanned, Some("left".into()), false, played, act);
                 },
                 (editor, actions),
             );
@@ -883,16 +872,23 @@ mod tests {
         h.state_mut().0.reveal = Some(reveal::Reveal::new(
             vec!["left".into()],
             Vec::new(),
-            Instant::now(),
+            std::time::Instant::now(),
         ));
         h.run_steps(2);
         assert!(h.query_by_label("Stop the show first").is_none());
         assert!(h
             .query_by_label(super::super::done_menu::REVEAL_STOP)
             .is_some());
+        let says = super::super::done_menu::REVEAL_PLAYING;
+        assert!(h.query_by_label(says).is_some());
         h.get_by_label(super::super::done_menu::REVEAL_STOP).click();
         h.run_steps(2);
         assert!(h.state().0.reveal.is_none());
-        assert!(h.query_by_label(super::super::done_menu::REVEAL).is_some());
+        assert!(h.query_by_label(says).is_none());
+        // It has played: the same button plays it again.
+        h.get_by_label(super::super::done_menu::REVEAL_AGAIN)
+            .click();
+        h.run_steps(2);
+        assert!(h.state().1.scan_reveal);
     }
 }

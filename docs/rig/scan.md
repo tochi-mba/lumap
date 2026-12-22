@@ -72,12 +72,34 @@ everything standing off the wall shaded by how far it stands off (point at it fo
 in projector pixels; *Relief* turns the shading off). Beside it: how
 much of the projector the camera saw, the surfaces found, how long the scan took. *See them in
 Design*, *Use measured blends* and *Close* are where they were.
-At the same moment the scanned projectors play it **on the real wall** for a few seconds. This is
-the **reveal**: a line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
-then the found outlines draw on, and the show comes back. It is the proof that lumap knows the
-room, and an honest check: outlines that sit beside the real edges mean the camera or the
-projector moved, so scan again. *Play the room on the wall* plays it again, becoming *Stop playing the room* while it plays. It never plays in show
-mode.
+
+### The reveal
+
+At the same moment the scanned projectors play what the scan found **on the real wall**, for about
+nine seconds. This is the **reveal**:
+
+1. The wall goes dark and one point of light wakes. With a controller located in the picture, it
+   wakes there.
+2. A pulse spreads from it through the room. It reaches what stands out from the wall first and
+   goes round it, and every real edge lights up as the pulse passes.
+3. Each surface the scan found locks on in turn, nearest first: brackets land on its corners, a
+   line runs round it, a grid lies on it as it really stands, and its name is typed beside it. With
+   no surface found, the longest edges take that part.
+4. Everything flashes once, together, and melts into your show or your ambient scene.
+
+**Your lamps play too.** Each controller you use as a lamp stays dark until the pulse reaches the
+place where it was located. It flares white, taps once, takes the colour of the pulse there, and goes
+off with the wall at the end. One that was never located joins in for the flash. Afterwards every
+lamp has the light it had before.
+
+The reveal is also an honest check: lines that sit beside the real edges mean the camera or the
+projector moved, so scan again.
+
+**To skip it**, press any key, click anywhere, or go live: the wall and the lamps are yours at
+once. *Play the room on the wall* plays it (*Play it again* once it has played), and becomes *Stop
+playing the room* while it plays. The picture on the sheet shows the same frames as the wall. It
+never plays in a show or a blackout, and with *Reduce motion* on it plays calmly, with no flash.
+With the room's sounds on, each surface locks on with a soft tick.
 
 Try-out tiles (*Snow that settles*, *Trace the room*, *Bouncing light*) preview on the wall without
 changing your show (no undo step). Press the same tile again, pick another, press `Esc`, or leave
@@ -116,7 +138,7 @@ When none of those explains it (or when you choose *Pick what you see*), it show
 
 Right-click the picture for the rest:
 
-- *Play the reveal on the wall* shows the found edges on the real wall again.
+- *Play the room on the wall* plays the reveal (*Play it again* once it has played).
 - *Try an effect on the wall* starts snow, a light that traces the room, or a bouncing light.
 - *Fix the scan with Claude* is the same as the button.
 - *Shade the relief* and *Show the trouble spots* switch the shading and the numbered spots on the

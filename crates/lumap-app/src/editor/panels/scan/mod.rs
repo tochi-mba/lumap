@@ -43,6 +43,8 @@ pub struct ScanUi {
     aim: Option<adjust::Aim>,
     /// The pictures of what a scan found.
     results: Option<done::Results>,
+    /// The reveal has played on the wall since this scan began.
+    pub(crate) reveal_played: bool,
     /// The projector whose results show.
     pub(in crate::editor) chosen: Option<String>,
     /// Leave what stands off the wall unshaded.

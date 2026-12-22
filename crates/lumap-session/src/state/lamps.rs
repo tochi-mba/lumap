@@ -29,8 +29,16 @@ pub enum Lighting {
     Dark,
     /// One is being located: it shows this, and every other is out.
     Only(String, Light),
-    /// A scan is being revealed: each lamp shows the sweep passing it; the others are out.
-    Sweep(BTreeMap<String, [u8; 3]>),
+    /// A scan is being revealed: each lamp shows the pulse meeting it, by controller id; the
+    /// others are out.
+    Reveal {
+        /// What each lamp gives of the reveal.
+        lamps: BTreeMap<String, [u8; 3]>,
+        /// What they all go back to, as [`Lighting::Room`].
+        room: Light,
+        /// How much of the reveal is left, 1 until the show comes back and 0 at its end.
+        left: f32,
+    },
     /// The lamps show this, or their own colour, and each player the colour of their seat.
     Room(Light),
 }
@@ -201,9 +209,16 @@ impl Editor {
         let room = match lighting {
             Lighting::Dark => return DARK,
             Lighting::Only(id, light) => return if *id == pad.id { *light } else { DARK },
-            Lighting::Sweep(lamps) => {
-                let passing = lamps.get(&pad.id).copied();
-                return (passing.unwrap_or_default(), 0, 0);
+            Lighting::Reveal { lamps, room, left } => {
+                let lit = lamps.get(&pad.id).copied().unwrap_or_default();
+                if *left >= 1.0 {
+                    return (lit, 0, 0);
+                }
+                // On its way back to exactly what it shows without a reveal.
+                let (rgb, _, _) = self.pad_light(pad, &Lighting::Room(*room), identifying);
+                let mixed =
+                    std::array::from_fn(|c| lit[c].saturating_add(level(rgb[c], 1.0 - left)));
+                return (mixed, 0, 0);
             }
             Lighting::Room(light) => *light,
         };

@@ -10,6 +10,7 @@
 
 use super::ScanData;
 use crate::room::fields;
+use crate::state::Editor;
 use lumap_core::game::ControllerLocation;
 use lumap_core::geom::{Homography, Vec2};
 use lumap_sources::text_mask;
@@ -79,6 +80,14 @@ pub struct Picture {
     pub t: f32,
     /// The frame, premultiplied: its alpha is how much of the show it covers.
     pub frame: Rgba,
+}
+
+impl Picture {
+    /// How much of the show it still covers: 1 until the hand-over, 0 at the end.
+    #[must_use]
+    pub fn shut(&self) -> f32 {
+        (1.0 - (self.t - reveal::MELT) / (reveal::LENGTH - reveal::MELT)).clamp(0.0, 1.0)
+    }
 }
 
 /// What happened since a reveal was last asked.
@@ -207,12 +216,7 @@ impl Reveal {
         &self.opened
     }
 
-    /// Whether this is the reveal `other` is, not one started since.
-    pub fn is_same(&self, asked: Instant) -> bool {
-        self.asked == asked
-    }
-
-    /// When it was asked for: what tells it from another.
+    /// When it was asked for: what tells it from one started since.
     pub fn asked(&self) -> Instant {
         self.asked
     }
@@ -240,8 +244,13 @@ impl Reveal {
     /// What each lamp shows at `now`, by controller id, straight RGB; and how much of it is
     /// left of the reveal, 1 until the show comes back and 0 at the end.
     pub fn lights(&self, now: Instant) -> (Vec<(String, [f32; 3])>, f32) {
-        let (Some(t), Some((_, score))) = (self.at(now), self.stage.set.get()) else {
+        let Some(t) = self.at(now) else {
             return (Vec::new(), 0.0);
+        };
+        let Some((_, score)) = self.stage.set.get() else {
+            // Getting ready: every lamp waits in the dark for it.
+            let dark = self.lamps.iter().map(|(id, _)| (id.clone(), [0.0; 3]));
+            return (dark.collect(), 1.0);
         };
         let t = (t + LAMP_AHEAD).min(reveal::LENGTH - 0.01);
         let lights = self
@@ -272,6 +281,18 @@ impl Reveal {
                 .filter_map(|i| self.lamps.get(i).map(|l| l.1))
                 .collect(),
             locked: score.locked(from, to),
+        }
+    }
+}
+
+impl Editor {
+    /// Ends the reveal, at once and everywhere, and closes the projector windows that were
+    /// opened for it. A show keeps its windows.
+    pub fn stop_reveal(&mut self) {
+        if let Some(reveal) = self.reveal.take() {
+            if !self.show_mode {
+                self.open_outputs.retain(|id| !reveal.opened().contains(id));
+            }
         }
     }
 }

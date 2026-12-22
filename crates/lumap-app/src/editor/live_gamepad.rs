@@ -40,7 +40,7 @@ impl LumapApp {
     }
 
     /// The room's lamp shows `rgb` because of `owner`, whatever the show says.
-    fn hold_lamp(&mut self, rgb: [u8; 3], owner: &'static str) {
+    pub(super) fn hold_lamp(&mut self, rgb: [u8; 3], owner: &'static str) {
         let game = &mut self.editor.game;
         game.active_lightbar = rgb;
         game.active_flash = (0, 0);
@@ -61,6 +61,8 @@ impl LumapApp {
     /// Gives the light bars back before lumap closes: a lamp being located, or put out for a
     /// scan, would otherwise stay as it is until it is switched off and on.
     pub(crate) fn leave_lights_on(&mut self) {
+        self.editor.stop_reveal();
+        self.live.beacon_dark_hold = false;
         if self.live.gamepad.is_none() || self.editor.project.blackout {
             return;
         }
@@ -71,7 +73,7 @@ impl LumapApp {
 
     /// Resolves what every controller's light bar is for now and whether it must be told
     /// without delay, enforcing the lamp being located, the blackout, the optical-scan dark
-    /// lock, the hold after locating and the scan reveal's sweep.
+    /// lock, the hold after locating and the reveal of a scan.
     pub(crate) fn resolve_lighting(&mut self, now: Instant) -> (Lighting, bool) {
         if let Some(over) = self.live.beacon.as_ref().map(BeaconScan::lighting) {
             let lit = matches!(&over, Lighting::Only(_, (rgb, _, _)) if *rgb != [0, 0, 0]);
@@ -90,12 +92,8 @@ impl LumapApp {
             self.editor.game.pending_lightbar = None;
             return (Lighting::Dark, true);
         }
-        let sweep = self.sweep_lights(now);
-        if let Some(first) = sweep.first() {
-            let rgb = first.1;
-            self.hold_lamp(rgb, "Scan reveal");
-            self.editor.game.pending_lightbar = None;
-            return (Lighting::Sweep(sweep.into_iter().collect()), false);
+        if let Some(lit) = self.reveal_lighting(now) {
+            return lit;
         }
         if self.live.beacon_dark_hold {
             if self.editor.show_mode
@@ -113,27 +111,6 @@ impl LumapApp {
         let explicit = self.editor.game.pending_lightbar.take().is_some();
         let target = self.editor.eval_lamp(self.editor.sources.time());
         (Lighting::Room(target), explicit)
-    }
-
-    /// The colour a playing reveal's sweep gives each lamp it passes, by controller id.
-    fn sweep_lights(&self, now: Instant) -> Vec<(String, [u8; 3])> {
-        let Some((reveal, moment)) = self
-            .editor
-            .reveal
-            .as_ref()
-            .and_then(|r| Some((r, r.at(now)?)))
-        else {
-            return Vec::new();
-        };
-        self.editor
-            .room_lamps()
-            .into_iter()
-            .filter_map(|lamp| {
-                let place = lamp.place.as_ref()?;
-                let x = scan::reveal::controller_reveal_x(place, reveal, &self.editor.scans)?;
-                Some((lamp.id, scan::reveal::controller_lightbar(moment, x)))
-            })
-            .collect()
     }
 
     /// Keeps the `DS4Windows` / `XInput` controller hub running whenever Game Mode, Ambient/Interactive/Perform,
