@@ -396,7 +396,7 @@ fn collect_items(
         "Check projector drift / alignment", "drift alignment check", None, no_surf => AlignCheck;
         super::first_light::words::START, "first light guided first run new show projector", None, None => CommandOp::FirstLight;
         "Go live (Show Mode)", "go live show mode", Some("F10"), no_out.clone() => GoLive;
-        crate::editor::party::PARTY_NOW, "party now dance music guests", None, no_party => PartyNow;
+        crate::editor::party::PARTY_NOW, "party now dance music guests", None, no_party => CommandOp::PartyNow;
         "Flash the names", "identify projectors flash names", Some("I"), no_out => Bus(C::Identify);
         "Send to the wall", "send to the wall push canvas edits held", None, not_held => Bus(C::PushToWall);
         "Practice wall: Pop out / dock", "wall sim pop out dock mini window", None, None => WallSimToggleHost;

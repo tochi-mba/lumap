@@ -74,7 +74,7 @@ impl LumapApp {
         run.ours = true;
         run.coming_back = true;
         self.panels.first_light = Some(Box::new(run));
-        self.open_placed_output_windows();
+        super::frame_actions::open_placed_outputs(&mut self.editor, &self.monitors);
     }
 
     /// The displays the light could go to: every one but this window's.
@@ -285,7 +285,7 @@ impl LumapApp {
                     let on = every.filter(|m| displays.contains(&m.name));
                     let on: Vec<MonitorInfo> = on.cloned().collect();
                     self.open_first_light_show(wear::lit_show(&todays_name(), &on), now);
-                    self.open_placed_output_windows();
+                    super::frame_actions::open_placed_outputs(&mut self.editor, &self.monitors);
                 }
                 Do::Practice => {
                     self.open_first_light_show(wear::practice_show(&todays_name()), now);

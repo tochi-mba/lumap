@@ -9,7 +9,7 @@ use crate::editor::panels::steps::room_previews;
 use crate::editor::panels::steps::setup::display_name;
 use crate::editor::Editor;
 use crate::theme::{self, LINE, MUTED, PANEL, SIGNAL, TEXT};
-use eframe::egui::{self, Align, CornerRadius, Layout, Pos2, Rect, RichText, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align, CornerRadius, Layout, Pos2, Rect, Stroke, Ui, Vec2};
 use lumap_core::looks;
 use lumap_session::first_light::wear::{self, Piece, Thing};
 use lumap_session::first_light::{Page, Press};

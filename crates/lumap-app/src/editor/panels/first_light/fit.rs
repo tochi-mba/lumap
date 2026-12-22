@@ -37,7 +37,7 @@ pub fn page(ui: &Ui, room: &Room, editor: &mut Editor) {
     for (i, name) in CORNERS.into_iter().enumerate() {
         let at = room.on_light(corners[i]);
         let place = Rect::from_center_size(at, egui::Vec2::splat(GRAB));
-        let id = ui.id().with(("first-light-corner", i));
+        let id = ui.scope_id().with(("first-light-corner", i));
         let r = ui.interact(place, id, egui::Sense::click_and_drag());
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         if r.clicked() || r.drag_started() {

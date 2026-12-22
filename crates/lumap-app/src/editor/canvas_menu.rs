@@ -453,7 +453,8 @@ fn move_point(editor: &mut Editor, surface: &str, i: usize, to: Vec2) {
 pub fn snap_point(editor: &mut Editor, surface: &str, i: usize, width: f32) {
     let to = editor.project.surface(surface).and_then(|s| {
         let at = s.warp.points().get(i).copied()?;
-        room_edge_near(&editor.scans.get(&s.output)?, width, at)
+        let scan = editor.scans.get(&s.output)?;
+        room_edge_near(&scan, width, at)
     });
     match to {
         Some(to) => move_point(editor, surface, i, to),
