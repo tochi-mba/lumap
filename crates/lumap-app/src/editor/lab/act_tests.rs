@@ -776,6 +776,10 @@ fn editor_ops_mutate_project_and_viewpoints() {
         serde_json::from_value(json!({"do": "lock", "surface": copy_id, "locked": true})).unwrap();
     assert_eq!(run(&mut app, &lock)["ok"], json!(true));
     assert!(app.editor.is_locked(&copy_id));
+    let align = json!({"do": "align", "surface": copy_id, "op": "flip_h"});
+    let res = run(&mut app, &serde_json::from_value(align).unwrap());
+    assert_eq!(res["ok"], json!(false), "locked: {res}");
+    app.editor.set_locked(&copy_id, false);
 
     let curve: Action =
         serde_json::from_value(json!({"do": "curve", "surface": copy_id, "curved": true})).unwrap();

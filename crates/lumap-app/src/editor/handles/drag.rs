@@ -93,13 +93,14 @@ pub(super) fn handle_drag(
             editor.commit();
         }
         let origin = ui.input(|i| i.pointer.press_origin()).or(pointer);
-        let locked = active.is_some_and(|s| s.3);
-        if let (Some(origin), false) = (origin, locked) {
-            let held = active.and_then(|s| grabbed(editor, map, surfaces, s, grips, origin, shift));
+        if let Some(origin) = origin {
+            let held = active
+                .filter(|s| !s.3)
+                .and_then(|s| grabbed(editor, map, surfaces, s, grips, origin, shift));
             if let Some(drag) = held {
                 begin(state, drag);
             } else {
-                start_unselected_or_marquee(editor, state, map, surfaces, origin, ctrl);
+                start_unselected_or_marquee(editor, state, map, surfaces, active, origin, ctrl);
             }
         }
     }
@@ -138,9 +139,9 @@ fn grabbed(
     let handle = pick(map, grips, origin, GRAB_RADIUS).or_else(|| {
         let chosen = editor.selected_surfaces();
         let on_it = shift
-            || surfaces
-                .iter()
-                .any(|(s, w, ..)| (s == id || chosen.contains(s)) && contains(w, from));
+            || surfaces.iter().any(|(s, w, _, locked)| {
+                !locked && (s == id || chosen.contains(s)) && contains(w, from)
+            });
         on_it.then_some(Handle::All)
     })?;
     let mask = mask_index.and_then(|i| masks.get(i).map(|m| (i, m.clone())));
@@ -293,7 +294,7 @@ fn finish(
             let hits: Vec<String> = surfaces
                 .iter()
                 .rev()
-                .filter(|(_, w, ..)| surface_intersects_rect(map, w, marquee))
+                .filter(|(_, w, _, locked)| !locked && surface_intersects_rect(map, w, marquee))
                 .map(|(s, ..)| s.clone())
                 .collect();
             editor.set_selected_surfaces(hits, shift);
@@ -304,21 +305,30 @@ fn finish(
 }
 
 /// A press on a surface that is not chosen chooses it and moves it; one on empty canvas starts
-/// the selection box.
+/// the selection box. A locked surface lets the press through to what is under it; where that is
+/// nothing, the chosen one says that it is locked.
 fn start_unselected_or_marquee(
     editor: &mut Editor,
     state: &mut HandleState,
     map: &Mapping,
     surfaces: &[VisibleSurface],
+    active: Option<&ActiveSurface>,
     origin: Pos2,
     ctrl: bool,
 ) {
     let from = map.to_norm(origin);
     if !ctrl {
-        let hit = surfaces.iter().rev().find(|(_, w, ..)| contains(w, from));
-        if let Some((id, warp, _, false)) = hit {
+        let hit = surfaces
+            .iter()
+            .rev()
+            .find(|(_, w, _, locked)| !locked && contains(w, from));
+        if let Some((id, warp, ..)) = hit {
             editor.select_surface(id, false);
             begin(state, Drag::new(id, warp, None, Handle::All, from));
+            return;
+        }
+        if let Some((id, ..)) = active.filter(|s| s.3 && contains(&s.1, from)) {
+            editor.refuse_locked(id);
             return;
         }
     }

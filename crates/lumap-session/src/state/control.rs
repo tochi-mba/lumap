@@ -153,6 +153,9 @@ impl Editor {
                 if let Some(handled) = self.dispatch_batch6_control(segs, &patch.value, now) {
                     return handled;
                 }
+                if self.refuse_locked_value(&patch.address) {
+                    return false;
+                }
                 match self.project.apply_patch(patch) {
                     Ok(()) => {
                         self.dirty = true;

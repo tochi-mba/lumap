@@ -28,7 +28,7 @@ impl Editor {
             .cloned()
             .ok_or_else(|| format!("No surface {id}."))?;
         if surface.locked {
-            return Err(format!("{id} is locked. Unlock it to snap it to edges."));
+            return Err(super::lock::locked_words(id));
         }
         if matches!(surface.warp, WarpKind::Bezier(_)) {
             return Err(format!(
@@ -74,6 +74,9 @@ impl Editor {
             .surface(id)
             .cloned()
             .ok_or_else(|| format!("No surface {id}."))?;
+        if surface.locked {
+            return Err(super::lock::locked_words(id));
+        }
         let scan = self
             .scans
             .get(&surface.output)

@@ -231,6 +231,8 @@ impl Editor {
             after.push((id, surface.warp.map_points(|p| p + delta)));
         }
         if before.is_empty() {
+            let ids = self.selected_surfaces();
+            self.refuse_locked_among(&ids);
             return false;
         }
         let key_ids: Vec<&str> = before.iter().map(|(id, _)| id.as_str()).collect();
@@ -301,6 +303,7 @@ impl Editor {
             }
         }
         if updates.is_empty() {
+            self.refuse_locked_among(&ids);
             return false;
         }
         self.edit_named(
@@ -412,7 +415,7 @@ impl Editor {
         mask_idx: usize,
         vertex_idx: usize,
     ) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_locked(surface_id) {
             return false;
         }
         let Some(mut masks) = self.project.surface(surface_id).map(|s| s.masks.clone()) else {

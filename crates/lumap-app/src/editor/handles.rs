@@ -464,6 +464,12 @@ pub fn interact(
         show_cursor(ui, state, response, map, active_surf.as_ref(), &list, alt);
     }
 
+    let locked = active_surf.as_ref().filter(|s| s.3).map(|s| s.0.clone());
+    if let Some(id) = locked {
+        if !editor.show_mode && arrow_pressed(ui) {
+            editor.refuse_locked(&id);
+        }
+    }
     let readout = if let Some((id, warp, masks, false, mask_index)) = active_surf {
         let mask_ref = mask_index.and_then(|i| masks.get(i));
         let mut stops = handles(&warp, mask_ref);
@@ -718,6 +724,22 @@ pub fn flush_expired_nudge(editor: &mut Editor, state: &mut HandleState, now: st
     }
 }
 
+/// What a click on a locked surface with nothing under it says.
+pub(super) fn pick_locked_words(id: &str) -> String {
+    format!("{id} is locked. Select it in the list and press L to unlock it.")
+}
+
+/// True when an arrow key was pressed and no text field has the keyboard.
+fn arrow_pressed(ui: &egui::Ui) -> bool {
+    use egui::Key::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
+    !ui.ctx().egui_wants_keyboard_input()
+        && ui.input(|i| {
+            [ArrowLeft, ArrowRight, ArrowUp, ArrowDown]
+                .into_iter()
+                .any(|k| i.key_pressed(k))
+        })
+}
+
 /// Selects at `pos` among visible surfaces: Ctrl/Cmd toggles, Alt cycles occluded layers, Shift
 /// extends, plain click selects topmost or clears selection on empty canvas.
 fn handle_select_click(
@@ -729,13 +751,17 @@ fn handle_select_click(
 ) {
     let (shift, alt, ctrl) = mods;
     let p = map.to_norm(pos);
-    let hits: Vec<&str> = surfaces
+    // A locked surface does not catch the click: it goes to what is under it.
+    let (locked, free): (Vec<&VisibleSurface>, Vec<&VisibleSurface>) = surfaces
         .iter()
         .rev()
         .filter(|(_, w, ..)| contains(w, p))
-        .map(|(id, ..)| id.as_str())
-        .collect();
+        .partition(|s| s.3);
+    let hits: Vec<&str> = free.iter().map(|s| s.0.as_str()).collect();
     let Some(&top) = hits.first() else {
+        if let (Some(s), false) = (locked.first(), editor.show_mode) {
+            editor.status = pick_locked_words(&s.0);
+        }
         if !shift && !ctrl {
             editor.selection = Selection::None;
             editor.extra_selected.clear();

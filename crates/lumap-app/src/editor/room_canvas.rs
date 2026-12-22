@@ -227,6 +227,24 @@ pub fn surface_at_in_view(
     seen_from: &super::panels::steps::map_views::SeenFrom,
     c: Vec2,
 ) -> Option<String> {
+    topmost_in_view(editor, seen_from, c, true)
+}
+
+/// The surface a click at camera point `c` picks: the topmost that is not locked.
+pub fn free_surface_at_in_view(
+    editor: &Editor,
+    seen_from: &super::panels::steps::map_views::SeenFrom,
+    c: Vec2,
+) -> Option<String> {
+    topmost_in_view(editor, seen_from, c, false)
+}
+
+fn topmost_in_view(
+    editor: &Editor,
+    seen_from: &super::panels::steps::map_views::SeenFrom,
+    c: Vec2,
+    locked_too: bool,
+) -> Option<String> {
     let mut best: Option<(i32, String)> = None;
     for o in &editor.project.outputs {
         let Some(scan) = editor.scans.get(&o.id) else {
@@ -249,6 +267,7 @@ pub fn surface_at_in_view(
         );
         for s in editor.project.surfaces_for_output(&o.id) {
             if s.visible
+                && (locked_too || !s.locked)
                 && super::handles::contains(&s.warp, n)
                 && best.as_ref().is_none_or(|b| s.z >= b.0)
             {
@@ -541,12 +560,15 @@ pub fn show(
                 f64::from((pos.x - rect.min.x) / rect.width()),
                 f64::from((pos.y - rect.min.y) / rect.height()),
             );
-            match surface_at_in_view(editor, &active_view, c) {
-                Some(id) => {
-                    editor.selection = Selection::Surface { id, mask: None };
-                    editor.extra_selected.clear();
+            if let Some(id) = free_surface_at_in_view(editor, &active_view, c) {
+                editor.selection = Selection::Surface { id, mask: None };
+                editor.extra_selected.clear();
+            } else {
+                editor.selection = Selection::None;
+                let locked = surface_at_in_view(editor, &active_view, c);
+                if let (Some(id), false) = (locked, editor.show_mode) {
+                    editor.status = super::handles::pick_locked_words(&id);
                 }
-                None => editor.selection = Selection::None,
             }
         }
     }

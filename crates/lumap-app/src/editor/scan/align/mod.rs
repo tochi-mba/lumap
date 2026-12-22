@@ -393,11 +393,16 @@ impl LumapApp {
         }
         let mut edits = Vec::new();
         let mut previous = Vec::new();
+        let mut locked = Vec::new();
         for s in &report.surfaces {
             let Some(outline) = &s.outline else {
                 continue;
             };
             if s.shifts.iter().all(Shift::is_none) {
+                continue;
+            }
+            if self.editor.is_locked(&s.id) {
+                locked.push(s.id.clone());
                 continue;
             }
             let fitted = self
@@ -440,6 +445,13 @@ impl LumapApp {
             "Alignment: moved {surfaces}. Check again to see.",
             surfaces = count(moved, "surface")
         );
+        if !locked.is_empty() {
+            self.editor.status = format!(
+                "{} Locked, so left where it is: {}.",
+                self.editor.status,
+                locked.join(", ")
+            );
+        }
         Ok(moved)
     }
 

@@ -32,6 +32,9 @@ first, because its surfaces go with it. The line at the bottom says what went, a
 brings it back; a projector's window opens again too. Escape lets go of everything selected. In
 Ambient, Interactive and Perform the key deletes nothing.
 
+A **locked** surface lets clicks and drags through to what is under it; select it in the list and
+press `L` to unlock it ([what a lock holds](align-lock-order.md#what-a-lock-holds)).
+
 **Right-click on the canvas**: on a surface (it becomes the selection; one already in a
 multi-selection keeps the others) the tree's menu plus *Zoom to this surface*, *Bend into a
 curve* / *Back to four corners*, *Match source aspect*, *Look closer with the camera*,

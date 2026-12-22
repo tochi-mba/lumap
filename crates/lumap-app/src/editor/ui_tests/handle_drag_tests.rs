@@ -278,3 +278,52 @@ fn the_magnifier_is_beside_the_pointer_while_a_corner_is_held() {
     h.state_mut().canvas.magnifier = true;
     settle(&mut h);
 }
+
+#[test]
+fn a_locked_surface_lets_the_press_through_to_the_one_under_it() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.2, 0.2, 0.6, 0.6), false);
+    let top = h.state_mut().editor.add_surface("left").unwrap();
+    h.state_mut()
+        .editor
+        .set_warp(&top, quad(0.1, 0.1, 0.9, 0.9));
+    h.state_mut().editor.set_locked(&top, true);
+    h.state_mut().editor.commit();
+    h.state_mut().editor.history.clear();
+    let (over, before) = (surface_warp(&h, &top), points(&h));
+
+    // A click picks the one under it, and a drag moves that one, the locked one selected or not.
+    let from = map.to_screen(Vec2::new(0.4, 0.4));
+    click_at(&mut h, from);
+    let picked = |h: &Harness<'static, LumapApp>| h.state().editor.selected_surfaces();
+    assert_eq!(picked(&h), ["wall-left"]);
+    h.state_mut().editor.select_surface(&top, false);
+    settle(&mut h);
+    let by = egui::vec2(30.0, 24.0);
+    drag(&mut h, from, from + by);
+    assert_eq!(picked(&h), ["wall-left"]);
+    let want = before[0] + (map.to_norm(from + by) - map.to_norm(from));
+    assert!(points(&h)[0].distance(want) < 1e-4, "{:?}", points(&h)[0]);
+    assert_eq!(surface_warp(&h, &top), over);
+    assert_eq!(h.state().editor.history.undo_len(), 1);
+}
+
+#[test]
+fn a_drag_and_an_arrow_key_on_a_locked_surface_say_that_it_is_locked() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.25, 0.25, 0.6, 0.7), false);
+    h.state_mut().editor.set_locked("wall-left", true);
+    settle(&mut h);
+    let before = points(&h);
+    let says = "wall-left is locked. Press L to unlock it.";
+    let from = map.to_screen(Vec2::new(0.4, 0.4));
+    drag(&mut h, from, from + egui::vec2(40.0, 20.0));
+    assert_eq!(points(&h), before);
+    assert_eq!(h.state().editor.status, says);
+
+    h.state_mut().editor.status.clear();
+    h.key_press(Key::ArrowRight);
+    settle(&mut h);
+    assert_eq!(points(&h), before);
+    assert_eq!(h.state().editor.status, says);
+}

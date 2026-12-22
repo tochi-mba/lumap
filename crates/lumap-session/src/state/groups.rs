@@ -84,7 +84,7 @@ impl Editor {
     /// Moves surface `id` directly above (`insert_above = true`) or below `target_id` on the same
     /// output, keeping `z` gapless and adopting `target_id`'s group membership (1 undo step).
     pub fn reorder_surface_relative(&mut self, id: &str, target_id: &str, insert_above: bool) {
-        if self.show_mode || id == target_id {
+        if self.show_mode || id == target_id || self.refuse_locked(id) {
             return;
         }
         let Some(output) = self.project.surface(id).map(|s| s.output.clone()) else {
@@ -131,7 +131,7 @@ impl Editor {
 
     /// Moves `id` to the very bottom (`z = 0`) of its output and removes it from any group (1 undo step).
     pub fn move_surface_to_bottom_ungrouped(&mut self, id: &str) {
-        if self.show_mode {
+        if self.show_mode || self.refuse_locked(id) {
             return;
         }
         let Some(output) = self.project.surface(id).map(|s| s.output.clone()) else {
@@ -327,6 +327,10 @@ impl Editor {
             if self.project.group(gid).is_none_or(|g| g.output != output) {
                 return false;
             }
+            // Joining a group moves it to the layers of the others.
+            if self.refuse_locked(surface_id) {
+                return false;
+            }
         }
         let mut ordered: Vec<String> = self
             .project
@@ -354,6 +358,9 @@ impl Editor {
         let Some(group) = self.project.group(group_id).cloned() else {
             return false;
         };
+        if self.refuse_locked_among(&group.members) {
+            return false;
+        }
         let ordered: Vec<String> = self
             .project
             .surfaces_for_output(&group.output)
@@ -418,6 +425,9 @@ impl Editor {
         let Some(group) = self.project.group(group_id).cloned() else {
             return false;
         };
+        if self.refuse_locked_among(&group.members) {
+            return false;
+        }
         if group.members.iter().any(|m| m == target_surface_id)
             || self
                 .project

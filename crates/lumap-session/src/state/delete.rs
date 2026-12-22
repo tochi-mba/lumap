@@ -35,14 +35,15 @@ impl Editor {
         }
     }
 
-    /// Deletes the surfaces `ids` and nothing else, as one undo step.
+    /// Deletes the surfaces `ids` and nothing else, as one undo step. Locked ones stay.
     pub fn delete_surfaces(&mut self, ids: &[String]) -> bool {
-        let ids: Vec<String> = ids
+        let (locked, ids): (Vec<String>, Vec<String>) = ids
             .iter()
             .filter(|id| self.project.surface(id).is_some())
             .cloned()
-            .collect();
+            .partition(|id| self.is_locked(id));
         let Some(first) = ids.first() else {
+            self.refuse_locked_among(&locked);
             return false;
         };
         let (label, said) = match ids.len() {
@@ -65,6 +66,11 @@ impl Editor {
         });
         if gone {
             self.status = said;
+            if !locked.is_empty() {
+                self.status += " Locked, so kept: ";
+                self.status += &locked.join(", ");
+                self.status.push('.');
+            }
         }
         gone
     }
@@ -72,7 +78,7 @@ impl Editor {
     /// Deletes shape `index` of a surface's cut-outs as one undo step, and leaves the surface
     /// selected if that shape was.
     pub fn delete_cut_out(&mut self, id: &str, index: usize) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_locked(id) {
             return false;
         }
         let there = self.project.surface(id).map_or(0, |s| s.masks.len());

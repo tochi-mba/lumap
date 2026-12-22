@@ -5,6 +5,7 @@
 use super::super::super::{camera::CameraHub, AlignOp, Editor, Selection};
 use super::super::shell::Workspace;
 use super::super::{param_toggle, rename_box, Actions, PanelState, SurfaceTab};
+use super::lock_ui::unless_locked;
 use super::map::{blend_label, pins_section};
 use super::surface_values::{percent_slider, LEVEL_HINT, OPACITY_HINT};
 use crate::editor::scan::align::sheet as align_sheet;
@@ -81,6 +82,7 @@ pub fn surface_panel(
     let Some(surface) = editor.project.surface(id).cloned() else {
         return;
     };
+    super::lock_ui::note(ui, &surface);
     nicknames_box(ui, editor, &surface);
 
     let mut switched_away = false;
@@ -121,7 +123,10 @@ pub fn surface_panel(
     }
 
     ui.add_space(10.0);
-    if crate::theme::danger_button(ui, &format!("Delete {id}")).clicked() {
+    let delete = unless_locked(ui, surface.locked, |ui| {
+        crate::theme::danger_button(ui, &format!("Delete {id}")).clicked()
+    });
+    if delete {
         editor.delete_surfaces(&[id.to_string()]);
     }
 }
@@ -225,7 +230,7 @@ fn surface_transform_tab(
     super::surface_shape::shape_section(ui, editor, state, id, surface);
 
     crate::theme::section_header(ui, "Arrange");
-    ui.horizontal_wrapped(|ui| {
+    unless_locked(ui, surface.locked, |ui| {
         ui.menu_button("Align", |ui| {
             for (label, op) in [
                 ("Flip horizontal", AlignOp::FlipHorizontal),
@@ -310,46 +315,48 @@ fn appearance(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surfac
     }
     let layer_count = editor.project.surfaces_for_output(&surface.output).len();
     if layer_count > 1 {
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Layer order");
-            for (btn_lbl, a11y_lbl, tip, op) in [
-                (
-                    "Front",
-                    "Bring layer to front",
-                    "Bring in front of all layers (Ctrl+Shift+])",
-                    (true, 0),
-                ),
-                (
-                    "Up",
-                    "Move layer up",
-                    "Move one layer forward (Ctrl+])",
-                    (false, 1),
-                ),
-                (
-                    "Down",
-                    "Move layer down",
-                    "Move one layer behind (Ctrl+[)",
-                    (false, -1),
-                ),
-                (
-                    "Back",
-                    "Send layer to back",
-                    "Send behind all layers (Ctrl+Shift+[)",
-                    (false, 0),
-                ),
-            ] {
-                let r = ui.small_button(btn_lbl).on_hover_text(tip);
-                r.widget_info(move || {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_lbl)
-                });
-                if r.clicked() {
-                    if op.1 == 0 {
-                        editor.send_surface(id, op.0);
-                    } else {
-                        editor.move_surface(id, op.1);
+        unless_locked(ui, surface.locked, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Layer order");
+                for (btn_lbl, a11y_lbl, tip, op) in [
+                    (
+                        "Front",
+                        "Bring layer to front",
+                        "Bring in front of all layers (Ctrl+Shift+])",
+                        (true, 0),
+                    ),
+                    (
+                        "Up",
+                        "Move layer up",
+                        "Move one layer forward (Ctrl+])",
+                        (false, 1),
+                    ),
+                    (
+                        "Down",
+                        "Move layer down",
+                        "Move one layer behind (Ctrl+[)",
+                        (false, -1),
+                    ),
+                    (
+                        "Back",
+                        "Send layer to back",
+                        "Send behind all layers (Ctrl+Shift+[)",
+                        (false, 0),
+                    ),
+                ] {
+                    let r = ui.small_button(btn_lbl).on_hover_text(tip);
+                    r.widget_info(move || {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_lbl)
+                    });
+                    if r.clicked() {
+                        if op.1 == 0 {
+                            editor.send_surface(id, op.0);
+                        } else {
+                            editor.move_surface(id, op.1);
+                        }
                     }
                 }
-            }
+            });
         });
     }
 }

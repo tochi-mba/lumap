@@ -3,6 +3,7 @@
 use super::super::super::canvas::{CanvasState, CanvasView};
 use super::super::super::handles::{handles, Mapping};
 use super::super::super::{AlignOp, Editor, Selection};
+use super::lock_ui::unless_locked;
 use eframe::egui::{self, Stroke};
 use lumap_core::project::Surface;
 use lumap_core::warp::WarpKind;
@@ -130,7 +131,8 @@ pub(crate) fn surface_context_menu(
         .surface(sid)
         .is_some_and(|s| editor.scans.get(&s.output).is_some());
     if quad && scanned {
-        for (label, checker, mode, hint) in [
+        unless_locked(ui, locked, |ui| {
+            for (label, checker, mode, hint) in [
             (
                 "Square to the object",
                 false,
@@ -159,6 +161,7 @@ pub(crate) fn surface_context_menu(
                 ui.close();
             }
         }
+        });
         ui.separator();
     }
     picture_menu(ui, editor, sid, scanned);
@@ -173,24 +176,28 @@ pub(crate) fn surface_context_menu(
         editor.set_locked(sid, !locked);
         ui.close();
     }
-    if ui.button("Bring to front").clicked() {
-        editor.send_surface(sid, true);
-        ui.close();
-    }
-    if ui.button("Send to back").clicked() {
-        editor.send_surface(sid, false);
-        ui.close();
-    }
+    unless_locked(ui, locked, |ui| {
+        if ui.button("Bring to front").clicked() {
+            editor.send_surface(sid, true);
+            ui.close();
+        }
+        if ui.button("Send to back").clicked() {
+            editor.send_surface(sid, false);
+            ui.close();
+        }
+    });
     surface_group_menu_items(ui, editor, sid);
-    if ui.button("Fill the whole picture").clicked() {
-        editor.set_warp(sid, WarpKind::default());
-        editor.commit();
-        ui.close();
-    }
-    if crate::theme::danger_button(ui, "Delete this surface").clicked() {
-        editor.delete_surfaces(&[sid.to_string()]);
-        ui.close();
-    }
+    unless_locked(ui, locked, |ui| {
+        if ui.button("Fill the whole picture").clicked() {
+            editor.set_warp(sid, WarpKind::default());
+            editor.commit();
+            ui.close();
+        }
+        if crate::theme::danger_button(ui, "Delete this surface").clicked() {
+            editor.delete_surfaces(&[sid.to_string()]);
+            ui.close();
+        }
+    });
 }
 
 fn surface_group_menu_items(ui: &mut egui::Ui, editor: &mut Editor, sid: &str) {
@@ -373,17 +380,19 @@ fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) 
         editor.duplicate_surface(id);
     }
     let more = ui.menu_button("More", |ui| {
-        for (label, hint, action) in MORE {
-            if ui.button(label).on_hover_text(hint).clicked() {
-                match action {
-                    MoreAction::Align(op) => {
-                        editor.align(id, op);
+        unless_locked(ui, surface.locked, |ui| {
+            for (label, hint, action) in MORE {
+                if ui.button(label).on_hover_text(hint).clicked() {
+                    match action {
+                        MoreAction::Align(op) => {
+                            editor.align(id, op);
+                        }
+                        MoreAction::Send(front) => editor.send_surface(id, front),
                     }
-                    MoreAction::Send(front) => editor.send_surface(id, front),
+                    ui.close();
                 }
-                ui.close();
             }
-        }
+        });
     });
     more.response
         .on_hover_text("Flip, rotate, fill the whole picture, bring to front, send to back")

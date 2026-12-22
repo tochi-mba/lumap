@@ -337,6 +337,9 @@ impl Editor {
         if lumap_core::project::owner_only_address(address) {
             return false;
         }
+        if self.refuse_locked_value(&addr) {
+            return false;
+        }
         let Some(before) = self.project.get_param(&addr) else {
             return false;
         };
@@ -385,7 +388,7 @@ impl Editor {
 
     /// Replaces a surface's warp through the history.
     pub fn set_warp(&mut self, surface: &str, warp: WarpKind) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_locked(surface) {
             return false;
         }
         let Some(before) = self.project.surface(surface).map(|s| s.warp.clone()) else {
@@ -497,7 +500,7 @@ impl Editor {
 
     /// Replaces a surface's masks through the history.
     pub fn set_masks(&mut self, surface: &str, masks: Vec<Mask>) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_locked(surface) {
             return false;
         }
         let Some(before) = self.project.surface(surface).map(|s| s.masks.clone()) else {

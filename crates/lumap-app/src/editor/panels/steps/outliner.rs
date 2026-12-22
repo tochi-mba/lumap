@@ -520,7 +520,7 @@ fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize, 
                     .selectable(false),
             );
             if locked {
-                crate::theme::pill(ui, "locked", false);
+                crate::theme::pill(ui, "Locked", false).on_hover_text(super::lock_ui::NOTE);
             }
             if surface.level < 1.0 {
                 level_bar(ui, surface.level);

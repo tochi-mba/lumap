@@ -16,6 +16,7 @@ use eframe::egui::{self, Pos2};
 use lumap_core::geom::Vec2;
 use lumap_core::project::Surface;
 use lumap_core::warp::{Quad, WarpKind};
+use lumap_session::state::lock::LOCKED;
 use std::sync::Arc;
 
 /// What a right-click landed on, kept while its menu is open.
@@ -97,7 +98,8 @@ const MENU_SNAP_RADIUS: f32 = 40.0;
 const HALF_NEW: f64 = 0.2;
 
 /// What is under `pos` on the projector canvas: a handle or a pin of the selected surface
-/// first, then the topmost visible surface, then empty canvas.
+/// first, then the topmost visible surface that is not locked, then a locked one (its menu
+/// unlocks it), then empty canvas.
 #[must_use]
 pub fn hit(editor: &Editor, output: &str, map: &Mapping, pos: Pos2) -> Target {
     if let Selection::Surface { id, mask } = &editor.selection {
@@ -133,12 +135,17 @@ pub fn hit(editor: &Editor, output: &str, map: &Mapping, pos: Pos2) -> Target {
         }
     }
     let p = map.to_norm(pos);
-    let top = editor
+    let here: Vec<&Surface> = editor
         .project
         .surfaces_for_output(output)
         .into_iter()
         .rev()
-        .find(|s| s.visible && handles::contains(&s.warp, p))
+        .filter(|s| s.visible && handles::contains(&s.warp, p))
+        .collect();
+    let top = here
+        .iter()
+        .find(|s| !s.locked)
+        .or_else(|| here.first())
         .map(|s| s.id.clone());
     top.map_or(Target::Empty { at: Some(p) }, Target::Surface)
 }
@@ -222,7 +229,8 @@ pub fn room(
                 f64::from((pos.x - rect.min.x) / rect.width().max(1.0)),
                 f64::from((pos.y - rect.min.y) / rect.height().max(1.0)),
             );
-            let target = super::room_canvas::surface_at_in_view(editor, seen_from, c)
+            let target = super::room_canvas::free_surface_at_in_view(editor, seen_from, c)
+                .or_else(|| super::room_canvas::surface_at_in_view(editor, seen_from, c))
                 .map_or(Target::Empty { at: None }, Target::Surface);
             take_aim(editor, state, &target);
             state.menu.target = Some(target);
@@ -268,7 +276,7 @@ fn surface_menu(
     if ui
         .add_enabled(!s.locked, egui::Button::new(label))
         .on_hover_text(hint)
-        .on_disabled_hover_text("Unlock it first (L).")
+        .on_disabled_hover_text(LOCKED)
         .clicked()
     {
         bend(editor, id);
@@ -277,7 +285,7 @@ fn surface_menu(
     if ui
         .add_enabled(!s.locked, egui::Button::new(MATCH_ASPECT))
         .on_hover_text("The largest centred rectangle with the content's own shape")
-        .on_disabled_hover_text("Unlock it first (L).")
+        .on_disabled_hover_text(LOCKED)
         .clicked()
     {
         editor.align(id, AlignOp::MatchSourceAspect);
@@ -328,7 +336,7 @@ fn snap_item(ui: &mut egui::Ui, editor: &mut Editor, id: &str, s: &Surface) {
     let why_not = if editor.show_mode {
         Some("Leave show mode to change the surfaces.")
     } else if s.locked {
-        Some("Unlock it first (L).")
+        Some(LOCKED)
     } else if matches!(s.warp, WarpKind::Bezier(_)) {
         Some("Only four-corner surfaces snap to edges.")
     } else if editor.scans.get(&s.output).is_none() {

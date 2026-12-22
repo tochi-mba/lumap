@@ -8,11 +8,25 @@ Line surfaces up, lock the finished ones and choose which is on top.
 
 - **Align** menu: flip horizontal/vertical, rotate 90°, centre, match the
   source's aspect.
-- **Lock** (`L`) hides the handles so a finished surface cannot be nudged by accident.
+- **Lock** (`L`) keeps a finished surface as it is: see [below](#what-a-lock-holds).
   **Duplicate** (Ctrl+D), **Up**, **Down**, **Front** and **Back** under *Layer order* change draw order, rename in the inspector,
   the *...* on a row of the tree, or a right-click there or on the canvas, for the same actions. The bar beside a selected
   surface has *Lock*, *Duplicate* and *More* (flip, rotate, fill the whole picture, bring to
   front, send to back). *Bend it* and *Delete* are in the surface's inspector.
+
+## What a lock holds
+
+A lock is about shape and place. A locked surface cannot be moved, bent, resized, cut out, deleted
+or put on another layer, whichever way you try: by hand, with a key, a number, a menu, the phone or
+a value sent over OSC. The line at the bottom says "wall-left is locked. Press L to unlock it."
+Its row and its card show a padlock and the word *Locked*, and the buttons that would change it are
+greyed out.
+
+On the canvas a locked surface does not catch clicks: they go to what is under it. Select it in the
+list to unlock it. A right-click with nothing else under it still opens its menu.
+
+What it shows is free: content, crop, opacity, level and *Visible* can change, live values still
+reach it, and cues play on it. Deleting a projector deletes its locked surfaces too, after asking.
 
 ## Several at once
 
@@ -20,6 +34,7 @@ Select several surfaces with `Shift` and a click. *Align all* in the inspector t
 every one of them in one step. *Fit all to scan* beside it lines them all up with what the scan saw
 (the ways are those of [*Fit to scan*](whole-room.md#map-with-the-wall)). It says how many moved, how
 many fitted already, and which could not be fitted and why. One Undo takes all of it back.
+Locked surfaces among them stay where they are.
 
 A **group** keeps surfaces together in the Surfaces list, so you can lock or hide them as one:
 

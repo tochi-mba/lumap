@@ -57,38 +57,41 @@ pub fn mask_menu(r: &egui::Response, editor: &mut Editor, id: &str, index: usize
         return;
     };
     let mut pick = None;
+    let locked = editor.is_locked(id);
     r.context_menu(|ui| {
-        if ui
-            .button(kind_item(mask.subtract))
-            .on_hover_text(super::surface_masks::kind_hint(!mask.subtract))
-            .clicked()
-        {
-            pick = Some(MaskPick::Kind);
-        }
-        if ui
-            .button(DUPLICATE_SHAPE)
-            .on_hover_text("A copy just after it, nudged so both can be seen")
-            .clicked()
-        {
-            pick = Some(MaskPick::Duplicate);
-        }
-        let soft = (mask.feather - FEATHER_RESET).abs() > 1e-9;
-        if ui
-            .add_enabled(soft, egui::Button::new(RESET_FEATHER))
-            .on_hover_text("A soft edge of 3% of the surface")
-            .on_disabled_hover_text("Its edge is already 3% soft.")
-            .clicked()
-        {
-            pick = Some(MaskPick::Feather);
-        }
-        ui.separator();
-        if ui
-            .button(RichText::new(DELETE_SHAPE).color(crate::theme::LIVE))
-            .on_hover_text("Undo brings it back")
-            .clicked()
-        {
-            pick = Some(MaskPick::Delete);
-        }
+        super::lock_ui::unless_locked(ui, locked, |ui| {
+            if ui
+                .button(kind_item(mask.subtract))
+                .on_hover_text(super::surface_masks::kind_hint(!mask.subtract))
+                .clicked()
+            {
+                pick = Some(MaskPick::Kind);
+            }
+            if ui
+                .button(DUPLICATE_SHAPE)
+                .on_hover_text("A copy just after it, nudged so both can be seen")
+                .clicked()
+            {
+                pick = Some(MaskPick::Duplicate);
+            }
+            let soft = (mask.feather - FEATHER_RESET).abs() > 1e-9;
+            if ui
+                .add_enabled(soft, egui::Button::new(RESET_FEATHER))
+                .on_hover_text("A soft edge of 3% of the surface")
+                .on_disabled_hover_text("Its edge is already 3% soft.")
+                .clicked()
+            {
+                pick = Some(MaskPick::Feather);
+            }
+            ui.separator();
+            if ui
+                .button(RichText::new(DELETE_SHAPE).color(crate::theme::LIVE))
+                .on_hover_text("Undo brings it back")
+                .clicked()
+            {
+                pick = Some(MaskPick::Delete);
+            }
+        });
         if pick.is_some() {
             ui.close();
         }

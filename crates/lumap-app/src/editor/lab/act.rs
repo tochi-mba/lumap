@@ -258,6 +258,9 @@ fn apply(
             let q = Quad {
                 corners: corners.map(|[x, y]| Vec2::new(x, y)),
             };
+            if e.refuse_locked(surface) {
+                return Err(e.status.clone());
+            }
             if !e.set_warp(surface, WarpKind::Quad(q)) {
                 return Err(format!("No surface {surface}."));
             }

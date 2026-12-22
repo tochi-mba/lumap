@@ -190,7 +190,7 @@ fn snapping_locking_and_click_to_select_on_the_canvas() {
     };
     assert_eq!(q.corners[0].x, 0.0, "snapped to the left edge");
 
-    // A locked surface ignores drags but still gets selected by clicking inside it.
+    // A locked surface ignores drags, and clicks go to the others.
     h.state_mut().editor.set_locked("wall-right", true);
     settle(&mut h);
     let before = surface_warp(&h, "wall-right");

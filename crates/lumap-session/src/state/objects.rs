@@ -366,7 +366,9 @@ impl Editor {
             subtract: true,
         });
         let index = masks.len() - 1;
-        self.set_masks(surface, masks);
+        if !self.set_masks(surface, masks) {
+            return;
+        }
         self.commit();
         self.selection = Selection::Surface {
             id: surface.into(),
@@ -498,6 +500,9 @@ impl Editor {
     /// Moves a surface one step up (`+1`) or down (`-1`) in draw order among its output's
     /// surfaces, renumbering `z` so the order is unambiguous.
     pub fn move_surface(&mut self, id: &str, delta: i32) {
+        if self.refuse_locked(id) {
+            return;
+        }
         let Some(output) = self.project.surface(id).map(|s| s.output.clone()) else {
             return;
         };
@@ -594,6 +599,9 @@ impl Editor {
     /// Converts a surface whose source is `SourceKind::RoomView { content }` back to the inner
     /// content source with an independent Quad warp (unlocking corner editing) in one undo step.
     pub fn convert_room_view_surface_to_quad(&mut self, surface_id: &str) -> bool {
+        if self.refuse_locked(surface_id) {
+            return false;
+        }
         let Some(src_id) = self.project.surface(surface_id).map(|s| s.source.clone()) else {
             return false;
         };

@@ -78,7 +78,11 @@ fn the_action_bar_locks_duplicates_flips_rotates_fits_curves_and_deletes() {
     click(&mut h, "wall-left");
     click(&mut h, "Lock");
     assert!(h.state().editor.is_locked("wall-left"));
-    assert!(h.query_by_label("locked").is_some(), "the layer says so");
+    assert_eq!(
+        h.query_all_by_label("Locked").count(),
+        2,
+        "the layer and the card say so"
+    );
     click(&mut h, "Unlock");
     assert!(!h.state().editor.is_locked("wall-left"));
     let warp = h

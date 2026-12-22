@@ -53,6 +53,7 @@ mod last_light_ui;
 pub mod library_menu;
 pub mod live_setlist;
 pub mod locate_ui;
+mod lock_ui;
 pub mod made_filter;
 pub mod map;
 pub mod map_actions;

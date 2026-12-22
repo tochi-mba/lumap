@@ -102,6 +102,9 @@ pub fn square_surface_with_mode(
         .surface(id)
         .cloned()
         .ok_or_else(|| format!("No surface {id}."))?;
+    if surface.locked {
+        return Err(crate::state::lock::locked_words(id));
+    }
     if !matches!(surface.warp, WarpKind::Quad(_)) {
         return Err("Squaring works on a four-corner surface.".into());
     }

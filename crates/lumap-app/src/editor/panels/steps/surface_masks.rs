@@ -2,6 +2,7 @@
 //! or show only what is inside them (a window).
 
 use super::super::super::{Editor, Selection};
+use super::lock_ui::unless_locked;
 use super::surface_values::{parse_percent, percent_text, FEATHER_HINT};
 use eframe::egui::{self, RichText};
 use lumap_core::mask::Mask;
@@ -60,7 +61,10 @@ pub(super) fn cut_outs(
             .small(),
         );
     }
-    if ui.small_button("+ cut-out").clicked() {
+    let add = unless_locked(ui, surface.locked, |ui| {
+        ui.small_button("+ cut-out").clicked()
+    });
+    if add {
         editor.add_mask(id);
     }
     for (i, m) in surface.masks.iter().enumerate() {
@@ -74,7 +78,9 @@ pub(super) fn cut_outs(
         }
         super::mask_pin_menu::mask_menu(&row, editor, id, i);
         if selected {
-            selected_shape(ui, editor, id, i, m, surface);
+            unless_locked(ui, surface.locked, |ui| {
+                selected_shape(ui, editor, id, i, m, surface);
+            });
         }
     }
 }

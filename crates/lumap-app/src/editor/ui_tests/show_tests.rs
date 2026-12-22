@@ -101,6 +101,15 @@ fn show_mode_screen_and_shortcuts() {
     assert!(h.state().editor.is_locked("logo-copy"));
     h.key_press(Key::Delete);
     settle(&mut h);
+    assert!(h.state().editor.project.surface("logo-copy").is_some());
+    assert_eq!(
+        h.state().editor.status,
+        "logo-copy is locked. Press L to unlock it."
+    );
+    h.key_press(Key::L);
+    settle(&mut h);
+    h.key_press(Key::Delete);
+    settle(&mut h);
     assert!(h.state().editor.project.surface("logo-copy").is_none());
     h.key_press(Key::B);
     settle(&mut h);

@@ -30,6 +30,9 @@ pub(crate) fn run(
                 if e.project.surface(id).is_none() {
                     return Err(format!("No surface {id}."));
                 }
+                if e.refuse_locked(id) {
+                    return Err(e.status.clone());
+                }
                 if !e.delete_surfaces(std::slice::from_ref(id)) {
                     return Err(format!("{id} was not deleted."));
                 }
@@ -117,6 +120,9 @@ pub(crate) fn run(
                 return Err(format!("No surface {surface}."));
             }
             let parsed = parse_align_op(op)?;
+            if e.refuse_locked(surface) {
+                return Err(e.status.clone());
+            }
             e.align(surface, parsed);
             Ok(Some(json!({ "surface": surface, "op": op })))
         }
@@ -126,6 +132,9 @@ pub(crate) fn run(
                 .surface(surface)
                 .cloned()
                 .ok_or_else(|| format!("No surface {surface}."))?;
+            if e.refuse_locked(surface) {
+                return Err(e.status.clone());
+            }
             let cols = app.panels.mesh_cols.max(1);
             let rows = app.panels.mesh_rows.max(1);
             let next = if *curved {
@@ -155,6 +164,9 @@ pub(crate) fn run(
                 .surface(surface)
                 .map(|s| s.masks.clone())
                 .ok_or_else(|| format!("No surface {surface}."))?;
+            if e.refuse_locked(surface) {
+                return Err(e.status.clone());
+            }
             match mask_op.as_str() {
                 "add" => {
                     if let Some(pts) = points {

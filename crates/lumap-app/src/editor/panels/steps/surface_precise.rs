@@ -54,7 +54,7 @@ pub(super) fn precise(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface:
         .output(&surface.output)
         .map_or((1.0, 1.0), |o| (f64::from(o.width), f64::from(o.height)));
     ui.label(RichText::new(NOTE).weak().small());
-    match &surface.warp {
+    super::lock_ui::unless_locked(ui, surface.locked, |ui| match &surface.warp {
         WarpKind::Quad(q) => {
             for ((i, c), corner) in q.corners.iter().enumerate().zip(CORNERS) {
                 // Wrapped: in a narrow panel the numbers go under the corner's name.
@@ -82,7 +82,7 @@ pub(super) fn precise(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface:
             }
         }
         WarpKind::Bezier(b) => bezier_corners(ui, editor, id, b, w, h),
-    }
+    });
     let target = format!("/surface/{id}/opacity");
     let waiting = editor
         .midi_learn

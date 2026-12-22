@@ -554,7 +554,7 @@ pub fn show(
     if let Selection::Surface { id, .. } = &editor.selection {
         if editor.is_locked(id) {
             let font = egui::FontId::proportional(12.0);
-            let galley = painter.layout_no_wrap("locked".into(), font, crate::theme::TEXT);
+            let galley = painter.layout_no_wrap("Locked".into(), font, crate::theme::TEXT);
             let text_pos =
                 avail.right_bottom() - EVec2::new(10.0 + galley.size().x, 8.0 + galley.size().y);
             let pill = Rect::from_min_size(text_pos, galley.size()).expand2(EVec2::new(5.0, 2.0));

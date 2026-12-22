@@ -57,20 +57,22 @@ pub(super) fn shape_section(
     surface: &Surface,
 ) {
     crate::theme::section_header(ui, "Shape");
-    room_view_note(ui, editor, id, surface);
     let has_scan = editor.scans.get(&surface.output).is_some();
-    match &surface.warp {
-        WarpKind::Quad(_) => four_corners(ui, editor, state, id, surface, has_scan),
-        WarpKind::Bezier(b) => curved(ui, editor, state, id, b),
-    }
-    if ui
-        .button("Fill the whole picture")
-        .on_hover_text("Its corners go to the corners of the projector. Undo puts them back")
-        .clicked()
-    {
-        editor.set_warp(id, WarpKind::default());
-        editor.commit();
-    }
+    super::lock_ui::unless_locked(ui, surface.locked, |ui| {
+        room_view_note(ui, editor, id, surface);
+        match &surface.warp {
+            WarpKind::Quad(_) => four_corners(ui, editor, state, id, surface, has_scan),
+            WarpKind::Bezier(b) => curved(ui, editor, state, id, b),
+        }
+        if ui
+            .button("Fill the whole picture")
+            .on_hover_text("Its corners go to the corners of the projector. Undo puts them back")
+            .clicked()
+        {
+            editor.set_warp(id, WarpKind::default());
+            editor.commit();
+        }
+    });
     one_picture(ui, editor, id, surface, has_scan);
 }
 

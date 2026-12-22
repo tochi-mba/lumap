@@ -190,6 +190,15 @@ pub fn mask_glare_spot(
             .map(|s| s.id.clone())
             .collect(),
     };
+    // A cut-out changes a shape, so a locked surface keeps its own.
+    let (locked, target_ids): (Vec<String>, Vec<String>) =
+        target_ids.into_iter().partition(|id| editor.is_locked(id));
+    if target_ids.is_empty() {
+        if let Some(id) = locked.first() {
+            editor.refuse_locked(id);
+        }
+        return false;
+    }
     let mut added = false;
     editor.edit(|p| {
         for sid in &target_ids {
