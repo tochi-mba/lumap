@@ -54,6 +54,12 @@ fn rig(name: &str, camera: bool) -> Rig {
     Rig { h, seen, camera }
 }
 
+/// The wall's picture. Content is drawn on a thread of its own, so there is none for a moment
+/// after it is put on the wall.
+fn shown(e: &Editor) -> Option<&Arc<Frame>> {
+    e.sources.frame(&e.project.surfaces[0].source)
+}
+
 impl Rig {
     fn editor(&self) -> &Editor {
         &self.h.state().editor
@@ -61,9 +67,7 @@ impl Rig {
 
     /// What the wall shows.
     fn wall(&self) -> Arc<Frame> {
-        let e = self.editor();
-        let source = &e.project.surfaces[0].source;
-        Arc::clone(e.sources.frame(source).unwrap())
+        Arc::clone(shown(self.editor()).unwrap())
     }
 
     /// Frames of the app, with `thing` in the ring, until `done` or for a minute at most.
@@ -83,7 +87,9 @@ impl Rig {
                 hand: HAND,
                 ring,
             });
-            *self.seen.lock().unwrap() = Bench::default().picture(&self.wall(), held.as_ref());
+            if let Some(wall) = shown(self.editor()) {
+                *self.seen.lock().unwrap() = Bench::default().picture(wall, held.as_ref());
+            }
             self.camera.advance();
             self.h.step();
             std::thread::sleep(Duration::from_millis(30));
@@ -120,8 +126,7 @@ fn the_tile_puts_a_ring_up_and_the_thing_held_in_it_colours_the_wall() {
     assert_eq!(r.editor().borrow.words(), "Borrowed blue.");
     let blue = |px: [u8; 4]| px[2] > 40 && px[2] > px[0] + 15;
     r.until(None, |e| {
-        let f = e.sources.frame(&e.project.surfaces[0].source).unwrap();
-        blue(f.pixel(i64::from(f.width / 2), i64::from(f.height / 2)))
+        shown(e).is_some_and(|f| blue(f.pixel(i64::from(f.width / 2), i64::from(f.height / 2))))
     });
 
     // Another shape of the same wall keeps the colour: it does not go back to a yellow one.
@@ -131,9 +136,10 @@ fn the_tile_puts_a_ring_up_and_the_thing_held_in_it_colours_the_wall() {
         half.corners[2].x = 0.5;
         p.surfaces[0].warp = WarpKind::Quad(half);
     });
-    settle(&mut r.h);
-    let f = r.wall();
-    assert!(f.width < f.height * 3 / 2, "drawn at the new shape");
+    // Drawn at the new shape.
+    r.until(None, |e| {
+        shown(e).is_some_and(|f| f.width < f.height * 3 / 2)
+    });
     assert!(blue(r.middle()), "{:?}", r.middle());
 
     // Undo: the wall's old shape, and then no colour.
