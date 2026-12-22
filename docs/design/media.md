@@ -100,7 +100,7 @@ To use a file from a share, copy it onto this computer first. A mapped drive let
 | Video | Any film that `ffmpeg` can read. The installer has it: see [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from) |
 | Sequence | A folder of numbered PNG or JPEG pictures, or a GIF, shown as a film |
 | One after another | Photos, films or other content that take turns on one surface. Made by dropping several files |
-| Generator | 63 patterns in nine groups, with speed and tint: see [Looks](looks.md) |
+| Generator | 70 patterns in nine groups, with speed and tint: see [Looks](looks.md) |
 | Spout | The picture of another program on Windows. No name means the active sender: see [TouchDesigner, step by step](../developers/touchdesigner.md) |
 | Room view | Other content laid over the whole room: see [Design on the room](design-on-the-room.md) |
 | Room edges | A light along the edges of your room: see [Design on the room](design-on-the-room.md#light-the-edges-of-the-room) |

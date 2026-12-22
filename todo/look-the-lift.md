@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
-
 Pitch: The door is a lift: light slides down the crack as the cabin passes, a needle swings over
 the top, and the doors part on somewhere else every time.
 
@@ -74,3 +73,7 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-af241f5cefd7b1d75): Written 2026-12-22, not built or run: see docs/plans/untested/look-the-lift.md
+
+Note (2026-12-22, worktree-agent-af241f5cefd7b1d75): Left after that: the dial (a stop lasts 18 s, so its range must start at 30, not 15), doors opening on a beat, a starting moment for each lift (all surfaces with a look share one source), a tint for the metal alone, the UI test, the docs. Why is in the untested file.

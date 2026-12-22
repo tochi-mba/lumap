@@ -871,6 +871,7 @@ Hour strike mode
 How bright a surface is
 How bright the resting room is
 How deep
+How far the cones move
 How loud its sounds are
 How loud the songs are
 How many stars
@@ -1148,6 +1149,7 @@ Mirror
 Mirror left and right
 Mirror the picture
 Missing on the disk: ...
+Mist comes back after, in minutes
 Mobile devices
 Mobile hotspot
 Moments
@@ -1962,6 +1964,7 @@ Square, with a checkerboard
 Stage Layout
 Stage/Wall
 Standing by
+Staring time (12 to 30 s)
 Start
 Start again
 Start again (R)
