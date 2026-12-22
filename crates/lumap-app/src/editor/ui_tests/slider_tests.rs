@@ -8,12 +8,17 @@ use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use lumap_core::project::{demo_project, GeneratorKind, NowPlaying, SourceKind, TestPattern};
+use lumap_sources::{Frame, FrameSource};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 /// Where the slider is once it has stopped moving. A long inspector scrolls for a while and
 /// then lays its wrapped text out again, which moves the slider a second time; a drag that
 /// starts from a place read too soon misses it. So: bring it into view, wait, and take the
-/// place only when two looks in a row agree.
+/// place only when two looks in a row agree. The content's picture, which comes from a thread
+/// and moves everything under it, is waited for first: two looks can agree before it is there.
 fn slider_rect(h: &mut Harness<'static, LumapApp>, label: &str) -> egui::Rect {
+    content_drawn(h);
     let mut last = None;
     for _ in 0..8 {
         h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
@@ -62,6 +67,71 @@ fn generator_speed_slider_retains_dragged_value_with_one_undo_step() {
         other => panic!("unexpected source kind: {other:?}"),
     };
     assert_eq!(reverted, 1.0);
+}
+
+/// Content whose first picture arrives when the test says so.
+struct LatePicture(Arc<AtomicBool>);
+
+impl FrameSource for LatePicture {
+    fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+        self.0
+            .load(Ordering::Acquire)
+            .then(|| Arc::new(Frame::solid(64, 64, [90, 90, 90, 255])))
+    }
+    fn is_live(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_drag_goes_on_when_the_contents_first_picture_arrives_above_the_slider() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = h.state_mut().editor.add_source(SourceKind::Generator {
+        pattern: GeneratorKind::Plasma,
+        speed: 1.0,
+        color: [1.0; 4],
+        audio_reactive: false,
+        beats_per_cycle: None,
+        dial: None,
+        restart_token: 0,
+    });
+    let arrived = Arc::new(AtomicBool::new(false));
+    h.state_mut()
+        .editor
+        .sources
+        .insert(id.clone(), Box::new(LatePicture(Arc::clone(&arrived))));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+
+    let before_undo = h.state().editor.history.undo_len();
+    let r = slider_rect(&mut h, "Animation speed");
+    assert!(h.state().editor.sources.frame(&id).is_none());
+    h.hover_at(r.center());
+    settle(&mut h);
+    h.drag_at(r.center());
+    settle(&mut h);
+
+    // The picture arrives while the button is held, and pushes the slider down.
+    arrived.store(true, Ordering::Release);
+    content_drawn(&mut h);
+    assert!(h.state().editor.sources.frame(&id).is_some());
+    let moved = h
+        .get_by_role_and_label(Role::Slider, "Animation speed")
+        .rect();
+    assert!(moved.top() > r.top() + 50.0, "from {r:?} to {moved:?}");
+
+    let end = egui::pos2(r.right() - 6.0, r.center().y);
+    h.hover_at(end);
+    settle(&mut h);
+    h.drop_at(end);
+    settle(&mut h);
+    let after = match &h.state().editor.project.source(&id).unwrap().kind {
+        SourceKind::Generator { speed, .. } => *speed,
+        other => panic!("unexpected source kind: {other:?}"),
+    };
+    assert!(after > 3.0, "the drag stopped at {after}");
+    assert_eq!(h.state().editor.history.undo_len(), before_undo + 1);
 }
 
 #[test]
@@ -150,7 +220,7 @@ fn source_inspector_edits_test_pattern_and_spout_sender() {
         pattern: TestPattern::Grid,
     });
     h.state_mut().editor.selection = Selection::Source(tp_id.clone());
-    settle(&mut h);
+    content_drawn(&mut h);
     click(&mut h, "Test pattern");
     h.get_all_by_label("Grey ramp")
         .last()
@@ -294,7 +364,7 @@ fn solid_pet_and_widget_edits_commit_single_undo_steps() {
         .editor
         .add_source(SourceKind::Pet(PetConfig::default()));
     h.state_mut().editor.selection = Selection::Source(pet_id.clone());
-    settle(&mut h);
+    content_drawn(&mut h);
 
     let before_pet = h.state().editor.history.undo_len();
     click(&mut h, "Pose");
@@ -348,7 +418,7 @@ fn pet_path_snaps_to_a_scanned_ledge_in_one_click_and_one_undo_step() {
         .editor
         .add_source(SourceKind::Pet(PetConfig::default()));
     h.state_mut().editor.selection = Selection::Source(pet_id.clone());
-    settle(&mut h);
+    content_drawn(&mut h);
     let path_of = |h: &Harness<'static, LumapApp>| match &h
         .state()
         .editor
@@ -540,7 +610,7 @@ fn a_look_with_a_pulse_can_keep_the_songs_beat_and_one_without_is_not_asked() {
             restart_token: 0,
         });
         h.state_mut().editor.selection = Selection::Source(id.clone());
-        settle(h);
+        content_drawn(h);
         id
     };
     add(&mut h, GeneratorKind::Plasma);
@@ -579,7 +649,7 @@ fn a_generators_move_with_the_music_box_flips_its_flag_in_one_undo_step() {
         restart_token: 0,
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
-    settle(&mut h);
+    content_drawn(&mut h);
     let reactive = |h: &Harness<'static, LumapApp>| match &h
         .state()
         .editor

@@ -304,29 +304,11 @@ fn source_inspector(
         return;
     };
     ui.label(RichText::new(describe(&source.kind)).weak());
-    let trouble = editor.trouble_with(id);
-    if let Some(frame) = crate::editor::trouble_marks::preview(editor, id) {
-        let (tex, size) = state.thumbs.get(ui.ctx(), id, &frame);
-        let max_w = ui.available_width().min(280.0);
-        let aspect = size.1 as f32 / size.0.max(1) as f32;
-        let max_h = 220.0;
-        let (w, h) = if max_w * aspect > max_h {
-            ((max_h / aspect.max(0.01)).min(max_w), max_h)
-        } else {
-            (max_w, max_w * aspect)
-        };
-        ui.add(egui::Image::new((tex, egui::Vec2::new(w, h))));
-        if trouble.is_none() {
-            ui.label(
-                RichText::new(format!("{} × {} px", frame.width, frame.height))
-                    .weak()
-                    .small(),
-            );
-        }
-    }
-    if let Some(trouble) = &trouble {
-        ui.label(RichText::new(trouble.said()).color(crate::theme::WARNING));
-    }
+    // The picture arrives from the content thread some frames later. Its scope is always here
+    // and counts as one widget however much is in it: egui numbers widgets by their place, so
+    // otherwise a picture that arrives gives every slider below it a new id, and a drag that
+    // is under way stops without a word.
+    ui.scope(|ui| source_picture(ui, editor, state, id));
     super::source_settings::source_settings(ui, editor, id, camera, state, actions, &source.kind);
     if lumap_session::room::whole::is_hidden_strip_source(&editor.project, id) {
         ui.add_space(6.0);
@@ -364,6 +346,33 @@ fn source_inspector(
     if remove_resp.clicked() {
         editor.selection = Selection::Source(id.to_string());
         editor.delete_selection();
+    }
+}
+
+/// The content's picture and its size, or why there is none; nothing before the first arrives.
+fn source_picture(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, id: &str) {
+    let trouble = editor.trouble_with(id);
+    if let Some(frame) = crate::editor::trouble_marks::preview(editor, id) {
+        let (tex, size) = state.thumbs.get(ui.ctx(), id, &frame);
+        let max_w = ui.available_width().min(280.0);
+        let aspect = size.1 as f32 / size.0.max(1) as f32;
+        let max_h = 220.0;
+        let (w, h) = if max_w * aspect > max_h {
+            ((max_h / aspect.max(0.01)).min(max_w), max_h)
+        } else {
+            (max_w, max_w * aspect)
+        };
+        ui.add(egui::Image::new((tex, egui::Vec2::new(w, h))));
+        if trouble.is_none() {
+            ui.label(
+                RichText::new(format!("{} × {} px", frame.width, frame.height))
+                    .weak()
+                    .small(),
+            );
+        }
+    }
+    if let Some(trouble) = &trouble {
+        ui.label(RichText::new(trouble.said()).color(crate::theme::WARNING));
     }
 }
 
