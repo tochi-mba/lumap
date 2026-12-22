@@ -16,3 +16,5 @@ Seen 2026-12-22 by reading, after a test failed on Windows CI. In crates/lumap-a
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a234cf6d0c0ebb6a1): Written 2026-12-22, not built or run: see docs/plans/untested/earlier-versions-list-keeps-its-rows-while-it-reads.md

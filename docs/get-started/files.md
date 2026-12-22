@@ -30,7 +30,8 @@ lumap keeps older copies of your show by itself, so a show you broke is not lost
 
 What was open a moment before is kept as a version first; if that cannot be done, nothing is put
 back and the window says why. *Undo putting it back*, or Undo later, brings it back too. The show's file
-changes only when you save. A permission that is off now (the camera for the companion, say) stays
+changes only when you save. The list stays while lumap reads it again; its buttons are grey for that
+moment. A permission that is off now (the camera for the companion, say) stays
 off until you turn it on yourself. During a show, and while a scan runs, nothing is put back.
 
 A copy is made each time you save over the show, of what the file held before, and each time you go

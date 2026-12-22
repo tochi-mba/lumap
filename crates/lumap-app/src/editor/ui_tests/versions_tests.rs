@@ -1,12 +1,13 @@
 //! "Earlier versions..." through the real Menu: a show saved three times gets its first save
 //! back in two clicks and the third back with Undo, a show never saved says what to do, the way
-//! in stands beside *Recover*, and a scan an earlier version names is never called unused.
+//! in stands beside *Recover*, the rows and buttons stay put while the list is read again, and a
+//! scan an earlier version names is never called unused.
 
 #![allow(clippy::unwrap_used)]
 
 use super::*;
 use crate::editor::panels::versions::{
-    put_back_name, CLOSE, MENU_ITEM, NONE_YET, TITLE, UNDO, UNDONE,
+    put_back_name, Open, CLOSE, MENU_ITEM, NONE_YET, TITLE, UNDO, UNDONE,
 };
 use egui_kittest::kittest::NodeT;
 use lumap_session::versions::{Store, Why, NOT_SAVED};
@@ -37,6 +38,24 @@ fn buttons(h: &Harness<'static, LumapApp>) -> Vec<String> {
         .collect();
     found.sort_by(|a, b| a.0.total_cmp(&b.0));
     found.into_iter().map(|(_, name)| name).collect()
+}
+
+/// The widget behind each of those buttons, from the top.
+fn widgets(h: &Harness<'static, LumapApp>) -> Vec<String> {
+    let start = put_back_name("");
+    let mut found: Vec<(f32, String)> = h
+        .query_all_by_label_contains(&start)
+        .map(|n| (n.rect().top(), format!("{:?}", n.accesskit_node().id())))
+        .collect();
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.into_iter().map(|(_, id)| id).collect()
+}
+
+/// Fails unless the button called `label` is still at `was`.
+fn still_at(h: &Harness<'static, LumapApp>, label: &str, was: egui::Rect) {
+    let now = h.get_by_label(label).rect();
+    let moved = (now.min - was.min).length();
+    assert!(moved < 1.0, "{label} moved from {was:?} to {now:?}");
 }
 
 /// A show saved as "one", "two" and "three", open in the editor.
@@ -73,6 +92,56 @@ fn the_first_save_comes_back_in_two_clicks_and_undo_returns_the_third() {
     assert!(h.query_by_label(UNDO).is_none(), "nothing left to undo");
     click(&mut h, CLOSE);
     assert!(h.query_by_label(TITLE).is_none());
+}
+
+#[test]
+fn the_rows_stay_while_the_list_is_read_again_and_undo_does_not_move() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = saved_three_times(dir.path());
+    menu(&mut h, "Menu", MENU_ITEM);
+    until(&mut h, |h| buttons(h).len() == 2);
+    let names = buttons(&h);
+    let rows = widgets(&h);
+    let close = h.get_by_label(CLOSE).rect();
+    h.state_mut().panels.versions.as_mut().unwrap().hold_news();
+    click(&mut h, &names[1]);
+    assert_eq!(h.state().editor.project.name, "one");
+
+    // The new list has not come: the old one stands, greyed out, and a press on it does nothing.
+    assert_eq!(buttons(&h), names);
+    for name in &names {
+        assert!(h.get_by_label(name).accesskit_node().is_disabled());
+    }
+    click(&mut h, &names[0]);
+    assert_eq!(h.state().editor.project.name, "one");
+    still_at(&h, CLOSE, close);
+
+    // It comes between the press on Undo and the release.
+    until(&mut h, |h| {
+        let window = h.state().panels.versions.as_ref();
+        window.is_some_and(Open::holds_a_list)
+    });
+    assert_eq!(buttons(&h), names);
+    let undo = h.get_by_label(UNDO).rect();
+    h.hover_at(undo.center());
+    h.drag_at(undo.center());
+    h.run_steps(1);
+    let ctx = h.ctx.clone();
+    let window = h.state_mut().panels.versions.as_mut().unwrap();
+    window.let_news_in(&ctx);
+    // One frame only: a press held for 0.8 s is no click, and a frame here is a quarter of one.
+    h.run_steps(1);
+    let now = widgets(&h);
+    assert_eq!(now.len(), 3, "what was open is on top of the two");
+    assert_eq!(now[1..], rows[..], "a version's button went to another");
+    still_at(&h, UNDO, undo);
+    still_at(&h, CLOSE, close);
+    h.drop_at(undo.center());
+    settle(&mut h);
+    assert_eq!(h.state().editor.project.name, "three");
+    assert!(h.query_all_by_label(UNDONE).count() > 0);
+    still_at(&h, CLOSE, close);
 }
 
 #[test]

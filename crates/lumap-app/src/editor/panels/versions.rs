@@ -4,7 +4,8 @@
 //! as one undo step; the window stays, says what was done and has the button that undoes it.
 //!
 //! The copies are read and their pictures drawn on a thread. Nothing is put back during a show
-//! or while a scan runs, and the window goes when a show starts.
+//! or while a scan runs, and the window goes when a show starts. After a version is put back the
+//! list is read again: the old rows stay, greyed out, until the new ones are in.
 
 use super::Actions;
 use crate::theme;
@@ -35,6 +36,8 @@ pub const UNDONE: &str = "Undone: the show is as it was before.";
 
 /// Why a version cannot be put back while a scan runs.
 const SCANNING: &str = "A scan is running. Wait for it to finish, or stop it.";
+/// Why a version cannot be put back while the list is read again.
+const READING: &str = "lumap is reading the list again. This takes a moment.";
 /// Why the version that is the show as it is now has nothing to put back.
 const IS_OPEN: &str = "This is the show as it is now.";
 /// The heading over the versions of the show the file held before.
@@ -46,14 +49,19 @@ pub struct Open {
     reader: Option<Reader>,
     /// The folder they are in.
     folder: PathBuf,
-    /// What was read, or why nothing was; `None` until it is.
+    /// What was read last, or why nothing was; `None` until the first time.
     rows: Option<Result<Vec<Row>, String>>,
+    /// They are being read again: `rows` is how it was, and nothing in it is put back.
+    reading: bool,
     /// The pictures drawn so far. `None` for one that cannot be.
     pictures: BTreeMap<PathBuf, Option<egui::TextureHandle>>,
     /// What the last button did, or why it did nothing.
     said: Option<Result<String, String>>,
     /// A scan ran when they were read: nothing is put back under one.
     scanning: bool,
+    /// In a test that holds the news back: what has come and is not taken in yet.
+    #[cfg(test)]
+    held: Option<Vec<News>>,
 }
 
 /// What the panels ask the app to do.
@@ -106,6 +114,7 @@ pub fn sheet(ctx: &egui::Context, editor: &Editor, open: &mut Option<Open>, acti
             ui.set_max_width(max_w);
             ui.heading(TITLE);
             ui.add_space(4.0);
+            let top = ui.cursor().top();
             match &window.said {
                 Some(Ok(done)) => {
                     theme::notice(ui, done, theme::SIGNAL);
@@ -115,8 +124,13 @@ pub fn sheet(ctx: &egui::Context, editor: &Editor, open: &mut Option<Open>, acti
                 }
                 None => {}
             }
+            // What was said and the list share one height, and a list with rows fills its part, so
+            // the buttons under it stay where they are when a row or a sentence comes or goes.
+            let room = (max_h - (ui.cursor().top() - top)).max(60.0);
             egui::ScrollArea::vertical()
-                .max_height(max_h)
+                .max_height(room)
+                .min_scrolled_height(room)
+                .auto_shrink([true, !window.has_rows()])
                 .show(ui, |ui| window.list(ui, actions));
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
@@ -142,19 +156,24 @@ impl Open {
             reader: None,
             folder: PathBuf::new(),
             rows: None,
+            reading: false,
             pictures: BTreeMap::new(),
             said: None,
             scanning,
+            #[cfg(test)]
+            held: None,
         };
         window.read(editor, ctx);
         window
     }
 
-    /// Reads them again, compared with the show as it is now. The pictures stay.
+    /// Reads them again, compared with the show as it is now. The rows and pictures stay until
+    /// the new ones are in.
     fn read(&mut self, editor: &Editor, ctx: &egui::Context) {
-        self.rows = None;
+        self.reading = true;
         let Some(show) = editor.path.clone() else {
             self.reader = None;
+            self.reading = false;
             self.rows = Some(Err(NOT_SAVED.into()));
             return;
         };
@@ -167,9 +186,24 @@ impl Open {
 
     /// Takes in what the thread has read since the last frame.
     fn take_news(&mut self, ctx: &egui::Context) {
-        for news in self.reader.iter().flat_map(Reader::news) {
+        let news: Vec<News> = self.reader.iter().flat_map(Reader::news).collect();
+        #[cfg(test)]
+        {
+            if let Some(held) = &mut self.held {
+                held.extend(news);
+                return;
+            }
+        }
+        self.take(news, ctx);
+    }
+
+    fn take(&mut self, news: Vec<News>, ctx: &egui::Context) {
+        for news in news {
             match news {
-                News::Rows(rows) => self.rows = Some(rows),
+                News::Rows(rows) => {
+                    self.rows = Some(rows);
+                    self.reading = false;
+                }
                 News::Picture(file, drawn) => {
                     let texture = drawn.map(|picture| {
                         let size = [picture.width() as usize, picture.height() as usize];
@@ -180,6 +214,31 @@ impl Open {
                 }
             }
         }
+    }
+
+    /// There is a version to show.
+    fn has_rows(&self) -> bool {
+        matches!(&self.rows, Some(Ok(rows)) if !rows.is_empty())
+    }
+
+    /// Holds back what the thread says from now on, for a test.
+    #[cfg(test)]
+    pub(in crate::editor) fn hold_news(&mut self) {
+        self.held = Some(Vec::new());
+    }
+
+    /// Whether a list is among what is held back.
+    #[cfg(test)]
+    pub(in crate::editor) fn holds_a_list(&self) -> bool {
+        let mut held = self.held.iter().flatten();
+        held.any(|news| matches!(news, News::Rows(_)))
+    }
+
+    /// Takes in what was held back, and holds nothing back any more.
+    #[cfg(test)]
+    pub(in crate::editor) fn let_news_in(&mut self, ctx: &egui::Context) {
+        let held = self.held.take().unwrap_or_default();
+        self.take(held, ctx);
     }
 
     fn list(&self, ui: &mut egui::Ui, actions: &mut Actions) {
@@ -220,9 +279,14 @@ impl Open {
                 ui.label("Another show was saved over it. Putting one back puts that show here.");
             }
             ui.add_space(6.0);
-            theme::card_frame().show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                self.row(ui, row, actions);
+            // Its widgets are this version's own, by its file and never by its place in the
+            // list: a press on one is never a click on the version that moves into its place.
+            let id = egui::Id::unique(("lumap-earlier-version", &row.file));
+            ui.scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
+                theme::card_frame().show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    self.row(ui, row, actions);
+                });
             });
         }
     }
@@ -234,11 +298,20 @@ impl Open {
         if wide {
             ui.horizontal_top(|ui| {
                 self.picture(ui, row, size);
-                ui.vertical(|ui| words(ui, row, self.scanning, actions));
+                ui.vertical(|ui| words(ui, row, self.why_none(), actions));
             });
         } else {
             self.picture(ui, row, size);
-            words(ui, row, self.scanning, actions);
+            words(ui, row, self.why_none(), actions);
+        }
+    }
+
+    /// Why none of them can be put back just now.
+    fn why_none(&self) -> Option<&'static str> {
+        if self.scanning {
+            Some(SCANNING)
+        } else {
+            self.reading.then_some(READING)
         }
     }
 
@@ -266,8 +339,9 @@ impl Open {
     }
 }
 
-/// When a version is from, what it is and what it changes, and its button.
-fn words(ui: &mut egui::Ui, row: &Row, scanning: bool, actions: &mut Actions) {
+/// When a version is from, what it is and what it changes, and its button, greyed out for the
+/// reason in `why_none`.
+fn words(ui: &mut egui::Ui, row: &Row, why_none: Option<&str>, actions: &mut Actions) {
     ui.horizontal_wrapped(|ui| {
         ui.strong(row.when.as_str());
         if row.why == Why::Played {
@@ -285,8 +359,8 @@ fn words(ui: &mut egui::Ui, row: &Row, scanning: bool, actions: &mut Actions) {
     if !row.no_scan.is_empty() {
         ui.colored_label(theme::WARNING, no_scan_words(&row.no_scan));
     }
-    let why_not = if scanning { SCANNING } else { IS_OPEN };
-    let can = !scanning && !row.same;
+    let why_not = why_none.unwrap_or(IS_OPEN);
+    let can = why_none.is_none() && !row.same;
     let button = theme::primary_button_enabled(ui, can, PUT_BACK, why_not);
     let name = put_back_name(&row.when);
     button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, name.as_str()));
