@@ -167,6 +167,9 @@ pub enum GeneratorKind {
     /// Rotating snakes illusion: still wheels of four grey steps that seem to turn at the edge of
     /// sight.
     WheelsThatTurn,
+    /// What a turning mirror ball throws: soft spots of light sweeping across the wall, racing
+    /// and stretching towards its ends and dimming as they do.
+    MirrorBallSpots,
 }
 
 /// Built-in test patterns.

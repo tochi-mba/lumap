@@ -164,7 +164,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 64] = [
+    pub const ALL: [Self; 65] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -229,6 +229,7 @@ impl GeneratorKind {
         Self::CherryDrift,
         Self::AutumnLanterns,
         Self::FrostCrystal,
+        Self::MirrorBallSpots,
     ];
 
     /// Which menu group the kind belongs to.
@@ -289,7 +290,9 @@ impl GeneratorKind {
             | Self::HearthEmbers
             | Self::SolarNebula
             | Self::InkFlow => GeneratorCategory::Nature,
-            Self::Disco | Self::Kaleidoscope | Self::LissajousLaser => GeneratorCategory::Party,
+            Self::Disco | Self::Kaleidoscope | Self::LissajousLaser | Self::MirrorBallSpots => {
+                GeneratorCategory::Party
+            }
             Self::Hearts | Self::Candle => GeneratorCategory::Romance,
             Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
                 GeneratorCategory::Seasonal
@@ -365,6 +368,7 @@ impl GeneratorKind {
             Self::CherryDrift => "Cherry blossoms",
             Self::AutumnLanterns => "Sky lanterns",
             Self::FrostCrystal => "Frost crystal",
+            Self::MirrorBallSpots => "Mirror ball spots",
         }
     }
 }

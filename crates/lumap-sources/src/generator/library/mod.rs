@@ -2,6 +2,7 @@
 //! music's [`AudioPulse`] on a canvas of any shape. A new look adds its file, its `mod` line
 //! and its arm in [`render`] here, and nothing else in this folder's parent.
 
+mod mirror_ball_spots;
 mod wheels_that_turn;
 
 use super::canvas::Canvas;
@@ -19,6 +20,7 @@ pub(super) fn render(
 ) -> Option<Frame> {
     Some(match kind {
         GeneratorKind::WheelsThatTurn => wheels_that_turn::draw(t, c, color, pulse),
+        GeneratorKind::MirrorBallSpots => mirror_ball_spots::draw(t, c, color, pulse),
         _ => return None,
     })
 }
