@@ -240,6 +240,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- The picture the companion's AI may fetch now ends by itself after 30 seconds, even while lumap is idle, and a link on another website can no longer fetch it or make lumap believe an outside AI is listening. Programs must send their token in a header to read the companion's events and picture.
 - A program that holds a phone link's token can no longer say *yes* to what the companion asked by typing or pasting it through the phone remote's keyboard: only the computer, a voice in the room or a phone that joined with an invitation can.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.

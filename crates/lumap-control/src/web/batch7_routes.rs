@@ -51,7 +51,7 @@ pub(super) fn send_binary_asset(
     let _ = request.respond(response);
 }
 
-fn token_from_header<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
+pub(super) fn token_from_header<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
     if name.eq_ignore_ascii_case("Authorization") {
         value
             .get(..7)
@@ -538,6 +538,7 @@ pub(super) fn dispatch_companion_mcp(
         body,
         snapshot,
         served.view,
+        served.view_ends,
         served.view_req,
         served.tx,
         profile,

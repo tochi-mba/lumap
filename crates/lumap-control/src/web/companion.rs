@@ -1,6 +1,24 @@
-use super::RemoteCommand;
+use super::{
+    batch7_routes, send_http_text_opt, unix_secs, RemoteCommand, RemoteServer, RequestMeta, Served,
+};
 use serde::Deserialize;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// How long the companion's picture may be given out after it was published. Only a frame of
+/// the app takes it down, and a sleeping app draws none, so the server ends it by itself.
+const VIEW_LASTS_SECS: u64 = 30;
+
+/// What a program is told when there is no picture to give.
+pub(crate) const NO_VIEW: &str = "No picture to give: nobody has asked the companion anything in \
+     the last 30 seconds, or its view is off in lumap. Ask the companion something, then try again.";
+
+/// What a request that a followed link could have made is told.
+pub(super) const HEADER_NEEDED: &str = "Send the token in a header: Authorization: Bearer \
+     <token>. A followed link and a picture on a page cannot, so they are refused here.";
+
+/// At most this many companion view image responses may stream concurrently on their own threads.
+const MAX_VIEW_RESPONSES: usize = 16;
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
@@ -291,10 +309,86 @@ pub(crate) fn parse_companion_command(
     }
 }
 
-pub(super) fn companion_view_response(
+/// Empties `slot` when its picture's end has come at `now` (Unix seconds).
+fn drop_ended_view(slot: &mut Option<Vec<u8>>, ends: &AtomicU64, now: u64) {
+    let left = ends.load(Ordering::Acquire).saturating_sub(now);
+    // More left than a picture ever has (a second over, for one published just after `now` was
+    // read): the computer's clock was set back.
+    if left == 0 || left > VIEW_LASTS_SECS + 1 {
+        *slot = None;
+    }
+}
+
+/// The picture that may be given out at `now` (Unix seconds). One past its end is dropped here,
+/// whichever door asked, whether or not the app draws a frame.
+pub(crate) fn view_still_given(
     view: &Mutex<Option<Vec<u8>>>,
-) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
-    let png = view.lock().ok().and_then(|g| g.clone());
+    ends: &AtomicU64,
+    now: u64,
+) -> Option<Vec<u8>> {
+    let mut slot = view.lock().ok()?;
+    drop_ended_view(&mut slot, ends, now);
+    slot.clone()
+}
+
+/// True for a read of the companion's events or its picture that a link followed from
+/// another site could have made: the session cookie comes with it (`SameSite=Lax`, see
+/// [`super::RemoteAuth::session_cookie_for`]) and a header of its own does not. Both leave a mark
+/// (lumap believes an outside AI listens, a picture is drawn), so both want a header: the token
+/// in one, as a program sends it, or the page's `X-Lumap-Client`.
+pub(super) fn a_link_could_have_asked(meta: &RequestMeta) -> bool {
+    let guarded = matches!(
+        meta.path(),
+        "/api/companion/events" | "/api/companion/view.png"
+    );
+    meta.method == "GET"
+        && guarded
+        && !meta.headers.iter().any(|(name, value)| {
+            if name.eq_ignore_ascii_case("X-Lumap-Client") {
+                return !value.trim().is_empty();
+            }
+            // A browser sends `Authorization: Basic` for a link with a name in its address, so
+            // only a token counts.
+            !name.eq_ignore_ascii_case("Cookie")
+                && batch7_routes::token_from_header(name, value)
+                    .iter()
+                    .any(|token| !token.trim().is_empty())
+        })
+}
+
+/// Answers `GET /api/companion/view.png` from a thread of its own, and wakes the app: it may be
+/// asleep, and only a frame of it draws the next picture.
+pub(super) fn serve_view(request: tiny_http::Request, served: &Served<'_>) {
+    served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
+    served.wake.notify();
+    let response =
+        companion_view_response(view_still_given(served.view, served.view_ends, unix_secs()));
+    if served.view_responses.fetch_add(1, Ordering::SeqCst) >= MAX_VIEW_RESPONSES {
+        served.view_responses.fetch_sub(1, Ordering::SeqCst);
+        send_http_text_opt(
+            request,
+            503,
+            "application/json",
+            r#"{"error":"too many companion view requests"}"#.into(),
+            None,
+            true,
+        );
+        return;
+    }
+    let count = Arc::clone(served.view_responses);
+    if std::thread::Builder::new()
+        .name("lumap-remote-view".into())
+        .spawn(move || {
+            let _ = request.respond(response);
+            count.fetch_sub(1, Ordering::SeqCst);
+        })
+        .is_err()
+    {
+        served.view_responses.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn companion_view_response(png: Option<Vec<u8>>) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
     let mut response = if let Some(bytes) = png {
         let mut r = tiny_http::Response::from_data(bytes).with_status_code(200);
         if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", "image/png") {
@@ -302,10 +396,8 @@ pub(super) fn companion_view_response(
         }
         r
     } else {
-        let mut r = tiny_http::Response::from_string(
-            r#"{"error":"companion vision image not ready or disabled"}"#,
-        )
-        .with_status_code(503);
+        let why = serde_json::json!({ "error": NO_VIEW }).to_string();
+        let mut r = tiny_http::Response::from_string(why).with_status_code(503);
         if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", "application/json") {
             r = r.with_header(h);
         }
@@ -315,6 +407,47 @@ pub(super) fn companion_view_response(
         response = response.with_header(h);
     }
     response
+}
+
+impl RemoteServer {
+    /// Publishes the latest PNG frame served on `GET /api/companion/view.png`, for the next
+    /// 30 seconds; `None` takes it down.
+    pub fn publish_companion_view(&self, png: Option<Vec<u8>>) {
+        if let Ok(mut v) = self.companion_view_png.lock() {
+            let ends = png.as_ref().map_or(0, |_| unix_secs() + VIEW_LASTS_SECS);
+            self.companion_view_ends.store(ends, Ordering::Release);
+            *v = png;
+        }
+    }
+
+    /// Returns the shared buffer storing `GET /api/companion/view.png` bytes for background workers.
+    /// What is put in it may be given out for 30 seconds from this call, so ask for it anew for
+    /// each picture. A picture already past its end is dropped, not given longer.
+    #[must_use]
+    pub fn view_png_target(&self) -> Arc<Mutex<Option<Vec<u8>>>> {
+        if let Ok(mut slot) = self.companion_view_png.lock() {
+            let now = unix_secs();
+            drop_ended_view(&mut slot, &self.companion_view_ends, now);
+            self.companion_view_ends
+                .store(now + VIEW_LASTS_SECS, Ordering::Release);
+        }
+        Arc::clone(&self.companion_view_png)
+    }
+
+    /// True if an external client fetched `/api/companion/view.png` within `within_secs`.
+    #[must_use]
+    pub fn recent_view_request(&self, within_secs: u64) -> bool {
+        let last = self.last_view_request.load(Ordering::Relaxed);
+        last > 0 && unix_secs().saturating_sub(last) <= within_secs
+    }
+
+    /// True if a client read the companion's event feed (`GET /api/companion/events` or the
+    /// MCP `companion_events` tool) within `within_secs`: an outside AI is listening.
+    #[must_use]
+    pub fn recent_events_read(&self, within_secs: u64) -> bool {
+        let last = self.last_events_read.load(Ordering::Relaxed);
+        last > 0 && unix_secs().saturating_sub(last) <= within_secs
+    }
 }
 
 /// A change to the ambient scene asked for by the companion's AI (`POST

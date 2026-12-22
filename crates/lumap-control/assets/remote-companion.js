@@ -5,6 +5,8 @@
 
 let showCompanionView = false;
 let viewTimer = null;
+let viewAsking = false;
+let viewUrl = '';
 const BUSY_MS = 2000;
 const DOMAIN_ID_PATHS = new Set([
   '/api/cue/go',
@@ -567,8 +569,28 @@ function renderCompanion() {
   syncViewTimer();
 }
 
-function refreshView() {
-  $('companion-view-img').src = `/api/companion/view.png?t=${Date.now()}`;
+// Asked for with a header of the page's own: lumap refuses it to a link or an <img>, which
+// cannot send one. A refusal, or no answer, takes the last picture off the page.
+async function refreshView() {
+  if (viewAsking) return;
+  viewAsking = true;
+  let png = null;
+  try {
+    const res = await fetch('/api/companion/view.png', {
+      cache: 'no-store', headers: { 'x-lumap-client': sync.clientId || 'page' },
+    });
+    if (res.ok) png = await res.blob();
+  } catch (e) { /* the next one may come */ }
+  viewAsking = false;
+  showView(viewTimer === null ? null : png);
+}
+
+function showView(png) {
+  const img = $('companion-view-img');
+  if (viewUrl) URL.revokeObjectURL(viewUrl);
+  viewUrl = png ? URL.createObjectURL(png) : '';
+  if (viewUrl) img.src = viewUrl;
+  else img.removeAttribute('src');
 }
 
 // The live view is a picture asked for once a second, and only while someone can see it.
@@ -580,11 +602,12 @@ function syncViewTimer() {
   toggle.textContent = showCompanionView ? 'Live view: On' : 'Live view: Off';
   $('companion-view-img').hidden = !on;
   if (on && viewTimer === null) {
-    refreshView();
     viewTimer = setInterval(refreshView, 1000);
+    refreshView();
   } else if (!on && viewTimer !== null) {
     clearInterval(viewTimer);
     viewTimer = null;
+    showView(null);
   }
 }
 

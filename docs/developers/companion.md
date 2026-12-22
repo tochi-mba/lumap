@@ -51,15 +51,25 @@ waits is `question` in `GET /api/companion` (`{"id", "text"}`, or `null`). A pag
 sends that id back beside its words (`{"text": "yes", "question": 7}`, `0` when it shows none), and
 a yes or no then answers that question only. The companion's
 own settings stay with the owner in lumap, so over HTTP `vision` and `surfaces` are refused, and
-`avatar`, `avatar_rig` and deleting keep-out places wait for the owner's yes:
+`avatar`, `avatar_rig` and deleting keep-out places wait for the owner's yes.
+
+**Send the token in a header.** `Authorization: Bearer <token>` (or `X-Lumap-Token: <token>`) works
+on every route here (the MCP endpoint takes its own key). `GET /api/companion/events` and `GET /api/companion/view.png` take nothing less: a
+`?token=` in the address, or a browser's cookie alone, is answered `403`, because a link followed
+from another site could make that request. MCP clients change nothing.
+
+**The picture ends by itself.** Each picture may be read for 30 seconds after it was drawn, over
+HTTP and with the MCP tool `companion_view`. After that lumap drops it and answers that nobody has
+asked the companion anything in the last 30 seconds (`503` over HTTP, a tool error over MCP). Read
+it again after the person's next message rather than in a loop.
 
 
 | Method & Path | Payload | Purpose |
 |---|---|---|
 | `GET /api/companion` | - | Returns live `position`, `target`, `mood`, `placement`, `camera_person`, `surfaces`, `vision`, `surface_policy`, `permissions`, `dead_zones`, and `safe_spots`. |
-| `GET /api/companion/view.png` | - | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). |
+| `GET /api/companion/view.png` | token in a header | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). |
 | `GET /api/companion/zones` | - | Returns per-surface legibility stats (`SurfaceZoneStats`), blurry/shadow/clutter/unmapped rect clusters, scanned `room_features`, and active policies. |
-| `GET /api/companion/events` | `?since=<seq>` | Returns incremental room/companion events (`person_entered`, `person_left`, `placement_clamped`, `notification`, `speech_finished`, `vision_changed`, `ambient_changed`, `user_message`). |
+| `GET /api/companion/events` | `?since=<seq>`, token in a header | Returns incremental room/companion events (`person_entered`, `person_left`, `placement_clamped`, `notification`, `speech_finished`, `vision_changed`, `ambient_changed`, `user_message`). |
 | `POST /api/companion/vision` | `{"mode"?: "simulated_wall", "mask_blurry_zones"?: true, "mask_fill"?: "transparent", ...}` | Refused to an outside AI ("... The owner changes this in lumap, on the AI Companion card."): the owner sets what the AI sees in lumap. |
 | `POST /api/companion/surfaces` | `{"allow"?: ["wall"], "block"?: ["lamp"], "clear"?: false}` | Refused to an outside AI, like `vision`: the owner sets which surfaces it may use in lumap. |
 | `POST /api/companion/move` | `{"x": 0.4, "y": 0.5, "surface"?: "...", "size"?: [0.24, 0.24], "instant"?: false}` | Move safely (automatically clamped out of blurry/shadowed/user dead zones). |

@@ -86,11 +86,13 @@ pub(super) fn respond(
     body: &str,
     snapshot: &RemoteState,
     view: &Mutex<Option<Vec<u8>>>,
+    view_ends: &AtomicU64,
     view_req: &AtomicU64,
     tx: &Sender<RemoteCommand>,
     profile: McpProfile,
 ) -> McpAnswer {
-    let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view, view_req, profile);
+    let outcome =
+        crate::mcp::handle_http_json_rpc(body, snapshot, view, view_ends, view_req, profile);
     let status = outcome.status;
     match outcome.hand_off(|c| {
         let _ = tx.send(c);

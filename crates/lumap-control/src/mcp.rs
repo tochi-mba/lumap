@@ -432,6 +432,7 @@ pub(crate) fn handle_http_json_rpc(
     body: &str,
     state: &RemoteState,
     view_png: &Mutex<Option<Vec<u8>>>,
+    view_ends: &AtomicU64,
     last_view_request: &AtomicU64,
     profile: McpProfile,
 ) -> McpOutcome {
@@ -440,7 +441,7 @@ pub(crate) fn handle_http_json_rpc(
         .map_or(1, |d| d.as_secs())
         .max(1);
     last_view_request.store(now, Ordering::Relaxed);
-    let png_bytes = view_png.lock().ok().and_then(|g| g.clone());
+    let png_bytes = crate::web::view_still_given(view_png, view_ends, now);
     handle_json_rpc_profile(body, state, png_bytes.as_deref(), profile)
 }
 
@@ -505,9 +506,7 @@ fn call_read_tool(
         }
         "companion_view" => {
             let Some(bytes) = view_png.filter(|b| !b.is_empty()) else {
-                return Err(
-                    "companion view is not rendered yet; enable Companion Mode first".into(),
-                );
+                return Err(crate::web::NO_VIEW.into());
             };
             let encoded = encode_base64(bytes);
             Ok((
