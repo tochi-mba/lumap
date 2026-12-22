@@ -370,6 +370,8 @@ mod tests {
         asked: Mutex<Vec<String>>,
         calls: AtomicUsize,
         fail: bool,
+        /// No answer comes while a test holds this.
+        gate: Mutex<()>,
     }
 
     impl Fetcher for Fake {
@@ -379,6 +381,7 @@ mod tests {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(url.to_string());
+            drop(self.gate.lock().unwrap_or_else(PoisonError::into_inner));
             if self.fail {
                 return Err("the weather service could not be reached".into());
             }
@@ -469,9 +472,16 @@ mod tests {
         src.wait_for_weather();
         assert_eq!(fake.calls.load(Ordering::SeqCst), 0);
         // Internet on: asked on a thread; the frame does not wait, and then shows the answer.
+        // The answer is held back until the first frame is drawn: it may otherwise come before.
+        let no_answer_yet = fake.gate.lock().unwrap();
         cfg.allow_internet = true;
         crate::FrameSource::configure(&mut src, &lumap_core::project::SourceKind::Widget(cfg));
         let waiting = crate::FrameSource::frame(&mut src, 1.0).unwrap();
+        assert_eq!(
+            src.weather_shown.as_deref(),
+            Some("Fetching the weather for Lagos...")
+        );
+        drop(no_answer_yet);
         src.wait_for_weather();
         let fetched = crate::FrameSource::frame(&mut src, 1.0).unwrap();
         assert_eq!(fake.calls.load(Ordering::SeqCst), 2);

@@ -109,24 +109,16 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
-            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
-            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
-            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
-            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
-            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
-            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
-            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
-            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -152,7 +144,6 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html" aria-current="page">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
-            <li><a href="go-live-check.html">The go-live check</a></li>
             <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
@@ -164,6 +155,7 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -174,18 +166,15 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
-            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
-            <li><a href="../developers/shelf.html">The Shelf</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -193,124 +182,93 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#the-keyboard">The keyboard</a></li>
           <li class="level-2"><a href="#osc">OSC</a></li>
-          <li class="level-3"><a href="#send-your-first-message">Send your first message</a></li>
-          <li class="level-3"><a href="#the-addresses-most-shows-use">The addresses most shows use</a></li>
-          <li class="level-3"><a href="#send-changes-back">Send changes back</a></li>
           <li class="level-2"><a href="#midi-learn">MIDI learn</a></li>
-          <li class="level-2"><a href="#the-quick-way-right-click">The quick way: right-click</a></li>
           <li class="level-2"><a href="#undo-and-what-is-moved-live">Undo and what is moved live</a></li>
-          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">OSC and MIDI</li></ol></nav>
 <h1 id="osc-and-midi">OSC and MIDI</h1>
 <p>Run the show from a fader box or from another program.</p>
-<p>There are three ways: the keyboard, a box with faders and buttons (<strong><a class="term" data-term="midi" href="#midi-learn">MIDI</a></strong>), and another program (<strong>OSC</strong>). All
-three are on the <strong>Control</strong> tab, on the right in <strong>Perform</strong>. For a phone, see
-<a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">Phone remote</a>.</p>
-<h2 id="the-keyboard">The keyboard <a class="heading-link" href="#the-keyboard" aria-label="Link to: The keyboard"><span aria-hidden="true">#</span></a></h2>
-<p>It is always on. <kbd>Space</kbd> is <a class="term" data-term="go" href="cues.html">GO</a>, <kbd>B</kbd> is Blackout and <kbd>?</kbd> lists the rest. The keys that work during a show are in
-<a href="go-live.html#keys-that-work-while-live">Go live</a>.</p>
 <h2 id="osc">OSC <a class="heading-link" href="#osc" aria-label="Link to: OSC"><span aria-hidden="true">#</span></a></h2>
-<p>OSC is how other programs send lumap small messages such as &quot;master to half&quot;. Programs that use it:</p>
-<ul>
-<li><strong>QLab</strong>, on a Mac, which runs sound, light and film from one list;</li>
-<li><strong>TouchOSC</strong> and <strong>Lemur</strong>, apps with buttons and faders you lay out yourself on a tablet or phone;</li>
-<li><strong>Bitfocus Companion</strong>, for boxes of little buttons like the Stream Deck. (It has nothing to do with lumap's own
-<a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a>.)</li>
-</ul>
-<p>Two words you need. An <strong>IP address</strong> is the number by which a computer is found on your network. For a program on
-the same computer it is always <code>127.0.0.1</code>. A <strong>port</strong> is a numbered door of the computer: the other program must
-send to the number lumap listens on.</p>
-<h3 id="send-your-first-message">Send your first message <a class="heading-link" href="#send-your-first-message" aria-label="Link to: Send your first message"><span aria-hidden="true">#</span></a></h3>
-<ol>
-<li>Open the <strong>Control from other apps (OSC)</strong> card.</li>
-<li>Look at <strong>OSC port</strong>. lumap listens on 9000 from the start. If the card says that it is not listening, press
-<strong>Start listening</strong>.</li>
-<li>If the other program is on another device, such as a tablet, tick
-<strong>Accept messages from other devices on this network</strong>. Without it, only programs on this computer are heard.</li>
-<li>In the other program, type this computer's IP address and the port.</li>
-<li>Press <strong>Copy /cue/go</strong>, and paste it into the other program as the address to send.</li>
-<li>Send it.</li>
-</ol>
-<p>You should see the show go to its next <a class="term" data-term="cue" href="cues.html">cue</a>, and the number of messages on the card go up.</p>
-<p>lumap remembers the port. <strong>Stop listening</strong> closes it, and it stays closed until you start it again.</p>
-<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> with that tick, every device on the network can press <a class="term" data-term="go" href="cues.html">GO</a>, black out and start or stop a recording. Use it
-on a network that is yours, not on the guests' Wi-Fi.</p>
-</div>
-<h3 id="the-addresses-most-shows-use">The addresses most shows use <a class="heading-link" href="#the-addresses-most-shows-use" aria-label="Link to: The addresses most shows use"><span aria-hidden="true">#</span></a></h3>
-<div class="code-block"><button class="copy-button" type="button" data-copy="/cue/go&#10;/cue/opening/go&#10;/show/blackout 1&#10;/show/master 0.5&#10;/surface/wall-left/opacity 0.4">Copy</button><pre tabindex="0"><code class="language-text">/cue/go
-/cue/opening/go
-/show/blackout 1
+<p><a class="term" data-term="osc" href="../reference/glossary.html#osc">OSC</a> is how other programs send lumap small messages such as &quot;master
+to half&quot;. Show programs use it (<strong>QLab</strong> on a Mac, which runs sound, light and film from one list),
+so do apps with buttons and faders you lay out yourself on a tablet or phone (<strong>TouchOSC</strong>,
+<strong>Lemur</strong>), and so does <strong>Bitfocus Companion</strong>, the program for boxes of little buttons like the
+Stream Deck. (It has nothing to do with lumap's own <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a>.)</p>
+<p>The <em>Control from other apps (OSC)</em> card in Perform, Control: set the port and <em>Start
+listening</em> (lumap remembers it, 9000 at first), <em>Stop listening</em> to close it. A <strong>port</strong> is a numbered
+door of the computer: the other program must send to the number lumap listens on. It also asks for
+this computer's <strong>IP address</strong>, the number by which it is found on your network. On the same computer
+that is always <code>127.0.0.1</code>. The card says
+how many messages have changed something, and <em>Copy /cue/go</em> copies an address to try. <code>--osc-port</code> overrides the remembered port for one run (<code>0</code> disables).
+OSC keeps running when you open or start another show. Values that are not finite numbers
+(NaN, infinity) are refused. The card's <em>OSC addresses</em> list
+every address. One message per parameter, the first argument is the value; a message with no
+arguments means <code>true</code>.</p>
+<p>The ones most shows use:</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="/show/blackout 1&#10;/show/master 0.5&#10;/surface/wall-left/opacity 0.4&#10;/cue/go&#10;/cue/opening/go">Copy</button><pre tabindex="0"><code class="language-text">/show/blackout 1
 /show/master 0.5
-/surface/wall-left/opacity 0.4</code></pre></div>
-<p>The number after an address is the value. An address with nothing after it means &quot;yes&quot;. Some values are words, and a
-colour can be a <strong>hex colour</strong>: six letters and numbers for red, green and blue, such as <code>#F5A524</code> for amber. Every
-address, with an example, is in <a href="../reference/osc.html">OSC addresses</a>.</p>
-<h3 id="send-changes-back">Send changes back <a class="heading-link" href="#send-changes-back" aria-label="Link to: Send changes back"><span aria-hidden="true">#</span></a></h3>
-<p><strong>OSC feedback</strong> keeps the other side in step: when a value changes in lumap, the fader on the tablet moves too.</p>
-<ol>
-<li>In <strong>Send changes to (address:port)</strong>, type the other device's address and port, such as <code>192.168.1.20:9001</code>.</li>
-<li>Press <strong>Send changes back</strong>.</li>
-</ol>
-<p>To turn it off, empty the box and press the button again.</p>
+/surface/wall-left/opacity 0.4
+/cue/go
+/cue/opening/go</code></pre></div>
+<p>Some values are words, and a colour can be a <strong>hex colour</strong>: six letters and numbers for red, green
+and blue, such as <code>#F5A524</code> for amber.</p>
+<p>Every address, with its range and an example, is in <a href="../reference/osc.html">OSC addresses</a>.</p>
+<p><strong>OSC feedback</strong>: type <code>host:port</code> into <em>Send changes to (address:port)</em> on the OSC card and <em>Send
+changes back</em>.
+Every change (from the UI, cues, <a class="term" data-term="midi" href="#midi-learn">MIDI</a> or the remote) is sent back as the same address and
+value, so a TouchOSC or Lemur layout follows the app.</p>
 <h2 id="midi-learn">MIDI learn <a class="heading-link" href="#midi-learn" aria-label="Link to: MIDI learn"><span aria-hidden="true">#</span></a></h2>
-<p><strong>MIDI</strong> is the language that fader boxes, pads and keyboards speak. <strong>MIDI learn</strong> ties one of their controls to
-something in lumap.</p>
 <ol>
-<li>Plug the controller in, and open the <strong>MIDI</strong> card.</li>
-<li>Press the <strong>Connect</strong> button that shows its name. If there is none, press <strong>Refresh MIDI ports</strong>.</li>
-<li>Choose a <strong>Learn target</strong>: what the control is to move.</li>
-<li>Press <strong>Learn fader</strong>, <strong>Learn button</strong> or <strong>Learn switch</strong>.</li>
-<li>Move or press the control.</li>
+<li>The MIDI card in Perform, <em>Control</em>. The ports list themselves every few seconds
+(<em>Refresh MIDI ports</em> lists them at once): a controller that is plugged in gets a
+<strong>Connect</strong> button of its own, or pick one and <em>Open MIDI port</em> (saved in settings). A port
+that does not open, or a controller pulled out since, is said on the card, on the bar across
+Perform and in the check before going live. Plugged in again, the controller is opened
+again by itself (in a live show too) and the status line says so; one you disconnected
+by hand stays closed.</li>
+<li>Pick a <strong>Learn target</strong> (master, <a class="term" data-term="blackout" href="cues.html">blackout</a>, <a class="term" data-term="go" href="cues.html">GO</a>, stop, the music and ambient levels, every
+<a class="term" data-term="cue" href="cues.html">cue</a>, every surface's opacity and every projector's brightness), or
+type any <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> in <em>Learn address</em> under <em>Details: any address</em> (<em>MIDI learn opacity</em> in a surface <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> fills it
+in). <em>Fader from</em> and <em>Fader to</em> are the values at the bottom and the top of the fader's
+travel: 0.2 to 0.8 keeps a level between those, and a <em>from</em> above the <em>to</em> turns the fader
+upside down. Then <strong>Learn fader</strong> (0-127 scaled over that range), <strong>Learn button</strong> (sends
+<code>true</code> on press, for GO and restart) or <strong>Learn switch</strong> (<code>true</code> on press, <code>false</code> on
+release, for blackout and visibility).
+Learning still waiting when the show goes live learns nothing, as the show is locked: the
+control you press does what it is already mapped to.</li>
+<li>Move the control. The mapping is saved in the project. Each mapped control has a row: a
+fader's range can be changed there, and <em>Forget</em> removes that one control and leaves any
+other control on the same address alone.</li>
 </ol>
-<p>You should see the control in the list under &quot;Mapped controls&quot;. It is saved in the show.</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: MIDI learn"><table class="api-table">
-<thead><tr><th scope="col">Kind</th><th scope="col">Use it for</th></tr></thead>
-<tbody>
-<tr><td><strong>Learn fader</strong></td><td>Levels, such as Master. <strong>Fader from</strong> and <strong>Fader to</strong> set the values at its two ends</td></tr>
-<tr><td><strong>Learn button</strong></td><td>Things that happen once, such as <a class="term" data-term="go" href="cues.html">GO</a></td></tr>
-<tr><td><strong>Learn switch</strong></td><td>Things that are on while you hold it, such as <a class="term" data-term="blackout" href="cues.html">Blackout</a></td></tr>
-</tbody></table></div>
-<p><strong>Forget</strong> removes one control. <strong>Cancel learn</strong> stops waiting for one. For something that is not in the list, open
-<em>Details: any address</em> and type its <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> in <strong>Learn address</strong>.</p>
-<p>If the controller is pulled out, lumap connects it again by itself when it is back, also during a show. One you
-disconnected yourself stays off.</p>
-<h2 id="the-quick-way-right-click">The quick way: right-click <a class="heading-link" href="#the-quick-way-right-click" aria-label="Link to: The quick way: right-click"><span aria-hidden="true">#</span></a></h2>
-<p>Right-click a slider or a switch, such as <strong>Master</strong> or a surface's opacity.</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The quick way: right-click"><table class="api-table">
-<thead><tr><th scope="col">Choose</th><th scope="col">What it does</th></tr></thead>
-<tbody>
-<tr><td><strong>Reset to default</strong></td><td>Puts the value back</td></tr>
-<tr><td><strong><a class="term" data-term="midi-learn" href="#midi-learn">MIDI Learn</a></strong></td><td>Waits for a control and ties it to this slider</td></tr>
-<tr><td><strong>Camera Learn (zone / gesture)</strong></td><td>Ties it to a place in the room or a sign with the hand</td></tr>
-<tr><td><strong>Clear MIDI binding</strong>, <strong>Clear Camera binding</strong></td><td>Unties it, when something is tied to it</td></tr>
-<tr><td><strong>Copy OSC path</strong></td><td>Copies its address for another program</td></tr>
-</tbody></table></div>
-<p>On <strong>Master</strong> there are three more: <strong>Master to 0% (black)</strong>, <strong>Fade master to black</strong> and <strong>Fade master back</strong>. The
-fades take three seconds and work during a show too. A hand on the fader stops them.</p>
-<p>On <strong>Blackout</strong>, <strong><a class="term" data-term="hold-the-wall" href="../get-started/top-bar.html#hold-wall">Hold the wall</a></strong> freezes the picture and <strong>Let it follow again</strong> lets it go.</p>
-<p>While the show is live, nothing new can be tied.</p>
+<p>Quicker: right-click any parameter slider or switch (Master, Music level, a surface's
+Opacity, Level and Visible, a projector's colour and blend, a source's speed, a <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>'s
+tuning, the ambient brightness and each piece's and layer's, and the sliders of a banner, a
+glow, a pet, an illusion, a <a class="term" data-term="widget" href="../design/widgets.html">widget</a> and the status and now-playing panels) for <strong>Reset to default</strong> (one undo step), <strong>MIDI Learn</strong> (over the slider's own
+range), <strong>Camera Learn (zone / gesture)</strong>, <em>Clear MIDI binding</em> and <em>Clear Camera binding</em>
+when something is tied to it, and <strong>Copy OSC path</strong>. Master's menu also has <em>Master to 0%
+(black)</em>, and both it and the top bar's <em>Blackout</em> button (with <em>Toggle blackout</em>, <em><a class="term" data-term="hold-the-wall" href="../get-started/top-bar.html#hold-wall">Hold
+the wall</a></em> and <em>Master to 0%</em>) have <em>Fade master to black</em> and <em>Fade master back</em>: Master
+down over three seconds and back to where it was, live in <a class="term" data-term="show-mode" href="go-live.html">show mode</a>, stopped wherever it is by
+a hand on the fader. The <a class="term" data-term="output-pill" href="../get-started/top-bar.html">output pill</a> has <em>Open all placed windows</em>, <em>Identify all</em> and <em>Stage
+Layout</em>.</p>
 <h2 id="undo-and-what-is-moved-live">Undo and what is moved live <a class="heading-link" href="#undo-and-what-is-moved-live" aria-label="Link to: Undo and what is moved live"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Undo takes back what you edited.</strong> A value that a controller, a phone or a <a class="term" data-term="cue" href="cues.html">cue</a> has moved since stays where it is
-now. Redo does the same.</p>
-<p>So you can undo a surface you added an hour ago, and this evening's faders stay where the hands on them left them. The
-status line says so: <em>Undone. Logo opacity stays as it was set live.</em> A film that plays goes on playing.</p>
-<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
-<ul>
-<li><a href="../reference/troubleshooting.html#osc-messages-do-not-arrive">OSC messages do not arrive</a></li>
-<li><a href="../reference/troubleshooting.html#a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering</a></li>
-</ul>
+<p><strong>Undo takes back what you edited. A value that a controller, a phone, the desk or a cue has moved
+since stays where it is now.</strong> Redo does the same.</p>
+<p>So you can undo a surface you added an hour ago, and the faders of this evening stay where the hands
+on them left them. If you set a value yourself and a controller moved it after that, Undo leaves it
+too, and the status line says so: <em>Undone. Logo opacity stays as it was set live.</em> If you set it after
+the controller did, it is your edit, and Undo puts it back to where the controller had it. A film
+that plays goes on playing.</p>
+<p>What a <a class="term" data-term="cue" href="cues.html">cue</a> set goes with the cue: undo the step that made the cue (<em>Make the show</em>, for one), and what
+it had set goes back too, unless a hand or another cue has moved it since.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="../reference/osc.html">OSC addresses</a><span>Every message lumap answers and sends, with its range and an example.</span></li>
-            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a><span>Every key lumap knows, grouped by where it works.</span></li>
             <li><a href="../interactive/phone-remote.html">Phone remote</a><span>Run the show from a phone: scan a code, and choose what that phone may do.</span></li>
-            <li><a href="console.html">The Perform console</a><span>Every button you run the show with, and why one is greyed out.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="show-maker.html"><span>Previous</span>The show maker</a>

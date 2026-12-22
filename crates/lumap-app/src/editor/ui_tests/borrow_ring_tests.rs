@@ -90,15 +90,6 @@ impl Rig {
             if let Some(wall) = shown(self.editor()) {
                 *self.seen.lock().unwrap() = Bench::default().picture(wall, held.as_ref());
             }
-            if let Some(f) = shown(self.editor()) {
-                eprintln!(
-                    "BRWDBG wall t={:.3} {}x{} mid={:?}",
-                    self.editor().sources.time(),
-                    f.width,
-                    f.height,
-                    f.pixel(i64::from(f.width / 2), i64::from(f.height / 2))
-                );
-            }
             self.camera.advance();
             self.h.step();
             std::thread::sleep(Duration::from_millis(30));
@@ -143,7 +134,6 @@ fn the_tile_puts_a_ring_up_and_the_thing_held_in_it_colours_the_wall() {
         shown(e).is_some_and(|f| blue(f.pixel(i64::from(f.width / 2), i64::from(f.height / 2))))
     });
 
-    eprintln!("BRWDBG RESHAPE");
     // Another shape of the same wall keeps the colour: it does not go back to a yellow one.
     r.h.state_mut().editor.edit(|p| {
         let mut half = Quad::full_frame();
@@ -151,9 +141,13 @@ fn the_tile_puts_a_ring_up_and_the_thing_held_in_it_colours_the_wall() {
         half.corners[2].x = 0.5;
         p.surfaces[0].warp = WarpKind::Quad(half);
     });
-    // Drawn at the new shape.
+    // Drawn at the new shape, and blue in every picture until then.
     r.until(None, |e| {
-        shown(e).is_some_and(|f| f.width < f.height * 3 / 2)
+        shown(e).is_some_and(|f| {
+            let px = f.pixel(i64::from(f.width / 2), i64::from(f.height / 2));
+            assert!(blue(px), "{px:?} at {} by {}", f.width, f.height);
+            f.width < f.height * 3 / 2
+        })
     });
     assert!(blue(r.middle()), "{:?}", r.middle());
 

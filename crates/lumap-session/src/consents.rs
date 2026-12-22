@@ -428,7 +428,7 @@ fn read_book(dir: &Path) -> Found {
 pub(crate) fn wait_for_lock(
     path: &Path,
     wait: std::time::Duration,
-) -> Result<std::fs::File, String> {
+) -> Result<crate::folders::Held, String> {
     let start = std::time::Instant::now();
     loop {
         match crate::folders::hold_lock(path) {

@@ -24,7 +24,8 @@
 //! lumap of its own, and a test build's lock is inside its own sandbox.
 
 use lumap_control::hand_over;
-use std::fs::{File, TryLockError};
+use lumap_session::folders::Held;
+use std::fs::TryLockError;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -53,7 +54,7 @@ pub const ALREADY_OPEN_CODE: u8 = 4;
 #[derive(Debug)]
 pub enum Start {
     /// This is the only lumap: keep the file open for as long as the editor runs.
-    Only(File),
+    Only(Held),
     /// Another lumap holds the lock.
     AlreadyOpen,
     /// The marker could not be made or opened (no settings folder, a read-only one): lumap
@@ -93,7 +94,7 @@ pub fn take(marker: Option<&Path>, wait: Duration) -> Start {
 /// started without the lock has it filled in by [`take_later`] once the lumap before ends.
 #[derive(Debug)]
 pub struct Guard {
-    slot: Arc<Mutex<Option<File>>>,
+    slot: Arc<Mutex<Option<Held>>>,
 }
 
 /// True once this process holds the lock (see [`alone`]).
@@ -131,7 +132,7 @@ pub fn alone() -> Result<(), &'static str> {
 }
 
 impl Guard {
-    fn with(file: Option<File>) -> Self {
+    fn with(file: Option<Held>) -> Self {
         if file.is_some() {
             HELD.store(true, Ordering::Relaxed);
         }
@@ -204,7 +205,7 @@ fn take_later(marker: PathBuf, guard: &Guard) {
     }
 }
 
-fn keep_asking(marker: &Path, slot: &Weak<Mutex<Option<File>>>) {
+fn keep_asking(marker: &Path, slot: &Weak<Mutex<Option<Held>>>) {
     loop {
         std::thread::sleep(POLL);
         let Some(slot) = slot.upgrade() else {

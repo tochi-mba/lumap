@@ -21,6 +21,11 @@ On a stage that is a jump nobody asked for.
 - `state/undo_live.rs` is the one place. It remembers the addresses moved live. After a step it
   compares the show of a moment ago with the show as the step had left it; a remembered value that
   differs came later, and is put back. So a value edited after a live move goes back like any other.
+- What a cue moved last goes with that cue: when Undo takes the cue away (*Make the show*, run and
+  then undone), the value goes back to what the step says, also when another cue names it. The
+  cue's id is remembered beside the address while the show is open, never in the show's file. A hand
+  on the value since makes it an ordinary live value again. Redo of a step that deletes a cue leaves
+  the wall as it is, as deleting it did.
 - When the step itself would have changed a value that is kept, the status line says it stays.
 - A value of a thing that goes with the step waits aside and comes back with it, until a new edit
   is made. A renamed surface, projector or content keeps its live values under its other name.
@@ -37,6 +42,6 @@ On a stage that is a jump nobody asked for.
 ## Consequences
 
 - A new way for something outside to write a value goes through `handle_control`, or calls
-  `note_live_values`.
+  `note_live_values` (`note_cue_values` when a cue wrote it).
 - Undo on a value that was moved live since seems to do nothing: that is why it is said.
 - Two extra copies of the show for each Undo, never while playing.
