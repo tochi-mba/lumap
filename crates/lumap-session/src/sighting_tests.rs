@@ -362,12 +362,20 @@ fn going_live_takes_the_aiming_squares_off_with_nobody_ticking_them() {
 }
 
 /// A camera six pictures behind whose view lies `pan` pixels left of the wall it should see.
-fn turning_camera(name: &str, shown: &Shown, pan: &Arc<Mutex<i32>>) -> FakeCamera {
+/// A `cushion` stands in the light at the lower right of the wall.
+fn turning_camera(
+    name: &str,
+    shown: &Shown,
+    pan: &Arc<Mutex<i32>>,
+    cushion: &Arc<Mutex<bool>>,
+) -> FakeCamera {
     let (shown, pan) = (Arc::clone(shown), Arc::clone(pan));
+    let cushion = Arc::clone(cushion);
     FakeCamera::stepped(
         vec![CameraInfo::new(name, name)],
         Arc::new(move |n| {
             let pan = *pan.lock().unwrap();
+            let cushion = *cushion.lock().unwrap();
             let on = {
                 let shown = shown.lock().unwrap();
                 let at = (n as usize).checked_sub(6);
@@ -380,7 +388,9 @@ fn turning_camera(name: &str, shown: &Shown, pan: &Arc<Mutex<i32>>) -> FakeCamer
                     // The place in the room this pixel sees; the wall is at 32..96 of it.
                     let there = (x as i32 - pan + 1000) as u32;
                     let mut v = room(there, y) + grain;
-                    let on_wall = (1032..1096).contains(&there) && (18..54).contains(&y);
+                    let on_wall = (1032..1096).contains(&there)
+                        && (18..54).contains(&y)
+                        && !(cushion && there >= 1074 && y >= 36);
                     if let Some(f) = on.as_ref().filter(|_| on_wall) {
                         let (px, py) = ((there - 1032) * f.width / 64, (y - 18) * f.height / 36);
                         v += f64::from(f.rgba[((py * f.width + px) * 4) as usize]) * 0.5;
@@ -408,7 +418,7 @@ fn doing_what_the_wall_says_leads_from_the_sofa_to_got_it() {
     let shown = Shown::default();
     let (pan, name) = (Arc::new(Mutex::new(200)), "aim-turning");
     let rig = Arc::new(FakeRig::new(vec![
-        turning_camera(name, &shown, &pan),
+        turning_camera(name, &shown, &pan, &Arc::default()),
         camera("aim-idle", &shown, false),
     ]));
     let mut hub = CameraHub::new(Arc::clone(&rig) as Arc<_>);
@@ -471,5 +481,45 @@ fn doing_what_the_wall_says_leads_from_the_sofa_to_got_it() {
     // The delay is known by the second stop: two seconds of holding still are enough there.
     assert_eq!(waits.len(), 2, "{waits:?}");
     assert!(waits[1] < 4.0, "{waits:?}");
+    assert_eq!(editor.sees_wall(name), Sees::All);
+}
+
+#[test]
+fn a_cushion_in_the_light_is_named_for_as_long_as_it_stands_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = editor(dir.path());
+    let proj = editor.project.outputs[0].id.clone();
+    let shown = Shown::default();
+    let (cushion, name) = (Arc::new(Mutex::new(true)), "aim-cushion");
+    let rig = Arc::new(FakeRig::new(vec![
+        turning_camera(name, &shown, &Arc::default(), &cushion),
+        camera("aim-idle-too", &shown, false),
+    ]));
+    let mut hub = CameraHub::new(Arc::clone(&rig) as Arc<_>);
+    let start = Instant::now();
+    assert!(eventually(|| hub.ensure(name, start).is_some()));
+    editor.start_wall_aim(vec![name.into()], &[proj], Vec::new(), start);
+
+    let (mut now, mut finished, mut named) = (start, false, 0);
+    for step in 0..500 {
+        if step_aim(&mut editor, &mut hub, &rig, &shown, now) {
+            finished = true;
+            break;
+        }
+        let guide = &editor.sightings.aim_status().unwrap().primary;
+        // Twenty seconds: through many looks at the wall with its own marks on it.
+        if step < 300 {
+            if guide.kind != sighting::AimKind::Searching {
+                assert_eq!(guide.words, "Something in the light", "{guide:?}");
+                assert!(guide.detail.contains("lower right"), "{}", guide.detail);
+                named += 1;
+            }
+        } else {
+            *cushion.lock().unwrap() = false;
+        }
+        now += Duration::from_millis(66);
+    }
+    assert!(named > 150, "{named}");
+    assert!(finished, "taken away, it is Got it and over");
     assert_eq!(editor.sees_wall(name), Sees::All);
 }

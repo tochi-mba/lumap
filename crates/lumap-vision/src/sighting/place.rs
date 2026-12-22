@@ -79,8 +79,27 @@ pub(super) enum Found {
     Unclear,
 }
 
+/// Where the projection lay when it was last read, for a wall that has marks drawn on it since.
+pub(super) struct Before {
+    /// `0..=1` both ways.
+    pub(super) corners: [Vec2; 4],
+    pub(super) turn: Turn,
+    pub(super) squares: [Square; SQUARES],
+}
+
 /// Lays `patchwork` over `follow`. `aspect` is the picture's width over its height.
 pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Found {
+    lay_again(follow, patchwork, aspect, None)
+}
+
+/// [`lay`] for a wall read `before`. Marks hide part of the squares, so what is left fits other
+/// places nearly as well: the place from before stands until another one fits clearly better.
+pub(super) fn lay_again(
+    follow: &Follow,
+    patchwork: &Patchwork,
+    aspect: f64,
+    before: Option<&Before>,
+) -> Found {
     let spots = Spots::new(&follow.how, &follow.skip);
     // One spot is this much wider than it is high.
     let wide = aspect * DOWN as f64 / ACROSS as f64;
@@ -88,11 +107,30 @@ pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Found 
         .map(|turn| refine(roughly(&spots, patchwork, turn, wide), &spots, patchwork))
         .collect();
     fits.sort_by(|a, b| b.score.total_cmp(&a.score));
-    let (best, next) = (fits[0], fits[1]);
+    let next = fits[1].score;
+    let (best, held) = match before {
+        Some(b) => {
+            let quad = b
+                .corners
+                .map(|p| Vec2::new(p.x * ACROSS as f64, p.y * DOWN as f64));
+            let score = leaning(&spots, patchwork, &quad);
+            let same = Fit {
+                quad,
+                turn: b.turn,
+                score,
+            };
+            if score + CLEARLY > fits[0].score {
+                (same, Some(&b.squares))
+            } else {
+                (fits[0], None)
+            }
+        }
+        None => (fits[0], None),
+    };
     if best.score < FITS {
         return Found::Nothing;
     }
-    let squares = squares(&best, &spots, patchwork);
+    let squares = squares(&best, &spots, patchwork, held);
     let in_view = squares.iter().filter(|s| **s != Square::OutOfView).count();
     let seen = squares.iter().filter(|s| **s == Square::Seen).count();
     if seen < FEWEST {
@@ -105,7 +143,7 @@ pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Found 
         None if seen >= ENOUGH => {}
         _ => return Found::Unclear,
     }
-    let sure = in_view >= ENOUGH && best.score - next.score >= CLEARLY;
+    let sure = in_view >= ENOUGH && fits[0].score - next >= CLEARLY;
     Found::Laid(Laid {
         squares,
         off: off(&best.quad),
@@ -318,8 +356,14 @@ fn refine(rough: Fit, spots: &Spots<'_>, patchwork: &Patchwork) -> Fit {
     fit
 }
 
-/// What became of each square.
-fn squares(fit: &Fit, spots: &Spots<'_>, patchwork: &Patchwork) -> [Square; SQUARES] {
+/// What became of each square. One that is in view but mostly under the marks on the wall is what
+/// it was `before`, or else seen: marks are no reason to say that something stands in the light.
+fn squares(
+    fit: &Fit,
+    spots: &Spots<'_>,
+    patchwork: &Patchwork,
+    before: Option<&[Square; SQUARES]>,
+) -> [Square; SQUARES] {
     let mut out = [Square::OutOfView; SQUARES];
     let Ok(map) = Homography::unit_square_to(fit.quad) else {
         return out;
@@ -346,13 +390,19 @@ fn squares(fit: &Fit, spots: &Spots<'_>, patchwork: &Patchwork) -> [Square; SQUA
                 }
             }
         }
-        if inside >= 13.0 && unmasked >= 4.0 {
-            *state = if follows * patchwork.sign(square) / unmasked >= 0.35 {
-                Square::Seen
-            } else {
-                Square::Dark
-            };
+        if inside < 13.0 {
+            continue;
         }
+        *state = if unmasked >= 4.0 && follows * patchwork.sign(square) / unmasked >= 0.35 {
+            Square::Seen
+        } else if unmasked >= 13.0 {
+            Square::Dark
+        } else {
+            before
+                .map(|b| b[square])
+                .filter(|s| *s != Square::OutOfView)
+                .unwrap_or(Square::Seen)
+        };
     }
     out
 }

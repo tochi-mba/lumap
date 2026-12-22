@@ -6,8 +6,8 @@
 //! camera-perspective arrow after ~2 s of holding still once the delay is known, and leaves
 //! steady wall overlays (dots, rings, arrow, words) out of the rhythm sum.
 
-use super::follow::Series;
-use super::place::{self, Found, Laid};
+use super::follow::{Follow, Series};
+use super::place::{self, Before, Found, Laid};
 use super::{
     Answer, Doubt, Judge, Look, Patchwork, Sighting, Square, Turn, ACROSS, COLS, DOWN, FLOOR,
     MAX_DELAY, ROUND, ROWS, SPOTS, SQUARES,
@@ -379,6 +379,8 @@ pub struct AimJudge {
     motion_deltas: VecDeque<(f64, f32)>,
     moving_until: f64,
     still_since: Option<f64>,
+    /// When the marks on the wall last changed.
+    redrawn_at: f64,
     last_judged_at: f64,
     last_guide: AimGuide,
     raw_turn: Option<Turn>,
@@ -396,6 +398,7 @@ impl AimJudge {
             motion_deltas: VecDeque::new(),
             moving_until: -1.0,
             still_since: None,
+            redrawn_at: 0.0,
             last_judged_at: -1.0,
             last_guide: AimGuide::searching(),
             raw_turn: None,
@@ -444,6 +447,22 @@ impl AimJudge {
             }
         } else {
             self.still_since.get_or_insert(at);
+        }
+    }
+
+    /// Tells the judge that the marks on the wall changed at `at` seconds. A mark that comes or
+    /// goes is a jump in brightness that does not follow the rhythm: pictures from before it
+    /// would make lit squares look as if something stood in the light.
+    pub fn redrawn(&mut self, at: f64) {
+        self.redrawn_at = at;
+    }
+
+    /// Starts a judge on a wall that still shows `guide` from the round before.
+    #[must_use]
+    pub fn after(patchwork: Patchwork, guide: &AimGuide) -> Self {
+        Self {
+            last_guide: guide.clone(),
+            ..Self::new(patchwork)
         }
     }
 
@@ -508,7 +527,8 @@ impl AimJudge {
         let best = series.best_up_to(cap);
         let floor = best.floor();
         if best.both_ways() && now >= FIRST_WINDOW + best.delay {
-            match place::lay(&best, &self.judge.patchwork, self.judge.aspect) {
+            let (best, found) = self.lay(&self.judge.looks, best);
+            match found {
                 Found::Laid(laid) => {
                     self.known_delay = Some(best.delay);
                     self.first_settled = true;
@@ -539,7 +559,9 @@ impl AimJudge {
     }
 
     fn judge_settled(&mut self, now: f64, skip: &[bool]) -> Option<AimGuide> {
-        let still_start = self.still_since?;
+        // The camera shows new marks only its delay later.
+        let settled = self.redrawn_at + self.known_delay.unwrap_or(0.0);
+        let still_start = self.still_since?.max(settled);
         let span = now - still_start;
         if span < SETTLE_WINDOW {
             return (self.last_guide.kind != AimKind::Searching).then(|| self.last_guide.clone());
@@ -571,7 +593,7 @@ impl AimJudge {
         let floor = best.floor();
         let ready_for_no_delay = self.known_delay.is_some() || span >= FIRST_WINDOW + best.delay;
         if best.both_ways() && ready_for_no_delay {
-            if let Found::Laid(laid) = place::lay(&best, &self.judge.patchwork, self.judge.aspect) {
+            if let (best, Found::Laid(laid)) = self.lay(&window, best) {
                 if self.known_delay.is_none() {
                     self.known_delay = Some(best.delay);
                 }
@@ -596,6 +618,42 @@ impl AimJudge {
                 });
         }
         Some(self.finish_no_signal(floor))
+    }
+
+    /// Lays the squares over what follows the rhythm in `looks`. The marks on the wall were left
+    /// out where the projection was last; when it turns out to lie elsewhere (the camera was
+    /// turned, or it is found for the first time) they are left out there and it is laid again.
+    fn lay(&self, looks: &VecDeque<Look>, mut best: Follow) -> (Follow, Found) {
+        let last = &self.last_guide;
+        let before = match (last.corners, last.squares, self.raw_turn) {
+            (Some(corners), Some(squares), Some(turn)) if self.overlay_active => Some(Before {
+                corners,
+                turn,
+                squares,
+            }),
+            _ => None,
+        };
+        let lay = |best: &Follow| {
+            let (patchwork, aspect) = (&self.judge.patchwork, self.judge.aspect);
+            place::lay_again(best, patchwork, aspect, before.as_ref())
+        };
+        let mut found = lay(&best);
+        let mut masked = last.corners;
+        for _ in 0..2 {
+            let Found::Laid(laid) = &found else { break };
+            if !self.overlay_active || masked.is_some_and(|m| same_place(&m, &laid.corners)) {
+                break;
+            }
+            masked = Some(laid.corners);
+            let skip = self.mask_at(masked);
+            let follow = Series::new_masked(looks, &skip).best_around(best.delay, 0.04);
+            let again = lay(&follow);
+            if !matches!(again, Found::Laid(_)) {
+                break;
+            }
+            (best, found) = (follow, again);
+        }
+        (best, found)
     }
 
     fn store_laid(&mut self, laid: Laid, delay: f64, floor: f64) -> AimGuide {
@@ -634,11 +692,16 @@ impl AimJudge {
     /// Spots covered by steady wall overlays (dots, rings, arrow, words) so they are left out of
     /// the rhythm sum.
     fn skip_mask(&self) -> Vec<bool> {
+        self.mask_at(self.last_guide.corners)
+    }
+
+    /// [`Self::skip_mask`] for a projection with these corners in the camera's picture.
+    fn mask_at(&self, corners: Option<[Vec2; 4]>) -> Vec<bool> {
         let mut skip = vec![false; SPOTS];
         if !self.overlay_active {
             return skip;
         }
-        let Some(corners) = self.last_guide.corners else {
+        let Some(corners) = corners else {
             return skip;
         };
         let Ok(map) = Homography::unit_square_to(corners) else {
@@ -647,18 +710,44 @@ impl AimJudge {
         let has_squares = self.last_guide.squares.is_some();
         let has_banner =
             !self.last_guide.words.is_empty() || self.last_guide.arrow != AimArrow::None;
+        // Half the board of words and the border, as `render.rs` draws them on a 16:9 wall.
+        let board = match (self.last_guide.kind, self.last_guide.arrow) {
+            (AimKind::NoSignal, _) => (0.39, 0.17),
+            (_, AimArrow::None) => (0.26, 0.09),
+            _ => (0.26, 0.14),
+        };
+        let border = (0.02, 0.035);
         for (spot, slot) in skip.iter_mut().enumerate().take(SPOTS) {
-            let cam_p = Vec2::new(
-                ((spot % ACROSS) as f64 + 0.5) / ACROSS as f64,
-                ((spot / ACROSS) as f64 + 0.5) / DOWN as f64,
-            );
-            let Some(proj) = map.unmap(cam_p) else {
+            // Every spot a mark touches is left out: one that is half under it shows half the light.
+            let (x, y) = ((spot % ACROSS) as f64, (spot / ACROSS) as f64);
+            let at = |dx: f64, dy: f64| {
+                map.unmap(Vec2::new((x + dx) / ACROSS as f64, (y + dy) / DOWN as f64))
+            };
+            let (Some(proj), Some(a), Some(b), Some(c), Some(d)) = (
+                at(0.5, 0.5),
+                at(0.0, 0.0),
+                at(1.0, 0.0),
+                at(1.0, 1.0),
+                at(0.0, 1.0),
+            ) else {
                 continue;
             };
-            if !(0.0..=1.0).contains(&proj.x) || !(0.0..=1.0).contains(&proj.y) {
+            let (left, right) = ends([a.x, b.x, c.x, d.x]);
+            let (top, bottom) = ends([a.y, b.y, c.y, d.y]);
+            if right <= 0.0 || left >= 1.0 || bottom <= 0.0 || top >= 1.0 {
                 continue;
             }
-            if has_banner && (0.24..=0.76).contains(&proj.x) && (0.38..=0.62).contains(&proj.y) {
+            let on_border = self.last_guide.border_signal
+                && (left < border.0
+                    || right > 1.0 - border.0
+                    || top < border.1
+                    || bottom > 1.0 - border.1);
+            let on_board = has_banner
+                && right > 0.5 - board.0
+                && left < 0.5 + board.0
+                && bottom > 0.5 - board.1
+                && top < 0.5 + board.1;
+            if on_border || on_board {
                 *slot = true;
                 continue;
             }
@@ -676,6 +765,22 @@ impl AimJudge {
         }
         skip
     }
+}
+
+/// The least and the most of four numbers.
+fn ends(of: [f64; 4]) -> (f64, f64) {
+    of.iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(least, most), v| {
+            (least.min(*v), most.max(*v))
+        })
+}
+
+/// Whether two readings of the corners are the same place to within a spot, which is as fine as
+/// marks are left out.
+fn same_place(a: &[Vec2; 4], b: &[Vec2; 4]) -> bool {
+    a.iter().zip(b).all(|(a, b)| {
+        (a.x - b.x).abs() * ACROSS as f64 <= 1.0 && (a.y - b.y).abs() * DOWN as f64 <= 1.0
+    })
 }
 
 fn median_spot_delta(a: &[f32], b: &[f32], skip: &[bool]) -> f32 {

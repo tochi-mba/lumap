@@ -89,6 +89,8 @@ pub struct AimSession {
     began: Option<Instant>,
     got_it_since: Option<Instant>,
     last_draw: Option<(i32, u64)>,
+    /// Which answer's marks are on the wall ([`AimStatus::change_seq`]).
+    last_marks: Option<u64>,
     level: u8,
     watching: Vec<AimWatching>,
     open_before: Vec<String>,
@@ -144,6 +146,7 @@ impl AimSession {
             began: None,
             got_it_since: None,
             last_draw: None,
+            last_marks: None,
             level: GENTLE_LEVEL,
             watching: Vec::new(),
             open_before,
@@ -219,8 +222,13 @@ impl AimSession {
         if self.last_draw != Some((shade, self.status.change_seq)) {
             self.last_draw = Some((shade, self.status.change_seq));
             let overlay = primary_guide.kind != AimKind::Searching;
+            let redrawn = self.last_marks != Some(self.status.change_seq);
+            self.last_marks = Some(self.status.change_seq);
             for w in &mut self.watching {
                 w.judge.set_overlay_active(overlay);
+                if redrawn {
+                    w.judge.redrawn(at);
+                }
             }
             show_aim(
                 editor,
@@ -268,7 +276,7 @@ impl AimSession {
         });
         if (drawn || waited >= WINDOW_WAIT) && (ready || waited >= START_WAIT) {
             self.began = Some(now);
-            self.last_draw = None;
+            (self.last_draw, self.last_marks) = (None, None);
             if self.watching.is_empty() {
                 self.watching = self
                     .cameras
@@ -412,7 +420,7 @@ impl AimWatching {
     }
 
     fn reset_for_level(&mut self, patchwork: Patchwork) {
-        self.judge = AimJudge::new(patchwork);
+        self.judge = AimJudge::after(patchwork, &self.guide);
         self.asked = 0.0;
         self.thinking = None;
     }
@@ -540,6 +548,7 @@ impl Sightings {
             began: None,
             got_it_since: None,
             last_draw: None,
+            last_marks: None,
             level: GENTLE_LEVEL,
             watching: Vec::new(),
             open_before: editor_open_outputs,
