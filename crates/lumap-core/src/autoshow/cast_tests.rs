@@ -194,6 +194,19 @@ fn a_door_that_is_the_biggest_thing_still_waits_and_another_carries_the_quiet_pa
 }
 
 #[test]
+fn a_door_that_is_all_its_projector_has_is_lit_in_every_scene() {
+    let mut p = demo_project();
+    p.surfaces.retain(|s| s.id != "wall-right");
+    p.surfaces[1].nicknames = vec!["the door".into()];
+    assert_eq!(part(&p, "logo"), SurfacePart::Star);
+    build(&mut p, 64.0, Some(&score(false))).unwrap();
+    for cue in p.cues.iter().filter(|c| !c.is_hit() && c.name != "Dark") {
+        assert!(lights(cue, "logo"), "{} leaves it black", cue.id);
+        assert!(lights(cue, "wall-left"), "{} leaves the wall black", cue.id);
+    }
+}
+
+#[test]
 fn a_made_show_leaves_clutter_dark_and_turns_off_what_was_on_it() {
     let mut p = room(&[WALL, CABLES]);
     build(&mut p, 60.0, None).unwrap();

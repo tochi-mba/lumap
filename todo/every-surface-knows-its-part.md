@@ -26,7 +26,8 @@ the scan knows of still gets looks. Give `make`, `build_keeping`, `build_party` 
 in `autoshow/` a `parts: &BTreeMap<String, SurfacePart>` after `soft`, use it in `canvases` in
 place of its own cast, and pass `&self.surface_parts()` where `soft` is passed today:
 `finish_show` in `state/music.rs`, `state/rebuild_song.rs` and `state/new_show/party.rs` (two
-calls). The inspector's line then has to say the same, without measuring on every frame.
+calls). `state/music.rs` was held by the second crew on 2026-12-22: ask first. The inspector's
+line then has to say the same, without measuring on every frame.
 
 **Done when.** A session test puts a scan with clutter over a box, calls `make_show`, and finds no
 made layer on the box.

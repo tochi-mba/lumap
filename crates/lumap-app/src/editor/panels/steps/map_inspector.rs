@@ -535,7 +535,7 @@ fn part_line(ui: &mut egui::Ui, editor: &Editor, id: &str) {
     if let Some(part) = parts.get(id) {
         ui.label(format!("Part in a made show: {}", part.label()))
             .on_hover_text(format!(
-                "{} lumap tells it from the surface's names, size and shape.",
+                "{} lumap guesses it from the surface's names (in English), size and shape.",
                 part.say()
             ));
     }

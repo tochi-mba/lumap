@@ -28,6 +28,7 @@ Written 2026-12-22. Not built, not run.
 - `a_card_measures_in_heights_of_the_picture`
 - `a_made_show_keeps_the_star_dark_until_the_first_big_part`
 - `a_door_that_is_the_biggest_thing_still_waits_and_another_carries_the_quiet_part`
+- `a_door_that_is_all_its_projector_has_is_lit_in_every_scene` (added by the second reader)
 - `a_made_show_leaves_clutter_dark_and_turns_off_what_was_on_it`
 
 `cargo nextest run -p lumap-session surface_parts`
@@ -77,3 +78,38 @@ Existing tests this change could move: all of `autoshow::` in lumap-core, `music
 ## Changelog line
 
 Every surface has a part (Stage, Star, Chorus, Line, Spark, Reading place or Keep dark), shown in its inspector: a made show keeps the Star, such as a door, dark until the first big part of the music, and puts no looks on what is best kept dark.
+
+## Second reading
+
+Read on 2026-12-22 against the source, not built. Every name, signature, field, import and struct literal the change
+uses was looked up; the numbers in the tests were worked by hand.
+
+Fixed: the guide and the inspector's hover said "tells" where lumap guesses (English words only, sizes tried in no
+room) and "no looks at all" where a look on the wall behind and room effects still cross the surface; one test added
+for a door alone on its projector, lit in every scene.
+
+What was checked:
+- `autoshow/mod.rs` is touched in: the `mod`/`pub use` lines, `Canvas`, `canvases`, `Stage` (one field), the new
+  `Stage::is_lit`, `Stage::light`, `Stage::hit`, `make` (the empty check and the `Stage` literal) and the head of
+  `lighting`. `clear`, `build`, `build_with`, `build_keeping`, `cue_list` and the `own`/`keep_surfaces` block in `make`
+  are not touched or moved. `Canvas` and `Stage` have one literal each, both updated.
+- No made show is black: each projector with anything not Keep dark has a main surface, and a main surface is always
+  lit. All Keep dark is refused and the project is left as it was. A show with no big part lights the Star at once.
+- The cast is the same in any order: a sort by size, then id, and a `BTreeMap`; no `HashMap`.
+- The Star comes in as one fade at the first big scene, and never goes back to waiting. How often light hits is unchanged.
+
+For the lane to watch:
+- Light: the main surface can now be a smaller one (the biggest is a door or is cluttered). A door that is the
+  biggest thing then takes the hit of an accent (0.55) where it took the main one (0.2). No faster, but brighter over a
+  bigger area. Somebody has to look at this before it lands: light and people is never written-first.
+- `autoshow/mod.rs` is at 958 lines of 1000, and another crew is adding to it.
+- The site's docs pages are stale until `cargo xtask docs`.
+- Not confirmed: `a_scan_fills_in_the_card...` and `clutter_the_scan_found...` rest on what `text_bands` and `seen`
+  measure on `beam_wall`.
+
+Doubts about the design, none fixed here:
+- A name decides much: a picture called "cable car" is kept dark, and a clock can become the Star. A room whose only
+  surface is called "switch" is refused with "Add a surface in Design first", which does not say why.
+- Keep dark surfaces still count among the seven biggest of a projector, so they can crowd out one that would be lit.
+
+Verdict: ready for the lane, with doubts (the brighter hit on a big door; names that mislead the cast)

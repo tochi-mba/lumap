@@ -7,8 +7,8 @@ related: [music.md, self-running-list.md, ../design/looks.md]
 Let lumap build a whole show from your surfaces and your songs.
 
 **Make the show** on the Show maker card builds a whole show from what is mapped. Every surface
-gets a stack of looks, a scanned projector gets effects that follow its real room (the room's
-edges traced in light, snow that settles on them, marbles that roll down them), and a cue list
+but those best kept dark gets a stack of looks, a scanned projector gets effects that follow its
+real room (the room's edges traced in light, snow that settles on them, marbles that roll down them), and a cue list
 that runs itself brings them in and out, ending in the dark.
 
 A surface the scan found out of the projector's focus (a box close to the lens, say) gets
@@ -22,16 +22,19 @@ Every surface has a **part**, and its inspector says which: *Part in a made show
 | Part | What gets it | What a made show does with it |
 |---|---|---|
 | Stage | The wall, or a big surface with none like it | Carries the big looks |
-| Star | A door, or else the biggest thing with a name of its own (*guitar*, *logo*) | Stays dark until the first big part, then comes in |
+| Star | A door, or else the biggest thing with a name of its own (*guitar*, *logo*) | Gets no looks of its own until the first big part, then comes in; with no big part, or alone on its projector, it is lit from the start |
 | Chorus | Two or more of like size and shape | Smaller looks |
 | Line | Something long and thin: a shelf, an edge | Smaller looks |
 | Reading place | Something wide, and high enough for words | Smaller looks |
 | Spark | Any other small thing | Smaller looks |
-| Keep dark | A hidden surface, or one called *cables*, *switch* or *socket* | No looks at all |
+| Keep dark | A hidden surface, or one called *cables*, *switch* or *socket* | No looks of its own |
 
-lumap tells the part from the surface's name, what you typed in **Also called**, its size and its
-shape. To change a part, change the name: call a box *the door* and it is the Star. A show you
-made before keeps what it has until you make it again.
+A look on a wall behind such a surface, and the effects that follow a scanned room, still cross it.
+
+lumap guesses the part from the surface's name, what you typed in **Also called**, its size and
+its shape. It knows English words only, and the sizes it goes by are first guesses. To change a
+part, change the name: call a box *the door* and it is the Star. A show you made before keeps what it has until
+you make it again.
 
 With songs in the Music card the show is a choreography. lumap listens to each song for its
 **tempo** (how fast it is, in beats per minute or **BPM**), its beats, its **bars** (groups of
