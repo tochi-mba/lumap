@@ -87,6 +87,10 @@ covers each look by itself. A film, or several looks laid over each other, can s
 *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
 bringing fifty-nine ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 
+Some scenes are tall pictures, made for a door or a panel. A tall scene is never stretched. On a
+surface close to its own shape it fills the surface and loses a little at two edges. On a wide wall
+you see all of it in the middle, with its own soft reflection on each side, fading to black.
+
 ## Edges, walls, nature and the rest
 
 | Look | What it shows | Good on |
