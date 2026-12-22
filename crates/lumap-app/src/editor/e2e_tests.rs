@@ -126,7 +126,7 @@ fn live_http_remote_roundtrip_companion_notify_game_and_assistant() {
         "POST",
         "/api/notify",
         &auth,
-        Some(r#"{"topic":"doorbell","title":"Visitor","body":"Front door"}"#),
+        Some(r#"{"topic":"doorbell","title":"Visitor","body":"Front door","written":true}"#),
     );
     assert_eq!(st, 200);
 

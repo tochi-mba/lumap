@@ -216,6 +216,8 @@ impl NoticeFeed for FakeFeed {
 struct Log {
     notices: VecDeque<Notice>,
     seq: u64,
+    /// The newest notification that may no longer be on a wall (see [`withdraw`]).
+    withdrawn: u64,
     started: bool,
     /// The system's notifications waiting for the editor's decision.
     inbox: VecDeque<Incoming>,
@@ -339,6 +341,20 @@ pub fn since(seq: u64) -> Vec<Notice> {
     };
     start(&mut l);
     l.notices.iter().filter(|n| n.seq > seq).cloned().collect()
+}
+
+/// Takes every notification so far off the walls: somebody chose to show less from now on, and
+/// what is already up must not finish its way across.
+pub fn withdraw() {
+    if let Ok(mut l) = log().lock() {
+        l.withdrawn = l.seq;
+    }
+}
+
+/// The number of the newest notification that was taken off the walls; 0 for none.
+#[must_use]
+pub fn withdrawn() -> u64 {
+    log().lock().map_or(0, |l| l.withdrawn)
 }
 
 /// The newest notification's number: a banner opened now starts after it.

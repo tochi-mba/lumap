@@ -49,6 +49,7 @@ pub(super) fn room_switch(ui: &mut egui::Ui, editor: &mut Editor) {
             .on_hover_text("Off brings the show's picture back.");
     }
     super::quiet::line(ui, editor);
+    super::notices::missed(ui, editor);
     super::presence::override_line(ui, editor);
 }
 
@@ -193,6 +194,7 @@ pub fn perform_room(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Action
 }
 
 fn live_room_quick_toggles(ui: &mut egui::Ui, editor: &mut Editor) {
+    super::notices::friends(ui, editor);
     ui.horizontal_wrapped(|ui| {
         let mut night_on = editor.project.night_mode.enabled;
         if crate::theme::toggle(ui, &mut night_on, "Evening wind-down")

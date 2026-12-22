@@ -61,6 +61,8 @@ also in one you made before there were any. The switch and its two times, *Quiet
 - **Lift it for tonight**, beside that line, brings everything back until the hours end; the next
   night is quiet again. **Quiet again** takes it back. From a controller or a phone it is
   `/ambient/quiet`, 0 to lift it and 1 to keep it.
+- **In the morning it says what you missed.** The line gives the number, and **Got it** clears it; see
+  [What you missed](notifications.md#what-you-missed).
 - **One thing may come as it is.** *Let through* offers the doorbell and whatever else your rules and
   outside calls listen for.
 - **Safety alerts are never held.** They are the sources you list in *Safety alert sources* under **Focus / Do Not Disturb**.

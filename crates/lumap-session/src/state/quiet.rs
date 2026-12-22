@@ -326,6 +326,7 @@ impl Editor {
         let rt = &mut self.rules.quiet;
         rt.held = rt.held.saturating_add(1);
         rt.last_held = Some((what.to_string(), hour));
+        self.notices.missed_in_the_quiet();
         self.remote_dirty = true;
     }
 
@@ -738,7 +739,7 @@ fn kind_of(draw: &SurfaceDraw, project: &Project) -> Option<RoomKind> {
     notice.then_some(RoomKind::Notice)
 }
 
-const fn draws_notices(kind: &SourceKind) -> bool {
+pub(super) const fn draws_notices(kind: &SourceKind) -> bool {
     matches!(
         kind,
         SourceKind::Notifications { .. } | SourceKind::NoticeGlow { .. }

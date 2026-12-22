@@ -137,6 +137,8 @@ pub struct NoticeGlowSource {
     /// The project's notifications banner, when it has one: the glow keeps its time.
     follows: Option<Scroll>,
     seen: u64,
+    /// The newest notification taken off the walls that it knows of.
+    gone: u64,
     fonts: Option<banner::Fonts>,
     /// The banner's schedule: what it shows now and the crossings still waiting.
     showing: Option<Pass>,
@@ -185,6 +187,7 @@ impl NoticeGlowSource {
             look,
             follows: None,
             seen: notices::newest(),
+            gone: notices::withdrawn(),
             fonts: banner::fonts(),
             showing: None,
             waiting: VecDeque::new(),
@@ -202,7 +205,20 @@ impl NoticeGlowSource {
         }
     }
 
+    /// Goes dark by its own fade when something up to number `gone` was taken off the walls
+    /// since it last looked: it holds no words, so nothing has to vanish.
+    fn drop_up_to(&mut self, gone: u64, t: f64) {
+        if gone > self.gone {
+            self.gone = gone;
+            self.seen = self.seen.max(gone);
+            self.waiting.clear();
+            self.showing = None;
+            self.lit_until = self.lit_until.min(t);
+        }
+    }
+
     fn take_new(&mut self, t: f64) {
+        self.drop_up_to(notices::withdrawn(), t);
         for n in notices::since(self.seen) {
             self.seen = self.seen.max(n.seq);
             self.arrive(t, &n);

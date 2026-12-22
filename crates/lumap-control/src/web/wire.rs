@@ -231,6 +231,7 @@ fn wire_ambient(a: &RemoteAmbient) -> Value {
         "grab_enabled": a.grab_enabled,
         "grab_status": a.grab_status,
         "focus_active": a.focus_active,
+        "friends": a.friends,
         "custom_atmospheres": a.custom_atmospheres,
     })
 }

@@ -21,6 +21,7 @@ mod grab;
 mod inspector;
 mod menu;
 mod night;
+pub mod notices;
 pub(super) mod piece_audio;
 pub mod piece_menu;
 mod pieces;
@@ -291,6 +292,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             },
         );
         studio::room_switch(ui, editor);
+        notices::friends(ui, editor);
         room_status_pills(ui, editor);
     });
     ui.add_space(4.0);
@@ -355,6 +357,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     night::card(ui, editor);
     ui.add_space(4.0);
     focus::card(ui, editor);
+    ui.add_space(4.0);
+    notices::card(ui, editor);
     ui.add_space(4.0);
     menu::section(ui, editor);
     ui.add_space(4.0);

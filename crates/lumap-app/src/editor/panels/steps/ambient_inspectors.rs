@@ -229,6 +229,7 @@ fn test_notification_button(ui: &mut egui::Ui) {
             None,
         );
     }
+    super::ambient::notices::open_button(ui);
     ui.small(notices::SystemFeed.state().says());
 }
 

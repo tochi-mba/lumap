@@ -509,6 +509,7 @@ impl Editor {
             self.invalidate_frame_scenes();
         }
         self.tick_quiet(now);
+        self.tick_notice_manners();
         status
     }
 

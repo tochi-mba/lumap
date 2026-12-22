@@ -100,6 +100,7 @@ impl Editor {
             }
             ["ambient", "night"] => self.night_osc_control(&patch.value, now),
             ["ambient", "quiet"] => self.quiet_osc_control(&patch.value),
+            ["ambient", "friends"] => self.friends_control(&patch.value),
             ["ambient", "focus"] => {
                 if let Some(on) = patch.value.as_bool() {
                     self.set_focus_enabled(on)
@@ -205,7 +206,9 @@ impl Editor {
         let has_followers = !self.project.followers.slots.is_empty();
         let has_night = self.project.night_mode.enabled || self.project.night_mode.schedule_enabled;
         let grab = self.active_grab_summary();
-        let any_room = !a.pieces.is_empty() || has_followers || has_night || grab.enabled;
+        let friends = self.friends_until_words();
+        let any_room =
+            !a.pieces.is_empty() || has_followers || has_night || grab.enabled || friends.is_some();
         any_room.then(|| {
             let night = self.night_status();
             RemoteAmbient {
@@ -234,6 +237,7 @@ impl Editor {
                 grab_enabled: grab.enabled,
                 grab_status: grab.enabled.then_some(grab.pill_text),
                 focus_active: self.is_focus_active(),
+                friends,
                 custom_atmospheres: self
                     .custom_atmospheres()
                     .into_iter()
@@ -284,6 +288,7 @@ impl Editor {
         self.game.sticks.rests = std::mem::take(&mut old.game.sticks.rests);
         self.game.pads.adopt(&mut old.game.pads);
         self.rules.adopt_webhook(&mut old.rules);
+        self.notices.adopt(&mut old.notices);
         // The pages stay open too, and may still show the old show's question: its number is
         // never given again, so their yes answers nothing here.
         self.bus.next_ask_id = self.bus.next_ask_id.max(old.bus.next_ask_id);
@@ -541,6 +546,12 @@ impl Editor {
                     }
                 }
             }
+            RemoteCommand::Param(p) if p.address.to_string() == "/ambient/friends" => {
+                // By a person's hand, unlike the same address over OSC: it may turn it off.
+                let here = p.value.as_bool().unwrap_or(!self.friends_here());
+                self.person_touched();
+                Ok(self.set_friends_here(here))
+            }
             RemoteCommand::Param(p) => self
                 .dispatch(
                     lumap_core::command::CommandEnvelope::new(
@@ -595,8 +606,10 @@ impl Editor {
                 title,
                 body,
                 color,
+                written,
             } => {
-                if color.is_some() {
+                if color.is_some() || !written {
+                    // A program's, which shows what was picked for it.
                     let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
                     n.color = color;
                     self.receive_notice(super::notify::NoticeOrigin::Web, n, None, now);

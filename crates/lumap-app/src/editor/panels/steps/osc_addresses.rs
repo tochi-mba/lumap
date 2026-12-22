@@ -179,6 +179,13 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/ambient/quiet 0",
     ),
     command(
+        "/ambient/friends",
+        "1 says friends are here: only names of apps on the wall; only a person at the computer \
+         or on the phone turns it off",
+        "1",
+        "/ambient/friends 1",
+    ),
+    command(
         "/ambient/follower/pin",
         "Pin all follower screens onto their current wall, or unpin to resume following",
         "0 or 1",

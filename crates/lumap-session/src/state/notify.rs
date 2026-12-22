@@ -16,12 +16,17 @@
 //! - **Safety**: only a notification from a source the owner marked as safety
 //!   ([`lumap_core::focus::FocusConfig::safety_sources`]) breaks through Focus and *Keep
 //!   personal on phone*. Its words are never read for this, so no wording makes it one.
-//! - **Words**: a computer's own toast's words go to the wall and to the rules only. The
-//!   companion's event feed, the status line and the Automations card's recent list get the
-//!   app's name instead. Nothing is ever written to disk.
+//! - **Manners** ([`manners`]): each app shows its words, its name or nothing, as a person picked
+//!   on this computer, and a login code shows for none. What the wall may not show, the rules
+//!   and everything after them do not get either.
+//! - **Words**: a computer's own toast's words go to the wall and to the rules only, and only
+//!   when picked. The companion's event feed, the status line and the Automations card's recent
+//!   list get the app's name instead. No word is ever written to disk.
 //!
 //! A notice someone sent on purpose (a test button, the lab, a direct call) skips the
 //! de-duplication and the flood limit, never the rest.
+
+pub mod manners;
 
 use super::Editor;
 use lumap_core::command::Actor;
@@ -31,6 +36,7 @@ use lumap_core::companion::manners::{
     DEFAULT_HUSH_SECS,
 };
 use lumap_core::focus::{FocusConfig, FocusState, SoftToastIndicator};
+use lumap_core::notice_manners::Shows;
 use lumap_core::project::SourceKind;
 use lumap_core::rules::{Notification, RuleEvent, RuleTrigger};
 use lumap_core::words::count;
@@ -120,6 +126,8 @@ pub struct Moment {
     pub show_allows: bool,
     /// The projectors are blacked out.
     pub blackout: bool,
+    /// What the notification may show ([`manners`]).
+    pub shows: Shows,
 }
 
 /// Where a notification that passed goes.
@@ -151,8 +159,18 @@ pub struct NoticeGate {
     lately: VecDeque<(f64, String)>,
     /// When the ones within the flood window passed.
     passed: VecDeque<f64>,
+    /// The same for the apps kept off the wall: theirs never hold another's back.
+    passed_unseen: VecDeque<f64>,
     /// How many were dropped as the same again or as a flood.
     pub held_back: u64,
+    /// What did not reach the wall as it is.
+    missed: manners::Missed,
+    /// The choice for an app that was changed last.
+    last_choice: Option<manners::LastChoice>,
+    /// Friends were here at the last frame.
+    friends_were: bool,
+    /// The rules running now were set off by an app that is kept off the wall.
+    off_the_wall: bool,
 }
 
 impl NoticeGate {
@@ -167,23 +185,30 @@ impl NoticeGate {
         let fresh = |t: f64, window: f64| t <= now && now - t < window;
         self.lately.retain(|(t, _)| fresh(*t, SAME_WITHIN));
         self.passed.retain(|t| fresh(*t, FLOOD_WINDOW));
+        self.passed_unseen.retain(|t| fresh(*t, FLOOD_WINDOW));
+        let unseen = m.shows == Shows::Hidden;
         if !origin.deliberate() {
             let key = key(n);
             if self.lately.iter().any(|(_, k)| *k == key) {
                 self.held_back += 1;
                 return Verdict::Same;
             }
-            if self.passed.len() >= FLOOD_MAX {
+            let passed = if unseen {
+                &mut self.passed_unseen
+            } else {
+                &mut self.passed
+            };
+            if passed.len() >= FLOOD_MAX {
                 self.held_back += 1;
                 return Verdict::Flood;
             }
+            passed.push_back(now);
             self.lately.push_back((now, key));
-            self.passed.push_back(now);
         }
         Verdict::Pass(Route {
-            wall: !m.blackout && (!m.show_running || m.show_allows),
+            wall: !unseen && !m.blackout && (!m.show_running || m.show_allows),
             rules: origin != NoticeOrigin::Rule,
-            share_words: origin.shares_words(),
+            share_words: origin.shares_words() && m.shows == Shows::Words,
         })
     }
 }
@@ -205,6 +230,7 @@ impl Editor {
             show_running: !self.wall_can_be_borrowed(),
             show_allows: self.show_maps_notices(),
             blackout: self.project.blackout,
+            shows: Shows::Words,
         }
     }
 
@@ -256,8 +282,8 @@ impl Editor {
     }
 
     /// The one road: judges `notice` and sends it to the wall, the rules, the companion feed
-    /// and the recent list as [`NoticeGate::judge`] decides. Returns how many rules fired, or
-    /// `None` when it was held back.
+    /// and the recent list as [`NoticeGate::judge`] decides, with only what its app may show.
+    /// Returns how many rules fired, or `None` when it was held back.
     #[allow(clippy::needless_pass_by_value)]
     pub fn receive_notice(
         &mut self,
@@ -266,9 +292,17 @@ impl Editor {
         picture: Option<Picture>,
         now_s: f64,
     ) -> Option<usize> {
-        let moment = self.notice_moment();
+        // What it may show comes from where it came from and what was picked for that, never
+        // from its words, which can only take a login code out.
+        let manners = self.manners_of(origin, &notice);
+        let moment = Moment {
+            shows: manners.shows,
+            ..self.notice_moment()
+        };
+        let unseen = manners.shows == Shows::Hidden;
         let route = match self.notices.judge(origin, &notice, moment, now_s) {
             Verdict::Pass(route) => route,
+            _ if unseen => return None,
             held => {
                 self.status = match held {
                     Verdict::Same => {
@@ -282,69 +316,70 @@ impl Editor {
                 return None;
             }
         };
-        // Safety is decided by where it came from (a source the owner marked), never by its words.
-        let is_safety = self.focus_config().is_safety_source(&notice.topic);
-        let downgrade = self.focus_state().should_downgrade_toast(is_safety);
+        let program = matches!(origin, NoticeOrigin::System | NoticeOrigin::Web);
+        let new_app = program && !manners.safety && self.meet_notice_app(&notice.topic);
+        let shown = manners.dress(&notice);
+        let held_before = self.notices.missed.quiet;
         let fired = if route.rules {
-            self.dispatch_rule_event(RuleEvent::Notification(notice.clone()), now_s)
+            self.notices.off_the_wall = unseen;
+            let fired = self.dispatch_rule_event(RuleEvent::Notification(shown.clone()), now_s);
+            self.notices.off_the_wall = false;
+            fired
         } else {
             0
         };
-        let title = if notice.title.is_empty() {
-            notice.topic.clone()
-        } else {
-            notice.title.clone()
-        };
-        if self.keep_personal_on_phone() && !is_safety {
-            self.record_private_phone_note(
-                super::companion_runtime::PhonePrivateKind::Notification,
-                &notice.topic,
-                &title,
-                &notice.body,
-                now_s.max(0.0) as u64,
-            );
-            if route.wall && !self.is_focus_active() {
-                if let Some(badge) = self.wall_private_badge() {
-                    let until = Instant::now() + Duration::from_secs(6);
-                    self.rules.wall_toast = Some((badge, [140, 148, 142], Instant::now(), until));
-                }
-            } else if self.is_focus_active() {
-                self.rules.wall_toast = None;
-            }
-            self.status = self
-                .wall_private_badge()
-                .unwrap_or_else(|| "Private note routed to phone.".into());
+        if self.keep_personal_on_phone() && !manners.safety {
+            self.keep_notice_on_phone(&notice, route, now_s);
             return Some(fired);
         }
+        if unseen {
+            self.status = "A notification was kept off the wall, as you picked for its app.".into();
+            return Some(fired);
+        }
+        let downgrade = self.focus_state().should_downgrade_toast(manners.safety);
         if route.wall && downgrade {
+            let named = if route.share_words && !shown.title.is_empty() {
+                &shown.title
+            } else {
+                &shown.topic
+            };
             if let Some((toast_text, accent, _, _)) = self.rules.wall_toast.take() {
                 self.record_focus_soft_toast(&toast_text, accent);
             } else {
-                self.record_focus_soft_toast(&title, [140, 148, 142]);
+                self.record_focus_soft_toast(named, [140, 148, 142]);
             }
         } else if route.wall {
-            notices::push_picture(&notice.topic, &title, &notice.body, picture);
+            manners.put_up(&shown, picture);
         }
-        self.tell_about_notice(origin, route, &notice, &title, fired);
+        self.tell_about_notice(origin, route, &shown, fired);
         if route.wall && !downgrade {
             let held = self.notice_goes_up(&notice.topic, now_s);
             self.status.push_str(&held);
+        } else if !route.wall {
+            self.count_missed(moment, &notice.topic);
+        }
+        self.count_quiet(held_before, &notice.topic);
+        if new_app && manners.shows == Shows::Name {
+            self.say_new_app(&notice.topic);
+        } else if manners.code {
+            self.status.push_str(" (a code was left out)");
         }
         Some(fired)
     }
 
     /// The companion feed, the recent list and the status line, with a computer toast's words
-    /// left out.
+    /// left out. `notice` is what its app may show.
     fn tell_about_notice(
         &mut self,
         origin: NoticeOrigin,
         route: Route,
         notice: &Notification,
-        title: &str,
         fired: usize,
     ) {
-        let (title, body) = if route.share_words {
-            (title.to_string(), notice.body.clone())
+        let (title, body) = if route.share_words && !notice.title.is_empty() {
+            (notice.title.clone(), notice.body.clone())
+        } else if route.share_words {
+            (notice.topic.clone(), notice.body.clone())
         } else {
             (notice.topic.clone(), String::new())
         };
@@ -924,44 +959,3 @@ const RECENT: usize = 12;
 #[cfg(test)]
 #[path = "notify_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod second_screen_tests {
-    use super::*;
-    use lumap_core::companion::CompanionCommand;
-    use lumap_core::project::demo_project;
-
-    #[test]
-    fn keep_personal_on_phone_routes_notices_and_companion_replies_off_wall() {
-        let mut e = Editor::new(demo_project(), None);
-        e.project.companion.enabled = true;
-        e.set_keep_personal_on_phone(true);
-        let note = Notification::new("Bank", "Code 4821", "Secret transfer");
-        e.receive_notice(NoticeOrigin::System, note, None, 10.0);
-        assert_eq!(e.private_phone_inbox()[0].title, "Code 4821");
-        assert_eq!(
-            e.wall_private_badge().as_deref(),
-            Some("1 private note on phone")
-        );
-        assert_eq!(
-            e.rules.wall_toast.as_ref().unwrap().0,
-            "1 private note on phone"
-        );
-        e.apply_companion_command(CompanionCommand::Say {
-            text: "Secret appointment at 3 PM.".into(),
-            mood: None,
-            duration: Some(10.0),
-            speak: Some(true),
-        });
-        e.push_companion_render_state(12.0);
-        let render = e.companion.shared.lock().unwrap().clone();
-        assert!(!render.speaking && render.card.is_none());
-        assert_eq!(render.speech.as_deref(), Some("2 private notes on phone"));
-        assert!(e.set_focus_enabled(true));
-        e.push_companion_render_state(12.0);
-        assert_eq!(e.companion.shared.lock().unwrap().speech, None);
-        assert_eq!(e.wall_private_badge(), None);
-        assert_eq!(e.private_phone_inbox().len(), 2);
-    }
-}

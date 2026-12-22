@@ -272,6 +272,9 @@ pub struct RemoteAmbient {
     /// True when Focus / Do Not Disturb mode is active in Ambient Room Mode.
     #[serde(default)]
     pub focus_active: bool,
+    /// *Friends are here* is on, until the time these words say: only names go on the wall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub friends: Option<String>,
     /// Saved custom Ambient Atmosphere presets (`(id, name)`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_atmospheres: Vec<(String, String)>,
@@ -403,6 +406,9 @@ pub enum RemoteCommand {
         body: String,
         /// Optional RGB colour accent.
         color: Option<[u8; 3]>,
+        /// Somebody typed it on the phone for the wall; else a program sent it, and it shows
+        /// what was picked for its topic.
+        written: bool,
     },
     /// AI Companion control command (`lumap.companion.v1`).
     Companion(lumap_core::companion::CompanionCommand),
@@ -706,6 +712,8 @@ pub(in crate::web) struct NotifyBody {
     pub(in crate::web) title: String,
     pub(in crate::web) body: String,
     pub(in crate::web) color: Option<[u8; 3]>,
+    /// The phone page's own form: somebody typed this for the wall.
+    pub(in crate::web) written: bool,
 }
 
 impl NotifyBody {

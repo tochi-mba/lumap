@@ -196,6 +196,7 @@ function renderAmbient() {
   $('ambient-sound').hidden = !sound;
   $('ambient-sound-level-row').hidden = !sound;
   $('ambient-night').hidden = !a;
+  $('ambient-friends').hidden = !a;
   $('ambient-follower-pin').hidden = !(a && a.has_followers);
   $('ambient-grab').hidden = !(a && a.grab_enabled);
   const focusBtn = $('ambient-focus');
@@ -257,6 +258,9 @@ function renderAmbient() {
   setButtonText($('ambient-night'), a.night_active ? 'Good night: on' : 'Good night');
   const nightOn = waits ? 'Starts when the show ends' : 'Press again to end it';
   setText($('night-says'), a.night_active ? nightOn : 'Warm, dim walls');
+  setLit($('ambient-friends'), !!a.friends);
+  setButtonText($('ambient-friends'), a.friends ? 'Friends are here: on' : 'Friends are here');
+  setText($('friends-says'), a.friends ? `Names only, ${a.friends}` : 'No messages on the wall, only names');
   if (a.has_followers) {
     setLit($('ambient-follower-pin'), !!a.followers_pinned);
     setButtonText($('ambient-follower-pin'), a.followers_pinned ? 'Screens pinned' : 'Pin screens here');
@@ -683,6 +687,7 @@ function bindRoom() {
   onTap($('ambient-sound'), () => setParam('/ambient/sound', !ambient('sound'), $('ambient-sound')));
   onTap($('ambient-resume'), () => setParam('/ambient/resume', true, $('ambient-resume')));
   onTap($('ambient-night'), () => setParam('/ambient/night', !ambient('night_active'), $('ambient-night')));
+  onTap($('ambient-friends'), () => setParam('/ambient/friends', !ambient('friends'), $('ambient-friends')));
   onTap($('ambient-follower-pin'), () => setParam('/ambient/follower/pin', !ambient('followers_pinned'), $('ambient-follower-pin')));
   onTap($('ambient-grab'), () => setParam('/ambient/grab', !ambient('grab_enabled'), $('ambient-grab')));
   if ($('ambient-focus')) {
@@ -738,7 +743,7 @@ function bindRoom() {
   onTap($('notify-send'), () => {
     const topic = $('notify-topic').value.trim() || 'alert';
     const title = $('notify-title').value.trim() || topic;
-    post('/api/notify', { topic, title, body: $('notify-body').value.trim() }, false, $('notify-send'));
+    post('/api/notify', { topic, title, body: $('notify-body').value.trim(), written: true }, false, $('notify-send'));
   });
   if (typeof bindPointer === 'function') bindPointer();
   if (typeof bindWallInventory === 'function') bindWallInventory();

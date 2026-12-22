@@ -666,7 +666,7 @@ test('the Room tab: ambient, the style pack, the lamp and a notice', async () =>
     ['/api/param', { address: '/lightbar/effect', value: 'candle' }],
     ['/api/param', { address: '/lightbar/mode', value: 'off' }],
     ['/api/param', { address: '/lightbar/mode', value: 'manual' }],
-    ['/api/notify', { topic: 'alert', title: 'Doorbell', body: 'Delivery outside' }],
+    ['/api/notify', { topic: 'alert', title: 'Doorbell', body: 'Delivery outside', written: true }],
   ]);
 
   // The dot on the tab says ambient is on the wall; blackout says why the lamp is dark.

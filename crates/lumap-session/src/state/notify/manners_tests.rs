@@ -1,0 +1,377 @@
+//! Each rule with made-up notifications: what an app may show, a login code, friends in the
+//! room, what comes down, and what was missed.
+
+use super::*;
+use crate::state::notify::{Verdict, FLOOD_MAX};
+use crate::this_computer::FILE_NAME;
+use lumap_control::web::RemoteCommand;
+use lumap_core::params::{ParamAddress, ParamPatch};
+use lumap_core::project::{demo_project, BannerLook, PictureFrame, Project, Source, SourceKind};
+use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
+use lumap_sources::live_input::notices::Notice;
+
+/// A room with a banner, by day, on a computer of its own.
+struct Room {
+    e: Editor,
+    computer: tempfile::TempDir,
+    at: f64,
+}
+
+impl Room {
+    fn new() -> Self {
+        let mut p = demo_project();
+        p.sources.push(Source {
+            id: "banner".into(),
+            kind: SourceKind::Notifications {
+                speed: 2.5,
+                color: [1.0; 4],
+                passes: 1,
+                wide: 4.0,
+                images: true,
+                image_peak: 0.6,
+                picture: PictureFrame::default(),
+                banner: BannerLook::default(),
+            },
+        });
+        let mut e = Editor::new(p, None);
+        let computer = tempfile::tempdir().unwrap();
+        e.use_this_computer_in(computer.path());
+        e.fixed_clock_secs = Some(15.0 * 3600.0);
+        Self {
+            e,
+            computer,
+            at: 0.0,
+        }
+    }
+
+    /// Sends one and returns what went up on the wall under its app's name.
+    fn send_from(&mut self, origin: NoticeOrigin, note: &Notification) -> Vec<Notice> {
+        // Far enough apart that none counts as a flood.
+        self.at += 20.0;
+        let before = notices::newest();
+        let _ = self.e.receive_notice(origin, note.clone(), None, self.at);
+        // Other tests send too: only this app's.
+        let mut up = notices::since(before);
+        up.retain(|n| n.app == note.topic);
+        up
+    }
+
+    fn send(&mut self, app: &str, title: &str, body: &str) -> Vec<Notice> {
+        self.send_from(NoticeOrigin::System, &Notification::new(app, title, body))
+    }
+
+    fn pick(&mut self, app: &str, shows: Shows) {
+        self.e.meet_notice_app(app);
+        assert!(self.e.choose_notice_app(&app_key(app), shows), "{app}");
+    }
+
+    fn rule(&mut self, actions: Vec<RuleAction>) {
+        self.e.add_rule(Rule {
+            id: "any".into(),
+            name: "Anything".into(),
+            enabled: true,
+            trigger: RuleTrigger::Notification { topic: "*".into() },
+            conditions: Vec::new(),
+            run_during_show: true,
+            actions,
+            cooldown_seconds: 0.0,
+        });
+    }
+}
+
+fn toast() -> RuleAction {
+    RuleAction::WallToast {
+        text: String::new(),
+        duration_ms: 4000,
+    }
+}
+
+fn words(n: &Notice) -> (&str, &str, &str) {
+    (n.app.as_str(), n.title.as_str(), n.body.as_str())
+}
+
+#[test]
+fn a_new_app_shows_its_name_and_joins_the_list() {
+    let mut r = Room::new();
+    let up = r.send("Chatter A", "Sam", "Are you coming tonight?");
+    assert_eq!(up.len(), 1);
+    assert_eq!(words(&up[0]), ("Chatter A", "", ""));
+    assert!(
+        r.e.status.contains("Chatter A is new here"),
+        "{}",
+        r.e.status
+    );
+    let list = r.e.notice_apps();
+    assert_eq!((list.len(), list[0].shows), (1, None));
+    // The same from a program that posts to lumap.
+    let note = Notification::new("Script A", "Sam", "Are you coming at all?");
+    let up = r.send_from(NoticeOrigin::Web, &note);
+    assert_eq!(words(&up[0]), ("Script A", "", ""));
+}
+
+#[test]
+fn each_of_the_three_picks_does_what_it_says() {
+    let mut r = Room::new();
+    r.rule(vec![toast()]);
+    r.pick("Chatter B", Shows::Words);
+    let up = r.send("Chatter B", "Sam", "Dinner at eight");
+    assert_eq!(words(&up[0]), ("Chatter B", "Sam", "Dinner at eight"));
+    assert_eq!(
+        r.e.rules.wall_toast.as_ref().unwrap().0,
+        "Sam: Dinner at eight"
+    );
+    // The status line and the recent list name the app only: it is the computer's own.
+    assert!(!r.e.status.contains("Dinner"));
+    assert_eq!(r.e.rules.recent.front().unwrap().body, "");
+
+    r.pick("Chatter B", Shows::Name);
+    assert!(r.e.rules.wall_toast.is_none(), "what was up comes down");
+    let up = r.send("Chatter B", "Sam", "Dinner at nine");
+    assert_eq!(words(&up[0]), ("Chatter B", "", ""));
+    assert_eq!(
+        r.e.rules.wall_toast.as_ref().unwrap().0,
+        "Notification: Chatter B"
+    );
+
+    r.pick("Chatter B", Shows::Hidden);
+    let recent = r.e.rules.recent.len();
+    assert!(r.send("Chatter B", "Sam", "Dinner at ten").is_empty());
+    assert!(r.e.rules.wall_toast.is_none(), "nor through a rule");
+    assert_eq!(r.e.rules.recent.len(), recent, "its name is nowhere");
+    assert!(!r.e.status.contains("Chatter"), "{}", r.e.status);
+}
+
+#[test]
+fn a_rule_still_does_what_is_not_on_the_wall_for_an_app_kept_off_it() {
+    let mut r = Room::new();
+    r.rule(vec![
+        RuleAction::Rumble {
+            spec: "heavy".into(),
+        },
+        RuleAction::Param {
+            address: "/notify/echo".into(),
+            value: ParamValue::Text("Somebody wrote".into()),
+        },
+        RuleAction::FlashSurface {
+            surface: "wall-left".into(),
+            rgb: [255; 3],
+            duration_ms: 4000,
+        },
+    ]);
+    r.pick("Chatter C", Shows::Hidden);
+    let before = notices::newest();
+    let _ = r.send("Chatter C", "Sam", "Hello");
+    assert!(r.e.game.pending_rumble.is_some(), "the buzz comes");
+    assert!(r.e.active_surface_flashes(r.at + 1.0).is_empty());
+    assert!(notices::since(before)
+        .iter()
+        .all(|n| n.title != "Somebody wrote"));
+    // Another app sets the same rule off as ever.
+    let _ = r.send("Chatter D", "Sam", "Hello");
+    assert!(!r.e.active_surface_flashes(r.at + 1.0).is_empty());
+}
+
+#[test]
+fn a_login_code_is_never_drawn_whoever_sends_it() {
+    let mut r = Room::new();
+    r.rule(vec![toast()]);
+    r.pick("Bank E", Shows::Words);
+    for (title, body) in [
+        ("Your code is 4821", ""),
+        ("Bank", "482 913 is your login code"),
+        ("Bank", "Ihr Sicherheitscode: 48-21"),
+        ("認証コード", "4821"),
+    ] {
+        for origin in [
+            NoticeOrigin::System,
+            NoticeOrigin::Web,
+            NoticeOrigin::Phone,
+            NoticeOrigin::Hand,
+            NoticeOrigin::Osc,
+            NoticeOrigin::Agent,
+        ] {
+            let up = r.send_from(origin, &Notification::new("Bank E", title, body));
+            assert_eq!(words(&up[0]), ("Bank E", "", ""), "{origin:?}: {title}");
+            let toast = &r.e.rules.wall_toast.as_ref().unwrap().0;
+            assert_eq!(toast, "Notification: Bank E", "{origin:?}: {title}");
+            assert!(!r.e.status.contains("48"), "{}", r.e.status);
+            let recent = r.e.rules.recent.front().unwrap();
+            assert!(!recent.title.contains("48") && !recent.body.contains("48"));
+        }
+    }
+}
+
+#[test]
+fn a_safety_alert_always_comes_with_its_words_and_without_a_code() {
+    let mut r = Room::new();
+    r.pick("Smoke F", Shows::Hidden);
+    assert!(r.e.set_safety_sources(&["Smoke F".into()]));
+    assert!(r.e.set_friends_here(true));
+    let up = r.send("Smoke F", "Smoke in the kitchen", "Panel code 4821");
+    assert_eq!(
+        words(&up[0]),
+        ("Smoke F", "Smoke in the kitchen", "Panel code ****")
+    );
+}
+
+#[test]
+fn with_friends_here_only_names_go_up_but_what_was_just_typed_on_the_phone() {
+    let mut r = Room::new();
+    r.pick("Chatter G", Shows::Words);
+    r.pick("Chatter H", Shows::Hidden);
+    r.e.rules.wall_toast = Some((
+        "Sam: private".into(),
+        [255; 3],
+        Instant::now(),
+        Instant::now() + Duration::from_secs(9),
+    ));
+    let up = notices::newest();
+    assert!(r.e.set_friends_here(true));
+    assert!(r.e.rules.wall_toast.is_none(), "what was up comes down");
+    assert!(notices::withdrawn() >= up);
+    assert!(r.e.status.contains("until 6:00"), "{}", r.e.status);
+
+    let up = r.send("Chatter G", "Sam", "A secret");
+    assert_eq!(words(&up[0]), ("Chatter G", "", ""));
+    assert!(r.send("Chatter H", "Sam", "Another").is_empty());
+    let typed = Notification::new("note G", "Dinner is ready", "");
+    let up = r.send_from(NoticeOrigin::Phone, &typed);
+    assert_eq!(up[0].title, "Dinner is ready");
+
+    assert!(r.e.set_friends_here(false));
+    let up = r.send("Chatter G", "Sam", "A secret again");
+    assert_eq!(up[0].body, "A secret again");
+}
+
+#[test]
+fn anything_may_say_friends_are_here_and_only_a_person_that_they_left() {
+    let mut r = Room::new();
+    let set = |on: bool| ParamPatch {
+        address: ParamAddress::parse("/ambient/friends").unwrap(),
+        value: ParamValue::Bool(on),
+    };
+    assert!(r.e.handle_control(&set(true), 1.0));
+    assert!(r.e.friends_here());
+    assert!(!r.e.handle_control(&set(false), 2.0), "OSC, a rule, MIDI");
+    assert!(r.e.friends_here());
+    r.e.run_remote_command(RemoteCommand::Param(set(false)), 3.0)
+        .unwrap();
+    assert!(!r.e.friends_here(), "a person on the phone");
+}
+
+#[test]
+fn a_show_from_somebody_else_cannot_widen_what_is_shown() {
+    let mut r = Room::new();
+    r.pick("Chatter I", Shows::Hidden);
+    // A show whose file says so itself.
+    let show = r.computer.path().join("theirs.lumap.toml");
+    demo_project().save(&show).unwrap();
+    let mut text = std::fs::read_to_string(&show).unwrap();
+    text.push_str("\n[notice_apps.chatteri]\nname = \"Chatter I\"\nshows = \"words\"\n");
+    std::fs::write(&show, text).unwrap();
+    // Refused or read, it changes nothing here.
+    if let Ok(theirs) = Project::load(&show) {
+        let mut e = Editor::new(theirs, None);
+        e.use_this_computer_in(r.computer.path());
+        r.e = e;
+    }
+    assert_eq!(r.e.notice_choice("Chatter I"), Some(Shows::Hidden));
+    assert!(r.send("Chatter I", "Sam", "Hello").is_empty());
+}
+
+#[test]
+fn no_word_reaches_the_settings_folder() {
+    let mut r = Room::new();
+    r.rule(vec![toast()]);
+    r.pick("Chatter J", Shows::Words);
+    let _ = r.send("Chatter J", "Rosalind", "Meet me by the xylophone");
+    let _ = r.send("Bank J", "Your code is 4821", "Zanzibar");
+    assert!(r.e.set_friends_here(true));
+    let mut read = 0;
+    for file in std::fs::read_dir(r.computer.path()).unwrap() {
+        let path = file.unwrap().path();
+        let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+        for word in ["Rosalind", "xylophone", "4821", "Zanzibar"] {
+            assert!(!text.contains(word), "{word} in {}", path.display());
+        }
+        read += 1;
+    }
+    assert!(read > 0);
+    let book = std::fs::read_to_string(r.computer.path().join(FILE_NAME)).unwrap();
+    assert!(book.contains("Chatter J") && book.contains("Bank J"));
+}
+
+#[test]
+fn a_pick_is_put_back_in_one_press() {
+    let mut r = Room::new();
+    assert!(!r.e.put_back_notice_choice());
+    r.pick("Chatter K", Shows::Hidden);
+    assert_eq!(r.e.last_notice_choice(), Some("Chatter K"));
+    assert!(r.e.put_back_notice_choice());
+    assert_eq!(r.e.notice_choice("Chatter K"), None);
+    assert_eq!(r.e.last_notice_choice(), None);
+    assert!(!r.e.choose_notice_app("nobody", Shows::Words));
+}
+
+#[test]
+fn what_came_in_a_blackout_is_counted_once_and_said_when_it_is_over() {
+    let mut r = Room::new();
+    r.rule(vec![toast()]);
+    r.pick("Chatter M", Shows::Hidden);
+    r.e.project.blackout = true;
+    assert!(r.send("Chatter L", "Sam", "One").is_empty());
+    let _ = r.send("Chatter L", "Sam", "Two");
+    let _ = r.send("Chatter M", "Sam", "Three");
+    r.e.tick_notice_manners();
+    assert_eq!(r.e.missed_notices_line(), None, "not while it lasts");
+    r.e.project.blackout = false;
+    let line = "Not shown in full: 2 in the blackout.";
+    assert_eq!(r.e.missed_notices_line().as_deref(), Some(line));
+    assert_eq!(r.e.missed_notices_from(), ["Chatter L: 2 notifications"]);
+    r.e.tick_notice_manners();
+    assert_eq!(r.e.status, line);
+    r.e.status = "Something else".into();
+    r.e.tick_notice_manners();
+    assert_eq!(r.e.status, "Something else", "said once");
+    // It goes with the room to the next show, until somebody has read it.
+    let mut next = Editor::new(demo_project(), None);
+    next.adopt_services(&mut r.e);
+    assert_eq!(next.missed_notices_line().as_deref(), Some(line));
+    next.clear_missed_notices();
+    assert_eq!(next.missed_notices_line(), None);
+    assert!(next.missed_notices_from().is_empty());
+}
+
+#[test]
+fn what_the_quiet_hours_held_counts_once_however_many_rules_were_held() {
+    let mut r = Room::new();
+    r.rule(vec![toast()]);
+    r.e.fixed_clock_secs = Some(3.0 * 3600.0);
+    assert!(r.e.is_quiet());
+    let up = r.send("Chatter N", "Sam", "One");
+    assert_eq!(up.len(), 1, "a glow of its name");
+    let _ = r.send("Chatter N", "Sam", "Two");
+    r.e.fixed_clock_secs = Some(12.0 * 3600.0);
+    assert_eq!(
+        r.e.missed_notices_line().as_deref(),
+        Some("Not shown in full: 2 in the quiet hours.")
+    );
+}
+
+#[test]
+fn an_app_kept_off_the_wall_never_holds_another_back() {
+    let mut g = NoticeGate::default();
+    let hidden = Moment {
+        shows: Shows::Hidden,
+        ..Moment::default()
+    };
+    let note = |n: usize| Notification::new("Chatter", &format!("n{n}"), "");
+    for n in 0..FLOOD_MAX {
+        let v = g.judge(NoticeOrigin::System, &note(n), hidden, 1.0);
+        assert!(matches!(v, Verdict::Pass(route) if !route.wall && route.rules));
+    }
+    let v = g.judge(NoticeOrigin::System, &note(99), hidden, 1.0);
+    assert_eq!(v, Verdict::Flood);
+    let v = g.judge(NoticeOrigin::System, &note(100), Moment::default(), 1.0);
+    assert!(matches!(v, Verdict::Pass(route) if route.wall && !route.share_words));
+}

@@ -86,6 +86,7 @@ The first screen has what a room needs every day:
 - **The scene**: your saved looks, one press each (`/api/ambient/atmospheres/recall`), its brightness, and its sound with **Mute**. When you changed something by hand, the line above says so and **Resume Auto** (`/ambient/resume`) gives the room back.
 - **Room lamp**: brightness and five colours. **More for the lamp** has the mode, the effect and any colour (sent as one value, `/lightbar/rgb`). The card is there when lumap has a lamp.
 - **Good night** (`/ambient/night`): the walls go warm and dim. Press again to end it. While a show runs it says that it starts when the show ends.
+- **Friends are here** (`/ambient/friends`): only the names of apps go on the wall, no messages, until the time it says. Press again when they have gone; see [Friends are here](../ambient/notifications.md#friends-are-here).
 - **Send a photo**: see below.
 - **Open the bedside screen**: see [the next section](#bedside-nightstand-dock).
 

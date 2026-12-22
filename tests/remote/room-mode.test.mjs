@@ -166,6 +166,30 @@ test('Focus mode toggle and saved custom atmospheres recall from Room tab', asyn
   assert.equal(atmoHost.hidden, true);
 });
 
+test('Friends are here is one press on the Room tab, says until when, and one press off', async () => {
+  const h = load();
+  await h.push('state', showState());
+  const friends = h.$('ambient-friends');
+  assert.equal(friends.hidden, false);
+  assert.equal(friends.closest('.more-group'), null, 'it is not under More');
+  assert.match(friends.textContent, /^Friends are here/);
+  assert.equal(friends.getAttribute('aria-pressed'), 'false');
+  h.tap(friends);
+  await settle();
+
+  await h.push('patch', { set: { ambient: { ...showState().ambient, friends: 'until 6:00' } } });
+  assert.equal(friends.getAttribute('aria-pressed'), 'true');
+  assert.equal(h.$('friends-says').textContent, 'Names only, until 6:00');
+  h.tap(friends);
+  await settle();
+  assert.deepEqual(tapless(h.posts()), [
+    ['/api/param', { address: '/ambient/friends', value: true }],
+    ['/api/param', { address: '/ambient/friends', value: false }],
+  ]);
+  await h.push('patch', { set: { ambient: null } });
+  assert.equal(friends.hidden, true, 'no ambient scene, no switch');
+});
+
 test('Companion One-Box sends /api/companion/tell, renders turns, and fires quick chips', async () => {
   const h = load();
   await h.push('state', showState({

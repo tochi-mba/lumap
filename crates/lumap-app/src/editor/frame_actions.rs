@@ -486,7 +486,7 @@ impl LumapApp {
                         .into();
             }
         }
-        if actions.quick_open_ambient {
+        if actions.quick_open_ambient || panels::steps::ambient::notices::take_ask(ctx) {
             self.panels.home = false;
             self.panels.workspace = panels::shell::Workspace::Ambient;
             self.editor.selection = super::Selection::None;

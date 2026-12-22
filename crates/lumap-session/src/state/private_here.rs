@@ -14,11 +14,13 @@
 //! is asked about in the same place and kept for the whole computer (`addresses`).
 
 mod addresses;
+mod apps;
 mod calls;
 mod store;
 mod words;
 
 pub use addresses::AskedAddress;
+pub use apps::AppManners;
 pub use words::{plain_name, travels_in_clear};
 
 use super::readiness::{Check, Fix};
