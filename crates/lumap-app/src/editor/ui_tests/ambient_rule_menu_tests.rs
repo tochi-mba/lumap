@@ -224,3 +224,30 @@ fn the_lamps_menu_holds_a_preset_puts_it_out_and_hands_it_back() {
     item(&mut h, TEST);
     assert!(h.state().editor.rules.notice_lightbar.is_some());
 }
+
+#[test]
+fn a_rule_that_asks_for_a_recording_says_on_its_card_that_it_will_not_start_one() {
+    use crate::editor::panels::steps::rules_ui::WILL_NOT_RECORD;
+    let _settings = settings_guard();
+    for (address, says) in [("/record/start", true), ("/record/stop", false)] {
+        let mut h = harness(Editor::new(demo_project(), None));
+        let editor = &mut h.state_mut().editor;
+        editor.project.rules.clear();
+        editor.add_rule(lumap_core::rules::Rule {
+            id: "film".into(),
+            name: "Film".into(),
+            enabled: true,
+            trigger: lumap_core::rules::RuleTrigger::Notification { topic: "*".into() },
+            conditions: Vec::new(),
+            run_during_show: false,
+            actions: vec![lumap_core::rules::RuleAction::Param {
+                address: address.into(),
+                value: lumap_core::params::ParamValue::Bool(true),
+            }],
+            cooldown_seconds: 0.0,
+        });
+        workspace(&mut h, "Ambient");
+        let said = h.query_all_by_label(WILL_NOT_RECORD).count();
+        assert_eq!(said > 0, says, "{address}");
+    }
+}

@@ -1,0 +1,242 @@
+//! Every door a program has to the recording, each through its real way in: a rule set off by an
+//! OSC notification, an MCP call and a phone link's token. None starts a recording, each is told
+//! why, and each may stop one. A phone that joined is a person's, and may start one.
+
+#![allow(clippy::unwrap_used)]
+
+use super::super::Editor;
+use crate::record::Ask;
+use lumap_control::mcp::McpProfile;
+use lumap_control::web::RemoteRole;
+use lumap_core::params::ParamValue;
+use lumap_core::project::demo_project;
+use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream, UdpSocket};
+use std::time::{Duration, Instant};
+
+/// Everything that would start a recording.
+fn starts() -> [(&'static str, ParamValue); 3] {
+    [
+        ("/record/start", ParamValue::Number(1.0)),
+        ("/record/toggle", ParamValue::Bool(true)),
+        ("/record/active", ParamValue::Bool(true)),
+    ]
+}
+
+/// Everything that stops one.
+fn stops() -> [(&'static str, ParamValue); 2] {
+    [
+        ("/record/stop", ParamValue::Number(1.0)),
+        ("/record/active", ParamValue::Bool(false)),
+    ]
+}
+
+/// An editor whose only rule sets `address` and then dims the show, after a real OSC
+/// `/notify/doorbell` came in through the socket.
+fn after_the_doorbell(address: &str, value: &ParamValue) -> (Editor, Rule) {
+    let mut e = Editor::new(demo_project(), None);
+    let rule = Rule {
+        id: "door-film".into(),
+        name: "Film the door".into(),
+        enabled: true,
+        trigger: RuleTrigger::Notification { topic: "*".into() },
+        conditions: Vec::new(),
+        run_during_show: true,
+        actions: vec![
+            RuleAction::Param {
+                address: address.into(),
+                value: value.clone(),
+            },
+            RuleAction::Param {
+                address: "/show/master".into(),
+                value: ParamValue::Number(0.5),
+            },
+        ],
+        cooldown_seconds: 0.0,
+    };
+    e.project.rules = vec![rule.clone()];
+    let port = e.start_ephemeral_osc();
+    // `/notify/doorbell` with the text "Ding".
+    let packet = b"/notify/doorbell\0\0\0\0,s\0\0Ding\0\0\0\0";
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    socket.send_to(packet, ("127.0.0.1", port)).unwrap();
+    let end = Instant::now() + Duration::from_secs(5);
+    while e.rules.engine.last_fired("door-film").is_none() {
+        assert!(Instant::now() < end, "the notification set off no rule");
+        e.poll_osc();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    (e, rule)
+}
+
+#[test]
+fn a_rule_set_off_over_osc_starts_no_recording_and_says_so() {
+    for (address, value) in starts() {
+        let (e, rule) = after_the_doorbell(address, &value);
+        assert_eq!(e.record_ask, None, "{address}");
+        let trace = e.rules.engine.trace("door-film").unwrap();
+        let line = trace.line(trace.at);
+        assert!(
+            line.contains("a recording starts only from a person"),
+            "{address}: {line}"
+        );
+        assert_eq!(e.project.rules, [rule], "the rule is kept as it was");
+        assert!(
+            (e.project.master - 0.5).abs() < 1e-9,
+            "{address}: the rest of the rule still runs"
+        );
+    }
+}
+
+#[test]
+fn a_rule_set_off_over_osc_may_stop_a_recording() {
+    for (address, value) in stops() {
+        let (e, _) = after_the_doorbell(address, &value);
+        assert_eq!(e.record_ask, Some(Ask::Stop), "{address}");
+    }
+}
+
+/// An editor with its phone remote running. The folder holds its list of phones, never this
+/// machine's.
+fn remote() -> (Editor, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = Editor::new(demo_project(), None);
+    e.use_phone_store_dir(dir.path());
+    e.start_ephemeral_remote();
+    (e, dir)
+}
+
+/// `POST path` with `who` as its proof, while the editor goes on looking at what comes in (an
+/// MCP call waits for it): the status and the answer.
+fn post(e: &mut Editor, path: &str, who: &str, body: &Value) -> (u16, Value) {
+    let port = e.remote.as_ref().unwrap().addr().port();
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let body = body.to_string();
+    let request = format!(
+        "POST {path} HTTP/1.1\r\nHost: {addr}\r\n{who}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let call = std::thread::spawn(move || {
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        s.write_all(request.as_bytes()).unwrap();
+        let mut answer = String::new();
+        s.read_to_string(&mut answer).unwrap();
+        answer
+    });
+    while !call.is_finished() {
+        e.poll_remote(1.0);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let answer = call.join().unwrap();
+    e.poll_remote(1.0);
+    let status = answer.split_whitespace().nth(1).unwrap().parse().unwrap();
+    let said = answer.split_once("\r\n\r\n").unwrap().1;
+    (
+        status,
+        serde_json::from_str(said.trim()).unwrap_or_default(),
+    )
+}
+
+/// The MCP call that sets `address`, with the key of `profile`: its result.
+fn mcp_sets(e: &mut Editor, profile: McpProfile, address: &str, value: &ParamValue) -> Value {
+    let key = e.remote.as_ref().unwrap().mcp_token(profile);
+    let name = match profile {
+        McpProfile::Studio => "studio",
+        _ => "show",
+    };
+    let (status, answer) = post(
+        e,
+        &format!("/api/companion/mcp?profile={name}"),
+        &format!("Authorization: Bearer {key}\r\n"),
+        &json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {
+                "name": "lumap_set_param",
+                "arguments": { "address": address, "value": value },
+            },
+        }),
+    );
+    assert_eq!(status, 200, "{answer}");
+    answer["result"].clone()
+}
+
+#[test]
+fn an_mcp_key_starts_no_recording_and_is_told_why_and_may_stop_one() {
+    for profile in [McpProfile::Show, McpProfile::Studio] {
+        let (mut e, _dir) = remote();
+        for (address, value) in starts() {
+            let result = mcp_sets(&mut e, profile, address, &value);
+            assert_eq!(e.record_ask, None, "{address}");
+            assert_eq!(result["isError"], true, "{address}: {result}");
+            let why = result["content"][0]["text"].as_str().unwrap();
+            assert!(why.contains("only a person can start a recording"), "{why}");
+            assert!(why.contains("/record/stop"), "{why}");
+        }
+        for (address, value) in stops() {
+            e.record_ask = None;
+            let result = mcp_sets(&mut e, profile, address, &value);
+            assert_ne!(result["isError"], true, "{address}: {result}");
+            assert_eq!(e.record_ask, Some(Ask::Stop), "{address}");
+        }
+    }
+}
+
+fn setting(address: &str, value: &ParamValue) -> Value {
+    json!({ "address": address, "value": value })
+}
+
+#[test]
+fn a_links_token_starts_no_recording_and_may_stop_one() {
+    for role in [RemoteRole::Show, RemoteRole::Full] {
+        let (mut e, _dir) = remote();
+        let token = e.remote.as_ref().unwrap().role_token(role);
+        // However it is shown, a link's token names no phone.
+        for who in [
+            format!("Authorization: Bearer {token}\r\n"),
+            format!("X-Lumap-Token: {token}\r\n"),
+            format!("Cookie: lumap_session={token}\r\n"),
+        ] {
+            for (address, value) in starts() {
+                e.record_ask = None;
+                let (status, said) = post(&mut e, "/api/param", &who, &setting(address, &value));
+                assert_eq!(e.record_ask, None, "{address}");
+                assert_eq!(status, 403, "{address}: {said}");
+                let why = said["error"].as_str().unwrap();
+                assert!(why.contains("Only a person can start a recording"), "{why}");
+            }
+            for (address, value) in stops() {
+                e.record_ask = None;
+                let (status, said) = post(&mut e, "/api/param", &who, &setting(address, &value));
+                assert_eq!(status, 200, "{address}: {said}");
+                assert_eq!(e.record_ask, Some(Ask::Stop), "{address}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_phone_that_joined_keeps_its_record_button() {
+    for role in [RemoteRole::Show, RemoteRole::Full] {
+        let (mut e, _dir) = remote();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let pin = e.issue_role_pin(role).pin;
+        let (_, key, _) = e
+            .phone_store()
+            .redeem_pin(&pin, Some("Stage phone"), now, false)
+            .unwrap();
+        let who = format!("Authorization: Bearer {key}\r\n");
+        for (on, ask) in [(true, Ask::Start), (false, Ask::Stop)] {
+            e.record_ask = None;
+            let press = setting("/record/active", &ParamValue::Bool(on));
+            let (status, said) = post(&mut e, "/api/param", &who, &press);
+            assert_eq!(status, 200, "{said}");
+            assert_eq!(e.record_ask, Some(ask));
+        }
+    }
+}

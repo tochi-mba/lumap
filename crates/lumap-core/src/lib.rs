@@ -71,6 +71,7 @@ pub mod presence;
 pub mod private_parts;
 pub mod project;
 pub mod quiet;
+pub mod recording;
 pub mod room_clock;
 pub mod room_sound;
 pub mod rules;

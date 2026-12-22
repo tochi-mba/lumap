@@ -159,12 +159,13 @@ async function post(url, body, quiet, target) {
     return false;
   }
   if (quiet) return false;
-  if (res.status === 403) {
-    toast('This link is not allowed to do that', 'bad');
-    return false;
-  }
   let why = '';
   try { why = (await res.json()).error || ''; } catch (e) { /* not JSON */ }
+  if (res.status === 403) {
+    // A recording is refused with what to do about it; the rest say only this.
+    toast(why.includes('recording') ? why : 'This link is not allowed to do that', 'bad');
+    return false;
+  }
   toast(`Not done: ${why || `error ${res.status}`}`, 'bad');
   return false;
 }

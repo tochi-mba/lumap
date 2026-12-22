@@ -60,9 +60,9 @@ not run yet is dropped.
 **OSC cannot start a recording.** `/record/start`, `/record/toggle` and `/record/active 1` no
 longer work over OSC, from this computer or from another one: a message does not say who sent it,
 and a recording films the people in the room. Start one with **Record now** or `R`, a MIDI button,
-or the phone remote. `/record/stop` and `/record/active 0` still stop one, and lumap still sends
-`/record/active` back for a light on your controller. An automation you made whose action is
-`/record/start` does still start one, also when an OSC message sets it off.
+or a phone that [joined](../interactive/phone-remote.md). `/record/stop` and `/record/active 0` still stop one, and lumap still sends
+`/record/active` back for a light on your controller. An automation cannot start one either,
+[whatever sets it off](recording.md).
 
 ## MIDI learn
 

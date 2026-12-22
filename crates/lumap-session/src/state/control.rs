@@ -1,13 +1,13 @@
 //! Controllers: OSC, cues, MIDI and the phone remote, routed through [`Editor`].
 
 use super::Editor;
-use crate::record::Ask;
 use lumap_control::feedback::OscFeedback;
 use lumap_control::web::{
     RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState, RemoteTransport,
 };
 use lumap_core::cues::capture;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::recording;
 
 /// A value as the console says it: `0.50`, `true`, or the text itself.
 fn plain(value: &ParamValue) -> String {
@@ -34,41 +34,42 @@ pub(super) fn is_never_an_edit(address: &str) -> bool {
     STARTS.iter().any(|start| address.starts_with(start)) || super::big_moment::is_moment(address)
 }
 
-/// What `/record/<verb>` with `value` asks of the recorder; `None` when it asks for nothing. A
-/// button that sends 1 when pressed and 0 when let go would start and at once stop a recording,
-/// so the three commands ignore a zero.
-fn recording_asked(verb: &str, value: &ParamValue) -> Option<Ask> {
-    let on = value.as_bool().unwrap_or(true);
-    match verb {
-        "active" => Some(if on { Ask::Start } else { Ask::Stop }),
-        "start" if on => Some(Ask::Start),
-        "stop" if on => Some(Ask::Stop),
-        "toggle" if on => Some(Ask::Toggle),
-        _ => None,
+/// Why `env` may not start a recording through the camera, when that is what it asks for: the
+/// camera films the room, so only a person starts one. A stop is never refused.
+fn recording_refused(env: &lumap_core::command::CommandEnvelope) -> Option<String> {
+    use lumap_core::command::{Actor, Command};
+    let Command::SetParam { address, value } = &env.command else {
+        return None;
+    };
+    if !recording::setting_starts_a_recording(address, value) {
+        return None;
     }
-}
-
-/// What `patch` asks of the recorder, when it is for the recorder.
-fn asked_of_the_recorder(patch: &ParamPatch) -> Option<Ask> {
-    match patch.address.segments() {
-        [first, verb] if first == "record" => recording_asked(verb, &patch.value),
-        _ => None,
+    match env.actor {
+        Actor::Rule => Some(recording::RULE_DID_NOT_START.into()),
+        Actor::Mcp | Actor::Osc => Some(format!("{address} {}", recording::NEEDS_A_PERSON)),
+        // A person's own press. The phone remote refuses a link's bare token before it gets
+        // here; the Co-Pilot's step ran only once a person approved its card; the lab runs only
+        // when the person started lumap with it. The companion's rights refuse it.
+        Actor::Person
+        | Actor::Palette
+        | Actor::Shortcut
+        | Actor::Midi
+        | Actor::PhoneRemote
+        | Actor::Assistant
+        | Actor::Lab
+        | Actor::Companion(_) => None,
     }
-}
-
-/// Whether `patch` could start a recording through the camera: it asks the recorder for
-/// anything but a stop. A toggle counts whether or not one is running, so nothing here depends
-/// on what the recorder is doing at that moment.
-pub(super) fn starts_a_recording(patch: &ParamPatch) -> bool {
-    asked_of_the_recorder(patch).is_some_and(|ask| ask != Ask::Stop)
-}
-
-/// Whether `patch` stops a recording and can do nothing else.
-pub(super) fn ends_a_recording(patch: &ParamPatch) -> bool {
-    asked_of_the_recorder(patch) == Some(Ask::Stop)
 }
 
 impl Editor {
+    /// Why the command bus refuses `env` before anything of it runs.
+    pub(super) fn refused_before_it_runs(
+        &self,
+        env: &lumap_core::command::CommandEnvelope,
+    ) -> Option<String> {
+        recording_refused(env).or_else(|| self.command_precheck(&env.command))
+    }
+
     /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
     /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/cue/back`, `/cue/pause`, `/cue/resume` and
     /// `/cue/seek <seconds>`) are handled here; everything else goes to the
@@ -289,11 +290,12 @@ impl Editor {
     }
 
     /// `/record/start`, `/record/stop`, `/record/toggle`, and `/record/active` with a value (see
-    /// [`recording_asked`]). From OSC only a stop gets this far: `run_osc` refuses the rest.
+    /// [`recording::asked`]). From OSC, a rule and MCP only a stop gets this far: `run_osc` and
+    /// [`Self::refused_before_it_runs`] refuse the rest.
     fn record_control(&mut self, verb: &str, value: &ParamValue) -> bool {
         match verb {
             "active" | "start" | "stop" | "toggle" => {
-                if let Some(ask) = recording_asked(verb, value) {
+                if let Some(ask) = recording::asked(verb, value) {
                     self.record_ask = Some(ask);
                 }
                 true
@@ -962,3 +964,7 @@ impl Editor {
         state
     }
 }
+
+#[cfg(test)]
+#[path = "recording_doors_tests.rs"]
+mod recording_doors_tests;

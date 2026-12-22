@@ -38,6 +38,7 @@ pub mod trouble;
 mod writer;
 
 pub use card_film::{CardTarget, PullStage};
+pub use lumap_core::recording::Ask;
 pub use sound::{Music, Sound};
 pub use trouble::{Mark, Trouble};
 pub use writer::{clock, Late, Outcome};
@@ -67,17 +68,6 @@ pub const LONGEST_TAIL: Duration = Duration::from_secs(10);
 /// a second more, so the end of the show is in the film.
 pub fn tail(lag: Option<Duration>) -> Duration {
     lag.map_or(TAIL, |lag| (lag + Duration::from_secs(1)).min(LONGEST_TAIL))
-}
-
-/// What a controller, a key or a button asks of the recorder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ask {
-    /// Start recording, if it is not.
-    Start,
-    /// Stop recording, if it is.
-    Stop,
-    /// Whichever applies.
-    Toggle,
 }
 
 /// Who started a recording.

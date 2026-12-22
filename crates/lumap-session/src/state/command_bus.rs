@@ -369,7 +369,7 @@ impl Editor {
             self.bus.record(&env, &meta, false, Some(msg.clone()));
             return Err(msg);
         }
-        if let Some(why) = self.command_precheck(&env.command) {
+        if let Some(why) = self.refused_before_it_runs(&env) {
             self.bus.record(&env, &meta, false, Some(why.clone()));
             return Err(why);
         }

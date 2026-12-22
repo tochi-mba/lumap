@@ -4,7 +4,7 @@ use super::assistant::{assistant_reply, parse_approve, parse_ask_prompt};
 use super::companion::{
     companion_events_reply, companion_json_reply, parse_companion_command, parse_companion_tell,
 };
-use super::roles::RemoteRole;
+use super::roles::{records_without_a_person, RemoteRole, ERR_RECORD_FROM_A_LINK};
 use super::types::{
     MemoryPinAddBody, MemoryPinDismissBody, PhonePointerBody, SaveAtmosphereBody,
     WallItemActionBody,
@@ -112,6 +112,15 @@ pub(super) fn parse_request_with_context(
     only_a_post_acts(method, &mut parsed.commands);
     if parsed.status == 200 && !parsed.commands.iter().all(|c| role.permits(c)) {
         return reply(403, "application/json", FORBIDDEN.into());
+    }
+    let joined = phone_id.is_some();
+    if parsed
+        .commands
+        .iter()
+        .any(|c| records_without_a_person(c, joined))
+    {
+        let why = serde_json::json!({ "error": ERR_RECORD_FROM_A_LINK }).to_string();
+        return reply(403, "application/json", why);
     }
     // Who asked travels with every companion request, so its rights treat a guest as a guest.
     // Only a remembered phone names who; a seat code is new in every tab, so it never does.

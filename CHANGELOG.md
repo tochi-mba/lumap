@@ -222,6 +222,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- A recording through the camera now starts only from a person: *Record now*, `R`, a MIDI button, or a phone that joined with an invitation or a PIN. An automation, an outside AI (MCP) and a phone or program that only holds a remote link are refused and told why. An automation that asks for a recording stays in your show, does the rest, and says on its card that it will not start one. Anything may still stop a recording.
 - **For programs that use the companion API:** `GET /api/companion/events` and `GET /api/companion/view.png` now need the token in a header, `Authorization: Bearer <token>` or `X-Lumap-Token: <token>`. A `?token=` in the address alone is answered 403. MCP clients change nothing.
 - Every room effect now starts in a colour of its own instead of white, and Fireflies glow, light the shelves they land on, and send a ring of light across the room now and then. Shows you saved keep their colours.
 - Double-clicking a show file while lumap is already open now opens that show in the open lumap and brings its window forward (asking about unsaved changes first); during a live show, or while lumap is waiting for you to answer a question, it opens nothing and says why.

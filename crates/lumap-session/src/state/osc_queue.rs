@@ -5,6 +5,7 @@ use super::editor_ops::{OSC_PER_FRAME, OSC_TRANSPORT_PER_FRAME, OSC_WAITING_MAX}
 use super::Editor;
 use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::project::SourceKind;
+use lumap_core::recording;
 use lumap_core::words::count;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -24,12 +25,6 @@ pub const SAME_REFUSAL_SHOWN_EVERY: Duration = Duration::from_secs(30);
 /// The most letters of a refusal that are kept: a message may carry 64 KiB of text, and the
 /// sentence goes on the status line and out in one packet.
 const REFUSAL_LETTERS: usize = 200;
-
-/// Why OSC may not start a recording, after the address. A message says nothing of who sent it,
-/// and a recording films the room, so only a person starts one.
-const RECORDING_NEEDS_A_PERSON: &str = "is refused: only a person can start a recording, on this \
-                                        computer or on the phone remote. Send /record/stop to \
-                                        stop one";
 
 /// How soon a waiting message has to run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +52,7 @@ enum Urgency {
 }
 
 fn urgency(patch: &ParamPatch) -> Urgency {
-    if super::control::ends_a_recording(patch) {
+    if recording::ends_a_recording(patch) {
         return Urgency::EndRecording;
     }
     // The letting go of a button (0) does nothing, so it drops nothing either. `/cue/stop`
@@ -319,8 +314,8 @@ impl Editor {
         );
         // Here, where every OSC message passes, and not in `handle_control`: a MIDI button and
         // the phone remote's Record button go through that too, and a person presses those.
-        if super::control::starts_a_recording(patch) {
-            let why = format!("{address} {RECORDING_NEEDS_A_PERSON}");
+        if recording::starts_a_recording(patch) {
+            let why = format!("{address} {}", recording::NEEDS_A_PERSON);
             self.bus.osc_refused.note(&why);
             return false;
         }

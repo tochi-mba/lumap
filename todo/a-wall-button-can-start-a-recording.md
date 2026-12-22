@@ -1,0 +1,20 @@
+---
+id: a-wall-button-can-start-a-recording
+title: A wall button from a show file can start a recording from a plain link
+status: open
+priority: 1
+area: security
+files: [crates/lumap-session/src/state/control_room_ext.rs, crates/lumap-session/src/state/phone_wall_actions.rs, crates/lumap-session/src/state/shortcuts.rs]
+depends: []
+added: 2026-12-22
+---
+Found by reading, nothing run. A wall button whose action is `RuleAction::Param` with `/record/start` runs through `execute_wall_rule_action` (`state/control_room_ext.rs`) as `Actor::Person`, so the check in `recording_refused` (`state/control.rs`) lets it start a recording. A plain Room or Full link can press it (`phone_wall_actions.rs`, the phone pointer, a one-tap shortcut's address), and so can a hand sign on the wall menu. lumap's own menus do not make such a button: it comes from a show file written by hand or by somebody else.
+
+Done: such a button starts no recording unless a person at this computer or a phone that joined pressed it, or never; it says why where it was pressed; it may stop one; the show file is not rewritten. A test through the real request with a plain link.
+
+## Docs & ADRs to update
+
+- User documentation pages: list `docs/<section>/<page>.md` files (or note N/A if internal).
+- UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
+- Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
+- Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.

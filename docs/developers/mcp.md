@@ -19,3 +19,7 @@ chosen under *What the AI may do*. A `?profile=` (or `--profile`) may ask for a 
 profile than the key allows; asking for a wider one is refused with `403`. The key opens the
 MCP endpoint and no other route, and the phone remote's own tokens (the full one included)
 do not open the MCP endpoint. Stopping the remote makes new keys, so copy the set-up again.
+
+**Recording.** No key starts a recording: the camera films the people in the room, so only a person
+starts one. Setting `/record/start`, `/record/toggle` or `/record/active` on comes back as an error
+(`isError`) that says so. `/record/stop` always works.

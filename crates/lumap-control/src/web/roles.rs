@@ -8,6 +8,7 @@ use lumap_core::command::Command;
 use lumap_core::companion::rights::{
     command_right, guest_phrase_permitted, CompanionAsker, CompanionRight, GuestCooldown,
 };
+use lumap_core::recording::starts_a_recording;
 use serde::{Deserialize, Serialize};
 
 /// Room Breaker's difficulty: the one game setting a player's link may change, because the
@@ -21,7 +22,8 @@ pub enum RemoteRole {
     /// Everything: the default link, and what the pairing PIN gives.
     #[default]
     Full,
-    /// The show operator: cues, GO, blackout, master, outputs and surfaces, recording.
+    /// The show operator: cues, GO, blackout, master, outputs and surfaces, recording (starting
+    /// one takes a remembered phone, [`records_without_a_person`]).
     Show,
     /// The room: ambient scene, room lamp, notices, the companion, and blackout.
     Room,
@@ -29,6 +31,19 @@ pub enum RemoteRole {
     Guest,
     /// A player: the game pad and its difficulty only.
     Game,
+}
+
+/// Why a link alone cannot start a recording, and what can.
+pub const ERR_RECORD_FROM_A_LINK: &str = "Only a person can start a recording, and this link may \
+     be a program. Start it on the computer, or on a phone lumap knows by name: open an invitation \
+     on it, or type a PIN made for it under This phone. Stopping one always works.";
+
+/// Whether `command` would start a recording through the camera with nothing to show that a
+/// person asked: a link's bare token, which is all a program has, and not a remembered
+/// (paired) phone, the one thing [`RemoteRole::companion_asker_for`] goes by too.
+#[must_use]
+pub fn records_without_a_person(command: &RemoteCommand, remembered_phone: bool) -> bool {
+    !remembered_phone && matches!(command, RemoteCommand::Param(patch) if starts_a_recording(patch))
 }
 
 /// Whether `address` asks a room effect on the wall for its big moment.

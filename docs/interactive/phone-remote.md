@@ -15,7 +15,7 @@ Run the show from a phone: scan a code, and choose what that phone may do.
 | Link | Opens | Cannot |
 |---|---|---|
 | *Full remote* | everything, including **Ask** | |
-| *Show operator* (`?role=show`) | cues, **GO**, blackout, master, outputs, surfaces, recording, room effects' big moments | room, companion, game, Ask |
+| *Show operator* (`?role=show`) | cues, **GO**, blackout, master, outputs, surfaces, recording (to start one, the phone must have joined), room effects' big moments | room, companion, game, Ask |
 | *Room remote* (`?role=room`) | ambient, room lamp, notices, companion, blackout, room effects' big moments | cues, master, Ask |
 | *Guest remote* (`?role=guest`) | the room lamp, the game pad and its difficulty | everything else |
 | *Game pad* (`?role=game`) | the game pad and its difficulty | everything else |
@@ -155,6 +155,10 @@ Typing or pasting to **Companion** there works from any Full or Room link. A *ye
 the companion asked first counts only from a phone that joined with an invitation or its own PIN: a plain
 link may be held by a program, and a program cannot say yes for a person. Such a link is told so
 and nothing is approved. Say yes on the computer or aloud instead.
+
+Starting a recording goes by the same line: a phone that joined with an invitation or a PIN has the
+Record button, and a plain link is told to start it on the computer or to join first. Any link that
+has the button may stop a recording.
 
 On Windows the moves and keys go through a small helper program that runs beside lumap and
 never holds up the picture: each move is passed on at once, and when Windows refuses one (an

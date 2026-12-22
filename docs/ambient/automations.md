@@ -204,6 +204,11 @@ as automation, so a person's change by hand holds it off. OSC, MCP and the phone
 same command (`{"cmd": "apply_atmosphere", "preset": "Calm night"}`). A rule edited, added or switched while
 live is written to the show file a moment later, so the room keeps it after a restart.
 
+**An automation cannot start a recording**, whatever sets it off: the camera films the people in the
+room, so only a person starts one. An automation that sets `/record/start`, `/record/toggle` or
+`/record/active` on stays in your show as it is, does the rest of what it says, and tells you so on
+its card. It may stop a recording with `/record/stop`.
+
 ### What a rule leaves in Undo
 
 While you edit the show, a rule that fires by itself changes the show you will save, so what it

@@ -26,6 +26,10 @@ const COOLDOWNS: &[(&str, f64)] = &[
     ("5 min", 300.0),
 ];
 
+/// Said on a rule that asks for a recording. The rule is kept as it is, and does the rest.
+pub const WILL_NOT_RECORD: &str = "A recording starts only from a person, so this automation will \
+     not start one. Press Record now in Perform, or R. An automation may stop one.";
+
 /// Status pill shown in the `Automations` card header.
 #[must_use]
 pub fn pill(editor: &Editor) -> (String, bool) {
@@ -420,6 +424,10 @@ fn rule_card(
             ui.push_id(&rule.id, |ui| {
                 card_header(ui, editor, rule, just_fired, ops);
                 sentence_lanes(ui, rule);
+                if lumap_core::recording::rule_asks_for_one(rule) {
+                    let note = RichText::new(WILL_NOT_RECORD).small();
+                    ui.label(note.color(crate::theme::WARNING));
+                }
                 ops.answer |= super::smart_home_calls::rule_notice(ui, editor, rule);
                 trace_line(ui, editor, rule, ops);
                 cooldown_chips(ui, rule, ops);
