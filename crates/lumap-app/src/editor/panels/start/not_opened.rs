@@ -34,7 +34,9 @@ pub fn show(ui: &mut egui::Ui, trouble: &NotOpened, actions: &mut Actions) {
     ui.label(trouble.why);
     ui.add_space(8.0);
     // The first way out has the keyboard, once: Tab and Enter work from the start.
-    let focus_key = ui.id().with(("lumap-not-opened-focus", &trouble.path));
+    let focus_key = ui
+        .scope_id()
+        .with(("lumap-not-opened-focus", &trouble.path));
     let focused: bool = ui.data(|d| d.get_temp(focus_key)).unwrap_or(false);
     let mut first = !focused;
     let mut way_out = |ui: &mut egui::Ui, label: &str, hover: &str, bright: bool| {
