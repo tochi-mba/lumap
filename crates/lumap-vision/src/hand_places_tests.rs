@@ -39,7 +39,10 @@ fn every_piece_has_its_turn_whatever_moves() {
         let next = places.next(&cells, &[]).unwrap();
         left.retain(|cut| *cut != next);
     }
-    assert!(left.is_empty(), "two seconds, and never looked at: {left:?}");
+    assert!(
+        left.is_empty(),
+        "two seconds, and never looked at: {left:?}"
+    );
 }
 
 #[test]

@@ -61,6 +61,9 @@ fn when_the_leading_hand_goes_the_other_leads_with_signs_of_its_own() {
     let signs = lead.read(&mut other, 1.0);
     assert!(!on(&signs, Gesture::Fist));
     // Nobody is left: what was held is over a moment later.
-    assert!(lead.read(&mut [], 1.1).iter().all(|s| s.value < 0.5 || s.gesture == Gesture::OpenPalm));
+    assert!(lead
+        .read(&mut [], 1.1)
+        .iter()
+        .all(|s| s.value < 0.5 || s.gesture == Gesture::OpenPalm));
     assert!(lead.read(&mut [], 1.4).iter().all(|s| s.value < 0.01));
 }

@@ -3,7 +3,7 @@
 //! report says is drawn; nothing is worked out from the picture here.
 
 use crate::theme::icons::{paint_icon, Icon};
-use crate::theme::{INK, LINE, MUTED, RAISED, SIGNAL, TEXT};
+use crate::theme::{INK, LINE, LIVE, MUTED, RAISED, SIGNAL, TEXT};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use lumap_core::cammap::Gesture;
 use lumap_core::geom::Vec2;
@@ -85,7 +85,7 @@ pub fn paint_hands(painter: &egui::Painter, rect: Rect, seen: &Seen, marks: &Mar
                 painter.circle_filled(tip, 5.0, colour);
             }
             if let Some(share) = marks.wiping {
-                crate::editor::outputs_paint::closing_ring(painter, tip, 15.0, share);
+                crate::editor::outputs_paint::closing_ring(painter, tip, 15.0, (share, LIVE));
             }
         }
         if let Some(number) = marks.numbers.of(hand.track) {
@@ -140,13 +140,17 @@ fn held(gesture: Gesture) -> Held {
 #[must_use]
 pub fn how_to_make(gesture: Gesture) -> &'static str {
     match gesture {
-        Gesture::Pinch => "Put the tips of thumb and first finger together.",
-        Gesture::OpenPalm => "Hold all fingers straight, the palm to the camera.",
-        Gesture::Fist => "Close all fingers.",
-        Gesture::SwipeLeft => "Move your open hand quickly to your left.",
-        Gesture::SwipeRight => "Move your open hand quickly to your right.",
-        Gesture::ThumbsUp => "Close your fingers and hold the thumb up.",
-        Gesture::Point => "Hold the first finger straight and close the others.",
+        Gesture::Pinch => "Open your hand, then put the tips of thumb and first finger together.",
+        Gesture::OpenPalm => {
+            "Hold your hand up and still, all fingers straight, the palm to the camera."
+        }
+        Gesture::Fist => "Open your hand, then close all fingers and hold still.",
+        Gesture::SwipeLeft => "Hold your open hand still, move it quickly to your left, and stop.",
+        Gesture::SwipeRight => {
+            "Hold your open hand still, move it quickly to your right, and stop."
+        }
+        Gesture::ThumbsUp => "Open your hand, then close your fingers and hold the thumb up.",
+        Gesture::Point => "Open your hand, then close all fingers but the first.",
     }
 }
 

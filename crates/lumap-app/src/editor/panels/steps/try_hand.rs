@@ -15,6 +15,7 @@ use lumap_session::hand_sight::HandSight;
 use lumap_session::hand_watch::{HandNumbers, SignNow, SignWatch};
 use lumap_session::vision::Seen;
 use lumap_sources::Frame;
+use lumap_vision::gestures::{AlmostSign, Lacks};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -256,7 +257,10 @@ fn contents(ui: &mut egui::Ui, editor: &Editor, hand: &mut TryHand) {
         };
         told(ui, &news.sight);
         if news.sight.good() > 0 {
-            ui.label(sign_words(news.sign));
+            ui.label(sign_words(
+                news.sign,
+                news.seen.as_ref().and_then(|s| s.almost),
+            ));
         }
     });
     let read = hand.signs.how_many();
@@ -271,7 +275,9 @@ fn contents(ui: &mut egui::Ui, editor: &Editor, hand: &mut TryHand) {
     let words = if read == all {
         "lumap read every sign.".to_string()
     } else {
-        format!("{read} of {all} signs read. Hold each one for a moment.")
+        format!(
+            "{read} of {all} signs read. Open your hand, make the sign and hold it for a moment."
+        )
     };
     ui.label(RichText::new(words).weak().small());
 }
@@ -345,8 +351,17 @@ fn switches(ui: &mut egui::Ui, editor: &mut Editor, camera: &mut CameraForHands)
     done
 }
 
-/// Which sign the hand makes, in words.
-fn sign_words(sign: Option<SignNow>) -> String {
+/// Which sign the hand makes, in words, and what the one it `almost` makes lacks.
+fn sign_words(sign: Option<SignNow>, almost: Option<AlmostSign>) -> String {
+    if let Some(almost) = almost.filter(|_| !sign.is_some_and(|s| s.counts())) {
+        let lacks = match almost.lacks {
+            Lacks::Raised => "hold your hand up, fingers to the top.",
+            Lacks::OpenFirst => "open your hand first, then make the sign.",
+            Lacks::Turned => "turn your palm or its back to the camera.",
+            Lacks::Still => "hold your hand still.",
+        };
+        return format!("{}: {lacks}", almost.gesture.label());
+    }
     match sign {
         None => "It makes no sign now.".into(),
         Some(sign) if sign.counts() => format!("Your sign: {}.", sign.gesture.label()),

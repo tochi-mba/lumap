@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 /// model to tell the fingers apart. How many metres that is depends on the camera's lens, so
 /// nobody is told a distance.
 const FAR: f64 = 0.025;
+/// Where three quarters of the picture are darker than this, of 255, a hand that is not found is
+/// most likely in the dark.
+const DIM: f64 = 22.0;
 
 /// Whether the hand is seen, and why not.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,21 +82,26 @@ impl HandSight {
             return Self::Stopped;
         }
         let Some(hand) = main_hand(&seen.hands) else {
-            return if seen.cannot_see {
+            let level = seen.look.level;
+            return if seen.cannot_see || (level > 0.0 && level < DIM) {
                 Self::Dark
             } else {
-                Self::NoHand
+                // One that is there and could not be read is too small most of the time.
+                Self::far(seen, seen.glimpse).unwrap_or(Self::NoHand)
             };
         };
+        Self::far(seen, palm_size(hand)).unwrap_or(Self::Seen)
+    }
+
+    /// That a hand whose palm is this long in the picture is too far away, when it is.
+    fn far(seen: &Seen, palm: Option<f64>) -> Option<Self> {
         let needs = FAR * f64::from(seen.size.0.max(seen.size.1));
-        match palm_size(hand) {
-            Some(palm) if palm < needs => Self::Far {
-                // Rounded apart, so that it never says a hand of 16 has to be 16.
-                palm: palm.floor() as u32,
-                needs: needs.ceil() as u32,
-            },
-            _ => Self::Seen,
-        }
+        let palm = palm.filter(|palm| *palm < needs)?;
+        Some(Self::Far {
+            // Rounded apart, so that it never says a hand of 16 has to be 16.
+            palm: palm.floor() as u32,
+            needs: needs.ceil() as u32,
+        })
     }
 
     /// The same, with what else keeps a hand that is seen well from doing what is wanted: where

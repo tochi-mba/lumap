@@ -25,9 +25,17 @@ Point. On the card's picture each hand has its points, its number and the sign i
 that fills while you hold it. *Try your hands* lets you practise the signs without starting
 anything, and says [what to do](hands.md#try-your-hands) when a hand is not seen.
 
-**Holding a sign.** A sign counts once you have held it for about a fifth of a second, so a hand on
-its way somewhere starts nothing. It ends about 0.15 seconds after you let go, so one picture that
-misses your hand ends nothing either. A swipe counts at once.
+**Holding a sign.** Hold your hand up, open it to the camera for a moment, make the sign and hold it
+still. A hand that hangs, swings past or carries something starts nothing. Once a sign counts, your
+hand may move. It ends about 0.15 seconds after you let go, so one picture that misses your hand ends
+nothing.
+
+| Sign | When it counts |
+|---|---|
+| Fist, thumbs up, point | Held for a quarter of a second, after an open hand |
+| Pinch | The same. Paint starts the moment your fingers meet |
+| Open hand | Held for 0.7 seconds, because every other sign begins with one |
+| Swipe | The moment your hand stops. Rest your open hand first, move it sideways quickly, about the length of your hand or more, and stop. For 0.8 seconds after it no other swipe counts, so you can take your hand back |
 
 **Whose left.** *Swipe left* is your own left. The camera that looks at the wall is behind you, and
 its left is yours. One that faces you sees it the other way round, and lumap turns the swipes for

@@ -32,6 +32,18 @@ fn every_state_of_the_camera_is_told_apart() {
     assert_eq!(sight(&report(now, Some(15.5))), far);
     assert!(far.words().contains("15 pixels") && far.words().contains("needs 16"));
     assert_eq!(sight(&report(now, Some(17.0))), HandSight::Seen);
+    // One that is there and cannot be read is told of as well.
+    let mut glimpsed = report(now, None);
+    glimpsed.glimpse = Some(9.5);
+    let far = HandSight::Far { palm: 9, needs: 16 };
+    assert_eq!(sight(&glimpsed), far);
+    glimpsed.glimpse = Some(30.0);
+    assert_eq!(sight(&glimpsed), HandSight::NoHand);
+    // A dim room, where no hand is found.
+    glimpsed.look.level = 15.0;
+    assert_eq!(sight(&glimpsed), HandSight::Dark);
+    glimpsed.look.level = 60.0;
+    assert_eq!(sight(&glimpsed), HandSight::NoHand);
     let mut dark = report(now, None);
     dark.cannot_see = true;
     assert_eq!(sight(&dark), HandSight::Dark);

@@ -115,7 +115,7 @@ fn a_hand_is_followed_without_being_looked_for_again() {
     };
     let mut follower = Follower::new();
     let picture = drawn();
-    let first = tracker.follow(&mut follower, &picture, &picture, 0.0);
+    let first = tracker.follow(&mut follower, &picture, &picture, &[], 0.0);
     check_hands(&first, &picture, "found", |p| p);
     // It moves on, and the picture new hands are looked for in is black: the projector's own
     // light covers everything. The hand is read in the camera's picture all the same.
@@ -129,7 +129,7 @@ fn a_hand_is_followed_without_being_looked_for_again() {
                 picture.get(x - by, y)
             }
         });
-        let seen = tracker.follow(&mut follower, &moved, &black, f64::from(k) / 15.0);
+        let seen = tracker.follow(&mut follower, &moved, &black, &[], f64::from(k) / 15.0);
         check_hands(&seen, &moved, "followed", |p| {
             Vec2::new(p.x + f64::from(by), p.y)
         });
@@ -155,7 +155,7 @@ fn a_hand_across_the_room_is_found_within_a_few_pictures() {
     let mut follower = Follower::new();
     let mut seen = Vec::new();
     for k in 0..4u32 {
-        seen = tracker.follow(&mut follower, &room, &room, f64::from(k) / 15.0);
+        seen = tracker.follow(&mut follower, &room, &room, &[], f64::from(k) / 15.0);
     }
     check_hands(&seen, &room, "across the room", |p| {
         Vec2::new(p.x / 2.0 + 900.0, p.y / 2.0 + 100.0)

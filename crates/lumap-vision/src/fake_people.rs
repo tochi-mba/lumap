@@ -332,7 +332,11 @@ pub fn passes(what: Doing, seed: u64) -> Vec<(f64, HandPose)> {
         Doing::WalksAnyWay => walks_any_way(&mut p, yaw, way),
         Doing::Carries => {
             let speed = way * p.chance.from_to(10.0, 140.0);
-            let turn = Turn(yaw, p.chance.from_to(-0.5, 0.5), p.chance.from_to(-1.4, 1.4));
+            let turn = Turn(
+                yaw,
+                p.chance.from_to(-0.5, 0.5),
+                p.chance.from_to(-1.4, 1.4),
+            );
             let held = mix(&grip(), &sign(Gesture::Fist), p.chance.next());
             for t in p.times(3.0) {
                 let at = Vec2::new(speed * t, 2.0 * (t * 11.0).sin());
@@ -348,15 +352,27 @@ pub fn passes(what: Doing, seed: u64) -> Vec<(f64, HandPose)> {
             }
         }
         Doing::Phones => {
-            let turn = Turn(yaw, p.chance.from_to(-0.5, 0.7), p.chance.from_to(-0.9, 0.9));
+            let turn = Turn(
+                yaw,
+                p.chance.from_to(-0.5, 0.7),
+                p.chance.from_to(-0.9, 0.9),
+            );
             let (up, down) = (p.chance.from_to(0.4, 0.9), p.chance.from_to(3.0, 3.6));
             for t in p.times(4.2) {
-                let share = if t < down { t / up } else { 1.0 - (t - down) / up };
+                let share = if t < down {
+                    t / up
+                } else {
+                    1.0 - (t - down) / up
+                };
                 p.raise(t, (&relaxed(), &grip()), turn, share);
             }
         }
         Doing::TakesSomething => {
-            let turn = Turn(yaw, p.chance.from_to(-0.4, 0.6), p.chance.from_to(-1.4, 1.4));
+            let turn = Turn(
+                yaw,
+                p.chance.from_to(-0.4, 0.6),
+                p.chance.from_to(-1.4, 1.4),
+            );
             let far = way * p.chance.from_to(20.0, 55.0);
             let there = p.chance.from_to(0.5, 0.9);
             let back = there + p.chance.from_to(0.25, 0.45);
@@ -474,10 +490,8 @@ pub fn draws(seed: u64) -> Vec<(f64, HandPose, bool)> {
         let near = |(from, to): &(f64, f64)| ((t - from + 0.1).min(to + 0.1 - t) / 0.1).min(1.0);
         let share = lines.iter().map(near).fold(0.0, f64::max);
         let gone = t - up;
-        let at = Vec2::new(
-            20.0 * (pace * gone).sin(),
-            10.0 * (2.1 * pace * gone).sin(),
-        ) * (gone / 0.3).min(1.0);
+        let at = Vec2::new(20.0 * (pace * gone).sin(), 10.0 * (2.1 * pace * gone).sin())
+            * (gone / 0.3).min(1.0);
         let held = mix(&open(), &sign(Gesture::Pinch), share);
         p.take(t, &held, shown, (at, 1.0));
         together.push(share >= 1.0);

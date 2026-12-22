@@ -234,7 +234,8 @@ impl GestureClassifier {
     /// sign, or drawing.
     #[must_use]
     pub fn meant_at(&self) -> Option<f64> {
-        self.ready.shown
+        let when = [self.ready.shown, self.pen.drew];
+        when.into_iter().flatten().reduce(f64::max)
     }
 
     /// Values in [`Gesture::ALL`] order.
@@ -269,9 +270,19 @@ impl GestureClassifier {
         let point = index.min(1.0 - middle).min(1.0 - ring).min(1.0 - little);
         let thumb = curled.min(shape.thumb).min(shape.thumb_up);
         let mut almost = self.pen.refused(shape, t);
+        if pen_down && !self.pen.meant {
+            almost = Some(AlmostSign {
+                gesture: Gesture::Pinch,
+                lacks: Lacks::OpenFirst,
+            });
+        }
         for (sign, gesture, raw) in [
             (&mut self.open_palm, Gesture::OpenPalm, raw(open)),
-            (&mut self.fist, Gesture::Fist, raw(curled.min(1.0 - shape.thumb))),
+            (
+                &mut self.fist,
+                Gesture::Fist,
+                raw(curled.min(1.0 - shape.thumb)),
+            ),
             (&mut self.thumbs_up, Gesture::ThumbsUp, raw(thumb)),
             (&mut self.point, Gesture::Point, raw(point)),
         ] {
@@ -287,7 +298,9 @@ impl GestureClassifier {
         let mut readings = self.as_it_was();
         if pen_down || shape.hangs() {
             self.swipes.stop();
-        } else if let Some(way) = self.swipes.update(&self.moves, shape.opened() && speed <= SLOW, t)
+        } else if let Some(way) =
+            self.swipes
+                .update(&self.moves, shape.opened() && speed <= SLOW, t)
         {
             readings[if way < 0.0 { 3 } else { 4 }] = 1.0;
         }
@@ -387,6 +400,8 @@ struct Pen {
     refused: Option<f64>,
     /// It was open just before, as for any sign.
     meant: bool,
+    /// When it last drew.
+    drew: Option<f64>,
 }
 
 impl Pen {
@@ -408,6 +423,7 @@ impl Pen {
         }
         if self.down() {
             (self.sign.on, self.sign.missed, self.sign.value) = (true, None, read);
+            self.drew = Some(t);
         } else {
             self.sign.ends(t);
         }
@@ -559,7 +575,9 @@ impl Shape {
             (lm[THUMB_TIP].distance(lm[PINKY_MCP]) - lm[THUMB_IP].distance(lm[PINKY_MCP])) / palm;
         let thumb = lm[THUMB_TIP] - lm[THUMB_MCP];
         let thumb_up = -thumb.y / thumb.length().max(1e-9);
-        let up = FINGERS.iter().fold(Vec2::ZERO, |sum, f| sum + (lm[f[0]] - wrist));
+        let up = FINGERS
+            .iter()
+            .fold(Vec2::ZERO, |sum, f| sum + (lm[f[0]] - wrist));
         let gap = lm[THUMB_TIP].distance(lm[INDEX_TIP]) / palm;
         let closeness = ((PINCH_OPEN - gap) / (PINCH_OPEN - PINCH_CLOSE)).clamp(0.0, 1.0);
         let index_out = lm[INDEX_TIP].distance(wrist) / lm[INDEX_MCP].distance(wrist).max(1e-9);

@@ -119,6 +119,7 @@ impl LumapApp {
 
     /// The signs of the hand at the wall's camera, as the person who makes them means them. A
     /// pinch counts once it is held, as every other sign does; the pen alone hears it sooner.
+    /// One that is still being held reads nothing, so that a fader does not creep with it.
     pub(super) fn signs(&mut self, seen: &Seen, now: Instant) -> Vec<CamEvent> {
         let heard = self.for_the_show(seen);
         let seen = &*heard;
@@ -127,12 +128,13 @@ impl LumapApp {
         let shown = main_hand(&seen.hands).is_some_and(|h| !h.carried);
         let pinching = reading(&seen.gestures, Gesture::Pinch) >= 0.5;
         let held = self.live.hands.pinch.tick(pinching, shown, picture);
+        let no_pinch = held < SIGN_HOLD || seen.only_draws;
         let mut signs: Vec<CamEvent> = meant(&seen.gestures, faces_person)
             .into_iter()
             .map(|g| CamEvent {
                 key: CamKey::Gesture { gesture: g.gesture },
-                value: if g.gesture == Gesture::Pinch && held < SIGN_HOLD {
-                    g.value.min(0.49)
+                value: if g.value < PRESS_AT || (g.gesture == Gesture::Pinch && no_pinch) {
+                    0.0
                 } else {
                     g.value
                 },
@@ -185,7 +187,9 @@ impl LumapApp {
         if trying {
             self.release_grab_of(&seen.camera);
         } else {
-            self.move_corner(&seen.camera, hand, &on);
+            // A pinch that only draws takes hold of nothing.
+            let pen = if seen.only_draws { Pen::Up } else { hand.pen };
+            self.move_corner(&seen.camera, Followed { pen, ..hand }, &on);
         }
     }
 
@@ -347,6 +351,9 @@ impl LumapApp {
         let lag = seen.as_ref().and_then(late);
         let mirrored = at_desk || faces_person(&self.editor);
         let sign = self.sign_now(seen.as_ref().filter(|_| sight.good() > 0), mirrored, now);
+        // The pen's ring is filled already while it draws.
+        let holds = sign.filter(|s| !s.counts() && s.gesture != Gesture::Pinch);
+        self.editor.hands.signing = holds.map(|s| s.hold);
         let too_dark = self.live.hands.shutter.too_dark();
         let sight = sight.and(wall, lag).in_light(too_dark);
         self.number_the_hands();
@@ -428,7 +435,10 @@ impl LumapApp {
         };
         let picture = self.live.hands.picture(seen, now);
         let shown = main_hand(&seen.hands).is_some_and(|h| !h.carried);
-        let readings = meant(&seen.gestures, mirrored);
+        let mut readings = meant(&seen.gestures, mirrored);
+        if seen.only_draws {
+            readings.retain(|r| r.gesture != Gesture::Pinch);
+        }
         let signs = &mut self.panels.try_hand.signs;
         signs.take(&readings, shown, picture, now)
     }

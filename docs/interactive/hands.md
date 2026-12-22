@@ -13,12 +13,17 @@ MediaPipe, Apache-2.0). The installer puts them in a `models` folder beside `lum
 this computer, and no picture leaves it. The `LUMAP_MODELS` environment variable points at another
 folder. If you build lumap yourself, `installer/fetch-models.ps1` downloads them.
 
-lumap follows two hands at most. The one it has followed longest is the one that draws and grabs,
-until it leaves the picture: somebody else's hand does not take over. A hand that is hidden for a
-moment, up to a third of a second, is still the same hand when it comes back.
+lumap follows two hands at most. The one it has followed longest is the one that draws, grabs and
+makes signs. Somebody else's hand takes over when it is held up open and the first has done nothing
+for two seconds, so a hand resting in a lap does not keep everybody else out. A hand that is hidden
+for a moment, up to a third of a second, is still the same hand when it comes back. Left or right
+hand makes no difference.
 
-**Paint with your hand** (Design, the *Room FX* group of the **Library**). Pinch thumb and finger to
-draw and open your hand to stop. Keep a fist closed for a second to wipe the paint: a ring closes
+A hand near the camera is found at once. One across the room can take most of a second: lumap looks
+at one part of the picture at a time, first where something moved and where it sees a shadow.
+
+**Paint with your hand** (Design, the *Room FX* group of the **Library**). Open your hand, then
+pinch thumb and finger to draw, and open your hand to stop. The line starts the moment they meet. Keep a fist closed for a second to wipe the paint: a ring closes
 round your hand meanwhile, and opening it stops that. Undo (`Ctrl+Z`) brings the paint back, in a live show
 too (there the closing ring is on the wall only with *Show the ring in a live show* on). Its panel has *Draw at this computer*: choose
 a *Drawing webcam* (a webcam on the desk, facing you) and draw in its mirrored preview. The scan
@@ -28,7 +33,7 @@ the projector's whole picture. *Clear the paint* wipes it too, and Undo brings t
 **Grab corners with a pinch.** In Design, on the projector's own picture (*View* ▸ *Projector*),
 turn on *Edit on the wall*; once the projector has a scan, *Hands* appears beside it. Pinch near a corner on the real wall to grab it, move, and open your
 hand to let go: one undo step per grab. The corner stays as far from your hand as it was, so it does
-not jump, and a pinch shorter than a fifth of a second grabs nothing. It moves the corners of four-corner surfaces only.
+not jump, and a pinch shorter than a quarter of a second grabs nothing. Open your hand before you pinch. It moves the corners of four-corner surfaces only.
 
 ## Try your hands
 
@@ -43,11 +48,15 @@ for. A mark beside the first three says how it goes in a few words, while someth
 **What you see.** The camera's picture, with the points and bones lumap follows on each hand. Each
 hand has a number, which it keeps until it leaves the picture. A white ring marks the hand that
 draws and makes signs, and shows where it points. Under its number stand the sign it makes and a line
-that fills while you hold it: when the line is full, the sign counts. The *Camera* card and the
+that fills while you hold it: when the line is full, the sign counts. On the wall a second ring closes
+round your hand meanwhile. The *Camera* card and the
 *Drawing webcam* show the same marks. No picture is kept or sent.
 
 **Signs.** Seven small drawings show how each sign is made: pinch, open hand, fist, swipe left, swipe
-right, thumbs up and point. Each gets a tick once lumap has read it from you.
+right, thumbs up and point. Each gets a tick once lumap has read it from you. When your hand has the
+shape of a sign and it does not count, a line says what is missing: open your hand first, hold it
+still, hold it up, or turn it to the camera. [Holding a sign](zones-and-gestures.md#zones-and-gestures)
+says how long each takes.
 
 **Switches.** *Follow hands* turns all of it off: no hand draws, moves a corner or makes a sign until
 you turn it on again or start lumap anew. *Show the ring in a live show* is off at first: the ring

@@ -14,7 +14,7 @@ use lumap_session::hand_sight::HandSight;
 use lumap_session::hand_watch::SignNow;
 use lumap_session::vision::Seen;
 use lumap_vision::fake_hand::{hand, Held};
-use lumap_vision::gestures::GestureReading;
+use lumap_vision::gestures::{AlmostSign, GestureReading, Lacks};
 
 fn news(sight: HandSight) -> HandNews {
     HandNews {
@@ -167,6 +167,17 @@ fn the_window_names_the_sign_and_says_when_it_has_to_be_held_longer() {
     };
     assert_eq!(making(0.5), (true, false));
     assert_eq!(making(1.0), (false, true));
+    // What a shape lacks to be a sign is told until it is one.
+    seen.sign = None;
+    if let Some(report) = &mut seen.seen {
+        report.almost = Some(AlmostSign {
+            gesture: Gesture::Fist,
+            lacks: Lacks::OpenFirst,
+        });
+    }
+    show(&mut h, seen.clone());
+    let told = "Fist: open your hand first, then make the sign.";
+    assert!(h.query_by_label(told).is_some());
     show(&mut h, news(HandSight::Seen));
     assert!(h.query_by_label("It makes no sign now.").is_some());
 }

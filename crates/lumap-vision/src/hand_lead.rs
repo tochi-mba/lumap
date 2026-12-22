@@ -34,7 +34,10 @@ impl HandLead {
             .retain(|(track, _)| hands.iter().any(|h| h.track == *track));
         let mut told = Vec::with_capacity(hands.len());
         for hand in hands.iter() {
-            let known = self.hands.iter().position(|(track, _)| *track == hand.track);
+            let known = self
+                .hands
+                .iter()
+                .position(|(track, _)| *track == hand.track);
             let at = known.unwrap_or_else(|| {
                 self.hands.push((hand.track, GestureClassifier::new()));
                 self.hands.len() - 1
@@ -48,7 +51,11 @@ impl HandLead {
         self.track = Some(hands[lead].track);
         // The others stay in their order.
         hands[..=lead].rotate_right(1);
-        if let Some((_, signs)) = self.hands.iter().find(|(track, _)| *track == hands[0].track) {
+        if let Some((_, signs)) = self
+            .hands
+            .iter()
+            .find(|(track, _)| *track == hands[0].track)
+        {
             self.lead = signs.clone();
         }
         told.swap_remove(lead).1
@@ -66,9 +73,7 @@ impl HandLead {
         if since(&hands[now]) < GIVES_WAY {
             return Some(now);
         }
-        let other = hands
-            .iter()
-            .position(|h| !h.carried && since(h) < 1e-6);
+        let other = hands.iter().position(|h| !h.carried && since(h) < 1e-6);
         Some(other.unwrap_or(now))
     }
 

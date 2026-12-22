@@ -289,10 +289,7 @@ fn a_hand_that_is_lost_is_looked_for_where_it_was() {
     let there = hand(1100.0, 200.0, 60.0, 0.9);
     let mut follower = Follower::new();
     let mut t = 0.0;
-    while follower
-        .follow(&mut Room::with(&[there]), HD, t)
-        .is_empty()
-    {
+    while follower.follow(&mut Room::with(&[there]), HD, t).is_empty() {
         t += PICTURE;
         assert!(t < 1.0);
     }

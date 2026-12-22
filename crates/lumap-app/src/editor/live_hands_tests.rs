@@ -160,19 +160,19 @@ fn fist(app: &mut LumapApp, picture: f64, closed: bool) {
 #[test]
 fn a_fist_held_for_a_second_wipes_once_and_undo_brings_it_back() {
     let mut app = painted("paint-held-fist");
-    // The sign counts from 0.18 s on, so 0.82 s more make the second.
-    for i in 0..=8 {
+    // The sign counts from 0.25 s on, so 0.75 s more make the second.
+    for i in 0..=7 {
         fist(&mut app, f64::from(i) * 0.1, true);
         let wiping = app.editor.hands.wiping.unwrap();
-        assert!((wiping - (0.18 + f64::from(i) * 0.1)).abs() < 1e-9);
+        assert!((wiping - (0.25 + f64::from(i) * 0.1)).abs() < 1e-9);
         assert!(!app.editor.can_bring_paint_back(), "picture {i}");
     }
-    fist(&mut app, 0.9, true);
+    fist(&mut app, 0.8, true);
     assert!(app.editor.can_bring_paint_back());
     assert_eq!(app.editor.hands.wiping, None);
     assert!(app.editor.undo());
     // It stays closed: that is the same fist.
-    for i in 10..30 {
+    for i in 9..30 {
         fist(&mut app, f64::from(i) * 0.1, true);
     }
     assert!(!app.editor.can_bring_paint_back());
@@ -207,9 +207,17 @@ fn a_mapped_pinch_waits_and_swipes_are_the_person_s() {
     let now = Instant::now();
     let there = (Some(Shape::Pinch), START, 1.0);
     let at = |picture| report("", picture, there, Gesture::Pinch);
-    assert!(told(&app.signs(&at(1.0), now), Gesture::Pinch) < 0.5);
-    assert!(told(&app.signs(&at(1.1), now), Gesture::Pinch) < 0.5);
-    assert!(told(&app.signs(&at(1.2), now), Gesture::Pinch) >= 0.5);
+    // Nothing at all until then: a fader that is tied to it does not move.
+    for picture in [1.0, 1.1, 1.2] {
+        assert_eq!(told(&app.signs(&at(picture), now), Gesture::Pinch), 0.0);
+    }
+    assert!(told(&app.signs(&at(1.3), now), Gesture::Pinch) >= 0.5);
+    // One that only draws is no sign, however long it lasts.
+    let mut pen = at(1.4);
+    pen.only_draws = true;
+    assert_eq!(told(&app.signs(&pen, now), Gesture::Pinch), 0.0);
+    let half = report("", 1.5, (Some(Shape::Fist), START, 0.4), Gesture::Fist);
+    assert_eq!(told(&app.signs(&half, now), Gesture::Fist), 0.0);
 
     let swipe = report("", 2.0, there, Gesture::SwipeLeft);
     assert_eq!(told(&app.signs(&swipe, now), Gesture::SwipeLeft), 1.0);

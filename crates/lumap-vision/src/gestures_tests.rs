@@ -204,7 +204,11 @@ fn a_hand_that_hangs_or_moves_or_shows_its_edge_makes_no_sign() {
         for i in 0..30 {
             let held = if i < 10 { Held::Open } else { Held::Fist };
             // The moving hand sets off once it has closed.
-            let gone = if lacks == Lacks::Still { i.saturating_sub(9) } else { i };
+            let gone = if lacks == Lacks::Still {
+                i.saturating_sub(9)
+            } else {
+                i
+            };
             let pose = seen(gone, at(held, HERE, 40.0));
             let told = c.update(Some(&pose), f64::from(i) / 30.0);
             assert!(value(&told, Gesture::Fist) < 0.5, "{lacks:?} {i}");
@@ -337,5 +341,5 @@ fn a_swipe_has_a_beginning_a_way_and_an_end() {
     assert_eq!(swiped(|t| 3.0 * going(-0.1, 0.3)(t)), (0, 0));
     assert_eq!(swiped(|t| 15.0 * (t - 0.5).max(0.0)), (0, 0));
     assert_eq!(swiped(|t| 3.0 * going(0.5, 0.8)(t)), (0, 0));
-    assert_eq!(swiped(|t| going(0.5, 0.1)(t)), (0, 0));
+    assert_eq!(swiped(going(0.5, 0.1)), (0, 0));
 }

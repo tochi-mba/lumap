@@ -5,14 +5,11 @@
 
 use crate::hand_sight::HandSight;
 use lumap_core::cammap::{Gesture, Held, PRESS_AT, SIGN_HOLD};
-use lumap_vision::gestures::GestureReading;
+use lumap_vision::gestures::{GestureReading, NOT_YET};
 use std::time::{Duration, Instant};
 
 /// How long a line stands before another takes its place, unless that is good news.
 pub const LINE_STANDS: Duration = Duration::from_secs(1);
-/// A sign whose shape is there reads just under the half that counts until it was held for
-/// long enough.
-const SHAPED: f64 = 0.485;
 /// How long a swipe, which is over at once, is shown.
 const SWIPE_SHOWS: Duration = Duration::from_millis(800);
 
@@ -122,7 +119,7 @@ impl SignWatch {
     ) -> Option<SignNow> {
         let made = readings
             .iter()
-            .filter(|r| r.value >= SHAPED)
+            .filter(|r| r.value > 0.0)
             .max_by(|a, b| a.value.total_cmp(&b.value));
         let sign = if let Some(made) = made {
             Some(self.held(made, shown, picture, now))
@@ -145,14 +142,14 @@ impl SignWatch {
         if self.now != Some(gesture) {
             (self.now, self.held) = (Some(gesture), Held::default());
         }
-        let share = (self.held.tick(true, shown, picture) / SIGN_HOLD).clamp(0.0, 1.0);
+        let held = self.held.tick(true, shown, picture);
         let swipe = matches!(gesture, Gesture::SwipeLeft | Gesture::SwipeRight);
         self.swiped = swipe.then_some((gesture, now));
         let hold = match gesture {
             // The pen hears a pinch at once; what it is tied to waits until it is held.
-            Gesture::Pinch => share,
+            Gesture::Pinch => (held / SIGN_HOLD).clamp(0.0, 1.0),
             _ if made.value >= PRESS_AT => 1.0,
-            _ => share.min(0.95),
+            _ => (made.value / NOT_YET).min(0.95),
         };
         SignNow { gesture, hold }
     }
