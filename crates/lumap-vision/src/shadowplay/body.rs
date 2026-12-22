@@ -271,7 +271,8 @@ impl ShadowPlay {
             }
             let [x, y] = self.cells.middle(i);
             let room = self.inside[i].min(0.2 * short);
-            let score = room - 0.12 * room.min(tall) * (y - lo[1]) / tall
+            let score = room
+                - 0.12 * room.min(tall) * (y - lo[1]) / tall
                 - 0.02 * (x - (lo[0] + hi[0]) * 0.5).abs();
             if score > best.0 {
                 best = (score, i, room);

@@ -176,7 +176,8 @@ impl Bounce {
             let pulled = lamp.trigger > 0.6;
             if pulled && !self.pulled[i] {
                 let at = Vec2::new(f64::from(lamp.pos[0]), f64::from(lamp.pos[1]));
-                self.world.shove(at, 2.2 * f64::from(h), 0.75 * f64::from(h));
+                self.world
+                    .shove(at, 2.2 * f64::from(h), 0.75 * f64::from(h));
                 self.ripple(lamp.pos, lamp_light(lamp.rgb), 0.75 * h, 1.0, 0.8);
                 self.wave(lamp.pos, lamp_light(lamp.rgb), 1.0, 1.4 * h);
                 self.knocked[i] = 1.0;
@@ -314,7 +315,13 @@ impl Bounce {
         for (i, lamp) in drive.lamps.iter().enumerate() {
             let known = usize::from(lamp.number).min(MAX_LAMPS - 1);
             let knock = self.knocked[known].max(self.knocked[i]);
-            self.bumper(out, lamp.pos, lamp_light(lamp.rgb), knock, (strength, t as f32));
+            self.bumper(
+                out,
+                lamp.pos,
+                lamp_light(lamp.rgb),
+                knock,
+                (strength, t as f32),
+            );
         }
         self.sparks.draw(out, &mut self.glow, strength);
         let beat = drive.audio;

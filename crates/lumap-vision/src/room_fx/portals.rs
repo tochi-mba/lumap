@@ -457,7 +457,10 @@ impl ShadowPortals {
             let (size, stays) = match (k, bare) {
                 (0, false) => (GREAT, GATE_STAYS),
                 (0, true) => (GREAT, GATE_STAYS_BARE),
-                _ => (SMALL * (0.8 + 0.6 * self.rng.unit()), 4.0 + 4.0 * self.rng.unit()),
+                _ => (
+                    SMALL * (0.8 + 0.6 * self.rng.unit()),
+                    4.0 + 4.0 * self.rng.unit(),
+                ),
             };
             self.reopen[k] = f32::MAX;
             let size = size * short;

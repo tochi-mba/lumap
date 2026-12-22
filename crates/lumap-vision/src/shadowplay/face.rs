@@ -58,7 +58,8 @@ fn paint(
                 .iter_mut()
                 .zip([rgb[0], rgb[1], rgb[2], 1.0])
             {
-                *dst = ((src.clamp(0.0, 1.0) * a * 255.0) + f32::from(*dst) * (1.0 - a) + 0.5) as u8;
+                *dst =
+                    ((src.clamp(0.0, 1.0) * a * 255.0) + f32::from(*dst) * (1.0 - a) + 0.5) as u8;
             }
         }
     }

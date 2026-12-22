@@ -281,7 +281,10 @@ fn an_empty_room_has_dancers_and_a_choir_and_they_leave_when_somebody_comes() {
         for i in 1..90 {
             lit = go(&mut play, &none, i);
         }
-        assert!(lit > 1500, "monsters {monsters}: {lit} px lit with nobody there");
+        assert!(
+            lit > 1500,
+            "monsters {monsters}: {lit} px lit with nobody there"
+        );
         assert_eq!(play.people(), 0);
         // Somebody walks in at the far left: only they are lit a second and a half later.
         let mask = block((320, 180), 10..50, 60..180);
@@ -331,7 +334,10 @@ fn every_lamp_has_a_player_of_its_colour_and_feels_its_trigger() {
             let of = |(x, y)| u64::from(out.get(x, y)[c]) * u64::from(out.get(x, y)[3]);
             xs.flat_map(at).map(of).sum()
         };
-        assert!(sum(0..150, 0) > 2 * sum(0..150, 2), "monsters {monsters}: red");
+        assert!(
+            sum(0..150, 0) > 2 * sum(0..150, 2),
+            "monsters {monsters}: red"
+        );
         assert!(
             sum(170..320, 2) > 2 * sum(170..320, 0),
             "monsters {monsters}: blue"
@@ -384,12 +390,20 @@ fn a_person_seen_in_pieces_has_one_face_and_it_glides() {
     );
     assert!(b.room > 10.0, "{}", b.room);
     // White of an eye and teeth in it.
-    let white = out.data.chunks_exact(4).filter(|p| p.iter().all(|v| *v > 225));
+    let white = out
+        .data
+        .chunks_exact(4)
+        .filter(|p| p.iter().all(|v| *v > 225));
     assert!(white.count() > 30);
     // The camera puts its edge four pixels left or right from picture to picture.
     let mut xs = Vec::new();
     for i in 0..40 {
-        play.monsters(&mut out, &pieces(if i % 2 == 0 { 4 } else { 0 }), None, &look);
+        play.monsters(
+            &mut out,
+            &pieces(if i % 2 == 0 { 4 } else { 0 }),
+            None,
+            &look,
+        );
         assert_eq!((play.people(), play.bodies[0].id), (1, 1), "frame {i}");
         xs.push(play.bodies[0].face[0]);
     }

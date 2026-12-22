@@ -610,7 +610,11 @@ mod tests {
                     | RoomEffect::Bounce
                     | RoomEffect::MarbleRun
             );
-            assert_eq!((e.uses_audio(), e.uses_controller()), (plays, plays), "{e:?}");
+            assert_eq!(
+                (e.uses_audio(), e.uses_controller()),
+                (plays, plays),
+                "{e:?}"
+            );
             assert!(!e.uses_live_camera_bonus());
             // So a show's camera reaction changes nothing about who watches the camera.
             assert_eq!(e.watches_camera(true), e.needs_camera());

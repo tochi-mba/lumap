@@ -43,12 +43,7 @@ pub(super) fn owns(effect: RoomEffect) -> bool {
 }
 
 impl Play {
-    fn new(
-        effect: RoomEffect,
-        inputs: &Inputs,
-        solids: Option<&Gray>,
-        size: (u32, u32),
-    ) -> Self {
+    fn new(effect: RoomEffect, inputs: &Inputs, solids: Option<&Gray>, size: (u32, u32)) -> Self {
         let fields = fields_of(inputs, size);
         let shadows = || Box::new(ShadowPlay::new(size.0, size.1).pooled());
         let sim = match effect {

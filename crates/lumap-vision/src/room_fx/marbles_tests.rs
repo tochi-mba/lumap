@@ -82,7 +82,8 @@ fn a_bare_wall_gets_a_run_of_light_of_its_own() {
 fn each_lamp_shoots_marbles_of_its_colour_and_a_handful_at_its_trigger() {
     let (fields, mut run) = made(&shelves());
     let mut out = Rgba::default();
-    let of = |run: &MarbleRun, c: [f32; 3]| run.colours([0.3, 1.0, 0.8]).filter(|v| *v == c).count();
+    let of =
+        |run: &MarbleRun, c: [f32; 3]| run.colours([0.3, 1.0, 0.8]).filter(|v| *v == c).count();
     let (red, blue) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let mut struck = 0;
     for i in 0..150 {

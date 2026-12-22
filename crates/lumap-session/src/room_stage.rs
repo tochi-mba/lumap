@@ -7,10 +7,10 @@
 
 use crate::room::{self, Inputs, LiveSignals, State};
 use crate::scan::{drawn_scan, ScanData};
+use crate::vision::Shared as VisionShared;
 use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
 use lumap_sources::Frame;
 use lumap_vision::room_fx::Lamp;
-use crate::vision::Shared as VisionShared;
 use lumap_vision::testroom::{Block, DrawnRoom};
 use lumap_vision::Gray;
 use std::sync::{Arc, PoisonError};

@@ -91,7 +91,9 @@ impl Critter {
         // Rounder than a circle toward its bottom, on two feet.
         let round = (x * x * x * x * 0.45 + x * x * 0.55 + y * y).sqrt();
         let foot = |s: f32| ((x - s * 0.45) / 0.34).hypot((y - 0.98) / 0.2);
-        let d = (round - 1.0).min((foot(-1.0) - 1.0) * 0.25).min((foot(1.0) - 1.0) * 0.25);
+        let d = (round - 1.0)
+            .min((foot(-1.0) - 1.0) * 0.25)
+            .min((foot(1.0) - 1.0) * 0.25);
         (0.5 - d * self.r / side).clamp(0.0, 1.0)
     }
 }

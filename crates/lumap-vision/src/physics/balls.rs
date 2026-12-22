@@ -452,10 +452,7 @@ impl World {
                     b.squash = 0.6;
                 }
             } else if b.since < 0.3 || b.v.length() < 0.35 * h {
-                b.v = Vec2::new(
-                    b.v.x * 0.6 + aside * h,
-                    -(0.62 + 0.3 * size + 0.3 * up) * h,
-                );
+                b.v = Vec2::new(b.v.x * 0.6 + aside * h, -(0.62 + 0.3 * size + 0.3 * up) * h);
                 b.still = 0.0;
                 b.squash = 1.0;
                 b.flat = Vec2::new(0.0, -1.0);
@@ -518,7 +515,8 @@ impl World {
             if self.balls.len() >= MAX_MARBLES {
                 continue;
             }
-            let v = pour.v + Vec2::new(self.rng.range(-0.07, 0.07), self.rng.range(-0.05, 0.05)) * h;
+            let v =
+                pour.v + Vec2::new(self.rng.range(-0.07, 0.07), self.rng.range(-0.05, 0.05)) * h;
             let mut b = self.new_ball(pour.at, v);
             b.guest = true;
             b.lent = pour.lent;

@@ -103,7 +103,11 @@ impl EdgeWaves {
         let mut edges = Vec::new();
         if fields.edge_dt.data.len() == n {
             for i in 0..n {
-                let step = if steps { fields.steps_proj.data[i] } else { 0.0 };
+                let step = if steps {
+                    fields.steps_proj.data[i]
+                } else {
+                    0.0
+                };
                 let on = unit(1.6 - fields.edge_dt.data[i]).max(unit(step));
                 if on > 0.0 {
                     let (x, y) = (i % w as usize, i / w as usize);

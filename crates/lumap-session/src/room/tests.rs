@@ -100,7 +100,8 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
     };
     let lit = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 1.0], &watched);
     let wall = pixel(&lit, 200, 180);
-    let reads = 0.2126 * f64::from(wall[0]) + 0.7152 * f64::from(wall[1]) + 0.0722 * f64::from(wall[2]);
+    let reads =
+        0.2126 * f64::from(wall[0]) + 0.7152 * f64::from(wall[1]) + 0.0722 * f64::from(wall[2]);
     let reads = reads * f64::from(wall[3]) / 255.0;
     assert!((74.0..100.0).contains(&reads), "{wall:?} reads {reads}");
     assert_eq!(pixel(&lit, 320, 180)[3], 255);

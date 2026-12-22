@@ -116,7 +116,10 @@ impl Frame<'_> {
             respect_clutter: tuning.respect_clutter,
             lamps: signals.lamps_px(size),
             trigger: signals.trigger_pulse,
-            people: self.effect.watches_camera(tuning.camera_react).then_some(self.shadow),
+            people: self
+                .effect
+                .watches_camera(tuning.camera_react)
+                .then_some(self.shadow),
             t: *clock,
             dt,
         }
@@ -331,8 +334,14 @@ mod tests {
                 render_room(&k, &pulled, &mut state, 1.0 / 30.0, 0.0, 0);
                 struck |= take_strikes();
             }
-            assert!(struck & 0b1_0000 != 0 || effect == RoomEffect::Bounce, "{effect:?}");
-            assert!(struck != 0 && struck & !0b1_0010 == 0, "{effect:?}: {struck:b}");
+            assert!(
+                struck & 0b1_0000 != 0 || effect == RoomEffect::Bounce,
+                "{effect:?}"
+            );
+            assert!(
+                struck != 0 && struck & !0b1_0010 == 0,
+                "{effect:?}: {struck:b}"
+            );
         }
         assert!(!ARC_TAP.is_stop());
         // At speed 0 the contours' clock stands still.

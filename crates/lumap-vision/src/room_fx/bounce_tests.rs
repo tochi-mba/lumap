@@ -115,7 +115,12 @@ fn a_lamp_lends_its_colour_to_what_it_knocks_and_feels_it() {
     for i in 0..450 {
         bounce.render(&mut out, &fields, &Drive { lamps, ..drive(i) });
         struck |= bounce.take_strikes();
-        lent = lent.max(bounce.colours([1.0, 0.45, 0.6]).filter(|c| *c == green).count());
+        lent = lent.max(
+            bounce
+                .colours([1.0, 0.45, 0.6])
+                .filter(|c| *c == green)
+                .count(),
+        );
     }
     assert_eq!(struck, (1 << 3) | (1 << 6));
     assert!(lent > 1, "{lent}");

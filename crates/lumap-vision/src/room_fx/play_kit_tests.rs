@@ -55,7 +55,9 @@ fn sparks_and_rings_and_cells_keep_to_their_bounds() {
     sparks.step(1.1);
     assert_eq!(sparks.len(), 0);
     let mut out = Rgba::new(60, 60);
-    ring(&mut out, [30.0, 30.0], 20.0, 3.0, |off| light::tint([1.0; 3], hump(off), 0.0));
+    ring(&mut out, [30.0, 30.0], 20.0, 3.0, |off| {
+        light::tint([1.0; 3], hump(off), 0.0)
+    });
     assert!(out.get(50, 30)[3] > 150 && out.get(30, 10)[3] > 150);
     assert_eq!((out.get(30, 30)[3], out.get(57, 30)[3]), (0, 0));
     ring(&mut out, [f32::NAN, 0.0], 5.0, 1.0, |_| [1.0; 4]);
