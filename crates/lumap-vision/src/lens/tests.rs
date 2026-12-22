@@ -229,10 +229,10 @@ fn a_second_bend_term_or_a_moved_centre_needs_the_f_test_at_1_percent() {
     assert!(!f_test_1pct(100.0, 1.0, 13, 8, 1));
 }
 
-/// Readings 8 px wide err together, whole rows of them the same way, and the F-tests count them
-/// as if each erred alone. That noise must still not bend a straight lens. In the whole picture
-/// the search for `k2` finds nothing to gain; with only the middle read it does, and the F-test
-/// is what refuses it.
+/// Readings 8 px wide err together, whole rows of them the same way, and the F-tests for `k1` and
+/// `k2` count them as if each erred alone. That noise must still not bend a straight lens. In the
+/// whole picture the search for `k2` finds nothing to gain; with only the middle read it does, and
+/// the F-test is what refuses it.
 #[test]
 fn eight_px_bands_alone_add_no_second_bend_term_to_a_straight_lens() {
     let straight = LensDistortion::identity(320, 180);
@@ -259,6 +259,49 @@ fn eight_px_bands_do_not_move_the_centre_of_a_real_bend() {
     assert!(fit.rule.is_some() && !fit.lens.is_identity());
     // `k2` is 0 and the centre is the picture's own: only `k1` differs from no bend.
     assert_eq!(fit.lens, id.with_k1(fit.lens.k1));
+}
+
+/// With one misread in ten the same search found a centre 13 px off that passed the F-test while
+/// it took every reading as erring alone. Turned on its side the room's stripes err down columns
+/// instead, and with one in nine that centre was 19 px off.
+#[test]
+fn readings_that_err_together_do_not_move_the_centre_in_rows_or_columns() {
+    let id = LensDistortion::identity(320, 180);
+    let fit = fit_from_scan(&make_room(id.with_k1(0.03), 3, Some(10))).expect("8px band room");
+    assert!(fit.rule.is_some() && !fit.lens.is_identity());
+    assert_eq!(fit.lens, id.with_k1(fit.lens.k1), "rows");
+
+    let room = make_room(id.with_k1(0.03), 3, Some(9));
+    let mut side = Correspondence {
+        cam_w: room.cam_h,
+        cam_h: room.cam_w,
+        proj_w: room.proj_h,
+        proj_h: room.proj_w,
+        ..room.clone()
+    };
+    for (i, p) in room.proj.iter().enumerate() {
+        side.proj[(i % 320) * 180 + i / 320] = [p[1], p[0]];
+    }
+    let id = LensDistortion::identity(180, 320);
+    let fit = fit_from_scan(&side).expect("8px band room on its side");
+    assert!(fit.rule.is_some() && !fit.lens.is_identity());
+    assert_eq!(fit.lens, id.with_k1(fit.lens.k1), "columns");
+}
+
+/// The same stripes and misreads through a lens whose centre really is off: it is still found,
+/// nearer the true one than the middle of the picture is.
+#[test]
+fn a_centre_that_is_really_off_is_still_found_in_8_px_bands() {
+    let id = LensDistortion::identity(320, 180);
+    let truth = LensDistortion {
+        cx: 176.0,
+        cy: 82.0,
+        ..id.with_k1(-0.1)
+    };
+    let fit = fit_from_scan(&make_room(truth, 3, Some(10))).expect("8px band room");
+    assert!(fit.rule.is_some() && (fit.lens.k1 + 0.1).abs() < 0.02);
+    let off = |lens: LensDistortion| (lens.cx - truth.cx).hypot(lens.cy - truth.cy);
+    assert!(off(fit.lens) < 0.8 * off(id), "{:?}", fit.lens);
 }
 
 #[test]

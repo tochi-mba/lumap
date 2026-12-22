@@ -13,3 +13,5 @@ refine_lens_f_tests (crates/lumap-vision/src/lens.rs) moves the bend centre when
 ## Docs & ADRs to update
 
 - CHANGELOG.md if the fit changes; no page, nothing on screen changes.
+
+Note (2026-12-22, w4/lens-centre-moves-on-band-noise): Written 2026-12-22, not built or run: see docs/plans/untested/lens-centre-moves-on-band-noise.md

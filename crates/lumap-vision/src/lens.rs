@@ -11,6 +11,7 @@ use crate::homography::{
 use crate::Gray;
 use lumap_core::geom::{Homography, Vec2};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 mod plumb;
 #[cfg(test)]
@@ -564,6 +565,35 @@ fn curv_se(
     d * ((rss_best / df.max(1) as f64).max(floor) / ((rp + rm) * 0.5 - rss_best).max(1e-12)).sqrt()
 }
 
+/// How many readings the kept ones (`mask`) are worth, once those that err together count as one.
+///
+/// A reading is off by where it falls in its stripe. Along a wall square to the camera that is the
+/// same for a whole row of the picture (a whole column when the projector is above or below), so
+/// a moved centre could follow the stripes and pass a test that took every reading as erring
+/// alone. Each line's misses are added up and squared: errors that are each their own give the
+/// sum of their squares, and ones shared by `m` readings give `m` times that.
+fn count_apart(
+    s: &FineSamples,
+    lens: LensDistortion,
+    mask: &[bool],
+    ref_f: &[f64; 9],
+) -> Option<usize> {
+    let u: Vec<Vec2> = s.cam.iter().map(|&p| lens.undistort(p)).collect();
+    let (f, _) = fit_fundamental_on_mask(&u, &s.proj, &s.sigmas, mask, ref_f)?;
+    let mut rows = BTreeMap::<usize, f64>::new();
+    let mut columns = BTreeMap::<usize, f64>::new();
+    let (mut alone, mut n) = (0.0_f64, 0.0_f64);
+    for i in (0..u.len()).filter(|&i| mask[i]) {
+        let miss = line_residual_and_grad(&f, u[i], s.proj[i])?.0 / s.sigmas[i];
+        *rows.entry(s.cam[i].y as usize).or_insert(0.0) += miss;
+        *columns.entry(s.cam[i].x as usize).or_insert(0.0) += miss;
+        (alone, n) = (alone + miss * miss, n + 1.0);
+    }
+    let shared = |lines: &BTreeMap<usize, f64>| lines.values().map(|v| v * v).sum::<f64>();
+    let together = shared(&rows).max(shared(&columns)) / alone.max(1e-12);
+    Some((n / together.max(1.0)) as usize)
+}
+
 fn refine_lens_f_tests(
     s: &FineSamples,
     base: LensDistortion,
@@ -606,8 +636,15 @@ fn refine_lens_f_tests(
                 }
             }
         }
-        if f_test_1pct(cur, br, n_in, 9, 2) {
-            (lens.cx, lens.cy) = (bcx, bcy);
+        let moved = LensDistortion {
+            cx: bcx,
+            cy: bcy,
+            ..lens
+        };
+        // Only the centre is counted this way: stripes alone have not been seen to pass for `k1` or
+        // `k2`, and the smaller count would refuse real bends as slight as 0.01.
+        if f_test_1pct(cur, br, count_apart(s, moved, mask, ref_f)?, 9, 2) {
+            lens = moved;
         }
     }
     Some((lens, se_k1))
