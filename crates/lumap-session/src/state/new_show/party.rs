@@ -10,6 +10,7 @@
 use super::super::{Editor, CROSSFADE};
 use super::NewShow;
 use crate::party::{CODE_SECONDS, QUIET_SECONDS};
+use crate::versions::one_file;
 use lumap_control::web::{qr_modules, RemoteRole};
 use lumap_core::autoshow::{build_party, Score, PARTY_SECONDS, PREFIX};
 use lumap_core::cues::start_times;
@@ -18,7 +19,7 @@ use lumap_core::project::Project;
 use lumap_core::soundtrack::Track;
 use lumap_core::undo::History;
 use lumap_sources::SourceSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -52,6 +53,14 @@ impl Editor {
     #[must_use]
     pub fn party_on(&self) -> bool {
         self.waiting.party.is_some()
+    }
+
+    /// True when `path` is the file of the show that waits behind the party.
+    pub(in crate::state) fn waits_behind_the_party(&self, path: &Path) -> bool {
+        let party = self.waiting.party.as_ref();
+        party
+            .and_then(|p| p.before.path.as_deref())
+            .is_some_and(|mine| one_file(mine, path))
     }
 
     /// Why no party can begin now; `None` when one can.
@@ -163,7 +172,7 @@ impl Editor {
     }
 
     /// Ends the party: its music stops, live mode is left, a phone remote started for it is off
-    /// again, and the editor is as it was before. False when none is on.
+    /// again, its guests are sent home, and the editor is as it was before. False when none is on.
     pub fn end_party(&mut self) -> bool {
         self.end_party_handing_back().is_some()
     }
@@ -177,6 +186,11 @@ impl Editor {
             self.exit_show_mode();
         }
         self.jukebox.stop();
+        // Ended by another show or by closing lumap: nobody said *Party's over* to the phones,
+        // and a guest's link or key would let them in the next time the remote is on.
+        if party.parties == self.phone_store().parties() {
+            self.party_over();
+        }
         if party.started_remote {
             if let Err(e) = self.set_remote_port(0) {
                 log::warn!("the phone remote after the party: {e}");

@@ -30,6 +30,10 @@ pub const OTHER_FOUND: &str = "Found unsaved work that another lumap window had 
 pub const AUTOSAVE_HELD: &str = "Your changes are not being kept by themselves for now: \
      another lumap window's unsaved work for this show is where they would go. Save to keep them.";
 
+/// Why the show of a party is not saved over the show that waits behind it.
+pub const NOT_OVER_MINE: &str = "That file is your own show, which waits until the party is over. \
+     Save the party's show under another name.";
+
 /// The autosaves an editor gave up (see [`Editor::give_up_autosaves`]).
 #[derive(Debug, Default)]
 pub struct GivenUp {
@@ -103,6 +107,9 @@ impl Editor {
     /// Saves to `path` and adopts it. The show's scans and the names of its media come along
     /// (see `scan::home`).
     pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
+        if self.waits_behind_the_party(path) {
+            return Err(NOT_OVER_MINE.into());
+        }
         self.stop_trying();
         // A rule still being tried is ended first: the file never keeps what was only tried as
         // the clean show (`rule_tries.rs`).

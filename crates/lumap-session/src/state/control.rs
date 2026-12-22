@@ -283,6 +283,9 @@ impl Editor {
         // sticks rest and what their lights show are theirs.
         self.game.sticks.rests = std::mem::take(&mut old.game.sticks.rests);
         self.game.pads.adopt(&mut old.game.pads);
+        // So are the games' best scores and settings: the app writes down what the open editor
+        // has, and a fresh one has none.
+        self.adopt_game_settings(old);
         self.rules.adopt_webhook(&mut old.rules);
         // The pages stay open too, and may still show the old show's question: its number is
         // never given again, so their yes answers nothing here.

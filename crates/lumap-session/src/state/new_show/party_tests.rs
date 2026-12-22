@@ -4,6 +4,8 @@ use super::*;
 use crate::jukebox::Jukebox;
 use crate::party::{room_of, PARTY_NAME};
 use crate::showmaker::ShowMaker;
+use lumap_control::web::phones::InviteLifetime;
+use lumap_core::arcade::{Difficulty, GameKind};
 use lumap_core::project::demo_project;
 use lumap_sources::audio::player::FakeOut;
 use lumap_sources::audio::FakeEar;
@@ -450,4 +452,63 @@ fn a_layer_that_shows_something_else_in_the_new_show_fades_out_under_its_own_nam
     let going = new.surface_mut(&leaving[0]).unwrap();
     assert!((going.opacity - 0.6).abs() < 1e-9);
     assert_eq!(going.source, old.surfaces[1].source);
+}
+
+#[test]
+fn the_partys_show_is_never_saved_over_the_show_that_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path) = saved_and_changed(dir.path());
+    let saved = std::fs::read_to_string(&path).unwrap();
+    begin(&mut e, &[]);
+    let why = e.save_as(&path).unwrap_err();
+    assert!(why.contains("your own show"), "{why}");
+    // The same file, written another way.
+    std::fs::create_dir(dir.path().join("in")).unwrap();
+    let other = dir.path().join("in").join("..").join("mine.lumap.toml");
+    assert!(e.save_as(&other).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+    assert!(e.path.is_none(), "the party has no file yet");
+    assert!(e.end_party());
+    e.save().unwrap();
+    assert_eq!(Project::load(&path).unwrap().name, "Mine, not saved");
+}
+
+#[test]
+fn a_party_that_ends_any_way_sends_its_guests_home_once() {
+    let (mut e, _) = at_home();
+    e.start_ephemeral_remote();
+    begin(&mut e, &[]);
+    let link = e.remote_role_url(RemoteRole::Guest).unwrap();
+    e.create_phone_invite(RemoteRole::Guest, InviteLifetime::UntilClosed);
+    let parties = e.phone_store().parties();
+    // Another show or closing lumap ends it, with nothing said to the phones.
+    assert!(e.end_party());
+    assert!(e.open_phone_invites().is_empty());
+    assert_ne!(e.remote_role_url(RemoteRole::Guest).unwrap(), link);
+    assert_eq!(e.phone_store().parties(), parties + 1);
+
+    // Said already: not said again.
+    begin(&mut e, &[]);
+    e.party_over();
+    assert!(e.end_party());
+    assert_eq!(e.phone_store().parties(), parties + 2);
+}
+
+#[test]
+fn the_games_best_scores_are_there_during_the_party_and_with_what_was_won_after() {
+    let best = |score| crate::state::game_scores::BestScore {
+        game: GameKind::BeatCatch.name().to_string(),
+        difficulty: Difficulty::Chill,
+        score,
+    };
+    let (mut e, _) = at_home();
+    e.game.scores.best = vec![best(30)];
+    e.set_game_sfx_volume(0.25);
+    begin(&mut e, &[]);
+    // The app writes down what the open editor has: none would wipe them.
+    assert_eq!(e.game.scores.best, vec![best(30)]);
+    assert!((e.game.sfx_volume - 0.25).abs() < 1e-6);
+    e.game.scores.best.insert(0, best(40));
+    assert!(e.end_party());
+    assert_eq!(e.game.scores.best, vec![best(40), best(30)]);
 }
