@@ -357,7 +357,11 @@ fn word_line(c: &mut Canvas, p: &Paint, t: Hms) {
     let r = p.h * 0.022 * p.stroke;
     for i in 0..4 {
         let x = p.w / 2.0 + (i as f32 - 1.5) * p.h * 0.16;
-        let ink = if i < t.m % 5 { p.lit(1.0) } else { p.dim(GHOST) };
+        let ink = if i < t.m % 5 {
+            p.lit(1.0)
+        } else {
+            p.dim(GHOST)
+        };
         if i < t.m % 5 || p.fine {
             c.disc(x, p.h * 0.9, r, ink);
         }

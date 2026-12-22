@@ -128,11 +128,7 @@ pub(crate) fn system_hud(c: &mut Ctx<'_, '_>) {
     let gauges = hud.gauges();
     let at = c.parts();
     let blank = hud.is_empty() || hud.silent();
-    let place = if blank {
-        c.body().square()
-    } else {
-        at.graphic
-    };
+    let place = if blank { c.body().square() } else { at.graphic };
     let (gx, gy) = place.at(0.5, 0.5);
     let s = c.look.stroke;
     let outer = place.w * 0.46;

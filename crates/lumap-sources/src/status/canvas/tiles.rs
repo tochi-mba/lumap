@@ -129,7 +129,11 @@ mod tests {
         let mut u = Tiles::new(100, 40);
         u.mark([99, 39, 100, 40]);
         u.mark([5, 5, 5, 9]);
-        assert_eq!(u.marked().collect::<Vec<_>>(), vec![(3, 1)], "nothing in nothing");
+        assert_eq!(
+            u.marked().collect::<Vec<_>>(),
+            vec![(3, 1)],
+            "nothing in nothing"
+        );
         t.join(&u);
         assert_eq!(t.count(), 3);
         assert!(t.get(3, 1) && !t.get(2, 1) && !t.get(9, 0));

@@ -184,7 +184,10 @@ fn timeline(c: &mut Ctx<'_, '_>, events: &[Event], now: u32, area: Area) {
         lanes_end[lane] = lanes_end[lane].max(e.end);
         let y = line_y + thick * (1.4 * lane as f32 - 0.7);
         let (a, b) = (at(e.start), at(e.end));
-        let alpha = c.eased(("past", e.start, lane), if e.end <= now { 0.35 } else { 0.85 });
+        let alpha = c.eased(
+            ("past", e.start, lane),
+            if e.end <= now { 0.35 } else { 0.85 },
+        );
         let hw = ((b - a) * 0.5 - 1.0).max(1.0);
         let hh = thick * 0.5;
         c.canvas

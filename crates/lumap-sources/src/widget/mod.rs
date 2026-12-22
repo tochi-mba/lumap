@@ -51,13 +51,11 @@ use ab_glyph::FontRef;
 use lumap_core::project::{WidgetConfig, WidgetKind, WidgetStyle};
 use lumap_core::sun::SunLocation;
 use motion::Motion;
+use stage::{Scene, Stage, SHORT};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use stage::{Scene, Stage, SHORT};
 
-pub use kinds::{
-    countdown, moon_phase, pomodoro, quote_for_day, Countdown, MoonPhase, Pomodoro,
-};
+pub use kinds::{countdown, moon_phase, pomodoro, quote_for_day, Countdown, MoonPhase, Pomodoro};
 pub use live::{FpsMeter, TrackInfo, WidgetLive, LEVELS};
 pub use memory_pin::{
     render_memory_pin_frame, MemoryPinRender, MemoryPinSource, DEFAULT_PIN_ACCENT, PIN_HEIGHT,

@@ -245,9 +245,7 @@ fn distance(what: &What, x: f32, y: f32) -> Option<f32> {
         What::Arc([cx, cy, r, w, from, sweep]) => {
             canvas::arc(x, y, *cx, *cy, *r, *from, *sweep) - w / 2.0
         }
-        What::Line([ax, ay, bx, by, w]) => {
-            canvas::segment(x, y, (*ax, *ay), (*bx, *by)) - w / 2.0
-        }
+        What::Line([ax, ay, bx, by, w]) => canvas::segment(x, y, (*ax, *ay), (*bx, *by)) - w / 2.0,
         What::Rounded([cx, cy, hw, hh, r]) => canvas::rounded_box(x, y, *cx, *cy, *hw, *hh, *r),
         What::Outline([cx, cy, hw, hh, r, w]) => {
             canvas::rounded_box(x, y, *cx, *cy, *hw, *hh, *r).abs() - w / 2.0
@@ -266,17 +264,21 @@ impl Op {
             What::Ring([cx, cy, r, w]) | What::Arc([cx, cy, r, w, ..]) => {
                 around(*cx, *cy, r + w, r + w)
             }
-            What::Line([ax, ay, bx, by, w]) => {
-                [ax.min(*bx) - w, ay.min(*by) - w, ax.max(*bx) + w, ay.max(*by) + w]
-            }
+            What::Line([ax, ay, bx, by, w]) => [
+                ax.min(*bx) - w,
+                ay.min(*by) - w,
+                ax.max(*bx) + w,
+                ay.max(*by) + w,
+            ],
             What::Rounded([cx, cy, hw, hh, _]) | What::Photo([cx, cy, hw, hh, ..], _) => {
                 around(*cx, *cy, *hw, *hh)
             }
             What::Outline([cx, cy, hw, hh, _, w]) => around(*cx, *cy, hw + w, hh + w),
-            What::Polygon(points) => points.iter().fold(
-                [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
-                |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)],
-            ),
+            What::Polygon(points) => points
+                .iter()
+                .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| {
+                    [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]
+                }),
             What::Shape(bounds, _) => *bounds,
             What::Text(..) => [0.0; 4],
         }
@@ -290,7 +292,11 @@ impl Op {
             }
             return;
         }
-        let reach = if self.ink.glow > 0.0 { self.ink.reach } else { 0.0 } + 2.0;
+        let reach = if self.ink.glow > 0.0 {
+            self.ink.reach
+        } else {
+            0.0
+        } + 2.0;
         let b = self.bounds();
         let clip = |v: f32, hi: u32| (v.max(0.0) as u32).min(hi);
         let pixels = [

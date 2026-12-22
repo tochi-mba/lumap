@@ -326,12 +326,7 @@ impl Canvas {
 
     /// Lights every pixel of `block` by its distance.
     #[inline]
-    fn shade_block(
-        &mut self,
-        [x0, y0, x1, y1]: [u32; 4],
-        ink: Ink,
-        sdf: impl Fn(f32, f32) -> f32,
-    ) {
+    fn shade_block(&mut self, [x0, y0, x1, y1]: [u32; 4], ink: Ink, sdf: impl Fn(f32, f32) -> f32) {
         for y in y0..y1 {
             let row = (y * self.width) as usize;
             let py = y as f32 + 0.5;
@@ -638,10 +633,7 @@ impl Canvas {
             return;
         }
         let n = src.width.min(self.width - x);
-        let (to, from) = (
-            (y * self.width + x) as usize,
-            (from_y * src.width) as usize,
-        );
+        let (to, from) = ((y * self.width + x) as usize, (from_y * src.width) as usize);
         let n_px = n as usize;
         for (p, s) in self.light[to..to + n_px]
             .iter_mut()
@@ -669,13 +661,7 @@ impl Canvas {
     /// Writes the finished picture of `tiles` alone into `rgba` (`width * height * 4` bytes of
     /// a picture as large as this), moved by `shift` pixels right and down; what is moved off
     /// the picture is left out.
-    pub fn write_tiles_into(
-        &self,
-        peak: f32,
-        tiles: &Tiles,
-        shift: (i32, i32),
-        rgba: &mut [u8],
-    ) {
+    pub fn write_tiles_into(&self, peak: f32, tiles: &Tiles, shift: (i32, i32), rgba: &mut [u8]) {
         let peak = peak.clamp(0.0, 1.0);
         let (w, h) = (i64::from(self.width), i64::from(self.height));
         let (dx, dy) = (i64::from(shift.0), i64::from(shift.1));
@@ -791,7 +777,11 @@ mod tests {
         }
         let f = c.into_frame(1.0);
         let p = &f.rgba[(8 * 16 + 8) * 4..][..4];
-        assert_eq!(&p[..3], &[255, 128, 26], "four times over is still that amber");
+        assert_eq!(
+            &p[..3],
+            &[255, 128, 26],
+            "four times over is still that amber"
+        );
         assert!(p[3] > 250);
     }
 

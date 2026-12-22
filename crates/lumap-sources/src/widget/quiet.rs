@@ -117,9 +117,7 @@ pub fn advice(cfg: &WidgetConfig) -> Option<String> {
             "Type the day, one line for each event, like 09:00-10:00 Breakfast, or choose a \
              calendar file."
         }
-        WidgetKind::MessageBoard if no_text => {
-            "Type a note, or send one from the phone remote."
-        }
+        WidgetKind::MessageBoard if no_text => "Type a note, or send one from the phone remote.",
         WidgetKind::QuoteOfDay if no_text => "Type a quote on each line. Each day shows one.",
         WidgetKind::StatusTiles if no_text => {
             "Type a line for each badge, like Front door: Locked."

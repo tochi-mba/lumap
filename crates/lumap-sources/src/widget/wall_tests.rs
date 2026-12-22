@@ -104,12 +104,7 @@ fn every_widget_fills_a_wall_a_door_a_square_and_a_strip_and_stays_inside() {
             for (i, p) in f.rgba.chunks_exact(4).enumerate() {
                 if p[3] > 24 {
                     let (x, y) = (i as u32 % w, i as u32 / w);
-                    lit = [
-                        lit[0].min(x),
-                        lit[1].min(y),
-                        lit[2].max(x),
-                        lit[3].max(y),
-                    ];
+                    lit = [lit[0].min(x), lit[1].min(y), lit[2].max(x), lit[3].max(y)];
                 }
             }
             let short = w.min(h);
@@ -178,7 +173,10 @@ fn a_new_note_gives_way_smoothly_and_then_the_wall_rests() {
         }
     }
     let moved = seen.len() - 1;
-    assert!((8..=16).contains(&moved), "about 0.4 s at 30 a second: {moved}");
+    assert!(
+        (8..=16).contains(&moved),
+        "about 0.4 s at 30 a second: {moved}"
+    );
     let last = seen.last().unwrap();
     assert!(std::sync::Arc::ptr_eq(last, &src.frame(9.0).unwrap()));
 }
@@ -239,8 +237,7 @@ fn a_new_widget_says_nothing_it_was_not_told() {
 fn a_heading_and_a_frame_are_drawn_only_when_asked_for() {
     let time = WidgetTime::sample();
     let font = crate::banner::font();
-    let draw =
-        |cfg: &WidgetConfig| render_widget_frame(cfg, 448, 288, &time, None, font.as_ref());
+    let draw = |cfg: &WidgetConfig| render_widget_frame(cfg, 448, 288, &time, None, font.as_ref());
     let bare = WidgetConfig::preset(WidgetKind::MoonSun);
     let mut titled = bare.clone();
     titled.title = "Tonight".into();

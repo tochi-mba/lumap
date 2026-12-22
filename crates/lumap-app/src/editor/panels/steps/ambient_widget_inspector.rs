@@ -123,7 +123,11 @@ fn wall_notes(ui: &mut egui::Ui, editor: &Editor, id: &str, cfg: &WidgetConfig) 
     }
     let missing = letters_left_out(cfg);
     if !missing.is_empty() {
-        let few: Vec<String> = missing.iter().take(12).map(|c| format!("U+{:04X}", *c as u32)).collect();
+        let few: Vec<String> = missing
+            .iter()
+            .take(12)
+            .map(|c| format!("U+{:04X}", *c as u32))
+            .collect();
         let more = if missing.len() > 12 { " and more" } else { "" };
         ui.label(format!(
             "lumap's font does not have these letters, so the wall leaves them out: {}{more}.",

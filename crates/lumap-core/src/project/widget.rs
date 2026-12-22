@@ -767,8 +767,9 @@ mod tests {
     fn tiles_are_set_one_line_at_a_time() {
         let t = |s: &str| ParamValue::Text(s.into());
         let mut cfg = WidgetConfig::preset(WidgetKind::StatusTiles);
-        cfg.text = "Front door: Locked\nHall: 21 C\nWasher: Done\nGarage: Closed\nPlants: Dry\nNAS: Up"
-            .into();
+        cfg.text =
+            "Front door: Locked\nHall: 21 C\nWasher: Done\nGarage: Closed\nPlants: Dry\nNAS: Up"
+                .into();
         assert_eq!(cfg.param(&["tile", "0"]), Some(t("Front door: Locked")));
         assert_eq!(
             cfg.apply(&["tile", "0"], &t(" Front door: Open ")),

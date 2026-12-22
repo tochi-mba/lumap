@@ -95,10 +95,7 @@ fn size_of(project: &Project, surface: &Surface) -> Option<(f64, f64)> {
 /// it is tall the whole of its source would be at the scale the surface shows its part of it.
 fn shape_of(project: &Project, surface: &Surface) -> Option<(f64, f64)> {
     let (wide, tall) = size_of(project, surface)?;
-    Some((
-        wide * tall * surface.crop.w * surface.crop.h,
-        wide / tall,
-    ))
+    Some((wide * tall * surface.crop.w * surface.crop.h, wide / tall))
 }
 
 /// Whether `surface` takes a slanted part of its source. A source quad that is simply the whole
@@ -360,7 +357,11 @@ mod tests {
     fn a_place_is_drawn_at_its_shape_and_as_sharp_as_its_surface() {
         let at = |aspect, short| ShownPlace { aspect, short }.picture();
         assert_eq!(at(1.0, 700.0), (720, 720));
-        assert_eq!(at(1.0, 5000.0), (1080, 1080), "never past a projector's height");
+        assert_eq!(
+            at(1.0, 5000.0),
+            (1080, 1080),
+            "never past a projector's height"
+        );
         assert_eq!(at(1.0, 40.0), (288, 288));
         for aspect in [16.0 / 9.0, 0.4, 3.3, 8.0] {
             let (w, h) = at(aspect, 600.0);

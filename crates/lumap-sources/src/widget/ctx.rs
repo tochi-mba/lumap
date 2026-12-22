@@ -221,7 +221,8 @@ impl Ctx<'_, '_> {
             .map(|(c, at)| (*c, x - width * align + at))
             .collect();
         let stays = |f: &Figure, all: &[Figure]| {
-            all.iter().any(|(c, at)| *c == f.0 && (at - f.1).abs() < 0.5)
+            all.iter()
+                .any(|(c, at)| *c == f.0 && (at - f.1).abs() < 0.5)
         };
         for f in &now {
             let alpha = if stays(f, &was) { 1.0 } else { into };

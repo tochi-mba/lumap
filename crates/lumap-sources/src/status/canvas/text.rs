@@ -295,7 +295,15 @@ mod tests {
         );
         let draw = |text: &str| {
             let mut c = Canvas::new(200, 60);
-            let w = c.text(&font, text, (4.0, 30.0), 30.0, 0.0, 0.02, Ink::new([1.0; 3], 1.0));
+            let w = c.text(
+                &font,
+                text,
+                (4.0, 30.0),
+                30.0,
+                0.0,
+                0.02,
+                Ink::new([1.0; 3], 1.0),
+            );
             (w, c.into_frame(1.0))
         };
         assert_eq!(draw("Hi\u{65e5}!"), draw("Hi!"), "no box and no gap");

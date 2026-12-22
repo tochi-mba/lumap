@@ -179,14 +179,20 @@ fn lay(sheet: &mut image::RgbImage, frame: &Frame, (x0, y0): (u32, u32), (w, h):
         for x in 0..w {
             let mut sum = [0.0; 3];
             for k in 0..FINE * FINE {
-                let u = (f64::from(x) + (f64::from(k % FINE) + 0.5) / f64::from(FINE)) / f64::from(w);
-                let v = (f64::from(y) + (f64::from(k / FINE) + 0.5) / f64::from(FINE)) / f64::from(h);
+                let u =
+                    (f64::from(x) + (f64::from(k % FINE) + 0.5) / f64::from(FINE)) / f64::from(w);
+                let v =
+                    (f64::from(y) + (f64::from(k / FINE) + 0.5) / f64::from(FINE)) / f64::from(h);
                 let p = frame.sample_bilinear(u, v);
                 for (s, c) in sum.iter_mut().zip(&p[..3]) {
                     *s += c * p[3] / f64::from(FINE * FINE);
                 }
             }
-            sheet.put_pixel(x0 + x, y0 + y, image::Rgb(sum.map(|v| (v * 255.0).round() as u8)));
+            sheet.put_pixel(
+                x0 + x,
+                y0 + y,
+                image::Rgb(sum.map(|v| (v * 255.0).round() as u8)),
+            );
         }
     }
 }
@@ -229,13 +235,20 @@ fn sheets(folder: &Path, empty: bool, only: &str) {
                 let at = (gap + col * (cell.0 + gap), gap + row * (cell.1 + gap));
                 if let Some(frame) = set.frame(name) {
                     if col == 0 && row == 0 {
-                        println!("{what} on the {}: {}x{}", place.name, frame.width, frame.height);
+                        println!(
+                            "{what} on the {}: {}x{}",
+                            place.name, frame.width, frame.height
+                        );
                     }
                     lay(&mut sheet, frame, at, cell);
                 }
             }
             let state = if empty { "-empty" } else { "" };
-            let named = if only.is_empty() { String::new() } else { format!("-{only}") };
+            let named = if only.is_empty() {
+                String::new()
+            } else {
+                format!("-{only}")
+            };
             let file = folder.join(format!("{what}{state}-{}{named}.png", place.name));
             if let Err(e) = sheet.save(&file) {
                 println!("{}: {e}", file.display());
@@ -248,7 +261,10 @@ fn sheets(folder: &Path, empty: bool, only: &str) {
 /// seconds: the frames that brought a new picture, and those that did not.
 fn time(only: &str) {
     let (widgets, clocks) = everything(false, only);
-    println!("{:<26} {:>11} {:>7} {:>7} {:>7} {:>6} {:>8}", "", "size", "first", "mean", "worst", "new/s", "rest");
+    println!(
+        "{:<26} {:>11} {:>7} {:>7} {:>7} {:>6} {:>8}",
+        "", "size", "first", "mean", "worst", "new/s", "rest"
+    );
     for one in widgets.into_iter().chain(clocks) {
         let project = show(std::slice::from_ref(&one), (1920.0, 1080.0));
         let (mut set, _) = SourceSet::open(&project, Path::new("."));

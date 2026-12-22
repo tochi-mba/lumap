@@ -19,8 +19,12 @@ pub(crate) fn quote(c: &mut Ctx<'_, '_>) {
     let (bar, area) = c.body().split_across(0.0, 20.0);
     let (wide, ink) = (c.stroke(4.0), c.accent_ink(0.9));
     let x = bar.x + 3.0;
-    c.canvas
-        .line((x, bar.at(0.0, 0.08).1), (x, bar.at(0.0, 0.92).1), wide, ink);
+    c.canvas.line(
+        (x, bar.at(0.0, 0.08).1),
+        (x, bar.at(0.0, 0.92).1),
+        wide,
+        ink,
+    );
     let share = if who.is_some() { 0.8 } else { 1.0 };
     let (top, under) = area.split_down(share, 4.0);
     let ink = c.text_ink(0.96);
