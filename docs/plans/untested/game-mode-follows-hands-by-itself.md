@@ -170,3 +170,19 @@ one place in the app's source. `FOLLOW` and `TURN_ON` have one other place each,
 - Files held by others are untouched.
 
 Verdict: ready for the lane, with doubts (dangerous kind: build and test before it lands; the exposure in a live show and the merge with hands-off-switch-while-live)
+
+## Third reading (the lead, who wrote none of it; no behaviour added)
+
+Read `5c7d0138` line by line, because the second reader had to write behaviour here.
+
+- `Hands::only_sent` is set every frame in `watching.rs` as `!off && !used && game_hears_hands()`.
+  Paint by hand with no drawing camera named makes `used` true, so `only_sent` is false there
+  and paint keeps the wall camera's hand as before.
+- The new arm in `Runtime::sync` (`None if by_hand && editor.hands.only_sent => None`) is
+  reached only when a drawing camera is named and is not running: the one case where the wall
+  camera's hand reached the paint without anything in the show having asked for hands.
+- `Hands` derives `Default`, so the new field needs no other line. `room.rs` stands at 999
+  lines: nothing else landing may add to it.
+
+Verdict: ready for the lane, with doubts (the merge with the hands-off switch, which removes
+`hands.off`; the camera's exposure changing live)
