@@ -288,6 +288,7 @@ mod beam_tests;
 mod beat_cut_tests;
 mod borrow_ring_tests;
 mod bus_tests;
+mod camera_learn_tests;
 mod camera_password_tests;
 mod camera_tests;
 mod camera_use_tests;

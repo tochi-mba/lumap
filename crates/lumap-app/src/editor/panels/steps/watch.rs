@@ -9,9 +9,7 @@
 use super::super::super::Editor;
 use super::super::PanelState;
 use eframe::egui::{self, RichText, Stroke};
-use lumap_core::cammap::CamKey;
 use lumap_core::geom::Vec2;
-use lumap_core::midimap::MidiMode;
 use lumap_core::project::{LooksAt, Zone};
 use lumap_session::hand_point::meant;
 use lumap_session::plain_words::address;
@@ -127,7 +125,6 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     "/cue/go",
                     "/show/blackout",
                     "/ambient/on",
-                    "/record/toggle",
                     "/lightbar/brightness",
                 ] {
                     ui.selectable_value(&mut state.cam_address, addr.to_string(), address(addr));
@@ -146,41 +143,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     .on_hover_text("Any OSC address, such as /cue/go");
             });
         });
-    ui.horizontal(|ui| {
-        for (what, mode) in [
-            ("Learn as fader", MidiMode::Fader),
-            ("Learn as button", MidiMode::Button),
-            ("Learn as switch", MidiMode::Switch),
-        ] {
-            if ui
-                .button(what)
-                .on_hover_text("Then move in a zone, or make a gesture: from then on it does what is chosen above")
-                .clicked()
-            {
-                editor.cam_learn = Some((state.cam_address.trim().to_string(), mode));
-            }
-        }
-    });
-    if let Some((target, _)) = editor.cam_learn.clone() {
-        ui.horizontal(|ui| {
-            crate::theme::pill(ui, "learning", true);
-            ui.label(format!(
-                "move in a zone or make a gesture for {}",
-                address(&target)
-            ));
-            if ui.button("Cancel camera learn").clicked() {
-                editor.cam_learn = None;
-            }
-        });
-    }
+    super::camera_learn::buttons(ui, editor, state.cam_address.trim());
+    super::camera_learn::teaching(ui, editor, state.try_hand.news.as_ref());
     let mappings = editor.project.camera.map.mappings.clone();
     for m in mappings {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} → {}", m.key.label(), address(&m.address))).small());
-            let what = match &m.key {
-                CamKey::Zone { zone } => zone.clone(),
-                CamKey::Gesture { gesture } => gesture.label().to_string(),
-            };
+            let what = super::camera_learn::name(&m.key);
             ui.push_id(("cam-forget", &m.key, &m.address), |ui| {
                 let forget_btn = ui
                     .small_button("Forget")
