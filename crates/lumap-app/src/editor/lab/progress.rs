@@ -453,7 +453,7 @@ pub(super) fn step_camera(app: &mut LumapApp, wait: Wait, now: Instant) -> Optio
             deadline,
         });
     }
-    app.hold_camera(now, super::AFTER_PHOTO);
+    app.lab_holds_camera(now, super::AFTER_PHOTO);
     let scans = app.editor.scans.ready();
     let seq = seen;
     std::thread::spawn(move || pending.reply(super::images::photo_reply(&got, &scans, seq)));

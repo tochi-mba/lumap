@@ -3,6 +3,7 @@
 
 use super::auth::{self, handle_pair, RemoteAuth};
 use super::crowd::{handle_crowd_route, CrowdRouteAction};
+use super::mcp_gate::McpCaller;
 use super::phones::{
     apple_touch_icon_png, handle_phones_http, manifest_icon_512_png, KnownPhoneSummary, PhoneStore,
 };
@@ -402,6 +403,8 @@ pub(super) fn dispatch_companion_mcp(
     body: &str,
     snapshot: &super::RemoteState,
 ) {
+    let gate = &served.auth.mcp;
+    let stamp = gate.stamp();
     let keyed = mcp_key_profile(served.auth, &meta.headers, &meta.url);
     let profile = match mcp_route::choose_profile(keyed, auth::query_value(&meta.url, "profile")) {
         Ok(profile) => profile,
@@ -415,7 +418,11 @@ pub(super) fn dispatch_companion_mcp(
         snapshot,
         served.view,
         served.view_req,
-        served.tx,
+        McpCaller {
+            gate,
+            keyed: keyed.unwrap_or(profile),
+            stamp,
+        },
         profile,
     );
     served.wake.notify();

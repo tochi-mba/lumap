@@ -356,6 +356,15 @@ fn tool_error_outcome(id_val: &Value, why: &str) -> McpOutcome {
     }
 }
 
+/// The answer to the call in `body` when none of it may happen, saying `why`.
+pub(crate) fn refused(body: &str, why: &str) -> Value {
+    let id = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v.get("id").cloned())
+        .unwrap_or(Value::Null);
+    tool_error_outcome(&id, why).response.unwrap_or(Value::Null)
+}
+
 fn handle_tools_call(
     id_val: &Value,
     params: &Value,

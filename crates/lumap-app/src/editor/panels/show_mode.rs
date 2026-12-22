@@ -141,6 +141,7 @@ fn lock_bar(
                     recorder(ui, editor, state);
                     put_back(ui, editor, actions);
                     super::camera_pill::pill_and_popover(ui, state, actions, true);
+                    super::lab_pill::pill_and_popover(ui, state, now);
                 });
             });
             ui.horizontal_wrapped(|ui| super::shell::wall_line(ui, editor));

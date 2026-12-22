@@ -405,6 +405,7 @@ fn apply(
                 Pattern::Clear => None,
                 p => Some((projector.clone(), Arc::new(pattern_frame(p, w, h)?))),
             };
+            app.panels.lab.pattern = e.scan_pattern.as_ref().map(|(_, f)| Arc::downgrade(f));
         }
         Action::OpenWindow { projector } => {
             let output = projector_of(e, projector)?;
@@ -448,6 +449,7 @@ fn apply(
             use crate::editor::record::Ask;
             e.record_ask = Some(if *on { Ask::Start } else { Ask::Stop });
             if *on {
+                app.panels.lab.recording |= !app.record.active();
                 rig::name_recording(app, name.as_deref());
             }
         }

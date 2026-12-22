@@ -212,11 +212,11 @@ pub fn camera(
         Some(_) if target_busy => {
             return Err("The camera is held off as busy: release it with \"busy\": false.".into())
         }
-        Some(Hold::On(true)) => app.hold_camera(now, LONGEST_HOLD),
+        Some(Hold::On(true)) => app.lab_holds_camera(now, LONGEST_HOLD),
         Some(Hold::On(false)) => app.live.camera_hold = None,
         Some(Hold::For(s)) if s.is_finite() && s >= 0.0 => {
             app.live.camera_hold = None;
-            app.hold_camera(now, Duration::from_secs_f64(s).min(LONGEST_HOLD));
+            app.lab_holds_camera(now, Duration::from_secs_f64(s).min(LONGEST_HOLD));
         }
         Some(Hold::For(_)) => return Err("hold is true, false or a number of seconds.".into()),
         None => {}

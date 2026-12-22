@@ -18,4 +18,18 @@ what it asks for. The studio's Connect AI tab copies the set-up with the key of 
 chosen under *What the AI may do*. A `?profile=` (or `--profile`) may ask for a narrower
 profile than the key allows; asking for a wider one is refused with `403`. The key opens the
 MCP endpoint and no other route, and the phone remote's own tokens (the full one included)
-do not open the MCP endpoint. Stopping the remote makes new keys, so copy the set-up again.
+do not open the MCP endpoint. The keys stay the same when the remote or lumap restarts: they are
+kept in this computer's own settings (`this-computer.toml`, readable by your user only), never in
+a show. The copied set-up still holds the key itself, so treat that file as a secret too.
+
+**Revoke a key.** *Revoke key* beside a profile in the Connect AI tab, or on the Lab pill once an
+AI app has used it, makes a new key: the old one answers `401` from then on, and what it sent that
+had not run is dropped. The other profiles' keys go on. Copy the set-up again for an AI you still
+want to let in.
+
+**Pause.** *Pause the lab* on the Lab pill pauses AI apps over MCP too. The pill is in the top bar,
+and in a running show, once an AI app has called. While paused, a tool that changes anything
+answers `isError` with "Paused at the editor", also one that was waiting; reading and
+`lumap_preview` still work, and nothing that was refused runs on *Resume*. A program that uses the
+phone remote's own token on the HTTP companion API counts as a phone and is not paused: turn the
+remote off to stop it.

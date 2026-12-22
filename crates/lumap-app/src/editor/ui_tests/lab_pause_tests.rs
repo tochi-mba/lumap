@@ -1,0 +1,228 @@
+//! **Pause** on the pill stops what a program has under way, and nothing of it runs afterwards:
+//! not in the project, not on the wall, not through the camera. Driven through the lab's own
+//! way in and the MCP route of the running server.
+
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
+
+use super::*;
+use lumap_control::lab::{LabRequest, Reply};
+use lumap_control::mcp::McpProfile;
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
+
+type Ui = Harness<'static, LumapApp>;
+
+fn acts(h: &mut Ui, list: Value) -> Receiver<Reply> {
+    let list = serde_json::from_value(list).unwrap();
+    let answer = h.state_mut().lab.submit(LabRequest::Act(list));
+    h.run_steps(4);
+    answer
+}
+
+/// What a request that Pause ended is told.
+fn paused_answer(answer: &Receiver<Reply>) -> String {
+    match answer.try_recv() {
+        Ok(Reply::Error(423, why)) => why,
+        other => panic!("not ended by Pause: {other:?}"),
+    }
+}
+
+fn master(h: &Ui) -> f64 {
+    h.state().editor.project.master
+}
+
+/// The lab, long after every wait of its lists has run out.
+fn much_later(h: &mut Ui) {
+    let ctx = h.ctx.clone();
+    for _ in 0..4 {
+        let app = h.state_mut();
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(app, &ctx, Instant::now() + Duration::from_mins(5));
+        app.lab = lab;
+        h.run_steps(2);
+    }
+}
+
+/// Nothing after the wait has happened: to the project, the recorder or the wall.
+fn nothing_more_happened(h: &Ui) {
+    assert_eq!(master(h), 0.5);
+    let app = h.state();
+    assert!(app.editor.project.cues.is_empty(), "a cue was stored");
+    assert!(app.editor.record_ask.is_none() && !app.record.active());
+    assert!(
+        app.editor.scan_pattern.is_none(),
+        "a pattern is on the wall"
+    );
+    assert!(app.editor.open_outputs.is_empty(), "a window was opened");
+}
+
+/// Before the change the list ran on: Pause was looked at only when a request came in.
+#[test]
+fn pause_in_the_middle_of_a_list_drops_the_rest_for_good() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    let answer = acts(
+        &mut h,
+        json!([
+            {"do": "param", "address": "/show/master", "value": 0.5},
+            {"do": "show_pattern", "projector": "left", "pattern": {"kind": "grid"}},
+            {"do": "wait", "ms": 20000},
+            {"do": "param", "address": "/show/master", "value": 0.9},
+            {"do": "store_cue", "name": "late"},
+            {"do": "recording", "on": true},
+            {"do": "open_window", "projector": "left"},
+        ]),
+    );
+    assert_eq!(master(&h), 0.5);
+    // The harness draws the projector's window over the panels: out of the way of the click.
+    h.state_mut().editor.open_outputs.clear();
+    settle(&mut h);
+    assert!(h.state().editor.scan_pattern.is_some());
+
+    click(&mut h, "Lab working");
+    click(&mut h, "Pause the lab");
+    let why = paused_answer(&answer);
+    assert!(
+        why.contains("Paused at the editor after step 3 of 7 (wait)"),
+        "{why}"
+    );
+    let line = h.state().panels.lab.last_line.clone().unwrap();
+    assert!(line.contains("after step 3 of 7"), "{line}");
+    nothing_more_happened(&h);
+
+    click(&mut h, "Resume");
+    much_later(&mut h);
+    nothing_more_happened(&h);
+}
+
+#[test]
+fn pause_ends_a_photo_and_refuses_the_next_and_keeps_a_persons_camera() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    let held = acts(&mut h, json!([{"do": "camera", "hold": true}]));
+    assert!(matches!(held.try_recv(), Ok(Reply::Json(_))));
+    assert!(h.state().live.camera_hold.is_some());
+    let photo = || LabRequest::Camera {
+        settle_ms: Some(60_000),
+        frames: None,
+        camera: None,
+    };
+    let under_way = h.state_mut().lab.submit(photo());
+    settle(&mut h);
+    assert!(under_way.try_recv().is_err(), "it settles for a minute");
+
+    h.state_mut().panels.lab.paused = true;
+    settle(&mut h);
+    paused_answer(&under_way);
+    assert!(h.state().live.camera_hold.is_none(), "the lab's hold ends");
+    let next = h.state_mut().lab.submit(photo());
+    let moved = h.state_mut().lab.submit(LabRequest::CameraDrift);
+    let look = h.state_mut().lab.submit(LabRequest::State);
+    settle(&mut h);
+    paused_answer(&next);
+    paused_answer(&moved);
+    assert!(matches!(look.try_recv(), Ok(Reply::Json(_))), "it may look");
+
+    // One a person asked for is theirs, whatever the lab does.
+    h.state_mut().panels.lab.paused = false;
+    settle(&mut h);
+    let theirs = Some(Instant::now() + Duration::from_mins(20));
+    h.state_mut().live.camera_hold = theirs;
+    h.state_mut().panels.lab.paused = true;
+    settle(&mut h);
+    assert_eq!(h.state().live.camera_hold, theirs);
+}
+
+#[test]
+fn a_running_show_has_the_pill_and_pause_works_there() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    let before = master(&h);
+    let answer = acts(
+        &mut h,
+        json!([
+            {"do": "wait", "ms": 20000},
+            {"do": "param", "address": "/show/master", "value": 0.2},
+        ]),
+    );
+    h.state_mut().editor.open_outputs.clear();
+    settle(&mut h);
+    click(&mut h, "Lab working");
+    click(&mut h, "Pause the lab");
+    assert!(h.state().editor.show_mode, "the show goes on");
+    paused_answer(&answer);
+    click(&mut h, "Resume");
+    much_later(&mut h);
+    assert_eq!(master(&h), before);
+}
+
+/// A tool call over the real socket, with the editor's frames running meanwhile.
+fn mcp(h: &mut Ui, key: &str, call: &str) -> String {
+    let port = h.state().editor.remote.as_ref().unwrap().addr().port();
+    let (key, call) = (key.to_string(), call.to_string());
+    let asks = std::thread::spawn(move || {
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let mut s = std::net::TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        write!(
+            s,
+            "POST /api/companion/mcp HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {key}\r\n\
+             Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{call}",
+            call.len()
+        )
+        .unwrap();
+        let mut raw = String::new();
+        s.read_to_string(&mut raw).unwrap();
+        raw
+    });
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !asks.is_finished() {
+        assert!(Instant::now() < deadline, "no answer");
+        h.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    settle(h);
+    asks.join().unwrap()
+}
+
+/// An AI app alone, with no lab running: before the change there was no pill, no pause and no
+/// way to end a key.
+#[test]
+fn the_pill_pauses_and_revokes_an_ai_app_that_comes_in_over_mcp() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.start_ephemeral_remote();
+    settle(&mut h);
+    assert!(h.query_by_label("Lab").is_none(), "nobody has come in yet");
+    let show = |h: &Ui| {
+        let remote = h.state().editor.remote.as_ref().unwrap();
+        remote.mcp_token(McpProfile::Show)
+    };
+    let key = show(&h);
+    let go = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lumap_go_cue","arguments":{}}}"#;
+    h.state_mut().editor.store_cue("one", 0.0);
+    h.state_mut().panels.lab.paused = true;
+    settle(&mut h);
+    let raw = mcp(&mut h, &key, go);
+    assert!(
+        raw.contains("Paused at the editor") && raw.contains("isError"),
+        "{raw}"
+    );
+    assert!(h.state().editor.cues.current.is_none(), "the cue ran");
+
+    click(&mut h, "Lab paused");
+    click(&mut h, "Resume");
+    assert!(
+        h.state().editor.cues.current.is_none(),
+        "the cue ran on Resume"
+    );
+    let raw = mcp(&mut h, &key, go);
+    assert!(!raw.contains("isError"), "{raw}");
+    assert!(h.state().editor.cues.current.is_some());
+
+    click(&mut h, "Revoke key for Companion and show");
+    assert_ne!(show(&h), key);
+    let raw = mcp(&mut h, &key, go);
+    assert!(raw.starts_with("HTTP/1.1 401"), "{raw}");
+}

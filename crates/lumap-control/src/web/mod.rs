@@ -60,7 +60,6 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// Handles are exported in [`crate::web::types`] and [`crate::web`].
 mod assets;
 mod assistant;
 pub mod auth;
@@ -71,6 +70,7 @@ mod companion;
 pub mod crowd;
 pub mod dock;
 mod intake;
+pub mod mcp_gate;
 mod mcp_route;
 pub mod nics;
 pub mod palette;
@@ -942,7 +942,7 @@ impl RemoteServer {
 
     /// Commands received since the last call.
     pub fn drain(&self) -> Vec<RemoteCommand> {
-        let mut out = Vec::new();
+        let mut out = self.auth.mcp.drain();
         loop {
             match self.rx.try_recv() {
                 Ok(c) => out.push(c),

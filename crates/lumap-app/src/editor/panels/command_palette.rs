@@ -304,7 +304,7 @@ fn collect_items(
         )
         .disabled_when(no_scan),
     );
-    let lab_off = (!state.lab.active).then(|| "Lab automation is not active".into());
+    let lab_off = (!state.lab.shown()).then(|| "Lab automation is not active".into());
     let lab_lbl = if state.lab.paused {
         "Lab automation: paused"
     } else {

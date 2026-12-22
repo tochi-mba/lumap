@@ -19,6 +19,16 @@ pub fn copy_label(client: McpClient) -> String {
     format!("Copy {} set-up", client.label())
 }
 
+/// What `profile` is called on screen.
+#[must_use]
+pub fn profile_name(profile: McpProfile) -> &'static str {
+    match profile {
+        McpProfile::Companion => "Companion only",
+        McpProfile::Show => "Companion and show",
+        McpProfile::Studio => "Everything",
+    }
+}
+
 /// The Connect AI tab.
 pub fn connect_tab(
     ui: &mut egui::Ui,
@@ -94,11 +104,13 @@ pub fn connect_tab(
     ui.label(
         RichText::new(
             "The set-up holds a key that lets an AI do only what you chose above. Share it only \
-             with your own AI, and copy it again after you change the choice.",
+             with your own AI, and copy it again after you change the choice. It stays the same \
+             when lumap restarts, until you revoke it.",
         )
         .weak()
         .small(),
     );
+    super::super::lab_pill::ai_keys(ui, &mut state.lab, true);
 
     let tools = lumap_control::mcp::tool_list(profile);
     let list = tools.as_array().cloned().unwrap_or_default();
@@ -124,24 +136,21 @@ fn profile_picker(ui: &mut egui::Ui) -> McpProfile {
     ui.label(RichText::new("What the AI may do").weak().small());
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        for (p, label, says) in [
+        for (p, says) in [
             (
                 McpProfile::Companion,
-                "Companion only",
                 "Move, speak, show cards and set up the companion",
             ),
             (
                 McpProfile::Show,
-                "Companion and show",
                 "Also read the show and run the commands that are safe while it runs",
             ),
             (
                 McpProfile::Studio,
-                "Everything",
                 "Every command an AI may run, editing included",
             ),
         ] {
-            if crate::theme::choice(ui, profile == p, label)
+            if crate::theme::choice(ui, profile == p, profile_name(p))
                 .on_hover_text(says)
                 .clicked()
             {

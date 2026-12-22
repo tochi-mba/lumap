@@ -8,6 +8,7 @@
 //! Each MCP profile ([`McpProfile`]) has a key of its own too, and that key opens the MCP
 //! endpoint and nothing else: what an outside AI may do is read from the key it presents.
 
+use super::mcp_gate::McpGate;
 use super::roles::RemoteRole;
 use crate::mcp_tools::McpProfile;
 use std::collections::HashMap;
@@ -15,7 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-const TOKEN_BYTES: usize = 16;
+pub(super) const TOKEN_BYTES: usize = 16;
 const PAIR_WINDOW: Duration = Duration::from_secs(30);
 const MAX_PAIR_FAILURES: usize = 5;
 const SESSION_COOKIE: &str = "lumap_session";
@@ -51,7 +52,8 @@ impl PartyCount {
 pub struct RemoteAuth {
     token: String,
     role_tokens: Mutex<RoleTokens>,
-    mcp_tokens: [(McpProfile, String); 3],
+    /// The MCP profiles' keys, and what they may do now.
+    pub(super) mcp: McpGate,
     party: PartyCount,
     pairing: Mutex<Pairing>,
     seat_codes: Mutex<SeatCodes>,
@@ -151,7 +153,7 @@ impl Default for RemoteAuth {
 
 /// A fresh 128-bit token as 32 hex characters. `salt` keeps tokens apart if the OS has no
 /// randomness to give and the clock has to stand in.
-fn fresh_token(salt: u128) -> String {
+pub(super) fn fresh_token(salt: u128) -> String {
     let mut bytes = [0u8; TOKEN_BYTES];
     if getrandom::fill(&mut bytes).is_err() {
         // Fall back only if the OS RNG fails unexpectedly.
@@ -204,11 +206,7 @@ impl RemoteAuth {
                 tokens: role_tokens,
                 after_party,
             }),
-            mcp_tokens: [
-                (McpProfile::Companion, fresh_token(6)),
-                (McpProfile::Show, fresh_token(7)),
-                (McpProfile::Studio, fresh_token(8)),
-            ],
+            mcp: McpGate::default(),
             party,
             pairing: Mutex::new(Pairing {
                 pin,
@@ -272,25 +270,15 @@ impl RemoteAuth {
     /// The key an outside AI is given for `profile`. It opens the MCP endpoint with that
     /// profile's tools at most, and no other route.
     #[must_use]
-    pub fn mcp_token(&self, profile: McpProfile) -> &str {
-        self.mcp_tokens
-            .iter()
-            .find(|(p, _)| *p == profile)
-            .map_or("", |(_, t)| t.as_str())
+    pub fn mcp_token(&self, profile: McpProfile) -> String {
+        self.mcp.key(profile)
     }
 
     /// The MCP profile `candidate` is the key of, if any. Every key is compared, in constant
     /// time each. A phone-remote token, the full one included, is the key of no profile.
     #[must_use]
     pub fn mcp_profile_of_token(&self, candidate: &str) -> Option<McpProfile> {
-        let candidate = candidate.trim().as_bytes();
-        let mut found = None;
-        for (profile, token) in &self.mcp_tokens {
-            if ct_eq(candidate, token.as_bytes()) {
-                found = Some(*profile);
-            }
-        }
-        found
+        self.mcp.profile_of(candidate.trim().as_bytes())
     }
 
     /// The 6-digit numeric pairing PIN displayed in the desktop UI.
@@ -606,7 +594,7 @@ mod tests {
         let mut seen: std::collections::BTreeSet<String> =
             RemoteRole::ALL.iter().map(|&r| auth.token_for(r)).collect();
         for profile in profiles {
-            let key = auth.mcp_token(profile).to_string();
+            let key = auth.mcp_token(profile);
             assert_eq!(key.len(), 32);
             assert!(seen.insert(key.clone()), "{profile:?} shares a token");
             assert_eq!(auth.mcp_profile_of_token(&key), Some(profile));
@@ -621,7 +609,7 @@ mod tests {
         }
         assert_eq!(auth.mcp_profile_of_token(""), None);
         // Party's over is for guests: an AI's key stays.
-        let studio = auth.mcp_token(McpProfile::Studio).to_string();
+        let studio = auth.mcp_token(McpProfile::Studio);
         party.bump();
         assert_eq!(auth.mcp_profile_of_token(&studio), Some(McpProfile::Studio));
     }

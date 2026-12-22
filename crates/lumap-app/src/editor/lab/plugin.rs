@@ -91,6 +91,8 @@ pub fn was_refused(ctx: &egui::Context) -> bool {
 pub struct Shared {
     /// Batches of events, one batch per frame, for the editor window.
     pub queue: VecDeque<Vec<Event>>,
+    /// Where the lab's last events left the mouse.
+    pub pointer: Pos2,
     /// Some of it was thrown away by [`let_go`] since the last event was put in.
     pub dropped: bool,
     /// The latest widget tree.
@@ -175,6 +177,11 @@ impl egui::Plugin for LabPlugin {
         if let Some(batch) = s.queue.pop_front() {
             s.lab_at = Some(now);
             s.settled_frames = 0;
+            for ev in &batch {
+                if let Event::PointerMoved(pos) | Event::PointerButton { pos, .. } = ev {
+                    s.pointer = *pos;
+                }
+            }
             input.events.extend(batch);
         } else {
             s.settled_frames = s.settled_frames.saturating_add(1);
@@ -306,6 +313,24 @@ pub fn let_go(shared: &mut Shared) {
         shared.queue.push_back(vec![up]);
     }
     shared.dropped = true;
+}
+
+/// How far the mouse goes and comes back so that letting a button up is no click: twice what
+/// egui lets a click wander.
+const NO_CLICK: egui::Vec2 = egui::vec2(12.0, 12.0);
+
+/// [`let_go`] for **Pause**: a button the lab holds down comes up where the mouse is, and what
+/// it was over is not clicked, nor dragged any further.
+pub fn stop_now(shared: &mut Shared) {
+    let_go(shared);
+    let at = shared.pointer;
+    for batch in &mut shared.queue {
+        if let [Event::PointerButton { pos, .. }] = batch.as_mut_slice() {
+            *pos = at;
+            batch.insert(0, Event::PointerMoved(at));
+            batch.insert(0, Event::PointerMoved(at + NO_CLICK));
+        }
+    }
 }
 
 /// The frames of events for a click at `pos`: move there, press, release.
@@ -467,6 +492,48 @@ mod tests {
         shared.queue.extend(click(Pos2::ZERO));
         let_go(&mut shared);
         assert_eq!(shared.queue, [vec![button(Pos2::ZERO, false)]]);
+    }
+
+    /// [`let_go`] alone lets the button up where it is, which egui takes for a click.
+    #[test]
+    fn pause_between_press_and_release_clicks_nothing() {
+        for paused in [false, true] {
+            let ctx = egui::Context::default();
+            let mut at = Pos2::ZERO;
+            let mut clicked = false;
+            let mut frame = |events: Vec<Event>, at: &mut Pos2| {
+                let input = egui::RawInput {
+                    events,
+                    ..Default::default()
+                };
+                let _ = ctx.run_ui(input, |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let button = ui.button("Blackout");
+                        *at = button.rect.center();
+                        clicked |= button.clicked();
+                    });
+                });
+            };
+            frame(Vec::new(), &mut at);
+            let pos = at;
+            let mut shared = Shared {
+                pointer: pos,
+                ..Shared::default()
+            };
+            shared.queue.extend(click(pos));
+            for _ in 0..2 {
+                let batch = shared.queue.pop_front().unwrap();
+                frame(batch, &mut at);
+            }
+            if paused {
+                stop_now(&mut shared);
+                assert!(shared.dropped);
+            }
+            while let Some(batch) = shared.queue.pop_front() {
+                frame(batch, &mut at);
+            }
+            assert_eq!(clicked, !paused);
+        }
     }
 
     #[test]

@@ -1,8 +1,12 @@
 //! Visible lab activity log, pause/resume gate, and top-bar pill / toast summaries.
 
 use lumap_control::lab::{Action, LabRequest, Pace};
+use lumap_control::mcp::McpProfile;
+use lumap_control::web::mcp_gate::McpSeen;
+use lumap_sources::Frame;
 use serde::Serialize;
 use std::collections::VecDeque;
+use std::sync::Weak;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Maximum number of recent lab entries kept for the pill popover and `/lab/activity`.
@@ -36,6 +40,8 @@ pub struct LabUiState {
     pub active: bool,
     /// True while the user clicked `"Pause the lab"` (`423` on mutating requests).
     pub paused: bool,
+    /// What was under way when Pause was pressed has been stopped.
+    pub stopped: bool,
     /// Last sanitized `X-Lumap-Lab-Client` header seen (e.g. `"Claude"`).
     pub client_name: Option<String>,
     /// True while any async `LabCore` wait is currently in flight.
@@ -58,11 +64,27 @@ pub struct LabUiState {
     pub pace: Pace,
     /// Upcoming action preview sentence in `slow` pace (`"Lab is about to: ..."`).
     pub upcoming: Option<String>,
+    /// The pattern `show_pattern` put on the wall, while it is there: Pause takes it off.
+    pub pattern: Option<Weak<Frame>>,
+    /// Until when the lab holds the camera open, as `live.camera_hold` then said.
+    pub camera_held: Option<Instant>,
+    /// The recording running now is one the lab started.
+    pub recording: bool,
+    /// The keys outside AIs come in with over MCP, and when each was last used.
+    pub mcp: Vec<McpSeen>,
+    /// A key the person asked to revoke, taken by the editor.
+    pub revoke: Option<McpProfile>,
     /// Presenter navigation & foreground highlight ring state.
     pub presenter: super::presenter::PresenterState,
 }
 
 impl LabUiState {
+    /// True when a program has worked here, through the lab or over MCP: then the pill shows.
+    #[must_use]
+    pub fn shown(&self) -> bool {
+        self.active || self.paused || self.mcp.iter().any(|m| m.used.is_some())
+    }
+
     /// Display name for this lab session (`X-Lumap-Lab-Client`, or `"Lab"`).
     #[must_use]
     pub fn display_name(&self) -> &str {

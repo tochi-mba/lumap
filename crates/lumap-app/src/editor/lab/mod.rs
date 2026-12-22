@@ -20,6 +20,7 @@ mod images;
 pub(crate) mod lint;
 #[cfg(test)]
 mod live_safety_tests;
+mod pause;
 #[cfg(test)]
 mod perf_tests;
 pub(crate) mod photo;
@@ -363,7 +364,7 @@ impl LabCore {
 
     #[allow(clippy::too_many_lines)]
     fn handle(&mut self, app: &mut LumapApp, ctx: &egui::Context, pending: Pending, now: Instant) {
-        if app.panels.lab.paused && pending.request.is_mutating() {
+        if app.panels.lab.paused && pending.request.refused_while_paused() {
             let _ = activity::before_handle(app, &pending, now);
             pending.reply(Reply::Error(423, "Paused at the editor".into()));
             return;

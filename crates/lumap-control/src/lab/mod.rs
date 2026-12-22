@@ -368,7 +368,7 @@ impl<'de> Deserialize<'de> for ProofCues {
 
 impl LabRequest {
     /// True when handling this request changes show state, takes over the wall/camera, or
-    /// injects UI input (refused with `423` while the lab is paused at the editor).
+    /// injects UI input.
     #[must_use]
     pub const fn is_mutating(&self) -> bool {
         !matches!(
@@ -398,6 +398,14 @@ impl LabRequest {
                 | Self::AmbientLint { .. }
                 | Self::LintFrame { .. }
         )
+    }
+
+    /// True for what is refused with `423` while the lab is paused at the editor: whatever
+    /// [`Self::is_mutating`], and the photos and the moved-camera check, which open the camera
+    /// and look at the room.
+    #[must_use]
+    pub const fn refused_while_paused(&self) -> bool {
+        self.is_mutating() || matches!(self, Self::Camera { .. } | Self::CameraDrift)
     }
 }
 

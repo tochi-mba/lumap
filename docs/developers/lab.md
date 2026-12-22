@@ -319,8 +319,8 @@ action list.
   `lumap logs why --json` prints; [The logs](logs.md) has the fields.
 - `GET /lab/activity?since=N` returns the last 50 recorded automation actions, the active
   `X-Lumap-Lab-Client` label (`"Claude"`, or `"Lab"` by default), and whether the operator has
-  clicked **Pause the lab** in the top-bar Lab pill (while paused, mutating calls answer HTTP
-  `423` while read endpoints keep working).
+  clicked **Pause the lab** on the Lab pill, which is in the top bar and in a running show.
+  See [Pause](#pause).
 - `GET /lab/rig`: reports current rig ownership (`busy`, `holder`: `idle`, `lab`, `operator`, or `manual`, detailed `holds` flags, `hold_remaining_secs`) and camera readiness (`configured`, `frames_seen`, `fresh`, `last_frame_age_ms`) so callers can inspect or wait cleanly without guessing.
 - `POST /lab/lint` (`?projector=<id>` + raw PNG body, or `{"projector", "png_base64"}`): inspects a candidate projector PNG frame against edge blends, scanned depth steps/unseen gaps, pale overdrive caps, scanned room edges, and focus sharpness without modifying the show.
 
@@ -444,6 +444,23 @@ Shows a live source (`source`) on `projector` over `seconds` (`0.5..=15.0`) and 
 
 ### `GET /lab/state?brief=1`
 Returns a compact one-screen summary instead of the full show payload: `version`, `home`, `step`, `show`, `live`, `blackout`, `master`, `status`, `paused`, `counting_down`, `scan_running`, `scan_outcome`, `camera_busy`, `camera` (`state` and `chosen`), `camera_moved`, `run`, `fps`, `busy`, compact `projectors` (`id`, `size`, `window_open`, `scanned`), compact `surfaces` (`id`, `projector`, `content`, `visible`, `locked`), `content_count`, compact `cues` (`id`, `name`, `running`), and `more` pointing back to `GET /lab/state`.
+
+### Pause
+When the person at the editor clicks **Pause the lab**:
+
+- What is under way stops in that frame and answers `423`. An action list says how far it came
+  ("Paused at the editor after step 3 of 7 (wait)"). The rest of it, and every request that
+  waited, is dropped: nothing of it runs on **Resume**.
+- A scan the lab started is cancelled, checks, close-ups, previews and a `show_pattern` pattern
+  leave the wall, input that waited is thrown away (a button held down comes up without a click),
+  the lab's hold on the camera ends, and a recording the lab started is stopped and kept.
+- New requests that change anything, press or type anything, use the wall or use the camera
+  (`GET /lab/camera.png` and `GET /lab/camera/drift` among them) answer `423`. State, the widget
+  tree, screenshots, scans, logs and the other reads still answer.
+- What was already done stays: edits (Undo takes them back), a cue, a game or an ambient scene
+  that runs, and projector windows that are open.
+
+After **Resume**, read the state and send what is still wanted.
 
 ### Structured refusals
 Known lab and MCP refusals return:

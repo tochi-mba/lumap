@@ -152,6 +152,14 @@ impl Closer {
         }
     }
 
+    /// [`Self::skip`], with no reveal on the wall afterwards.
+    pub fn stop_dark(&mut self) {
+        self.skip();
+        if let Some(after) = &mut self.after {
+            after.reveal = false;
+        }
+    }
+
     /// What the sheet shows, while the checks run.
     pub fn progress(&self) -> Option<Progress> {
         if !self.active {

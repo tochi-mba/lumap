@@ -135,3 +135,89 @@ fn no_phone_token_opens_the_mcp_server_and_no_mcp_key_opens_the_remote() {
     assert_eq!(http(addr, "GET", "/api/companion/mcp", &studio, "").0, 403);
     assert!(server.drain().is_empty());
 }
+
+const SAY: &str = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"companion_say","arguments":{"text":"hello"}}}"#;
+const GO: &str = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lumap_go_cue","arguments":{}}}"#;
+
+/// What a tool call with `key` is answered: the status, whether the tool refused, and its words.
+fn called(addr: SocketAddr, key: &str, call: &str) -> (u16, bool, String) {
+    let (status, _, text) = http(addr, "POST", "/api/companion/mcp", &bearer(key), call);
+    let reply: Value = serde_json::from_str(&text).unwrap_or_default();
+    let refused = reply["result"]["isError"] == true;
+    let said = reply["result"]["content"][0]["text"].as_str();
+    (status, refused, said.unwrap_or(&text).to_string())
+}
+
+/// Without the gate the call below lands in the editor's queue, paused or not.
+#[test]
+fn while_paused_an_ai_may_read_and_changes_nothing_then_or_later() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    server.publish(show("Pause", 1.0));
+    let key = server.mcp_token(McpProfile::Studio);
+    server.set_mcp_paused(true);
+    for call in [SAY, GO] {
+        let (status, refused, said) = called(addr, &key, call);
+        assert_eq!((status, refused), (200, true), "{said}");
+        assert!(said.contains("Paused at the editor"), "{said}");
+        assert!(!said.contains(&key));
+    }
+    assert!(server.drain().is_empty());
+    assert!(
+        listed(addr, "/api/companion/mcp", &key).is_ok(),
+        "it may read"
+    );
+    server.set_mcp_paused(false);
+    assert!(server.drain().is_empty(), "nothing of it came back");
+    assert!(!called(addr, &key, SAY).1);
+    assert_eq!(server.drain().len(), 1, "after Resume it works again");
+}
+
+/// Without the drop, Resume would run both: they were accepted before Pause was pressed.
+#[test]
+fn what_an_ai_sent_before_pause_is_dropped_and_answered() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    server.publish(show("Pause", 1.0));
+    let (companion, studio) = (
+        server.mcp_token(McpProfile::Companion),
+        server.mcp_token(McpProfile::Studio),
+    );
+    assert!(!called(addr, &companion, SAY).1);
+    // This one waits for the editor, which never runs it.
+    let waits = std::thread::spawn(move || called(addr, &studio, GO));
+    let used = |p: McpProfile| {
+        let seen = server.mcp_seen();
+        seen.iter().any(|m| m.profile == p && m.used.is_some())
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !used(McpProfile::Studio) {
+        assert!(Instant::now() < deadline, "the call never came");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    server.set_mcp_paused(true);
+    server.set_mcp_paused(false);
+    assert!(server.drain().is_empty());
+    let (_, refused, said) = waits.join().unwrap();
+    assert!(refused && said.contains("Paused at the editor"), "{said}");
+}
+
+#[test]
+fn a_revoked_key_is_refused_with_what_it_sent_and_the_others_go_on() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    server.publish(show("Revoke", 1.0));
+    let old = server.mcp_token(McpProfile::Studio);
+    let other = server.mcp_token(McpProfile::Companion);
+    assert!(!called(addr, &old, SAY).1);
+    server.revoke_mcp(McpProfile::Studio);
+    assert!(server.drain().is_empty(), "what it sent is dropped");
+    let (status, _, said) = called(addr, &old, SAY);
+    assert_eq!(status, 401, "{said}");
+    assert!(server.drain().is_empty());
+    let new = server.mcp_token(McpProfile::Studio);
+    assert_ne!(new, old);
+    assert!(!called(addr, &new, SAY).1);
+    assert!(!called(addr, &other, SAY).1);
+    assert_eq!(server.drain().len(), 2);
+}

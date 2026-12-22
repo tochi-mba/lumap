@@ -9,14 +9,14 @@
 //! a `?profile=` may ask for less than the key allows, never more, and a phone-remote token
 //! (the full one included) opens nothing here.
 
-use super::{RemoteCommand, RemoteServer, RemoteState};
+use super::mcp_gate::McpCaller;
+use super::{RemoteServer, RemoteState};
 use crate::mcp::McpWait;
 use crate::mcp_preview::PREVIEW_TIMEOUT;
 use crate::mcp_tools::McpProfile;
 use crate::mcp_tools::BUS_TIMEOUT;
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -40,7 +40,7 @@ impl RemoteServer {
     /// [`Self::token`].
     #[must_use]
     pub fn mcp_token(&self, profile: McpProfile) -> String {
-        self.auth.mcp_token(profile).to_string()
+        self.auth.mcp_token(profile)
     }
 }
 
@@ -80,21 +80,24 @@ pub(super) fn choose_profile(
     }
 }
 
-/// Handles one MCP call with the tools of `profile`: queues its commands on `tx` and says how
-/// to answer.
+/// Handles one MCP call with the tools of `profile`: queues its commands at the caller's gate and
+/// says how to answer. A call the gate refuses is answered with why, and none of it happens.
 pub(super) fn respond(
     body: &str,
     snapshot: &RemoteState,
     view: &Mutex<Option<Vec<u8>>>,
     view_req: &AtomicU64,
-    tx: &Sender<RemoteCommand>,
+    caller: McpCaller<'_>,
     profile: McpProfile,
 ) -> McpAnswer {
-    let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view, view_req, profile);
+    let mut outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view, view_req, profile);
+    let commands = std::mem::take(&mut outcome.commands);
+    if let Err(why) = caller.gate.take(caller.keyed, caller.stamp, commands) {
+        return McpAnswer::Now(json_reply(200, Some(&crate::mcp::refused(body, why))));
+    }
     let status = outcome.status;
-    match outcome.hand_off(|c| {
-        let _ = tx.send(c);
-    }) {
+    // The gate has the commands: nothing is left to hand over.
+    match outcome.hand_off(|_| {}) {
         Ok(response) => McpAnswer::Now(json_reply(status, response.as_ref())),
         Err(wait) => McpAnswer::Wait(wait),
     }

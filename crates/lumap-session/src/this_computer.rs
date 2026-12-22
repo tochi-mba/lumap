@@ -1,7 +1,7 @@
 //! What belongs to this computer and never to a show: the smart home's access tokens, the
 //! apps whose notifications count as safety alerts, which addresses each show's rules may
-//! call, and which cameras at an address lumap may open. Kept in `this-computer.toml` beside the
-//! settings and `consents.toml`, readable by this user only (`lumap_control::platform::write_owner_only`).
+//! call, which cameras at an address lumap may open, and the keys of outside AIs. Kept in
+//! `this-computer.toml` beside the settings and `consents.toml`, readable by this user only (`lumap_control::platform::write_owner_only`).
 //!
 //! The file is plain text: whoever can read this user's files can read it, and nothing here
 //! pretends otherwise. On Windows it is as private as its folder
@@ -140,6 +140,10 @@ pub struct ThisComputer {
     /// password itself is in the computer's own password store, never here.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub camera_passwords: BTreeSet<String>,
+    /// The keys that let an outside AI in over MCP, by the profile each is for
+    /// (`state::private_here`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub mcp_keys: BTreeMap<String, String>,
     /// The apps that sent notifications here and what each may put on the wall, by
     /// [`lumap_core::notice_manners::app_key`].
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]

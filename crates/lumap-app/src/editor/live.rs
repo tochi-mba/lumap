@@ -638,7 +638,7 @@ impl LumapApp {
 
     /// Ends the reveal, closing the projector windows that were opened for it (show mode
     /// keeps its windows).
-    fn end_reveal(&mut self) {
+    pub(crate) fn end_reveal(&mut self) {
         if let Some(reveal) = self.editor.reveal.take() {
             if !self.editor.show_mode {
                 self.editor

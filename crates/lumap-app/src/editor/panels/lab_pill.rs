@@ -1,7 +1,9 @@
 //! Top-bar Lab status pill (`Lab` / `Lab working` / `Lab paused`) and its activity popover
 //! with Pause / Resume control and recent history.
 
+use super::steps::companion_connect::profile_name;
 use super::PanelState;
+use crate::editor::lab::activity::LabUiState;
 use eframe::egui::{self, RichText, Stroke};
 use std::time::{Duration, Instant};
 
@@ -9,7 +11,7 @@ use std::time::{Duration, Instant};
 /// popover with Pause/Resume and the last 50 recorded lab entries.
 #[allow(clippy::too_many_lines)]
 pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant) {
-    if !state.lab.active {
+    if !state.lab.shown() {
         return;
     }
     let working = state.lab.is_working(now);
@@ -43,9 +45,10 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
     .fill(fill)
     .stroke(Stroke::new(1.0, stroke_color));
 
-    let resp = ui
-        .add(btn)
-        .on_hover_text("Automation status & history. Click to view or pause/resume the lab.");
+    let resp = ui.add(btn).on_hover_text(
+        "A program works here: the lab, or an AI app over MCP. Click to see what it did, or \
+             to pause it.",
+    );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let btn_rect = resp.rect;
     if resp.clicked() {
@@ -84,11 +87,15 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
                 });
                 if state.lab.paused {
                     ui.label(
-                        RichText::new("Paused: Claude can look, but not change anything.")
-                            .small()
-                            .color(crate::theme::LIVE),
+                        RichText::new(
+                            "Paused: programs and AI apps can read the show, but not change it, \
+                             use the wall or take a photo. What waited was dropped.",
+                        )
+                        .small()
+                        .color(crate::theme::LIVE),
                     );
                 }
+                ai_keys(ui, &mut state.lab, false);
                 if let Some(upcoming) = &state.lab.upcoming {
                     ui.label(
                         RichText::new(upcoming)
@@ -150,4 +157,30 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
             });
         });
     let _ = area;
+}
+
+/// The keys AI apps come in with over MCP, each with what it lets them do, when it was last used
+/// and a button that ends it: `all` of them, or only those in use.
+pub fn ai_keys(ui: &mut egui::Ui, lab: &mut LabUiState, all: bool) {
+    for seen in lab.mcp.iter().filter(|m| all || m.used.is_some()) {
+        let name = profile_name(seen.profile);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(format!("{name}: {}", last_used(seen.used))).small());
+            let button = ui.small_button("Revoke key").on_hover_text(
+                "Whoever has this key is refused from now on, and a new one is made.",
+            );
+            if crate::theme::named(button, &format!("Revoke key for {name}")).clicked() {
+                lab.revoke = Some(seen.profile);
+            }
+        });
+    }
+}
+
+/// When an AI app last used a key, in words.
+fn last_used(used: Option<Instant>) -> String {
+    match used.map(|at| at.elapsed().as_secs() / 60) {
+        None => "no AI app has used this key since the server was turned on".into(),
+        Some(0) => "an AI app used this key just now".into(),
+        Some(minutes) => format!("an AI app used this key {minutes} min ago"),
+    }
 }

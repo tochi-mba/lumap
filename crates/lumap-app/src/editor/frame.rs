@@ -800,6 +800,7 @@ impl LumapApp {
         }
         self.party_sheets(&ctx);
         self.file_overlay(&ctx);
+        self.keep_programs_paused(now);
         self.pace.done(pace::Part::Panels, Instant::now());
         self.part("the projector windows");
         // The edge pointed at in the library glows on the wall, unless the wall is needed.

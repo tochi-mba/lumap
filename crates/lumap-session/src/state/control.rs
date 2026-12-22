@@ -400,6 +400,7 @@ impl Editor {
             server.keep_secure(dir, port.checked_add(1).unwrap_or(0));
         }
         self.remote = Some(server);
+        self.bring_mcp_keys_back();
         self.remote_published_port = None;
         self.remote_dirty = true;
         Ok(())
