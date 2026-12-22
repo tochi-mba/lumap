@@ -306,12 +306,16 @@ or **Rotate right** (and **Mirror** if needed). See [The camera](../rig/camera.m
 
 ### A Wi-Fi camera didn't expose a standard stream or fails to connect
 
-1. **Password prompt (`Needs the Wi-Fi password printed on the camera`):** Some camera hotspots (`ZC_M11_*` and similar body cameras) require WPA2 authentication. Click **Use 12345678** (the most common printed default) or type the password printed on the camera, then click **Connect**.
-2. **`Camera didn't expose a standard stream` (for example port 8899):** Many budget Wi-Fi cameras use a proprietary encrypted mobile-app protocol instead of standard RTSP or MJPEG. Click **Copy probe report** to save the port details, try **Enter custom RTSP/HTTP URL manually** if you know the camera's URL, plug the camera in over USB PC-Cam/Webcam mode if supported, or use your phone via **Use my phone**.
-3. **ONVIF or RTSP login (`Camera asked for a username and password`):** Open the **Network camera / URL** tab under **Wi-Fi cameras** (or **Edit / Re-test** on the camera's row) and enter the **Username** and **Password**. Tick **Remember it on this computer** to type it only once.
+1. **Password prompt (`Needs the Wi-Fi password printed on the camera`):** Some camera hotspots (`ZC_M11_*` and similar body cameras) have a password. Click **Use 12345678** (the most common printed default) or type the password printed on the camera, then click **Connect**.
+2. **`Camera didn't expose a standard stream` (for example port 8899):** Many budget Wi-Fi cameras use a proprietary encrypted mobile-app protocol instead of standard RTSP or MJPEG. Click **Copy probe report** to copy the port details, try **Enter custom RTSP/HTTP URL manually** if you know the camera's URL, plug the camera in over USB PC-Cam/Webcam mode if supported, or use your phone via **Use my phone**.
+3. **ONVIF or RTSP login (`asked for a username and password`):** Open the **Network camera / URL** tab under **Wi-Fi cameras** (or **Edit / Re-test** on the camera's row) and enter the **Username** and **Password**. Tick **Remember it on this computer** to type it only once.
    - The row says *needs its password* when the camera did not take the one lumap has. lumap does not send it again by itself: type the right one and press **Use this password**.
    - When this computer's password store did not give lumap the password, sign in to the computer as the person who saved it, then press the retry button on the camera's row, or type the password again. See [the password of a network camera](../rig/action-camera.md#the-password-of-a-network-camera).
-4. **Offline after setup:** Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi. See [Wi-Fi cameras](../rig/action-camera.md).
+4. **Offline after setup:** Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi.
+5. **There is no button to join the camera's Wi-Fi:** this computer has one Wi-Fi adapter and it is on your own network. Plug in a second one, or join the camera in Windows yourself.
+6. **lumap says "Connected" and then finds no camera:** the Wi-Fi password may be wrong, or Windows is still joining. Look in Windows which network it is on.
+
+Every message and what to do about it: [If it does not work](../rig/action-camera.md#if-it-does-not-work).
 
 ## Control
 

@@ -8,7 +8,6 @@ files: [docs/rig/action-camera.md, docs/rig/several-cameras.md, docs/reference/t
 depends: []
 added: 2026-12-18
 ---
-
 Once the Wi-Fi camera UI and backend land, the documentation still refers to everything as "Action camera (Wi-Fi)" and assumes `ActionCam_*` / `192.168.100.1`. Update docs and terminology checks cleanly:
 
 1. Update `docs/rig/action-camera.md` (keep the filename/slug valid or add a clear pointer so existing incoming links never break, and title/rewrite it cleanly as **Wi-Fi cameras**):
@@ -56,3 +55,5 @@ Size: one change.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a08d9a4a6828886d4): Written 2026-12-22, not built or run: see docs/plans/untested/docs-wifi-cameras-guide-and-terms.md. The Wi-Fi camera screens are built, so the guide says what they do and no sentence waits for the rename. Left: delete 'Join (network)' and 'RTSP' from docs/ordinary-names.txt, cargo xtask docs, the gates, and try a wrong Wi-Fi password on Windows.
