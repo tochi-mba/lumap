@@ -186,3 +186,33 @@ Read `5c7d0138` line by line, because the second reader had to write behaviour h
 
 Verdict: ready for the lane, with doubts (the merge with the hands-off switch, which removes
 `hands.off`; the camera's exposure changing live)
+
+## Independent last reading
+
+Read 2026-12-22 by someone who wrote none of it. No code changed, nothing built or run except rustfmt
+and `todo.py check` (both clean). No fault in behaviour found.
+
+- **Order.** In `live.rs` one function calls `tick_vision`, then `set_desk`, then `room.sync`, with no
+  way out between them. `tick_vision` always goes through `asked`, which sets `only_sent` every frame, so
+  `sync` reads this frame's value.
+- **False when the show uses hands.** `only_sent` needs `!used`, and `used` holds paint without a drawing
+  camera, trying, Hands on the map, mapped signs, teaching, automations that need hands, a built-in game
+  and a companion that follows. The one use left out on purpose is paint at a drawing camera of its own:
+  its worker is `self.desk`, and the arm above the new one gives it that report whatever `only_sent` is.
+- **The arm.** Reached only for paint by hand, with no drawing worker running. Rooms, light and
+  controller paint fall through to the wall camera as before. `match` stays exhaustive.
+- **Every reader of the wall camera's hands**, by grep in `lumap-session` and `lumap-app`:
+  `HandPen::draw` and `pen_position` (behind `Inputs::vision`: the arm); `signs`, so Camera learn
+  and automations (`for_the_show`); `hold_fist` (`for_the_show`); the companion's hand
+  position and open-palm hush (`for_the_show` in `live.rs`); `hand_cursor`, so menus, grab, corners, snow
+  dome and presence (`only_for_a_game`, the backup camera's hand too). The rest only shows or measures:
+  `tell_of_the_hand`, hand marks, the numbers, the exposure. `stream_game_vision` is the purpose.
+- **The test** fails without the arm: `ink` would be handed the wall's report and
+  `vision.is_none()` would not hold. It sets `only_sent` by hand; no test drives a whole frame with Game
+  Mode, hand paint and a drawing camera that does not run. The order above is held by reading only.
+- `room.rs` is 999 lines, inside the limit of 1000.
+
+For the lane: `cargo nextest run -p lumap-session paint_never_follows_hands a_game_of_ones_own_hears_hands`
+and `cargo nextest run -p lumap-app live_hands game_hands watching`.
+
+Verdict: ready for the lane, with doubts (built and tested before it lands; the merge with hands-off-switch-while-live as the second reading says; the exposure changing in a live show)
