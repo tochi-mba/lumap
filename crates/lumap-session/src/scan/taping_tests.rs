@@ -129,6 +129,7 @@ fn photos_are_not_kept_unless_asked_for() {
     let dir = folder("tape-off");
     let (mut session, mut e) = scan("keeps none (tape test)", &dir, |s| s);
     assert_eq!(session.photos_kept(), None);
+    assert!(!session.keeps_every_photo());
     assert_eq!(session.adopt(&mut e), 1);
     assert!(!named(&e, "p").join(FOLDER).exists());
     let why = ScanSession::read_again(&e, "p", Instant::now()).err();
@@ -168,6 +169,7 @@ fn lost_on(disk: Disk, test: &str) -> String {
         s
     });
     assert!(session.photos_kept().unwrap().lost.is_some());
+    assert!(!session.keeps_every_photo(), "it still says it keeps them");
     assert_eq!(session.adopt(&mut e), 1, "{:?}", session.problems());
     assert!(named(&e, "p").join("scan.toml").is_file());
     assert!(

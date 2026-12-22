@@ -464,8 +464,9 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
         Action::Undo => simple(None, "Undo", None),
         Action::Redo => simple(None, "Redo", None),
         Action::Camera { hold, busy, .. } => {
-            let ctl = if busy.is_some() {
-                "Camera busy"
+            // The switch names what the next press does, so it is looked for as it reads after.
+            let ctl = if let Some(off) = busy {
+                crate::editor::panels::camera_pill::switch_label(*off)
             } else if hold.is_some() {
                 "Keep the camera open"
             } else {

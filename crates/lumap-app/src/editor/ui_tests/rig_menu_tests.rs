@@ -97,7 +97,7 @@ fn corner_menu(h: &mut Harness<'static, LumapApp>, label: &str, inset: egui::Vec
 
 /// Right-clicks the Camera card, on the free space beside its Refresh button, which has a row
 /// to itself. The card is taller than its panel, so its own corner may be out of sight.
-fn camera_card_menu(h: &mut Harness<'static, LumapApp>) {
+pub(super) fn camera_card_menu(h: &mut Harness<'static, LumapApp>) {
     for steps in [20, 6] {
         h.get_by_label("Refresh").scroll_to_me();
         h.run_steps(steps);

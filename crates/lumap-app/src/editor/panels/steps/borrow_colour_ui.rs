@@ -14,7 +14,6 @@ use lumap_session::borrow_ring::WITHOUT_CAMERA;
 use lumap_sources::borrow_colour_src::{self, is_borrow_colour_source};
 use std::time::Instant;
 
-const LOCKED: &str = "Locked while the show is live. The ring and its colours still work.";
 const NOTHING_IN_IT: &str = "There is nothing in the ring that can be taken.";
 const NOTHING_YET: &str = "Nothing has been borrowed yet.";
 /// The colour the picker starts at.
@@ -87,19 +86,14 @@ pub(super) fn borrow_colour_controls(ui: &mut egui::Ui, editor: &mut Editor) {
     let state = read_borrow_colour_state(project);
     crate::theme::card_frame().show(ui, |ui| {
         ui.label(RichText::new("Borrow a Colour settings").small().strong());
-        ui.label(editor.borrow.words());
+        ui.label(editor.ring_words());
         ring_buttons(ui, editor, &state);
         picker(ui, editor);
         kept(ui, &state);
         for note in notes(editor) {
             ui.label(RichText::new(note).small().color(crate::theme::MUTED));
         }
-        if editor.show_mode {
-            ui.label(RichText::new(LOCKED).small());
-        }
-        ui.add_enabled_ui(!editor.show_mode, |ui| settings(ui, editor, state))
-            .response
-            .on_disabled_hover_text(LOCKED);
+        settings(ui, editor, state);
     });
     ui.add_space(4.0);
 }

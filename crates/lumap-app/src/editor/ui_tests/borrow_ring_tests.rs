@@ -188,3 +188,24 @@ fn a_running_show_keeps_its_colours_and_the_ring_waits() {
     assert!(!e.borrow_colour(rgb, picked, false));
     assert_eq!(e.project, before);
 }
+
+#[test]
+fn once_the_show_is_over_the_card_no_longer_says_that_one_runs() {
+    let mut r = rig("borrow-ring-after-show", true);
+    click(&mut r.h, "Borrow a Colour");
+    let e = &mut r.h.state_mut().editor;
+    e.store_cue("One", 0.0);
+    e.store_cue("Two", 0.0);
+    e.show_mode = true;
+    let now = e.sources.time();
+    assert!(e.cue_go(0, now));
+    settle(&mut r.h);
+    assert!(!r.editor().borrow.up(), "the show sent the ring away");
+    assert!(r.editor().ring_words().starts_with("A show is running"));
+
+    r.h.state_mut().editor.show_mode = false;
+    settle(&mut r.h);
+    let says = |r: &Rig, words: &str| r.h.query_all_by_label_contains(words).count();
+    assert!(r.editor().ring_words().starts_with("Show the ring"));
+    assert_eq!(says(&r, "Show the ring, then hold something"), 1);
+}

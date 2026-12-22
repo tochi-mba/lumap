@@ -54,16 +54,6 @@ pub fn look_label(looking: bool) -> &'static str {
     }
 }
 
-/// The menu item that lends the camera to another app or takes it back.
-#[must_use]
-pub fn busy_label(busy: bool) -> &'static str {
-    if busy {
-        "Release it back to lumap"
-    } else {
-        "Mark it busy for another app"
-    }
-}
-
 /// What a test pattern is called in the menu: "Put up Grid", or taking it down for none.
 #[must_use]
 pub fn pattern_item(pattern: Option<Overlay>) -> String {
@@ -276,12 +266,7 @@ fn camera_items(
     {
         actions.camera_hold_toggle = true;
     }
-    if ui
-        .button(busy_label(state.camera_busy))
-        .on_hover_text("Lend the camera to another app while the projectors carry on")
-        .clicked()
-    {
-        actions.camera_busy_toggle = true;
+    if super::super::camera_pill::switch(ui, state.camera_busy, actions) {
         ui.close();
     }
     ui.separator();
@@ -374,8 +359,6 @@ mod tests {
     fn menu_items_are_named_apart_from_the_buttons_beside_them() {
         assert_eq!(look_label(false), "Look through the camera");
         assert_eq!(look_label(true), "Stop looking through it");
-        assert_eq!(busy_label(false), "Mark it busy for another app");
-        assert_eq!(busy_label(true), "Release it back to lumap");
         assert_eq!(pattern_item(None), "Take the pattern down");
         assert_eq!(pattern_item(Some(Overlay::Grid)), "Put up Grid");
         assert_eq!(role_item(CameraRole::SecondView), "Use it as Second view");

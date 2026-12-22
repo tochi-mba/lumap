@@ -23,19 +23,20 @@ companion's view (see [Where the pictures go](#where-the-pictures-go)).
 Each camera's card says whether it sees the projectors' light, and **Check now** finds out. A scan
 checks by itself first. See [Check that a camera sees the wall](camera-check.md).
 
-## Keep it open, or lend it
+## Keep it open, or turn it off
 
-A camera that closes between jobs can be slow to start again, above all a phone. Two boxes under
-*More for this camera* on the **Camera** card change that:
+A camera that closes between jobs can be slow to start again, above all a phone, and another app
+may need it for a while. Under *More for this camera* on the **Camera** card are:
 
 - *Keep the camera open* holds it open between scans and photos, for up to 30 minutes. The card and
   a note in the corner say how long is left. *Let it go* ends it sooner.
-- *Camera busy* gives the camera to another app while the projectors carry on. Untick it, or press
-  *Release* on the note in the corner, to take it back.
+- *Turn the camera off* makes lumap let go of every camera, so another app can use it while the
+  projectors carry on. *Turn the camera on again* takes it back, also on the note in the corner. It
+  is the same switch as [under *Camera on*](#when-the-camera-is-on). Earlier versions called it
+  *Camera busy*, *Mark it busy for another app*, *Release* and *Release it back to lumap*.
 
-Right-click the card for the same two, there called *Hold it open* and *Mark it busy for another
-app* (then *Release it back to lumap*). When no camera shows up at all, plug it in and press *Look for
-cameras again*.
+Right-click the card for the same two, the first there called *Hold it open*. When no camera shows
+up at all, plug it in and press *Look for cameras again*.
 
 ## Who sets the camera
 
@@ -115,23 +116,31 @@ also after a crash, when lumap next starts. While a scan runs, the scan's settin
 ## When the camera is on
 
 While lumap uses a camera the top bar says *Camera on* (or *2 cameras on*), in every workspace and
-over a live show. Click it for what the camera is used for now, whether a film is being made, and
-what may be sent on. *Turn the camera off* makes everything let go of every camera, also the ones
-shown as content on the wall, which goes black; a film under way ends. The cameras stay off until
-*Turn the camera on again*. A camera that was still starting when you turned it off (a phone or
-a network camera can take half a minute) is closed the moment it answers, and nothing sees its
-picture, even after you turn the cameras on again. While the cameras are off, looking for a Wi-Fi
-camera tries nothing and says that the cameras are turned off, a search under way stops asking
-the camera anything, and a picture a search or *Re-test stream* showed is taken off the screen.
-*Show a small dot on the wall while it is on* puts a dot in the corner of every projector, for
-guests. An action camera keeps sending, because it would not start again, but nothing looks at
-its picture, and a picture it sent before is not kept.
+over a live show. Click it for what the camera is used for now, whether a film is being made or a
+scan or a program keeps photos and where, and what may be sent on. *Turn the camera off* makes
+everything let go of every camera, also the ones shown as content on the wall, which goes black; a
+film under way ends. The cameras stay off until *Turn the camera on again*. A camera that was still
+starting when you turned it off (a phone or a network camera can take half a minute) is closed the
+moment it answers, and nothing sees its picture, even after you turn the cameras on again. While the
+cameras are off, looking for a Wi-Fi camera tries nothing and says that the cameras are turned off,
+a search under way stops asking the camera anything, and a picture a search or *Re-test stream*
+showed is taken off the screen. *Show a small dot on the wall while it is on* puts a dot in the
+corner of every projector, for guests. An action camera keeps sending, because it would not start
+again, but nothing looks at its picture, and a picture it sent before is not kept.
 
 ## Where the pictures go
 
 Camera pictures, scans and recordings stay on this computer: scans in `<show>.scan/`, takes in
-`recordings` beside the show file. The camera only runs while something uses it. Three things can send a picture
-further, and each is off until you turn it on:
+`recordings` beside the show file. Every scan keeps a few photos of your room in its folder, in
+colour and in grey, and two in grey from every other camera that helps, because lumap needs them to
+show the room and to use the scan again; the scan's window says so while it runs. *Keep this scan's
+photos* keeps all the others of the main camera too ([Keep a scan's
+photos](scan.md#keep-a-scans-photos)). The scans of a show you have not saved are in a temporary
+folder. Saving the show copies them beside its file, and the first ones stay in the temporary folder
+for at least 30 days. *Check projector drift* keeps no photo. A program that records through the
+[lab](../developers/lab.md), and a proof sheet, keep pictures in the lab's folder: *Camera on* names
+it while they do. The camera only runs while
+something uses it. Three things can send a picture further, and each is off until you turn it on:
 
 - **The Co-Pilot.** It sends a room photo to Claude only with *Allow sending room photos to
   Claude* ticked (Settings, or the Co-Pilot panel, which says *Room photos are withheld until you

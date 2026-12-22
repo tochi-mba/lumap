@@ -229,7 +229,7 @@ At the end of a scan, lumap checks whether one extra photo from another spot is 
 
 Tick **Keep this scan's photos** under *Scan carefully* before you scan, and lumap keeps every photo
 the scan takes. A later version of lumap that reads scans better can then read this one again,
-without the projector or the camera.
+without the projector or the camera. Without the tick, a scan still keeps the few photos it needs.
 
 They are photos of your room. They stay on this computer, in the show's own scan folder, usually
 30 to 150 MB for each projector. lumap leaves them out when you save the show under another name

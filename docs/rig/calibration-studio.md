@@ -45,6 +45,6 @@ Under the checklist, *See them in Design* goes to Design with the found surfaces
 wall* replays the reveal, and *Close* closes the window.
 
 **What can go wrong.** The checks use the projector windows and the camera: with the camera
-held off (*Camera busy* on the card) or no picture, they cannot run. Glare results name the kind
-of spot in a technical form (for example `glare_hotspot`); the surface name and the peak are
-what matter.
+turned off (*Turn the camera off* on the card) or no picture, they cannot run. Glare results name
+the kind of spot in a technical form (for example `glare_hotspot`); the surface name and the peak
+are what matter.

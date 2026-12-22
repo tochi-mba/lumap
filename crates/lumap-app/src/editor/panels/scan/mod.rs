@@ -135,6 +135,14 @@ pub fn sheet(
     }
 }
 
+/// What the scan keeps of the room and where, as the mark "Camera on" says it: this sheet lies
+/// over the mark while a scan runs.
+fn keeps(ui: &mut egui::Ui, state: &PanelState) {
+    for words in &state.camera_use.keeps {
+        ui.add(egui::Label::new(RichText::new(words).weak().small()).wrap());
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn sheet_body(
     ui: &mut egui::Ui,
@@ -177,8 +185,12 @@ fn sheet_body(
                     actions.scan_cancel = true;
                 }
             }
+            keeps(ui, state);
         }
-        Phase::Adjust(advice) => adjust::show(ui, session, advice, max_h, state, actions),
+        Phase::Adjust(advice) => {
+            adjust::show(ui, session, advice, max_h, state, actions);
+            keeps(ui, state);
+        }
         // The scan has landed and checks what it is unsure of, close up.
         Phase::Done if closer.is_some() => {
             if let Some(p) = closer {

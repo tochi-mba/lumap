@@ -61,7 +61,8 @@ pub(in crate::editor::panels) fn choice(
         .checkbox(&mut tapes.keep, KEEP)
         .on_hover_text(
             "Keeps every photo the scan takes, so a later version of lumap can read the same \
-             scan again, better, without the projector.",
+             scan again, better, without the projector. Without this, a scan still keeps the few \
+             photos it needs.",
         )
         .changed();
     if changed {
