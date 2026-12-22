@@ -37,6 +37,9 @@ pub struct Drive<'a> {
     pub intensity: f32,
     /// Keeps the effect off what the scan marked to keep dark.
     pub respect_clutter: bool,
+    /// Seconds since the last frame on the clock on the wall, whatever the show's speed for the
+    /// effect: what follows real people goes by this. `None` where the two are the same.
+    pub real_dt: Option<f32>,
 }
 
 impl<'a> Drive<'a> {
@@ -53,6 +56,7 @@ impl<'a> Drive<'a> {
             raw_beat: 0.0,
             intensity,
             respect_clutter: true,
+            real_dt: None,
         }
     }
 

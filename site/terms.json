@@ -72,7 +72,7 @@
 "edge-trim":["Edge trim","How far a picked shape is pulled in from the object's edge, or pushed out past it."],
 "straight-screen":["Straight screen","Adds the biggest screen that looks upright and square from where the camera stood, however the projector leans."],
 "fit-to-scan":["Fit to scan","Puts a surface in place from the scan: moves its sides to their edges where the photo shows them, makes it level, squares it on the wall, or squares it in the camera's view."],
-"balance-levels":["Balance levels","Brings pale surfaces down so they do not glare beside dark ones."],
+"even-out-bright-and-pale":["Even out bright and pale","Brings pale surfaces down so they do not glare beside dark ones."],
 "wall-photo":["Wall photo","Draws the photo of your wall, as the projector sees it, over the canvas, so you can drag corners onto real edges."],
 "edit-on-the-wall":["Edit on the wall","Draws the corners you drag on the real wall too, so you can look at the wall while you work."],
 "crop":["crop","Using only a part of a picture or film, as if you cut the rest off."],

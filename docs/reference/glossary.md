@@ -125,7 +125,7 @@ Also: Hold Wall.
 
 More about it: [The top bar and the command palette](../get-started/top-bar.md#hold-wall).
 
-Used on: [Wall Sim](../get-started/wall-sim.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Wall Sim](../get-started/wall-sim.md), [OSC and MIDI](../perform/control.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Send to the wall
 
@@ -700,13 +700,13 @@ More about it: [The whole room](../design/whole-room.md#map-with-the-wall).
 
 Used on: [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Align, lock and order](../design/align-lock-order.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
 
-### Balance levels
+### Even out bright and pale
 
 Brings pale surfaces down so they do not glare beside dark ones.
 
 More about it: [Pick surfaces from the scan](../design/picking-surfaces.md).
 
-Used on: [Surfaces](../design/surfaces.md).
+Used on: [Surfaces](../design/surfaces.md), [The lab](../developers/lab.md).
 
 ### Wall photo
 
@@ -2807,7 +2807,7 @@ A place you tell the AI Companion to stay out of. (How far a stick must move is 
 
 More about it: [AI Companion](../interactive/companion.md).
 
-Used on: [The canvas](../design/canvas.md), [Phone remote](../interactive/phone-remote.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [The lab](../developers/lab.md).
+Used on: [Phone remote](../interactive/phone-remote.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [The lab](../developers/lab.md).
 
 ### SafeMap
 
@@ -3082,7 +3082,7 @@ Listens to the computer's live sound output in bands with its beat so looks, the
 
 More about it: [Music](../perform/music.md).
 
-Used on: [Platforms](platforms.md).
+Used on: [Platforms](platforms.md), [What's new in lumap 0.14](whats-new/0-14.md).
 
 ### BPM
 
@@ -3625,15 +3625,11 @@ Also: Wall controls & menus.
 
 More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
 
-Used on: [Controllers](../rig/controllers.md).
-
 ### Wall Buttons
 
 Pinned physical switches on a doorway or bedside wall triggered by pointer dwell, camera tap, or controller hold.
 
 More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## The AI companion
 
@@ -3684,8 +3680,6 @@ Send web links, notes, photos, or videos from the Phone Remote onto any mapped w
 Also: Cast to wall, Flick-to-wall, Keep in room.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Gyro Aim & Dark-Room Touchpad
 
@@ -3837,7 +3831,7 @@ Also: Keep personal messages here.
 
 More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
 
-Used on: [Notifications on the wall](../ambient/notifications.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Notifications on the wall](../ambient/notifications.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Live Wall Sketchpad
 
@@ -3866,8 +3860,6 @@ Used on: [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.
 Scan the Game QR code on up to eight phones to claim player seats, colours, tailored touch pads, and host round controls.
 
 More about it: [Players and their controllers](../interactive/players.md#phones-as-players).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### The crowd has a say
 
@@ -3924,8 +3916,6 @@ Revocable local deep links (`/go/<slug>?k=<secret>`) for writing NFC tags or pin
 Also: NFC Stickers & Home-Screen Shortcuts.
 
 More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## The camera and the room
 

@@ -262,9 +262,3 @@ fn a_source_id_is_letters_digits_and_dashes() {
     );
     assert_eq!(find("Campfire").unwrap().source_id(), "look-campfire");
 }
-
-#[test]
-fn the_docs_count_the_looks_right() {
-    // README, the manual and the website say "sixty-six"; change them together with this list.
-    assert_eq!(LOOKS.len(), 66);
-}

@@ -215,7 +215,7 @@ action list.
   changed (`read`, `improved`, `filled`, `flagged`, `moved`), or its `error` (`too bright here
   to read` where the projector brightens the box by under 3 grey levels).
 - `{"do": "scan_closer", "surface": "box"}` checks one surface close up, as its inspector's
-  *Scan closer* does; `{"do": "scan_closer", "box": [x0, y0, x1, y1]}` (projector pixels, with
+  *Look closer* does; `{"do": "scan_closer", "box": [x0, y0, x1, y1]}` (projector pixels, with
   `"projector"`, else the first scanned one) checks a box. The action list waits for it and
   answers the same `closeups` record. Refused during a show.
 - `closeup`, `projector_check` and `outline_check` work while live as long as no show is

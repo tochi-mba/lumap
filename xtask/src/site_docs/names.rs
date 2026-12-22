@@ -7,7 +7,7 @@
 use super::links::mentions;
 use super::markdown::{events, is_key};
 use super::terms::{Term, PAGE};
-use crate::docs::labels::{fold, markdown_emphasis, string_literals};
+use crate::docs::labels::{fold, is_for_tests, markdown_emphasis, string_literals, without_tests};
 use anyhow::Context as _;
 use pulldown_cmark::{Event, Tag, TagEnd};
 use std::collections::{BTreeMap, BTreeSet};
@@ -91,12 +91,7 @@ pub fn on_page(names: &mut Names, file: &str, text: &str) {
 
 /// The names among the string literals of a Rust file, without its tests.
 pub fn in_code(names: &mut Names, file: &str, source: &str) {
-    let code = source.split("#[cfg(test)]\nmod ").next().unwrap_or(source);
-    let code = code
-        .split("#[cfg(test)]\n#[allow(")
-        .next()
-        .unwrap_or_default();
-    for text in string_literals(code) {
+    for text in string_literals(&without_tests(source)) {
         add(names, &text, file);
     }
 }
@@ -111,7 +106,7 @@ pub fn of_the_app(root: &Path) -> anyhow::Result<Names> {
     for (dir, only) in [(SCREENS, None), (CORE, Some(CORE_NAMES))] {
         if root.join(dir).is_dir() {
             for file in rust_files(&root.join(dir), "")? {
-                let test = file.split('/').any(|p| p.contains("test"));
+                let test = file.split('/').any(is_for_tests);
                 let wanted = only.is_none_or(|o| o.iter().any(|o| file.starts_with(o)));
                 if !test && wanted && !file.starts_with("lab/") {
                     let source = super::read(&root.join(dir).join(&file))?;
