@@ -47,3 +47,25 @@ Delete a projector whose window is open on its display, press Ctrl+Z: the window
 
 ## Left on the to-do
 Nothing but the proof. Backspace still deletes, by the lead's note.
+
+## Second reading 2026-12-22
+
+Read only: nothing was built or run.
+
+Checked: one press deletes once (egui marks repeats before it keeps `raw`); a text field with the
+keyboard keeps Delete and Backspace; during a show neither the key nor the question deletes, and a
+question that is up when the show starts goes away; Undo is refused during a show, so no window comes
+back then; Undo of a projector restores the whole show, cues with it; Enter and Escape keep the
+projector. The hunks in `shortcuts.rs` for the hand merge: `active_modal`, Escape on `DeleteRoom`, the
+delete block of `handle_design_shortcuts` and the `delete` line of `read_keys`.
+
+Fixed: the question now says that an open window closes and its wall goes dark.
+
+Not decided by reading: whether the Undo reopens the window on the same display (rig); whether a
+surface scrolled out of the list should count as shown. The primary surface counts as shown when the
+inspector names it, also when it is on another projector.
+
+For the lane, first: `cargo nextest run -p lumap-session --all-features -E 'test(/state::delete::tests/)'`,
+then `cargo nextest run -p lumap-app --all-features -E 'test(/delete_tests|core_tests|rig_menu_tests|live_keys/)'`.
+Most likely to fail: `delete_key::pressed` (`raw.events`), the borrows in `handles.rs` around the
+selected cut-out, and the new line's test in `delete_tests.rs`, which opens a window that is not real.

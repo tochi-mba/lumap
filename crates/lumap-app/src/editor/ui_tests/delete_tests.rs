@@ -191,7 +191,11 @@ fn the_delete_key_asks_before_a_projector_and_undo_opens_its_window_again() {
 
     h.key_press(Key::Delete);
     settle(&mut h);
+    let dark = "Its window is open now. It closes, and its wall goes dark.";
+    assert!(h.query_by_label(dark).is_none());
     h.state_mut().editor.open_outputs.push("left".into());
+    settle(&mut h);
+    assert!(h.query_by_label(dark).is_some());
     click(&mut h, "Delete projector");
     assert!(!there(&h) && !has(&h, "wall-left"));
     assert!(h.state().editor.open_outputs.is_empty());

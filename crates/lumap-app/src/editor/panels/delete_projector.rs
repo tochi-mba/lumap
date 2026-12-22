@@ -7,6 +7,8 @@ use eframe::egui;
 const DELETE: &str = "Delete projector";
 /// The button that leaves it, and what Enter and Escape do.
 const KEEP: &str = "Keep it";
+/// What is lost at once when the projector is showing its picture now.
+const WINDOW_OPEN: &str = "Its window is open now. It closes, and its wall goes dark.";
 
 /// Asks about the projector in [`Editor::ask_delete_projector`], by name.
 pub fn sheet(ctx: &egui::Context, editor: &mut Editor) {
@@ -23,6 +25,7 @@ pub fn sheet(ctx: &egui::Context, editor: &mut Editor) {
         1 => "Its surface goes too. Ctrl+Z brings it back.".to_string(),
         n => format!("Its {n} surfaces go too. Ctrl+Z brings it back."),
     };
+    let window_open = editor.open_outputs.contains(&id);
     let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
     let mut answer = None;
     let modal = egui::Modal::new(egui::Id::unique("lumap-delete-projector"))
@@ -32,6 +35,9 @@ pub fn sheet(ctx: &egui::Context, editor: &mut Editor) {
             ui.heading(format!("Delete {id}?"));
             ui.add_space(4.0);
             ui.label(what_goes);
+            if window_open {
+                ui.label(WINDOW_OPEN);
+            }
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 let keep = ui.button(KEEP);
