@@ -10,7 +10,7 @@
 
 use lumap_core::beatmap::SongBeat;
 use lumap_vision::room_fx::fx_kit::CALLED;
-use lumap_vision::room_fx::{Lamp, Lamps};
+use lumap_vision::room_fx::{ChristmasClock, Lamp, Lamps};
 
 /// How long a beat's pulse takes to fall to a third of itself, in seconds.
 const BEAT_TAU: f64 = 0.15;
@@ -75,6 +75,11 @@ pub struct LiveSignals {
     /// Somebody asked for the effect's big moment, and this is the one frame that brings it
     /// (see [`super::moments`]).
     pub called: bool,
+    /// The show's clock, for an effect that keeps a day; `None` when nothing says what time
+    /// it is.
+    pub clock: Option<ChristmasClock>,
+    /// The room is held quiet, or rests: an effect that knows it only glows.
+    pub quiet: bool,
 }
 
 impl LiveSignals {

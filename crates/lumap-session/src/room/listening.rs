@@ -4,7 +4,7 @@
 use super::{signals, LiveSignals, Runtime};
 use crate::Editor;
 use lumap_core::game::ControllerLocation;
-use lumap_vision::room_fx::{Lamp, Lamps};
+use lumap_vision::room_fx::{ChristmasClock, Lamp, Lamps};
 use std::time::Instant;
 
 /// The beat of the song the jukebox is heard playing, at clock time `now` of the room's
@@ -52,7 +52,13 @@ impl Runtime {
         };
         self.ear.hear(level, secs);
         self.ear.know(known);
+        let hour = editor.show_hour();
         let mut out = LiveSignals {
+            clock: Some(ChristmasClock {
+                date: hour.date,
+                seconds: hour.seconds,
+            }),
+            quiet: editor.is_quiet(),
             room_rgb: editor.game.active_lightbar.map(|c| f32::from(c) / 255.0),
             ..LiveSignals::default()
         };

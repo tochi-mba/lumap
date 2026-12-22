@@ -537,7 +537,8 @@ fn render_room_effect(
         | RoomEffect::Waterfall
         | RoomEffect::ShadowVines
         | RoomEffect::AcousticRipples
-        | RoomEffect::Fireflies => {}
+        | RoomEffect::Fireflies
+        | RoomEffect::ChristmasRoom => {}
     }
 }
 

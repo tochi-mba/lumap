@@ -99,10 +99,12 @@ that shows them, so keep them for soft, big shapes; what they do not light is tr
 Other kinds, for live effects: `test_pattern` (`grid`, `bars`, `checker`, `ramp`), `camera`
 (`device`), `room` (`projector`, `effect` = `trace` | `letters` | `shadow_fill` |
 `shadow_monsters` | `snow` | `bounce` | `marble_run` | `topography` | `room_arcs` | `kintsugi` |
-`shadow_portals` | `waterfall` | `shadow_vines` | `acoustic_ripples` | `fireflies`, `color`,
-`speed`, and for the last eight `intensity`, `audio_react`, `respect_clutter`, `camera_react`:
+`shadow_portals` | `waterfall` | `shadow_vines` | `acoustic_ripples` | `fireflies` |
+`christmas_room`, `color`,
+`speed`, and for the last nine `intensity`, `audio_react`, `respect_clutter`, `camera_react`:
 effects drawn from the
-scan and the live camera, such as snow settling on the room's real ledges), `paint`
+scan and the live camera, such as snow settling on the room's real ledges; `christmas_room` also takes `christmas_mood` = `golden` | `coloured` | `icy`,
+`christmas_snow` 0 to 1, `christmas_tree` and `christmas_visitors`), `paint`
 (`projector`, `input` = `light` | `hand`, `brush` = `neon` | `ink` | `sparkle` | `rainbow`,
 `color`, `size`, `fade_seconds`), `spout` (Windows).
 

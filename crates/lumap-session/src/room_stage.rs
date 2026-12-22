@@ -105,6 +105,7 @@ pub struct Run {
     inputs: Inputs,
     state: State,
     frame: u32,
+    pressed: bool,
 }
 
 impl Run {
@@ -137,7 +138,20 @@ impl Run {
             },
             state: State::default(),
             frame: 0,
+            pressed: false,
         }
+    }
+
+    /// Changes the effect's settings, before its first frame or while it runs.
+    pub fn tune(&mut self, f: impl FnOnce(&mut RoomTuning)) {
+        if let SourceKind::Room { tuning, .. } = &mut self.kind {
+            f(tuning);
+        }
+    }
+
+    /// Asks for the big moment on the next frame.
+    pub fn press(&mut self) {
+        self.pressed = true;
     }
 
     /// Draws the next frame, a thirtieth of a second on.
@@ -145,6 +159,7 @@ impl Run {
         let t = f64::from(self.frame) / f64::from(FPS);
         self.frame += 1;
         self.inputs.signals = signals(self.scene, t);
+        self.inputs.signals.called = std::mem::take(&mut self.pressed);
         // A slow figure of eight across the whole picture.
         self.inputs.sim_pointer = (self.scene == Scene::People).then(|| {
             let (u, v) = (0.5 + 0.4 * (t * 0.5).sin(), 0.5 + 0.3 * t.sin());

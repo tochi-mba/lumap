@@ -199,15 +199,30 @@ mod tests {
         let text = |s: &str| ParamValue::Text(s.into());
         assert_eq!(t.apply("christmas_mood", &text("Coloured")), Some(true));
         assert_eq!(t.param("christmas_mood"), Some(text("coloured")));
-        assert_eq!(t.apply("christmas_mood", &ParamValue::Number(2.0)), Some(true));
+        assert_eq!(
+            t.apply("christmas_mood", &ParamValue::Number(2.0)),
+            Some(true)
+        );
         assert_eq!(t.christmas.mood, ChristmasMood::Icy);
         assert_eq!(t.apply("christmas_mood", &text("tartan")), Some(false));
         assert_eq!(t.christmas.mood, ChristmasMood::Icy);
-        assert_eq!(t.apply("christmas_snow", &ParamValue::Number(7.0)), Some(true));
+        assert_eq!(
+            t.apply("christmas_snow", &ParamValue::Number(7.0)),
+            Some(true)
+        );
         assert_eq!(t.param("christmas_snow"), Some(ParamValue::Number(1.0)));
-        assert_eq!(t.apply("christmas_snow", &ParamValue::Number(f64::NAN)), Some(false));
-        assert_eq!(t.apply("christmas_tree", &ParamValue::Bool(false)), Some(true));
-        assert_eq!(t.apply("christmas_visitors", &ParamValue::Number(0.0)), Some(true));
+        assert_eq!(
+            t.apply("christmas_snow", &ParamValue::Number(f64::NAN)),
+            Some(false)
+        );
+        assert_eq!(
+            t.apply("christmas_tree", &ParamValue::Bool(false)),
+            Some(true)
+        );
+        assert_eq!(
+            t.apply("christmas_visitors", &ParamValue::Number(0.0)),
+            Some(true)
+        );
         assert!(!t.christmas.tree && !t.christmas.visitors);
         assert_eq!(t.apply("christmas_goose", &ParamValue::Bool(true)), None);
         for name in ChristmasLook::PARAMS {

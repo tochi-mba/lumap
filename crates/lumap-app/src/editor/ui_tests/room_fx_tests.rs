@@ -2,7 +2,7 @@
 //! their actions in the command palette.
 
 use super::*;
-use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
+use lumap_core::project::{ChristmasMood, RoomEffect, RoomTuning, SourceKind};
 
 fn room(effect: RoomEffect) -> SourceKind {
     SourceKind::Room {
@@ -97,6 +97,39 @@ fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() 
     assert!(h
         .query_by_label("Follows the game controller once it is located in the room.")
         .is_none());
+}
+
+#[test]
+fn christmas_room_is_dressed_from_its_panel_and_no_other_effect_shows_that() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = h
+        .state_mut()
+        .editor
+        .add_source(room(RoomEffect::ChristmasRoom));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Falling snow")
+        .is_some());
+    click(&mut h, "Tree of light");
+    assert!(!tuning_of(&h, &id).christmas.tree);
+    set_test_preview(&mut h, &id);
+    click(&mut h, "Christmas visitors");
+    assert!(!tuning_of(&h, &id).christmas.visitors);
+    assert!(h.state_mut().editor.undo());
+    assert!(tuning_of(&h, &id).christmas.visitors, "one step back");
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    click(&mut h, "Christmas lights");
+    click(&mut h, "White and icy");
+    assert_eq!(tuning_of(&h, &id).christmas.mood, ChristmasMood::Icy);
+    // Another effect has none of it.
+    let other = h.state_mut().editor.add_source(room(RoomEffect::Kintsugi));
+    h.state_mut().editor.selection = Selection::Source(other);
+    settle(&mut h);
+    assert!(h.query_by_label("Tree of light").is_none());
 }
 
 #[test]
