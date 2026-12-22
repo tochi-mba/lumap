@@ -10,7 +10,7 @@ added: 2026-12-15
 ---
 **What is left (2026-12-22).** *Mirror ball spots* is written, on its own, in
 crates/lumap-sources/src/generator/library/mirror_ball_spots.rs: the true sums, the dimming, the
-turn, the swell on a beat (docs/plans/untested/look-mirror-ball.md says what is proved). Left:
+turn, a slow swell with how loud the bar is (docs/plans/untested/look-mirror-ball.md says what is proved). Left:
 
 1. The look *Mirror ball*: the tiled ball, for anything round. It turns once in the spots'
    `TURN` (72 s at speed 1) with the spots' rows and mirrors, lit from below.
@@ -21,7 +21,10 @@ turn, the swell on a beat (docs/plans/untested/look-mirror-ball.md says what is 
    list in project/dial_tests.rs, and an arm in `render_tuned` in generator/helpers.rs, because the
    Library folder's `render` is not handed the dial. More spots in a row need a slower `TURN`
    (the comment on it says why), or more rows.
-4. The colour that steps every fourth beat: `AudioPulse` carries no count of beats, so a look
+4. The spots' answer to a single beat. The second reading took out a step on each beat: where a
+   place is already crossed 2.4 times a second at speed 10, a beat's rise comes on top. It needs
+   a slow rise, not a step, counted together with the crossings.
+   Then the colour that steps every fourth beat: `AudioPulse` carries no count of beats, so a look
    cannot know the fourth. It needs that count, or `GeneratorKind::cycle`.
 5. The settings' words about the ball, below, the words an evening is searched by
    (crates/lumap-core/src/looks/occasions.rs), and everything under "Frame time".

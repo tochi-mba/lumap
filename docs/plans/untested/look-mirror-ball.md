@@ -18,13 +18,8 @@ to-do. Every number below about safety is arithmetic on the constants, not a mea
 No `SCHEMA_VERSION` bump: the kind is saved by name in snake case (`mirror_ball_spots`), and no old
 file holds it. An older lumap cannot draw a file that does.
 
-**Needed in a file this change does not touch.** The test
-`the_look_generators_render_and_the_first_batch_kinds_do_not` in
-`crates/lumap-sources/src/generator/looks.rs` fails for every look of the Library folder: it lists
-the modules that draw looks elsewhere, and the folder is not on the list. Add once, after its
-`seasonal` line:
-
-    .or_else(|| super::super::library::render(kind, 1.0, c, [1.0; 4], quiet))
+`crew5/base` already has the line `generator/looks.rs` needed for a look of the Library folder; it
+comes with the lane's merge, and this branch alone fails that one test without it.
 
 `cargo xtask check-docs` counts looks (59) and patterns (63) in the docs; both are one more now, and
 `docs/terms.json` has no entry for this look.
@@ -33,9 +28,9 @@ the modules that draw looks elsewhere, and the folder is not on the list. Add on
 
 `cargo nextest run -p lumap-sources generator::library::mirror_ball_spots` runs:
 
-- `it_is_soft_spots_on_black_at_any_shape_and_never_white`: five shapes, with and without a beat;
+- `it_is_soft_spots_on_black_at_any_shape_and_never_white`: five shapes, in silence and in the loudest bar;
   no byte over 203 with a white tint, more than 0.55 of the picture true black; tiny sizes do not panic
-- `the_same_moment_is_the_same_picture_and_a_beat_only_swells_it`
+- `the_same_moment_is_the_same_picture_and_loud_music_only_swells_it`
 - `a_spot_leaves_one_side_and_comes_back_at_the_other_after_one_turn`
 - `a_spot_races_and_stretches_to_the_ends_and_gives_the_same_light`
 - `the_rows_never_meet_and_no_row_is_over_full`
@@ -49,8 +44,8 @@ The tests that loop over every look, by reading:
 - `flash_tests.rs`, `no_generator_flashes_more_than_three_times_a_second_at_any_speed`: should pass.
   A place is crossed by one row only, rows being further apart than a beam is wide. The fullest row
   has at most 18 mirrors and a turn lasts 7.2 s at speed 10, the fastest any look runs: 2.5 crossings
-  a second, and four crossings take at least 1.12 s. A beat lifts a spot's light by at most 0.09 of
-  full light, under the tenth that counts as a flash. No limiter, and no entry in `flashing.rs`.
+  a second, and four crossings take at least 1.12 s. The loudest bar lifts a spot's light by at most
+  0.08 of full light, under the tenth that counts as a flash, and a beat does nothing. No limiter, and no entry in `flashing.rs`.
 - `wall_tests.rs`: `no_look_jumps_where_its_loop_comes_round` (the only wrap is behind the ball),
   and `a_scene_from_a_tall_photograph_is_drawn_tall` (it is square until told its place).
 - `generator/mod.rs`: deterministic, animates, keeps tint and alpha, asked-for shape, silence, and
@@ -67,7 +62,7 @@ The tests that loop over every look, by reading:
   music badge. One press puts it on the chosen surface; one undo takes it away.
 - On a square, a wide wall, a door and a shelf: spots drift left to right, stretch and dim towards
   the ends, and fade out at the surface's edge with no hard cut.
-- Speed 0.2, 1, 3 and 10. With a song: a small swell on each beat, no flash.
+- Speed 0.2, 1, 3 and 10. With a song: a little brighter in loud bars, nothing on a beat.
 - `lumap render` at door, shelf and square shapes, looked at.
 - Release build, 600 frames at 960x540: median, worst and first frame. Target 8 ms.
 
@@ -75,7 +70,7 @@ The tests that loop over every look, by reading:
 
 - Does it pass for a real mirror ball from across the room? Is 72 seconds a turn too slow?
 - Stand in it for a minute at speed 1 and at 3: comfortable as spots pass over the eyes?
-- Is the swell on the beat visible at all? It is small on purpose.
+- Is the swell with loud bars visible at all? It is small on purpose.
 
 ## Least sure of
 
@@ -85,8 +80,6 @@ The tests that loop over every look, by reading:
 - The Clippy pedantic lints, by eye only.
 - The edges of a spot's box are bounded by a formula with a tenth to spare, not proved: a clipped
   rim would show as a straight edge on a stretched spot.
-- A beat's swell starts at once, as `beat_hit` does. It is small enough not to be a flash, but it
-  is a step and not a ramp.
 - The look has no fade-in of its own when it is first put on: a cue's crossfade does that. A clock
   that fades from zero would leave its Library tile and a render at time 0 black.
 - The ball is taken to be lit from straight below and to hang in front of the middle of the surface.
@@ -97,7 +90,7 @@ The tests that loop over every look, by reading:
 
 The ball itself; both on one clock, from where the ball sits; the dial for how many spots; the
 colour that steps every fourth beat; the words an evening is searched by; the frame time measured; a
-side by side with a film of a real ball. Also, for the docs crew: `docs/design/looks.md`,
+side by side with a film of a real ball; an answer to a single beat that is a slow rise. Also, for the docs crew: `docs/design/looks.md`,
 `docs/terms.json`, the counts and `CHANGELOG.md` ("New look: Mirror ball spots").
 
 Two things the to-do said that the code does not bear out:
@@ -111,3 +104,54 @@ Two things the to-do said that the code does not bear out:
 
 **Mirror ball spots**: Soft spots of warm light that sweep slowly over a wall or a door, as if a
 mirror ball were turning in front of it.
+
+## Second reading
+
+Read 2026-12-22 by an agent that did not write it. Still not built or run. The sums were redone from
+the constants, with a copy of the drawing's arithmetic in a Python script (not kept) that drew the
+pictures the tests ask for and counted rises with the tests' own rules. That is a check of the sums,
+not of the Rust.
+
+**Changed.** `mirror_ball_spots.rs`: the step on each beat is gone (`FLARE` times `beat_hit` in
+`draw`); the look now follows `pulse.bass`, how loud the last bar has been (`SWELL`). Alone the step
+stayed under the tenth `flash_tests.rs` counts (0.080 of full light with a white tint), but it is an
+instant rise up to three times a second, on top of the crossings; and with Add blend over a dim
+picture it passes the tenth (0.103). The tests now assert that a beat changes no pixel, and the rise
+count hears a song whose bars go from silent to loudest. This file and the to-do say the same.
+
+**The four checks.**
+
+1. FLASH: speed is clamped to 10 either way (`safe_speed`, `FASTEST` in `flashing.rs`, applied in
+   `GeneratorSource::new` and `configure`; the address stops at 0 to 10). A row has 6 to 17 mirrors
+   at the shapes a show draws (18 at the very most), a turn lasts 7.2 s: 2.4 crossings a second
+   (2.5 at 18), and four take at least 1.19 s (1.12), so never more than three in a second. Rows are
+   one step apart in elevation and a beam reaches 0.42 of a step to each side, so directions of two
+   rows are never within one beam of the same place: neighbouring rows add no crossing. A swell of
+   0.08 cannot make a counted rise inside one crossing. The copy counted 3 a second at speed 10 and
+   -10, 1 at speeds 1 and 3, and 7 at speed 30 (the test asks for more than 3). By the counting of
+   `flash_tests.rs` the worst quarter of the picture is at 0 on its 32 by 32 picture (2 on a tall one).
+2. WHITE: 0.79 of 255 is 201 with a white tint in the loudest bar, and no light adds up between
+   spots. Screen over black leaves 201; over a picture below it, Screen is brighter than either, as
+   for every look. Two thirds or more of the picture is black at every shape tried. Asserted.
+3. EASING: a spot has a soft rim, the edge of the surface fades it in and out, and the wrap is behind
+   the ball. A turn later is the same picture to the byte. Being put on is a cue's crossfade.
+4. LOOPS: read against `flash_tests`, `wall_tests`, `generator/mod.rs`, `helpers_tests`, `looks.rs`,
+   `parity_all_content`, core's `looks_tests` and `project/tests`. It should meet each; `looks.rs`
+   needs the line already in `crew5/base`.
+
+**Also checked.** The spot's box is a true bound: at five shapes and every lean, the lit part used at
+most 0.909 of it (1 in 1.1), so no rim is cut. `f64::from(steps)` falls back to `i32`, which converts.
+`pub(super)` in `canvas.rs` and `scratch.rs` means all of `generator`, `library/` included, and so
+does the private `hash`. No `match` over `GeneratorKind` without a `_` arm was missed. The list in
+core's `looks_tests.rs` is in `LOOKS` order. The UI test is its neighbours' steps with their helpers.
+
+**A build is most likely to reject:** a Clippy pedantic lint in the tests; `check-docs`, which counts
+looks. The cost of a frame is not measured.
+
+**Left to know.** For a song lumap has listened to, a bar's loudness changes at the bar line in
+one step (`SongBeat::energy_at`), so the swell can be a small step (0.08 of full light at most) once a
+bar; for any other sound it is smoothed over about two seconds. The top speed sits just under the limit (three crossings in some seconds), so more
+mirrors in a row or a shorter `TURN` breaks it, and `the_rows_never_meet_and_no_row_is_over_full` says
+so. Two surfaces with this look laid over each other would double the crossings; nothing stops that.
+
+Verdict: ready for the proving lane.

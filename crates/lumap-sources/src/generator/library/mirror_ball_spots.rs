@@ -9,7 +9,8 @@
 //! It is safe to stand in by how it is laid out, with nothing held back afterwards. The rows
 //! are further apart than a beam is wide, so a place on the wall is only ever crossed by one
 //! row, and [`TURN`] keeps that row under three crossings in any second at speed 10, the
-//! fastest any look runs. A beat adds less light than counts as a flash ([`FLARE`]).
+//! fastest any look runs. Music lifts the spots slowly, by how loud the last bar has been
+//! ([`SWELL`]); a beat does nothing, so it can add no rise to those a crossing makes.
 
 use super::super::canvas::{smoothstep, Canvas};
 use super::super::{hash, scratch};
@@ -39,9 +40,9 @@ const SPAN: f64 = 1.6;
 const GRAZING: f64 = 1.45;
 /// How bright a spot is in the middle of the wall. Never white: this is a room full of people.
 const BRIGHT: f64 = 0.74;
-/// How much a beat adds to that. It lifts a white spot's light by 0.08 of full light, under
-/// the tenth that counts as a flash, and dies away as the beat does.
-const FLARE: f64 = 0.05;
+/// How much the loudest bar adds to that. It lifts a white spot's light by 0.08 of full light,
+/// under the tenth that counts as a flash, and changes with the bar, not with the beat.
+const SWELL: f64 = 0.05;
 /// How a spot dims as it leans. A flat wall gets the cube of the cosine of the lean, in light;
 /// the picture's brightness is its 2.2nd root.
 const DIMMING: f64 = 3.0 / 2.2;
@@ -152,9 +153,10 @@ fn azimuth(row: usize, k: usize, count: usize, t: f64) -> f64 {
     (share.rem_euclid(1.0) - 0.5) * TAU
 }
 
-/// The spots of a turning mirror ball sweeping across the wall, a little brighter on a beat.
+/// The spots of a turning mirror ball sweeping across the wall, a little brighter while the
+/// music is loud.
 pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    let gain = BRIGHT + FLARE * f64::from(pulse.beat_hit);
+    let gain = BRIGHT + SWELL * f64::from(pulse.bass);
     let throw = Throw::new(&c);
     let mut layer = c.layer();
     for row in 0..ROWS {
@@ -193,6 +195,7 @@ mod tests {
 
     const KIND: GeneratorKind = GeneratorKind::MirrorBallSpots;
     const WHITE: [f32; 4] = [1.0; 4];
+    /// A beat in the loudest bar.
     const BEAT: AudioPulse = AudioPulse {
         env: 1.0,
         bass: 1.0,
@@ -230,7 +233,7 @@ mod tests {
                     let f = render_live(KIND, t, WHITE, w, h, pulse);
                     assert_eq!((f.width, f.height), (w, h));
                     let top = brightest(&f);
-                    // 0.79 of 255 on a beat, white tint and all.
+                    // 0.79 of 255 in the loudest bar, white tint and all.
                     assert!((90..=203).contains(&top), "{top} at {w}x{h}, {t} s");
                     let black = black_share(&f);
                     assert!(black > 0.55, "{black} black at {w}x{h}, {t} s");
@@ -244,14 +247,21 @@ mod tests {
     }
 
     #[test]
-    fn the_same_moment_is_the_same_picture_and_a_beat_only_swells_it() {
+    fn the_same_moment_is_the_same_picture_and_loud_music_only_swells_it() {
         let quiet = render_sized(KIND, 9.5, WHITE, 128, 128);
         assert_eq!(quiet, render_sized(KIND, 9.5, WHITE, 128, 128));
-        let beat = render_live(KIND, 9.5, WHITE, 128, 128, BEAT);
-        assert_eq!(beat, render_live(KIND, 9.5, WHITE, 128, 128, BEAT));
-        assert!(brightest(&beat) > brightest(&quiet));
+        let loud = render_live(KIND, 9.5, WHITE, 128, 128, BEAT);
+        assert_eq!(loud, render_live(KIND, 9.5, WHITE, 128, 128, BEAT));
+        assert!(brightest(&loud) > brightest(&quiet));
+        // The beat itself does nothing: between two of them it is the same picture.
+        let between = AudioPulse {
+            beat_phase: 0.5,
+            beat_hit: 0.0,
+            ..BEAT
+        };
+        assert_eq!(loud, render_live(KIND, 9.5, WHITE, 128, 128, between));
         // 0.05 of 255, and the rounding of each.
-        assert!(most_apart(&quiet, &beat) <= 14);
+        assert!(most_apart(&quiet, &loud) <= 14);
     }
 
     #[test]
@@ -344,15 +354,22 @@ mod tests {
     }
 
     /// The most times any one pixel's light rises, by a tenth of full light or more, within a
-    /// second: the look at `speed`, with the beats of a song at `bpm` if one plays.
+    /// second: the look at `speed`, with a song at `bpm` if one plays, every other bar of it
+    /// silent and the rest as loud as can be.
     fn most_rises(speed: f64, bpm: Option<f64>) -> usize {
         let (w, h) = (80, 48);
         let pictures: Vec<Frame> = (0..RATE * SECONDS)
             .map(|i| {
                 let t = i as f64 / RATE as f64;
                 let pulse = bpm.map_or(AudioPulse::QUIET, |bpm| {
-                    let phase = (t * bpm / 60.0).fract();
+                    let beats = t * bpm / 60.0;
+                    let phase = beats.fract();
                     AudioPulse {
+                        bass: if beats.rem_euclid(8.0) < 4.0 {
+                            1.0
+                        } else {
+                            0.0
+                        },
                         beat_phase: phase as f32,
                         // A third left after 0.15 s, as the show's own pulse.
                         beat_hit: (-phase * 60.0 / bpm / 0.137).exp() as f32,
