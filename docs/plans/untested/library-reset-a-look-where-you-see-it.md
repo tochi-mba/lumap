@@ -44,3 +44,42 @@ Neighbours: `cargo nextest run -p lumap-app --all-features -E 'test(/looks_tests
 - The phone's button: `crates/lumap-control/src/web/` was another crew's. It needs a new thing a phone may ask
   for, so it is not written-first work.
 - The soft change on the wall.
+
+## Second reading
+
+Read 2026-12-22 by a reviewer who did not write it. Read only: nothing was built or run, apart from
+`rustfmt --check --edition 2021` on the three Rust files (clean) and `scripts/todo.py check` (well formed).
+
+**Checked**
+
+- *The same reset.* Settings and menu both call `reset_look_button` and `reset_look`. What is reset still comes
+  from `looks::reset`, which this change does not touch: colour, speed, answer to the music, beats per cycle and
+  the dial go back; the pattern and the restart count stay. No field differs from before. The kind is now read
+  from the show at the press instead of from the panel's copy, which is the same value or a fresher one.
+- *One undo step.* One `edit_source` call: one named push and a commit, as before.
+- *In a live show.* The refusal is in the session (`editor_ops.rs:462`), not only in the button. `frame.rs` draws
+  `live_frame` instead of the editor while `show_mode` is on, so neither the menu nor the settings button is on
+  screen then: greying them is a second guard nobody sees, with the words neighbours use (`missing::in_show`).
+  The one test that presses the settings button (`looks_tests.rs:128`) is not in a show.
+- *The live test.* Handing the pick to `LibraryMenu::apply` is fair, as there is no menu to drive in a show.
+  `apply` and `reset_look` do not look at `show_mode` before the edit, so the test does prove the session's
+  refusal. It does not prove the greyed button.
+- *As a compiler.* Names, visibility, borrows, imports, the one `match` on `Pick`, and the test helpers all exist
+  and fit. Files are 575, 868 and 233 lines.
+- *The entry.* Its name is its label, *Reset this look*; each greyed state has its reason on the same expression,
+  which `every_control_that_can_be_greyed_out_says_why` looks for.
+- Not of the never-written-first kind: it uses undo and the live lock and changes neither.
+
+**Fixed**: nothing needed it.
+
+**Doubts**
+
+- `source_settings.rs:408` says the reset is refused "like any edit" in a live show. `edit_source` lets an
+  ambient piece's own content be restyled live while no show has the room, so for that content only the greyed
+  button holds it. Nothing draws the button live today. It matters when the phone gets its button: decide there.
+- The greyed reason comes up on hover only, so a screen reader does not hear it. Every entry of this menu is so;
+  `missing::waiting` would say it.
+- The site's pages for `looks.md`, `library.md` and `0-16.md` are stale until `cargo xtask docs` is run.
+- Other branches add a 0.16.1 heading at the same line of `0-16.md`, some as `## 0.16.1`: join them when merging.
+
+**Verdict: ready to build.**
