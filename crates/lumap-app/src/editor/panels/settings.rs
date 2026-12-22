@@ -52,7 +52,7 @@ pub fn settings_window(
     let mut open = true;
     let vp = ctx.content_rect();
     let width = (vp.width() - 48.0).clamp(300.0, 440.0);
-    let scroll_max_h = (vp.height() - 150.0).clamp(200.0, 720.0);
+    let scroll_max_h = (vp.height() - 150.0).clamp(100.0, 720.0);
     let default_pos = egui::pos2(
         vp.left() + ((vp.width() - width) * 0.5).max(16.0),
         vp.top() + 24.0,

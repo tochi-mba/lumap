@@ -109,6 +109,8 @@ pub fn window(
         .open(&mut open)
         .default_width(width)
         .max_width(width)
+        .default_height(vp.height())
+        .vscroll(true)
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {

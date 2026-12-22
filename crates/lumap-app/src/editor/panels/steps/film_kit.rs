@@ -207,15 +207,17 @@ fn run_import(editor: &mut Editor, state: &mut FilmKitUiState, path: &Path) {
     }
 }
 
+#[allow(clippy::too_many_lines)] // one sheet, top to bottom
 fn export_dialog(ctx: &egui::Context, editor: &mut Editor, state: &mut FilmKitUiState) {
     let manifest = build_film_kit_manifest(editor);
     let mut close = false;
     let modal = egui::Modal::new(egui::Id::unique("lumap-film-kit-export"))
         .frame(crate::theme::modal_frame())
         .show(ctx, |ui| {
-            ui.set_width(470.0);
+            ui.set_width((ctx.content_rect().width() - 48.0).clamp(280.0, 470.0));
             ui.heading(FILM_KIT_TITLE);
-            ui.label(
+            crate::theme::sheet_words(ui, 40.0, |ui| {
+                ui.label(
                 RichText::new(
                     "Exports film-kit.json, masks/*.png, uv-guide.png, darkened room-backdrop.png, \
                      open_in_blender.py (Blender 4/5), and README.txt.",
@@ -223,77 +225,81 @@ fn export_dialog(ctx: &egui::Context, editor: &mut Editor, state: &mut FilmKitUi
                 .weak()
                 .small(),
             );
-            ui.add_space(6.0);
-            ui.label(
-                RichText::new("Rectified surface texture sizes")
-                    .family(crate::theme::strong_family()),
-            );
-            egui::ScrollArea::vertical()
-                .max_height(130.0)
-                .show(ui, |ui| {
-                    for s in &manifest.surfaces {
-                        ui.label(
-                            RichText::new(format!(
-                                "- {} ({}) -> {}x{} px",
-                                s.id, s.role, s.recommended_tex_size[0], s.recommended_tex_size[1]
-                            ))
-                            .small(),
-                        );
-                    }
-                    if manifest.surfaces.is_empty() {
-                        ui.label(RichText::new("No mapped surfaces yet.").weak().small());
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("Rectified surface texture sizes")
+                        .family(crate::theme::strong_family()),
+                );
+                egui::ScrollArea::vertical()
+                    .max_height(130.0)
+                    .show(ui, |ui| {
+                        for s in &manifest.surfaces {
+                            ui.label(
+                                RichText::new(format!(
+                                    "- {} ({}) -> {}x{} px",
+                                    s.id,
+                                    s.role,
+                                    s.recommended_tex_size[0],
+                                    s.recommended_tex_size[1]
+                                ))
+                                .small(),
+                            );
+                        }
+                        if manifest.surfaces.is_empty() {
+                            ui.label(RichText::new("No mapped surfaces yet.").weak().small());
+                        }
+                    });
+
+                let beats = manifest
+                    .soundtrack
+                    .as_ref()
+                    .map_or(0, |st| st.beats_seconds.len());
+                let markers = manifest
+                    .soundtrack
+                    .as_ref()
+                    .map_or(0, |st| st.markers.len());
+                ui.label(
+                    RichText::new(format!(
+                        "Includes {} room features, {} beats, {} markers.",
+                        manifest.room_features.len(),
+                        beats,
+                        markers
+                    ))
+                    .weak()
+                    .small(),
+                );
+                ui.add_space(6.0);
+
+                ui.horizontal(|ui| {
+                    let lbl = ui.label("Export folder");
+                    ui.add_sized(
+                        [260.0, 22.0],
+                        egui::TextEdit::singleline(&mut state.export_folder)
+                            .hint_text("Choose or paste destination folder"),
+                    )
+                    .labelled_by(lbl.id)
+                    .on_hover_text("Destination folder for the Film & Story Kit");
+                    if ui
+                        .button(FILM_KIT_BROWSE)
+                        .on_hover_text("Pick a folder and write the Film & Story Kit")
+                        .clicked()
+                    {
+                        start_picker(ctx, state, PickerTarget::ExportFolder);
                     }
                 });
 
-            let beats = manifest
-                .soundtrack
-                .as_ref()
-                .map_or(0, |st| st.beats_seconds.len());
-            let markers = manifest
-                .soundtrack
-                .as_ref()
-                .map_or(0, |st| st.markers.len());
-            ui.label(
-                RichText::new(format!(
-                    "Includes {} room features, {} beats, {} markers.",
-                    manifest.room_features.len(),
-                    beats,
-                    markers
-                ))
-                .weak()
-                .small(),
-            );
-            ui.add_space(6.0);
-
-            ui.horizontal(|ui| {
-                let lbl = ui.label("Export folder");
-                ui.add_sized(
-                    [260.0, 22.0],
-                    egui::TextEdit::singleline(&mut state.export_folder)
-                        .hint_text("Choose or paste destination folder"),
-                )
-                .labelled_by(lbl.id)
-                .on_hover_text("Destination folder for the Film & Story Kit");
-                if ui
-                    .button(FILM_KIT_BROWSE)
-                    .on_hover_text("Pick a folder and write the Film & Story Kit")
-                    .clicked()
-                {
-                    start_picker(ctx, state, PickerTarget::ExportFolder);
+                if let Some(notice) = &state.export_notice {
+                    ui.add_space(4.0);
+                    match notice {
+                        Ok(msg) => {
+                            ui.colored_label(crate::theme::SIGNAL, msg);
+                        }
+                        Err(err) => {
+                            ui.colored_label(crate::theme::DANGER_FG, err);
+                        }
+                    }
                 }
             });
-
-            if let Some(notice) = &state.export_notice {
-                ui.add_space(4.0);
-                match notice {
-                    Ok(msg) => {
-                        ui.colored_label(crate::theme::SIGNAL, msg);
-                    }
-                    Err(err) => {
-                        ui.colored_label(crate::theme::DANGER_FG, err);
-                    }
-                }
-            }
 
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -323,51 +329,53 @@ fn import_dialog(ctx: &egui::Context, editor: &mut Editor, state: &mut FilmKitUi
     let modal = egui::Modal::new(egui::Id::unique("lumap-film-kit-import"))
         .frame(crate::theme::modal_frame())
         .show(ctx, |ui| {
-            ui.set_width(480.0);
+            ui.set_width((ctx.content_rect().width() - 48.0).clamp(280.0, 480.0));
             ui.heading(IMPORT_FILM_TITLE);
-            ui.label(
-                RichText::new(
-                    "Pick a folder of per-surface renders (<surface_id>.mp4/.png + optional \
+            crate::theme::sheet_words(ui, 40.0, |ui| {
+                ui.label(
+                    RichText::new(
+                        "Pick a folder of per-surface renders (<surface_id>.mp4/.png + optional \
                      markers.json) or a single 1920x1080 master video/PNG. Everything applies in \
                      one undo step.",
-                )
-                .weak()
-                .small(),
-            );
-            ui.add_space(6.0);
-
-            ui.horizontal(|ui| {
-                let lbl = ui.label("Film path");
-                ui.add_sized(
-                    [340.0, 22.0],
-                    egui::TextEdit::singleline(&mut state.import_path)
-                        .hint_text("Folder of surface renders or master video file"),
-                )
-                .labelled_by(lbl.id)
-                .on_hover_text("Folder or master media path to match onto mapped surfaces");
-            });
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button(IMPORT_PICK_FOLDER)
-                    .on_hover_text("Browse for a folder containing <surface_id>.mp4/.png files")
-                    .clicked()
-                {
-                    start_picker(ctx, state, PickerTarget::ImportFolder);
-                }
-                if ui
-                    .button(IMPORT_PICK_MASTER)
-                    .on_hover_text("Browse for a single 1920x1080 master video or PNG")
-                    .clicked()
-                {
-                    start_picker(ctx, state, PickerTarget::ImportMaster);
-                }
-            });
-
-            if let Some(res) = &state.import_report {
+                    )
+                    .weak()
+                    .small(),
+                );
                 ui.add_space(6.0);
-                render_import_checklist(ui, res);
-            }
+
+                ui.horizontal(|ui| {
+                    let lbl = ui.label("Film path");
+                    ui.add_sized(
+                        [340.0, 22.0],
+                        egui::TextEdit::singleline(&mut state.import_path)
+                            .hint_text("Folder of surface renders or master video file"),
+                    )
+                    .labelled_by(lbl.id)
+                    .on_hover_text("Folder or master media path to match onto mapped surfaces");
+                });
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .button(IMPORT_PICK_FOLDER)
+                        .on_hover_text("Browse for a folder containing <surface_id>.mp4/.png files")
+                        .clicked()
+                    {
+                        start_picker(ctx, state, PickerTarget::ImportFolder);
+                    }
+                    if ui
+                        .button(IMPORT_PICK_MASTER)
+                        .on_hover_text("Browse for a single 1920x1080 master video or PNG")
+                        .clicked()
+                    {
+                        start_picker(ctx, state, PickerTarget::ImportMaster);
+                    }
+                });
+
+                if let Some(res) = &state.import_report {
+                    ui.add_space(6.0);
+                    render_import_checklist(ui, res);
+                }
+            });
 
             ui.add_space(8.0);
             ui.horizontal(|ui| {

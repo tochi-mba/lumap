@@ -100,25 +100,27 @@ pub(in crate::editor) fn sheet(ctx: &egui::Context) {
             ui.set_max_width(max_w);
             ui.heading("End the party now?");
             ui.add_space(4.0);
-            if show {
-                ui.label(
-                    "The party's show and its music stop, and what you had open comes back as \
+            crate::theme::sheet_words(ui, 40.0, |ui| {
+                if show {
+                    ui.label(
+                        "The party's show and its music stop, and what you had open comes back as \
                      it was.",
-                );
-            }
-            if let Some(changed) = &changed {
-                ui.label(format!(
-                    "Dropped with the party, because it is not saved: {changed}. Keep it as a \
+                    );
+                }
+                if let Some(changed) = &changed {
+                    ui.label(format!(
+                        "Dropped with the party, because it is not saved: {changed}. Keep it as a \
                      show saves the party's show to a file first."
-                ));
-            }
-            ui.label(
+                    ));
+                }
+                ui.label(
                 "Every guest and game phone is disconnected at once, also the ones that came in \
                  by the QR codes, and the game's seats and its crowd are emptied. The Guest and \
                  Game QR codes get new links, so printed copies of them stop working. The \
                  owner's link and the Show and Room links stay as they are.",
             );
-            ui.colored_label(crate::theme::LIVE, "This cannot be undone.");
+                ui.colored_label(crate::theme::LIVE, "This cannot be undone.");
+            });
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
                 let keep = ui.button(KEEP);
@@ -162,6 +164,25 @@ mod tests {
     use super::super::take_known_phones_actions;
     use super::*;
     use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn its_answers_stay_in_a_very_low_window() {
+        // A 1366x768 laptop at 200 % with the largest text.
+        let size = egui::vec2(525.0, 295.0);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(size)
+            .build_ui(button);
+        crate::theme::apply(&h.ctx);
+        note_show(&h.ctx, true, Some("three surfaces and a song".into()));
+        h.run_steps(2);
+        h.get_by_label(PARTY_OVER).click();
+        h.run_steps(4);
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        for name in [KEEP, KEEP_SHOW, END] {
+            let at = h.get_by_label(name).rect();
+            assert!(window.contains_rect(at), "{name}: {at:?}");
+        }
+    }
 
     #[test]
     fn partys_over_asks_first_and_only_end_the_party_ends_it() {

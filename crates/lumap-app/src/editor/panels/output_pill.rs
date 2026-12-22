@@ -255,9 +255,12 @@ fn popover_area(
                 ui.set_width(max_w);
                 popover_header(ui, editor, state);
                 ui.add_space(6.0);
-                popover_wall_actions(ui, editor, state, actions);
-                ui.separator();
-                popover_monitor_list(ui, editor, monitors, editor_monitor, actions);
+                // Every display has a card here: with a few of them it is a long list.
+                crate::theme::sheet_words(ui, 40.0, |ui| {
+                    popover_wall_actions(ui, editor, state, actions);
+                    ui.separator();
+                    popover_monitor_list(ui, editor, monitors, editor_monitor, actions);
+                });
                 ui.separator();
                 if ui.small_button("Open Stage view").clicked() {
                     actions.open_stage_view = true;

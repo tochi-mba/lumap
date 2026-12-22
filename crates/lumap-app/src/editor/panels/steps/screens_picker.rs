@@ -153,7 +153,7 @@ pub fn show_picker_window(
             }
             egui::ScrollArea::vertical()
                 .id_salt("lumap-screens-picker-scroll")
-                .max_height(350.0)
+                .max_height((ctx.content_rect().height() - 300.0).clamp(80.0, 350.0))
                 .show(ui, |ui| {
                     clicked_restore =
                         render_windows_section(ui, editor, thumbs, &mut visible_targets);

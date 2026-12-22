@@ -129,7 +129,9 @@ pub fn window(ctx: &egui::Context, progress: &Progress, scans: &ScanStore, actio
         .resizable(false)
         .default_width(w)
         .max_width(w)
+        .default_height(max_h)
         .max_height(max_h)
+        .vscroll(true)
         .show(ctx, |ui| show(ui, progress, Some(scans), actions));
 }
 

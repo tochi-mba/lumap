@@ -161,13 +161,15 @@ pub fn top_bar(
                 if vp_w < 960.0 {
                     ui.spacing_mut().button_padding.x = 5.0;
                 }
-                ui.label(
-                    RichText::new("lumap")
-                        .size(17.0)
-                        .family(crate::theme::strong_family())
-                        .color(crate::theme::SIGNAL),
-                );
-                ui.add_space(4.0);
+                if vp_w >= crate::theme::TIGHT_BAR {
+                    ui.label(
+                        RichText::new("lumap")
+                            .size(17.0)
+                            .family(crate::theme::strong_family())
+                            .color(crate::theme::SIGNAL),
+                    );
+                    ui.add_space(4.0);
+                }
                 for ws in Workspace::ALL {
                     let current = state.workspace == ws;
                     let done = ws.done(readiness);
@@ -356,7 +358,10 @@ fn top_controls_items(
     if vp_w < 960.0 {
         ui.spacing_mut().button_padding.x = 5.0;
     }
-    ui_mode_switch(ui, vp_w, state, actions);
+    // The Menu has it where the bar has no room left.
+    if vp_w >= crate::theme::TIGHT_BAR {
+        ui_mode_switch(ui, vp_w, state, actions);
+    }
 
     if vp_w >= 1040.0 && ui.available_width() >= button_room(ui, "Co-Pilot") + 18.0 {
         let open = copilot_open(ui.ctx());
@@ -450,6 +455,14 @@ fn top_controls_items(
     }
 }
 
+/// The mode that is not `now`.
+fn other_mode(now: UiMode) -> UiMode {
+    match now {
+        UiMode::Starter => UiMode::Studio,
+        UiMode::Studio => UiMode::Starter,
+    }
+}
+
 /// What the one button of a narrow window does when pressed, for whoever is in mode `now`.
 fn tools_words(now: UiMode) -> &'static str {
     match now {
@@ -461,10 +474,7 @@ fn tools_words(now: UiMode) -> &'static str {
 fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions: &mut Actions) {
     if vp_w < 900.0 {
         let current = state.ui_mode;
-        let next = match current {
-            UiMode::Starter => UiMode::Studio,
-            UiMode::Studio => UiMode::Starter,
-        };
+        let next = other_mode(current);
         let fg = if current.is_studio() {
             crate::theme::SIGNAL
         } else {
@@ -770,6 +780,14 @@ fn menu_help(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
 fn menu_tool_items(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
     if ui.button("Settings…").clicked() {
         state.settings_open = true;
+        ui.close();
+    }
+    if ui.ctx().content_rect().width() < crate::theme::TIGHT_BAR
+        && ui.button(tools_words(state.ui_mode)).clicked()
+    {
+        let next = other_mode(state.ui_mode);
+        state.ui_mode = next;
+        actions.set_ui_mode = Some(next);
         ui.close();
     }
     if ui.button("Lumap Co-Pilot").clicked() {

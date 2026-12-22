@@ -192,7 +192,7 @@ pub fn sheet(
                         }
                     });
             };
-            let max_scroll_h = (vp.height() - 180.0).clamp(160.0, 420.0);
+            let max_scroll_h = (vp.height() - 180.0).clamp(80.0, 420.0);
             egui::ScrollArea::vertical()
                 .id_salt("lumap-golive-scroll")
                 .auto_shrink([false, true])

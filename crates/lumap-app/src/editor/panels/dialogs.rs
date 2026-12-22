@@ -214,8 +214,8 @@ pub fn dialogs(
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
-                    .min_scrolled_height((vp.height() - 200.0).clamp(180.0, 420.0))
-                    .max_height((vp.height() - 160.0).clamp(180.0, 460.0))
+                    .min_scrolled_height((vp.height() - 200.0).clamp(80.0, 420.0))
+                    .max_height((vp.height() - 160.0).clamp(80.0, 460.0))
                     .show(ui, |ui| {
                         for (group, keys) in SHORTCUTS {
                             crate::theme::section_header(ui, group);

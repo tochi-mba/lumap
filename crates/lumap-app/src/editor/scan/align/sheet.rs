@@ -100,7 +100,7 @@ fn body(ui: &mut egui::Ui, align: &mut Align, actions: &mut Actions) {
         ui.label(RichText::new(e).color(theme::LIVE));
     }
     if align.report.is_some() {
-        photo(ui, align);
+        theme::sheet_words(ui, 70.0, |ui| found(ui, align));
     }
     let Some(report) = &align.report else {
         if align.run.is_none() {
@@ -115,9 +115,6 @@ fn body(ui: &mut egui::Ui, align: &mut Align, actions: &mut Actions) {
         }
         return;
     };
-    summary(ui, report, &align.history);
-    ui.add_space(6.0);
-    sides(ui, report);
     ui.add_space(8.0);
     let idle = align.run.is_none();
     ui.horizontal_wrapped(|ui| {
@@ -165,6 +162,16 @@ fn body(ui: &mut egui::Ui, align: &mut Align, actions: &mut Actions) {
             actions.align = Some(Ask::Close);
         }
     });
+}
+
+/// The photo and what was measured on it.
+fn found(ui: &mut egui::Ui, align: &mut Align) {
+    photo(ui, align);
+    if let Some(report) = &align.report {
+        summary(ui, report, &align.history);
+        ui.add_space(6.0);
+        sides(ui, report);
+    }
 }
 
 /// One line on how it went.

@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 /// The window's size the first time, in points.
 pub const FIRST: [f32; 2] = [1280.0, 760.0];
-/// The smallest it can be made, in points.
-pub const SMALLEST: [f32; 2] = [800.0, 500.0];
+/// The smallest it can be made, in points, on a display with room for that.
+pub const SMALLEST: [f32; 2] = [640.0, 400.0];
 /// What the taskbar takes of a display's height, in points.
 const TASKBAR: f64 = 48.0;
 /// What the window's title bar adds to its height, in points.
@@ -29,6 +29,21 @@ pub struct Opening {
     pub at: [i32; 2],
     /// Fill the display: it was left so, or its size does not fit there.
     pub maximised: bool,
+    /// The smallest its inside can be made there.
+    pub least: [u32; 2],
+}
+
+/// The smallest the window can be made on a display of `points`, when the editor's text is
+/// `zoom` times its usual size: a display with less room than [`SMALLEST`] takes a smaller one,
+/// or a maximised window would hang over its edge.
+fn smallest(points: [f64; 2], zoom: f64) -> [f64; 2] {
+    let room = room(points, zoom);
+    [0, 1].map(|i| f64::from(SMALLEST[i]).min(room[i].max(200.0)))
+}
+
+/// What a display of `points` leaves for the inside of a window.
+fn room(points: [f64; 2], zoom: f64) -> [f64; 2] {
+    [points[0], points[1] - (TASKBAR + TITLE_BAR) / zoom]
 }
 
 /// How to open the window on `display`, given the size it was last given there or elsewhere.
@@ -43,13 +58,12 @@ pub fn opening(last: Option<WindowSize>, display: &MonitorInfo) -> Opening {
     let wanted = last.map_or([f64::from(FIRST[0]), f64::from(FIRST[1])], |l| {
         [f64::from(l.width), f64::from(l.height)]
     });
-    let room = [
-        f64::from(display.width) / scale,
-        f64::from(display.height) / scale - TASKBAR - TITLE_BAR,
-    ];
-    let wanted = [0, 1].map(|i| wanted[i].max(f64::from(SMALLEST[i])));
+    let points = [display.width, display.height].map(|side| f64::from(side) / scale);
+    let room = room(points, 1.0);
+    let least = smallest(points, 1.0);
+    let wanted = [0, 1].map(|i| wanted[i].max(least[i]));
     let fits = wanted[0] <= room[0] && wanted[1] <= room[1];
-    let size = [0, 1].map(|i| wanted[i].min(room[i]).max(f64::from(SMALLEST[i])));
+    let size = [0, 1].map(|i| wanted[i].min(room[i]).max(least[i]));
     let at = [0, 1].map(|i| (room[i] - size[i]).max(0.0) / 2.0 * scale);
     Opening {
         size: size.map(|s| (s * scale).round() as u32),
@@ -58,6 +72,7 @@ pub fn opening(last: Option<WindowSize>, display: &MonitorInfo) -> Opening {
             display.y + at[1].round() as i32,
         ],
         maximised: !fits || last.is_some_and(|l| l.maximised),
+        least: least.map(|s| (s * scale).round() as u32),
     }
 }
 
@@ -84,6 +99,11 @@ pub fn fit(cc: &eframe::CreationContext<'_>, last: Option<WindowSize>) {
         },
     );
     log::info!("the editor's window opens as {open:?}");
+    // Before it is maximised: Windows never makes a window smaller than this, maximised or not.
+    window.set_min_inner_size(Some(winit::dpi::PhysicalSize::new(
+        open.least[0],
+        open.least[1],
+    )));
     let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(open.size[0], open.size[1]));
     window.set_outer_position(winit::dpi::PhysicalPosition::new(open.at[0], open.at[1]));
     if open.maximised {
@@ -93,12 +113,30 @@ pub fn fit(cc: &eframe::CreationContext<'_>, last: Option<WindowSize>) {
 }
 
 /// Watches the window's size, to remember the one it was last given.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct SizeWatch {
     /// The size it has now, and since when.
     now: Option<(WindowSize, Instant)>,
     /// The text size the windows were last given.
     text: TextSize,
+    /// The smallest size the window was last given, in points of its display.
+    least: [u32; 2],
+}
+
+impl Default for SizeWatch {
+    fn default() -> Self {
+        Self {
+            now: None,
+            text: TextSize::default(),
+            least: whole(SMALLEST.map(f64::from)),
+        }
+    }
+}
+
+/// A size in whole points.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a window's size
+fn whole(size: [f64; 2]) -> [u32; 2] {
+    size.map(|s| s.round() as u32)
 }
 
 impl SizeWatch {
@@ -144,16 +182,28 @@ fn size_now(ctx: &egui::Context, last: Option<WindowSize>) -> Option<WindowSize>
 }
 
 impl LumapApp {
-    /// Makes the editor's text the size the settings say, when that has changed.
+    /// Makes the editor's text the size the settings say, and keeps the room the panels need in
+    /// points, which are larger then: as much of it as the window's display has.
+    #[allow(clippy::cast_possible_truncation)] // a window's size
     pub(super) fn size_the_text(&mut self, ctx: &egui::Context) {
         let size = self.settings.text_size;
-        if self.window_size.text == size {
-            return;
+        if self.window_size.text != size {
+            self.window_size.text = size;
+            ctx.set_zoom_factor(size.zoom());
         }
-        self.window_size.text = size;
-        ctx.set_zoom_factor(size.zoom());
-        // In points, which are larger now: the panels keep the room they need.
-        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(SMALLEST.into()));
+        // The new text size counts from the next frame on, and only then can the size be told.
+        let zoom = f64::from(ctx.zoom_factor());
+        let display = ctx.input(|i| i.viewport().monitor_size);
+        let least = display.map_or(SMALLEST.map(f64::from), |d| {
+            smallest([d.x, d.y].map(f64::from), zoom)
+        });
+        let now = whole(least.map(|side| side * zoom));
+        if self.window_size.least != now {
+            self.window_size.least = now;
+            let [width, height] = least.map(|side| side as f32);
+            let size = egui::vec2(width, height);
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(size));
+        }
     }
 
     /// Remembers the size the window was given, once it is left alone, or at once when it is
@@ -243,6 +293,27 @@ mod tests {
     }
 
     #[test]
+    fn a_small_laptop_never_gets_a_window_larger_than_its_display() {
+        // 910x512 points at 150 %, with room for the smallest window under its title bar.
+        let d = display(1366, 768, 1.5);
+        let o = opening(None, &d);
+        assert!(o.maximised, "{o:?}");
+        assert_eq!(o.least, [960, 600]);
+        assert!(far_corner(&o, &d)[1] <= 512.0 - TASKBAR, "{o:?}");
+        // 683x384 points at 200 %: less than the smallest window, which gives way.
+        let d = display(1366, 768, 2.0);
+        let o = opening(None, &d);
+        assert!(o.maximised, "{o:?}");
+        assert_eq!(o.least, [1280, 608]);
+        let [right, bottom] = far_corner(&o, &d);
+        assert!(right <= 683.0 && bottom <= 384.0 - TASKBAR, "{o:?}");
+        // Larger text needs more of a display, and gets what there is.
+        assert_eq!(smallest([1920.0, 1080.0], 1.0), [640.0, 400.0]);
+        let large = smallest([683.0 / 1.3, 384.0 / 1.3], 1.3);
+        assert!((large[0] - 683.0 / 1.3).abs() < 1e-9 && (large[1] - 304.0 / 1.3).abs() < 1e-9);
+    }
+
+    #[test]
     fn it_opens_at_the_size_it_was_last_given() {
         let last = WindowSize {
             width: 1000,
@@ -266,7 +337,7 @@ mod tests {
             height: 0,
             maximised: false,
         };
-        assert_eq!(opening(Some(tiny), &d).size, [1000, 625]);
+        assert_eq!(opening(Some(tiny), &d).size, [800, 500]);
     }
 
     #[test]

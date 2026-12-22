@@ -73,33 +73,36 @@ pub fn dialog(
     let modal = egui::Modal::new(egui::Id::unique("lumap-game-kit"))
         .frame(crate::theme::modal_frame())
         .show(ctx, |ui| {
-            ui.set_width(440.0);
+            ui.set_width((ctx.content_rect().width() - 48.0).clamp(280.0, 440.0));
             ui.heading(KIT_TITLE);
-            ui.label(
-                RichText::new(
-                    "Everything Unity, Godot or TouchDesigner needs to draw on this room: the \
+            crate::theme::sheet_words(ui, 40.0, |ui| {
+                ui.label(
+                    RichText::new(
+                        "Everything Unity, Godot or TouchDesigner needs to draw on this room: the \
                  layout as stage.json (version 2), and what to start from.",
-                )
-                .weak()
-                .small(),
-            );
-            ui.add_space(6.0);
-            ui.checkbox(&mut packs.baked_warp, KIT_BAKED).on_hover_text(
-                "baked_warp.json with warp and blend maps, to play mapped without lumap",
-            );
-            ui.checkbox(&mut packs.unity_builtin, KIT_BUILTIN);
-            ui.checkbox(&mut packs.unity_urp, KIT_URP)
-                .on_hover_text("For URP's Full Screen Pass Renderer Feature (URP 14 and later)");
-            ui.checkbox(&mut packs.unity_hdrp, KIT_HDRP)
-                .on_hover_text("For HDRP's Fullscreen Custom Pass (HDRP 14 and later)");
-            ui.checkbox(&mut packs.godot, KIT_GODOT);
-            ui.checkbox(&mut packs.touchdesigner, KIT_TOUCHDESIGNER)
-                .on_hover_text(
-                    "A script to paste into a Text DAT: it sends your picture to the wall and \
-                     brings the beat, hands and controllers in",
+                    )
+                    .weak()
+                    .small(),
                 );
-            ui.add_space(6.0);
-            roles(ui, editor);
+                ui.add_space(6.0);
+                ui.checkbox(&mut packs.baked_warp, KIT_BAKED).on_hover_text(
+                    "baked_warp.json with warp and blend maps, to play mapped without lumap",
+                );
+                ui.checkbox(&mut packs.unity_builtin, KIT_BUILTIN);
+                ui.checkbox(&mut packs.unity_urp, KIT_URP).on_hover_text(
+                    "For URP's Full Screen Pass Renderer Feature (URP 14 and later)",
+                );
+                ui.checkbox(&mut packs.unity_hdrp, KIT_HDRP)
+                    .on_hover_text("For HDRP's Fullscreen Custom Pass (HDRP 14 and later)");
+                ui.checkbox(&mut packs.godot, KIT_GODOT);
+                ui.checkbox(&mut packs.touchdesigner, KIT_TOUCHDESIGNER)
+                    .on_hover_text(
+                        "A script to paste into a Text DAT: it sends your picture to the wall and \
+                     brings the beat, hands and controllers in",
+                    );
+                ui.add_space(6.0);
+                roles(ui, editor);
+            });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if crate::theme::primary_button(ui, KIT_EXPORT).clicked() {

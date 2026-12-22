@@ -464,7 +464,8 @@ pub fn sheet(ctx: &egui::Context) {
             ui.set_width(max_w);
             ui.heading(&state.title);
             ui.add_space(4.0);
-            ui.label(
+            crate::theme::sheet_words(ui, 40.0, |ui| {
+                ui.label(
                 RichText::new(
                     "A projector window is open, so lumap will not launch a browser over the wall. \
                      Scan this code on your phone or copy the address:",
@@ -472,44 +473,45 @@ pub fn sheet(ctx: &egui::Context) {
                 .weak()
                 .small(),
             );
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.add(egui::Label::new(RichText::new(&state.online_url).small()).wrap());
-            });
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if crate::theme::primary_button(ui, "Copy link").clicked() {
-                    ui.ctx().copy_text(state.online_url.clone());
-                    state.copied = true;
-                }
-                if state.copied {
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(RichText::new(&state.online_url).small()).wrap());
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if crate::theme::primary_button(ui, "Copy link").clicked() {
+                        ui.ctx().copy_text(state.online_url.clone());
+                        state.copied = true;
+                    }
+                    if state.copied {
+                        ui.label(
+                            RichText::new("Link copied.")
+                                .color(crate::theme::SIGNAL)
+                                .small(),
+                        );
+                    }
+                });
+                ui.add_space(8.0);
+                paint_qr(ui, &state.online_url);
+                ui.add_space(6.0);
+                if let Some(local) = &state.local_path {
                     ui.label(
-                        RichText::new("Link copied.")
-                            .color(crate::theme::SIGNAL)
+                        RichText::new(format!(
+                            "Offline copy installed at {}. Link above opens {}.",
+                            local.display(),
+                            NEWER_DOCS_ONLINE
+                        ))
+                        .weak()
+                        .small(),
+                    );
+                } else {
+                    ui.label(
+                        RichText::new(format!("Online manual ({NEWER_DOCS_ONLINE})."))
+                            .weak()
                             .small(),
                     );
                 }
             });
-            ui.add_space(8.0);
-            paint_qr(ui, &state.online_url);
-            ui.add_space(6.0);
-            if let Some(local) = &state.local_path {
-                ui.label(
-                    RichText::new(format!(
-                        "Offline copy installed at {}. Link above opens {}.",
-                        local.display(),
-                        NEWER_DOCS_ONLINE
-                    ))
-                    .weak()
-                    .small(),
-                );
-            } else {
-                ui.label(
-                    RichText::new(format!("Online manual ({NEWER_DOCS_ONLINE})."))
-                        .weak()
-                        .small(),
-                );
-            }
             ui.add_space(10.0);
             if ui.button("Close").clicked() {
                 close = true;

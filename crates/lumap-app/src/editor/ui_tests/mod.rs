@@ -361,6 +361,7 @@ mod setup_tests;
 mod shortcut_tests;
 mod show_tests;
 mod slider_tests;
+mod small_window_tests;
 mod song_strip_tests;
 mod soundtrack_tests;
 mod spend_keep_tests;

@@ -111,7 +111,14 @@ or a card. Studio opens a few sections that Starter leaves folded: *OSC addresse
 *Control* tab, a projector's *Precise* and *Colour & white balance*, and Game Mode's *For game
 developers*. You can still open any of them by hand in Starter. Studio also shows the MIDI learn
 chip and the raw OSC addresses beside a video's or generator's speed; in Starter the address is in
-the slider's tooltip. In a narrow window the two buttons become one that switches between them.
+the slider's tooltip. In a narrow window the two buttons become one that switches between them, and
+in a very narrow one it is in **Menu**: *Show more tools* or *Show fewer tools*.
+
+## On a small laptop
+
+The window can be made as small as 640 x 400 points, and on a display with less room than that it
+fills the display. A sheet taller than the window scrolls. Nearly all keep their buttons in view
+under what scrolls.
 
 ## Settings -> Live shows
 

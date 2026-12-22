@@ -146,6 +146,24 @@ pub fn modal_frame() -> egui::Frame {
         .inner_margin(egui::Margin::same(TOKENS.modal_padding))
 }
 
+/// What a sheet's frame, a title bar and some of the window around it take of the height.
+const SHEET_EDGES: f32 = 100.0;
+
+/// What a sheet says between its heading and the buttons that answer it. Where the window is too
+/// low for all of it, it scrolls, and the `below` points under it stay free for the buttons.
+pub fn sheet_words<R>(ui: &mut Ui, below: f32, words: impl FnOnce(&mut Ui) -> R) -> R {
+    let head = ui.min_rect().height();
+    let room = ui.ctx().content_rect().height() - SHEET_EDGES - head - below;
+    let room = room.max(64.0);
+    egui::ScrollArea::vertical()
+        .id_salt("sheet-words")
+        .auto_shrink([false, true])
+        .min_scrolled_height(room)
+        .max_height(room)
+        .show(ui, words)
+        .inner
+}
+
 /// A small status chip styled by [`PillTone`].
 pub fn pill_tone(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
     // Where little of the row is left it still takes the room its words need: squeezed, it
@@ -485,6 +503,10 @@ impl<'a, S: std::hash::Hash + std::fmt::Debug> SectionCollapsingHeader<'a, S> {
     }
 }
 
+/// Under this width the top bar gives up its padding, its wordmark and what the Menu has too, so
+/// that the workspaces and the live buttons keep their words.
+pub const TIGHT_BAR: f32 = 760.0;
+
 /// Top-bar workspace pill (`Rig`, `Design`, `Ambient`, `Interactive`, `Perform`). The active
 /// workspace takes signal fill; a configured workspace that is not active carries a small
 /// painted signal tick inside its fixed right padding.
@@ -492,10 +514,10 @@ pub fn workspace_tab(ui: &mut Ui, label: &str, current: bool, done: bool) -> Res
     let fg = if current { SIGNAL } else { TEXT };
     let r = ui
         .scope(|ui| {
-            let pad = if ui.ctx().content_rect().width() < 960.0 {
-                11.0
-            } else {
-                13.0
+            let pad = match ui.ctx().content_rect().width() {
+                w if w < TIGHT_BAR => 4.0,
+                w if w < 960.0 => 11.0,
+                _ => 13.0,
             };
             ui.spacing_mut().button_padding = egui::vec2(pad, 3.0);
             ui.add(
@@ -518,7 +540,8 @@ pub fn workspace_tab(ui: &mut Ui, label: &str, current: bool, done: bool) -> Res
         r.ctx
             .accesskit_node_builder(r.id, |node| node.set_description("Set up"));
     }
-    if done && !current {
+    // In a narrow window there is no room for it beside the words, and its hover text says it.
+    if done && !current && r.ctx.content_rect().width() >= TIGHT_BAR {
         // Painted inside the tab's fixed right padding so switching tabs never shifts widths.
         let c = egui::pos2(r.rect.right() - 5.5, r.rect.center().y);
         let tick = [
