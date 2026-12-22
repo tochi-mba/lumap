@@ -169,7 +169,7 @@ const BATTERY_SCRIPT: &str = "try { \
 const ADAPTER_SCRIPT: &str = "try { \
     Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetAdapter -ErrorAction Stop | \
     Where-Object { $_.NdisPhysicalMedium -eq 9 -and $_.HardwareInterface } | \
-    ForEach-Object { 'wifi {0} {1}' -f [int]$_.MediaConnectState, [long]$_.ReceiveLinkSpeed } \
+    ForEach-Object { 'wifi {0} {1}' -f [int]$_.MediaConnectState, $_.ReceiveLinkSpeed } \
 } catch { }";
 
 /// Runs a PowerShell script and gives what it printed.

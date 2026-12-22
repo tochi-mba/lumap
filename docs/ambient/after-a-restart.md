@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 related: [room-switch.md, power.md, ../rig/projectors.md]
 ---
 # Keep the room running
@@ -43,6 +43,24 @@ to the show file by themselves two seconds after the last change, when show mode
 when lumap closes, so a restart does not lose them. Only those values are written: an edit
 made before going live and not saved stays unsaved, and the master, blackout, surfaces and
 cues as they stand live are not saved.
+
+## A room that runs all week
+
+What the wall shows stays true for as long as the room runs, with nobody at the computer:
+
+- **What stops is started again.** lumap reads this computer's notifications, its song and its load,
+  and holds the displays on, through small helper programs. One that ends or hangs is started again
+  after 2 seconds, then 4, 8 and so on, up to every 5 minutes. A computer that slept for the night
+  carries on in the morning.
+- **What is old says so.** A forecast from yesterday says *as of yesterday 14:20* and is drawn
+  fainter. What is not known is *--* or not shown. An error is never put on the wall.
+- **The room's scene is safe.** If its saved file is damaged, lumap keeps the damaged file beside it
+  (`ambient-room.unreadable.toml`) and brings the room back as it was the last time it started
+  well.
+
+The top card in **Ambient** has one line for all this: *Room health: all well*. When something stays
+away it says instead how many things need a look, and for each what is missing and what you can do.
+While live, Perform and the LIVE LOCK console show the line only when something is wrong.
 
 ## The next evening
 

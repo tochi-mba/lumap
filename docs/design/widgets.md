@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [room-widgets.md, clocks.md, style-packs.md]
 ---
 # Widgets
@@ -98,9 +98,14 @@ More on the room and studio widgets (what each draws, how often) is in
 - *System HUD*: *Reading this computer...* until the first reading; on a system it cannot read
   (anything but Windows and Linux today), *This system gives no readings yet*.
 - *Weather forecast* with *Allow internet fetch (opt-in)* on: *Type the place the weather is
-  for* until a place is typed, *Fetching the weather for \<place>...* while it waits, and *No
-  weather: \<reason>* when it fails (*curl is not installed*, *the weather service could not be
-  reached*, *no place called \<place>*). It tries again after five minutes.
+  for* until a place is typed, *Fetching the weather for \<place>...* until the first forecast.
+  When a new one cannot be had, the last one stays. After an hour and a half it says from when it
+  is (*as of 14:20*, *as of yesterday 14:20*) and is drawn fainter; hours that have passed leave
+  the bars. After two days the wall shows only *--*. The reason is never on the wall: it is in the
+  widget's settings and under *Room health* in **Ambient** (*curl is not installed*, *the weather
+  service could not be reached*, *no place called \<place>*). lumap tries again after 1, 2, 5 and
+  10 minutes, then every 15; a name the service does not know, once a day. **Ask for the weather
+  now** in the settings asks at once.
 
 ### What leaves the computer
 
@@ -110,7 +115,8 @@ unticked until you tick it here (see
 [Agreed to on this computer](../rig/camera.md#agreed-to-on-this-computer-for-this-show)). Then, on a thread of its own, at most every half hour, lumap runs `curl` (HTTPS
 only, 15 s limit) for two requests to Open-Meteo, a free service with no account or key:
 `geocoding-api.open-meteo.com` with the place's name, then `api.open-meteo.com` with the
-latitude and longitude that came back (three decimals). Nothing else is sent; the answer becomes
+latitude and longitude that came back (three decimals). The name is sent once: until lumap closes
+it remembers where the place is, and two widgets for one place ask once between them. Nothing else is sent; the answer becomes
 the widget's text. Every other widget reads only the clock, local files, the phone remote,
 the music lumap plays and the computer's own readings. The *Widget gallery* marks each widget
 *Local* or *Local (optional net)*.
