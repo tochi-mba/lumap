@@ -239,6 +239,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - An extra camera's lens bend is now checked against the straight edges in its own photo, as the main camera's is.
 - Camera learn no longer takes the first thing that moves: say whether it is a hand sign or a zone, do it three times, and nothing is tied to it until you say yes.
 - Security: the companion's live camera picture now leaves lumap only for 30 seconds after a person asks a connected AI something, by voice, in lumap or on a paired phone; a program that only polls gets none.
+- For whoever works on lumap: merging a new version no longer publishes it. A release goes out only from a run started by hand on main with the version typed in (CONTRIBUTING.md, "Releasing").
 - Every room effect now starts in a colour of its own instead of white, and Fireflies glow, light the shelves they land on, and send a ring of light across the room now and then. Shows you saved keep their colours.
 - Double-clicking a show file while lumap is already open now opens that show in the open lumap and brings its window forward (asking about unsaved changes first); during a live show, or while lumap is waiting for you to answer a question, it opens nothing and says why.
 - Game Mode now switches on and off whole from OSC (`/game/enabled`), the phone and the lab. During a show the switch lasts only until you leave show mode and is never saved, and a cue GO never ends a game the show has on. A game message lumap can't use is refused with a short reason on the status line and on OSC feedback.
