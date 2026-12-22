@@ -549,7 +549,7 @@ fn source_transport_params() {
             restart_token: 0,
         }
     );
-    assert_eq!(GeneratorKind::ALL.len(), 71);
+    assert_eq!(GeneratorKind::ALL.len(), 70);
     let names: std::collections::HashSet<_> =
         GeneratorKind::ALL.iter().map(|g| g.label()).collect();
     assert_eq!(names.len(), GeneratorKind::ALL.len(), "labels are unique");

@@ -7,7 +7,6 @@ mod loudspeaker_door;
 mod mirror_ball_spots;
 mod the_lift;
 mod two_birds;
-mod web_in_the_corner;
 mod wheels_that_turn;
 mod written_in_the_steam;
 
@@ -29,7 +28,6 @@ pub(super) fn render(
         GeneratorKind::MirrorBallSpots => mirror_ball_spots::draw(t, c, color, pulse),
         GeneratorKind::TheLift => the_lift::draw(t, c, color, pulse),
         GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, None),
-        GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, None, None),
         GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, None),
         GeneratorKind::TwoBirds => two_birds::draw(t, c, color, pulse, None),
         GeneratorKind::ColoursYouMadeUp => colours_you_made_up::draw(t, c, color, pulse, None),
@@ -50,7 +48,6 @@ pub(super) fn render_dialled(
 ) -> Option<Frame> {
     Some(match kind {
         GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, dial),
-        GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, dial, None),
         GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, dial),
         GeneratorKind::TwoBirds => two_birds::draw(t, c, color, pulse, dial),
         GeneratorKind::ColoursYouMadeUp => colours_you_made_up::draw(t, c, color, pulse, dial),
@@ -70,17 +67,9 @@ pub(super) fn render_told(
     pulse: AudioPulse,
     tuning: Tuning,
 ) -> Option<Frame> {
-    match kind {
-        GeneratorKind::WebInTheCorner => Some(web_in_the_corner::draw(
-            t,
-            c,
-            color,
-            pulse,
-            tuning.dial,
-            tuning.hour,
-        )),
-        _ => tuning
-            .dial
-            .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial)),
-    }
+    // No look here reads the hour yet: the first puts a `match kind` round this, with this
+    // line as its `_` arm.
+    tuning
+        .dial
+        .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial))
 }

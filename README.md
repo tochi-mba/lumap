@@ -29,7 +29,7 @@ or many projectors. It is a native Rust application (`egui` editor,
   perspective-correct sampling; curved surfaces use bicubic Bezier meshes; overlaps blend in
   linear light with gamma-correct falloffs. A CPU reference renderer is the specification,
   golden images come from it, and the GPU renderer is compared against it on every push.
-- **59 built-in looks, live widgets & always-on Ambient Mode.** Painted architectural scenes,
+- **66 built-in looks, live widgets & always-on Ambient Mode.** Painted architectural scenes,
   view-independent optical illusions and procedural shaders, plus live widgets (*Now playing*,
   *Device status*, eight clock faces, notifications, timers, a message board) fill rooms with
   zero media files.
@@ -95,10 +95,10 @@ Read the full [documentation](https://tochi-mba.github.io/lumap/docs.html). New 
 ## Looks
 
 Built-in animated content, architectural scenes, and optical illusions that need no media: pick
-one on the welcome screen (*Try a look*), from Design's *Library*, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. **59
+one on the welcome screen (*Try a look*), from Design's *Library*, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. **66
 built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
 *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*,
-*Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), seven
+*Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), nine
 view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*,
 *Stepping feet*, *Lilac chaser*, *Waterfall drift*), architectural and kinetic graphics (*Topo contours*, *Bauhaus grid*,
 *Sun shafts*, *CRT phosphor*, *Kinetic moire*), the hearth and the sky (*Hearth embers*, *Solar
@@ -167,7 +167,7 @@ Every command, with its options and an example, is in
 - **Surfaces** place a source on an output: corner-pin homography or Bezier mesh, opacity,
   z-order, blend mode, source crop, feathered polygon masks, lock, duplicate, reorder, and align.
 - **Sources**: test patterns, solid colours, PNG/JPEG, video (any format `ffmpeg` reads),
-  numbered image sequences, GIFs, animated generators, 59 built-in looks, the live camera, room
+  numbered image sequences, GIFs, animated generators, 66 built-in looks, the live camera, room
   effects and paint, clocks, notifications, device status, now playing, live widgets, pets and
   3D illusions, `room_view` / `room_edges`, and Spout senders.
 - **Cues** snapshot every live parameter (including surface warps/opacity and Room Lamp shade)

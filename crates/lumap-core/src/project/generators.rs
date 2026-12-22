@@ -147,12 +147,6 @@ impl GeneratorKind {
                 default: 0.6,
                 whole: false,
             }),
-            Self::WebInTheCorner => Some(Dial {
-                label: "Who spins: 0 a spider, 1 a bead of light",
-                range: (0.0, 1.0),
-                default: 0.0,
-                whole: true,
-            }),
             Self::WrittenInTheSteam => Some(Dial {
                 label: "Mist comes back after, in minutes",
                 range: (1.0, 15.0),
@@ -186,24 +180,18 @@ impl GeneratorKind {
     /// starts, and shows no Start again.
     #[must_use]
     pub fn has_beginning(self) -> bool {
-        matches!(
-            self,
-            Self::Blocks | Self::WebInTheCorner | Self::TwoBirds | Self::ColoursYouMadeUp
-        )
+        matches!(self, Self::Blocks | Self::TwoBirds | Self::ColoursYouMadeUp)
     }
 
     /// Whether the look draws for the hour of the show (seconds since midnight, the date,
     /// sunrise and sunset) when it is told one. Without it, it draws as it always did.
     #[must_use]
     pub fn knows_the_hour(self) -> bool {
-        matches!(
-            self,
-            Self::SunShafts | Self::WindowLight | Self::WebInTheCorner
-        )
+        matches!(self, Self::SunShafts | Self::WindowLight)
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 71] = [
+    pub const ALL: [Self; 70] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -267,7 +255,6 @@ impl GeneratorKind {
         Self::HearthEmbers,
         Self::SolarNebula,
         Self::InkFlow,
-        Self::WebInTheCorner,
         Self::TwoBirds,
         Self::LissajousLaser,
         Self::LoudspeakerDoor,
@@ -337,7 +324,6 @@ impl GeneratorKind {
             | Self::HearthEmbers
             | Self::SolarNebula
             | Self::InkFlow
-            | Self::WebInTheCorner
             | Self::TwoBirds => GeneratorCategory::Nature,
             Self::Disco
             | Self::Kaleidoscope
@@ -418,7 +404,6 @@ impl GeneratorKind {
             Self::HearthEmbers => "Hearth embers",
             Self::SolarNebula => "Solar nebula",
             Self::InkFlow => "Ink flow",
-            Self::WebInTheCorner => "Web in the corner",
             Self::TwoBirds => "Two birds on a wire",
             Self::LissajousLaser => "Laser lissajous",
             Self::LoudspeakerDoor => "The door is a loudspeaker",
