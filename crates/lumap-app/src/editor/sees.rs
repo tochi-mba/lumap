@@ -34,6 +34,12 @@ impl Sight {
     pub fn busy(&self) -> bool {
         self.check.is_some()
     }
+
+    /// True while a scan is about to follow: a check of the cameras runs, or a question about
+    /// them is open.
+    pub fn waits(&self) -> bool {
+        self.check.is_some() || self.then.is_some()
+    }
 }
 
 impl LumapApp {

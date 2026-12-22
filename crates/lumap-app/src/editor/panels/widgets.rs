@@ -367,6 +367,20 @@ mod tests {
     use egui_kittest::kittest::{NodeT, Queryable};
 
     #[test]
+    fn shortcuts_help_lists_all_required_keys() {
+        let joined: Vec<&str> = SHORTCUTS
+            .iter()
+            .flat_map(|(_, items)| items.iter().map(|(k, _)| *k))
+            .collect();
+        for required in ["A", "F1", "Backspace", "Ctrl+Shift+S", "Ctrl+Shift+Z"] {
+            assert!(
+                joined.iter().any(|k| k.contains(required)),
+                "SHORTCUTS help is missing {required}: {joined:?}"
+            );
+        }
+    }
+
+    #[test]
     fn term_label_sets_canonical_description_and_falls_back_when_unknown() {
         let mut applied = false;
         let mut h = egui_kittest::Harness::new_ui(move |ui| {

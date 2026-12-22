@@ -137,6 +137,18 @@ fn simple_strictness_moves_both_thresholds_and_studio_shows_them() {
     assert!(h
         .query_by_role_and_label(Role::Slider, STRICTNESS)
         .is_some());
+
+    // With both boxes empty the slider sets nothing: its button ticks one, in place.
+    h.state_mut().editor.companion_settings(|c| {
+        c.auto_avoid_blur = false;
+        c.auto_avoid_shadows = false;
+    });
+    settle(&mut h);
+    let fix = "Avoid blurry zones, to set how strict it is";
+    click(&mut h, fix);
+    assert!(h.state().editor.project.companion.auto_avoid_blur);
+    assert!(!h.state().editor.project.companion.auto_avoid_shadows);
+    assert!(h.query_by_label(fix).is_none(), "it is not needed now");
 }
 
 #[test]

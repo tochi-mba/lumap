@@ -36,6 +36,7 @@ mod live;
 mod live_camera;
 mod live_gamepad;
 mod live_hands;
+mod missing_go;
 mod moved;
 mod outputs;
 mod outputs_paint;

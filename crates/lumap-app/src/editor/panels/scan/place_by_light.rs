@@ -8,6 +8,7 @@ use super::super::super::camera::CameraHub;
 use super::super::super::scan::placement;
 use super::super::super::scan::Kind;
 use super::super::super::Editor;
+use super::super::missing::{self, Step, Want};
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::project::{CameraRole, CameraSlot};
@@ -49,6 +50,26 @@ fn stop(editor: &mut Editor, st: &mut PlaceByLightState) {
     }
 }
 
+/// Why nothing can be lit while no projector has a scan.
+const NEEDS_SCAN: &str = "Scan with the main camera first so lumap knows which areas are dark.";
+
+/// The camera that is placed by light: the first that looks from a second place.
+fn placed_camera(editor: &Editor) -> Option<CameraSlot> {
+    let mut views = editor.project.camera.views.iter();
+    let second =
+        |s: &&CameraSlot| matches!(s.role, CameraRole::SecondView | CameraRole::AudienceView);
+    views.find(second).cloned()
+}
+
+/// Turns Place by light on, as its button does.
+pub fn begin(editor: &mut Editor, st: &mut PlaceByLightState) {
+    if let Some(slot) = placed_camera(editor) {
+        st.target_slot = Some(slot.id);
+        st.active = true;
+        start(editor, st);
+    }
+}
+
 /// Lights the main camera's blind spots on the first scanned projector.
 fn start(editor: &mut Editor, st: &mut PlaceByLightState) {
     st.problem = None;
@@ -64,8 +85,7 @@ fn start(editor: &mut Editor, st: &mut PlaceByLightState) {
         return;
     }
     let Some(scan) = editor.scans.ready().into_iter().next() else {
-        st.problem =
-            Some("Scan with the main camera first so lumap knows which areas are dark.".into());
+        st.problem = Some(NEEDS_SCAN.into());
         st.active = false;
         return;
     };
@@ -88,14 +108,7 @@ pub fn row(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    let second = editor
-        .project
-        .camera
-        .views
-        .iter()
-        .find(|s| matches!(s.role, CameraRole::SecondView | CameraRole::AudienceView))
-        .cloned();
-    let Some(slot) = second else {
+    let Some(slot) = placed_camera(editor) else {
         if state.place_by_light.projecting.is_some() {
             stop(editor, &mut state.place_by_light);
         }
@@ -135,6 +148,11 @@ pub fn row(
     });
     if let Some(why) = &st.problem {
         ui.label(RichText::new(why).weak().small());
+        if why == NEEDS_SCAN && editor.scans.ready().is_empty() {
+            let step = Step::for_scan(editor, None);
+            let wants = vec![Want::PlaceByLight];
+            missing::row_button(ui, editor, step, "place the camera by light", wants);
+        }
     }
     if !st.active {
         return;

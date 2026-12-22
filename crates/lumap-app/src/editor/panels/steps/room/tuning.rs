@@ -7,7 +7,7 @@
 use super::{drag_kin, edit_kin};
 use crate::editor::panels::midi_learn_button;
 use crate::editor::panels::param_menu::{param_menu, plain};
-use crate::editor::panels::steps::locate_ui::PLACE_HELP;
+use crate::editor::panels::steps::locate_ui::{projector_first, PLACE_HELP};
 use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
@@ -203,6 +203,7 @@ fn lamps_row(ui: &mut egui::Ui, editor: &mut Editor) {
     {
         editor.start_placing_all();
     }
+    projector_first(ui, editor, "place them for this effect");
 }
 
 #[cfg(test)]

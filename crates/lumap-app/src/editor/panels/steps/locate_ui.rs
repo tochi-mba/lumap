@@ -7,10 +7,11 @@
 
 use super::super::super::scan::beacon::{describe_place, BeaconView};
 use super::super::super::Editor;
+use super::super::missing::{self, Step};
 use super::super::Actions;
 use crate::theme::{PillTone, SIGNAL, WARNING};
 use eframe::egui::{self, RichText};
-use lumap_session::state::lamp_placing::Stands;
+use lumap_session::state::lamp_placing::{Stands, OFF_WITH_NO_PROJECTOR};
 
 /// The button that finds the controller in the room from its light, on every card.
 pub const LOCATE: &str = "Locate controller";
@@ -202,6 +203,13 @@ fn failure(ui: &mut egui::Ui, editor: &Editor) {
     }
 }
 
+/// Under a control that places a lamp on a projector's picture, in a show without a projector:
+/// the button that adds one. True when it was pressed.
+pub(super) fn projector_first(ui: &mut egui::Ui, editor: &Editor, aim: &str) -> bool {
+    editor.placing_blocked() == Some(OFF_WITH_NO_PROJECTOR)
+        && missing::row(ui, editor, Step::AddProjector, aim, Vec::new())
+}
+
 fn pill_and_button(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -263,5 +271,6 @@ fn pill_and_button(
         {
             actions.place_lamps = true;
         }
+        projector_first(ui, editor, "place a controller on it");
     });
 }

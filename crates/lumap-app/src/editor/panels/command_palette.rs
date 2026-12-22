@@ -3,6 +3,7 @@
 
 use super::super::canvas::CanvasState;
 use super::super::{Editor, Selection};
+use super::missing::{self, Step, Want};
 use super::shell::Workspace;
 use super::steps::controllers::ShowTab;
 use super::{Actions, DesignTab, PanelState};
@@ -145,6 +146,25 @@ impl CommandItem {
     fn disabled_when(mut self, reason: Option<String>) -> Self {
         self.disabled_reason = reason;
         self
+    }
+}
+
+/// The step a greyed `item` waits for when lumap can do it, the end of its button's name, and
+/// what is offered after it.
+fn missing_step(item: &CommandItem, editor: &Editor) -> Option<(Step, &'static str, Vec<Want>)> {
+    item.disabled_reason.as_ref()?;
+    match &item.op {
+        CommandOp::ReviewScanWithCopilot(_) => Some((
+            Step::for_scan(editor, None),
+            "review it with Co-Pilot",
+            vec![Want::ReviewWithCopilot],
+        )),
+        CommandOp::ScanAll => Some((Step::AddProjector, "scan with it", vec![Want::ScanRoom])),
+        CommandOp::GoLive => Some((Step::AddProjector, "go live", Vec::new())),
+        CommandOp::Bus(lumap_core::command::Command::Identify) => {
+            Some((Step::AddProjector, "flash its name", Vec::new()))
+        }
+        _ => None,
     }
 }
 
@@ -859,7 +879,14 @@ pub fn palette_modal(
                                                 if let Some(sc) = item.shortcut {
                                                     crate::theme::keycap(ui, sc);
                                                 }
-                                                if let Some(reason) = disabled {
+                                                if let Some((step, aim, wants)) =
+                                                    missing_step(item, editor)
+                                                {
+                                                    // The button says it; the reason is on it.
+                                                    close |= missing::row_button(
+                                                        ui, editor, step, aim, wants,
+                                                    );
+                                                } else if let Some(reason) = disabled {
                                                     ui.label(
                                                         RichText::new(reason)
                                                             .small()

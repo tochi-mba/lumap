@@ -8,6 +8,7 @@ use super::super::super::room::whole::{
 };
 use super::super::super::room_view::{laid_over_room, lay_over_room, take_off_room};
 use super::super::super::{Editor, Selection};
+use super::super::missing::{self, Step, Want};
 use eframe::egui::{self, RichText};
 use lumap_core::project::SourceKind;
 
@@ -120,10 +121,15 @@ pub fn library_section(ui: &mut egui::Ui, editor: &mut Editor) {
             }
         } else if ui
             .add_enabled(scanned, egui::Button::new(PUT_OVER))
-            .on_disabled_hover_text("Scan the room in Rig first")
+            .on_disabled_hover_text("Scan the room first: it is laid over what the camera saw.")
             .clicked()
         {
             lay(editor, &pick);
+        }
+        if !scanned {
+            let step = Step::for_scan(editor, None);
+            let wants = vec![Want::LayOverRoom(pick.clone())];
+            missing::row(ui, editor, step, "put it over the room", wants);
         }
     });
     ui.data_mut(|d| d.insert_temp(key, pick));

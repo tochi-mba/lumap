@@ -3,6 +3,7 @@
 //! laid across several surfaces.
 
 use super::super::super::Editor;
+use super::super::missing::{self, Step, Want};
 use super::super::PanelState;
 use eframe::egui::{self, RichText};
 use lumap_core::project::Surface;
@@ -15,7 +16,7 @@ pub const FIT_MENU: &str = "Fit to scan";
 
 /// Why Fit to scan is greyed out.
 pub const FIT_NEEDS_SCAN: &str =
-    "Scan this projector in Rig first: these fit the surface to what the scan saw of the wall.";
+    "Scan this projector first: these fit the surface to what the scan saw of the wall.";
 
 /// The same menu for every chosen surface, on the card of the chosen surfaces.
 pub const FIT_ALL_MENU: &str = "Fit all to scan";
@@ -189,7 +190,11 @@ fn fit_to_scan(
         }
         return;
     }
-    let Some(fit) = fit_menu(ui, editor, FIT_MENU, has_scan) else {
+    let fit = fit_menu(ui, editor, FIT_MENU, has_scan);
+    if !has_scan {
+        fit_needs_scan(ui, editor, &[id.to_string()], "fit this surface to it");
+    }
+    let Some(fit) = fit else {
         return;
     };
     match fit {
@@ -244,6 +249,17 @@ fn fit_menu(ui: &mut egui::Ui, editor: &Editor, label: &str, has_scan: bool) -> 
     picked
 }
 
+/// Under the menu, while no projector of the surfaces `ids` has a scan: the way to one, with
+/// the menu's own choices after it.
+fn fit_needs_scan(ui: &mut egui::Ui, editor: &Editor, ids: &[String], aim: &str) {
+    let first = ids.iter().find_map(|id| editor.project.surface(id));
+    if let Some(surface) = first {
+        let wants = FIT_ITEMS.map(|(fit, _, _)| Want::Fit(ids.to_vec(), fit));
+        let step = Step::Scan(surface.output.clone());
+        missing::row(ui, editor, step, aim, wants.into());
+    }
+}
+
 /// Whether one of the surfaces `ids` at least is on a projector with a scan.
 fn any_scanned(editor: &Editor, ids: &[String]) -> bool {
     ids.iter()
@@ -280,8 +296,12 @@ fn fit_all(ui: &egui::Ui, editor: &mut Editor, chosen: &[String], fit: Fit) {
 
 /// On the card of the `chosen` surfaces: the menu that fits all of them.
 pub(super) fn fit_all_menu(ui: &mut egui::Ui, editor: &mut Editor, chosen: &[String]) {
-    if let Some(fit) = fit_menu(ui, editor, FIT_ALL_MENU, any_scanned(editor, chosen)) {
+    let scanned = any_scanned(editor, chosen);
+    if let Some(fit) = fit_menu(ui, editor, FIT_ALL_MENU, scanned) {
         fit_all(ui, editor, chosen, fit);
+    }
+    if !scanned {
+        fit_needs_scan(ui, editor, chosen, "fit all of these to it");
     }
 }
 

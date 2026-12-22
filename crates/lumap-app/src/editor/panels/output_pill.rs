@@ -7,6 +7,7 @@
 use super::super::canvas::PressPreview;
 use super::super::outputs::waiting_for_monitor;
 use super::super::{displays, Editor, MonitorInfo, Selection};
+use super::missing::{self, Step};
 use super::{hint_on_hover, steps::setup, Actions, PanelState};
 use crate::theme::{interactive_pill, pill_tone, PillTone, Switch};
 use eframe::egui::{self, RichText};
@@ -412,11 +413,8 @@ fn popover_monitor_list(
                 .color(crate::theme::MUTED),
         );
     } else {
-        ui.label(
-            RichText::new("Displays (add a projector first)")
-                .small()
-                .color(crate::theme::MUTED),
-        );
+        ui.label(RichText::new("Displays").small().color(crate::theme::MUTED));
+        missing::row(ui, editor, Step::AddProjector, "use a display", Vec::new());
     }
     ui.add_space(4.0);
 

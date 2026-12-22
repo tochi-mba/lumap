@@ -11,6 +11,7 @@ use super::super::super::canvas::CanvasState;
 use super::super::super::room::whole::{hidden_strip_for_surface, is_hidden_strip_source};
 use super::super::super::state::ambient::{Content, Put};
 use super::super::super::{Editor, Selection};
+use super::super::missing::{self, Step, Want};
 use super::super::Actions;
 use super::content::{apply_tile_to_surfaces, tile_kind, Tile, SOLID_PRESETS};
 use eframe::egui::{self, RichText};
@@ -43,7 +44,7 @@ pub const REMOVE: &str = "Remove from show";
 /// Why the selected-surfaces item is greyed out.
 const NO_SELECTION: &str = "Select a surface on the canvas or in the Surfaces list first.";
 /// Why the projector and whole-room items are greyed out.
-const NO_PROJECTOR: &str = "Add a projector in Rig first.";
+const NO_PROJECTOR: &str = "Add a projector first.";
 
 /// What a tile's menu asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -461,6 +462,12 @@ impl LibraryMenu {
             )
         {
             pick = Some(Pick::Room);
+        }
+        if editor.project.outputs.is_empty() {
+            let wants = vec![Want::Tile(tile.clone())];
+            if missing::row(ui, editor, Step::AddProjector, "put this one on it", wants) {
+                ui.close();
+            }
         }
         if !room
             && !matches!(tile, Tile::HiddenStrip | Tile::SnowDome | Tile::Screen)

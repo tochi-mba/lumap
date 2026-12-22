@@ -5,6 +5,7 @@ use super::super::super::canvas::{CanvasState, CanvasView};
 use super::super::super::handles::{lens, sides};
 use super::super::super::scan::ScanData;
 use super::super::super::{Editor, Selection};
+use super::super::missing;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke};
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::illusion::IllusionViewpoint;
@@ -382,7 +383,7 @@ pub fn drag_surface_corner_in_view(
 
 /// What the view switcher says, in its list, while no projector has a scan: why the room is
 /// not offered yet and where to get one.
-pub const NEEDS_SCAN: &str = "Scan the room in Rig to also see it through the camera here.";
+pub const NEEDS_SCAN: &str = "Scan the room to also see it through the camera here.";
 
 /// What the view switcher lists, in order: each choice and the words it goes by. The
 /// projector's own picture is always there. The room through a camera or from a seat is drawn
@@ -510,6 +511,11 @@ pub fn view_switcher(
             if !has_scan {
                 ui.separator();
                 ui.label(egui::RichText::new(NEEDS_SCAN).weak().small());
+                let step = missing::Step::for_scan(editor, None);
+                let wants = vec![missing::Want::SeeRoom];
+                if missing::row_button(ui, editor, step, "see it from the camera", wants) {
+                    ui.close();
+                }
             }
         })
         .response

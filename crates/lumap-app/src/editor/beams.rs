@@ -26,6 +26,8 @@ impl Beams {
     }
 }
 
+/// The end of the note on a projector that is lit whoever stands in its light.
+pub const UNPROTECTED: &str = "is not protected: scan it with this camera first.";
 /// What a projector lights while nobody can say who stands in its beam, in words.
 const DARK: &str = "is dark until the camera's picture is back";
 
@@ -152,11 +154,7 @@ impl LumapApp {
                 Some(Arc::new(dark())),
                 format!("{projector} is dark: the camera was turned since its scan. Scan again."),
             ),
-            _ => (
-                None,
-                None,
-                format!("{projector} is not protected: scan it with this camera first."),
-            ),
+            _ => (None, None, format!("{projector} {UNPROTECTED}")),
         };
         if let Some(beam) = beam {
             let beams = &mut self.editor.beams;

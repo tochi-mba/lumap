@@ -8,6 +8,7 @@
 pub mod companion_pins_ui;
 
 use super::super::super::Editor;
+use super::super::missing::{self, Step, Want};
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText, Stroke, Vec2};
 use lumap_core::companion::{
@@ -68,22 +69,7 @@ pub fn card(
             .weak()
             .small(),
         );
-        egui::CollapsingHeader::new("Companion setup (disabled)")
-            .id_salt("lumap-companion-disabled-drawer")
-            .default_open(false)
-            .show(ui, |ui| {
-                ui.add_enabled_ui(false, |ui| {
-                    identity_and_avatar_section(ui, editor, actions);
-                    egui::CollapsingHeader::new("Developers")
-                        .id_salt("lumap-companion-disabled-developers")
-                        .default_open(false)
-                        .show(ui, |ui| {
-                            sdk_footer_section(ui, editor, actions);
-                        });
-                })
-                .response
-                .on_disabled_hover_text("Turn on AI Companion above to change these.");
-            });
+        settings_while_off(ui, editor, actions);
         return;
     }
 
@@ -502,6 +488,42 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
     placement_action_buttons(ui, editor, &cfg);
 }
 
+/// The companion's settings while it is off: greyed out, under the button that turns it on.
+fn settings_while_off(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    egui::CollapsingHeader::new("Companion setup (disabled)")
+        .id_salt("lumap-companion-disabled-drawer")
+        .default_open(false)
+        .show(ui, |ui| {
+            if missing::fix(ui, editor.show_mode, TURN_ON, "change these") {
+                editor.apply_companion_command(CompanionCommand::SetEnabled(true));
+            }
+            ui.add_enabled_ui(false, |ui| {
+                identity_and_avatar_section(ui, editor, actions);
+                egui::CollapsingHeader::new("Developers")
+                    .id_salt("lumap-companion-disabled-developers")
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        sdk_footer_section(ui, editor, actions);
+                    });
+            })
+            .response
+            .on_disabled_hover_text("Turn on AI Companion above to change these.");
+        });
+}
+
+/// While the companion is off: the way to its settings.
+const TURN_ON: (&str, &str, &str) = (
+    "These wait until the companion is on.",
+    "Turn on the companion",
+    "Puts it on the wall. The switch above turns it off again.",
+);
+/// While it does not speak: the way to a voice that moves.
+const SPEAK: (&str, &str, &str) = (
+    "It does not speak yet.",
+    "Turn on Speak aloud",
+    "Reads its speech bubbles out loud through the computer's voice.",
+);
+
 fn placement_action_buttons(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionConfig) {
     ui.horizontal_wrapped(|ui| {
         let has_spots = !editor.companion.safe_spots.is_empty();
@@ -512,7 +534,8 @@ fn placement_action_buttons(ui: &mut egui::Ui, editor: &mut Editor, cfg: &Compan
             )
             .on_hover_text("Move to the sharpest, unshadowed spot on a mapped surface")
             .on_disabled_hover_text(
-                "No clear spot found yet; scan a surface or widen what it avoids",
+                "No clear spot found yet. A scan shows where the wall is sharp and bright; with \
+                 one, widen what it avoids.",
             )
             .clicked()
         {
@@ -525,6 +548,16 @@ fn placement_action_buttons(ui: &mut egui::Ui, editor: &mut Editor, cfg: &Compan
                     instant: false,
                 });
             }
+        }
+        if !has_spots && editor.scans.ready().is_empty() {
+            let step = Step::for_scan(editor, None);
+            missing::row(
+                ui,
+                editor,
+                step,
+                "find it a clear spot",
+                vec![Want::CompanionSpot],
+            );
         }
         if ui
             .small_button("Return home")
@@ -592,6 +625,9 @@ pub(super) fn voice_group(ui: &mut egui::Ui, editor: &mut Editor) {
             .changed()
         {
             editor.companion_settings(|c| c.spatial_voice = spatial_voice);
+        }
+        if !speak_audio && missing::fix(ui, editor.show_mode, SPEAK, "let its voice follow it") {
+            editor.companion_settings(|c| c.speak_audio = true);
         }
         let mut adaptive = cfg.adaptive_text_scale;
         if ui

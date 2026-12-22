@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [top-bar.md, ../rig/projectors.md, ../design/surfaces.md, ../perform/console.md]
 ---
 # The window
@@ -76,6 +76,23 @@ button in Ambient shows that piece's settings, with *Back to Ambient* to return.
 - A **card** opens and folds from its whole title.
 - **News** (*Saved*, *Undid*) goes by itself after a few seconds. What **could not be done**
   stays, in red and with what to do about it, until you press **Dismiss**.
+
+## A control that is greyed out
+
+A control you cannot use yet stays where it is, greyed out, and says why when the pointer rests on
+it. Where lumap can do what is missing, the reason stands under it with a button:
+
+| The button | What it does |
+|---|---|
+| **Scan this projector**, **Scan the room** | Starts the scan with your camera. With no camera, it opens the *Calibration Studio*, which says what is missing |
+| **Add a projector** | Adds one and leaves you where you are. Pick its display in Rig later |
+| **Turn on Speak aloud**, **Avoid blurry zones** and others like them | Ticks the box the control waits for, in place |
+
+lumap remembers what you were about to do. When the scan is done or the projector is there, one
+line says so and offers it, for example *The scan is done.* with **Check on the wall**. A press
+takes you back to where you were and does it. Nothing happens by itself: **Not now** puts the line
+away, and so does calling the scan off. The buttons work with the keyboard and by touch. While a
+show runs they are not there.
 
 ## Starter and Studio
 

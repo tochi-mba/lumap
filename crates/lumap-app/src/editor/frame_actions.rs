@@ -36,6 +36,7 @@ impl LumapApp {
     /// Runs the actions the panels asked for (they cannot borrow the app themselves).
     #[allow(clippy::too_many_lines)]
     pub(super) fn run_actions(&mut self, actions: panels::Actions, ctx: &egui::Context) {
+        let actions = self.missing_step(actions, ctx);
         self.run_preference_actions(&actions);
         self.run_camera_actions(&actions);
         self.run_lab_check_actions(&actions, Instant::now());

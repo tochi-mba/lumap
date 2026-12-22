@@ -1,6 +1,7 @@
 //! The preview canvas: the selected output rendered live, with zoom, pan, grid and handles.
 
 use super::handles::{self, HandleState, Mapping};
+use super::panels::missing::{self, Step, Want};
 use super::{screen_scene_for, Editor, Selection};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Vec2 as EVec2};
 use std::sync::Arc;
@@ -392,8 +393,11 @@ pub fn show(
     }
     let Some(output_id) = state.output.clone() else {
         state.last_rect = None;
-        ui.centered_and_justified(|ui| {
+        ui.vertical_centered(|ui| {
+            ui.add_space((ui.available_height() * 0.5 - 30.0).max(0.0));
             ui.label("Add a projector to start mapping (or drop an image here).");
+            let wants = vec![Want::AddSurface];
+            missing::row_button(ui, editor, Step::AddProjector, "start mapping", wants);
         });
         return;
     };

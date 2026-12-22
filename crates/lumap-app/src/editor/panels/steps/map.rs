@@ -5,6 +5,7 @@ use super::super::super::canvas::{CanvasState, CanvasView, Tool};
 use super::super::super::focus_view::{SIMULATE, SIMULATE_HINT};
 use super::super::super::scan::ScanData;
 use super::super::super::{Editor, Selection};
+use super::super::missing::{self, Step, Want};
 use super::super::shell::Workspace;
 use super::super::{Actions, PanelState};
 pub use super::map_actions::action_bar;
@@ -25,7 +26,7 @@ pub const TOOLS_MENU: &str = "Tools";
 
 /// Why a tool that works on the wall photo is greyed out.
 pub const NEEDS_SCAN: &str =
-    "Scan this projector in Rig first: this works on the wall photo from the scan.";
+    "Scan this projector first: this works on the wall photo from the scan.";
 
 /// Why "Add cut-out" is greyed out.
 pub const CUT_OUT_NEEDS_SURFACE: &str = "Select a surface first: a cut-out belongs to one surface.";
@@ -226,16 +227,24 @@ fn view_group(
 /// "+ Add": a surface, a cut-out on the selected surface, or a straight screen from the scan.
 fn add_menu(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>, has_scan: bool) {
     let menu = ui.menu_button("+ Add", |ui| {
-        if ui
-            .add_enabled(current.is_some(), egui::Button::new("Add surface"))
-            .on_hover_text(
-                "A new surface on this projector. Drag its corners onto what you want to light.",
-            )
-            .on_disabled_hover_text("Add a projector in Rig first: a surface belongs to one.")
-            .clicked()
-        {
+        let add = missing::waiting(
+            ui,
+            current.is_some(),
+            egui::Button::new("Add surface"),
+            "Add a projector first: a surface belongs to one.",
+        )
+        .on_hover_text(
+            "A new surface on this projector. Drag its corners onto what you want to light.",
+        );
+        if add.clicked() {
             if let Some(out) = current {
                 editor.add_surface(out);
+            }
+        }
+        if current.is_none() {
+            let wants = vec![Want::AddSurface];
+            if missing::row(ui, editor, Step::AddProjector, "add a surface to it", wants) {
+                ui.close();
             }
         }
         let selected = match &editor.selection {
@@ -258,9 +267,19 @@ fn add_menu(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>, has_s
             })
             .response
             .on_disabled_hover_text(
-                "Scan this projector in Rig first: a straight screen is squared up from the scan.",
+                "Scan this projector first: a straight screen is squared up from the scan.",
             );
         });
+        if let Some(out) = current.filter(|_| !has_scan) {
+            let wants = [false, true].map(|clear| Want::StraightScreen {
+                output: out.to_string(),
+                clear,
+            });
+            let step = Step::Scan(out.to_string());
+            if missing::row(ui, editor, step, "add a straight screen", wants.into()) {
+                ui.close();
+            }
+        }
     });
     crate::editor::ghost_overlay::Destination::New.point(&menu.response);
     menu.response
@@ -277,14 +296,35 @@ fn straight_screen_items(ui: &mut egui::Ui, editor: &mut Editor, current: Option
     for (label, clear) in [("Whole picture", false), ("Clear wall only", true)] {
         if ui.button(label).clicked() {
             if let Some(o) = current {
-                let add = super::super::super::wall::add_straight_screen;
-                editor.status = match add(editor, o, clear) {
-                    Ok(_) => "Added a straight screen. Drag its corners to fine-tune.".into(),
-                    Err(e) => e,
-                };
+                straight_screen(editor, o, clear);
             }
             ui.close();
         }
+    }
+}
+
+/// Adds a straight screen on `output`, only on `clear` wall if asked, and says how it went.
+pub fn straight_screen(editor: &mut Editor, output: &str, clear: bool) {
+    let add = super::super::super::wall::add_straight_screen;
+    editor.status = match add(editor, output, clear) {
+        Ok(_) => "Added a straight screen. Drag its corners to fine-tune.".into(),
+        Err(e) => e,
+    };
+}
+
+/// Under the Tools that work on the wall photo of projector `output`, while it has none: the
+/// way to a scan.
+fn tools_need_scan(ui: &mut egui::Ui, editor: &Editor, output: Option<&str>) {
+    let mut wants = vec![Want::FindSurfaces, Want::PickTool];
+    if matches!(editor.selection, Selection::Surface { .. }) {
+        wants.push(Want::PinPoint);
+    }
+    if !editor.project.surfaces.is_empty() {
+        wants.push(Want::EvenOut);
+    }
+    let step = output.map_or(Step::AddProjector, |o| Step::Scan(o.to_string()));
+    if missing::row(ui, editor, step, "use these tools", wants) {
+        ui.close();
     }
 }
 
@@ -305,6 +345,10 @@ fn tools_menu(
         })
         .response
         .on_disabled_hover_text(NEEDS_SCAN);
+        if scan.is_none() {
+            let current = current_projector(editor, canvas);
+            tools_need_scan(ui, editor, current.as_deref());
+        }
         ui.separator();
         ui.menu_button("Mappings", |ui| {
             super::super::shell::room_spots_menu_items(
@@ -479,6 +523,12 @@ fn overlays_menu(
         }
         if has_scan {
             scan_overlays(ui, canvas, has_focus, has_unreached, has_features);
+            if let Some(out) = current_output.filter(|_| !has_focus) {
+                let step = Step::ScanAgain(out.to_string());
+                if missing::row(ui, editor, step, "see the focus map", vec![Want::FocusMap]) {
+                    ui.close();
+                }
+            }
             ui.separator();
         }
         if comp_on {
@@ -519,7 +569,7 @@ fn scan_overlays(
         ui.checkbox(&mut canvas.focus.map, "Focus map")
             .on_hover_text("How sharp this projector's picture is across the room")
             .on_disabled_hover_text(
-                "This scan has no sharpness measurement. Scan this projector again in Rig.",
+                "This scan has no sharpness measurement. Scan this projector again.",
             );
     });
     ui.add_enabled_ui(has_unreached, |ui| {
