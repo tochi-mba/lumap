@@ -126,10 +126,13 @@ impl NotOpened {
     /// What is known of the show at `path` that failed to open with `e`.
     #[must_use]
     pub fn of(path: &Path, e: &ProjectError) -> Self {
-        let autosave = crate::autosave::recoverable(path).map(|auto| {
-            let when = written(&auto);
-            (auto, when)
-        });
+        // Never the unsaved work of another show this file held before: it is not this show's.
+        let autosave = crate::autosave::recoverable(path)
+            .filter(|auto| !crate::autosave::is_replaced(path, auto))
+            .map(|auto| {
+                let when = written(&auto);
+                (auto, when)
+            });
         Self {
             path: path.to_path_buf(),
             why: why(e),
@@ -214,9 +217,19 @@ pub(super) fn first_show(launch: &Launch, settings: &Settings) -> (Editor, Optio
 
 /// `launch` as the window is started with it once `editor` is the show: with no show to go live
 /// with (none named, or one that did not open), the editor opens and nothing goes live, so no
-/// projector shows anything.
-pub(super) fn launch_with(launch: &Launch, editor: &Editor, settings: &Settings) -> Launch {
+/// projector shows anything. A restart in the middle of a show whose file then does not open
+/// (`trouble`) has nothing to go back to either: what was live is not put on the show lumap
+/// starts with instead.
+pub(super) fn launch_with(
+    launch: &Launch,
+    editor: &Editor,
+    trouble: Option<&NotOpened>,
+    settings: &Settings,
+) -> Launch {
     let mut launch_for_app = launch.clone();
+    if trouble.is_some() {
+        launch_for_app.resumed = None;
+    }
     launch_for_app.show &= editor.path.is_some();
     launch_for_app.start_up &= editor.path.is_some();
     launch_for_app.osc_port = Some(launch.osc_port.unwrap_or(settings.osc_port));

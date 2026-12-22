@@ -226,9 +226,20 @@ impl Editor {
 
     /// Takes the autosaves holding this editor's edits, to give them up: the one it keeps them
     /// in (`None` when it has none, or when another window or lumap has written over it since,
-    /// as that is their work) and the copies of its work another editor's save set aside.
+    /// as that is their work) and the copies of its work another editor's save set aside. None
+    /// of them is deleted while the show's own file does not open: they may be all there is of it.
     pub fn give_up_autosaves(&mut self) -> GivenUp {
         let autosaved = self.autosaved.take().filter(|a| self.wrote_autosave(a));
+        if self
+            .path
+            .as_deref()
+            .is_some_and(|p| Project::load(p).is_err())
+        {
+            return GivenUp {
+                files: Vec::new(),
+                autosaved,
+            };
+        }
         let asides = self.path.as_deref().map(|p| self.own_asides(p));
         let files = autosaved
             .iter()

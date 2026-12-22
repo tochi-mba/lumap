@@ -13,22 +13,10 @@ const NOT_A_SHOW: &str = "this is [not a show";
 
 /// lumap started with the show at `path`, as a double-click starts it, or as `lumap show` does.
 fn started(path: &Path, show: bool) -> Harness<'static, LumapApp> {
-    let launch = Launch {
-        project: Some(path.to_path_buf()),
-        new_show: false,
-        open_show: false,
-        check_updates: false,
-        osc_port: Some(0),
-        show,
-        restart_on_stall: None,
-        remote_port: None,
-        lab: None,
-        resumed: None,
-        start_up: show,
-    };
+    let launch = launch(path, show);
     let settings = Settings::default();
     let (editor, trouble) = opening::first_show(&launch, &settings);
-    let launch_for_app = opening::launch_with(&launch, &editor, &settings);
+    let launch_for_app = opening::launch_with(&launch, &editor, trouble.as_ref(), &settings);
     let failed = trouble.is_some();
     assert_eq!(launch_for_app.show, show && !failed);
     assert_eq!(launch_for_app.start_up, show && !failed);
@@ -40,6 +28,23 @@ fn started(path: &Path, show: bool) -> Harness<'static, LumapApp> {
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
     h
+}
+
+/// How lumap is started with the show at `path`.
+fn launch(path: &Path, show: bool) -> Launch {
+    Launch {
+        project: Some(path.to_path_buf()),
+        new_show: false,
+        open_show: false,
+        check_updates: false,
+        osc_port: Some(0),
+        show,
+        restart_on_stall: None,
+        remote_port: None,
+        lab: None,
+        resumed: None,
+        start_up: show,
+    }
 }
 
 /// A folder with a show file called Birthday that holds `text`, or no file at all.
@@ -198,6 +203,14 @@ fn the_autosave_of_a_damaged_show_is_offered_and_opens_without_touching_the_file
     assert_eq!(h.state().not_opened, None);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), NOT_A_SHOW);
     assert!(auto.exists(), "still the only copy until the show is saved");
+
+    // Quitting without saving keeps it: the file itself still does not open.
+    h.state_mut().request(Pending::Close);
+    settle(&mut h);
+    click(&mut h, "Quit without saving");
+    assert!(h.state().close_confirmed);
+    assert!(auto.exists());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), NOT_A_SHOW);
 }
 
 #[test]
@@ -240,6 +253,43 @@ fn started_for_a_show_nothing_goes_live_and_no_projector_window_opens() {
     let editor = &h.state().editor;
     assert!(!editor.show_mode, "nothing goes live");
     assert!(editor.open_outputs.is_empty(), "the projectors stay dark");
+}
+
+#[test]
+fn a_restart_in_the_middle_of_a_show_that_no_longer_opens_puts_nothing_on_the_wall() {
+    let _settings = settings_guard();
+    let (_dir, path) = birthday(Some(NOT_A_SHOW));
+    let mut again = launch(&path, true);
+    again.start_up = false;
+    again.resumed = Some(crate::editor::Resumed {
+        windows: vec!["left".into()],
+        show: true,
+        ..crate::editor::Resumed::default()
+    });
+    let settings = Settings::default();
+    let (editor, trouble) = opening::first_show(&again, &settings);
+    assert!(trouble.is_some());
+    let launch_for_app = opening::launch_with(&again, &editor, trouble.as_ref(), &settings);
+    // As `run` makes the app: this is where a restart goes live.
+    let app = LumapApp::new(
+        editor,
+        &launch_for_app,
+        monitors(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    );
+    assert!(!app.editor.show_mode, "the demo must not go live");
+    assert!(app.editor.open_outputs.is_empty());
+}
+
+#[test]
+fn the_unsaved_work_of_a_show_the_file_held_before_is_not_offered_as_this_shows() {
+    let _settings = settings_guard();
+    let (_dir, path) = birthday(Some(NOT_A_SHOW));
+    let aside = crate::autosave::replaced_path(&path, 1);
+    demo_project().save(&aside).unwrap();
+    let h = started(&path, false);
+    assert_eq!(card(&h).autosave, None);
+    assert!(aside.exists());
 }
 
 #[test]

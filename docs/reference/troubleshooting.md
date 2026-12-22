@@ -393,7 +393,9 @@ What the reasons mean:
   autosave or an earlier version from the card.
 - *The file is not there any more*: it was moved, renamed, or its drive is unplugged. Plug the
   drive in, or choose **Menu > Open** and find it.
-- *This show was made with a newer lumap*: update lumap.
+- *This show was made with a newer lumap*: update lumap. If you open its autosave or an earlier
+  version instead, saving asks first, as it would drop what the newer lumap wrote: choose *Save as
+  a copy*.
 
 For an expert, *Details for an expert* on the card (and the end of the message) has the
 parser's own words; the same goes to the log.

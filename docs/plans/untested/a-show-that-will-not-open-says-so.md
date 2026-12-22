@@ -46,3 +46,52 @@ The UI tests call `first_show`, `launch_with` and `welcome`, the functions `run`
 - Marking the file in *Recent shows*, the same buttons for a failure from inside lumap, and a test of the real binary: `todo/a-recent-show-that-will-not-open-is-marked.md`.
 - `lumap show` with no file skips a last show whose file is gone and starts the one before it, as it did already.
 - The first button says *Open the earlier version from …* and opens the newest one that reads; the others are in Menu > Earlier versions.
+
+## Second reading 2026-12-22
+
+Read, not built and not run. Checked: every name, type and visibility the diff uses (egui 0.37,
+kittest, `Launch`, `Editor`, `Store`, `autosave`); every path from the card to a write, rename or
+delete; going live from a file that did not open; what the details text can hold; the to-do list
+(`todo.py check`: well formed).
+
+Fixed:
+- **The demo could go live.** After lumap restarted itself in the middle of a show, `Launch::resumed`
+  was still set when the file did not open, and `LumapApp::new` put the show it starts with on the
+  projectors (before this change lumap ended there). `launch_with` drops it now.
+- **Quit without saving deleted the autosave.** After *Open the autosave* it is this editor's, so
+  "without saving" removed the only copy of a show whose own file does not open.
+  `give_up_autosaves` keeps every autosave while that file does not open.
+- **A show from a newer lumap was saved over without a question** once its autosave or an earlier
+  version was open: `parts_lost` says nothing of a file too new to open. `lost_by_saving_over` does,
+  so the existing question (*Save as a copy*) comes up.
+- An autosave set aside from *another* show this file held before is no longer offered as this one's.
+- The parser quotes the broken line, which could hold a home's address or a camera's password.
+  `parse_words` gives such a line by number only.
+
+To decide (lead or owner):
+- **Saving over a broken file of which no copy can be kept.** A save normally keeps what the file
+  held as an earlier version. It cannot when the broken file names a token, `smart_home` or
+  `safety_sources` and does not read, is not text, or cannot be read at all (locked: it may be whole).
+  The save goes ahead all the same and says so only afterwards. That is an existing promise of
+  `versions.rs` ("never stops a save"), but the card now leads people to it. Suggested: refuse to
+  save over a file that neither opens nor can be copied, and offer *Save as a copy*.
+- After *Open the autosave*, the next timed autosave (10 s) writes this window's state over that
+  autosave, as after *Recover*. Keep a copy first, or leave it?
+- "Which file am I saving to" is said once, on the status line, which goes after a few seconds; the
+  window title keeps the file's name with a `*`.
+- `doc.try_into()` errors in `repair.rs` may still quote one wrongly typed value.
+
+Judged by reading, for the lane to prove: the `way_out` closure should compile (`first` is not used
+after it); the one-time focus depends on the first frame; `Editor::recover` before `adopt_services`
+touches nothing the services bring.
+
+Run first:
+1. `cargo check -p lumap-core -p lumap-session -p lumap-app --all-features --tests`
+2. `cargo nextest run -p lumap-core --all-features -E 'test(a_line_that_may_be_private)'`
+3. `cargo nextest run -p lumap-session --all-features -E 'test(/newer_file|two_windows|the_newest_version_that_reads/)'`
+4. `cargo nextest run -p lumap-app --all-features -E 'test(/not_opened_tests|opening::tests|autosave_tests|newer_file_tests|startup_tests/)'`
+5. `cargo xtask docs` (`site/docs` is stale until then), then clippy for the three crates.
+
+Most likely not to compile or pass: `panels/start/not_opened.rs` (the closure in
+`horizontal_wrapped`); `not_opened_tests.rs` (label lookups, the details text, the status read after
+opening); `private_parts.rs`, the new test's line numbers, which rest on where `toml` puts its spans.

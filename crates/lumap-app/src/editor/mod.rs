@@ -164,7 +164,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let tell = Rc::clone(&told);
     clean_unsaved_scans(&settings);
     // With no show to go live with, the editor opens instead of the demo going live.
-    let launch_for_app = opening::launch_with(launch, &editor, &settings);
+    let launch_for_app = opening::launch_with(launch, &editor, not_opened.as_ref(), &settings);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("lumap")

@@ -243,6 +243,18 @@ fn work_given_up_is_not_offered_from_where_another_window_set_it_aside() {
 }
 
 #[test]
+fn an_autosave_given_up_stays_while_the_shows_own_file_does_not_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut mine, _theirs) = two_windows(dir.path());
+    let auto = autosave::autosave_path(&path);
+    assert!(mine.edit(|p| p.name = "all there is".into()));
+    mine.keep_unsaved();
+    std::fs::write(&path, "this is [not a show").unwrap();
+    mine.give_up_autosaves().remove_unless_on_offer(None);
+    assert_eq!(Project::load(&auto).unwrap().name, "all there is");
+}
+
+#[test]
 fn save_as_takes_this_windows_copies_away_from_the_file_it_had() {
     let dir = tempfile::tempdir().unwrap();
     let (path, mut mine, mut theirs) = two_windows(dir.path());
