@@ -75,7 +75,7 @@ fn two_camera_scan(main: &str, side: &str, freeze_at: Option<usize>) -> (ScanSes
             device: side.into(),
         },
         role: CameraRole::SecondView,
-        view: lumap_core::camview::CameraView::default(),
+        view: CameraView::default(),
         beam_dimming: false,
         looks_at: None,
     });

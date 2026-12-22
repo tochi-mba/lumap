@@ -200,7 +200,7 @@ pub struct ScanStore {
     /// How the show's cameras are set upright now.
     wanted: Wanted,
     /// Whether the main camera still sends the picture the scans were taken in.
-    fits: Fits,
+    pub(super) fits: Fits,
     /// Names the user gave found surfaces this session, by projector and place in its list.
     names: HashMap<(String, usize), String>,
     /// The found surfaces a person switched on or off for mapping, for as long as their scan is

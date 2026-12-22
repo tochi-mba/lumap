@@ -305,6 +305,7 @@
 "breath-pacer":["breath pacer","A flower of light that opens and closes to breathe along with. The controller's light, and a soft rumble, can follow it."],
 "keeping-room":["Keeping room","What the status bar says while lumap will bring this room back by itself after a restart."],
 "room-ambient":["Room ambient","The folded part of Perform's right side that holds the switch of the ambient scene."],
+"room-health":["Room health","One line in Ambient that says whether everything the room lives on still works: notifications, music, weather, Wi-Fi and the saved scene. When something stays away, it says what you can do."],
 "keep-the-room-running":["Keep the room running","Makes the room come back by itself when the computer restarts, with the show and the ambient scene on the wall."],
 "put-last-nights-show-back-on-the-wall":["Put last night's show back on the wall","The welcome page's button that opens last night's show with its projector windows, master, cue and ambient scene, checks the projector did not move, and never goes live by itself."],
 "watchdog":["watchdog","A guard inside lumap that starts it again if the picture stops."],

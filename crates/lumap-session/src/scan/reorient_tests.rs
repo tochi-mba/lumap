@@ -63,6 +63,7 @@ fn drawn() -> ScanData {
             median_sigma: 0.8,
             off_plane_fraction: 0.2,
             misread_fraction: 0.01,
+            samples: 400,
         }),
     });
     scan

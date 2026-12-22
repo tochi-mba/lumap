@@ -647,6 +647,7 @@ mod tests {
             beats: vec![1.0, 1.6, 2.2, 2.8, 3.4, 4.0, 4.62, 5.24, 5.86],
             per_bar: 3,
             sure: Some(0.8),
+            ..SongBeat::default()
         }
     }
 

@@ -44,7 +44,7 @@ fn a_copy_says_what_it_is_and_opens_as_a_show() {
         Project::from_toml(&text).unwrap()
     );
     assert_eq!(body_of(&file).unwrap(), text);
-    let read = Version::read(&file).unwrap();
+    let read = Version::read(&file).unwrap().unwrap();
     assert_eq!((read.at, read.why), (NOON / 1000, Why::Played));
     assert!(read.is_ours());
     // Nothing half-written is left beside it.

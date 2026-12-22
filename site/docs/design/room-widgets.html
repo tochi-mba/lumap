@@ -218,15 +218,17 @@ shown.</li>
 by name. They go in time with the song the computer is playing, or round by themselves when nothing plays. Untimed lines take four seconds each.</li>
 </ul>
 <h2 id="moon-and-sun-message-board-and-weather">Moon and sun, message board and weather <a class="heading-link" href="#moon-and-sun-message-board-and-weather" aria-label="Link to: Moon and sun, message board and weather"><span aria-hidden="true">#</span></a></h2>
-<p>Wall <a class="term" data-term="widget" href="widgets.html">widgets</a>: <em>Moon &amp; sun</em> works out sunrise and sunset for the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a>'s location (the
+<p>Wall widgets: <em>Moon &amp; sun</em> works out sunrise and sunset for the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a>'s location (the
 time zone's guess only when none is set). A <em>Message board</em> can be rewritten from the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone
 remote</a>'s Show tab, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/source/&lt;id&gt;/text</code> or <code>POST /api/widget/message</code> with <code>{&quot;text&quot;: ...}</code>
 (and <code>&quot;source&quot;: id</code> when there are several). The <em>Weather forecast</em> card shows what was typed until <em>Allow internet
 fetch (opt-in)</em> is on and a <em>Weather place</em> is typed: then it fetches the forecast for that place
-from the free Open-Meteo service every half hour, and says so plainly when it cannot. Two
-requests leave the computer: the place's name, as typed, goes to <code>geocoding-api.open-meteo.com</code>,
+from the free Open-Meteo service every half hour. When it cannot, the last forecast stays and
+says how old it is (<a href="widgets.html#when-a-widget-has-nothing-to-show">when a widget has nothing to
+show</a>). Two requests leave the computer: the place's name, as typed, goes to <code>geocoding-api.open-meteo.com</code>,
 which answers with its latitude and longitude; those, rounded to three decimals (about 100 m),
-go to <code>api.open-meteo.com</code> for the forecast. Nothing else is sent.</p>
+go to <code>api.open-meteo.com</code> for the forecast. The name is sent once, not every half hour. Nothing
+else is sent.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -237,7 +239,7 @@ go to <code>api.open-meteo.com</code> for the forecast. Nothing else is sent.</p
             <a class="prev" rel="prev" href="widgets.html"><span>Previous</span>Widgets</a>
             <a class="next" rel="next" href="clocks.html"><span>Next</span>Clocks</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20and%20studio%20widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-widgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20and%20studio%20widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-widgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

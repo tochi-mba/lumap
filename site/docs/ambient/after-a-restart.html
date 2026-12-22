@@ -181,6 +181,7 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#after-a-restart-keep-the-room-running">After a restart: keep the room running</a></li>
+          <li class="level-2"><a href="#a-room-that-runs-all-week">A room that runs all week</a></li>
           <li class="level-2"><a href="#the-next-evening">The next evening</a></li>
         </ul>
       </nav>
@@ -222,6 +223,22 @@ to the show file by themselves two seconds after the last change, when show mode
 when lumap closes, so a restart does not lose them. Only those values are written: an edit
 made before going live and not saved stays unsaved, and the master, blackout, surfaces and
 cues as they stand live are not saved.</p>
+<h2 id="a-room-that-runs-all-week">A room that runs all week <a class="heading-link" href="#a-room-that-runs-all-week" aria-label="Link to: A room that runs all week"><span aria-hidden="true">#</span></a></h2>
+<p>What the wall shows stays true for as long as the room runs, with nobody at the computer:</p>
+<ul>
+<li><strong>What stops is started again.</strong> lumap reads this computer's notifications, its song and its load,
+and holds the displays on, through small helper programs. One that ends or hangs is started again
+after 2 seconds, then 4, 8 and so on, up to every 5 minutes. A computer that slept for the night
+carries on in the morning.</li>
+<li><strong>What is old says so.</strong> A forecast from yesterday says <em>as of yesterday 14:20</em> and is drawn
+fainter. What is not known is <em>--</em> or not shown. An error is never put on the wall.</li>
+<li><strong>The room's scene is safe.</strong> If its saved file is damaged, lumap keeps the damaged file beside it
+(<code>ambient-room.unreadable.toml</code>) and brings the room back as it was the last time it started
+well.</li>
+</ul>
+<p>The top card in <strong><a class="term" data-term="ambient" href="room-switch.html">Ambient</a></strong> has one line for all this: <em>Room health: all well</em>. When something stays
+away it says instead how many things need a look, and for each what is missing and what you can do.
+While live, Perform and the <a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a> console show the line only when something is wrong.</p>
 <h2 id="the-next-evening">The next evening <a class="heading-link" href="#the-next-evening" aria-label="Link to: The next evening"><span aria-hidden="true">#</span></a></h2>
 <p>lumap remembers the show you had open. When it closes, and every minute while it runs, it notes
 the show, its projector windows, the master, the <a class="term" data-term="cue" href="../perform/cues.html">cue</a>, whether the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> was on and the

@@ -250,7 +250,7 @@ brings all of it back.</p>
 <thead><tr><th scope="col">WHEN</th><th scope="col">Comes from</th></tr></thead>
 <tbody>
 <tr><td>Notification</td><td>The phone remote's <code>/api/notify</code>, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/notify/&lt;topic&gt;</code>, the lab, or <em>Send test alert (for real)</em></td></tr>
-<tr><td>Cue <a class="term" data-term="go" href="../perform/cues.html">GO</a></td><td>A cue starting</td></tr>
+<tr><td>Cue <a class="term" data-term="go" href="../perform/cues.html">GO</a></td><td>A cue starting (one that another rule plays does not count, so rules never set each other off in a circle)</td></tr>
 <tr><td><a class="term" data-term="ambient" href="room-switch.html">Ambient</a> changes</td><td>The ambient scene coming onto or leaving the wall</td></tr>
 <tr><td>Camera zone, Hand <a class="term" data-term="gesture" href="../interactive/zones-and-gestures.html">gesture</a></td><td>Somebody coming into one of the camera's zones, or a hand gesture; nothing needs to be tied to it with Camera learn</td></tr>
 <tr><td>Controller button</td><td>A controller button press (not while a built-in game has the controller)</td></tr>
@@ -258,7 +258,7 @@ brings all of it back.</p>
 <tr><td>Sun event</td><td>Sunrise or sunset: today's real ones with <em>Follow real sun</em>, else 07:00 and 18:00</td></tr>
 <tr><td>Schedule</td><td>A weekday (or every day) at an hour and minute: once, on the nights the clocks change too. Missed by up to ten minutes because the computer slept, it runs on waking; later than that it waits for its next time</td></tr>
 <tr><td>Battery low</td><td>The laptop's or the linked phone's battery crossing below a percentage, off the charger (Windows)</td></tr>
-<tr><td>Wi-Fi lost</td><td>This computer's Wi-Fi dropping (Windows)</td></tr>
+<tr><td>Wi-Fi lost</td><td>This computer's Wi-Fi dropping (Windows, in any language). If the computer does not say how its Wi-Fi is, <em><a class="term" data-term="room-health" href="after-a-restart.html#a-room-that-runs-all-week">Room health</a></em> at the top of <strong>Ambient</strong> says so</td></tr>
 <tr><td>Room empty</td><td>Nobody moving for some minutes, while the camera watches (it needs a zone, or presence on)</td></tr>
 <tr><td>Someone comes in</td><td>Movement again in a room that was empty a minute or more</td></tr>
 <tr><td>Presence</td><td>The room's presence state turning active, greeting, resting or dark</td></tr>

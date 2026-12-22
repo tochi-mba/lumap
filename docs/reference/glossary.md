@@ -58,9 +58,9 @@ More about it: [The ambient scene](../ambient/room-switch.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Controllers](../rig/controllers.md), [Looks](../design/looks.md), [Widgets](../design/widgets.md), [Device status and now playing](../design/status-and-now-playing.md).
 
 <details>
-<summary>and 17 more</summary>
+<summary>and 18 more</summary>
 
-[Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -1293,9 +1293,9 @@ More about it: [Wi-Fi cameras](../rig/action-camera.md).
 Used on: [The camera](../rig/camera.md), [A phone as the camera](../rig/phone-camera.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Presence and the manual override](../ambient/presence.md), [Record the show](../perform/recording.md).
 
 <details>
-<summary>and 1 more</summary>
+<summary>and 2 more</summary>
 
-[The lab](../developers/lab.md).
+[Platforms](platforms.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2556,6 +2556,14 @@ More about it: [The ambient scene](../ambient/room-switch.md).
 
 Used on: [Atmospheres](../ambient/atmospheres.md), [The Perform console](../perform/console.md).
 
+### Room health
+
+One line in Ambient that says whether everything the room lives on still works: notifications, music, weather, Wi-Fi and the saved scene. When something stays away, it says what you can do.
+
+More about it: [Keep the room running](../ambient/after-a-restart.md#a-room-that-runs-all-week).
+
+Used on: [Widgets](../design/widgets.md), [Notifications on the wall](../ambient/notifications.md), [Automations](../ambient/automations.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
 ### Keep the room running
 
 Makes the room come back by itself when the computer restarts, with the show and the ambient scene on the wall.
@@ -2984,7 +2992,14 @@ The bar across the top of the screen in show mode.
 
 More about it: [Go live](../perform/go-live.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [Style packs](../design/style-packs.md), [The ambient scene](../ambient/room-switch.md), [Atmospheres](../ambient/atmospheres.md), [Setlists](../perform/setlists.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Style packs](../design/style-packs.md), [The ambient scene](../ambient/room-switch.md), [Atmospheres](../ambient/atmospheres.md), [Keep the room running](../ambient/after-a-restart.md), [Setlists](../perform/setlists.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[What's new in lumap 0.16](whats-new/0-16.md).
+
+</details>
 
 ### setlist
 
