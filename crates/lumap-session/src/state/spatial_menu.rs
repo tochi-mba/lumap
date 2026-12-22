@@ -15,8 +15,7 @@ use lumap_core::spatial_menu::{
 };
 use lumap_core::undo::Command as UndoCommand;
 use lumap_core::widget_controls::{
-    read_widget_control_prefs, write_widget_control_prefs, WallTransportHud, WidgetActionKind,
-    WidgetControlDeck, WidgetControlPrefs,
+    WallTransportHud, WidgetActionKind, WidgetControlDeck, WidgetControlPrefs,
 };
 use lumap_sources::live_input::gamepad::GamepadSource;
 use std::collections::HashMap;
@@ -79,23 +78,6 @@ pub(super) fn set_persisted_configs(
         st.config = menu;
         st.wall_buttons = buttons;
     });
-}
-
-impl Editor {
-    /// Current per-widget control preferences (primary ring vs `Arrange...` sub-ring).
-    #[must_use]
-    pub fn widget_control_prefs(&self) -> WidgetControlPrefs {
-        read_widget_control_prefs(&self.project)
-    }
-
-    /// Updates per-widget control preferences in `project.extra` and `ambient-room.toml` (zero schema bump).
-    pub fn edit_widget_control_prefs(&mut self, f: impl FnOnce(&mut WidgetControlPrefs)) {
-        let mut prefs = self.widget_control_prefs();
-        f(&mut prefs);
-        write_widget_control_prefs(&mut self.project, &prefs);
-        self.keep_room_ambient();
-        self.dirty = true;
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -768,11 +750,7 @@ impl Editor {
     /// Builds a [`WidgetControlDeck`] for `target`, reflecting live playback/timer/chime state.
     #[must_use]
     pub fn deck_for_menu_target(&self, target: &MenuTargetKind) -> Option<WidgetControlDeck> {
-        lumap_core::widget_controls::deck_for_menu_target(
-            &self.project,
-            target,
-            &self.widget_control_prefs(),
-        )
+        lumap_core::widget_controls::deck_for_menu_target(&self.project, target)
     }
 
     /// Executes a semantic [`WidgetActionKind`] on `target` with calm 1.5 s HUD and live spatial audio.

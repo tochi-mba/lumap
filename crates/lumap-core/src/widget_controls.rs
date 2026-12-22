@@ -589,12 +589,12 @@ impl WidgetControlDeck {
     }
 }
 
-/// Builds a [`WidgetControlDeck`] directly from a [`Project`] and [`MenuTargetKind`].
+/// Builds a [`WidgetControlDeck`] directly from a [`Project`] and [`MenuTargetKind`]. Every
+/// item of a kind has the same buttons: an order stored in a file is ignored.
 #[must_use]
 pub fn deck_for_menu_target(
     project: &Project,
     target: &MenuTargetKind,
-    prefs: &WidgetControlPrefs,
 ) -> Option<WidgetControlDeck> {
     let (id, title, surf) = (target.item_id()?, target.title(), target.surface_id());
     let (k, st) = match target {
@@ -626,7 +626,8 @@ pub fn deck_for_menu_target(
         }
         MenuTargetKind::EmptyWall { .. } => return None,
     };
-    Some(deck_for_kind(k, id, title, surf, st, prefs))
+    let prefs = WidgetControlPrefs::default();
+    Some(deck_for_kind(k, id, title, surf, st, &prefs))
 }
 
 /// Builds live [`WidgetControlState`] from a `Project` ambient piece and its underlying source.
@@ -773,7 +774,8 @@ fn to_menu_item(a: &WidgetControlAction, hotkey: Option<GamepadButtonId>) -> Men
     }
 }
 
-/// Customizable per-widget primary-ring action order (zero `SCHEMA_VERSION` bump).
+/// An order of a widget's buttons that a show or room file may hold. lumap has no control for
+/// it and no menu follows it; it is read only so that saving never drops it from the file.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WidgetControlPrefs {
@@ -806,16 +808,6 @@ impl WidgetControlPrefs {
             }
         }
         Self { primary_order: out }
-    }
-
-    /// Sets or clears the primary action order for `kind`.
-    pub fn set_primary_actions(&mut self, kind: WidgetControlKind, ids: Vec<String>) {
-        if ids.is_empty() {
-            self.primary_order.remove(&kind);
-        } else {
-            self.primary_order.insert(kind, ids);
-            *self = self.sanitised();
-        }
     }
 }
 

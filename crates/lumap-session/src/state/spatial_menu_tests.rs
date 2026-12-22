@@ -89,3 +89,95 @@ fn menu_pauses_cleanly_during_show_mode() {
     assert!(snap.paused_for_show);
     assert!(!snap.menu_open);
 }
+
+/// A room with a clock and a plain colour on its walls.
+const ROOM: &str = r#"
+schema_version = 2
+name = "room"
+
+[[outputs]]
+id = "o"
+width = 1280
+height = 720
+
+[[sources]]
+id = "time"
+kind = "clock"
+
+[[sources]]
+id = "red"
+kind = "solid"
+color = [1.0, 0.0, 0.0, 1.0]
+
+[[surfaces]]
+id = "wall"
+output = "o"
+source = "red"
+
+[[ambient.pieces]]
+id = "clock"
+surface = "wall"
+source = "time"
+
+[[ambient.pieces]]
+id = "colour"
+surface = "wall"
+source = "red"
+"#;
+
+/// An order of buttons only a hand-written file could hold: no lumap ever offered to set one.
+const STORED_ORDER: &str = r#"
+[widget_control_prefs.primary_order]
+clock = ["toggle_24h", "remove"]
+generic_piece = ["remove"]
+"#;
+
+#[test]
+fn an_order_of_buttons_left_in_a_file_is_ignored_and_the_file_still_opens() {
+    let open = |text: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("show.lumap.toml");
+        std::fs::write(&path, text).unwrap();
+        let mut ed = Editor::open(&path).unwrap();
+        let said = ed.status.clone();
+        ed.set_spatial_menu_enabled(true);
+        (dir, ed, said)
+    };
+    let (_plain_dir, mut plain, plain_said) = open(ROOM);
+    let (_old_dir, mut old, old_said) = open(&format!("{ROOM}{STORED_ORDER}"));
+    assert_eq!(old_said, plain_said, "nothing is said about the old value");
+
+    let phone = |ed: &Editor| -> Vec<_> {
+        let items = ed.remote_wall_items();
+        items.into_iter().map(|i| i.widget_deck.unwrap()).collect()
+    };
+    assert_eq!(phone(&plain).len(), 2);
+    assert_eq!(phone(&old), phone(&plain), "the phone's list");
+
+    for (id, first) in [("clock", "chime_mute"), ("colour", "show_hide")] {
+        let on_the_wall = |ed: &mut Editor| {
+            let target = MenuTargetKind::AmbientPiece {
+                id: id.into(),
+                label: id.into(),
+                surface_id: "wall".into(),
+                anchor: [0.5, 0.5],
+                visible: true,
+            };
+            let _ = ed.tick_spatial_menu_with(&SpatialMenuTickInput {
+                dt_ms: 16,
+                now_s: 1.0,
+                open_target: Some(target),
+                ..Default::default()
+            });
+            let snap = ed.spatial_menu_snapshot();
+            assert!(snap.menu_open);
+            snap.active_deck.unwrap()
+        };
+        let deck = on_the_wall(&mut old);
+        assert_eq!(deck.primary_actions[0].id, first);
+        assert_eq!(deck, on_the_wall(&mut plain), "the menu on the wall");
+    }
+
+    // The old value is left in the file: only the menus stopped reading it.
+    assert!(old.project.to_toml().unwrap().contains("toggle_24h"));
+}

@@ -19,7 +19,7 @@ use lumap_core::arcade::player_rgb;
 use lumap_core::project::SourceKind;
 use lumap_core::spatial_grab::{GrabTarget, SpatialSoundEvent};
 use lumap_core::spatial_menu::MenuTargetKind;
-use lumap_core::widget_controls::{deck_for_menu_target, WidgetControlPrefs};
+use lumap_core::widget_controls::deck_for_menu_target;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, OnceLock};
 use wall_actions::{edit_piece, now_unix_secs};
@@ -176,18 +176,17 @@ impl Editor {
     #[must_use]
     pub fn remote_wall_items(&self) -> Vec<RemoteWallItem> {
         let mut out = Vec::new();
-        let prefs = self.widget_control_prefs();
         let name_of = |sid: &str| {
             self.project
                 .surface(sid)
                 .map_or_else(|| sid.to_string(), surface_display_name)
         };
         for (idx, piece) in self.project.ambient.pieces.iter().enumerate() {
-            out.push(self.piece_wall_item(idx, piece, &prefs, &name_of));
+            out.push(self.piece_wall_item(idx, piece, &name_of));
         }
-        self.collect_follower_items(&prefs, &name_of, &mut out);
-        self.collect_pin_items(&prefs, &name_of, &mut out);
-        self.collect_button_and_companion_items(&prefs, &name_of, &mut out);
+        self.collect_follower_items(&name_of, &mut out);
+        self.collect_pin_items(&name_of, &mut out);
+        self.collect_button_and_companion_items(&name_of, &mut out);
         out
     }
 
@@ -195,7 +194,6 @@ impl Editor {
         &self,
         idx: usize,
         piece: &lumap_core::project::Piece,
-        prefs: &WidgetControlPrefs,
         name_of: &impl Fn(&str) -> String,
     ) -> RemoteWallItem {
         let src_kind = self.project.source(&piece.source).map(|s| &s.kind);
@@ -243,14 +241,13 @@ impl Editor {
                 Some(SourceKind::Clock { .. }) => Some("clock".into()),
                 _ => None,
             },
-            widget_deck: deck_for_menu_target(&self.project, &target, prefs),
+            widget_deck: deck_for_menu_target(&self.project, &target),
             ..RemoteWallItem::default()
         }
     }
 
     fn collect_follower_items(
         &self,
-        prefs: &WidgetControlPrefs,
         name_of: &impl Fn(&str) -> String,
         out: &mut Vec<RemoteWallItem>,
     ) {
@@ -284,7 +281,7 @@ impl Editor {
                 locked: pinned,
                 anchor: Some([0.5, 0.5]),
                 widget_kind: Some("follower".into()),
-                widget_deck: deck_for_menu_target(&self.project, &target, prefs),
+                widget_deck: deck_for_menu_target(&self.project, &target),
                 status_pills: vec![
                     "Follower".into(),
                     if pinned { "Pinned" } else { "Auto-follow" }.into(),
@@ -294,12 +291,7 @@ impl Editor {
         }
     }
 
-    fn collect_pin_items(
-        &self,
-        prefs: &WidgetControlPrefs,
-        name_of: &impl Fn(&str) -> String,
-        out: &mut Vec<RemoteWallItem>,
-    ) {
+    fn collect_pin_items(&self, name_of: &impl Fn(&str) -> String, out: &mut Vec<RemoteWallItem>) {
         let now_unix = now_unix_secs();
         for pin in self
             .project
@@ -343,7 +335,7 @@ impl Editor {
                 pin_zone: pin.zone.clone(),
                 pin_timer_secs: rem,
                 widget_kind: Some("memory_pin".into()),
-                widget_deck: deck_for_menu_target(&self.project, &target, prefs),
+                widget_deck: deck_for_menu_target(&self.project, &target),
                 ..RemoteWallItem::default()
             });
         }
@@ -351,7 +343,6 @@ impl Editor {
 
     fn collect_button_and_companion_items(
         &self,
-        prefs: &WidgetControlPrefs,
         name_of: &impl Fn(&str) -> String,
         out: &mut Vec<RemoteWallItem>,
     ) {
@@ -378,7 +369,7 @@ impl Editor {
                 status_pills: pills,
                 button_enabled: Some(btn.enabled),
                 widget_kind: Some("wall_button".into()),
-                widget_deck: deck_for_menu_target(&self.project, &target, prefs),
+                widget_deck: deck_for_menu_target(&self.project, &target),
                 ..RemoteWallItem::default()
             });
         }

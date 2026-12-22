@@ -80,8 +80,8 @@ it at anybody's eyes, and do not look into the projector's lens.
   On the phone they are **Back to the middle**, **Keep the light on**, **Pick up and move**
   and **Pin a note here**.
 - *Gyro sensitivity* of the menu on the wall changes nothing and is being removed (to-do
-  `menu-the-dead-gyro-slider-goes`). A stored choice of a widget's menu buttons that nobody can
-  reach goes too (`menu-the-hidden-widget-buttons-setting-goes`). If a setting under *How the
+  `menu-the-dead-gyro-slider-goes`). A stored choice of a widget's menu buttons that nobody could
+  reach is ignored now: every widget of a kind has the same buttons. If a setting under *How the
   pointer moves* on the phone changes nothing, that is new: write it down.
 - The to-dos this sheet named when it was written (`phone-gyro-pointer-and-touchpad`,
   `phone-wall-inventory-and-item-menu`, `spatial-widget-and-media-controls`) are not in `todo/`
