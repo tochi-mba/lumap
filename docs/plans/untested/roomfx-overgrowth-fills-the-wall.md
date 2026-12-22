@@ -51,7 +51,7 @@ cover the wall solidly.
 
 ## Least sure of
 
-- The number bars in the tests: over 20 segments in each ten-second age band and over half the
+- The number bars in the tests: over 10 segments in each ten-second age band and over half the
   squares covered at 120 s (64 % in the frames, counted by light and not by segment ends), and,
   at full strength, over 1000 places reused and over half of `SEGMENTS` alive.
 - `covered` in the tests and the full-strength test: never compiled.
@@ -61,3 +61,55 @@ cover the wall solidly.
 
 - Withering over about 2 s when the look is taken off (outside `vines.rs`).
 - A new Library tile picture, if the present one shows the old look.
+
+## Second reading 2026-12-22
+
+Read, not built or run. `vines.rs` here is the file as last edited at 14:55, before the frames above
+were filmed; only the tests were edited after that.
+
+Checked by reading: every name, type, cast and borrow in both files; the callers
+(`crates/lumap-session/src/room/nature.rs`); the cost and the light.
+
+- Cost: `survey` goes over the segments once a frame, as `brush` and `render` already did. Adding
+  a segment takes a place from the `free` list and looks nothing over; a sprout looks at no more
+  than six segments, four sprouts a frame at most. Nothing is quadratic. Milliseconds: not timed.
+- Flash: no new pulse. A segment comes up over 0.4 s and withers over at least 10 s, lives differ
+  from vine to vine, and the ripple is under half a cycle a second. The bloom on the beat (32
+  places of up to 2200) is as it was. No flash counter was run over it.
+
+The numbers in the tests were tried on a throwaway JavaScript port of the simulation (not in the
+repository; no rendering, `f64` sums, so not the same plant as the Rust one). Over 40 other seeds,
+two minutes at 0.75:
+
+| | bar | lowest | middle |
+|---|---|---|---|
+| segments alive at 10 s | 1100 | 1271 | 1656 |
+| oldest segment, worst frame from 60 s | was 40 s, now 30 s | 36 s | 45 s |
+| fewest in a ten-second age band | was 20, now 10 | 29 | 148 |
+| share of squares covered at 120 s | 0.5 | 0.58 | 0.69 |
+
+At full strength on the beat (5 seeds) about 4000 places were reused, against the bar of 1000.
+
+Fixed, tests only:
+
+- `the_wall_fills_and_then_breathes` took a segment's age from before the step, but the step moves
+  the clock on first and may reuse a place in the frame its segment is gone. It would have failed:
+  in the port about half of the reuses were such ones.
+- The two bars above that left little or no margin.
+- `a_month_on_it_grows_as_it_did_at_first` rested on place 0 being taken again within 80 s; the
+  free list gives place 0 last. It now counts what has grown since.
+
+Left open: the frame time with the plant full; whether it looks full enough on film (an open net,
+about two thirds of the squares); the 2 s wither when the look is taken off, which the to-do asks
+for, so the to-do is not finished by this change.
+
+For the lane, first:
+
+1. `cargo clippy -p lumap-vision --all-targets -- -D warnings`
+2. `cargo nextest run -p lumap-vision -E 'test(/room_fx::vines/)'`
+3. `LUMAP_VINES_DUMP=<folder> cargo test --release -p lumap-vision --lib measure_two -- --ignored --nocapture`
+4. `cargo xtask docs`, and commit the pages it writes.
+
+Most likely to fail to compile: `covered` in `vines_tests.rs` (`u32` index sums and the closures over
+`&u32`); `ages` there (a private method called through a filter's `&&Seg`); `segments()` in `vines.rs`
+(a closure over `self` in a returned iterator, which needs edition 2021 captures).
