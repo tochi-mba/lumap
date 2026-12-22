@@ -31,6 +31,7 @@ A film starts again at its end
 A light you changed
 Controllers match this light
 Match this light again
+Light settings
 How bright a light looks
 How gently a light fades
 The controllers glow as this light does

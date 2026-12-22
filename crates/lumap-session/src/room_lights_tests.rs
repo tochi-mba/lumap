@@ -32,7 +32,9 @@ fn the_controllers_take_the_lights_colour_level_and_flicker() {
     let (first, owner) = hand(&mut e, 0.0);
     assert_eq!(owner, "Wall light");
     assert!(first[0] > first[1] && first[1] > first[2], "{first:?}");
-    let levels: Vec<u8> = (0..60).map(|i| hand(&mut e, f64::from(i) / 20.0).0[0]).collect();
+    let levels: Vec<u8> = (0..60)
+        .map(|i| hand(&mut e, f64::from(i) / 20.0).0[0])
+        .collect();
     let (low, high) = (levels.iter().min().unwrap(), levels.iter().max().unwrap());
     assert!(high - low > 8, "it flickers: {levels:?}");
     // Turned down on the wall, turned down in the hand.
@@ -81,7 +83,10 @@ fn the_lights_hear_of_the_evening_and_of_reduced_motion() {
     let warmth = e.sources.light_room().night_warmth.unwrap();
     // The same warmth the picture is tinted with.
     let laid = e.effective_project_for_night().unwrap().night_mode.warmth;
-    assert!(warmth > 0.0 && (warmth - laid).abs() < 0.01, "{warmth} {laid}");
+    assert!(
+        warmth > 0.0 && (warmth - laid).abs() < 0.01,
+        "{warmth} {laid}"
+    );
     e.hold_lights_still(true);
     e.poll_sources(true);
     let room = e.sources.light_room();

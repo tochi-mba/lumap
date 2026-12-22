@@ -10,7 +10,9 @@ use crate::borrow_colour_src::{
 use crate::last_light_src::{is_last_light_source, LastLightSource};
 use crate::light_shapes::{outline_of, project_night, LightRoom, ShapedLight};
 use crate::{Frame, FrameSource};
-use lumap_core::lamps::{kelvin_to_rgb, LightSettings, LightShape, MAX_SOFT_EDGE_PCT, MAX_WARMTH_K};
+use lumap_core::lamps::{
+    kelvin_to_rgb, LightSettings, LightShape, MAX_SOFT_EDGE_PCT, MAX_WARMTH_K,
+};
 use lumap_core::project::{Project, SourceKind};
 use std::sync::Arc;
 

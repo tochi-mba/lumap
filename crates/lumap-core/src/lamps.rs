@@ -405,7 +405,9 @@ impl LightSettings {
             let slide = (night / 0.5).min(1.0);
             kelvin += (kelvin.min(NIGHT_WARMTH_K) - kelvin) * slide;
         }
-        let far = (kelvin * clean.shape.far_ratio()).max(MIN_WARMTH_K).min(kelvin);
+        let far = (kelvin * clean.shape.far_ratio())
+            .max(MIN_WARMTH_K)
+            .min(kelvin);
         Burn {
             level,
             hot: kelvin_to_rgb(kelvin).map(decode),

@@ -38,7 +38,10 @@ fn a_second_press_takes_it_off_and_a_third_keeps_what_was_set() {
     let before = source_of(&e, "logo");
     press_tile(&mut e, &canvas, &mut lib, LAMP);
     let lamp = source_of(&e, "logo");
-    assert!(e.set_param(&format!("/source/{lamp}/warmth"), ParamValue::Number(2000.0)));
+    assert!(e.set_param(
+        &format!("/source/{lamp}/warmth"),
+        ParamValue::Number(2000.0)
+    ));
     e.commit();
     press_tile(&mut e, &canvas, &mut lib, LAMP);
     assert_eq!(source_of(&e, "logo"), before, "off again");

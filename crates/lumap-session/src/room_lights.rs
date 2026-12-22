@@ -147,9 +147,9 @@ impl Editor {
     /// The colour of the light the controllers match at `time_s`, or `None` when they have their
     /// own light. Called once a frame: it notices the light leaving the wall and the lamp being
     /// set to something else.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub(crate) fn matched_lamp(&mut self, time_s: f64) -> Option<[u8; 3]> {
-        let found = matched_light(&self.project).map(|(id, color, light)| (id.to_string(), color, light));
+        let found =
+            matched_light(&self.project).map(|(id, color, light)| (id.to_string(), color, light));
         let Some((id, color, light)) = found else {
             self.match_light_again();
             return None;

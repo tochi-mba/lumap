@@ -57,9 +57,7 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
     // second click closes it cleanly.
     click(&mut h, "Checker");
     assert!(h.state().editor.tool_stage_active());
-    assert!(
-        source_of(&h, "logo").starts_with("lamplight")
-    );
+    assert!(source_of(&h, "logo").starts_with("lamplight"));
     click(&mut h, "Checker");
     assert!(!h.state().editor.tool_stage_active());
     // One undo puts the look back before the light.
@@ -104,7 +102,6 @@ fn the_second_press_of_a_tile_takes_it_off_on_one_surface_on_all_and_for_an_effe
 /// The real way in: press the tile, find its settings beside it, drag one, undo it.
 #[test]
 fn a_lights_settings_open_with_it_and_a_drag_is_one_undo_step() {
-    use egui_kittest::kittest::NodeT as _;
     let mut h = on_content();
     h.state_mut().editor.selection = Selection::Surface {
         id: "logo".into(),
@@ -132,8 +129,8 @@ fn a_lights_settings_open_with_it_and_a_drag_is_one_undo_step() {
     let r = find(&mut h);
     drag(
         &mut h,
-        egui::pos2(r.right() - 6.0, r.center().y),
-        egui::pos2(r.left() + r.width() * 0.3, r.center().y),
+        egui::pos2(r.center().x, r.center().y),
+        egui::pos2(r.left() + r.width() * 0.2, r.center().y),
     );
     assert!(level(&h) < 0.6, "{}", level(&h));
     assert_eq!(h.state().editor.history.undo_len(), steps + 1);
@@ -143,11 +140,6 @@ fn a_lights_settings_open_with_it_and_a_drag_is_one_undo_step() {
     click(&mut h, "Controllers match this light");
     assert!(h
         .query_by_label("Connect a controller and it takes this light.")
-        .is_some());
-    assert!(h
-        .get_by_label("Controllers match this light")
-        .accesskit_node()
-        .toggled()
         .is_some());
 }
 

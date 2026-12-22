@@ -63,9 +63,21 @@ fn brightness_warmth_and_softness_answer_at_their_addresses_and_stay_in_range() 
     let mut p = with_light("lamp", LightSettings::new(LightShape::Lamplight));
     assert_eq!(number(&p, "/source/lamp/warmth"), 2700.0);
     assert_eq!(number(&p, "/source/lamp/softness"), 0.5);
-    assert!(send(&mut p, "/source/lamp/brightness", ParamValue::Number(7.0)));
-    assert!(send(&mut p, "/source/lamp/warmth", ParamValue::Number(-1.0)));
-    assert!(send(&mut p, "/source/lamp/softness", ParamValue::Number(0.25)));
+    assert!(send(
+        &mut p,
+        "/source/lamp/brightness",
+        ParamValue::Number(7.0)
+    ));
+    assert!(send(
+        &mut p,
+        "/source/lamp/warmth",
+        ParamValue::Number(-1.0)
+    ));
+    assert!(send(
+        &mut p,
+        "/source/lamp/softness",
+        ParamValue::Number(0.25)
+    ));
     assert_eq!(number(&p, "/source/lamp/brightness"), 1.0);
     assert_eq!(number(&p, "/source/lamp/warmth"), 1800.0);
     assert_eq!(number(&p, "/source/lamp/softness"), 0.25);
@@ -84,7 +96,11 @@ fn a_cue_stores_a_light_and_puts_it_back() {
     for address in crate::cues::live_addresses(&p) {
         assert!(stored.contains_key(&address), "{address}");
     }
-    assert!(send(&mut p, "/source/lamp/brightness", ParamValue::Number(0.1)));
+    assert!(send(
+        &mut p,
+        "/source/lamp/brightness",
+        ParamValue::Number(0.1)
+    ));
     for (address, value) in stored {
         assert!(send(&mut p, &address, value), "{address}");
     }

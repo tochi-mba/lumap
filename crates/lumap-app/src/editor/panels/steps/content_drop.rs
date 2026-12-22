@@ -6,8 +6,7 @@ use super::super::super::handles::{contains, handles, Mapping};
 use super::super::super::{Editor, Selection};
 use super::super::{describe, Actions, PanelState};
 use super::content::{
-    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, PATTERNS,
-    SPOUT_FOLD,
+    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, PATTERNS, SPOUT_FOLD,
 };
 pub(super) use super::content_features::{draw_scope_tag, filters, more_looks_toggle};
 use super::content_previews::pattern_preview;
@@ -233,14 +232,7 @@ fn render_light_group(
     let mut clicked = None;
     crate::theme::section_header(ui, &format!("Light ({count})"));
     grid(ui, |ui| {
-        super::lights_ui::tiles(
-            ui,
-            editor,
-            &mut state.library,
-            menu,
-            &mut clicked,
-            &lights,
-        );
+        super::lights_ui::tiles(ui, editor, &mut state.library, menu, &mut clicked, &lights);
         if let Some(i) = window {
             window_light_tile(ui, editor, &mut state.library, menu, &mut clicked, i);
         }
@@ -945,7 +937,12 @@ mod tests {
             panic!("missing logo surface");
         };
         // Press a light -> active on logo, second press restores orig_logo even after another edit.
-        press_tile(&mut e, &canvas, &mut lib, Tile::Light(LightShape::Lamplight));
+        press_tile(
+            &mut e,
+            &canvas,
+            &mut lib,
+            Tile::Light(LightShape::Lamplight),
+        );
         let (active, surf) = crate::editor::panels::steps::library_menu::active_tile_for_targets(
             &e,
             &["logo".into()],
@@ -953,7 +950,12 @@ mod tests {
         assert_eq!(active, Some(Tile::Light(LightShape::Lamplight)));
         assert_eq!(surf.as_deref(), Some("logo"));
         e.edit(|p| p.master = 0.5);
-        press_tile(&mut e, &canvas, &mut lib, Tile::Light(LightShape::Lamplight));
+        press_tile(
+            &mut e,
+            &canvas,
+            &mut lib,
+            Tile::Light(LightShape::Lamplight),
+        );
         assert_eq!(
             e.project.surface("logo").map(|s| s.source.as_str()),
             Some(orig_logo.as_str())

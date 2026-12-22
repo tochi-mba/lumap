@@ -267,7 +267,7 @@ pub(in crate::editor::panels) fn card(ui: &mut egui::Ui, editor: &mut Editor, id
     let ids = chosen(editor, id);
     crate::theme::card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(light.shape.label()).strong());
+        ui.label(RichText::new("Light settings").strong());
         ui.label(RichText::new(light.shape.blurb()).weak().small());
         if ids.len() > 1 {
             ui.label(RichText::new(format!("Changes {} lights together.", ids.len())).small());
@@ -315,8 +315,9 @@ pub(in crate::editor::panels) fn card(ui: &mut egui::Ui, editor: &mut Editor, id
 
 fn controllers(ui: &mut egui::Ui, editor: &mut Editor, id: &str, light: LightSettings) {
     let mut on = light.match_controllers;
-    let r = crate::theme::toggle(ui, &mut on, MATCH_LIGHT)
-        .on_hover_text("A controller in the hand glows in this light's colour and flickers with it.");
+    let r = crate::theme::toggle(ui, &mut on, MATCH_LIGHT).on_hover_text(
+        "A controller in the hand glows in this light's colour and flickers with it.",
+    );
     if r.changed() {
         let source = id.to_string();
         editor.edit_named(MATCH_LIGHT, |p| {

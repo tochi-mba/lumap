@@ -78,7 +78,10 @@ pub fn shown_aspect(project: &Project, source: &str) -> Option<f64> {
 
 /// The largest surface that shows `source`, and how many times as wide as it is tall it is: the
 /// one a picture is drawn for (see [`shown_aspect`]).
-pub(crate) fn largest_showing<'a>(project: &'a Project, source: &str) -> Option<(&'a Surface, f64)> {
+pub(crate) fn largest_showing<'a>(
+    project: &'a Project,
+    source: &str,
+) -> Option<(&'a Surface, f64)> {
     project
         .surfaces
         .iter()

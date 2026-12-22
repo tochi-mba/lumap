@@ -51,7 +51,11 @@ fn every_light_is_bright_inside_and_black_before_the_edge_of_any_place() {
     for shape in LightShape::OFFERED {
         for aspect in PLACES {
             let f = lit(shape, aspect, 1.0).frame(3.0);
-            assert!(brightest(&f)[0] > 200, "{shape:?} {aspect}: {:?}", brightest(&f));
+            assert!(
+                brightest(&f)[0] > 200,
+                "{shape:?} {aspect}: {:?}",
+                brightest(&f)
+            );
             assert!(border_is_black(&f), "{shape:?} {aspect}");
             assert!(f.rgba.chunks_exact(4).all(|p| p[3] == 255));
         }
@@ -78,7 +82,9 @@ fn a_dim_light_spreads_its_steps_instead_of_showing_bands() {
     // Along the ramp from the left edge, neighbours go back and forth between two steps: a
     // banded ramp only ever climbs.
     let row = i64::from(f.height / 2);
-    let reds: Vec<u8> = (0..i64::from(f.width / 3)).map(|x| f.pixel(x, row)[0]).collect();
+    let reds: Vec<u8> = (0..i64::from(f.width / 3))
+        .map(|x| f.pixel(x, row)[0])
+        .collect();
     let falls = reds.windows(2).filter(|p| p[1] < p[0]).count();
     assert!(falls > 10, "{falls} in {reds:?}");
     assert!(reds.windows(2).all(|p| p[1].abs_diff(p[0]) <= 1));
@@ -148,13 +154,22 @@ fn a_dragged_corner_gives_the_light_its_new_shape() {
     };
     set.poll();
     let before = shape(&set);
-    p.surface_mut("wall-left").unwrap().warp =
-        WarpKind::Quad(Quad::from_rect(0.4, 0.1, 0.1, 0.8));
+    p.surface_mut("wall-left").unwrap().warp = WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(0.4, 0.1),
+            Vec2::new(0.5, 0.1),
+            Vec2::new(0.5, 0.9),
+            Vec2::new(0.4, 0.9),
+        ],
+    });
     set.sync(&p);
     set.poll();
     let after = shape(&set);
     let wanted = crate::shown_aspect(&p, "lamp").unwrap();
-    assert!((after - wanted).abs() < 0.02, "{before} then {after}, not {wanted}");
+    assert!(
+        (after - wanted).abs() < 0.02,
+        "{before} then {after}, not {wanted}"
+    );
 }
 
 #[test]
@@ -164,7 +179,11 @@ fn a_light_opens_lit_and_a_new_setting_reaches_the_content_thread() {
     set.enable_content_thread();
     set.poll_now();
     let lamp = set.frame("lamp").unwrap().clone();
-    assert_eq!(lamp.pixel(0, 0)[..3], [0; 3], "never one frame of a flat white");
+    assert_eq!(
+        lamp.pixel(0, 0)[..3],
+        [0; 3],
+        "never one frame of a flat white"
+    );
     // Only the light's own setting changes: no source, surface or projector does.
     LightSettings {
         brightness: 0.2,
@@ -190,9 +209,7 @@ fn the_evening_warms_the_light_and_leaves_no_brown_on_the_wall() {
         let source = brightest(&light.frame(0.0));
         // What the renderer lays over the whole picture in the evening.
         let tint = evening_tint(1.0);
-        let wall = |p: [u8; 3]| -> [f32; 3] {
-            std::array::from_fn(|c| f32::from(p[c]) * tint[c])
-        };
+        let wall = |p: [u8; 3]| -> [f32; 3] { std::array::from_fn(|c| f32::from(p[c]) * tint[c]) };
         let (was, now) = (wall(plain), wall(source));
         // 2200 K lamplight: green over red a little more than a half. Tinted, it was brown.
         let green = |p: [f32; 3]| p[1] / p[0];

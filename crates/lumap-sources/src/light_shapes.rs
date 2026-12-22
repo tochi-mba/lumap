@@ -154,10 +154,7 @@ impl Falloff {
                 let q = 1.0 + (x * x + low * low) / spread;
                 let rim = oval.sqrt();
                 let pull = 1.5 * q.powf(-1.75) * rim / spread;
-                return (
-                    q.powf(-1.5) * oval,
-                    [pull * x, pull * low / 1.2],
-                );
+                return (q.powf(-1.5) * oval, [pull * x, pull * low / 1.2]);
             }
             LightShape::PictureLight => {
                 let down = (v + 1.0) / 2.0;
@@ -175,12 +172,7 @@ impl Falloff {
 }
 
 impl Field {
-    fn new(
-        light: LightSettings,
-        aspect: Option<f64>,
-        outline: &[Vec<Vec2>],
-        side: u32,
-    ) -> Self {
+    fn new(light: LightSettings, aspect: Option<f64>, outline: &[Vec<Vec2>], side: u32) -> Self {
         let aspect = aspect.filter(|a| a.is_finite() && *a > 0.0).unwrap_or(1.0);
         let (width, height) = crate::size_at_aspect(aspect, side);
         let lit = aspect.clamp(1.0 / LONGEST, LONGEST);
@@ -460,9 +452,9 @@ impl ShapedLight {
                 return Arc::clone(frame);
             }
         }
-        let field = self.field.get_or_insert_with(|| {
-            Field::new(self.light, self.aspect, &self.outline, self.side)
-        });
+        let field = self
+            .field
+            .get_or_insert_with(|| Field::new(self.light, self.aspect, &self.outline, self.side));
         let alpha = (self.color[3].clamp(0.0, 1.0) * 255.0).round() as u8;
         let frame = Arc::new(paint(field, &next, alpha));
         self.drawn = Some((next, Arc::clone(&frame)));

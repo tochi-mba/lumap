@@ -356,7 +356,9 @@ mod tests {
     #[test]
     fn the_priority_badge_names_every_owner_in_order() {
         let text = priority_text();
-        assert!(text.contains("Blackout > Game > Notification > Wall light > Show > Ambient > Manual"));
+        assert!(
+            text.contains("Blackout > Game > Notification > Wall light > Show > Ambient > Manual")
+        );
         for tile in LampTile::ALL {
             let expected = crate::terms::all()
                 .iter()
