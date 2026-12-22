@@ -352,6 +352,29 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     assert!(h.query_by_label(OSC_COPY).is_some());
     click(&mut h, "OSC addresses");
     assert!(h.query_by_label("/cue/<id>/go").is_some());
+    // A misspelled address, sent to the real port: the card says it was refused and why.
+    let mut misspelled = b"/surfce/logo/opacity\0\0\0\0,f\0\0".to_vec();
+    misspelled.extend(0.5_f32.to_be_bytes());
+    let sender = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    sender.send_to(&misspelled, ("127.0.0.1", free)).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while h.state().editor.bus.osc_refused().total() == 0 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the refused message never arrived"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    h.run_steps(2);
+    let said = "1 OSC message refused. Last: /surfce/logo/opacity is not an address lumap knows";
+    assert!(
+        h.query_all_by_label(said).count() >= 1,
+        "the card says what was refused"
+    );
+    // After what the line said already, never instead of it.
+    let status = &h.state().editor.status;
+    assert!(status.ends_with(said), "{status}");
     click(&mut h, OSC_STOP);
     assert!(h.state().editor.osc.is_none());
     assert_eq!(h.state().settings.osc_port, 0);

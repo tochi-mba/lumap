@@ -255,6 +255,7 @@ fn render_loop(
         let (wipe, back) = wipes.now();
         inputs.paint_back = back;
         calls.hand(&mut inputs, now);
+        inputs.signals.at = Some(now);
         let frame = render(&kind, &inputs, &mut state, dt, t, wipe);
         if matches!(kind, SourceKind::Paint { .. }) {
             wipes.drawn(state.strokes());

@@ -288,6 +288,27 @@ impl RemoteRole {
         }
     }
 
+    /// How much a role's link is worth when a phone that holds one opens another: the owner's
+    /// above the show's and the room's, those above a visitor's, and a visitor's (who has the
+    /// game pad too) above a player's.
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Full => 3,
+            Self::Show | Self::Room => 2,
+            Self::Guest => 1,
+            Self::Game => 0,
+        }
+    }
+
+    /// True when a phone that already holds this role keeps it on opening a link for `link`:
+    /// the same role, or a lesser one. The wall's guest code never makes the owner a guest.
+    /// The show's and the room's links are worth the same and replace each other, as a person
+    /// who opens the other one means them to.
+    #[must_use]
+    pub const fn kept_over(self, link: Self) -> bool {
+        self as u8 == link as u8 || self.rank() > link.rank()
+    }
+
     /// Cues, GO and recording.
     #[must_use]
     pub const fn runs_the_show(self) -> bool {

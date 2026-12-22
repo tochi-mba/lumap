@@ -464,7 +464,7 @@ impl Editor {
 
     /// Says `said` in place of `before` (what an earlier try said) when the status line still
     /// shows it, otherwise after what it says.
-    fn say_instead(&mut self, before: Option<&str>, said: &str) {
+    pub(super) fn say_instead(&mut self, before: Option<&str>, said: &str) {
         match before {
             Some(before) if self.status.contains(before) => {
                 self.status = self.status.replace(before, said);
@@ -481,6 +481,7 @@ impl Editor {
         self.consents.put_back(&mut file);
         // A switch of Game Mode during the show is not the show's (see `game_switch.rs`).
         file.game.enabled = self.saved_game_flag();
+        self.give_back_in_file(&mut file);
         file
     }
 

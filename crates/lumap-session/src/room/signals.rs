@@ -11,6 +11,7 @@
 use lumap_core::beatmap::SongBeat;
 use lumap_vision::room_fx::fx_kit::CALLED;
 use lumap_vision::room_fx::{Lamp, Lamps};
+use std::time::Instant;
 
 /// How long a beat's pulse takes to fall to a third of itself, in seconds.
 const BEAT_TAU: f64 = 0.15;
@@ -75,6 +76,9 @@ pub struct LiveSignals {
     /// Somebody asked for the effect's big moment, and this is the one frame that brings it
     /// (see [`super::moments`]).
     pub called: bool,
+    /// The real time of this frame, on the thread that draws for the wall: what effects that
+    /// must not flash too often together go by. `None` for a frame drawn by itself.
+    pub at: Option<Instant>,
 }
 
 impl LiveSignals {

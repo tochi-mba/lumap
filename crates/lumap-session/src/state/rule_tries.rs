@@ -4,6 +4,7 @@
 //! live ends a running try first, so nothing of it is left to change the show once it runs.
 
 use super::master_fade::MasterFade;
+use super::show_gives_back::Taken;
 use super::{Editor, Snapshot};
 use lumap_core::cues::CueRunner;
 use lumap_core::params::{ParamAddress, ParamValue};
@@ -71,6 +72,8 @@ pub struct RuleTry {
     rule: String,
     project: Box<Project>,
     cues: CueRunner,
+    /// What a made show held of the person's surfaces, which `project` has as it left them.
+    taken: Taken,
     ambient: bool,
     held: HeldRegistry,
     active_spells: HashSet<String>,
@@ -157,6 +160,7 @@ impl Editor {
         self.restore_any_rule_try();
         let project = Box::new(self.project.clone());
         let cues = self.cues.clone();
+        let taken = self.taken.clone();
         let ambient = self.ambient.asked_for();
         let held = self.rules.held.clone();
         let active_spells = self.rules.active_spells.clone();
@@ -194,6 +198,7 @@ impl Editor {
             rule: key.to_string(),
             project,
             cues,
+            taken,
             ambient,
             held,
             active_spells,
@@ -429,6 +434,10 @@ impl Editor {
         }
         if tried.cues.since.is_none() {
             self.cues = tried.cues;
+        }
+        self.taken = tried.taken;
+        if self.cues.since.is_none() {
+            self.give_back_surfaces();
         }
         if self.ambient.asked_for() != tried.ambient {
             self.ambient_show(tried.ambient);

@@ -12,7 +12,8 @@ use std::path::PathBuf;
 /// The most OSC messages one frame runs; the rest wait for the next frames.
 pub const OSC_PER_FRAME: usize = 64;
 
-/// The most OSC messages kept waiting; past this the oldest are let go.
+/// The most OSC messages kept waiting; past this the oldest are let go (never a blackout, and a
+/// GO, Back, stop, pause or resume only when nothing else is left to let go).
 pub const OSC_WAITING_MAX: usize = 4_096;
 
 /// The status line for content that failed to open: how many pieces, then the sentence of each
@@ -255,7 +256,7 @@ impl Editor {
     }
 
     /// True while something moves by itself and needs every frame: a fade, a list that runs
-    /// itself, music, or the show maker at work.
+    /// itself, music, your surfaces coming up after a made show, or the show maker at work.
     pub fn show_busy(&self) -> bool {
         let companion_moving = self.project.companion.enabled
             && ((self.companion.target[0] - self.companion.position[0]).abs() > 1e-3
@@ -266,6 +267,7 @@ impl Editor {
             || self.show_running()
             || self.countdown.is_some()
             || self.master_fading()
+            || self.surfaces_come_up()
             || self.maker.busy()
             || self.new_show_due()
             || companion_moving
@@ -276,48 +278,6 @@ impl Editor {
     /// Starts (or restarts) the OSC server on `port` (`127.0.0.1`); `0` disables.
     pub fn set_osc_port(&mut self, port: u16) {
         let _ = self.set_osc_port_with_bind(port, false);
-    }
-
-    /// Applies pending OSC patches directly (no undo: live control is not an edit). A frame
-    /// runs at most `OSC_PER_FRAME` of them; the rest wait, in order, for the next frames
-    /// (see [`super::command_bus::CommandBus::osc_waiting`]), so a flood from a controller cannot hold a
-    /// frame up. Past `OSC_WAITING_MAX` waiting, the oldest are let go.
-    pub fn poll_osc(&mut self) -> usize {
-        let Some(osc) = &self.osc else { return 0 };
-        self.bus.osc_waiting.extend(osc.drain());
-        let extra = self.bus.osc_waiting.len().saturating_sub(OSC_WAITING_MAX);
-        if extra > 0 {
-            self.bus.osc_waiting.drain(..extra);
-            log::warn!("OSC came in faster than lumap could run it: let {extra} old messages go");
-        }
-        let take = self.bus.osc_waiting.len().min(OSC_PER_FRAME);
-        let patches: Vec<ParamPatch> = self.bus.osc_waiting.drain(..take).collect();
-        let now = self.sources.time();
-        patches
-            .into_iter()
-            .filter(|p| {
-                let addr_str = p.address.to_string();
-                self.note_osc(
-                    super::game_dev::OscDir::In,
-                    &addr_str,
-                    super::game_dev::value_text(&p.value),
-                );
-                if addr_str == "/screens/cover" {
-                    return self
-                        .handle_osc_screens_cover(&p.value, now)
-                        .unwrap_or(false);
-                }
-                let cmd = lumap_core::command::Command::SetParam {
-                    address: addr_str,
-                    value: p.value.clone(),
-                };
-                self.dispatch(
-                    lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Osc, cmd),
-                    now,
-                )
-                .is_ok_and(|o| o.changed)
-            })
-            .count()
     }
 
     /// Sets a parameter through the undo history, coalescing drags until [`Editor::commit`].

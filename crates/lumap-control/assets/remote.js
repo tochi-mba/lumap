@@ -18,6 +18,9 @@ const RETRY_MIN_MS = 500;
 const RETRY_MAX_MS = 15000;
 const POLL_MS = 1000; // only for a browser without EventSource
 const TOAST_MS = 3500;
+const DRAG_PX = 6; // a finger that moved less than this on a guarded slider only tapped it
+const TAP_MS = 400; // how long after such a tap its late events are still the tap's
+const ROOM_FULL = 'The room is full - try again in a moment';
 const RELEASES = ['change', 'pointerup', 'pointercancel', 'touchend', 'touchcancel', 'blur'];
 const ROLE_TABS = {
   full: ['show', 'room', 'companion', 'game', 'ask'],
@@ -45,7 +48,7 @@ const state = blankState();
 const sync = {
   es: null, online: false, locked: false, retry: 0, retryTimer: null, watchdog: null,
   heardAt: 0, askSince: 0, clientId: null, party: null,
-  lostAt: null, lostTimer: null, wakeTimer: null, waking: false, refused: false,
+  lostAt: null, lostTimer: null, wakeTimer: null, waking: false, refused: false, full: false,
 };
 let activeTab = 'show';
 let lastLampMode = 'ambient';
@@ -242,8 +245,64 @@ function held(address) {
   return false;
 }
 
-function bindRange(input, address, pct, send) {
+// Makes a slider answer a drag and never a tap: a thumb that lands on the track of Master or
+// of the show's position must not jump the show, as Stop must be held. Returns what the
+// slider's own listeners ask first: true when what just happened was a tap, with the value
+// put back where it was. The keyboard, which cannot slip, moves it as before.
+function dragOnly(input) {
+  const g = { down: false, moved: false, tapped: false, slipped: false, x: 0, before: '', timer: null };
+  // Puts the slider back. The hint waits until the finger is up: a drag starts as a tap does.
+  const undo = () => {
+    if (input.value !== g.before) g.slipped = true;
+    input.value = g.before;
+    if (!g.slipped || g.down) return;
+    g.slipped = false;
+    toast('Drag the slider to change it');
+  };
+  const forget = () => {
+    g.tapped = false;
+    if (g.timer !== null) clearTimeout(g.timer);
+    g.timer = null;
+  };
+  input.addEventListener('pointerdown', event => {
+    forget();
+    g.down = true;
+    g.moved = false;
+    g.slipped = false;
+    g.x = event.clientX || 0;
+    g.before = input.value;
+  });
+  input.addEventListener('pointermove', event => {
+    if (!g.down || g.moved) return;
+    // Along the slider only: a thumb that lands on it to scroll the page is no drag either.
+    g.moved = Math.abs((event.clientX || 0) - g.x) > DRAG_PX;
+  });
+  ['pointerup', 'pointercancel'].forEach(name => input.addEventListener(name, () => {
+    const tap = g.down && !g.moved;
+    g.down = false;
+    if (tap) {
+      // The browser may still report the tap (a late `input` or `change`): those are its too.
+      g.tapped = true;
+      g.timer = setTimeout(forget, TAP_MS);
+      if (name === 'pointercancel') g.slipped = false; // it went on to scroll the page
+      undo();
+    }
+  }));
+  input.addEventListener('keydown', () => {
+    g.down = false; // a pointer let go outside the slider never says so
+    forget();
+  });
+  return () => {
+    if (!(g.down && !g.moved) && !g.tapped) return false;
+    undo();
+    return true;
+  };
+}
+
+function bindRange(input, address, pct, send, onlyDrag) {
+  const tapped = onlyDrag ? dragOnly(input) : () => false;
   input.addEventListener('input', () => {
+    if (tapped()) return;
     const v = parseFloat(input.value);
     if (pct) pct.textContent = formatPct(v);
     hold(address, DRAG_HOLD_MS);
@@ -251,6 +310,7 @@ function bindRange(input, address, pct, send) {
   });
   RELEASES.forEach(name => {
     input.addEventListener(name, () => {
+      if (name === 'change') tapped(); // a tap's late change leaves the slider where it was
       flushThrottle(address);
       release(address);
     });
@@ -288,6 +348,8 @@ function closeStream() {
   if (typeof clearPendingTaps === 'function') clearPendingTaps();
 }
 
+// `text` is why: 'Reconnecting...' for a link that dropped, ROOM_FULL when lumap answered
+// that every place is taken (the banner then offers "Try again" and counts no silence).
 function lost(text) {
   dropInFlight();
   closeStream();
@@ -364,6 +426,7 @@ function connect() {
     if (typeof applyDone === 'function') applyDone(JSON.parse(event.data));
   });
   on('ping', () => {});
+  on('full', () => lost(ROOM_FULL));
   on('bye', event => {
     let reason = '';
     try { reason = JSON.parse((event && event.data) || '{}').reason || ''; } catch (_e) {}
@@ -481,8 +544,15 @@ function readLink() {
   const query = new URLSearchParams(location.search);
   const hint = query.get('role');
   const role = knownRole(hint) ? hint : 'full';
-  if (query.has('token') && typeof history.replaceState === 'function') {
+  // lumap sent the phone here instead of making it a guest: it opened a link for less than
+  // it already has (the wall's guest code, scanned by the owner's phone), and kept its own.
+  const already = query.has('already');
+  if ((already || query.has('token')) && typeof history.replaceState === 'function') {
     history.replaceState(null, '', role === 'full' ? '/' : `/?role=${role}`);
+  }
+  if (already) {
+    toast(role === 'full' ? 'You are already connected as the owner.'
+      : `You are already connected with the ${ROLE_NAMES[role]} link.`);
   }
   return role;
 }
@@ -805,7 +875,7 @@ function bindShow() {
   onTap($('record'), () => {
     if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording, $('record'));
   });
-  bindRange($('master'), '/show/master', $('master-pct'));
+  bindRange($('master'), '/show/master', $('master-pct'), null, true);
   $('board-pick').addEventListener('change', renderBoards);
   onTap($('board-send'), () => {
     sentField($('board-text'));

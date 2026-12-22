@@ -48,3 +48,5 @@ A dark wall. Now and then a bolt reaches from one real edge or lamp to another, 
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a84f8290395d12e95): Written 2026-12-22, NOT built or run, and it is a photosensitivity limit: the flash test must run and a second agent must review it before merging. See docs/plans/untested/roomfx-tesla-arcs-stop-flickering.md. Still to write: the hover line on Intensity and the tile's new picture.

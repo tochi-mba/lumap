@@ -124,6 +124,125 @@ fn a_copy_that_cannot_be_made_never_stops_a_save_and_is_said_once() {
 }
 
 #[test]
+fn a_file_that_does_not_open_is_never_saved_over_without_a_copy() {
+    let private = b"[[smart_home.targets]\n".as_slice();
+    for (held, live) in [
+        (private, false),
+        (private, true),
+        (&[0xff, 0xfe, 0x00][..], false),
+    ] {
+        let (dir, path, mut e) = saved();
+        assert!(e.edit(|p| p.name = "mine".into()));
+        std::fs::write(&path, held).unwrap();
+        if live {
+            e.enter_show_mode();
+        }
+        let why = e.save().unwrap_err();
+        assert!(why.starts_with(versions::NEVER_OVER), "{why}");
+        assert_eq!(std::fs::read(&path).unwrap(), held, "left as it is");
+        settle(&e);
+        // Under another name it is saved, and the first file is still there.
+        let copy = dir.path().join("copy.lumap.toml");
+        e.save_as(&copy).unwrap();
+        assert_eq!(Project::load(&copy).unwrap().name, "mine");
+        assert_eq!(std::fs::read(&path).unwrap(), held);
+    }
+
+    // Nor when the copy could be made but there is nowhere to put it; with room for it, it is.
+    let (_dir, path, mut e) = saved();
+    std::fs::write(&path, "this is [not a show").unwrap();
+    std::fs::write(Store::of(&path).folder(), "in the way").unwrap();
+    assert!(e.edit(|p| p.name = "mine".into()));
+    assert!(e.save().unwrap_err().starts_with(versions::NEVER_OVER));
+    std::fs::remove_file(Store::of(&path).folder()).unwrap();
+    e.save().unwrap();
+    let kept = versions::body_of(&listed(&path)[0].file).unwrap();
+    assert_eq!(kept, "this is [not a show");
+}
+
+/// Puts something that is there and cannot be read or written over in place of the file at
+/// `path`, as when another program holds it. Returns where the file is meanwhile.
+fn hold(path: &Path) -> PathBuf {
+    let away = path.with_file_name("away.lumap.toml");
+    std::fs::rename(path, &away).unwrap();
+    std::fs::create_dir(path).unwrap();
+    std::fs::write(path.join("x"), "x").unwrap();
+    away
+}
+
+/// Lets go of the file again.
+fn let_go(path: &Path, away: &Path) {
+    std::fs::remove_dir_all(path).unwrap();
+    std::fs::rename(away, path).unwrap();
+}
+
+#[test]
+fn a_healthy_show_another_program_holds_is_refused_plainly_and_saved_once_it_is_let_go() {
+    for live in [false, true] {
+        let (_dir, path, mut e) = saved();
+        assert!(e.edit(|p| p.name = "mine".into()));
+        if live {
+            e.enter_show_mode();
+            settle(&e);
+        }
+        let away = hold(&path);
+        let why = e.save().unwrap_err();
+        assert!(!why.starts_with(versions::NEVER_OVER), "{why}");
+        assert!(e.dirty);
+        let_go(&path, &away);
+        e.save().unwrap();
+        assert_eq!(Project::load(&path).unwrap().name, "mine");
+        settle(&e);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_healthy_show_that_cannot_be_read_but_written_is_saved() {
+    let (_dir, path, mut e) = saved();
+    assert!(e.edit(|p| p.name = "mine".into()));
+    // A link to itself: reading it fails, for root too, and a file may be renamed over it.
+    std::fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink(&path, &path).unwrap();
+    e.save().unwrap();
+    assert_eq!(Project::load(&path).unwrap().name, "mine");
+    assert!(e.status.contains(NO_COPY), "{}", e.status);
+}
+
+#[test]
+fn a_file_that_did_not_open_is_not_saved_over_while_it_cannot_be_read() {
+    let (_dir, path, mut first) = saved();
+    save_as_name(&mut first, "one");
+    std::fs::write(&path, "this is [not a show").unwrap();
+    let mut e = Editor::open_newest_version(&path, first.cameras.clone()).unwrap();
+    let away = hold(&path);
+    assert!(e.save().unwrap_err().starts_with(versions::NEVER_OVER));
+    let_go(&path, &away);
+    e.save().unwrap();
+    let kept = versions::body_of(&listed(&path)[0].file).unwrap();
+    assert_eq!(kept, "this is [not a show");
+    // Saved, it is a show like any other again.
+    assert!(e.edit(|p| p.name = "two".into()));
+    hold(&path);
+    assert!(!e.save().unwrap_err().starts_with(versions::NEVER_OVER));
+}
+
+#[test]
+fn two_broken_states_of_a_file_are_kept_apart() {
+    let (_dir, path, mut e) = saved();
+    let broken = ["this is [not a show", "nor is [this"];
+    for (text, name) in broken.iter().zip(["one", "two"]) {
+        std::fs::write(&path, text).unwrap();
+        save_as_name(&mut e, name);
+    }
+    let kept: Vec<String> = listed(&path)
+        .iter()
+        .map(|v| versions::body_of(&v.file).unwrap())
+        .collect();
+    assert_eq!(kept, [broken[1], broken[0]]);
+}
+
+#[test]
 fn a_save_that_fails_leaves_no_copy_of_what_is_still_there() {
     let (_dir, path, mut e) = saved();
     let start = e.project.name.clone();

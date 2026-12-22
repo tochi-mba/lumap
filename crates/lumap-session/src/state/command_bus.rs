@@ -65,6 +65,8 @@ pub struct CommandBus {
     pub(super) synced_tell_turns: HashSet<u64>,
     /// OSC messages received and not yet run: a frame runs at most `OSC_PER_FRAME` of them.
     pub(super) osc_waiting: VecDeque<ParamPatch>,
+    /// The OSC messages lumap refused, counted, and when it last said so.
+    pub(super) osc_refused: super::osc_queue::Refused,
     /// How many times a command copied the whole show to undo it later (companion only).
     show_copies: u64,
     next_tonight_id: u64,
@@ -89,6 +91,12 @@ impl CommandBus {
     #[must_use]
     pub fn osc_waiting(&self) -> usize {
         self.osc_waiting.len()
+    }
+
+    /// The OSC messages lumap refused in this run: how many, and the newest in words.
+    #[must_use]
+    pub fn osc_refused(&self) -> &super::osc_queue::Refused {
+        &self.osc_refused
     }
 
     /// Drains pending command broadcast events.

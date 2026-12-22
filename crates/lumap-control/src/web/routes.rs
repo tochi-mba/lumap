@@ -9,6 +9,7 @@ use super::types::{
     MemoryPinAddBody, MemoryPinDismissBody, PhonePointerBody, SaveAtmosphereBody,
     WallItemActionBody,
 };
+use super::window_remote::WindowCommand;
 use super::wire::wire_state_for_seat;
 use super::{
     static_asset, BackBody, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody,
@@ -97,7 +98,7 @@ pub(super) fn parse_request_with_context(
             return reply(403, "application/json", FORBIDDEN.into());
         }
     }
-    let parsed = parse_routes(
+    let mut parsed = parse_routes(
         role,
         seat_id,
         caller_seat,
@@ -108,6 +109,7 @@ pub(super) fn parse_request_with_context(
         body,
         state,
     );
+    only_a_post_acts(method, &mut parsed.commands);
     if parsed.status == 200 && !parsed.commands.iter().all(|c| role.permits(c)) {
         return reply(403, "application/json", FORBIDDEN.into());
     }
@@ -121,6 +123,19 @@ pub(super) fn parse_request_with_context(
             .map(|c| role.asked(who.clone(), c))
             .collect(),
         ..parsed
+    }
+}
+
+/// Drops what a request that is not a POST asks for, whatever its route says. A link on another
+/// site is a GET that carries the session cookie (`SameSite=Lax`, see
+/// [`super::RemoteAuth::session_cookie_for`]), so a route that acted on one could be set off
+/// from there. Only the look at a window's picture passes: it has a picture made for the phone
+/// and changes nothing on the wall.
+fn only_a_post_acts(method: &str, commands: &mut Vec<RemoteCommand>) {
+    if method != "POST" {
+        commands.retain(|c| {
+            matches!(c, RemoteCommand::Window(w) if matches!(w.command, WindowCommand::Look { .. }))
+        });
     }
 }
 
@@ -706,6 +721,24 @@ pub fn post_allowed(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_post_acts_whatever_a_route_asks_for() {
+        let look = RemoteCommand::Window(crate::web::window_remote::WindowRequest {
+            who: None,
+            command: WindowCommand::Look {
+                screen: "window".into(),
+            },
+        });
+        for method in ["GET", "HEAD", "PUT"] {
+            let mut asked = vec![RemoteCommand::CueStop, look.clone(), RemoteCommand::PutBack];
+            only_a_post_acts(method, &mut asked);
+            assert_eq!(asked, [look.clone()], "{method}");
+        }
+        let mut asked = vec![RemoteCommand::CueStop, look.clone()];
+        only_a_post_acts("POST", &mut asked);
+        assert_eq!(asked, [RemoteCommand::CueStop, look]);
+    }
 
     #[test]
     fn pin_routes_parse_add_and_dismiss_and_keep_domain_id_separate_from_action_id() {

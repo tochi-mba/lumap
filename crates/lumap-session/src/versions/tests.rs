@@ -369,3 +369,76 @@ fn a_save_that_works_at_the_second_try_still_leaves_a_copy() {
     assert_eq!(made, Ok(Ok(())));
     assert_eq!(names(&store), ["old"]);
 }
+
+#[test]
+fn a_file_that_cannot_be_read_just_now_is_no_file_that_does_not_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("gala.lumap.toml");
+    // A folder in its place: there, and it cannot be read.
+    std::fs::create_dir(&show).unwrap();
+    let before = Before::read(&show, "name = \"new\"\n", false);
+    assert!(before.is_held() && !before.must_be_kept());
+    let made = before.keep_around(|| {
+        std::fs::remove_dir(&show)
+            .and_then(|()| std::fs::write(&show, "name = \"new\"\n"))
+            .map_err(|e| e.to_string())
+    });
+    // It is saved, and that nothing was kept is still told.
+    assert!(made.unwrap().is_err());
+    assert_eq!(std::fs::read_to_string(&show).unwrap(), "name = \"new\"\n");
+    // Known not to open, it is left.
+    let known = before.did_not_open();
+    assert!(known.must_be_kept());
+    let refused = known.keep_around(|| panic!("nothing is written"));
+    assert!(refused.unwrap_err().starts_with(NEVER_OVER));
+    // One that reads and opens is never taken for one that does not.
+    demo_project().save(&show).unwrap();
+    let healthy = Before::read(&show, "name = \"new\"\n", false).did_not_open();
+    assert!(!healthy.is_held() && !healthy.must_be_kept());
+}
+
+#[test]
+fn the_newest_version_that_reads_is_found_for_a_show_whose_file_will_not_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("gala.lumap.toml");
+    assert!(newest_that_reads(&show).is_none(), "nothing was kept yet");
+    let store = Store::of(&show);
+    let mut old = demo_project();
+    old.name = "Before".into();
+    store
+        .keep_at(&old.to_toml().unwrap(), NOON / 1000, Why::Saved, NOON)
+        .unwrap();
+    // A newer copy that somebody broke is passed over.
+    let broken = store
+        .keep_at(
+            "name = \"Broken\"\n",
+            NOON / 1000 + 60,
+            Why::Saved,
+            NOON + 60_000,
+        )
+        .unwrap()
+        .unwrap();
+    let mark = std::fs::read_to_string(&broken).unwrap();
+    let first = mark.lines().next().unwrap();
+    std::fs::write(&broken, format!("{first}\nthis is [not a show\n")).unwrap();
+    std::fs::write(&show, "this is [not a show").unwrap();
+    let (project, when, repaired) = newest_that_reads(&show).unwrap();
+    assert_eq!(project.name, "Before");
+    assert_eq!(repaired, Vec::<String>::new());
+    let at = NOON / 1000;
+    assert_eq!(when, words::when(at, now_secs(), store.offset(), false));
+    assert_eq!(
+        std::fs::read_to_string(&show).unwrap(),
+        "this is [not a show"
+    );
+    // Once another show is saved over the file, the copies of the first are not this show's.
+    store
+        .keep_at(
+            &old.to_toml().unwrap(),
+            NOON / 1000 + 120,
+            Why::Replaced,
+            NOON + 120_000,
+        )
+        .unwrap();
+    assert!(newest_that_reads(&show).is_none());
+}

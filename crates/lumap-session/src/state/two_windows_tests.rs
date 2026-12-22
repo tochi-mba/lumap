@@ -2,7 +2,7 @@
 //! other wrote, which is offered at the next open once, and a copy of work that was saved later
 //! is never offered.
 
-use super::session::{AUTOSAVE_HELD, OTHER_FOUND};
+use super::session::{AUTOSAVE_HELD, OPENED_HELD, OTHER_FOUND};
 use super::*;
 use crate::autosave;
 use lumap_core::project::demo_project;
@@ -240,6 +240,89 @@ fn work_given_up_is_not_offered_from_where_another_window_set_it_aside() {
     mine.give_up_autosaves().remove_unless_on_offer(None);
     assert!(!aside.exists());
     assert_eq!(open_again(&path).recovery, None);
+}
+
+#[test]
+fn an_autosave_given_up_stays_while_the_shows_own_file_does_not_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut mine, _theirs) = two_windows(dir.path());
+    let auto = autosave::autosave_path(&path);
+    assert!(mine.edit(|p| p.name = "all there is".into()));
+    mine.keep_unsaved();
+    std::fs::write(&path, "this is [not a show").unwrap();
+    mine.give_up_autosaves().remove_unless_on_offer(None);
+    assert_eq!(Project::load(&auto).unwrap().name, "all there is");
+}
+
+/// A show whose file does not open, with its autosave opened in its place.
+fn opened_autosave(dir: &Path) -> (PathBuf, Editor) {
+    let path = dir.join("show.lumap.toml");
+    std::fs::write(&path, "this is [not a show").unwrap();
+    let mut kept = demo_project();
+    kept.name = "opened".into();
+    let auto = autosave::autosave_path(&path);
+    autosave::write(&kept, &auto, &autosave::writer_id()).unwrap();
+    let mut e = Editor::new(Project::default(), Some(path.clone()));
+    e.offer_recovery(auto);
+    assert!(e.recover());
+    e.hold_opened_autosave();
+    assert!(e.edit(|p| p.name = "edited".into()));
+    (path, e)
+}
+
+#[test]
+fn the_timer_never_writes_over_the_autosave_that_was_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut e) = opened_autosave(dir.path());
+    let (beside, aside) = (
+        autosave::autosave_path(&path),
+        autosave::other_path(&path, 1),
+    );
+    let name = |file: &Path| Project::load(file).unwrap().name;
+    for _ in 0..2 {
+        e.keep_unsaved();
+        assert_eq!(name(&aside), "opened", "set aside, once");
+        assert_eq!(name(&beside), "edited");
+        assert_eq!(asides(&path), 1);
+    }
+    // Saved, both are done with, and what the file held is an earlier version.
+    e.save().unwrap();
+    assert_eq!(name(&path), "edited");
+    assert!(!beside.exists() && !aside.exists());
+    let kept = crate::versions::Store::of(&path).listed().unwrap();
+    let text = std::fs::read_to_string(&kept[0].0.file).unwrap();
+    assert!(text.ends_with("this is [not a show"), "{text}");
+}
+
+#[test]
+fn a_window_that_goes_on_in_the_autosave_that_was_opened_keeps_its_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut e) = opened_autosave(dir.path());
+    let beside = autosave::autosave_path(&path);
+    let by = autosave::written_by(&beside).unwrap();
+    e.keep_unsaved();
+    // The window that wrote it is still open, and writes its newer work under the same mark.
+    let mut theirs = demo_project();
+    theirs.name = "theirs, newer".into();
+    autosave::write(&theirs, &beside, &by).unwrap();
+    e.keep_unsaved();
+    let aside = autosave::other_path(&path, 1);
+    assert_eq!(Project::load(&aside).unwrap().name, "theirs, newer");
+    e.save().unwrap();
+    assert_eq!(Project::load(&aside).unwrap().name, "theirs, newer");
+}
+
+#[test]
+fn an_opened_autosave_that_cannot_be_set_aside_is_left_and_it_is_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut e) = opened_autosave(dir.path());
+    for aside in autosave::other_paths(&path) {
+        std::fs::write(aside, "somebody's").unwrap();
+    }
+    e.keep_unsaved();
+    assert_eq!(e.status, OPENED_HELD);
+    let beside = autosave::autosave_path(&path);
+    assert_eq!(Project::load(&beside).unwrap().name, "opened");
 }
 
 #[test]

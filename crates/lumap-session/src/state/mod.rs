@@ -160,6 +160,8 @@ pub struct Editor {
     pub history: History<Project>,
     /// What was changed live, which Undo and Redo leave as it is (see [`undo_live`]).
     live_set: undo_live::LiveSet,
+    /// What the made show holds of the person's own surfaces (see [`show_gives_back`]).
+    taken: show_gives_back::Taken,
     /// Inspector selection.
     pub selection: Selection,
     /// Unsaved changes.
@@ -195,12 +197,20 @@ pub struct Editor {
     pub autosaved: Option<PathBuf>,
     /// The id this editor marks its autosaves with (see `autosave::writer_id`).
     pub autosave_id: String,
-    /// The autosave this editor brought back, with the mark it had then: its own to delete
-    /// once saved, unless another editor has written over it since.
+    /// The autosave this editor brought back, with all it held then: its own to delete once
+    /// saved, unless anybody has written over it since.
     pub autosave_adopted: Option<(PathBuf, Option<String>)>,
+    /// The autosave opened in place of a show whose file does not open, where it is now, with
+    /// what it held: never written over, and deleted once the show is saved.
+    pub autosave_opened: Option<(PathBuf, Option<String>)>,
+    /// The show's own file did not open, and its autosave or an earlier version is open in its
+    /// place: until it is saved, that file is not written over unread.
+    pub file_did_not_open: bool,
     /// True while this editor's autosave waits because another window's is in its place and
     /// could not be set aside (said once on the status line).
     pub autosave_held: bool,
+    /// Set while the autosave cannot be written beside the show (`safety_copy.rs`).
+    pub safety: Option<safety_copy::Trouble>,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
@@ -529,6 +539,7 @@ impl Editor {
             path,
             history: History::default(),
             live_set: undo_live::LiveSet::default(),
+            taken: show_gives_back::Taken::default(),
             selection: Selection::None,
             dirty: false,
             show_mode: false,
@@ -546,7 +557,10 @@ impl Editor {
             recovery: None,
             autosaved: None,
             autosave_id: autosave::writer_id(),
+            safety: None,
             autosave_adopted: None,
+            autosave_opened: None,
+            file_did_not_open: false,
             autosave_held: false,
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
@@ -825,6 +839,7 @@ pub mod newer_file;
 pub mod notify;
 mod objects;
 pub(crate) use objects::{starting_content, surface_shaped};
+pub mod osc_queue;
 pub mod own_games;
 mod owner_only;
 pub mod pad_book;
@@ -850,11 +865,13 @@ mod rule_steps;
 pub mod rule_tries;
 pub mod rules;
 mod rules_watch;
+pub mod safety_copy;
 pub mod screens;
 pub mod screens_back;
 pub mod selection;
 mod session;
 pub mod shortcuts;
+mod show_gives_back;
 pub mod sketchpad;
 mod smart_home_state;
 pub mod soundboard;
@@ -879,7 +896,7 @@ pub(crate) use companion_runtime::surface_shape;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{CameraFreeFix, CameraFreeIssue, Check, Fix, PlacedReport, Readiness};
 pub use selection::SelectionSet;
-pub use session::{no_scan_words, GivenUp, NOT_LIVE, PUT_BACK_STEP};
+pub use session::{no_scan_words, GivenUp, NOT_LIVE, PUT_BACK_STEP, RECOVERED};
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod ambient_tests;

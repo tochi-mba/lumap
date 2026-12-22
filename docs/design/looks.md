@@ -87,6 +87,13 @@ covers each look by itself. A film, or several looks laid over each other, can s
 *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
 bringing dozens of ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 
+Some scenes are tall pictures, made for a door or a panel. lumap does not stretch them by itself. On
+a surface close to its own shape, a tall scene fills the surface and loses a little at two edges. On
+a wide wall you see all of it in the middle, with its own soft reflection on each side, fading to
+black. If you press a choice under [Picture shape](surfaces.md#picture-shape), you get that instead:
+*Fill* cuts the scene to cover the surface, *Whole picture* always shows all of it, and *Stretch*
+pulls it to the surface's shape.
+
 ## Edges, walls, nature and the rest
 
 | Look | What it shows | Good on |

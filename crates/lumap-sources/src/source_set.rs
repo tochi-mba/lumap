@@ -226,7 +226,7 @@ impl SourceCore {
     fn insert_configured(&mut self, id: &str, mut src: Box<dyn FrameSource>, project: &Project) {
         src.set_room_light(self.room_light);
         src.set_last_light_room(&self.last_light_room);
-        src.set_shown_aspect(crate::shown_aspect(project, id));
+        crate::shape::tell(&mut *src, project, id);
         if crate::last_light_src::is_last_light_source(project, id)
             || crate::borrow_colour_src::is_borrow_colour_source(project, id)
         {
@@ -281,7 +281,7 @@ impl SourceCore {
             SourceKind::Generator { .. } | SourceKind::TestPattern { .. }
         ) || crate::last_light_src::is_last_light_source(project, id)
             || crate::borrow_colour_src::is_borrow_colour_source(project, id);
-        if shaped && src.set_shown_aspect(crate::shown_aspect(project, id)) && !src.is_live() {
+        if shaped && crate::shape::tell(&mut **src, project, id) && !src.is_live() {
             if let Some(frame) = src.frame(time) {
                 cache.insert(id.to_string(), frame);
             }

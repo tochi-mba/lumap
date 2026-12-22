@@ -6,14 +6,22 @@
 //! right again.
 
 use super::Editor;
-use lumap_core::project::parts_lost;
+use lumap_core::project::{parts_lost, Project, ProjectError};
 use std::path::Path;
 
+/// What saving over a file too new to open would drop.
+const ALL_OF_IT: &str = "everything the newer lumap wrote in it";
+
 /// What the file at `path` holds that saving over it from this lumap would drop, in words.
-/// `None` when that is nothing, or there is no show to lose.
+/// `None` when that is nothing, or there is no show to lose. A file too new to open at all loses
+/// everything: an autosave or an earlier version of it may be what is open.
 #[must_use]
 pub fn lost_by_saving_over(path: &Path) -> Option<String> {
-    parts_lost(&std::fs::read_to_string(path).ok()?)
+    let text = std::fs::read_to_string(path).ok()?;
+    parts_lost(&text).or_else(|| {
+        let too_new = matches!(Project::from_toml(&text), Err(ProjectError::TooNew { .. }));
+        too_new.then(|| ALL_OF_IT.to_string())
+    })
 }
 
 /// Why such a file is not saved over.
@@ -134,6 +142,21 @@ mod tests {
         assert!(!e.dirty && !on_disk(&path).contains("glow_ring"));
         e.edit(|p| p.name = "Saturday".into());
         e.save().unwrap();
+    }
+
+    #[test]
+    fn a_file_too_new_to_open_is_not_saved_over_with_an_earlier_version_without_a_yes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("newer.lumap.toml");
+        let text = "schema_version = 9999\n";
+        std::fs::write(&path, text).unwrap();
+        let mut e = Editor::new(demo_project(), Some(path.clone()));
+        e.edit(|p| p.name = "Friday".into());
+        let why = e.save().unwrap_err();
+        assert!(why.contains(ALL_OF_IT), "{why}");
+        assert_eq!(on_disk(&path), text, "the file is untouched");
+        e.save_and_lose_parts().unwrap();
+        assert_eq!(Project::load(&path).unwrap().name, "Friday");
     }
 
     #[test]

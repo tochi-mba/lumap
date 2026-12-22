@@ -94,8 +94,10 @@ pub fn tidy(editor: &Editor) {
     }
     let base = editor.base_dir();
     let mut keep = names_in(&editor.project, &base);
-    let auto = crate::autosave::autosave_path(path);
-    if auto.symlink_metadata().is_ok() {
+    for auto in crate::autosave::written_places(path) {
+        if auto.symlink_metadata().is_err() {
+            continue;
+        }
         match Project::load(&auto) {
             Ok(draft) => keep.extend(names_in(&draft, &base)),
             Err(e) => {

@@ -393,7 +393,9 @@ pub(super) fn measure(dir: &Path) -> std::io::Result<(u64, Option<SystemTime>)> 
 fn names_for(show: &Path, open: &Open) -> Result<Names, String> {
     let base = show.parent().unwrap_or(Path::new(".")).to_path_buf();
     let mut names = Names::default();
-    let own = [show.to_path_buf(), crate::autosave::autosave_path(show)];
+    let own: Vec<PathBuf> = std::iter::once(show.to_path_buf())
+        .chain(crate::autosave::written_places(show))
+        .collect();
     read_folder(&base, &own, &mut names)?;
     read_versions(&base, &mut names)?;
     read_others(&open.others, show, &mut names)?;

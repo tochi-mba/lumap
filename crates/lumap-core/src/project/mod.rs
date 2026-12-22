@@ -10,7 +10,6 @@ use crate::mask::Mask;
 use crate::params::ParamValue;
 use crate::warp::WarpKind;
 use serde::{Deserialize, Serialize};
-use std::io::Write;
 use std::path::Path;
 
 pub use flashing::{
@@ -444,32 +443,6 @@ impl Project {
         Self::from_toml(&text)
     }
 
-    /// Saves atomically: writes a sibling temp file, flushes, then renames over the target so a
-    /// crash mid-write can never leave a truncated project behind.
-    pub fn save(&self, path: &Path) -> Result<(), ProjectError> {
-        let text = self.to_toml()?;
-        let dir = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        std::fs::create_dir_all(dir)?;
-        let file_name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let tmp = dir.join(format!(".{file_name}.tmp-{}", std::process::id()));
-        {
-            let mut f = std::fs::File::create(&tmp)?;
-            f.write_all(text.as_bytes())?;
-            f.sync_all()?;
-        }
-        if let Err(e) = std::fs::rename(&tmp, path) {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e.into());
-        }
-        Ok(())
-    }
-
     /// Finds a source by id.
     pub fn source(&self, id: &str) -> Option<&Source> {
         self.sources.iter().find(|s| s.id == id)
@@ -890,6 +863,7 @@ mod rewrite;
 mod rewrite_extra;
 mod room_moment;
 mod room_tuning;
+mod save;
 mod source_types;
 mod unknown;
 mod validate;

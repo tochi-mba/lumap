@@ -69,9 +69,9 @@ impl Project {
         let mut doc: toml::Table = toml::from_str(&text)
             .map_err(|e| ProjectError::Parse(crate::private_parts::parse_words(&text, &e)))?;
         super::migrate(&mut doc)?;
-        let mut project: Self = doc
-            .try_into()
-            .map_err(|e: toml::de::Error| ProjectError::Parse(e.to_string()))?;
+        let mut project: Self = doc.try_into().map_err(|e: toml::de::Error| {
+            ProjectError::Parse(crate::private_parts::misfit_words(&e))
+        })?;
         project.game.adopt_lamps();
         let said = project.repair();
         Ok((project, said))

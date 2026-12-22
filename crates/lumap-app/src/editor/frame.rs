@@ -198,6 +198,10 @@ impl LumapApp {
         if applied > 0 || self.editor.bus.osc_waiting() > 0 {
             ctx.request_repaint();
         }
+        // A refusal is said at most once a second: come back for the one that waits.
+        if self.editor.bus.osc_refused().waits() {
+            ctx.request_repaint_after(lumap_session::state::osc_queue::REFUSALS_SAID_EVERY);
+        }
         self.editor.game_dev_tick(now);
     }
 
@@ -256,6 +260,7 @@ impl LumapApp {
                     [false; 3]
                 },
                 party_refused: self.editor.party_refused(),
+                not_opened: self.not_opened.as_ref(),
             },
             &mut self.panels,
             &mut actions,

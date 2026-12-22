@@ -329,6 +329,10 @@ See [MIDI learn](../perform/control.md#midi-learn).
    ticked, and Windows Firewall must let lumap receive on that port.
 4. The card counts what arrives (*Listening on port 9000: 3 messages received*). If the count
    does not move, the messages are not reaching lumap.
+5. *1 OSC message refused. Last: ...* on the status line means the message arrived and lumap
+   could not use it; the sentence says why. An address has to be spelled as in
+   [OSC addresses](osc.md), and a number is refused where lumap wants text. Type an address
+   into *Send changes to* and the sentence is sent there as well, as `/lumap/error`.
 
 See [OSC](../perform/control.md#osc).
 
@@ -373,8 +377,34 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
 
 ### A show will not open
 
-The editor shows the file's name and the reason. *project schema 5 is newer than this build
-supports* means the show was saved by a newer lumap: update lumap.
+lumap says which file, and why, in a sentence. Nothing it offers changes or deletes the file.
+
+- **When lumap was started with the show** (a double-click on the file, or `lumap show`): lumap
+  still opens, on the welcome page, with a card at the top that begins *Could not open*. The
+  card has a button for each thing that is left: *Open the autosave from …* and *Open the
+  earlier version from …* (each only when lumap has one for that file), *Choose another show*
+  and *Start a new show*. What opens from an autosave or an earlier version is not saved yet:
+  the file that would not open stays as it is until you save over it, and lumap first keeps a copy
+  of it with the earlier versions. When it cannot keep one, it does not save over the file and
+  offers *Save as a copy*. Nothing goes live and no
+  projector window opens until a show has opened.
+- **When you open it from inside lumap** (the Menu, the recent list, a file dropped on the
+  window, the playlist): a message says the same and what to do next, and the show that was
+  open stays open. To be offered the autosave or an earlier version, close lumap and
+  double-click the file.
+
+What the reasons mean:
+
+- *The file is damaged*: something in it is not written the way lumap writes it. Open the
+  autosave or an earlier version from the card.
+- *The file is not there any more*: it was moved, renamed, or its drive is unplugged. Plug the
+  drive in, or choose **Menu > Open** and find it.
+- *This show was made with a newer lumap*: update lumap. If you open its autosave or an earlier
+  version instead, saving asks first, as it would drop what the newer lumap wrote: choose *Save as
+  a copy*.
+
+For an expert, *Details for an expert* on the card (and the end of the message) has the
+parser's own words; the same goes to the log.
 
 1. Run `lumap validate show.lumap.toml` in a terminal: it lists what is wrong, with the line.
 2. A show saved by an older lumap is upgraded when it opens; `lumap migrate show.lumap.toml`
@@ -391,7 +421,22 @@ When an autosave holds edits the show does not, lumap asks *Recover autosave?* w
 **Recover** opens it (save to keep it), **Discard** keeps the show as it was. Autosaves sit
 beside the show as `<name>.autosave`; a show that was never saved has its own in the settings
 folder. lumap only asks after it ended with edits nobody saved or gave up: *Quit without saving*
-deletes the autosave.
+deletes the autosave, except while the show's own file does not open or its drive or folder is away:
+the autosave may then be all there is of it.
+
+When the folder of the show cannot be written (it is read-only, the disk is full, or a network
+folder went away) lumap says once that it cannot save a safety copy next to your show, and keeps
+the autosave in its own folder instead (`safety-copies` beside the settings). It is offered the
+same way when you open the show again. Use **Save As** and choose another folder to keep the
+show. lumap tries the show's folder again by itself, within seconds at first and then after longer
+and longer waits, up to every 5 minutes, and when it works the status line says *Safety copy
+saved*. During a show it leaves that folder alone until the show ends, so the picture never waits for
+it more than once; what you change live is in the safety copy and goes into the show's file then.
+
+If **Save** says the file is in use by another program, a sync tool such as OneDrive or an
+antivirus was holding it: lumap has already tried three times over about a second (once during a
+show, so the picture never waits for it). Wait a moment and press Save again, or save somewhere
+else.
 
 Saving a show over another show's file with **Save As** never deletes that file's autosave,
 which may be the only copy of edits another window had not saved. It is set aside as

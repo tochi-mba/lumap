@@ -91,6 +91,8 @@ function online() {
   stopWaiting();
   if (sync.wakeTimer !== null) clearTimeout(sync.wakeTimer);
   sync.wakeTimer = null;
+  sync.full = false;
+  $('net-retry').hidden = true;
   $('net-banner').hidden = true;
   document.body.classList.remove('waiting');
   if (sync.locked || !lockCard().hidden) unlock();
@@ -101,7 +103,10 @@ function offline(text) {
   sync.online = false;
   if (sync.lostAt === null) sync.lostAt = Date.now();
   document.body.classList.add('waiting');
+  // A full room is not a lost link: lumap answered, so it offers a retry and counts no silence.
+  sync.full = text === ROOM_FULL;
   setText($('net-text'), text);
+  $('net-retry').hidden = !sync.full;
   $('net-banner').hidden = false;
   setStatus('offline');
   sayHowLong();
@@ -112,7 +117,7 @@ function offline(text) {
 function sayHowLong() {
   const s = sync.lostAt === null ? 0 : Math.floor((Date.now() - sync.lostAt) / 1000);
   const long = s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`;
-  setText($('net-for'), s >= LONG_LOST_S ? `no word from lumap for ${long}` : '');
+  setText($('net-for'), s >= LONG_LOST_S && !sync.full ? `no word from lumap for ${long}` : '');
 }
 
 function stopWaiting() {
@@ -276,4 +281,10 @@ function bindLink() {
     if (event.key === 'Enter') submitPin();
   });
   $('lock-retry').addEventListener('click', retryLink);
+  // "Try again" in a full room: ask now instead of sitting out the wait.
+  $('net-retry').addEventListener('click', () => {
+    if (sync.locked || document.hidden) return;
+    sync.retry = 0;
+    connect();
+  });
 }

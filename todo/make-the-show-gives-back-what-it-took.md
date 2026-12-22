@@ -74,3 +74,7 @@ Split when taken.
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22 (list audit C4): remaking does not ask. Cues edited by hand are kept and said in one line, as change-this-part-keep-the-rest designs it; do that part there.
+
+Note (2026-12-22, worktree-agent-ad3db44d73073e41b): Surfaces given back on stop, end, remove and in the saved file: written 2026-12-22, not built or run, needs a second reader: see docs/plans/untested/make-the-show-gives-back-what-it-took.md. Still to do: Keep my surfaces beside Make the show; a moved surface marks the show out of date; the hour limit; the song list held while listening.
+
+Note (2026-12-22, worktree-agent-ad3db44d73073e41b): Lead's decisions 2026-12-22 on the second reader's questions, not written yet: (1) Stop also brings the person's surfaces back over 2 s, the same eased rise as the end of the show, never a jump to full (appearing is always eased). (2) 'Stop all' is enabled whenever a made show is holding the person's surfaces dark, also when a made scene holds without following on, so nobody is left with a dark wall and only GO or Remove. (3) The Stop all hover text and the glossary say that the person's surfaces come back. Known gaps left as they are: a hand setting exactly 0 while the show holds 0 is not seen as the person's; a rule that holds a surface's opacity across a scene change is taken for the person's.

@@ -65,6 +65,7 @@ impl LumapApp {
         if actions.new_for_displays {
             self.request(Pending::NewForDisplays);
         }
+        self.not_opened_frame(actions.not_opened);
         if let Some(path) = actions.open_path {
             self.request(if actions.continue_last_night {
                 Pending::ContinueLastNight(path)
@@ -310,7 +311,7 @@ impl LumapApp {
             if let Some(dir) = crate::mappings::mappings_dir() {
                 match crate::mappings::save_in(
                     &dir,
-                    &self.editor.project,
+                    &self.editor.with_own_levels(),
                     self.editor.path.as_deref(),
                     &name,
                     &note,
@@ -343,7 +344,7 @@ impl LumapApp {
                 move |app, answer| {
                     if let Some(dest) = answer {
                         match crate::mappings::export_to(
-                            &app.editor.project,
+                            &app.editor.with_own_levels(),
                             app.editor.path.as_deref(),
                             &dest,
                             &suggested,

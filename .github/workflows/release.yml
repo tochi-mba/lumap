@@ -1,5 +1,5 @@
-# Pre-releases on demand. Real releases are published by the CI workflow (publish job) on every
-# green push to main whose Cargo.toml version has no release yet; this workflow builds a
+# Pre-releases on demand. Real releases are published by the CI workflow (publish job), only from
+# a run started by hand on main with the version typed in; this workflow builds a
 # build-<run number> pre-release from any branch when started by hand.
 name: Release lumap
 

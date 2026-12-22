@@ -8,9 +8,11 @@
 use super::Editor;
 use crate::versions::{self, reader, words, Before, Store, Why, NO_COPY};
 use lumap_core::project::Project;
+use lumap_sources::live_input::camera::CameraBackend;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 /// Said when a version is to be put back during a show.
 pub const NOT_LIVE: &str = "Leave the show first: nothing is put back while it is on the wall.";
@@ -99,25 +101,47 @@ impl Versions {
 
 impl Editor {
     /// Writes `project` to `path` as the show's file, after a copy of what that file holds now.
-    /// A copy that cannot be made is said and stops nothing. During a show the copy is made on
-    /// a thread, from what was read before the file was written.
+    /// A copy that cannot be made is said and stops nothing, but for a file that does not open:
+    /// that one is not written over without a copy. During a show the copy is made on a thread,
+    /// from what was read before the file was written, but for such a file. A file that cannot be
+    /// read is looked at again for a moment, never during a show; it counts as one that does not
+    /// open only when it did not open for this editor.
     pub(super) fn write_show(&self, path: &Path, project: &Project) -> Result<(), String> {
         let file = self.for_the_file(project);
         let new = file.to_toml().map_err(|e| e.to_string())?;
         // The same file under another spelling is no other show's.
         let open = self.path.as_deref();
         let arrives = open.is_none_or(|open| !versions::one_file(open, path));
-        let before = Before::read(path, &new, arrives);
+        let mut before = Before::read(path, &new, arrives);
+        for wait in [25, 50, 75] {
+            if self.show_mode || !before.is_held() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(wait));
+            before = Before::read(path, &new, arrives);
+        }
+        if self.file_did_not_open && !arrives {
+            before = before.did_not_open();
+        }
         let kept = self.kept.versions.clone();
-        if self.show_mode {
-            file.save(path).map_err(|e| e.to_string())?;
+        let said = |e| crate::state::safety_copy::save_words(path, &e);
+        if self.show_mode && !before.must_be_kept() {
+            // One try: a wait here would hold the picture, GO and Blackout.
+            file.save_at_once(path).map_err(said)?;
             kept.make_aside(move || {
                 let made = before.keep().map(|_| ());
                 made.and(before.saved())
             });
             return Ok(());
         }
-        let made = before.keep_around(|| file.save(path).map_err(|e| e.to_string()))?;
+        let made = before.keep_around(|| {
+            let saved = if self.show_mode {
+                file.save_at_once(path)
+            } else {
+                file.save(path)
+            };
+            saved.map_err(said)
+        })?;
         kept.note(made);
         Ok(())
     }
@@ -175,6 +199,33 @@ impl Editor {
     pub fn as_saved_now(&self) -> Option<Project> {
         let text = self.for_the_file(&self.project).to_toml().ok()?;
         Project::from_toml(&text).ok()
+    }
+
+    /// The newest earlier version of the show at `path`, open as that show and not saved yet, for
+    /// a file that will not open itself; `None` when no version reads. The file is not touched.
+    #[must_use]
+    pub fn open_newest_version(path: &Path, cameras: Arc<dyn CameraBackend>) -> Option<Self> {
+        let (project, when, repaired) = versions::newest_that_reads(path)?;
+        let mut editor = Self::with_cameras(project, Some(path.to_path_buf()), cameras);
+        editor.dirty = true;
+        editor.file_did_not_open = true;
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        let mut said = vec![format!(
+            "This is the show as it was {}. {} was not changed: save to put this in its place. \
+             Menu > Earlier versions has the others.",
+            words::in_a_sentence(&when),
+            name.to_string_lossy()
+        )];
+        let no_scan = reader::without_scan(&editor.project, &editor.base_dir());
+        if !no_scan.is_empty() {
+            said.push(no_scan_words(&no_scan));
+        }
+        said.extend(repaired);
+        // What the version turns on that this computer has not agreed to for this show.
+        said.extend(editor.consents.opening.take());
+        said.extend(editor.here_opening());
+        editor.status = said.join(" ");
+        Some(editor)
     }
 
     /// Puts the earlier version in the file `copy`, from `when` in words, in place of the open

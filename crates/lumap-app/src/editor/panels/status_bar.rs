@@ -195,7 +195,10 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 ui.separator();
                 if editor.dirty {
                     // Kept means it survives a crash, the untitled show's draft too.
-                    let label = if editor.autosaved.is_some() {
+                    let label = if editor.autosave.failing() {
+                        // An older copy may be kept, but not the work as it is now.
+                        "not saved, not kept".to_string()
+                    } else if editor.autosaved.is_some() {
                         "kept, not saved yet".to_string()
                     } else {
                         let secs = editor.autosave_due_in(now).as_secs();

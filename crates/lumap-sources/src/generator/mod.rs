@@ -3,9 +3,11 @@
 mod architectural;
 mod canvas;
 mod door;
+mod fitted;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod flash_tests;
+mod glow;
 mod hearth;
 mod helpers;
 mod illusions;
@@ -27,7 +29,9 @@ use crate::{AudioPulse, Frame, FrameSource, ShowHour, SongPlace};
 pub(crate) use canvas::cover;
 use canvas::Canvas;
 use lattice::Lattice;
-use lumap_core::project::{GeneratorKind, Playback, SourceKind, STROBE_FLASHES_PER_SECOND};
+use lumap_core::project::{
+    FitMode, GeneratorKind, Playback, SourceKind, STROBE_FLASHES_PER_SECOND,
+};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
@@ -70,16 +74,24 @@ pub fn native_size(kind: GeneratorKind) -> (u32, u32) {
 }
 
 /// The size a generator draws at for a place `aspect` times as wide as it is tall (`None`
-/// when that is not known). A tall photograph keeps its own shape whatever shows it. Every
-/// other kind takes the shape of the place, for about as many pixels as its square picture
-/// has, and draws what must stay round (a dish, a moon, a heart) round in it.
+/// when that is not known). A tall photograph is drawn at its own shape and size and fitted to
+/// the place: cut a little, or whole with its reflection beside it. Every other kind takes the
+/// shape of the place, for about as many pixels as its square picture has, and draws what must
+/// stay round (a dish, a moon, a heart) round in it.
 pub fn size_for(kind: GeneratorKind, aspect: Option<f64>) -> (u32, u32) {
+    size_chosen(kind, aspect, None)
+}
+
+/// [`size_for`] a place where a person chose how pictures sit on it (`None`: nobody has). Only
+/// a tall photograph asks: every other kind has the shape of its place already.
+fn size_chosen(kind: GeneratorKind, aspect: Option<f64>, chosen: Option<FitMode>) -> (u32, u32) {
     let native = native_size(kind);
     match aspect {
         Some(aspect) if native == (GENERATOR_SIZE, GENERATOR_SIZE) => {
             crate::size_at_aspect(aspect, GENERATOR_SIZE)
         }
-        _ => native,
+        Some(aspect) => fitted::size(native, aspect, chosen),
+        None => native,
     }
 }
 
@@ -90,8 +102,8 @@ pub fn render(kind: GeneratorKind, t: f64, color: [f32; 4], size: u32) -> Frame 
 }
 
 /// Renders a pattern at time `t` (seconds, already scaled by speed) tinted with `color`, as a
-/// picture `width` by `height` pixels: what fills a surface (bricks, a photograph) fills the
-/// picture, and what must keep its shape (a circle, a heart) keeps it.
+/// picture `width` by `height` pixels: what fills a surface (bricks, windows) fills the
+/// picture, and what must keep its shape (a circle, a heart, a tall photograph) keeps it.
 pub fn render_sized(
     kind: GeneratorKind,
     t: f64,
@@ -103,8 +115,8 @@ pub fn render_sized(
     if let Some(frame) = moving(kind, t, c, color, AudioPulse::QUIET) {
         return frame;
     }
-    if let Some(frame) = looks::render(kind, t, c, color) {
-        return frame;
+    if let Some(frame) = fitted::scene(kind, c, |c| looks::render(kind, t, c, color)) {
+        return glow::over(kind, frame);
     }
     match kind {
         GeneratorKind::Plasma => c.shade(color, move |x, y| {
@@ -176,6 +188,7 @@ fn moving(
     architectural::render(kind, t, c, color, pulse)
         .or_else(|| hearth::render(kind, t, c, color, pulse))
         .or_else(|| seasonal::render(kind, t, c, color, pulse))
+        .map(|frame| glow::over(kind, frame))
 }
 
 /// Renders a pattern as [`render_sized`] does, moving with the music as `pulse` says. Given
@@ -261,6 +274,8 @@ pub struct GeneratorSource {
     size: (u32, u32),
     /// The shape of the place it is shown in, when that is known.
     aspect: Option<f64>,
+    /// How a person chose that pictures sit on that place, when somebody has.
+    fit: Option<FitMode>,
     /// How far the pattern has run, carried on smoothly when the speed changes.
     phase: Phase,
     /// How many beats of the song one cycle lasts, for a look that keeps its beat.
@@ -296,6 +311,7 @@ impl GeneratorSource {
             color,
             size: native_size(kind),
             aspect: None,
+            fit: None,
             phase: Phase::new(kind.safe_speed(speed)),
             beats_per_cycle: None,
             dial: None,
@@ -441,7 +457,7 @@ impl FrameSource for GeneratorSource {
             if *pattern != self.kind {
                 self.kind = *pattern;
                 self.phase.set_speed(pattern.safe_speed(self.speed));
-                self.size = size_for(*pattern, self.aspect);
+                self.size = size_chosen(*pattern, self.aspect, self.fit);
                 self.last_t = None;
             }
             self.configure(*speed, *color);
@@ -462,9 +478,12 @@ impl FrameSource for GeneratorSource {
         // Likewise: the hour moves on with the frames, and only a look that knows it reads it.
         self.hour = hour;
     }
+    fn set_shown_fit(&mut self, fit: Option<FitMode>) {
+        self.fit = fit;
+    }
     fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
         self.aspect = aspect;
-        let size = size_for(self.kind, aspect);
+        let size = size_chosen(self.kind, aspect, self.fit);
         if size == self.size {
             return false;
         }
@@ -855,7 +874,7 @@ mod tests {
     }
 
     #[test]
-    fn a_generator_takes_the_shape_of_its_place_and_a_tall_photograph_keeps_its_own() {
+    fn a_generator_takes_the_shape_of_its_place_and_a_tall_photograph_is_fitted_to_it() {
         // Nothing known about the place: square, or the photograph's shape.
         assert_eq!(native_size(GeneratorKind::Plasma), (256, 256));
         assert_eq!(size_for(GeneratorKind::Plasma, None), (256, 256));
@@ -868,16 +887,14 @@ mod tests {
         assert_eq!(size_for(GeneratorKind::Hearts, Some(0.5)), (181, 362));
         assert_eq!(size_for(GeneratorKind::Radar, Some(1.0)), (256, 256));
         assert_eq!(size_for(GeneratorKind::Radar, Some(f64::NAN)), (256, 256));
-        // A photograph is not reshaped by the place it is shown in.
-        for aspect in [None, Some(16.0 / 9.0), Some(0.3)] {
-            assert_eq!(size_for(GeneratorKind::NeonSubway, aspect), (256, 456));
-            assert_eq!(size_for(GeneratorKind::KyotoWindow, aspect), (256, 384));
-            assert_eq!(
-                size_for(GeneratorKind::CathedralCorridor, aspect),
-                (224, 456)
-            );
-            assert_eq!(size_for(GeneratorKind::EscherStairwell, aspect), (288, 384));
-        }
+        // A photograph keeps every pixel it has down a wall, with room beside it. It used to
+        // keep its own size there and be stretched to the wall, 3.2 times too wide.
+        let wall = Some(16.0 / 9.0);
+        assert_eq!(size_for(GeneratorKind::NeonSubway, wall), (811, 456));
+        assert_eq!(size_for(GeneratorKind::KyotoWindow, wall), (683, 384));
+        assert_eq!(size_for(GeneratorKind::CathedralCorridor, wall), (811, 456));
+        assert_eq!(size_for(GeneratorKind::EscherStairwell, wall), (683, 384));
+        assert_eq!(size_for(GeneratorKind::EscherStairwell, None), (288, 384));
 
         let mut g = GeneratorSource::new(GeneratorKind::Radar, 1.0, [1.0; 4]);
         assert_eq!(g.size(), (256, 256));
@@ -895,8 +912,8 @@ mod tests {
         assert_eq!((wide.width, wide.height), (341, 192), "drawn again at once");
         assert!(!g.set_shown_aspect(Some(16.0 / 9.0)), "the same place");
         assert!(Arc::ptr_eq(&wide, &g.frame(1.0).unwrap()));
-        // Another pattern is drawn for the same place; a photograph at its own shape; and
-        // back from the photograph the place is remembered.
+        // Another pattern is drawn for the same place, and so is a photograph; and back from
+        // the photograph the place is remembered.
         let pattern = |pattern| SourceKind::Generator {
             pattern,
             speed: 1.0,
@@ -909,13 +926,13 @@ mod tests {
         FrameSource::configure(&mut g, &pattern(GeneratorKind::Bricks));
         assert_eq!(g.size(), (341, 192));
         FrameSource::configure(&mut g, &pattern(GeneratorKind::PaperForest));
-        assert_eq!(g.size(), (256, 456));
-        let tall = g.frame(1.0).unwrap();
-        assert_eq!((tall.width, tall.height), (256, 456));
-        assert!(
-            !g.set_shown_aspect(Some(2.0)),
-            "a photograph keeps its shape"
-        );
+        assert_eq!(g.size(), (811, 456));
+        let fitted = g.frame(1.0).unwrap();
+        assert_eq!((fitted.width, fitted.height), (811, 456));
+        assert!(g.set_shown_aspect(Some(256.0 / 456.0)));
+        assert_eq!(g.size(), (256, 456), "a place of its own shape");
+        assert!(g.set_shown_aspect(Some(2.0)));
+        assert_eq!(g.size(), (912, 456));
         FrameSource::configure(&mut g, &pattern(GeneratorKind::Stars));
         assert_eq!(g.size(), (362, 181));
         assert!(g.set_shown_aspect(None));

@@ -81,6 +81,18 @@ impl Drive<'_> {
         unit(self.color[3]) * (0.3 + 0.7 * unit(self.intensity))
     }
 
+    /// The seconds a limit for the eye is counted in: real ones where the effect runs fast,
+    /// its own where it runs slow. The shorter of the two, and 0 when either is not a number,
+    /// so a clock that is wrong holds a flash back and never brings one.
+    pub(crate) fn real_step(&self) -> f32 {
+        let real = self.real_dt.unwrap_or(self.dt);
+        if real.is_finite() {
+            self.step().min(real.clamp(0.0, 1.0) as f32)
+        } else {
+            0.0
+        }
+    }
+
     /// The tint's colour, each channel 0 to 1.
     pub(crate) fn rgb(&self) -> [f32; 3] {
         [
@@ -264,6 +276,22 @@ mod tests {
         };
         assert_eq!(odd.step(), 0.0);
         assert_eq!(odd.clock(), 0.0);
+        assert_eq!(odd.real_step(), 0.0);
+        let real = |dt: f64, real_dt: Option<f64>| {
+            let drive = Drive {
+                dt,
+                real_dt,
+                ..Drive::default()
+            };
+            drive.real_step()
+        };
+        assert_eq!(real(2.0, Some(0.5)), 0.5, "sped up: the clock on the wall");
+        assert_eq!(real(0.25, Some(0.5)), 0.25, "slowed down: its own");
+        assert_eq!(real(0.25, None), 0.25);
+        assert_eq!(real(0.0, Some(0.5)), 0.0, "paused");
+        assert_eq!(real(0.25, Some(-3.0)), 0.0, "a clock put back");
+        assert_eq!(real(0.25, Some(f64::NAN)), 0.0);
+        assert_eq!(real(900.0, Some(900.0)), 1.0, "after a sleep");
         assert_eq!(unit(f32::NAN), 0.0);
         assert_eq!(unit(4.0), 1.0);
         let (mut a, mut b) = (Rng::new(7), Rng::new(7));
