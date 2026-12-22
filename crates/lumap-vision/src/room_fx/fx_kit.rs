@@ -13,6 +13,7 @@
 use super::nature::share;
 use crate::image::Rgba;
 use crate::paint::light;
+pub use crate::paint::light::Bloom;
 use crate::physics::rng::Rng;
 use crate::room_features::{FeatureKind, RoomFeature};
 use crate::room_fields::{RoomAnchors, RoomFields};

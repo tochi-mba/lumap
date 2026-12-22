@@ -97,6 +97,12 @@ impl Stage {
             blank: scanned(&DrawnRoom::bare(1.5)),
         }
     }
+
+    /// The scan of the room with things in it.
+    #[must_use]
+    pub fn room(&self) -> &ScanData {
+        &self.room
+    }
 }
 
 impl Default for Stage {

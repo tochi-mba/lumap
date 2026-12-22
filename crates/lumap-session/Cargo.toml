@@ -39,6 +39,7 @@ tempfile.workspace = true
 # Contact sheets of the room effects (docs/design/room-effects.md); never part of a release.
 [[example]]
 name = "room_fx_sheets"
+path = "examples/room_fx_sheets/main.rs"
 required-features = ["test-sandbox"]
 
 # The films of the Shelf (`cargo xtask shelf-film`); never part of a release.
