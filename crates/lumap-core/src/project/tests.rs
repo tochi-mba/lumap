@@ -549,7 +549,7 @@ fn source_transport_params() {
             restart_token: 0,
         }
     );
-    assert_eq!(GeneratorKind::ALL.len(), 63);
+    assert_eq!(GeneratorKind::ALL.len(), 64);
     let names: std::collections::HashSet<_> =
         GeneratorKind::ALL.iter().map(|g| g.label()).collect();
     assert_eq!(names.len(), GeneratorKind::ALL.len(), "labels are unique");
@@ -579,7 +579,8 @@ fn the_seasonal_and_new_architectural_looks_read_and_audio_reactive_is_a_live_sw
         [
             GeneratorKind::CherryDrift,
             GeneratorKind::AutumnLanterns,
-            GeneratorKind::FrostCrystal
+            GeneratorKind::FrostCrystal,
+            GeneratorKind::MidnightOverTheShelf
         ]
     );
     assert_eq!(

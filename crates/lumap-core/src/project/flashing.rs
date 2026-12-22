@@ -54,6 +54,9 @@ impl GeneratorKind {
             Self::BarberPole => BARBER_STRIPES_PER_SECOND,
             Self::InfiniteTunnel => SHAFT_FRAMES_PER_SECOND,
             Self::Waterfall => WATERFALL_RADIANS_PER_SECOND / TURN,
+            // Its finale bursts once a second, and a place beside a burst can brighten twice in
+            // that second: its wash, then its sparks.
+            Self::MidnightOverTheShelf => 2.0,
             // Tongues of flame a third of the wall high, climbing: measured.
             Self::Fire => 1.0,
             // Two sweeps every four seconds; off the middle they come one soon after the other.

@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
-
 Pitch: Rockets go up from the top of the shelf and burst on the wall, and each one lights up the
 wall around it.
 
@@ -72,3 +71,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, crew5): Written 2026-12-22, not built or run: see docs/plans/untested/look-midnight-over-the-shelf.md

@@ -105,6 +105,8 @@ impl GeneratorKind {
             Self::Outline => Some((BREATH, 4.0)),
             Self::Radar => Some((BREATH, 8.0)),
             Self::Scan => Some((4.0, 8.0)),
+            // A beat is half a second of its clock: every burst is on a whole or a half one.
+            Self::MidnightOverTheShelf => Some((8.0, 16.0)),
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
             _ => None,
         }
@@ -135,6 +137,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::MidnightOverTheShelf => Some(Dial {
+                label: "Seconds between rockets (2 to 60)",
+                range: (2.0, 60.0),
+                default: 6.0 / 58.0,
+                whole: true,
+            }),
             _ => None,
         }
     }
@@ -151,11 +159,14 @@ impl GeneratorKind {
     /// sunrise and sunset) when it is told one. Without it, it draws as it always did.
     #[must_use]
     pub fn knows_the_hour(self) -> bool {
-        matches!(self, Self::SunShafts | Self::WindowLight)
+        matches!(
+            self,
+            Self::SunShafts | Self::WindowLight | Self::MidnightOverTheShelf
+        )
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -219,6 +230,7 @@ impl GeneratorKind {
         Self::CherryDrift,
         Self::AutumnLanterns,
         Self::FrostCrystal,
+        Self::MidnightOverTheShelf,
     ];
 
     /// Which menu group the kind belongs to.
@@ -280,9 +292,10 @@ impl GeneratorKind {
             | Self::InkFlow => GeneratorCategory::Nature,
             Self::Disco | Self::Kaleidoscope | Self::LissajousLaser => GeneratorCategory::Party,
             Self::Hearts | Self::Candle => GeneratorCategory::Romance,
-            Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
-                GeneratorCategory::Seasonal
-            }
+            Self::CherryDrift
+            | Self::AutumnLanterns
+            | Self::FrostCrystal
+            | Self::MidnightOverTheShelf => GeneratorCategory::Seasonal,
         }
     }
 
@@ -353,6 +366,7 @@ impl GeneratorKind {
             Self::CherryDrift => "Cherry blossoms",
             Self::AutumnLanterns => "Sky lanterns",
             Self::FrostCrystal => "Frost crystal",
+            Self::MidnightOverTheShelf => "Midnight over the shelf",
         }
     }
 }

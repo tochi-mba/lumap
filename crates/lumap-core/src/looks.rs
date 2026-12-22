@@ -642,6 +642,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "A six-fold frost crystal growing its branches and melting back. For winter, on a window or a round surface.",
     },
     Look {
+        name: "Midnight over the shelf",
+        kind: GeneratorKind::MidnightOverTheShelf,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Screen, audio_reactive: true,
+        blurb: "Rockets that go up from the shelf and light the wall around them. They know when it is midnight.",
+    },
+    Look {
         name: "Plasma",
         kind: GeneratorKind::Plasma,
         color: [0.5, 0.8, 1.0, 1.0],

@@ -79,7 +79,8 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         [
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
-            GeneratorKind::WindowLight
+            GeneratorKind::WindowLight,
+            GeneratorKind::MidnightOverTheShelf
         ]
     );
     for kind in dials {
@@ -122,6 +123,29 @@ fn the_window_light_holds_an_hour_or_follows_the_clock() {
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.0)));
     set(&mut p, "/source/look/dial", ParamValue::Number(0.75)).unwrap();
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.75)));
+}
+
+#[test]
+fn the_rockets_come_every_eight_seconds_until_somebody_says_otherwise() {
+    let d = GeneratorKind::MidnightOverTheShelf.dial().unwrap();
+    assert_eq!(d.label, "Seconds between rockets (2 to 60)");
+    assert_eq!(d.value(None), 8.0);
+    assert_eq!(d.value(Some(0.0)), 2.0);
+    assert_eq!(d.value(Some(1.0)), 60.0);
+    assert!(GeneratorKind::MidnightOverTheShelf.knows_the_hour());
+    assert!(!GeneratorKind::MidnightOverTheShelf.has_beginning());
+    // A file names it in snake case, and its dial is a live number.
+    let mut p = with_look("midnight_over_the_shelf");
+    assert!(matches!(
+        kind(&p),
+        SourceKind::Generator {
+            pattern: GeneratorKind::MidnightOverTheShelf,
+            dial: None,
+            ..
+        }
+    ));
+    set(&mut p, "/source/look/dial", ParamValue::Number(1.0)).unwrap();
+    assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(1.0)));
 }
 
 #[test]

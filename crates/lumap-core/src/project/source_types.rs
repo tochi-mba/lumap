@@ -101,6 +101,9 @@ pub enum GeneratorKind {
     AutumnLanterns,
     /// A six-fold frost crystal growing its branches and melting back.
     FrostCrystal,
+    /// Rockets that go up from the bottom edge and burst, each lighting the wall round it: as
+    /// many as the clock strikes on the hour, faster from eleven, and a finale at midnight.
+    MidnightOverTheShelf,
     /// Light from a window that is not there: a soft slanted patch of four panes with leaf
     /// shadows stirring in it, laid as the sun would cast it at the hour of the show, and faint
     /// street light with a passing car after dark.

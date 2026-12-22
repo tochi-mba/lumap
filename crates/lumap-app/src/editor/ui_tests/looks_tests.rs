@@ -235,6 +235,39 @@ fn somebodys_in_there_lights_round_the_chosen_door_and_one_undo_takes_it_away() 
     assert_eq!(p.surfaces, before.surfaces);
 }
 
+#[test]
+fn the_midnight_rockets_go_on_a_surface_and_show_the_seconds_between_them() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Midnight over the shelf");
+    let id = "look-midnight-over-the-shelf";
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    assert!(matches!(
+        p.source(id).unwrap().kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::MidnightOverTheShelf,
+            audio_reactive: true,
+            dial: None,
+            ..
+        }
+    ));
+    h.state_mut().editor.selection = Selection::Source(id.into());
+    settle(&mut h);
+    assert!(
+        h.query_all_by_label("Seconds between rockets (2 to 60)")
+            .count()
+            >= 1
+    );
+    assert!(h.query_by_label("Start again").is_none());
+    // One undo takes it off the wall.
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}
+
 /// The demo show with `wall-left` a door-sized surface whose bottom is `bottom` down the
 /// picture.
 fn door_demo(bottom: f64) -> lumap_core::project::Project {
