@@ -27,7 +27,8 @@ use std::f32::consts::TAU;
 /// The least distance between the trail and a shadow, as a share of the picture's shorter side.
 pub const KEEP_OFF: f32 = 0.04;
 /// How far somebody walks in a second, as a share of the picture's shorter side: a brisk 1.2
-/// metres a second in front of a picture 1.5 metres high.
+/// metres a second in front of a picture 1.5 metres high. Too little for somebody who runs, or
+/// whose shadow is thrown from well before the wall: `todo/warm-trail-keeps-off-a-fast-shadow.md`.
 pub const WALK: f32 = 0.8;
 /// How late a camera is taken to be when nobody knows, in seconds.
 pub const LATE_UNKNOWN: f32 = 4.0;

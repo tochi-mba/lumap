@@ -73,3 +73,46 @@ show file and was left out on purpose.
 ## Changelog line
 
 None: a person can notice nothing yet.
+
+## Second reading
+
+By an agent that did not write it. Read against the source; nothing built. The walks were run again
+in a Python copy written from the Rust.
+
+- **The distance** is a share of the shorter side, the same every way and measured from the shadow
+  inside the picture. With the writer's numbers nobody who turns back is lit at 0.2, 1 and 2 s, and
+  with the delay left out they are (109 pictures), so the test can fail. **But the walk is too
+  slow:** a shadow moves faster than its person (1.5 times is what beam dimming's to-do takes), and
+  in an upright picture the shorter side is the width. At 1.5 of the shorter side a second somebody
+  who turns back is lit for 12 to 17 pictures with the camera 0.2 to 1 s late. New to-do:
+  `warm-trail-keeps-off-a-fast-shadow`.
+- **The edges:** nothing is kept off the picture's edge once the mask is empty, so somebody who
+  comes in is lit for 8, 32 and 62 pictures at 0.2, 1 and 2 s. The writer says so; it is a choice
+  about light on people that the lead should make knowingly.
+- **An empty mask is taken for nobody.** Somebody who stands still while the show goes black behind
+  them loses their shadow in the mask, and the glow comes up on them. The same from a part the
+  camera does not see. New to-do: `warm-trail-dark-where-nobody-could-be-seen`.
+- **The cap:** the tint is cut to 0..1 and NaN reads as 0 before it is used, so the light it adds is
+  no more than the backlight's for any tint, blended either way. It is not the backlight's rule,
+  though: that one adds nothing over a wall already as bright, and this adds up to 0.3 of what is
+  left. Over a lit picture the sum is therefore brighter than `WASH`.
+- **Flashes:** a place needs 1 s clear before each rise, whatever the mask or the camera does, so it
+  goes on and off less than once a second. The limit is three.
+- **The loop in `step`:** every list is as long as the picture, and the distances are only taken from
+  a mask of the same size, so no index is out of bounds. A mask of another size puts it all out.
+  A step of 0 or NaN leaves the last light standing: the caller must not feed those.
+- **The late camera that is never asked `stale`:** true (`from_camera` in room/shadows.rs), and
+  written both on the to-do and on `step`. Added to the to-do: a missing scan or mask is a mask of
+  no size too, not `None`, which would start the wandering spot.
+- **The three new to-dos** are well formed (`todo.py check`), with no circle in `depends`.
+- **Nothing calls it:** one `pub mod` line in `lib.rs`, no other use in any `.rs` file.
+
+Fixed: words only (a warning on `WALK`, the to-do's traps and `depends`).
+
+To watch when it compiles: clippy pedantic; the time of the walk test (eight walks of 600 pictures);
+frame time at 640 x 360, not measured by anybody.
+
+LIGHT AND PEOPLE: built and tested before it lands.
+
+Verdict: ready for the lane, with doubts (it may be built and tested as arithmetic that nothing
+calls; it must not be wired before the two new to-dos are done).
