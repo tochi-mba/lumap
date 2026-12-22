@@ -42,16 +42,26 @@ you rename is yours and stays.
 The copies are ordinary show files in `<show file>.history` beside the show, so they travel with it
 on a USB stick when you copy that folder as well. Each picture is what the projectors show at rest, with
 the surfaces outlined; cameras, shared windows and web pages are drawn as plain grey, and none is
-opened for it. A copy never holds an access token or a home address. Films, pictures and room
-scans are not copied: a version uses the ones on your disk, and says so when its room scan is gone.
+opened for it. Films, pictures and room scans are not copied: a version uses the ones on your disk,
+and says so when its room scan is gone. A film that is gone is named in the status bar once you put
+the version back.
 *Remove unused scans...* leaves alone every scan an earlier version names.
+
+A copy holds what the show's file held, except what a show never carries: a smart home access
+token, an address that says which home it is, and the safety alert sources. So it does hold other
+web addresses, a password somebody wrote into an address in the file, the places and names in your widgets,
+and anything you have taken out of the show since. Before you give the show's folder to somebody,
+delete the `.history` folder from what you give them.
+
+If you rename or move a show by hand, rename or move its `.history` folder with it, or the list is
+empty. lumap keeps nothing in a `.history` that is a link to another folder.
 
 Save As starts a new list for the new file. When you save over another show's file, that show is kept
 first, and its versions stay in the list under *Of the show this file held before*.
 
 If a copy cannot be made (a full disk, a folder lumap may not write in), your save still goes
-through and the status bar says there may be nothing to go back to. `lumap migrate` keeps a
-copy too before it writes over a file.
+through and the status bar says there may be nothing to go back to. `lumap migrate`,
+`lumap import-mapping` and `lumap new --force` keep a copy too before they write over a show.
 
 A show file that no longer opens at all: copy the newest file from its `.history` folder to
 beside the show, and open that.

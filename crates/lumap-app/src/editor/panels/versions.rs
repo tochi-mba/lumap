@@ -204,7 +204,7 @@ impl Open {
         ui.label(
             RichText::new(format!(
                 "lumap keeps these by itself: the last {}, and one a day for {} days. They are \
-                 in {}.",
+                 in {}. Whoever you give that folder to can open them too.",
                 lumap_session::versions::rule::LAST,
                 lumap_session::versions::rule::DAYS,
                 self.folder.display()
