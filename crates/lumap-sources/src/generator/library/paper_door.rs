@@ -6,12 +6,13 @@
 //! [`Cat::soft`]). The cat walks at one depth for a whole visit, so a paw that is down in the
 //! room is still on the paper too.
 //!
-//! Safe by how it is drawn: the paper never passes [`PAPER`] of full light; the lamp only stirs
-//! by a few hundredths; music changes nothing; and the cat comes in and leaves beyond the
-//! picture's edge. The one thing that darkens a place and lights it again is the cat, and the
-//! most often it does so is its four legs, one after another. All four pass a place only while
-//! the cat goes the distance from its hind feet to its fore feet, and
-//! `GeneratorKind::flashes_per_second` holds the speed so that this takes nearly a second and a half.
+//! Safe by how it is drawn, at any speed up to the ten times an address may ask for: the paper
+//! never passes [`PAPER`] of full light and never stirs; music changes nothing; the cat comes in
+//! and leaves beyond the picture's edge. The one thing that darkens a place and lights it again
+//! is the cat, and it crosses a place in half a second at ten times. So at no height may more
+//! than two parts of it be dark one behind the other: the tail is carried lower than the ears,
+//! and the four legs are too pale ([`legs_dark`]) for a tenth of full light. It goes level, its
+//! tail only ever goes forward, and it stands long enough that turning its head is not a third.
 //!
 //! What it costs: the paper is worked out once for a size and kept; a frame draws each part of
 //! the cat into the pixels round it, and one multiplication a pixel for the rest.
@@ -23,9 +24,8 @@ use std::f64::consts::{PI, TAU};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// How bright the paper is at its brightest, of full light: a large lit area at eye height.
-const PAPER: f64 = 0.62;
-/// How much of the lamp's light comes and goes as it stirs, over some nine seconds.
-const STIR: f64 = 0.03;
+/// It also sets how much light a leg may take ([`LEGS`]).
+const PAPER: f64 = 0.5;
 /// Panes of paper to one short side of the picture, across and down.
 const PANES: (f64, f64) = (3.0, 3.5);
 /// Half the width of a bar of the lattice, and the width of the frame round it all, in the
@@ -46,15 +46,15 @@ const LAMP_HIGH: f64 = 0.06;
 /// How high the floor is over the picture's bottom edge.
 const SILL: f64 = 0.04;
 
-/// How fast the cat walks at speed 1, in the square measure a second. Slow enough that at the
-/// fastest speed it is drawn at its four legs take well over a second to pass a place: the soft
-/// edges of a far cat's shadow bring them closer together than its feet are.
+/// How fast the cat walks at speed 1, in the square measure a second.
 const WALK: f64 = 0.12;
-/// How long it takes to stop or to set off, and how long it stands.
+/// How long it takes to stop or to set off, and how long it stands. Its head turned away, its
+/// nose and then its tail light one place three times: with a shorter stand all three would come
+/// within ten seconds, which is one second at the fastest speed.
 const RAMP: f64 = 0.8;
-const PAUSE: f64 = 3.6;
+const PAUSE: f64 = 8.0;
 /// The least time nobody is there between one visit and the next.
-const REST: f64 = 12.0;
+const REST: f64 = 10.0;
 /// How much of [`REST`] a visit may start late, so they do not come by the clock.
 const LATE: f64 = 0.6;
 /// How far the cat, nose or tail, and the softness round it reach from its middle.
@@ -71,9 +71,16 @@ const HIND: f64 = -0.13;
 /// Each foot's place and its share of the step: one foot is off the floor at a time, in the
 /// order a cat walks (hind left, fore left, hind right, fore right).
 const FEET: [(f64, f64); 4] = [(HIND, 0.0), (FORE, 0.25), (HIND, 0.5), (FORE, 0.75)];
-/// How far the tail's tip swings each way, and how many times a second.
-const TAIL_SWING: f64 = 0.02;
-const TAIL_RATE: f64 = 0.35;
+/// How dark the legs' shadow is near the floor, of what the body's is, and between which heights
+/// it goes over into the body's: the lit floor throws light round them. Four legs pass a place
+/// one behind the other, so each may take only a little light: this much of [`PAPER`] is under
+/// seven hundredths of full light.
+const LEGS: f64 = 0.17;
+const PALE: (f64, f64) = (0.12, 0.17);
+/// How far the tail's tip sways each way as the cat walks, and how far the cat goes in one sway.
+/// It sways back slower than the cat goes forward, so it passes a place once.
+const TAIL_SWAY: f64 = 0.01;
+const SWAY: f64 = 0.4;
 
 /// A tapering bar with round ends: every part of the cat is made of these.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -110,6 +117,11 @@ impl Bone {
     }
 }
 
+/// How dark the legs' shadow is `up` over the floor, of what the body's is.
+fn legs_dark(up: f64) -> f64 {
+    LEGS + (1.0 - LEGS) * smoothstep(PALE.0, PALE.1, up)
+}
+
 /// The cat, as it is at one moment of a visit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Cat {
@@ -121,8 +133,6 @@ struct Cat {
     depth: f64,
     /// How far its head is turned to look at you, 0 to 1.
     look: f64,
-    /// How far the tip of its tail is swung.
-    tail: f64,
 }
 
 /// How long one visit and the quiet after it last on a picture `ax` times its short side wide.
@@ -183,7 +193,6 @@ fn visit(t: f64, ax: f64) -> Option<Cat> {
         way,
         depth,
         look: turned * (1.0 - back),
-        tail: TAIL_SWING * (TAU * TAIL_RATE * t).sin(),
     })
 }
 
@@ -243,45 +252,30 @@ impl Cat {
     }
 
     /// The body, the neck and the head with its ears. Turned to look at you the muzzle goes in
-    /// front of the head and the ears stand even on it.
+    /// front of the head. The ears never move: they would light the paper beside them.
     fn body(&self) -> [Bone; 7] {
-        let bob = 0.003 * (2.0 * TAU * self.along / STRIDE).sin();
-        let turn = |side: (f64, f64), front: (f64, f64)| {
-            (
-                side.0 + (front.0 - side.0) * self.look,
-                side.1 + (front.1 - side.1) * self.look + bob,
-            )
-        };
-        let still = |p: (f64, f64)| turn(p, p);
-        let head = still((0.215, 0.285));
+        let head = (0.215, 0.285);
+        let muzzle = (0.255 - 0.04 * self.look, 0.27);
         [
-            bone(still((HIND, 0.19)), still((0.12, 0.195)), 0.062, 0.056),
-            bone(still((0.13, 0.21)), still((0.19, 0.275)), 0.05, 0.038),
+            bone((HIND, 0.19), (0.12, 0.195), 0.062, 0.056),
+            bone((0.13, 0.21), (0.19, 0.275), 0.05, 0.038),
             bone(head, head, 0.048, 0.048),
-            bone(head, turn((0.255, 0.27), (0.215, 0.27)), 0.03, 0.022),
-            bone(
-                turn((0.2, 0.318), (0.186, 0.316)),
-                turn((0.19, 0.375), (0.176, 0.37)),
-                0.016,
-                0.003,
-            ),
-            bone(
-                turn((0.226, 0.32), (0.244, 0.316)),
-                turn((0.23, 0.372), (0.254, 0.37)),
-                0.016,
-                0.003,
-            ),
+            bone(head, muzzle, 0.03, 0.022),
+            bone((0.196, 0.318), (0.184, 0.374), 0.016, 0.003),
+            bone((0.234, 0.318), (0.243, 0.371), 0.016, 0.003),
             // The belly, a little lower than the back is straight.
-            bone(still((-0.06, 0.175)), still((0.06, 0.175)), 0.05, 0.05),
+            bone((-0.06, 0.175), (0.06, 0.175), 0.05, 0.05),
         ]
     }
 
-    /// The tail, carried high, in short pieces along a curve.
+    /// The tail, in short pieces along a curve. Its tip stays lower than the gap between the
+    /// ears: tail and two ears would be three dark parts at one height.
     fn tail(&self) -> [Bone; 6] {
+        let sway = TAIL_SWAY * (TAU * self.along / SWAY).sin();
         let (root, bend, tip) = (
             (-0.18, 0.215),
-            (-0.3 + 0.3 * self.tail, 0.19),
-            (-0.27 + self.tail, 0.4),
+            (-0.3 + 0.3 * sway, 0.19),
+            (-0.27 + sway, 0.3),
         );
         let at = |s: f64| {
             let (p, q, r) = ((1.0 - s) * (1.0 - s), 2.0 * s * (1.0 - s), s * s);
@@ -300,19 +294,19 @@ impl Cat {
     /// How much of each pixel of canvas `c` its shadow covers, 0 to 1, row by row.
     fn shadow(&self, c: &Canvas) -> Vec<f64> {
         let mut layer = c.layer();
-        let mut cast = |bones: &[Bone]| self.cast(c, bones, &mut layer);
-        cast(&self.body());
-        cast(&self.tail());
-        for foot in FEET {
-            cast(&self.leg(foot));
-        }
+        self.cast(c, &self.body(), &mut layer, |_| 1.0);
+        self.cast(c, &self.tail(), &mut layer, |_| 1.0);
+        // All four together: where two cross, the shadow is no darker than one.
+        let legs: Vec<Bone> = FEET.into_iter().flat_map(|foot| self.leg(foot)).collect();
+        self.cast(c, &legs, &mut layer, legs_dark);
         layer
     }
 
     /// Throws one part of it on the paper: the lamp's rays run on past it, so its shadow is as
     /// much larger, and as much further from the lamp's own place, as the cat is far from the
-    /// paper.
-    fn cast(&self, c: &Canvas, bones: &[Bone], layer: &mut [f64]) {
+    /// paper. `dark` is how much of the light they take where they cover it wholly, by how high
+    /// over the floor that is.
+    fn cast(&self, c: &Canvas, bones: &[Bone], layer: &mut [f64], dark: impl Fn(f64) -> f64) {
         let grown = self.grown();
         let soft = self.soft().max(c.px);
         let thrown = |p: (f64, f64)| {
@@ -339,7 +333,8 @@ impl Cat {
         let at = (mid.0 / c.ax + 0.5, mid.1 / c.ay + 0.5);
         c.around(at, reach, |i, dx, dy| {
             let p = (mid.0 + dx, mid.1 + dy);
-            let k = bones.iter().map(|b| b.covers(p, soft)).fold(0.0, f64::max);
+            let up = LAMP_HIGH + (0.5 * c.ay - SILL - LAMP_HIGH - p.1) / grown;
+            let k = dark(up) * bones.iter().map(|b| b.covers(p, soft)).fold(0.0, f64::max);
             layer[i] += k * (1.0 - layer[i]);
         });
     }
@@ -415,13 +410,12 @@ pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
     let cat = visit(t, c.ax);
     let dark = cat.map_or(0.0, |cat| cat.dark());
     let shadow = Arc::new(cat.map_or_else(|| c.layer(), |cat| cat.shadow(&c)));
-    let lamp = 1.0 - STIR + STIR * (0.7 * t).sin();
     let wide = c.w as usize;
     let drawn = {
         let shadow = Arc::clone(&shadow);
         c.paint(color, move |x, y| {
             let i = y as usize * wide + x as usize;
-            let v = f64::from(sheet.lum[i]) * lamp * (1.0 - dark * shadow[i]);
+            let v = f64::from(sheet.lum[i]) * (1.0 - dark * shadow[i]);
             // Paper goes amber where less light comes through it.
             let full = v / PAPER;
             [v, v * (0.86 + 0.14 * full), v * (0.7 + 0.3 * full)]

@@ -59,10 +59,6 @@ impl GeneratorKind {
             // Two sweeps every four seconds; off the middle they come one soon after the other.
             // The cube's twelve edges sweep past a place as it turns, near and far ones: measured.
             Self::Scan | Self::Wireframe => 0.6,
-            // Only a strip of the picture, but at eye height: a cat's four legs pass a place one
-            // after another. At speed 1.5 the last is nearly a second and a half behind the first,
-            // so no second has a fourth.
-            Self::PaperDoor => 2.0,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.
             Self::Noise => 0.4,
             // The fastest wave in each goes two radians a second.

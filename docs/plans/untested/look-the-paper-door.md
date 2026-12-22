@@ -185,3 +185,57 @@ argument is written `&[Bone]`: that coerces. The lock is held while a sheet is w
 `TimedLayer` in `helpers.rs` does. The tests' slowest is the pixel test (1200 pictures of 64 by 64).
 
 **Verdict:** ready for the proving lane, with a third reader on the flash arm.
+
+## Third reading
+
+Read on 2026-12-22 by a third person: the flash arm and the second reader's changes. Nothing was
+compiled or run. The numbers come from a new C copy of the look's arithmetic, written from the Rust
+and not from the second reader's copy; it is evidence about the numbers, not a test of the Rust.
+Where this section and the ones above differ, this one is right.
+
+**What the count was.** As it stood, at speed 1.5 and -1.5 a place got three rises of a tenth of
+full light in one second at depths 0.04, 0.16 and 0.28, two at 0.4 (three at -1.5 for a rise of
+0.08). Not only the legs: the tail and the two ears stand at one height too. At speed 10 it was four
+to seven. So the arm was needed, and there was no margin under it.
+
+**Now it is safe by how it is drawn, and the arm is gone.** `project/flashing.rs` is as it is in
+`crew5/base`: this change no longer touches it. The look runs at the speed that is set, up to 10,
+and neither the inspector nor `validate` warns about it. What changed in `library/paper_door.rs`:
+
+- The legs' shadow is pale (`LEGS`, `legs_dark`): under the belly it takes 0.17 of what the body
+  takes, 0.07 of full light with a white tint, and goes over into the body's dark between 0.12 and
+  0.17 over the floor. The four are cast together, so two crossing are no darker than one.
+- `PAPER` 0.62 is now 0.5: less light at eye height, and a leg can be more easily seen for the same
+  light taken.
+- The tail's tip is at 0.3, not 0.4, so it is below the gap between the ears. It sways with the way
+  walked and not with time: it only ever goes forward, and is still while the cat stands.
+- The ears no longer move when the head turns (only the muzzle does), and the body no longer bobs.
+- `PAUSE` 3.6 is now 8, so that the head turned away, the nose leaving and the tail do not all fall in
+  one second at speed 10. `REST` 12 is now 10: a visit every 28 to 40 s on a square or a door.
+- The lamp does not stir (`STIR` is gone). Its slow drift carried a half-lit place over a tenth.
+
+In the C copy at speed 10 and -10: two at most, for a rise of 0.1 and also of 0.08. That is over
+square, 16:9, 4:1 and door-tall pictures, 96 to 432 pixels on the short side of the square, near and far cats,
+the tail, and one visit giving way to the next with the shortest gap. For a rise of 0.05 it is three,
+and four in one to six pixels at the paws: under a tenth, so not a flash.
+
+**Tests.** The pixel test is at the real speed, 10 and -10, and asks for two at most; the older, stricter
+count (half a tenth, at speed 1.5) is kept beside it and now asks for two instead of three. The test
+of the held speed went with the arm. New: the legs take 0.04 to 0.08 of full light, and the tail
+only goes forward and stays under the ears' gap.
+
+**How it appears.** Empty lit paper, at once, at half of full: one step up, with only the cue's
+crossfade to soften it. **Start again:** the look has no beginning (`has_beginning` is false), so the
+app shows no button. The address `/source/<id>/restart` does reach it, as every look. Sent while the
+cat is on the paper it takes the cat away in one frame: one cut up, over the cat's own size. The
+drawing cannot soften that, since it is told a time and nothing of what was shown before. Sent
+several times a second at a high speed it could flash a strip by the edge.
+
+**The kept sheets.** Twelve at most, the oldest dropped first; a poisoned lock is taken over; working a
+sheet out asks for no other lock; a sheet hangs on its size only, so tests side by side draw the same.
+
+**Least sure of:** whether pale legs under a black cat please a person. In the C copy's pictures of a
+door it reads as a cat, near and far. `library/mod.rs`: `pulse` is used by no arm if this look is
+merged alone, which `-D warnings` refuses; any other look beside it uses it.
+
+**Verdict:** ready for the proving lane, after a look that uses `pulse`.

@@ -18,7 +18,6 @@ fn standing(depth: f64) -> Cat {
         way: 1.0,
         depth,
         look: 0.0,
-        tail: 0.0,
     }
 }
 
@@ -170,20 +169,20 @@ fn music_and_its_beat_change_nothing() {
     }
 }
 
-/// The most times in any one second a pixel gets brighter by a twentieth of full light, its
-/// light given picture by picture.
-fn rises(lit: &[f32], rate: usize) -> usize {
+/// The most times in any one second a pixel gets brighter by `least` of full light, its light
+/// given picture by picture.
+fn rises(lit: &[f32], rate: usize, least: f32) -> usize {
     let (mut low, mut high, mut up) = (lit[0], lit[0], false);
     let mut starts = Vec::new();
     for (i, &v) in lit.iter().enumerate() {
         if up {
             high = high.max(v);
-            if high - v >= 0.05 {
+            if high - v >= least {
                 (up, low) = (false, v);
             }
         } else {
             low = low.min(v);
-            if v - low >= 0.05 {
+            if v - low >= least {
                 (up, high) = (true, v);
                 starts.push(i);
             }
@@ -194,41 +193,76 @@ fn rises(lit: &[f32], rate: usize) -> usize {
 }
 
 #[test]
-fn nowhere_does_it_brighten_more_than_three_times_a_second_at_any_speed() {
-    // Set as fast as any speed may be (it is drawn at the fastest it is let run), to loud notes
-    // with silence between them: every pixel of the picture over the first two visits.
-    let (side, rate) = (64_u32, 30_usize);
-    let mut g = GeneratorSource::new(KIND, 10.0, WHITE).with_audio_reactive(true);
-    g.size = (side, side);
-    let mut lit = vec![Vec::new(); (side * side) as usize];
-    for i in 0..40 * rate {
-        let beat = (i as f32 / 6.0).fract();
-        g.set_audio_pulse(if beat < 0.5 {
-            AudioPulse {
-                env: 1.0,
-                bass: 1.0,
-                beat_phase: beat,
-                beat_hit: 1.0 - beat,
+fn nowhere_does_it_brighten_more_than_twice_a_second_at_any_speed() {
+    // As fast as any speed may be set, forwards and backwards, counting a tenth of full light;
+    // then near the speed it comes with, counting half of that. To loud notes with silence
+    // between them.
+    for (speed, side, rate, seconds, least) in [
+        (10.0, 96_u32, 60_usize, 7, 0.1),
+        (-10.0, 96, 60, 7, 0.1),
+        (1.5, 64, 30, 40, 0.05),
+    ] {
+        assert_eq!(KIND.safe_speed(speed), speed, "it is not held back");
+        let mut g = GeneratorSource::new(KIND, speed, WHITE).with_audio_reactive(true);
+        g.size = (side, side);
+        let mut lit = vec![Vec::new(); (side * side) as usize];
+        for i in 0..seconds * rate {
+            let beat = (i as f32 * 5.0 / rate as f32).fract();
+            g.set_audio_pulse(if beat < 0.5 {
+                AudioPulse {
+                    env: 1.0,
+                    bass: 1.0,
+                    beat_phase: beat,
+                    beat_hit: 1.0 - beat,
+                }
+            } else {
+                AudioPulse::QUIET
+            });
+            let f = g.frame(i as f64 / rate as f64).unwrap();
+            for (place, p) in lit.iter_mut().zip(f.rgba.chunks_exact(4)) {
+                place.push((f32::from(p[0]) / 255.0).powf(2.2));
             }
-        } else {
-            AudioPulse::QUIET
-        });
-        let f = g.frame(i as f64 / rate as f64).unwrap();
-        for (place, p) in lit.iter_mut().zip(f.rgba.chunks_exact(4)) {
-            place.push((f32::from(p[0]) / 255.0).powf(2.2));
         }
+        let worst = lit.iter().map(|l| rises(l, rate, least)).max().unwrap();
+        assert!((1..=2).contains(&worst), "{worst} a second at {speed}");
     }
-    let worst = lit.iter().map(|l| rises(l, rate)).max().unwrap();
-    assert!((1..=3).contains(&worst), "{worst} times in a second");
 }
 
 #[test]
-fn the_speed_is_held_where_four_legs_take_over_a_second_to_pass() {
-    let fastest = f64::from(KIND.fastest_safe_speed());
-    assert!((1.0..2.0).contains(&fastest), "{fastest}");
-    let in_a_second = WALK * fastest;
-    // With a quarter to spare for the soft edges.
-    assert!(in_a_second < 0.75 * (FORE - HIND), "{in_a_second} a second");
-    // The tail swings slower than the cat walks: it passes a place once.
-    assert!(2.0 * TAIL_SWING * TAU * TAIL_RATE < WALK);
+fn its_legs_are_seen_but_take_less_than_a_tenth_of_full_light() {
+    // Two whole steps, near the paper, where its shadow is darkest.
+    let c = Canvas::new(128, 128);
+    let mut darkest = 0.0_f64;
+    for i in 0..104 {
+        let cat = Cat {
+            along: 0.005 * f64::from(i) - 0.26,
+            ..standing(NEAR)
+        };
+        // The rows under its belly: its legs and nothing else.
+        let shadow = cat.shadow(&c);
+        let low = shadow[109 * 128..].iter().copied().fold(0.0, f64::max);
+        darkest = darkest.max(low * cat.dark());
+    }
+    let light = |v: f64| v.powf(2.2);
+    let taken = light(PAPER) - light(PAPER * (1.0 - darkest));
+    assert!((0.04..0.08).contains(&taken), "{taken} of full light");
+}
+
+#[test]
+fn its_tail_only_ever_goes_forward_and_stays_under_the_gap_between_its_ears() {
+    let tip = |along: f64| {
+        let cat = Cat {
+            along,
+            ..standing(NEAR)
+        };
+        let end = cat.tail()[5];
+        (along + end.b.0, end.b.1 + end.rb)
+    };
+    for i in 0..200 {
+        let along = 0.01 * f64::from(i) - 1.0;
+        let ((now, high), (next, _)) = (tip(along), tip(along + 0.01));
+        assert!(next > now, "it went back at {along}");
+        // The head is round, and the ears part above it.
+        assert!(high < 0.285 + 0.048, "{high} at {along}");
+    }
 }

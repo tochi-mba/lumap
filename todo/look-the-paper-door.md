@@ -14,7 +14,9 @@ docs/plans/untested/look-the-paper-door.md. Still to do, in this order:
 1. The walking figures: somebody with a tray, a child with a balloon, side view, six joints, loose
    robes over the legs. `Cat` has what they need: feet that hang on the distance walked
    (`Cat::paw`), the shadow rule (`Cat::cast`) and tapering parts (`Bone`). Legs under a robe
-   must not pass a place more than three times a second at the speed `flashes_per_second` holds.
+   must not light a place more than twice a second at speed 10: the look is safe by how it is drawn
+   and has no rate in `flashing.rs`. Keep it so: no more than two dark parts at one height, and
+   what swings under a tenth of full light (`legs_dark`).
    The name's blurb then says people.
 2. The one that comes to the paper in a quiet passage, and figures that sway to the music, with
    "Move with the music" on again. Today music changes nothing: the look is not given it. A
