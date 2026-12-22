@@ -31,3 +31,27 @@ pub use nature::{apply_clutter_mask, Drive};
 pub use ripples::AcousticRipples;
 pub use vines::ShadowVines;
 pub use waterfall::Waterfall;
+
+// The room wonders
+mod wonder_kit;
+pub use wonder_kit::Wonder;
+pub mod tide;
+pub use tide::Tide;
+pub mod blueprint;
+pub use blueprint::Blueprint;
+pub mod laser_sweep;
+pub use laser_sweep::LaserSweep;
+pub mod frost;
+pub use frost::Frost;
+pub mod window_light;
+pub use window_light::WindowLight;
+pub mod lanterns;
+pub use lanterns::Lanterns;
+pub mod peekaboo;
+pub use peekaboo::Peekaboo;
+pub mod cobwebs;
+pub use cobwebs::Cobwebs;
+pub mod black_hole;
+pub use black_hole::BlackHole;
+pub mod thunderstorm;
+pub use thunderstorm::Thunderstorm;

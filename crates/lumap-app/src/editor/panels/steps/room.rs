@@ -11,6 +11,7 @@ use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 pub mod moment;
 mod tuning;
 pub use tuning::plays_round_lamps;
+mod wonder_notes;
 
 /// Picks the projector to use for a room/paint effect: `preferred` if valid, else the first
 /// projector that has a ready scan, else the first projector in the show.
@@ -261,7 +262,7 @@ pub fn controls(
             tuning,
         } => {
             ui.separator();
-            scan_note(ui, editor, projector, *effect == RoomEffect::Snow, actions);
+            scan_note(ui, editor, projector, Some(*effect), actions);
             show_on_row(ui, editor, id);
             let mut chosen = *effect;
             egui::ComboBox::from_label("Effect")
@@ -326,7 +327,7 @@ pub fn controls(
             fade_seconds,
         } => {
             ui.separator();
-            scan_note(ui, editor, projector, false, actions);
+            scan_note(ui, editor, projector, None, actions);
             show_on_row(ui, editor, id);
             let gyro_ok = editor.has_gyro_pad();
             let mut i = *input;
@@ -663,11 +664,11 @@ fn scan_note(
     ui: &mut egui::Ui,
     editor: &Editor,
     projector: &str,
-    is_snow: bool,
+    effect: Option<RoomEffect>,
     actions: &mut Actions,
 ) {
-    if editor.scans.get(projector).is_some() {
-        let msg = if is_snow {
+    if let Some(scan) = editor.scans.get(projector) {
+        let msg = if effect == Some(RoomEffect::Snow) {
             format!("Settling on {projector}'s scanned ledges & edges.")
         } else {
             format!("Drawn on {projector}'s scanned wall.")
@@ -676,13 +677,20 @@ fn scan_note(
             crate::theme::pill_tone(ui, "Scan ready", crate::theme::PillTone::Signal);
             ui.label(RichText::new(msg).weak().small());
         });
+        if let Some(lacks) = effect.and_then(|e| wonder_notes::missing(e, &scan)) {
+            ui.label(RichText::new(lacks).small());
+        }
     } else if editor.scans.loading(projector) {
         ui.label(RichText::new("Loading the scan…").weak().small());
     } else {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(
                 crate::theme::LIVE,
-                format!("{projector} has no scan yet - falling without ledges."),
+                effect
+                    .and_then(|e| wonder_notes::no_scan(e, projector))
+                    .unwrap_or_else(|| {
+                        format!("{projector} has no scan yet - falling without ledges.")
+                    }),
             );
             if ui.small_button("Scan the room").clicked() {
                 actions.scan = Some((crate::editor::scan::Kind::Full, Some(projector.to_string())));

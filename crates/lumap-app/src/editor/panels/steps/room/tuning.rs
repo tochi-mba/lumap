@@ -168,6 +168,25 @@ pub(super) fn controls(
     if effect.uses_controller() {
         lamps_row(ui, editor);
     }
+    if let Some(warning) = super::wonder_notes::flashing(effect) {
+        ui.label(RichText::new(warning).small());
+    }
+    if let Some(words) = super::wonder_notes::controllers(effect) {
+        ui.label(RichText::new(words).weak().small());
+        if effect.uses_controller() {
+            ui.label(
+                RichText::new("This works once lumap has located them in the room.")
+                    .weak()
+                    .small(),
+            );
+        }
+    } else if effect.uses_controller() {
+        ui.label(
+            RichText::new("Follows the game controller once it is located in the room.")
+                .weak()
+                .small(),
+        );
+    }
 }
 
 /// Whether a room effect of the show plays round the controllers standing in the room.

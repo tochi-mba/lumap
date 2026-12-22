@@ -46,5 +46,9 @@ required-features = ["test-sandbox"]
 name = "shelf_film"
 required-features = ["test-sandbox"]
 
+[[example]]
+name = "wonder_film"
+required-features = ["test-sandbox"]
+
 [lints]
 workspace = true

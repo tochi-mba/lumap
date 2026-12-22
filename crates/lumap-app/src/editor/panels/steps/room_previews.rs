@@ -9,7 +9,7 @@ use eframe::egui::{Color32, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
 use lumap_core::project::{RoomEffect, ScanLayer};
 
 /// A tile's drawing: the shapes it adds inside `img`.
-type Draw = fn(Rect, &mut Vec<Shape>);
+pub type Draw = fn(Rect, &mut Vec<Shape>);
 
 /// The effects with a drawing of their own.
 const OWN: &[(RoomEffect, Draw)] = &[
@@ -45,23 +45,26 @@ pub fn shapes(img: Rect, effect: RoomEffect) -> Vec<Shape> {
     ];
     match OWN.iter().find(|(e, _)| *e == effect) {
         Some((_, draw)) => draw(img, &mut out),
-        None => generic(img, effect, &mut out),
+        None => match super::wonder_previews::drawing(effect) {
+            Some(draw) => draw(img, &mut out),
+            None => generic(img, effect, &mut out),
+        },
     }
     out
 }
 
 /// A point `(dx, dy)` of the picture's size away from its middle.
-fn at(img: Rect, dx: f32, dy: f32) -> Pos2 {
+pub fn at(img: Rect, dx: f32, dy: f32) -> Pos2 {
     let c = img.center();
     Pos2::new(c.x + img.width() * dx, c.y + img.height() * dy)
 }
 
-fn line(a: Pos2, b: Pos2, width: f32, color: Color32) -> Shape {
+pub fn line(a: Pos2, b: Pos2, width: f32, color: Color32) -> Shape {
     Shape::line_segment([a, b], Stroke::new(width, color))
 }
 
 /// A floor line along the bottom of the picture.
-fn floor(img: Rect, width: f32, color: Color32) -> Shape {
+pub fn floor(img: Rect, width: f32, color: Color32) -> Shape {
     line(
         Pos2::new(img.left() + 6.0, img.bottom() - 7.0),
         Pos2::new(img.right() - 6.0, img.bottom() - 7.0),

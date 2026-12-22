@@ -242,11 +242,33 @@ pub enum RoomEffect {
     AcousticRipples,
     /// Fireflies perch on the ledges and come to flash together.
     Fireflies,
+
+    // The room wonders
+    /// The room floods from the floor up; the surface climbs every edge it meets.
+    Tide,
+    /// The room draws itself as a blueprint, line by line.
+    Blueprint,
+    /// A laser sheet sweeps the room and bends over what stands off the wall.
+    LaserSweep,
+    /// Frost grows out of the corners and shadows, then thaws.
+    Frost,
+    /// Sun through an unseen window; real things cast its shadows.
+    WindowLight,
+    /// Lanterns sway under the shelves and light the wall round them.
+    Lanterns,
+    /// Eyes peek out from behind the real edges of things.
+    Peekaboo,
+    /// Webs spun in the room's real corners.
+    Cobwebs,
+    /// A black hole draws the room's outlines into it.
+    BlackHole,
+    /// Lightning flashes through the room from front to back.
+    Thunderstorm,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 25] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -263,6 +285,17 @@ impl RoomEffect {
         Self::ShadowVines,
         Self::AcousticRipples,
         Self::Fireflies,
+        // The room wonders
+        Self::Tide,
+        Self::Blueprint,
+        Self::LaserSweep,
+        Self::Frost,
+        Self::WindowLight,
+        Self::Lanterns,
+        Self::Peekaboo,
+        Self::Cobwebs,
+        Self::BlackHole,
+        Self::Thunderstorm,
     ];
 
     /// What the library calls it.
@@ -284,6 +317,17 @@ impl RoomEffect {
             Self::ShadowVines => "Bioluminescent overgrowth",
             Self::AcousticRipples => "Room wave tank",
             Self::Fireflies => "Perching fireflies",
+            // The room wonders
+            Self::Tide => "Rising tide",
+            Self::Blueprint => "Blueprint",
+            Self::LaserSweep => "Laser sweep",
+            Self::Frost => "Creeping frost",
+            Self::WindowLight => "Window light",
+            Self::Lanterns => "Hanging lanterns",
+            Self::Peekaboo => "Peekaboo",
+            Self::Cobwebs => "Corner cobwebs",
+            Self::BlackHole => "Black hole",
+            Self::Thunderstorm => "Thunderstorm",
         }
     }
 
@@ -308,6 +352,17 @@ impl RoomEffect {
             Self::Waterfall | Self::AcousticRipples => [0.2, 0.65, 1.0, 1.0],
             Self::ShadowVines => [0.1, 1.0, 0.65, 1.0],
             Self::Fireflies => [1.0, 0.78, 0.25, 1.0],
+            // The room wonders
+            Self::Tide => [0.45, 0.8, 1.0, 1.0],
+            Self::Blueprint => [0.6, 0.85, 1.0, 1.0],
+            Self::LaserSweep => [0.4, 1.0, 0.5, 1.0],
+            Self::Frost => [0.75, 0.9, 1.0, 1.0],
+            Self::WindowLight => [1.0, 0.85, 0.6, 1.0],
+            Self::Lanterns => [1.0, 0.75, 0.45, 1.0],
+            Self::Peekaboo => [1.0, 1.0, 0.85, 1.0],
+            Self::Cobwebs => [0.85, 0.92, 1.0, 1.0],
+            Self::BlackHole => [1.0, 0.8, 0.6, 1.0],
+            Self::Thunderstorm => [0.8, 0.85, 1.0, 1.0],
         }
     }
 
@@ -330,6 +385,17 @@ impl RoomEffect {
             Self::ShadowVines => "Glowing vines creep out of the room's shadows and bloom.",
             Self::AcousticRipples => "Waves ripple across the wall and bounce off its edges.",
             Self::Fireflies => "Fireflies settle on ledges and learn to flash together.",
+            // The room wonders
+            Self::Tide => "The room floods, and the water foams up every real edge.",
+            Self::Blueprint => "Your room draws itself as an architect's plan, line by line.",
+            Self::LaserSweep => "A laser line scans the room and bends over everything in it.",
+            Self::Frost => "Ice ferns grow out of the corners and along every edge.",
+            Self::WindowLight => "Sun from a window that is not there; real things cast shadows.",
+            Self::Lanterns => "Paper lanterns hang from your real shelves and sway.",
+            Self::Peekaboo => "Something is hiding behind your shelves, and it peeks out.",
+            Self::Cobwebs => "Webs grow in the real corners, and a spider comes down.",
+            Self::BlackHole => "A black hole opens in the wall and pulls the room into it.",
+            Self::Thunderstorm => "Lightning throws hard shadows off everything in the room.",
         }
     }
 
@@ -353,6 +419,7 @@ impl RoomEffect {
     /// camera reaction on. None of the first seven: each either needs the camera or never
     /// looks through it. An effect added here must say which it is.
     #[must_use]
+    #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn uses_live_camera_bonus(self) -> bool {
         match self {
             Self::Trace
@@ -371,6 +438,16 @@ impl RoomEffect {
             | Self::ShadowVines
             | Self::AcousticRipples
             | Self::Fireflies => true,
+            // The room wonders: a hand melts frost, someone near sends the eyes down.
+            Self::Frost | Self::Peekaboo => true,
+            Self::Tide
+            | Self::Blueprint
+            | Self::LaserSweep
+            | Self::WindowLight
+            | Self::Lanterns
+            | Self::Cobwebs
+            | Self::BlackHole
+            | Self::Thunderstorm => false,
         }
     }
 
@@ -384,6 +461,7 @@ impl RoomEffect {
     /// Whether it moves with the room's sound (its peaks, beats and bars), by as much as a
     /// show's `audio_react` says.
     #[must_use]
+    #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn uses_audio(self) -> bool {
         match self {
             Self::Trace
@@ -402,12 +480,24 @@ impl RoomEffect {
             | Self::ShadowVines
             | Self::AcousticRipples
             | Self::Fireflies => true,
+            // The room wonders: a beat or a bar starts each one's moment.
+            Self::Tide
+            | Self::Blueprint
+            | Self::LaserSweep
+            | Self::Frost
+            | Self::WindowLight
+            | Self::Lanterns
+            | Self::Peekaboo
+            | Self::Cobwebs
+            | Self::BlackHole
+            | Self::Thunderstorm => true,
         }
     }
 
     /// Whether it answers to the game controller: where it sits in the room, the colour of
     /// its light bar and its triggers.
     #[must_use]
+    #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn uses_controller(self) -> bool {
         match self {
             Self::Trace
@@ -426,6 +516,17 @@ impl RoomEffect {
             | Self::ShadowVines
             | Self::AcousticRipples
             | Self::Fireflies => true,
+            // Warmth to the frost, what the eyes watch, a hole each; a moon over the tide, a
+            // measured point, a laser each, what the lanterns lean to, a light behind the
+            // cobwebs, what lightning strikes, a hand in the sunlit dust.
+            Self::Frost | Self::Peekaboo | Self::BlackHole => true,
+            Self::Tide
+            | Self::Blueprint
+            | Self::LaserSweep
+            | Self::Lanterns
+            | Self::Cobwebs
+            | Self::WindowLight
+            | Self::Thunderstorm => true,
         }
     }
 
@@ -434,6 +535,7 @@ impl RoomEffect {
     /// marbles land on the edges the scan vouches for (a named ledge, lip or corner, or a
     /// depth step) and never on its clutter.
     #[must_use]
+    #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn scan_tags(self) -> &'static [ScanLayer] {
         match self {
             Self::Trace => &[ScanLayer::Edges],
@@ -484,6 +586,39 @@ impl RoomEffect {
                 ScanLayer::Clutter,
                 ScanLayer::Albedo,
             ],
+            // The room wonders
+            Self::Tide | Self::Cobwebs => {
+                &[ScanLayer::Edges, ScanLayer::Features, ScanLayer::Clutter]
+            }
+            Self::Blueprint | Self::LaserSweep | Self::Thunderstorm => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Relief,
+                ScanLayer::Steps,
+                ScanLayer::Clutter,
+            ],
+            Self::Frost => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Steps,
+                ScanLayer::Unreached,
+                ScanLayer::Clutter,
+            ],
+            Self::WindowLight => &[ScanLayer::Features, ScanLayer::Relief, ScanLayer::Clutter],
+            Self::Lanterns => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Relief,
+                ScanLayer::Clutter,
+            ],
+            Self::Peekaboo => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Relief,
+                ScanLayer::Unreached,
+                ScanLayer::Clutter,
+            ],
+            Self::BlackHole => &[ScanLayer::Edges, ScanLayer::Clutter],
         }
     }
 }
@@ -699,7 +834,7 @@ mod tests {
             RoomEffect::AcousticRipples,
             RoomEffect::Fireflies,
         ];
-        assert_eq!(&RoomEffect::ALL[11..], &nature);
+        assert_eq!(&RoomEffect::ALL[11..15], &nature);
         for e in nature {
             // They work with no camera at all; the camera only joins in when asked.
             assert!(!e.needs_camera() && e.uses_live_camera_bonus(), "{e:?}");
@@ -841,3 +976,7 @@ mod tests {
         assert_eq!(back, multi);
     }
 }
+
+#[cfg(test)]
+#[path = "camera_wonder_tests.rs"]
+mod wonder_tests;
