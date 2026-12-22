@@ -12,9 +12,8 @@ yet, no dial. Written, not built or run; no picture of it has been looked at.
   file). No `SCHEMA_VERSION` bump: an old file never holds the new word, and nothing else in the
   format changed. An older lumap cannot open a show that uses it, as with every new look.
 - `crates/lumap-core/src/project/generators.rs`: `ALL` (64), Facade, "The paper door".
-- `crates/lumap-core/src/project/flashing.rs`: a rate of 2.0, which holds the look at speed 1.5.
 - `crates/lumap-core/src/looks.rs`: the look, last of Facade.
-- `crates/lumap-core/src/looks_tests.rs`: the count (60) and the list of looks that move with music.
+- `crates/lumap-core/src/looks_tests.rs`: the count (60).
 - `crates/lumap-core/src/project/tests.rs`: the count of kinds (64).
 - `crates/lumap-app/src/editor/ui_tests/looks_tests.rs`: one new test.
 - `todo/look-the-paper-door.md`: rewritten to what is left.
@@ -41,9 +40,10 @@ Counts for the lane: `docs/design/media.md` says "63 patterns", and the look nee
 - `a_planted_paw_stays_where_it_is_until_it_lifts`
 - `it_stops_with_every_paw_down_and_looks_at_you`
 - `it_comes_in_and_leaves_out_of_sight`
-- `music_swings_the_tail_and_a_beat_changes_nothing`
-- `nowhere_does_it_brighten_more_than_three_times_a_second_at_any_speed`
-- `the_speed_is_held_where_four_legs_take_over_a_second_to_pass`
+- `music_and_its_beat_change_nothing`
+- `nowhere_does_it_brighten_more_than_twice_a_second_at_any_speed`
+- `its_legs_are_seen_but_take_less_than_a_tenth_of_full_light`
+- `its_tail_only_ever_goes_forward_and_stays_under_the_gap_between_its_ears`
 
 `cargo nextest run -p lumap-app the_paper_door_goes_on_the_chosen_surface_and_one_undo_takes_it_away`
 
@@ -84,8 +84,10 @@ The four things about people in the room, by reading:
   you can tell is a cat.
 - On a door-shaped surface: the cat walks like a cat, no paw slides, it stops, turns its head and
   goes on. Wait for a second and third visit: some are large and soft.
-- Tick and untick "Move with the music" with a song on: the tail swings wider, nothing pulses.
-- Set the speed to 3: the app says it is held, and the cat goes no faster than at 1.5.
+- Tick and untick "Move with the music" with a song on: nothing changes.
+- Set the speed to 3: the cat goes three times as fast, and the app gives no warning.
+- On a wide surface, some minutes in, drag a corner so that it gets wider: the cat must not jump about
+  (it does today: see "Last reading").
 - Look at `lumap render` pictures at door, shelf and square shapes.
 
 ## To check on the real rig
@@ -93,6 +95,12 @@ The four things about people in the room, by reading:
 - The paper on a real door in the dark: warm, not glaring at eye height, readable from the sofa.
 - The black frame round the paper hides a surface that is a little off the door's edge.
 - The soft far cat still reads as a cat through a projector that is slightly out of focus.
+- The cat's body is black but its legs are pale grey (that is what keeps them from flashing). Does it
+  still look like one cat, or like a black shape floating over four faint ones?
+- The paper comes up at once, whole, at half of full brightness: is that a jolt in a dark room when the
+  look is put up without a fade?
+- The cat comes by every 28 to 40 seconds on a door or a square (longer on a long shelf), and for ten
+  seconds or more between visits there is only paper. Is that calm, or does it look as if nothing happens?
 - Frame time in a release build at 960x540: the middle, the worst and the first of 600 frames.
 
 ## Least sure of
@@ -239,3 +247,80 @@ door it reads as a cat, near and far. `library/mod.rs`: `pulse` is used by no ar
 merged alone, which `-D warnings` refuses; any other look beside it uses it.
 
 **Verdict:** ready for the proving lane, after a look that uses `pulse`.
+
+## Last reading
+
+Read on 2026-12-22 by a fourth person, who wrote none of it. Nothing was compiled or run. No code was
+changed; the lists above that still told of the old tests and the old speed limit were put right.
+The numbers come from a new C copy written from the Rust, counted for every pixel with `worst_second`
+of `flash_tests.rs` and with the test's own `rises`. They are evidence, not a test of the Rust.
+
+**Verdict: PARK.** At a fixed shape the look is as the third reading says. When the shape changes while
+it runs, it is not safe.
+
+**The fault: the cat jumps when a wide surface is reshaped.** `every(ax)` is how long a round lasts, and
+it hangs on how wide the picture is. `visit` divides the whole running time by it (`slot`). Dragging a
+corner, or setting a crop, of a surface that is wider than tall changes `ax` at almost every step: the
+app hands the project to the sources on every frame (`sync_live_sources`), and `SourceSet` calls
+`set_shown_aspect`. After an hour a step from 1.50 to 1.52 moves the round by some fifteen seconds, so each
+step puts the cat somewhere else or takes it away, in one frame. It is the fault of a dial that sets a
+length of time, by another way in, and neither the settle wait nor `dial_sets_its_length` covers it.
+
+In the C copy, at speed 1, an hour in, with a rise of a tenth of full light at 48 by 48 points:
+
+| Shape dragged | Steps in one second | Rises a second, worst point | Points over three | The same with no cat |
+|---|---|---|---|---|
+| 1.2 to 1.4 | 20 | 5 | 6.9 % | 0 |
+| 1.0 to 1.15 | 20 | 5 | 5.0 % | 0 |
+| 1.5 to 2.0 | 30 | 8 | 7.9 % | 3, none over three |
+| 2.0 to 3.0 | 30 | 7 | 7.8 % | 4 at a few points |
+
+After half an hour or less it was three or four: the longer it has run, the worse. A surface taller than
+wide is not touched by it (`ax` stays 1), so an ordinary door is safe from this; a wall, a shelf or a
+door that is turned is not. It is under a quarter of the picture, but it is the size of the cat, at eye
+height, and over the look's own limit of two. Show mode refuses edits, so it is met while mapping with
+the projector on.
+
+**The test to write first**, in `library/paper_door_tests.rs`; it should fail as the look stands:
+`a_wide_surface_reshaped_while_it_runs_never_lights_a_place_more_than_three_times_a_second`. Make a
+`GeneratorSource` at speed 1, white. Tell it 1.2 with `FrameSource::set_shown_aspect` and draw at 3600 s.
+Then for one second at 60 pictures a second go to 1.4 in 20 even steps, telling it the new shape before
+each picture. Look at 48 by 48 places by their share across and down, since the picture's size changes,
+and ask `rises(.., 60, 0.1)` for three at most at each. Do it from 7200 s too (five in the C copy;
+from 600 and 1800 s it is two and three, so those alone would not show it). Where to look for the cure: a round whose length does not hang on the shape, and
+a cat whose place is counted from the lamp and not from the edge.
+
+**1. As a compiler.** Nothing found that would stop it. Every constant, function and argument is used,
+and nothing was left dead by the test that went. `library/mod.rs`: `pulse` in `render` is used by no arm
+with this look alone, and clippy with `-D warnings` refuses that. `crew5/base` alone is refused too (four
+unused arguments, and a `match` with one arm). So this branch on `crew5/base` alone fails the lint. It
+must land **after a look whose arm in `render` uses `pulse`**.
+
+**2. The flash count at a fixed shape: confirmed.** Speed 10 and -10, on 1:1, 16:9, 4:1 and 1:2, ten
+to eighteen visits each (four at 256 pixels), near and far, both ways, with the change from visit to visit: two at most for
+a rise of 0.1 and of 0.08, at 96 and at 256 pixels. For 0.05 three, and four at 16:9 and at 256 pixels. That
+is more pixels than the third reading says: up to some 90 at 96 pixels and 400 of 65 536 at 256 have
+more than two. By the 8 by 8 places of `flash_tests.rs`: one. At speed 1 and 1.5 on all
+four shapes: two at most, also for 0.05. At speed 4: two for 0.1 and 0.08, three or four for 0.05.
+The look is not given the pulse, so no music can reach it.
+
+**3. Without the arm.** `flashing.rs` is the same as in `crew5/base`. The statements it left behind hold
+for the drawing as it is, at any speed to 10 either way, while the shape stays: a leg takes 0.068 of full
+light at most; the tail's tip tops out at 0.311, under the 0.333 where the ears part; it sways back at
+0.16 of the walk, so it only goes forward; the ears and the paper hold still. The module's "at any
+speed" is not true while the shape changes.
+
+**4. Tests.** None weakened. The held-speed test guarded two things: that the arm's speed kept four legs
+over a second apart, which has no meaning now, and that the tail swings slower than the cat walks, which the
+new tail test guards. The pixel test is stricter in count (two) at 1.5, and at 10 counts a real flash, a
+tenth. The two new tests are real: in the C copy the legs take 0.068 (0.04 to 0.08 asked).
+
+**5. For the owner's eye.** Added in plain words under "To check on the real rig". Half of full brightness is
+about a fifth of the light a white picture gives.
+
+**6. The rest.** Between two rounds nobody is there for four seconds of the look's clock at least. The
+first picture is lit paper: 70 % of a 64 by 36 picture has a red over 60, so `parity_all_content` has far
+more than the 20 pixels it asks. The brightest byte is 126 of 255 with a white tint. The kept sheets are twelve
+at most and a poisoned lock is taken over, no `unwrap`. A drag makes a new size at each step, so it
+works the sheet out again each time: slower while dragging, not wrong. Nothing moves in the first
+second or so (the cat is not in yet); the test that compares 1.25 s with 2.3 s does see it.
