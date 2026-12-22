@@ -12,6 +12,7 @@ use super::super::missing::{self, Step, Want};
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::project::{CameraRole, CameraSlot};
+use lumap_sources::camera_hub::NightVision;
 use lumap_vision::merge::PlacementReport;
 use std::sync::Arc;
 use std::time::Instant;
@@ -160,6 +161,23 @@ pub fn row(
     ui.group(|ui| watch(ui, editor, hub, state, actions, &slot));
 }
 
+/// What to say of the share of its picture in which camera `name` sees the patches, which are
+/// known by their colour.
+fn watch_words(name: &str, seen: Option<f32>, sight: NightVision) -> String {
+    match seen {
+        Some(share) if share > 0.002 => format!(
+            "{name} sees the lit patches over {:.0}% of its picture.",
+            share * 100.0
+        ),
+        Some(_) if sight != NightVision::No => format!(
+            "{name}'s picture is black and white just now, so lumap cannot tell the lit patches \
+             in it. Aim by eye and press Done placing: the check needs no colour."
+        ),
+        Some(_) => format!("{name} does not see the lit patches yet."),
+        None => format!("Waiting for {name}'s picture..."),
+    }
+}
+
 /// While the patches are lit: what the new camera sees of them, and Done / Cancel.
 fn watch(
     ui: &mut egui::Ui,
@@ -175,15 +193,7 @@ fn watch(
     let seen = latest.as_ref().map(|f| placement::signal_share(f));
     let st = &mut state.place_by_light;
     st.lit_confirmation = seen.unwrap_or(0.0);
-    let text = match seen {
-        Some(share) if share > 0.002 => format!(
-            "{} sees the lit patches over {:.0}% of its picture.",
-            slot.name,
-            share * 100.0
-        ),
-        Some(_) => format!("{} does not see the lit patches yet.", slot.name),
-        None => format!("Waiting for {}'s picture...", slot.name),
-    };
+    let text = watch_words(&slot.name, seen, hub.night_vision(&key));
     let label_resp = ui.label(RichText::new(&text).small());
     let ann = text.clone();
     label_resp
@@ -263,5 +273,23 @@ fn judge_check(editor: &Editor, st: &mut PlaceByLightState, slot: &CameraSlot) {
     {
         st.last_report = Some(report);
         st.check = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_camera_without_colour_is_not_said_to_miss_the_patches() {
+        let says = |share, sight| watch_words("Side", Some(share), sight);
+        let misses = "Side does not see the lit patches yet.";
+        assert_eq!(says(0.0, NightVision::No), misses);
+        for sight in [NightVision::NotSure, NightVision::Yes] {
+            let words = says(0.0, sight);
+            assert!(words.contains("black and white"), "{words}");
+            // Patches it does see are no less seen.
+            assert!(says(0.5, sight).contains("over 50%"));
+        }
     }
 }

@@ -188,3 +188,31 @@ fn a_running_show_keeps_its_colours_and_the_ring_waits() {
     assert!(!e.borrow_colour(rgb, picked, false));
     assert_eq!(e.project, before);
 }
+
+#[test]
+fn a_camera_in_night_vision_lends_no_colour_and_the_card_says_why() {
+    use crate::editor::camera::fakes::watch_room;
+    let name = "borrow-ring-night";
+    let mut r = rig(name, true);
+    click(&mut r.h, "Borrow a Colour");
+    r.until(None, |e| e.borrow.seen().is_some());
+    let (seen, camera) = (Arc::clone(&r.seen), Arc::clone(&r.camera));
+    let mut show = |f| {
+        *seen.lock().unwrap() = f;
+        camera.advance();
+    };
+    let start = Instant::now();
+    let hub = &mut r.h.state_mut().camera;
+    watch_room(hub, name, start, 1..21, false, &mut show);
+    watch_room(hub, name, start, 21..36, true, &mut show);
+    r.h.step();
+    assert!(!r.editor().borrow.up());
+    let words = r.editor().borrow.words();
+    assert!(
+        words.contains("black and white") && words.contains("Pick a colour"),
+        "{words}"
+    );
+    settle(&mut r.h);
+    assert!(r.h.query_all_by_label(&words).next().is_some());
+    assert_eq!(r.borrowed(), None);
+}

@@ -104,6 +104,32 @@ A phone camera often shows the room a second or more after it happened. lumap ju
 picture against what the projector showed when that picture was taken, so a moving show does
 not read as somebody's shadow, even with a camera 1.5 seconds late.
 
+## When a camera sees in the dark
+
+Many Wi-Fi and network cameras have small infrared lamps. In the dark they switch to night vision:
+the room is lit with light nobody sees, and the picture is black and white. lumap notices the switch
+by itself and puts **Night vision** beside the camera's name for as long as it lasts. It waits ten
+seconds each way, so the badge does not come and go at dusk.
+
+**Night vision?** with a question mark means that the picture has no colour and lumap cannot tell
+why: the camera may have been in night vision already when it was opened, or everything in front of
+it may be grey. Hold something with a strong colour in front of it. When the colour shows in the
+picture, the camera is in colour.
+
+What still works, and what does not:
+
+- **People, movement, hands, shadows and lights** go by brightness and shape, so lumap goes on
+  looking for them.
+- **A scan** reads stripes of light, not colours, so it goes on too. The photo it keeps is black and
+  white. If the camera's lamps wash the stripes out, turn night vision off in the camera's own app
+  for the scan.
+- **Borrow a Colour** does not take a colour through a camera in night vision, and says so. Turn the
+  camera's night light off, choose another camera, or pick the colour by hand.
+- **Place by light** cannot tell its lit patches in a black and white picture. Aim by eye and press
+  *Done placing*: the check goes by stripes.
+
+A camera whose night picture is tinted, pink or green, is not noticed: to lumap it has a colour.
+
 ## While the camera films
 
 A film of the show can hold a webcam's exposure and gain, so that the wall keeps its colours, and can
