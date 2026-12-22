@@ -39,12 +39,12 @@ const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["birthday", "celebration"],
         looks: &["Disco floor", "Kaleido", "Sky lanterns", "Laser lissajous", "Neon outline"],
-        effects: &["Bouncing light"],
+        effects: &["A second ago", "Bouncing light"],
     },
     Occasion {
         words: &["party", "club", "rave", "dance", "dancing", "dj"],
         looks: &["Disco floor", "Laser lissajous", "Kaleido", "Neon outline", "Somebody's in there", "Plasma"],
-        effects: &["Tesla arcs", "Bouncing light"],
+        effects: &["A second ago", "Tesla arcs", "Bouncing light"],
     },
     Occasion {
         words: &["concert", "gig", "band", "stage"],
@@ -74,7 +74,7 @@ const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["kids", "kid", "children", "child", "playroom"],
         looks: &["Tetris", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet"],
-        effects: &["Marble run", "Bouncing light", "Letters"],
+        effects: &["Marble run", "A second ago", "Bouncing light", "Letters"],
     },
     Occasion {
         words: &["spring"],

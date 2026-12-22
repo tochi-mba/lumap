@@ -4,7 +4,7 @@
 //! Each reads its scan's [`RoomFields`] (worked out once per scan by [`fields_for`] and held
 //! here; the render thread's state is rebuilt when the scan changes, so they are too), the
 //! source's [`RoomTuning`] and what is happening in the room ([`super::LiveSignals`]). With
-//! no scan they draw from empty fields: contours over a dome and arcs round a ring, and
+//! no scan they draw from empty fields: contours over a dome, arcs round a ring, a ribbon, and
 //! nothing for the effects that need the scan's seams or shadows.
 
 use super::fields::fields_for;
@@ -214,6 +214,7 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::SecondAgo,
         ] {
             assert!(draws(effect));
             let mut state = State::default();
@@ -240,13 +241,14 @@ mod tests {
     }
 
     #[test]
-    fn with_no_scan_contours_and_arcs_still_draw_and_the_rest_wait_for_one() {
+    fn with_no_scan_some_still_draw_and_the_rest_wait_for_one() {
         let inputs = Inputs::default();
         for (effect, drawn) in [
             (RoomEffect::Topography, true),
             (RoomEffect::RoomArcs, true),
             (RoomEffect::Kintsugi, false),
             (RoomEffect::ShadowPortals, false),
+            (RoomEffect::SecondAgo, true),
         ] {
             let mut state = State::default();
             let k = kind(effect, RoomTuning::default());
@@ -276,6 +278,35 @@ mod tests {
         let on = kind(RoomEffect::Kintsugi, asked);
         let mask = super::super::shadow_mask(&inputs, &on, (120, 80));
         assert!(mask.get(60, 40) > 0, "the Simulated Wall's shadow joins in");
+    }
+
+    #[test]
+    fn a_camera_that_froze_shows_nobody_to_the_effect_made_of_shadows() {
+        let shadow = Gray::from_fn(8, 8, |_, _| 255);
+        let tuning = RoomTuning::default();
+        let frame = |effect| Frame {
+            effect,
+            color: [1.0; 4],
+            speed: 1.0,
+            tuning: &tuning,
+            shadow: &shadow,
+            dt: 0.03,
+        };
+        let shared = Arc::new(VisionShared::default());
+        let inputs = Inputs {
+            vision: Some(Arc::clone(&shared)),
+            ..Inputs::default()
+        };
+        let sees = |effect| people(&frame(effect), &tuning, &inputs).is_some();
+        let now = Instant::now();
+        shared.seen.lock().unwrap().changed = Some(now);
+        assert!(sees(RoomEffect::SecondAgo), "without being asked to");
+        assert!(!sees(RoomEffect::Kintsugi), "only when asked to");
+        let long_ago = now.checked_sub(std::time::Duration::from_secs(30)).unwrap();
+        shared.seen.lock().unwrap().changed = Some(long_ago);
+        assert!(!sees(RoomEffect::SecondAgo));
+        let blind = Inputs::default();
+        assert!(people(&frame(RoomEffect::SecondAgo), &tuning, &blind).is_none());
     }
 
     #[test]

@@ -261,13 +261,7 @@ impl Flow {
     }
 
     /// Where the ribbon is at column `x` of `pane`, and how bright.
-    fn strand(
-        &self,
-        wall: &Wall<'_>,
-        pane: &Pane,
-        x: usize,
-        canons: &[Option<Canon>],
-    ) -> Strand {
+    fn strand(&self, wall: &Wall<'_>, pane: &Pane, x: usize, canons: &[Option<Canon>]) -> Strand {
         let (wide, tall) = (self.width as f32, self.height as f32);
         let px = x as f32 + 0.5;
         let u = px / wide * std::f32::consts::TAU;

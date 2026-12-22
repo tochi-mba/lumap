@@ -544,7 +544,11 @@ impl Past {
             top + (low - top) * fy
         };
         let a = at(w.a);
-        let v = if w.k > 0.0 { a + (at(w.b) - a) * w.k } else { a };
+        let v = if w.k > 0.0 {
+            a + (at(w.b) - a) * w.k
+        } else {
+            a
+        };
         // Off the picture a shadow does not go on for ever.
         let off = (-x).max(x - self.width as f32).max(0.0);
         v * (cell / UNIT) + off
@@ -670,7 +674,10 @@ fn spread(d: &mut [f32], mut names: Option<&mut Vec<u8>>, cols: usize, rows: usi
         for x in 1..=cols {
             let p = y * pad + x;
             let up = p - pad;
-            visit(p, [(p - 1, 1.0), (up, 1.0), (up - 1, SQRT_2), (up + 1, SQRT_2)]);
+            visit(
+                p,
+                [(p - 1, 1.0), (up, 1.0), (up - 1, SQRT_2), (up + 1, SQRT_2)],
+            );
         }
     }
     for y in (1..=rows).rev() {
@@ -679,7 +686,12 @@ fn spread(d: &mut [f32], mut names: Option<&mut Vec<u8>>, cols: usize, rows: usi
             let low = p + pad;
             visit(
                 p,
-                [(p + 1, 1.0), (low, 1.0), (low - 1, SQRT_2), (low + 1, SQRT_2)],
+                [
+                    (p + 1, 1.0),
+                    (low, 1.0),
+                    (low - 1, SQRT_2),
+                    (low + 1, SQRT_2),
+                ],
             );
         }
     }

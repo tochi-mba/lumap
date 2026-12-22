@@ -312,3 +312,28 @@ fn a_live_show_has_the_big_moments_and_the_key() {
     assert!(h.state().editor.moments.asked_at(&arcs).is_some());
     assert!(h.state().editor.show_mode);
 }
+
+#[test]
+fn an_effect_made_of_shadows_says_what_to_do_without_a_camera_and_leads_there() {
+    use crate::editor::camera::{fakes::listed, CameraHub};
+    use crate::editor::panels::shell::Workspace;
+    use crate::editor::panels::steps::room::camera_note::SET_UP;
+    use lumap_sources::live_input::camera::FakeRig;
+
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = h.state_mut().editor.add_source(room(RoomEffect::SecondAgo));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    let watches = "Watches the camera live for people's shadows.";
+    assert!(h.query_by_label(watches).is_some());
+    assert!(h.query_by_label(SET_UP).is_none());
+    // The camera is unplugged for good.
+    let none = std::sync::Arc::new(FakeRig::new(Vec::new()));
+    h.state_mut().camera = listed(CameraHub::new(none));
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    assert!(h.query_by_label(watches).is_none());
+    click(&mut h, SET_UP);
+    assert_eq!(h.state().panels.workspace, Workspace::Rig);
+}

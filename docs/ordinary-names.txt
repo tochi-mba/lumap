@@ -1781,6 +1781,7 @@ Set blend widths wherever placed projectors overlap
 Set custom menu accent
 Set it down to steady it
 Set up
+Set up a camera or phone
 Set up my room
 Set zone follower pin
 Setting

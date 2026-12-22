@@ -2,10 +2,10 @@
 
 use super::figures::STEP;
 use super::*;
+use crate::room_features::FeatureKind;
 use crate::room_fx::fx_kit::CALLED;
 use crate::room_fx::nature::fixture::{clear_is_black, feature, fields, lit};
 use crate::room_fx::{Lamp, Lamps};
-use crate::room_features::FeatureKind;
 
 const W: u32 = 320;
 const H: u32 = 180;
@@ -15,8 +15,8 @@ const DT: f64 = 1.0 / 30.0;
 fn room() -> RoomFields {
     let edges = Gray::from_fn(W, H, |x, y| {
         let door = (x == 20 || x == 80) && y > 30 || y == 30 && (20..=80).contains(&x);
-        let wardrobe = [220, 260, 300].contains(&x) && y > 24
-            || y == 24 && (220..=300).contains(&x);
+        let wardrobe =
+            [220, 260, 300].contains(&x) && y > 24 || y == 24 && (220..=300).contains(&x);
         u8::from(door || wardrobe) * 255
     });
     fields((W, H), Some(&edges), None, None, &[])
@@ -115,8 +115,14 @@ fn a_raised_hand_reaches_each_figure_a_step_later_than_the_one_before() {
     let [now, one, two] = first.map(|t| t.unwrap());
     let step = f64::from(STEP);
     assert!(now < 0.3, "round the person it is there at once: {now}");
-    assert!(one > now + step * 0.4 && one < now + step * 1.6, "{first:?}");
-    assert!(two > one + step * 0.5 && two < one + step * 1.6, "{first:?}");
+    assert!(
+        one > now + step * 0.4 && one < now + step * 1.6,
+        "{first:?}"
+    );
+    assert!(
+        two > one + step * 0.5 && two < one + step * 1.6,
+        "{first:?}"
+    );
 }
 
 #[test]
@@ -202,7 +208,10 @@ fn lamps_light_up_where_they_stand_in_their_own_colours() {
             let (x, y) = (pos[0] as u32, pos[1] as u32);
             let there = light_in(&out, x - 5..x + 5, y - 5..y + 5);
             for (c, v) in there.iter().enumerate().filter(|(c, _)| *c != own) {
-                assert!(there[own] > v * 1.2, "lamp {own} of {count}, {c}: {there:?}");
+                assert!(
+                    there[own] > v * 1.2,
+                    "lamp {own} of {count}, {c}: {there:?}"
+                );
             }
         }
         assert!(clear_is_black(&out));

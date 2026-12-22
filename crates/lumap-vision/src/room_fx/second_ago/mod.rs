@@ -155,8 +155,7 @@ impl SecondAgo {
         self.clock += f64::from(dt);
         self.past.take(drive.people_at(w, h), dt);
         let lamps = drive.lamps.within(w, h);
-        self.flow
-            .step(self.clock, dt, &lamps, self.past.company());
+        self.flow.step(self.clock, dt, &lamps, self.past.company());
         self.keep_time(drive, dt);
         let mut canons: [Option<Canon>; MOST_PEOPLE] =
             std::array::from_fn(|who| Canon::of(&self.past, who, w));
@@ -242,10 +241,8 @@ impl SecondAgo {
         for (i, falloff) in self.pool.iter().enumerate() {
             let (left, top) = (i % self.past.cols * CELL, i / self.past.cols * CELL);
             let half = CELL as f64 / 2.0;
-            let behind = backdrop.sample(
-                (left as f64 + half) * across,
-                (top as f64 + half) * down,
-            ) as f32;
+            let behind =
+                backdrop.sample((left as f64 + half) * across, (top as f64 + half) * down) as f32;
             let wall = behind / 255.0;
             let wash = wash_alpha(behind as u8) * falloff;
             let least = wall * ((wall - WASH) / 0.2).clamp(0.0, 1.0);
@@ -255,8 +252,8 @@ impl SecondAgo {
             let alpha = (wash * DUSK[2]).min(1.0);
             let dusk = DUSK.map(|c| wash * c);
             for y in top..(top + CELL).min(h) {
-                for px in out.data[(y * w + left) * 4..][..CELL.min(w - left) * 4]
-                    .chunks_exact_mut(4)
+                for px in
+                    out.data[(y * w + left) * 4..][..CELL.min(w - left) * 4].chunks_exact_mut(4)
                 {
                     lay_under(px, dusk, alpha, least);
                 }

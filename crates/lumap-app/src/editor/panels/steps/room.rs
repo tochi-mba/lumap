@@ -8,6 +8,7 @@ use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 
+pub mod camera_note;
 pub mod moment;
 mod tuning;
 pub use tuning::plays_round_lamps;
@@ -285,11 +286,7 @@ pub fn controls(
             }
             ui.label(RichText::new(chosen.blurb()).weak().small());
             if chosen.needs_camera() {
-                ui.label(
-                    RichText::new("Watches the camera live for people's shadows.")
-                        .weak()
-                        .small(),
-                );
+                camera_note::show(ui, camera, state);
             }
             if *effect == RoomEffect::Letters {
                 ui.horizontal(|ui| {

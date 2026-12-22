@@ -17,13 +17,13 @@ These effects need a [scan](../rig/scan.md), and use the room features it found:
 
 **Room content** (Design ▸ *Library*, filter *Room FX*). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
-overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
+overgrowth, Room wave tank, Perching fireflies, A second ago; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, a fist
 held for a second to clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`), which Undo takes back.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
-(every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft pool
+(every scanned projector, edited as one). Shadow fill, Shadow monsters and A second ago lay a soft pool
 of light where the wall is dark, so a shadow has light to stand in. The pool fades to black
 well before the edges of the picture, so no lit rectangle shows on a dark wall; stand near
 the middle of the projector's light to throw a shadow. Paint with your hand
@@ -99,11 +99,36 @@ the controller or one anchor after another; a trigger starts a new wave) and *Sh
 edges stand in). Each moves with the music, keeps off keep-dark clutter, and, with *Live camera
 reaction* on, answers to people's shadows too.
 
+## A second ago
+
+Stand in the projector's light and wave. *A second ago* shows you in slices of time: rings of light
+stand round you, and to both sides your figure comes again and again, each a little longer ago. A
+ribbon of light takes the swing of your hand and carries it across the room.
+
+- **The room cuts the slices.** The edges the scan found, such as a door or the side of a wardrobe,
+  are where one moment ends and the next begins.
+- **It needs a camera** that sees the wall. A phone will do: see [A phone as the camera](../rig/phone-camera.md). A slow
+  or late camera is fine, because everything on the wall is a little late on purpose.
+- **Several people** each get a colour and a part of the wall of their own, up to four at once. The
+  light stays off the people themselves.
+- **With nobody there**, or no camera, the ribbon drifts across the room by itself and light goes
+  from piece to piece of the wall. It is calm enough to leave on for an evening.
+- **Controllers** that stand in the room pull the ribbon through their own light, in their own
+  colour. Pull a trigger, and light runs out from there over the room's edges.
+- **Its big moment:** everybody on the wall moves as one, then falls apart again.
+
+While a camera watches, a soft pool of dusk lies on a dark wall, as with *Shadow fill*, because the
+camera cannot see a shadow in the dark. That pool also lies on keep-dark clutter; the effect's own
+light does not.
+
+lumap keeps only the shape of the shadows, for about three seconds and in memory. No picture of you
+is kept, shown or sent anywhere. If the camera stops, everybody runs out of the slices and is gone.
+
 ## Effects that play round a controller
 
 *Relief contours*, *Tesla arcs*, *Kintsugi*, *Cascade and pool*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* play round a game controller that stands in the room. They
-run without one too.
+*Room wave tank*, *Perching fireflies* and *A second ago* play round a game controller that stands in
+the room. They run without one too.
 
 - **Give it a place.** While no controller has one, the effect's settings show *Place a controller*.
   Press it, point the controller at the spot where it will stand and pull the trigger. With no
@@ -121,7 +146,7 @@ A room effect's source also carries four settings, in the project file and live 
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them (the eight newest effects, whose content panel shows them as *Intensity*,
+effects that read them (the nine newest effects, whose content panel shows them as *Intensity*,
 *Audio reactivity*, *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI
 learn button, under badges for the scan layers the effect reads); the first seven draw the
 same whatever they say.
@@ -163,7 +188,7 @@ About every twenty seconds a ring of light runs out through all of them, on the 
 You do not have to wait for the big moment. Choose a room effect that is on the wall and press **Big
 moment now** in its controls. The line under the button says what will happen, and the wall does it
 within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* have the button; an effect with no such moment has none.
+*Room wave tank*, *Perching fireflies* and *A second ago* have the button; an effect with no such moment has none.
 
 | From | How |
 |---|---|

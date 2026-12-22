@@ -24,6 +24,7 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::RoomArcs, arcs),
     (RoomEffect::Kintsugi, kintsugi),
     (RoomEffect::ShadowPortals, portals),
+    (RoomEffect::SecondAgo, second_ago),
 ];
 
 /// Whether `effect` has a drawing of its own (otherwise its tile is the generic one).
@@ -336,6 +337,38 @@ fn portals(img: Rect, out: &mut Vec<Shape>) {
     }
 }
 
+/// Somebody with a hand up, their figures to both sides, each dimmer than the last, and the
+/// ribbon that runs through them.
+fn second_ago(img: Rect, out: &mut Vec<Shape>) {
+    let high = img.height();
+    for n in [-3_i16, 3, -2, 2, -1, 1, 0] {
+        let away = f32::from(n.abs());
+        let color = if n == 0 {
+            crate::theme::TEXT
+        } else {
+            crate::theme::SIGNAL.gamma_multiply(1.0 - 0.25 * away)
+        };
+        let stroke = Stroke::new(1.5, color);
+        let x = 0.13 * f32::from(n);
+        let shoulder = at(img, x, -0.02);
+        out.push(Shape::circle_stroke(at(img, x, -0.12), high * 0.07, stroke));
+        out.push(Shape::line_segment([shoulder, at(img, x, 0.36)], stroke));
+        // The arm swings: each figure shows it a little earlier.
+        let hand = at(img, x + 0.05, -0.2 + 0.09 * away);
+        out.push(Shape::line_segment([shoulder, hand], stroke));
+    }
+    for k in [0.0_f32, 0.05] {
+        let ribbon = (0..=24)
+            .map(|i| {
+                let u = i as f32 / 24.0 - 0.5;
+                at(img, u * 0.92, -0.3 - k + 0.06 * (u * 14.0 + k * 20.0).sin())
+            })
+            .collect();
+        let stroke = Stroke::new(1.0, crate::theme::SIGNAL);
+        out.push(Shape::line(ribbon, stroke));
+    }
+}
+
 /// The tile of an effect with no drawing of its own: a wall with a mark for each layer of
 /// the scan it reads, and a spark for the effect.
 fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
@@ -394,6 +427,7 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::SecondAgo,
         ] {
             assert!(has_own(e), "{e:?} has a drawing of its own");
         }
