@@ -14,6 +14,9 @@ only*; with no projector plugged in it plays in the Wall Sim preview), **Set up 
 each action needs beside it) and **Open a show**. It lists the displays it found once, with
 one *Rescan displays*.
 
+At the top is **Party now**: people are at the door, and the mapped room dances to your songs or to
+what is playing on this computer. See [A party right now](../perform/party.md).
+
 ## The workspaces
 
 Every workspace has a left rail, the canvas in the middle and a right rail. Both rails can be

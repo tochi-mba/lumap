@@ -336,6 +336,7 @@ mod pad_cards_tests;
 mod pad_pictures;
 mod pads_tests;
 mod param_menu_tests;
+mod party_tests;
 mod perform_menu_tests;
 mod picture_tests;
 mod preflight_tests;

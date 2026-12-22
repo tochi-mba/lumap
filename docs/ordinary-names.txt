@@ -2630,6 +2630,24 @@ Yours until Evening
 It is right
 They are right
 Use the whole display
+
+# Party now: the question, its answers and the line along the top
+Drop the party's show
+Keep it as a show
+Keep this show...
+Let guests join with their phones
+My songs...
+No party now
+Party now
+Party's over: stop and go back
+Rescan displays for the party
+Scan my room for the party
+Scan to join the party
+Show the guests' code
+Use the whole wall for now
+The party is over
+Whatever is playing
+
 # Perform: the show's music and moments
 Audio and video sync
 Stay for 10 s

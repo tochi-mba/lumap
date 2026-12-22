@@ -41,6 +41,9 @@ impl LumapApp {
         self.run_camera_actions(&actions);
         self.run_lab_check_actions(&actions, Instant::now());
         self.run_wall_sim_actions(&actions);
+        if actions.party {
+            self.ask_party();
+        }
         if actions.save {
             self.save();
         }
@@ -256,6 +259,7 @@ impl LumapApp {
             match self.editor.set_remote_port(port) {
                 Ok(()) => {
                     self.panels.error = None;
+                    self.editor.party_leaves_the_remote();
                     self.settings.remote_port = port;
                     self.settings.save();
                 }
@@ -723,6 +727,9 @@ impl LumapApp {
             self.live.closing = Some(now);
             self.editor.status = "Finishing the recording, then closing.".into();
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            return;
+        }
+        if self.party_holds_the_close(ctx) {
             return;
         }
         self.editor.write_kept(f64::INFINITY);

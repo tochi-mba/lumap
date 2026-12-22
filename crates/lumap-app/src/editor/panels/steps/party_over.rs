@@ -12,9 +12,55 @@ pub const PARTY_OVER: &str = "Party's over";
 pub const END: &str = "End the party";
 /// The answer that leaves everyone in, and what Escape does.
 pub const KEEP: &str = "Not yet";
+/// The answer that saves the party's show, with what was changed in it, and ends the party.
+pub const KEEP_SHOW: &str = "Keep it as a show";
 
 fn asking_id() -> egui::Id {
     egui::Id::unique("lumap-party-over-asking")
+}
+
+fn show_id() -> egui::Id {
+    egui::Id::unique("lumap-party-over-show")
+}
+
+fn told_id() -> egui::Id {
+    egui::Id::unique("lumap-party-over-told")
+}
+
+/// What was answered about the changes in the party's show.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate::editor) enum Told {
+    /// They were named, and the party is to end without them.
+    #[default]
+    Drop,
+    /// The show is to be saved, and then the party ends.
+    Keep,
+}
+
+/// Takes what was answered about the changes, once.
+pub(in crate::editor) fn take_told(ctx: &egui::Context) -> Option<Told> {
+    ctx.data_mut(|d| d.remove_temp(told_id()))
+}
+
+/// Asks whether to end the party.
+pub(in crate::editor) fn ask(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(asking_id(), true));
+}
+
+/// True while it is asked.
+pub(in crate::editor) fn asking(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(asking_id()).unwrap_or(false))
+}
+
+/// Takes the question away with nothing done.
+pub(in crate::editor) fn forget(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<bool>(asking_id()));
+}
+
+/// Says whether a party's show is on, which then ends with the party, and what was `changed` in
+/// it that is in no file.
+pub(in crate::editor) fn note_show(ctx: &egui::Context, on: bool, changed: Option<String>) {
+    ctx.data_mut(|d| d.insert_temp(show_id(), (on, changed)));
 }
 
 /// The **Party's over** button, and the question it opens.
@@ -24,17 +70,28 @@ pub(super) fn button(ui: &mut egui::Ui) {
          code, and give the Guest and Game QR codes new links. Asks first.",
     );
     if asked.clicked() {
-        ui.ctx().data_mut(|d| d.insert_temp(asking_id(), true));
+        ask(ui.ctx());
     }
     sheet(ui.ctx());
 }
 
 /// The question, while it is asked. **End the party** queues
-/// [`KnownPhonesUiAction::PartyOver`]; **Not yet**, Escape or a click outside leave it.
-fn sheet(ctx: &egui::Context) {
-    if !ctx.data(|d| d.get_temp::<bool>(asking_id()).unwrap_or(false)) {
+/// [`KnownPhonesUiAction::PartyOver`]; **Not yet**, Escape or a click outside leave it. The
+/// card and the party's own line both draw it: the first of them in a frame does.
+pub(in crate::editor) fn sheet(ctx: &egui::Context) {
+    if !asking(ctx) {
         return;
     }
+    let drawn = egui::Id::unique("lumap-party-over-drawn");
+    let pass = ctx.cumulative_pass_nr();
+    if ctx.data(|d| d.get_temp::<u64>(drawn)) == Some(pass) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(drawn, pass));
+    let (show, changed) = ctx
+        .data(|d| d.get_temp::<(bool, Option<String>)>(show_id()))
+        .unwrap_or_default();
+    let mut keep_show = false;
     let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
     let mut answer = None;
     let modal = egui::Modal::new(egui::Id::unique("lumap-party-over"))
@@ -43,6 +100,18 @@ fn sheet(ctx: &egui::Context) {
             ui.set_max_width(max_w);
             ui.heading("End the party now?");
             ui.add_space(4.0);
+            if show {
+                ui.label(
+                    "The party's show and its music stop, and what you had open comes back as \
+                     it was.",
+                );
+            }
+            if let Some(changed) = &changed {
+                ui.label(format!(
+                    "Dropped with the party, because it is not saved: {changed}. Keep it as a \
+                     show saves the party's show to a file first."
+                ));
+            }
             ui.label(
                 "Every guest and game phone is disconnected at once, also the ones that came in \
                  by the QR codes, and the game's seats and its crowd are emptied. The Guest and \
@@ -51,7 +120,7 @@ fn sheet(ctx: &egui::Context) {
             );
             ui.colored_label(crate::theme::LIVE, "This cannot be undone.");
             ui.add_space(10.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let keep = ui.button(KEEP);
                 if ui.memory(|m| m.focused().is_none()) {
                     keep.request_focus();
@@ -59,6 +128,11 @@ fn sheet(ctx: &egui::Context) {
                 if keep.clicked() {
                     answer = Some(false);
                 }
+                keep_show = changed.is_some()
+                    && ui
+                        .button(KEEP_SHOW)
+                        .on_hover_text("Saves the party's show to a file, then ends the party")
+                        .clicked();
                 if crate::theme::danger_button(ui, END).clicked() {
                     answer = Some(true);
                 }
@@ -67,11 +141,18 @@ fn sheet(ctx: &egui::Context) {
     if answer.is_none() && modal.should_close() {
         answer = Some(false);
     }
-    if let Some(end) = answer {
+    if keep_show {
+        // The app saves it, and ends the party once that is done.
+        ctx.data_mut(|d| d.insert_temp(told_id(), Told::Keep));
+        forget(ctx);
+    } else if let Some(end) = answer {
         if end {
+            if changed.is_some() {
+                ctx.data_mut(|d| d.insert_temp(told_id(), Told::Drop));
+            }
             push_known_phone_action(ctx, KnownPhonesUiAction::PartyOver);
         }
-        ctx.data_mut(|d| d.remove::<bool>(asking_id()));
+        forget(ctx);
     }
 }
 

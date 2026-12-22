@@ -27,6 +27,8 @@ pub struct StartPageCtx<'a> {
     /// How far the open show is through setting up a room: a projector, a scan, an effect.
     /// All false for a fresh demo or an empty show.
     pub progress: [bool; 3],
+    /// Why no party can begin now.
+    pub party_refused: Option<&'a str>,
 }
 
 /// The demo, the one way to try lumap with nothing plugged in.
@@ -104,6 +106,7 @@ pub fn start_page(
         check,
         banner,
         progress,
+        party_refused,
     } = *ctx;
     let saved_mappings = state.saved_mappings.clone();
     let vp_w = ui.ctx().content_rect().width();
@@ -125,6 +128,10 @@ pub fn start_page(
                         if has_last_night {
                             ui.add_space(16.0);
                         }
+                        card(ui, |ui| {
+                            crate::editor::party::offer(ui, party_refused, actions)
+                        });
+                        ui.add_space(16.0);
                         let displays = displays_found(monitors, editor_monitor);
                         start_card(
                             ui,

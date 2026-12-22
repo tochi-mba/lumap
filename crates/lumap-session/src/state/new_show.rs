@@ -7,12 +7,16 @@ use lumap_core::autoshow::Score;
 use lumap_core::beatmap::SongBeat;
 use lumap_core::soundtrack::{Soundtrack, Track};
 
-/// What is ready and has not gone in yet.
-#[derive(Debug, Clone, Default)]
+mod party;
+
+/// What is ready and has not gone in yet, and the party that is on: what is made during one
+/// goes in at once.
+#[derive(Default)]
 pub struct Waiting {
     songs: Vec<Track>,
     /// The show, and the music it was made to.
     show: Option<(NewShow, Vec<Track>)>,
+    party: Option<party::Party>,
 }
 
 /// All a new show is made from.
@@ -88,10 +92,12 @@ impl Editor {
 
     /// Puts in what has waited, once nothing stands in its way any more.
     pub(super) fn put_in_waiting(&mut self) {
+        self.tick_party();
         if !self.new_show_due() {
             return;
         }
-        let Waiting { songs, show } = std::mem::take(&mut self.waiting);
+        let songs = std::mem::take(&mut self.waiting.songs);
+        let show = self.waiting.show.take();
         if !songs.is_empty() {
             self.put_in_songs(songs, &[]);
         }
@@ -120,6 +126,10 @@ impl Editor {
     /// Adds songs that were read to the music, or has them wait. `failed` says which picked
     /// files are none.
     pub(super) fn put_in_songs(&mut self, tracks: Vec<Track>, failed: &[String]) {
+        if self.party_on() {
+            self.party_songs(tracks, failed);
+            return;
+        }
         let n = tracks.len();
         let said = if n == 0 {
             None
@@ -142,6 +152,10 @@ impl Editor {
 
     /// Makes `new` the show, or has it wait.
     pub(super) fn put_in_show(&mut self, new: NewShow) {
+        if self.party_on() {
+            self.party_show(new);
+            return;
+        }
         if self.waits_until().is_some() {
             let music = self.project.soundtrack.tracks.clone();
             self.waiting.show = Some((new, music));

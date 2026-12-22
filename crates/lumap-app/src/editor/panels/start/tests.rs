@@ -53,6 +53,7 @@ fn harness_for(
                     check: &check,
                     banner: &Banner::None,
                     progress: [false; 3],
+                    party_refused: None,
                 };
                 start_page(ui, &ctx, &mut r.panels, &mut actions);
                 if actions.open_path.is_some() {
