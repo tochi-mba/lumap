@@ -1,6 +1,6 @@
 ---
 updated: 2026-12-22
-related: [../reference/project-file.md, ../reference/troubleshooting.md]
+related: [../reference/project-file.md, ../reference/cli.md, ../reference/troubleshooting.md]
 ---
 # Files, settings and updates
 
@@ -18,6 +18,40 @@ each film is looked at and each picture, GIF and folder of pictures is read in t
 its surface stays empty until it is ready, usually well under a second (a long GIF can take a few). A film or picture that cannot be opened is said in
 the status line as soon as lumap knows. `lumap render` still waits for everything, so a render
 always shows the whole show.
+
+## Send a show to another computer
+
+**Menu > Pack to send…** makes one new folder with your show and every picture, film, folder of
+frames and song it plays, wherever they are on this computer. Copy that folder to the other
+computer and open the show file in it.
+
+1. Choose **Menu > Pack to send…**. The window says how many files go and how large they are, names
+   each one that is missing, and lists what stays here. Nothing is written yet.
+2. Tick *Include the room scan* if the other computer is for the same room. It is off to begin with: a scan
+   is large and holds pictures of your room. Without it, what is drawn from the scan (room effects,
+   room views) stays empty until the room is scanned there.
+3. Press *Choose where and pack…* and pick a folder or a USB stick. *Stop* ends it part-way and
+   removes what was written. When it is done, *Show in folder* opens it.
+
+The pack is a copy, unsaved changes included. Your own show stays as it is and where it is, and nothing is ever written over: when there is a
+`gala pack` already, the new one is `gala pack (2)`.
+
+These do not go, and the window says so when your show has them:
+
+- A file that is not there any more, or is on a network share or the web. The packed show still
+  names it in its `media` folder, so you can put the file there yourself.
+- Files lumap only finds by their full place on this computer: the photos, lists and calendars of
+  widgets, the companion's own face, your own clock and controller sounds. Choose them again on the
+  other computer.
+- What belongs to this computer: a smart home access token and the like. Earlier versions,
+  walkaround photos and the photos kept of a scan never go either.
+
+Words you typed into widgets and the names you gave things do go. If lumap closes in the middle of packing, a
+folder with `.packing-` in its name can be left; delete it. *Pack to send…* waits while an
+automation is being tried.
+
+On the command line, `lumap pack show.lumap.toml --out to-send` does the same, and packs nothing
+when something is missing unless you add `--allow-missing`. See [Command line](../reference/cli.md).
 
 ## Earlier versions
 

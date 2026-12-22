@@ -11,6 +11,7 @@ mod cli;
 mod cli_assistant;
 mod cli_help;
 mod cli_logs;
+mod cli_pack;
 mod cli_scans;
 mod editor;
 mod logging;
@@ -142,6 +143,10 @@ enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Pack a show to send: a new folder with the show file and every picture, film and song it
+    /// plays, named so that it opens on another computer. Nothing is written over. Exit code 1,
+    /// and nothing packed, when something the show plays cannot go.
+    Pack(cli_pack::PackArgs),
     /// Write the two-projector demo project.
     New {
         /// Destination `.lumap.toml`.
@@ -392,6 +397,7 @@ fn main() -> ExitCode {
         Some(Command::Render(render)) => cli::render(&render),
         Some(Command::Validate { project }) => cli::validate(&project),
         Some(Command::Migrate { project, out }) => cli::migrate(&project, out.as_deref()),
+        Some(Command::Pack(pack)) => cli_pack::run(&pack),
         Some(Command::New { path, force, look }) => cli::new_project(&path, force, look.as_deref()),
         Some(Command::Looks) => cli::list_looks(),
         Some(Command::Icon { out }) => cli::icon(&out),

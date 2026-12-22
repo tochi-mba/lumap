@@ -404,6 +404,7 @@ impl LumapApp {
         if let Some(what) = actions.versions {
             self.run_versions(what, ctx);
         }
+        self.choose_pack_place();
         if let Some(answer) = actions.newer_file {
             self.answer_newer_file(answer);
         }

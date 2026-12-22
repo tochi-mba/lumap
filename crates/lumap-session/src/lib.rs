@@ -42,6 +42,7 @@ pub mod mappings;
 pub mod missed;
 pub mod outline_surface;
 pub mod pace;
+pub mod pack;
 pub mod party;
 pub mod plain_words;
 pub mod pulse;

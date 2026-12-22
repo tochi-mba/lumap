@@ -27,6 +27,11 @@ pub const EXAMPLES: &[(&str, &str, &str)] = &[
         "Bring a show from an older lumap up to date, in a new file.",
     ),
     (
+        "pack",
+        "lumap pack show.lumap.toml --out to-send",
+        "Put the show and everything it plays into the new folder to-send.",
+    ),
+    (
         "new",
         "lumap new party.lumap.toml --look Campfire",
         "Start a show with the Campfire look on every surface.",

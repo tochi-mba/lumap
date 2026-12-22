@@ -541,6 +541,8 @@ pub struct PanelState {
     pub versions: Option<versions::Open>,
     /// The question before a show made with a newer lumap is saved over.
     pub newer_file: Option<newer_file::Ask>,
+    /// The window that packs the show to send, while it is open.
+    pub pack: Option<dialogs::pack::Sheet>,
     /// The saved room deleted last in this session, which can be brought back.
     pub deleted_room: Option<crate::mappings::SavedMapping>,
     /// Leave the Welcome screen after the current Unsaved Changes prompt resolves.
@@ -720,6 +722,7 @@ impl Default for PanelState {
             unused_scans: None,
             versions: None,
             newer_file: None,
+            pack: None,
             deleted_room: None,
             leave_home_after_pending: false,
             playlist: lumap_core::playlist::PlaylistRunner::default(),

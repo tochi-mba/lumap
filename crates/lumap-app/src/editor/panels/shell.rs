@@ -663,6 +663,9 @@ fn menu_files(
         actions.save_as = true;
         ui.close();
     }
+    if super::dialogs::pack::way_in(ui, editor, state) {
+        ui.close();
+    }
     if super::versions::way_in(ui, actions) {
         ui.close();
     }

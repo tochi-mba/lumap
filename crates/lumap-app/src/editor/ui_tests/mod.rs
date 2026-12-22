@@ -335,6 +335,7 @@ mod newer_file_tests;
 mod night_tests;
 mod notices_tests;
 mod now_playing_tests;
+mod pack_send_tests;
 mod pad_cards_tests;
 mod pad_pictures;
 mod pads_tests;

@@ -853,6 +853,7 @@ mod rules_watch;
 pub mod screens;
 pub mod screens_back;
 pub mod selection;
+mod send;
 mod session;
 pub mod shortcuts;
 pub mod sketchpad;
