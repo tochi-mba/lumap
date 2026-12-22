@@ -432,7 +432,7 @@ fn the_line_is_full_at_thirty_and_the_first_to_come_go_home() {
     let nobody = Gray::new(160, 90);
     let mut keep = KeepShadow::new(&fields, 5);
     keep.watch(sharp());
-    let mut most = 0;
+    let mut most = 0usize;
     for i in 0..1700 {
         let there = i < 1300;
         let mut drive = Drive::quiet(&fields, if there { &pose } else { &nobody }, 1.0);

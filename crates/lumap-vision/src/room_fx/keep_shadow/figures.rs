@@ -535,7 +535,7 @@ impl Who {
         let most = (0..cols).map(soft).fold(0.0f32, f32::max);
         let apart = (rows as f32 * 0.12).max(3.0) as usize;
         let mut bodies = [0usize; MOST_CUTS];
-        let mut found = 0;
+        let mut found = 0usize;
         let mut least = f32::MAX;
         for x in 0..cols {
             let here = soft(x);
