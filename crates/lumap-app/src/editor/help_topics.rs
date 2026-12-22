@@ -674,6 +674,8 @@ mod tests {
         }
         assert_valid_target(&root, &nav_pages, "Documentation", DOCUMENTATION_TARGET);
         assert_valid_target(&root, &nav_pages, "First show", FIRST_SHOW_TARGET);
+        let guide = crate::editor::panels::first_light::GUIDE;
+        assert_valid_target(&root, &nav_pages, "Light up my wall", guide);
         assert_valid_target(&root, &nav_pages, "Troubleshooting", TROUBLESHOOTING_TARGET);
     }
 

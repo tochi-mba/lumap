@@ -791,6 +791,8 @@ impl LumapApp {
             // Its thread draws pictures: not during a show.
             self.panels.versions = None;
             self.live_frame(ui, &ctx, now, clock);
+        } else if self.panels.first_light.is_some() {
+            self.first_light_frame(ui, &ctx, now);
         } else if self.panels.home {
             self.home_frame(ui, &ctx, now);
         } else {

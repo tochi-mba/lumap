@@ -1,6 +1,6 @@
 ---
 updated: 2026-12-22
-related: [top-bar.md, ../rig/projectors.md, ../design/surfaces.md, ../perform/console.md]
+related: [first-light.md, top-bar.md, ../rig/projectors.md, ../design/surfaces.md, ../perform/console.md]
 ---
 # The window
 
@@ -8,7 +8,11 @@ The welcome screen, the five workspaces, and what each side of the window is for
 
 ## The welcome screen
 
-The welcome screen offers three paths: **Try it** (*Start from the demo*, or tick *One projector
+On a computer that has no shows yet the first card is **Light up my wall**: the guided way to a
+first show, one question a page ([Light up your wall](first-light.md)). Once you have shows it is a plain
+row under *Set up my room*.
+
+Below it the welcome screen offers three paths: **Try it** (*Start from the demo*, or tick *One projector
 only*; with no projector plugged in it plays in the Wall Sim preview), **Set up my room**
 (projector, scan, effect, with a row that shows which steps the open show has done, and what
 each action needs beside it) and **Open a show**. It lists the displays it found once, with

@@ -598,6 +598,16 @@ fn menu_files(
         ui.close();
     }
     if ui
+        .button(super::first_light::words::START)
+        .on_hover_text(
+            "The guided way to a new show. It begins with a light on the display lumap is not on",
+        )
+        .clicked()
+    {
+        actions.first_light = true;
+        ui.close();
+    }
+    if ui
         .button("New show, keep the projectors")
         .on_hover_text("Start an empty show while keeping your projectors, scans, and camera")
         .clicked()

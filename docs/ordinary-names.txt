@@ -2773,3 +2773,30 @@ Switch to Simulated
 Turn on Vibration
 Unlock this surface
 Unmute the game sounds
+# Light up my wall, the guided first run: its questions and its buttons, each says what it does
+Bottom left corner
+Bottom right corner
+Drag the corners to fit
+Extend
+How far it is
+I need help
+I see it now
+It fits
+Keep this one
+Let lumap see your wall
+Light up your wall
+Living room, 22 December
+No light on my wall
+Open my show
+Pick
+Pick another one
+Pick what you like
+Read more in the guide
+Save it somewhere else
+That did not work
+The whole wall
+Top left corner
+Top right corner
+Yes, it glows
+Your show is ready
+Your wall is alive

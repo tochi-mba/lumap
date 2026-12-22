@@ -116,6 +116,9 @@ pub struct Settings {
     /// The setlist saved or opened last, offered as "Open last setlist".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_setlist: Option<PathBuf>,
+    /// The show a guided first run was closed in the middle of, to go on with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_light: Option<PathBuf>,
     /// Where each controller's sticks rest on this machine (`[lx, ly, rx, ry]`), by pad id
     /// (`mac:...` or `slot:N`), measured by "Centre sticks" and taken off before the deadzone.
     #[serde(default)]
@@ -688,6 +691,7 @@ impl Default for Settings {
             text_size: TextSize::Normal,
             wall_sim: WallSimSettings::default(),
             last_setlist: None,
+            first_light: None,
             stick_rests: std::collections::BTreeMap::new(),
             film_cameras: std::collections::BTreeMap::new(),
             games: crate::state::game_scores::RoomGameSettings::default(),

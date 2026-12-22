@@ -310,6 +310,13 @@ impl LumapApp {
                 }
             }
         }
+        if self.panels.first_light.is_some() && !live {
+            // A page's button has the keyboard, which is not typing.
+            let help = k.help || ctx.input_mut(read_help_key);
+            let free = active_modal.is_none();
+            self.first_light_keys(k.escape && free, help && free);
+            return;
+        }
         if k.palette && !live && matches!(active_modal, None | Some(ActiveModal::Palette)) {
             self.panels.palette.toggle();
             return;

@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Open lumap for the first time and press **Light up my wall**: it lights your projector, looks at the wall through your camera and saves a show, one question a page.
 - *Snap to edges* now moves a side only when the scan shows which edge you meant, says which sides it left alone and why, and is in the surface's right-click menu.
 - A running setlist can be changed, Undo leaves what was moved live, a show from a newer lumap is never saved over unasked, and after the computer sleeps the show goes on from where it was.
 - **Party now**: one press and one question, and your mapped room dances to your songs or whatever is playing; ending it brings your own show back as it was.

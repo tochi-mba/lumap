@@ -105,8 +105,8 @@ pub fn start_page(
         current_show,
         check,
         banner,
-        progress,
         party_refused,
+        ..
     } = *ctx;
     let saved_mappings = state.saved_mappings.clone();
     let vp_w = ui.ctx().content_rect().width();
@@ -124,7 +124,21 @@ pub fn start_page(
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
-                        let has_last_night = continue_last_night_card(ui, ctx, actions);
+                        let recent = super::shell::cached_existing_recent(ui.ctx(), settings);
+                        let new_here = recent.is_empty()
+                            && settings.last_night.is_none()
+                            && saved_mappings.is_empty();
+                        let first_light = super::first_light::card::which(ctx, new_here);
+                        if let Some(which) = first_light {
+                            let bright = current_show.is_none();
+                            card(ui, |ui| {
+                                super::first_light::card::show(ui, ctx, which, bright, actions);
+                            });
+                            ui.add_space(16.0);
+                        }
+                        // The run that was closed in the middle is last night's show: one card.
+                        let has_last_night = settings.first_light.is_none()
+                            && continue_last_night_card(ui, ctx, actions);
                         if has_last_night {
                             ui.add_space(16.0);
                         }
@@ -133,15 +147,9 @@ pub fn start_page(
                         });
                         ui.add_space(16.0);
                         let displays = displays_found(monitors, editor_monitor);
-                        start_card(
-                            ui,
-                            monitors,
-                            &displays,
-                            current_show,
-                            progress,
-                            !has_last_night,
-                            actions,
-                        );
+                        let guided = first_light.is_some();
+                        let bright = !has_last_night && !guided;
+                        start_card(ui, ctx, &displays, bright, guided, actions);
                         if !saved_mappings.is_empty() || state.deleted_room.is_some() {
                             ui.add_space(16.0);
                             spots_card(ui, &saved_mappings, state.deleted_room.as_ref(), actions);
@@ -257,13 +265,13 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 
 fn start_card(
     ui: &mut egui::Ui,
-    monitors: &[MonitorInfo],
+    ctx: &StartPageCtx<'_>,
     displays: &str,
-    current_show: Option<&str>,
-    progress: [bool; 3],
     allow_primary_highlight: bool,
+    guided: bool,
     actions: &mut Actions,
 ) {
+    let (monitors, current_show) = (ctx.monitors, ctx.current_show);
     card(ui, |ui| {
         if let Some(name) = current_show {
             if crate::theme::primary_button(ui, &format!("Continue editing {name}")).clicked() {
@@ -283,9 +291,21 @@ fn start_card(
             monitors.len().saturating_sub(1),
             displays,
             allow_primary_highlight && current_show.is_none() && monitors.len() > 1,
-            progress,
+            ctx.progress,
             actions,
         );
+        if !guided {
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(super::first_light::words::START).clicked() {
+                    actions.first_light = true;
+                }
+                needs(
+                    ui,
+                    "All three in one go, one question at a time. It makes a new show.",
+                );
+            });
+        }
         ui.add_space(12.0);
         crate::theme::section_header(ui, PATHS[2]);
         ui.label(

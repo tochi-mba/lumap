@@ -79,7 +79,7 @@ pub mod remote_help;
 pub mod residents;
 pub mod rig_menus;
 pub mod room;
-mod room_previews;
+pub(super) mod room_previews;
 pub mod roomview;
 pub mod rule_menu;
 mod rules_actions;
