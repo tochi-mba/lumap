@@ -313,3 +313,181 @@ fn vision_stamps_taken_time_from_delay_and_source() {
     assert_eq!(unknown.delay_source, DelaySource::Unknown);
     drop(v);
 }
+
+/// A clock a test sets by hand.
+#[derive(Clone)]
+pub(super) struct HandClock {
+    zero: Instant,
+    gone: Arc<Mutex<Duration>>,
+}
+
+impl Default for HandClock {
+    fn default() -> Self {
+        Self {
+            // Far enough on that a delay can be taken off, however lately this computer started.
+            zero: Instant::now() + Duration::from_secs(10),
+            gone: Arc::default(),
+        }
+    }
+}
+
+impl HandClock {
+    pub(super) fn advance(&self, secs: f64) {
+        *self.gone.lock().unwrap() += Duration::from_secs_f64(secs);
+    }
+
+    pub(super) fn secs(&self) -> f64 {
+        self.gone.lock().unwrap().as_secs_f64()
+    }
+
+    pub(super) fn now(&self) -> Instant {
+        self.zero + *self.gone.lock().unwrap()
+    }
+}
+
+/// A camera and its worker, which look at one picture at a time by a [`HandClock`].
+pub(super) struct Stepped {
+    pub(super) vision: Vision,
+    camera: FakeCamera,
+    time: HandClock,
+}
+
+impl Stepped {
+    pub(super) fn start(
+        camera: FakeCamera,
+        name: &str,
+        delay: f64,
+        wants: Wants,
+        time: &HandClock,
+    ) -> Self {
+        let stream = camera.open(name, &CaptureSettings::default()).unwrap();
+        let by = time.clone();
+        let vision = Vision::start_on(name, stream, None, Arc::new(move || by.now()));
+        vision.set_delay(Duration::from_secs_f64(delay));
+        vision.want(wants);
+        Self {
+            vision,
+            camera,
+            time: time.clone(),
+        }
+    }
+
+    /// Sends the next picture now, and gives the report once the worker has looked at it.
+    pub(super) fn step(&self) -> Seen {
+        let skipped = self.vision.seen().skipped_duplicates;
+        self.camera.advance();
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            let seen = self.vision.seen();
+            if seen.at == Some(self.time.now()) || seen.skipped_duplicates > skipped {
+                return seen;
+            }
+            assert!(Instant::now() < deadline, "the worker never looked");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+/// A camera of 160 by 90 whose picture `n` is a dim room with a torch at `x(n)`; none in the
+/// first. One pixel flickers, so no picture is the one before.
+fn torch_at(x: impl Fn(u64) -> u32 + Send + Sync + 'static) -> FakeCamera {
+    let draw = move |n: u64| {
+        let mut f = Frame::solid(160, 90, [30, 30, 30, 255]);
+        f.rgba[0] = 30 + (n % 2) as u8;
+        if n > 0 {
+            for y in 43..47u32 {
+                for x in x(n)..x(n) + 4 {
+                    let i = (y * 160 + x) as usize * 4;
+                    f.rgba[i..i + 3].copy_from_slice(&[255, 255, 255]);
+                }
+            }
+        }
+        f
+    };
+    let info = lumap_sources::live_input::camera::CameraInfo::new("cam", "cam");
+    FakeCamera::stepped(vec![info], Arc::new(draw))
+}
+
+fn only_spot() -> Wants {
+    Wants {
+        spot: true,
+        ..Wants::default()
+    }
+}
+
+#[test]
+fn a_slow_cameras_torch_is_followed_from_its_first_picture_on() {
+    let time = HandClock::default();
+    let camera = torch_at(|n| 20 + 5 * n as u32);
+    let worker = Stepped::start(camera, "cam", 1.5, only_spot(), &time);
+    // All of this was taken before the worker began.
+    let mut seen = worker.step();
+    for _ in 1..=14 {
+        time.advance(0.1);
+        seen = worker.step();
+    }
+    assert!(seen.taken_secs.unwrap() < 0.0);
+    // The torch went from 27 to 92.
+    let (at, _) = seen.spot.unwrap();
+    assert!(at.x > 75.0, "it stayed behind at {:.0}", at.x);
+}
+
+#[test]
+fn a_delay_estimate_that_wavers_does_not_hurry_the_detectors() {
+    let time = HandClock::default();
+    let worker = Stepped::start(torch_at(|_| 80), "cam", 0.6, only_spot(), &time);
+    worker.step();
+    for n in 0..16u32 {
+        time.advance(0.1);
+        worker
+            .vision
+            .set_delay(Duration::from_millis(if n % 2 == 0 { 600 } else { 10 }));
+        // A light that never moves is a lamp after 2 s, and this is less.
+        assert!(worker.step().spot.is_some(), "a lamp at picture {n}");
+    }
+}
+
+#[test]
+fn a_picture_looked_at_again_has_the_time_it_had() {
+    let (w, h) = (40, 30);
+    let time = HandClock::default();
+    let draw = move |n: u64| {
+        let mut f = Frame::solid(w, h, [200, 200, 200, 255]);
+        for y in 5..25u32 {
+            for x in 10..20u32 {
+                let i = (y * w + x) as usize * 4;
+                f.rgba[i..i + 3].copy_from_slice(&[20, 20, 20]);
+            }
+        }
+        // The last two pictures are the same one.
+        f.rgba[0] = 200 + (n.min(15) % 2) as u8;
+        f
+    };
+    let info = lumap_sources::live_input::camera::CameraInfo::new("cam", "cam");
+    let camera = FakeCamera::stepped(vec![info], Arc::new(draw));
+    let mut wants = Wants {
+        shadows: vec![ShadowInput {
+            projector: "p".into(),
+            white: Arc::new(Gray::from_fn(w, h, |_, _| 210)),
+            black: Arc::new(Gray::from_fn(w, h, |_, _| 20)),
+            projected: Arc::new(Gray::from_fn(w, h, |_, _| 230)),
+            paint: Vec::new(),
+        }],
+        ..Wants::default()
+    };
+    let worker = Stepped::start(camera, "cam", 1.5, wants.clone(), &time);
+    let mut seen = worker.step();
+    for _ in 1..=15 {
+        time.advance(0.1);
+        seen = worker.step();
+    }
+    assert!(seen.caught.contains_key("p"), "it held still for 1.5 s");
+    // Something else is wanted too, so the same picture is looked at again.
+    wants.presence = true;
+    worker.vision.want(wants);
+    time.advance(0.1);
+    let again = worker.step();
+    assert!(again.presence.is_some());
+    assert_eq!(again.at, seen.at);
+    assert!(again.caught.contains_key("p"), "time went backwards");
+}

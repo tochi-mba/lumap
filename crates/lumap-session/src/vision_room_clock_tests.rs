@@ -3,9 +3,10 @@
 use super::*;
 use crate::scan::leaning_scan;
 use crate::scan::multicam::AuxScanView;
-use crate::vision::{DelaySource, Vision, Wants};
+use crate::vision::tests::{HandClock, Stepped};
+use crate::vision::{DelaySource, Wants};
 use lumap_core::project::CameraRole;
-use lumap_sources::live_input::camera::{CameraBackend, CameraInfo, CaptureSettings, FakeCamera};
+use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
 use lumap_sources::Frame;
 use lumap_vision::correspondence::ProjectorMap;
 use lumap_vision::gestures::HandPose;
@@ -142,25 +143,27 @@ fn hands_are_kept_apart_from_lights_and_a_carried_hand_is_no_news() {
     assert_eq!(clock.lights(at).len(), 1);
 }
 
-/// A camera whose picture is `delay` seconds old, of a torch that walks along the wall. While
-/// `stuck` holds a moment, it goes on sending the picture of that moment.
-fn torch_camera(
-    name: &str,
-    (map, delay): (ProjectorMap, f64),
-    began: Instant,
-    stuck: &Arc<Mutex<Option<f64>>>,
-) -> FakeCamera {
-    let stuck = Arc::clone(stuck);
+/// When each picture is drawn, and the picture of which moment a stuck camera goes on sending.
+#[derive(Default)]
+struct Drawn {
+    now: Mutex<f64>,
+    stuck: Mutex<Option<f64>>,
+}
+
+/// A camera whose picture is `delay` seconds old, of a torch that walks along the wall.
+fn torch_camera(name: &str, map: ProjectorMap, delay: f64, drawn: &Arc<Drawn>) -> FakeCamera {
+    let drawn = Arc::clone(drawn);
     let draw = move |n: u64| {
         let mut f = Frame::solid(SIZE.0, SIZE.1, [30, 30, 30, 255]);
-        if n < 2 {
+        if n == 0 {
             // The room before the torch comes on.
             return f;
         }
-        let now = stuck
+        let now = drawn
+            .stuck
             .lock()
             .unwrap()
-            .unwrap_or(began.elapsed().as_secs_f64());
+            .unwrap_or(*drawn.now.lock().unwrap());
         let p = pixel(&map, walker(now - delay, 0.9));
         for y in (p.y as u32 - 1)..(p.y as u32 + 3) {
             for x in (p.x as u32 - 1)..(p.x as u32 + 3) {
@@ -173,60 +176,59 @@ fn torch_camera(
     FakeCamera::stepped(vec![CameraInfo::new(name, name)], Arc::new(draw))
 }
 
-fn watch(camera: &FakeCamera, name: &str, delay: f64) -> Vision {
-    let stream = camera.open(name, &CaptureSettings::default()).unwrap();
-    let v = Vision::start(name, stream, None);
-    v.set_delay(Duration::from_secs_f64(delay));
-    v.want(Wants {
-        spot: true,
-        ..Wants::default()
-    });
-    v
-}
-
 /// The real way in: pictures go through two cameras' workers, which date them, and what the
-/// workers report goes onto the clock.
+/// workers report goes onto the clock. The time is set by hand, so however long a worker is
+/// kept waiting, nothing here changes.
 #[test]
 fn two_cameras_workers_come_out_on_one_clock_and_a_stuck_one_stops_steering() {
     let scan = scan();
-    let began = Instant::now();
-    let (quick_stuck, never) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None)));
-    let quick = torch_camera(QUICK, (scan.map.clone(), 0.1), began, &quick_stuck);
+    let time = HandClock::default();
+    let (quick_drawn, phone_drawn) = (Arc::new(Drawn::default()), Arc::new(Drawn::default()));
+    let quick = torch_camera(QUICK, scan.map.clone(), 0.1, &quick_drawn);
     let side = scan.views["phone"].map.clone();
-    let phone = torch_camera(PHONE, (side, 0.9), began, &never);
-    let (a, b) = (watch(&quick, QUICK, 0.1), watch(&phone, PHONE, 0.9));
+    let phone = torch_camera(PHONE, side, 1.5, &phone_drawn);
+    let spot = Wants {
+        spot: true,
+        ..Wants::default()
+    };
+    let a = Stepped::start(quick, QUICK, 0.1, spot.clone(), &time);
+    let b = Stepped::start(phone, PHONE, 1.5, spot, &time);
 
     let mut clock = RoomClock::default();
     let mut ids = std::collections::BTreeSet::new();
-    let mut run = |secs: f64, clock: &mut RoomClock| {
-        let until = Instant::now() + Duration::from_secs_f64(secs);
+    let mut run = |secs: f64| {
         let mut last = Vec::new();
-        while Instant::now() < until {
-            quick.advance();
-            phone.advance();
-            std::thread::sleep(Duration::from_millis(40));
-            clock.take(&a.seen(), &scan);
-            clock.take(&b.seen(), &scan);
-            last = clock.lights(Instant::now());
-            assert!(last.len() <= 1, "two people: {last:?}");
+        for _ in 0..(secs / 0.05).round() as u32 {
+            time.advance(0.05);
+            for drawn in [&quick_drawn, &phone_drawn] {
+                *drawn.now.lock().unwrap() = time.secs();
+            }
+            clock.take(&a.step(), &scan);
+            clock.take(&b.step(), &scan);
+            last = clock.lights(time.now());
+            assert!(
+                last.len() <= 1,
+                "two people at {:.2}: {last:?}",
+                time.secs()
+            );
             ids.extend(last.iter().map(|t| t.id));
         }
         last
     };
 
-    let both = run(3.0, &mut clock);
+    let both = run(30.0);
     assert_eq!(both[0].cameras, [PHONE, QUICK]);
     assert_eq!(both[0].steering_camera.as_deref(), Some(QUICK));
 
     // The webcam's picture stops and is sent again and again.
-    *quick_stuck.lock().unwrap() = Some(began.elapsed().as_secs_f64());
-    let left = run(2.5, &mut clock);
+    *quick_drawn.stuck.lock().unwrap() = Some(time.secs());
+    let left = run(5.0);
     assert_eq!(
         left[0].cameras,
         [PHONE],
         "the stuck camera is still believed"
     );
     assert_eq!(left[0].steering_camera.as_deref(), Some(PHONE));
-    assert!(a.seen().skipped_duplicates > 0);
+    assert!(a.vision.seen().skipped_duplicates > 0);
     assert_eq!(ids.len(), 1, "one person, one number: {ids:?}");
 }

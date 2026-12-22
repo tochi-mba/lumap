@@ -172,9 +172,30 @@ UI/UX.
 Safety. Dimming the light where a person stands reads these tracks. A track that is
 "guessed" or "gone" must never switch dimming off early: when unsure, stay dim.
 
+What may read the count (from the review of `one-clock-for-all-cameras`; read from the code).
+Until a slow camera catches up, up to 2 s, `WorldClock` counts two people whom a 2 m/s walk
+could join as one, with one place. Two merged are one and never none: a sight always ends in a
+track, and the track is as fresh as its newest sight. But a second person can go uncounted, and
+the place of the merged one is only where one of them is. Nothing reads it today: the eye-safe
+beam (`beam.rs`) judges each camera's own picture, and presence, the night layer and the
+companion read `Seen` and the room's motion. So for each reader moved:
+- The eye-safe beam, and any other dimming that protects eyes, keeps every camera's own sights,
+  or its own raster as today, and never only the merged places.
+- An empty list is not an empty room. A `RoomClock` holds lights and hands, not people; it
+  drops a carried hand, a camera the scan does not know, and any picture over 6 s late
+  (`dropped_too_late`), and a track ends 0.5 s after its last sight. "Nobody is here" (presence,
+  the night layer, a dark room) goes on needing what it needs today: a camera that sees, and no
+  motion.
+- `/people/count` is an "at least" while cameras catch up, and its page says so.
+
 Done looks like: the drawn-room tests named above through the session with two fake cameras;
 for each reader moved, its own UI or route test still passes with one camera, which is the
 proof that one eye behaves as today.
+Also: the app itself calls `RoomClock::take` with the reports of both cameras' workers (it has no
+caller outside tests today); a test shows that two people counted as one still keep the beam off
+both of them; and the handover numbers in the note below are held by a test at the plan's limits
+(worst twentieth 65 cm, sharp jump 33 cm, drawn jump 13 cm), or the plan says why another limit
+is right.
 
 Split when taken (the to-do says three steps; the third is several changes).
 1. The world with one camera: sights, tracks, the states seen, guessed and gone, behind

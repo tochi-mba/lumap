@@ -103,6 +103,8 @@ Identical consecutive frames are skipped without refreshing `at`, `changed`, or 
 being believed forever. The shared `WorldClock` retains 6 s of sights, inserts late sights in chronological order, caps
 carry-on at 0.4 s, prevents a camera over 0.5 s behind the quickest one seeing the same spot from steering (it confirms, counts,
 and keeps track numbers alive), glides drawn positions over 0.15 s, and exposes `suggest_delay_offset` for along-path drift.
+One camera's own detectors are told when its pictures came instead: they only need the time between two pictures, which the
+delay does not change, while a delay estimate that moves would stop their time or make it jump.
 
 A `RoomClock` (`vision_room_clock.rs`) is where several cameras meet: it takes the dated reports of their workers, places each
 light and hand through that camera's own scan map, and keeps lights and hands on a `WorldClock` each. It counts from one moment

@@ -22,7 +22,7 @@ pub(crate) struct Shadows {
 
 impl Shadows {
     /// Judges camera picture `grey` for the shadows of every projector in `wants`, taken at
-    /// `t` seconds (the worker's clock, when the picture was taken), and puts this picture's
+    /// `t` seconds (only the time from one picture to the next counts), and puts this picture's
     /// shadows and every shadow that has held still into `report`. `expected` is what `expect`
     /// worked out the camera should see now, when it knows.
     pub(crate) fn judge(
@@ -129,8 +129,6 @@ mod tests {
         let mut shadows = Shadows::default();
         let delay = 1.5;
         let dt = 0.05;
-        // The worker dates a picture to when it was taken, never earlier than the last.
-        let mut taken = 0.0_f64;
         // Runs the worker's steps for the camera picture that arrives at `t`.
         let mut frame = |t: f64, person: Option<(u32, u32, u32, u32)>| {
             expect.push_shown("left", &moving(w, h, t), t);
@@ -138,15 +136,8 @@ mod tests {
             let who = person.filter(|_| t_cap >= 4.05);
             let grey = camera(&view, &moving(w, h, t_cap.max(0.0)), who);
             let expected = expect.observe(&grey, t);
-            taken = taken.max(t_cap.max(0.0));
             let mut report = Seen::default();
-            shadows.judge(
-                &grey,
-                (&expect, expected.as_ref()),
-                &wants,
-                taken,
-                &mut report,
-            );
+            shadows.judge(&grey, (&expect, expected.as_ref()), &wants, t, &mut report);
             assert!(report.shadows.contains_key("left"), "judged at {t:.2}");
             report.caught.remove("left")
         };

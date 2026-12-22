@@ -308,12 +308,16 @@ impl Shared {
     }
 }
 
+/// Where a worker reads the time: this computer's clock, or in a test one that is set by hand.
+type Now = Arc<dyn Fn() -> Instant + Send + Sync>;
+
 /// The running worker.
 pub struct Vision {
     shared: Arc<Shared>,
     camera: String,
     stream: Arc<dyn CameraStream>,
     started: Instant,
+    now: Now,
 }
 
 impl Vision {
@@ -323,14 +327,33 @@ impl Vision {
         stream: Arc<dyn CameraStream>,
         models: Option<std::path::PathBuf>,
     ) -> Self {
+        Self::start_on(camera, stream, models, Arc::new(Instant::now))
+    }
+
+    /// [`Vision::start`], with every picture dated by the clock `now`.
+    fn start_on(
+        camera: &str,
+        stream: Arc<dyn CameraStream>,
+        models: Option<std::path::PathBuf>,
+        now: Now,
+    ) -> Self {
         let shared = Arc::new(Shared::default());
         let worker = Arc::clone(&shared);
         let by = camera.to_string();
         let watched = Arc::clone(&stream);
-        let started_at = Instant::now();
+        let started_at = now();
+        let clock = Arc::clone(&now);
         let started = std::thread::Builder::new()
             .name("lumap-vision".into())
-            .spawn(move || run(&worker, &by, &watched, models.as_deref(), started_at));
+            .spawn(move || {
+                run(
+                    &worker,
+                    &by,
+                    &watched,
+                    models.as_deref(),
+                    (started_at, clock),
+                )
+            });
         if let Err(e) = started {
             log::error!("nothing can watch the camera: {e}");
         }
@@ -339,13 +362,14 @@ impl Vision {
             camera: camera.to_string(),
             stream,
             started: started_at,
+            now,
         }
     }
 
     /// Records a newly shown projector luma frame for the shared expectation store.
     pub fn push_shown(&self, mut update: ShownUpdate) {
         if update.t.is_none() {
-            update.t = Some(self.started.elapsed().as_secs_f64());
+            update.t = Some(since(self.started, (self.now)()));
         }
         self.shared
             .shown_queue
@@ -550,11 +574,17 @@ impl WantsKey {
     }
 }
 
+/// Seconds from `started` to `now`.
+fn since(started: Instant, now: Instant) -> f64 {
+    now.saturating_duration_since(started).as_secs_f64()
+}
+
 struct VisionDetectors<'a> {
     shared: &'a Shared,
     camera: &'a str,
     models: Option<&'a std::path::Path>,
     started: Instant,
+    now: Now,
     clock: FrameClock,
     spots: SpotTracker,
     motion: Option<MotionDetector>,
@@ -603,7 +633,7 @@ fn sync_expect_queue(det: &mut VisionDetectors<'_>) {
             .unwrap_or_else(PoisonError::into_inner),
     );
     for u in queued {
-        let t_u = u.t.unwrap_or_else(|| det.started.elapsed().as_secs_f64());
+        let t_u = u.t.unwrap_or_else(|| since(det.started, (det.now)()));
         if !det.expect_projectors.iter().any(|p| p == &u.projector) {
             det.expect_projectors.push(u.projector.clone());
         }
@@ -641,13 +671,14 @@ fn run(
     camera: &str,
     stream: &Arc<dyn CameraStream>,
     models: Option<&std::path::Path>,
-    started: Instant,
+    (started, now): (Instant, Now),
 ) {
     let mut det = VisionDetectors {
         shared,
         camera,
         models,
         started,
+        now,
         clock: FrameClock::new(),
         spots: SpotTracker::new(SpotSettings::default()),
         motion: None,
@@ -655,7 +686,7 @@ fn run(
         expect: Expect::new(),
         expect_projectors: Vec::new(),
         catch: catch::Shadows::default(),
-        changed: Instant::now(),
+        changed: started,
         has_frame: false,
         last_wants_key: WantsKey::default(),
         last_taken: None,
@@ -732,7 +763,7 @@ fn ingest_fresh_frame(
     frame: &Frame,
     arrived: Instant,
     t_arrived: f64,
-) -> (Option<ExpectedRange>, TakenStamp) {
+) -> Option<ExpectedRange> {
     det.has_frame = true;
     det.changed = arrived;
     det.clock.record_arrival(t_arrived);
@@ -752,7 +783,7 @@ fn ingest_fresh_frame(
     det.last_delay_known = stamp.delay_known;
     det.last_delay_source = stamp.source;
     poll_depth_bridge(det, t_arrived);
-    (expected_range, stamp)
+    expected_range
 }
 
 #[allow(clippy::too_many_lines)]
@@ -775,18 +806,14 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
     }
     det.last_wants_key = wants_key;
 
-    let arrived = Instant::now();
-    let t_arrived = det.started.elapsed().as_secs_f64();
-    let (expected_range, stamp) = if same_picture {
-        (None, None)
+    let arrived = (det.now)();
+    let t_arrived = since(det.started, arrived);
+    let expected_range = if same_picture {
+        None
     } else {
-        let (exp, s) = ingest_fresh_frame(det, frame, arrived, t_arrived);
-        (exp, Some(s))
+        ingest_fresh_frame(det, frame, arrived, t_arrived)
     };
-    let t_det = match stamp {
-        Some(s) => det.clock.next_detector_secs(s.taken_secs),
-        None => det.clock.detector_secs(),
-    };
+    let t_det = det.clock.detector_secs();
     let report_at = if same_picture {
         det.shared
             .seen

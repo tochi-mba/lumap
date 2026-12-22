@@ -144,8 +144,6 @@ pub struct FrameClock {
     mean_interval: f64,
     jitter: f64,
     samples: u32,
-    /// When the last picture given to the detectors was taken, and what they were told.
-    detector: Option<(f64, f64)>,
 }
 
 impl Default for FrameClock {
@@ -163,7 +161,6 @@ impl FrameClock {
             mean_interval: DEFAULT_INTERVAL_SECS,
             jitter: 0.0,
             samples: 0,
-            detector: None,
         }
     }
 
@@ -234,23 +231,14 @@ impl FrameClock {
         }
     }
 
-    /// The time single-camera detectors are told for a picture taken at `taken_secs`: never below
-    /// zero and never backwards, and as far on from the picture before as that one was taken
-    /// before this. A slow camera's first pictures were taken before its worker began, and a
-    /// live delay estimate can grow: time must pass between pictures all the same, or a filter
-    /// holds what it follows where it is.
-    pub fn next_detector_secs(&mut self, taken_secs: f64) -> f64 {
-        let next = self.detector.map_or(taken_secs.max(0.0), |(taken, told)| {
-            told + (taken_secs - taken).max(0.0)
-        });
-        self.detector = Some((taken_secs, next));
-        next
-    }
-
-    /// What the detectors were last told: the time of a picture that is looked at again.
+    /// The time single-camera detectors are told: when the newest distinct picture came, in
+    /// worker seconds. They only need how long it is from one picture to the next, and a camera's
+    /// delay is the same for both, so it is left out: an estimate of it that changes would make
+    /// time stand still, or jump so far that a hand is let go or a torch taken for a lamp. A
+    /// picture that is looked at again has the time it had.
     #[must_use]
     pub fn detector_secs(&self) -> f64 {
-        self.detector.map_or(0.0, |(_, told)| told)
+        self.last_arrived_secs.unwrap_or(0.0)
     }
 }
 
@@ -768,8 +756,20 @@ fn find_matching_track(tracks: &[ReplayTrack], sight: &Sight, cfg: &WorldConfig)
         // camera's pictures reach this moment, and then the replay decides again.
         let gone = (sight.pos.x - tr.pos.x).hypot(sight.pos.y - tr.pos.y);
         let within_reach = bridging && gone <= radius + dt * cfg.bridge_speed;
-        if (dist <= limit || within_reach) && best.is_none_or(|(_, bd)| dist < bd) {
-            best = Some((i, dist));
+        // This camera's own last sight of it says more than where another camera's leads: that
+        // one may have stopped looking just before somebody turned round.
+        let own = tr.per_camera.get(&sight.camera).and_then(|obs| {
+            let dt = sight.taken - obs.taken;
+            let off = sight.pos.distance(obs.pos + obs.vel * dt);
+            let same = (0.0..=cfg.carry_on_secs).contains(&dt) && off <= radius;
+            same.then_some(off)
+        });
+        let steered = (dist <= limit || within_reach).then_some(dist);
+        let Some(near) = own.into_iter().chain(steered).reduce(f64::min) else {
+            continue;
+        };
+        if best.is_none_or(|(_, bd)| near < bd) {
+            best = Some((i, near));
         }
     }
     best.map(|(i, _)| i)
