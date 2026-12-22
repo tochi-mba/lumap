@@ -1894,7 +1894,6 @@ Show notes
 Show notification pictures
 Show on
 Show on the wall
-Show on wall
 Show or hide
 Show panels
 Show position

@@ -8,12 +8,12 @@ The welcome screen, the five workspaces, and what each side of the window is for
 
 ## The welcome screen
 
-On a computer that has no shows yet the first card is **Light up my wall**: the guided way to a
-first show, one question a page ([Light up your wall](first-light.md)). Once you have shows it is a plain
-row under *Set up my room*.
+**New here?** Press **Light up my wall**. It is the guided way to a first show, one question a page,
+and [Light up your wall](first-light.md) says what each page asks. On a computer that has no shows yet
+it is the first card. Once you have shows it is a plain row under *Set up my room*.
 
-Below it the welcome screen offers three paths: **Try it** (*Start from the demo*, or tick *One projector
-only*; with no projector plugged in it plays in the Wall Sim preview), **Set up my room**
+Below it the welcome screen offers three paths: **Try it** (*Start from the demo*, or tick
+*One projector only*; with no projector plugged in, the *Practice wall* opens and shows it there), **Set up my room**
 (projector, scan, effect, with a row that shows which steps the open show has done, and what
 each action needs beside it) and **Open a show**. It lists the displays it found once, with
 one *Rescan displays*.
@@ -128,7 +128,17 @@ round*). Profiles save automatically per computer and audio device configuration
 
 ## Built-in help
 
-Every workspace header has a `?` button, cards throughout Setup/Design/Perform include `?` links beside technical terms, and right-clicking a parameter slider offers a direct **Help** entry (`Help: <setting>`). Press `F1` or `?` anytime (or open **Help** in the menu bar) to jump straight to the matching guide page:
+These open the guide at the right page:
+
+- the `?` button at the top of each workspace, and the `?` on some of the cards;
+- the `?` beside a line of the check before going live that is not ticked and has a button;
+- **Help for this**, when you right-click a slider that the guide explains;
+- **Menu > Help**, which has the page for the workspace you are in, *Documentation*, *Troubleshooting* and
+  *Show keyboard shortcuts*.
+
+`F1` and `?` open the list of keyboard shortcuts, and close it again. They do not open the guide. While
+you [light up your wall](first-light.md) they open the tips for the page you are on. While you type
+in a text field they open nothing.
 
 - **Offline or online.** When no projector window is open, lumap opens the bundled local HTML manual beside the app (falling back to the online guide).
-- **Projector-safe.** Whenever any projector window is open, lumap never launches a browser window over the wall -- it opens a dark Studio Help sheet instead with the clickable address, **Copy link**, and a scannable QR code for your phone. In live `Show mode`, external browser triggers are disabled cleanly so nothing interrupts the show.
+- **Projector-safe.** Whenever any projector window is open, lumap never launches a browser window over the wall. It shows the page's address in its own window instead, with **Copy link** and a QR code for your phone. In show mode the help links are greyed out, so nothing can open over the show.

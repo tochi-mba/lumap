@@ -25,8 +25,8 @@ On the right, from the edge inwards:
   same.
 - The **output pill**: `Output: Off`, `PREVIEW WINDOW` (projector windows open but not
   full screen on a display), `LIVE: Disp 2`, `HOLDING WALL`, `DISCONNECTED` (a projector's display
-  is unplugged) or `BLACKOUT`. Click it for *Output & Wall Routing*: *Show on wall* / *Close
-  projectors*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold the wall* (press it
+  is unplugged) or `BLACKOUT`. Click it for *Output & Wall Routing*: *Turn the wall on* or
+  *Turn the wall off*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold the wall* (press it
   again to let the wall follow you), *Send to the wall* (greyed out until you hold the wall), *Blackout*, *Simulated wall*,
   the list of displays to put a projector on, and *Open Stage view*.
 - **Blackout** (*End blackout* while the wall is black, `B`).

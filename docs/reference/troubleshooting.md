@@ -14,6 +14,22 @@ Before a show, the quickest check is **Go live** (`F10`): it lists what the show
 most lines have a button that fixes them. Its lines are explained in
 [The go-live check](#the-go-live-check) below.
 
+## Light up my wall gets stuck
+
+[Light up your wall](../get-started/first-light.md) goes on by itself when it can. When it does not:
+
+| The page says | What to do |
+|---|---|
+| *Plug in your projector*, and the projector is plugged in | It shows the same as your screen. Press the Windows key and `P` together, and choose Extend. |
+| *Is your wall glowing?*, and the wall is dark | Press **No light on my wall**. Switch the projector on and wait a minute, take off its lens cap, and press Source on it to pick this computer. |
+| The light is on the wrong display | Press **No light on my wall**, then **Try another display**. |
+| *Let lumap see your wall*, and there is no camera | Plug one in and press **Look for a camera again**, or press **Go on without a camera**. |
+| *Turn the camera a little* | Do what the page says. **Good enough** goes on with the camera as it is. |
+| *The camera does not see the light* | Turn the camera to the glowing wall and close the curtains, then press **Look again**. |
+| *The camera is not ready* or *That did not work* | The page says why. Press **Look again**, or **Go on without a camera**. |
+| *The projector is gone* | Switch it on, or plug it in again. lumap goes on where it was. |
+| The show could not be saved | What plays goes on. Press **Save it somewhere else** and pick a folder. |
+
 ## Projectors
 
 ### Nothing on the wall
@@ -22,7 +38,7 @@ Likely causes: the projector window is not open, the projector is on another dis
 is on, or the master is at 0.
 
 1. Look at the output pill on the right of the top bar. `Output: Off` means no projector window
-   is open: click it and choose **Show on wall**.
+   is open: click it and choose **Turn the wall on**.
 2. If the line above the canvas says *The wall is black. Blackout is on.*, press `B` (or **End blackout**).
 3. Press `F10`. If it says *Blackout is on: the wall stays dark until it is lifted* or *The
    master is at 0: nothing will be seen*, press **Lift the blackout** or **Master to full**.
@@ -52,7 +68,7 @@ lets you rehearse on the photo of the scanned room. See [Wall Sim](../get-starte
 
 The projector window is not open, or Windows put its desktop on the projector.
 
-1. Click the output pill and **Show on wall**.
+1. Click the output pill and **Turn the wall on**.
 2. In Windows' display settings, set the projector to "Extend these displays", not "Duplicate".
 
 ### The picture is mirrored or upside down
@@ -369,6 +385,78 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
    - *Voice is not available locally on this browser. Type instead.* -- on-device recognition is unavailable; download the browser's local language pack or type instead.
    - *Voice could not start on this page. Type instead.* -- the browser refused to start speech recognition (retry or type instead).
 
+## Party
+
+### Party now does not start, or asks for a scan
+
+- **Party now** is greyed out. A show is live: unlock the editor first. Rest the pointer on the button
+  for any other reason.
+- *lumap does not know your room yet.* Press **Scan my room**, or **Use the whole wall for now** to begin
+  without a scan.
+- *No projector found.* Plug it in, press the Windows key and `P` together, and choose Extend. You can
+  also start without one: the party plays in a window and moves to the projector when it comes.
+- *Songs need ffmpeg and ffplay, and lumap cannot find them.* Pick **Whatever is playing**, or see
+  [No sound](#no-sound).
+
+### The party is on and the wall stands still
+
+With **Whatever is playing**, the look waits after 20 quiet seconds and goes on when the music does.
+Check that the other app plays on this computer. Some apps protect their sound so that lumap cannot
+hear it: the line along the top says so, and the looks go on by themselves.
+
+### Guests cannot join the party
+
+1. Their phones have to be on the same Wi-Fi as this computer.
+2. Press **Show the guests' code** on the line along the top. The code stays on the wall for 20 seconds.
+3. If Windows asks whether lumap may use the network, allow it.
+4. If the page still does not open, see [The phone remote's page will not open](#the-phone-remotes-page-will-not-open).
+
+See [A party right now](../perform/party.md).
+
+## Notifications and quiet hours
+
+### A notification does not show, or shows only a name
+
+Likely causes, most likely first:
+
+1. The app is new. A new app shows its name only. Press **What each app may show...** and pick
+   *Words* for it.
+2. **Friends are here** is on. Every app then shows its name at most, until 6:00 the next morning.
+3. It is a login code. Those are never shown.
+4. A show was running or the wall was blacked out. The line under the room's switch then says how many
+   were "Not shown in full". **Got it** clears it.
+5. It is quiet hours (next entry).
+6. No notifications banner or glow is in the room. Nothing goes up without one.
+
+See [Notifications on the wall](../ambient/notifications.md).
+
+### At night the wall stays dim and silent
+
+Between 23:00 and 7:00 what comes by itself is held to a glow, and sounds are off. The line under the
+room's switch in Ambient says "Quiet until 7:00".
+
+- For this night only, press **Lift it for tonight** beside that line.
+- For other times, change *Quiet from* and *Quiet to* on the **Evening wind-down** card, or switch
+  **Quiet hours** off there.
+- If the line says *Quiet hours are not kept until the local time is known.*, set the computer's clock
+  and time zone.
+
+See [Quiet hours](../ambient/room-switch.md#quiet-hours).
+
+## The AI Companion
+
+### The companion does not appear or does not speak
+
+1. In Interactive, open **AI Companion** and tick *Enable AI Companion*.
+2. It steps aside while something else has the wall. The card says so, and with
+   *Pause during running shows* ticked a running show counts too.
+3. *Voice is not working* on the card means it writes in speech bubbles until the voice is back.
+4. In the [quiet hours](../ambient/room-switch.md#quiet-hours) it answers in writing only.
+5. It asked you something. It waits a minute for **Yes, do it** or **No, leave it**, and then does
+   nothing.
+
+See [AI Companion](../interactive/companion.md).
+
 ## Files and updates
 
 ### A show will not open
@@ -487,6 +575,7 @@ The lines are advice: **Go live anyway** is always there.
 | Line you may see | What to do |
 |---|---|
 | *No projectors yet* / *Every projector is off in show mode* | **Open Rig**: add a projector in Rig, or turn one on in show |
+| *This show waits for your say on 2 things: they stay off during the show* | **Answer now** |
 | *P1 has no display yet* | **Place on free displays**, or pick a display in Rig |
 | *No surfaces yet* | **Open Design**: add a surface in Design |
 | *1 surface still shows a test pattern* | **Choose content** |
@@ -495,6 +584,9 @@ The lines are advice: **Go live anyway** is always there.
 | *No cues: GO has nothing to fade to* | **Store the first cue** |
 | *The music has lost a file: ...* | **Open the music** |
 | *The music needs ffplay beside ffmpeg, and lumap cannot find it* | See [No sound](#no-sound) |
+| *The room scan of P1 is missing. Scan the room again.* | **Scan again** |
+| A sentence that ends *so the scan does not fit* and what to do | **Cut the bars again** or **Scan again**, whichever the line offers |
+| A line that starts "On the wall, P1:" | Something shown does not fit the scanned wall, such as thin lines where the projector is out of focus. **Open Design** and move or change it |
 | *Not checked with the camera since the scan* | **Check with the camera** |
 | *Moved since the scan: P1 (12 px)* | **Re-align** |
 | *The camera moved since the scan* | **Scan again** |
@@ -502,6 +594,7 @@ The lines are advice: **Go live anyway** is always there.
 | *Something stands in the light of ...* | Step out of the light, then **Check position** |
 | *The show will not be recorded: ...* | **Open Settings** (ffmpeg) |
 | *There is no camera: the show is recorded from when one is connected* | **Open Rig**, or plug one in during the show |
+| *Waiting for the camera - wake the phone and open its camera app: ...* | Do that. The recording starts with the camera's first picture |
 | *The camera's picture is stuck, so a film of the show would stand still* | **Open Rig**; open the phone's camera app again, or unplug the camera and plug it back in |
 | *The wall is burnt out in the camera's picture: press Test shot* | **Not yet**, then *Test shot* on the Recording card in Perform, and *Set the camera for the film* |
 | *The camera does not see the wall, so a film would not show the show* | **Open Rig**, then turn the camera to the wall |
@@ -510,11 +603,15 @@ The lines are advice: **Go live anyway** is always there.
 | *Missing on the disk: ...* | **Choose content**, then relink |
 | *Cannot be shown: ...* | **Choose content**, see [A picture or film does not show](#a-picture-or-film-does-not-show) |
 | *An ambient sound has lost its file: ...* | **Open Ambient** |
+| *The ambient sound needs ffplay beside ffmpeg, and lumap cannot find it* | **Open Settings**, see [No sound](#no-sound) |
+| *Film on Wall: uncovered, guests will see it* | A window or screen of this computer is on the wall. **Cover** hides it |
 | *OSC is not listening: ...* | **Open Control**, see [OSC messages do not arrive](#osc-messages-do-not-arrive) |
 | *The MIDI port did not open: ...* / *The MIDI controller ... is no longer connected* | **Open Control** |
+| *2 controls mapped, but no MIDI port is open* | **Open Control**, then plug the controller in and open its port |
 | *The laptop is on battery: plug it in before the show* | Plug it in |
 | *Eco is on (...)* | **Open Settings** |
 | *Camera trouble: ...* | **Open Rig** |
+| *lumap is drawing without a graphics card (...), so the wall may stutter. ...* | Update or reinstall the graphics driver, then start lumap again |
 | *The computer is busy (running at ... fps ...)* | See [The show stutters](#the-show-stutters) |
 
 ## Get help

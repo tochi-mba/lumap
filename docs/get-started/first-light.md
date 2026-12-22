@@ -30,10 +30,11 @@ PC" and has only a "Don't run" button. Click "More info" in that box, then "Run 
 ## Light
 
 lumap puts a warm light on the projector. The welcome screen says which display that is before you
-press, and it is never the one lumap is on. When the wall glows, press **Yes, it glows**.
+press: it should be the projector and not the screen you are reading. When the wall glows, press
+**Yes, it glows**.
 
-- **No projector is there.** Plug it in, press the Windows key and `P` together, and choose
-  *Extend*. While the projector shows the same as your screen, Windows gives lumap only one display.
+- **No projector is there.** Plug it in, press the Windows key and `P` together, and choose Extend.
+  While the projector shows the same as your screen, Windows gives lumap only one display.
   The page goes on by itself when the projector comes.
 - **More than one display is free.** Press the one that is the projector, or **They are all
   projectors**.
@@ -70,9 +71,15 @@ after the day, such as *Living room, 22 December*, and is in the `lumap` folder 
 A show that is there already is never written over: a second one that day gets a 2 after its name.
 If it cannot be saved there, what plays goes on and **Save it somewhere else** asks for a folder.
 
-If you close lumap before you press **Keep this one**, the welcome screen offers **Go on lighting up
-my wall**. **Not now** turns the projector off and goes back to where you were. A show that was
-saved by then is kept.
+If you close lumap before you press **Keep this one**, the welcome screen offers
+**Go on lighting up my wall** the next time. **Not now** turns the projector off. A show that was saved
+by then is kept and stays open behind the welcome screen. When nothing was saved yet, the show you had
+open before comes back.
+
+## When something goes wrong
+
+**I need help** has a few tips for the page you are on, and `F1` opens the same ones. If they do not
+help, see [Light up my wall gets stuck](../reference/troubleshooting.md#light-up-my-wall-gets-stuck).
 
 ## Doing it again
 
