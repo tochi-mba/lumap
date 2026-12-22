@@ -177,6 +177,9 @@ fn picture(
     ui.painter_at(rect)
         .circle(to_screen(field, at), 6.0, SIGNAL, Stroke::new(2.0, ring));
 
+    if r.clicked() || r.drag_started() {
+        r.request_focus();
+    }
     let mut next = None;
     if r.dragged() || r.clicked() {
         next = r.interact_pointer_pos().map(|pos| {
@@ -421,6 +424,9 @@ mod tests {
         let name = picture_name("lamp");
         h.get_by_label(&name).scroll_to_me();
         h.run_steps(20);
+        // Again where it has come to rest, as `click` does.
+        h.get_by_label(&name).scroll_to_me();
+        h.run_steps(6);
         field(h.get_by_label(&name).rect())
     }
 
@@ -461,6 +467,11 @@ mod tests {
         let snapped = sound(&h.state().editor.project);
         assert_eq!(snapped.at, None);
         assert!((snapped.depth - 0.5).abs() < 0.02, "{snapped:?}");
+        // The dot that was dragged has the keyboard.
+        h.key_press(Key::ArrowUp);
+        settle(&mut h);
+        let farther = sound(&h.state().editor.project).depth;
+        assert!((farther - snapped.depth - 0.01).abs() < 1e-6, "{farther}");
     }
 
     #[test]
