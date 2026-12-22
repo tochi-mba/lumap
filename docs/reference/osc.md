@@ -59,6 +59,7 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/ambient/override` | Take the room over from its own rules, or hand it back | 0 or 1 | `/ambient/override 1` | no |
 | `/ambient/resume` | Hand the room back to its own rules | nothing, or 1; 0 is ignored | `/ambient/resume 1` | no |
 | `/ambient/night` | Toggle Evening wind-down warm-amber filter and brightness ceiling | 0 or 1 | `/ambient/night 1` | no |
+| `/ambient/quiet` | 0 lifts the quiet hours for tonight, 1 keeps them again | 0 or 1 | `/ambient/quiet 0` | no |
 | `/ambient/follower/pin` | Pin all follower screens onto their current wall, or unpin to resume following | 0 or 1 | `/ambient/follower/pin 1` | no |
 | `/ambient/follower/<id>/pin` | Pin one follower screen onto its current wall, or unpin it | 0 or 1; nothing toggles | `/ambient/follower/reading/pin 1` | no |
 | `/ambient/follower/zone` | Switch the follower screens to a zone's layout, or leave it | a zone's name; empty or 0 leaves | `/ambient/follower/zone "desk"` | no |
