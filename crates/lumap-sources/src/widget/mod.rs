@@ -38,6 +38,8 @@ pub mod stage;
 pub mod telemetry;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wall_tests;
 pub mod weather;
 pub mod wellness;
 mod words;

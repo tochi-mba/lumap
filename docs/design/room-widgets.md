@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [widgets.md, ../ambient/pieces.md]
 ---
 # Room and studio widgets
@@ -11,17 +11,17 @@ from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>
 1) for a dark room, and the ones with several looks a *Widget mode* (`/source/<id>/mode`).
 
 - **Audio scope** moves with the music lumap hears (the beat bus): a *Vinyl platter* turning
-  with the track's title on its label, a *Radial spectrum*, an *Oscilloscope ribbon* or a pair of
+  with the track's title beside it, a *Radial spectrum*, an *Oscilloscope ribbon* or a pair of
   *VU meters*: two needles that jump with how loud the sound is, each with a dot that stays a
-  moment at the loudest point. It draws 24 times a second. Both lumap's own player and live
+  moment at the loudest point. It draws 30 times a second. Both lumap's own player and live
   system audio from other apps (on Windows) drive the spectrum and trace with sixteen frequency
   bands from 40 Hz to 12 kHz; when only a level meter is available, they follow loudness instead.
-- **Habit grid** keeps twelve weeks of check-ins with the current and best streak. *Check in
+- **Habit grid** keeps twelve weeks of check-ins with the days in a row. *Check in
   today* in the inspector, OSC `/source/<id>/checkin` (`YYYY-MM-DD`; a leading `-` takes a day
   back), or `POST /api/widget/habit` with `{}` (today where the show is), `{"date": ...}`,
   `{"undo": true}` or `{"source": id}`.
-- **Day agenda** shows today's events on a timeline with a glowing needle at now and *NEXT
-  UP*. Type `09:00-10:00 Title` lines, or choose a `.ics` file (repeats, all-day events and
+- **Day agenda** shows today's events on a timeline with a glowing needle at now, and what
+  is on now or next. Type `09:00-10:00 Title` lines, or choose a `.ics` file (repeats, all-day events and
   times in UTC or with a `TZID` are read, a named zone through the file's own `VTIMEZONE`
   block, winter or summer time as on that date; `EXDATE` removes a cancelled repeat).
 - **System HUD** shows this computer's CPU, memory, graphics (or the output's frame rate) and
@@ -29,7 +29,8 @@ from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>
   Linux for the numbers every two seconds. Some computers give no temperature, and macOS never does.
   The readings stay on the computer, and lumap stops asking 20 seconds after the widget was last
   shown.
-- **Status tiles** are six badges (`Label: Value`, 3 x 2 or 2 x 3); a value like *Open*,
+- **Status tiles** are up to six badges (`Label: Value`, 3 x 2 or 2 x 3 on a usual wall, in a row
+  on a strip, one under another on a door); a value like *Open*,
   *Offline* or *Low* makes its badge's dot glow. Set one with OSC `/source/<id>/tile/<0-5>` or
   `POST /api/widget/tile` `{"tile": 0, "text": "Door: Open"}` (or `"label"` and `"value"`;
   `"source"` for a widget other than the first), from Home Assistant or a shortcut.
@@ -48,7 +49,7 @@ time zone's guess only when none is set). A *Message board* can be rewritten fro
 remote's Show tab, OSC `/source/<id>/text` or `POST /api/widget/message` with `{"text": ...}`
 (and `"source": id` when there are several). The *Weather forecast* card shows what was typed until *Allow internet
 fetch (opt-in)* is on and a *Weather place* is typed: then it fetches the forecast for that place
-from the free Open-Meteo service every half hour, and says so plainly when it cannot. Two
+from the free Open-Meteo service every half hour; when it cannot, the inspector says why. Two
 requests leave the computer: the place's name, as typed, goes to `geocoding-api.open-meteo.com`,
 which answers with its latitude and longitude; those, rounded to three decimals (about 100 m),
 go to `api.open-meteo.com` for the forecast. Nothing else is sent.

@@ -10,7 +10,7 @@ use eframe::egui;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::ParamValue;
 use lumap_core::project::{mode_label, SourceKind, WidgetConfig, WidgetKind};
-use lumap_sources::widget::{habit, WidgetTime};
+use lumap_sources::widget::{advice, habit, letters_left_out, WidgetTime};
 
 /// Live inspector controls for [`SourceKind::Widget`].
 pub fn widget_controls(
@@ -26,6 +26,7 @@ pub fn widget_controls(
         return;
     };
     ui.separator();
+    wall_notes(ui, editor, id, cfg);
     let mut next = cfg.clone();
     let mut changed = false;
     let mut discrete = false;
@@ -59,7 +60,7 @@ pub fn widget_controls(
             &format!("widget-title:{id}"),
             &next.title,
             w,
-            "Widget title",
+            "No heading",
         );
         r.labelled_by(lbl.id);
         if let Some(t) = done {
@@ -87,8 +88,8 @@ pub fn widget_controls(
     if ui
         .checkbox(&mut next.wide, "Wide widget layout")
         .on_hover_text(format!(
-            "For a long low surface: the widget is drawn about two and a half times as wide as \
-             it is tall. OSC: /source/{id}/wide"
+            "Draws the widget wide while no surface shows it. On a surface it always takes that \
+             surface's shape. OSC: /source/{id}/wide"
         ))
         .changed()
     {
@@ -112,6 +113,31 @@ pub fn widget_controls(
     finish_drag(editor, &col_r);
     colour_menu(&col_r, editor, id);
     super::ambient_inspectors::suggested_text_bands_ui(ui, editor, id, 36);
+}
+
+/// What the wall does not say: what to do for a widget with nothing to show yet, the letters its
+/// font does not have, and the surfaces it is stretched on.
+fn wall_notes(ui: &mut egui::Ui, editor: &Editor, id: &str, cfg: &WidgetConfig) {
+    if let Some(said) = advice(cfg) {
+        ui.label(said);
+    }
+    let missing = letters_left_out(cfg);
+    if !missing.is_empty() {
+        let few: Vec<String> = missing.iter().take(12).map(|c| format!("U+{:04X}", *c as u32)).collect();
+        let more = if missing.len() > 12 { " and more" } else { "" };
+        ui.label(format!(
+            "lumap's font does not have these letters, so the wall leaves them out: {}{more}.",
+            few.join(", ")
+        ));
+    }
+    let stretched = lumap_sources::stretched_on(&editor.project, id);
+    if !stretched.is_empty() {
+        ui.label(format!(
+            "Drawn for its largest surface, so it looks stretched on {}. Give that surface a \
+             widget of its own.",
+            stretched.join(", ")
+        ));
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -185,7 +211,7 @@ fn widget_kind_controls(
                 &format!("widget-date:{id}"),
                 &next.target_date,
                 w,
-                "YYYY-MM-DD or YYYY-MM-DD HH:MM",
+                "2027-06-19, 2027-06-19 18:30 or New Year",
             );
             r.labelled_by(lbl.id);
             if let Some(d) = done {

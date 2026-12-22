@@ -14,6 +14,7 @@ use lumap_core::project::{
 };
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_core::Vec2;
+use lumap_sources::widget::{habit, WidgetTime};
 use lumap_sources::{AudioPulse, Frame, SourceSet};
 use std::path::Path;
 use std::time::Instant;
@@ -107,6 +108,14 @@ fn everything(empty: bool, only: &str) -> (Vec<(String, SourceKind)>, Vec<(Strin
             }
             if !empty {
                 cfg.text = words(kind).to_string();
+            }
+            if !empty && kind == WidgetKind::HabitGrid {
+                // Most of the last ten weeks, today and eleven days before it in a row.
+                let today = habit::local_day(&WidgetTime::now(0.0, 0.0));
+                cfg.checkins = (0..70)
+                    .filter(|back| *back < 12 || back % 5 != 2)
+                    .map(|back| habit::date_of(today - back))
+                    .collect();
             }
             widgets.push((format!("{kind:?}{mode}"), SourceKind::Widget(cfg)));
         }

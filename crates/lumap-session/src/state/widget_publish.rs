@@ -39,7 +39,9 @@ mod tests {
         let board = widget_params("note", &WidgetConfig::preset(WidgetKind::MessageBoard));
         assert_eq!(board.len(), 1);
         assert_eq!(board[0].0, "/source/note/text");
-        let tiles = widget_params("home", &WidgetConfig::preset(WidgetKind::StatusTiles));
+        let mut home = WidgetConfig::preset(WidgetKind::StatusTiles);
+        home.text = "Front door: Locked".into();
+        let tiles = widget_params("home", &home);
         assert_eq!(tiles.len(), MAX_TILES);
         assert_eq!(tiles[0].0, "/source/home/tile/0");
         assert_eq!(tiles[0].1, ParamValue::Text("Front door: Locked".into()));

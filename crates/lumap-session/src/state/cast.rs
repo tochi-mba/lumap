@@ -570,13 +570,13 @@ fn build_cast_content(kind: CastKind, payload: &str, title: Option<&str>) -> Con
         }),
         CastKind::TextNote => {
             let mut w = WidgetConfig::preset(WidgetKind::MessageBoard);
-            w.title = title.unwrap_or("CAST NOTE").to_string();
+            w.title = title.unwrap_or_default().to_string();
             w.text = payload.to_string();
             Content::Kind(SourceKind::Widget(w))
         }
         CastKind::Url => {
             let mut w = WidgetConfig::preset(WidgetKind::MessageBoard);
-            w.title = title.unwrap_or("WEB LINK").to_string();
+            w.title = title.unwrap_or_default().to_string();
             w.text = payload.to_string();
             Content::Kind(SourceKind::Widget(w))
         }

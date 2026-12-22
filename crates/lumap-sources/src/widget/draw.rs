@@ -25,15 +25,18 @@ pub(crate) fn timer(c: &mut Ctx<'_, '_>) {
     } else {
         c.soft_ink(0.95)
     };
-    let share = c.eased("share", p.share);
+    // By whole seconds, as the figures count, so the ring rests between them.
+    let left = p.remaining.ceil();
+    let block = if p.focus { work } else { rest };
+    let share = c.eased("share", (left / block.max(1.0)).min(1.0) as f32);
     c.canvas
         .arc(gx, gy, r, wide, -FRAC_PI_2, TAU * share, ink.glow(0.3, 9.0));
     // A timer started again is not one that ended.
     let ended = c.changing("block", &(p.focus, p.round), 1.8);
-    if let Some(x) = ended.filter(|_| c.time.timer > 1.0) {
+    if let Some(x) = ended.filter(|_| c.time.timer > 1.8) {
         c.bloom((gx, gy), r * 1.05, x);
     }
-    let left = p.remaining.ceil() as u64;
+    let left = left as u64;
     let clock = format!("{:02}:{:02}", left / 60, left % 60);
     let ink = c.text_ink(0.96);
     c.value("clock", &clock, at.main, MAIN, at.align, ink);

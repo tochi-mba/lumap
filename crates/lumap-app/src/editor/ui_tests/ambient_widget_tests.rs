@@ -140,3 +140,28 @@ fn the_owner_sets_a_widget_file_in_the_inspector_and_it_undoes() {
     settle(&mut h);
     assert_eq!(path(&h), "", "undo takes the file away again");
 }
+
+/// What a new widget needs is said in the inspector (the wall shows a quiet picture), and so is a
+/// letter the font does not have.
+#[test]
+fn the_inspector_says_what_the_wall_does_not() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let mut board = WidgetConfig::preset(WidgetKind::MessageBoard);
+    let id = h
+        .state_mut()
+        .editor
+        .add_source(SourceKind::Widget(board.clone()));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    h.get_by_label("Type a note, or send one from the phone remote.");
+    board.text = "Hi \u{4f60}".into();
+    h.state_mut()
+        .editor
+        .edit_source_live(&id, true, |k| *k = SourceKind::Widget(board));
+    settle(&mut h);
+    assert!(h
+        .query_by_label("Type a note, or send one from the phone remote.")
+        .is_none());
+    h.get_by_label_contains("so the wall leaves them out: U+4F60.");
+}
