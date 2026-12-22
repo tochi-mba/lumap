@@ -732,6 +732,8 @@ impl WorkerState {
                 let errs = self
                     .core
                     .reload_diff(&project, &base_dir, &cameras, &mut self.cache);
+                // What was replaced has no time of its own any more.
+                self.slow.keep(|id| self.core.source_ms.contains_key(id));
                 if !errs.is_empty() {
                     lock_unpoison(&shared.errors).extend(errs);
                 }

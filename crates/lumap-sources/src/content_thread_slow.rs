@@ -43,6 +43,11 @@ impl Slowness {
         self.owed.remove(id);
     }
 
+    /// Forgets every source but those `kept` says are still the same content.
+    pub(super) fn keep(&mut self, kept: impl Fn(&str) -> bool) {
+        self.owed.retain(|id, _| kept(id));
+    }
+
     /// The slow ones, by id.
     pub(super) fn slow(&self) -> Vec<String> {
         self.owed
@@ -77,8 +82,9 @@ impl crate::SourceSet {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::live_input::camera::{CameraBackend, FakeCamera};
     use crate::{Frame, FrameSource, SourceSet};
-    use lumap_core::project::Project;
+    use lumap_core::project::{Project, Source, SourceKind};
     use std::path::Path;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
@@ -171,5 +177,40 @@ mod tests {
         assert!(slow[0].1 >= 100.0, "{slow:?}");
         takes.store(0, Ordering::Relaxed);
         assert!(run_until(&mut set, &mut t, |s| s.slow_looks().is_empty()));
+    }
+
+    #[test]
+    fn a_quick_one_put_in_place_of_a_slow_look_is_never_named_for_it() {
+        let show = |kind| {
+            let mut p = Project::default();
+            p.sources.push(Source {
+                id: "winter".into(),
+                kind,
+            });
+            p
+        };
+        let cameras: Arc<dyn CameraBackend> =
+            Arc::new(FakeCamera::solid("fake", 4, 4, [9, 9, 9, 255]));
+        let before = show(SourceKind::Solid { color: [1.0; 4] });
+        let (mut set, _) = SourceSet::open_with(&before, Path::new("."), &cameras);
+        set.insert(
+            "winter".into(),
+            Box::new(Takes(Arc::new(AtomicU64::new(120)))),
+        );
+        set.enable_content_thread();
+        let mut t = 0.0;
+        assert!(run_until(&mut set, &mut t, |s| !s.slow_looks().is_empty()));
+        // Slow for a good while longer, so that one quick picture would not clear it.
+        let named = Instant::now();
+        assert!(run_until(&mut set, &mut t, |_| {
+            named.elapsed() > Duration::from_millis(1200)
+        }));
+
+        let after = show(SourceKind::Camera {
+            device: "fake".into(),
+        });
+        set.reload_diff(&after, Path::new("."), &cameras);
+        assert!(run_until(&mut set, &mut t, |s| s.frame("winter").is_some()));
+        assert!(set.slow_looks().is_empty(), "{:?}", set.slow_looks());
     }
 }

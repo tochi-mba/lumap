@@ -303,7 +303,7 @@ fn slow_words(slow: &[(&str, f32)]) -> Option<(String, String)> {
     Some((
         words,
         format!(
-            "Too heavy for this computer to move smoothly. The rest of the show keeps its pace.\n{}",
+            "Too heavy for this computer to move smoothly. Films and cameras keep their pace.\n{}",
             rates.join("\n")
         ),
     ))

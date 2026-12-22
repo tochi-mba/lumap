@@ -46,6 +46,6 @@ Autosaves go next to the project; on the next open lumap offers to recover one.
   heaviest sources). The show-mode screen says *Smooth*, or how many pictures the projectors
   missed in the last minute and what is heavy; hover it for the numbers. A look that gives fewer
   than 24 pictures a second for about a second is named in both places, for example `Aurora is slow
-  here`. It slows only itself: films, cameras and the other looks keep moving. Hover it for how
+  here`. Films and cameras keep moving beside it. Hover it for how
   many pictures a second it reaches, and put a lighter look in its place if it stutters. If a live show stays below 20 fps for several seconds,
   the screen and go-live check warn `"The computer is busy: playing at N fps"`.

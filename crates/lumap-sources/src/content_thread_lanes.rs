@@ -59,9 +59,14 @@ impl Lane {
         }
     }
 
-    /// Queues `job` for the next worker that is free.
+    /// Queues `job` for the next worker that is free. Once the lane is shut it is dropped: no
+    /// worker would come for it, and it holds its content (a film's decoder, a camera) open.
     pub(super) fn give(&self, job: Job) {
-        lock_unpoison(&self.queue).jobs.push_back(job);
+        let mut q = lock_unpoison(&self.queue);
+        if q.shutdown {
+            return;
+        }
+        q.jobs.push_back(job);
         self.wake.notify_one();
     }
 
