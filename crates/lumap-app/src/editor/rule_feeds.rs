@@ -6,6 +6,7 @@
 
 use super::LumapApp;
 use lumap_sources::live_input::device_status::{Readings, SystemReadings};
+use lumap_sources::live_input::feed::{is_lost, Reader};
 use lumap_sources::live_input::now_playing::{MediaFeed, MediaReading, SystemMediaFeed};
 use std::time::{Duration, Instant};
 
@@ -48,7 +49,10 @@ impl LumapApp {
             }
         }
         if self.editor.rules_need_music() {
-            if let Some((_, reading)) = self.rule_feeds.media.latest(false) {
+            // Asking keeps the reader wanted. One that stopped says nothing plays, which is not
+            // the music stopping: the rules keep what they last knew until it is back.
+            let read = self.rule_feeds.media.latest(false);
+            if let Some((_, reading)) = read.filter(|_| !is_lost(Reader::Music)) {
                 self.rule_feeds.track = Some(track_of(&reading));
             }
             let track = self.rule_feeds.track.clone();

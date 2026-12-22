@@ -47,7 +47,16 @@ pub struct Watches {
     pub(super) last_music: (bool, String),
     prev_clock_mod: Option<i64>,
     last_hour: Option<f64>,
+    /// Since when a rule waits for the Wi-Fi and the computer has not said how it is.
+    wifi_unknown: Option<f64>,
+    /// That has lasted: `Wi-Fi lost` cannot fire.
+    pub(super) wifi_blind: bool,
+    /// What was wrong with the room's file at the start (`ambient_room.rs`).
+    pub(super) room_note: Option<String>,
 }
+
+/// The computer may take this long to say how its Wi-Fi is.
+const WIFI_SAYS_BY: f64 = 60.0;
 
 impl Editor {
     /// Current room snapshot evaluated against `IF` conditions and `run_during_show`.
@@ -331,6 +340,12 @@ impl Editor {
             Phone::Unknown | Phone::NotLinked => None,
         };
         let wifi = reading.wifi.as_ref().map(|w| w.connected);
+        let watch = &mut self.rules.watch;
+        if wifi.is_some() {
+            watch.wifi_unknown = None;
+        }
+        watch.wifi_blind =
+            wifi.is_none() && now_s - *watch.wifi_unknown.get_or_insert(now_s) >= WIFI_SAYS_BY;
         let first_battery = self.rules.watch.last_battery.is_none();
         self.rules.watch.last_battery = laptop.or(phone);
         let events = [
@@ -531,7 +546,8 @@ impl Editor {
                     self.rule_command(Command::ShowAmbient { on: value }, now_s, &mut notes);
                 }
                 (HeldTarget::LampMode, HeldValue::LampMode { mode }) => {
-                    self.game_settings(|g| g.lightbar.lamp_mode = mode);
+                    let mode = ParamValue::Text(mode.slug().to_string());
+                    self.rule_param("/lightbar/mode".into(), mode, now_s, &mut notes);
                 }
                 (HeldTarget::StylePack, HeldValue::StylePack { pack }) => {
                     let val = pack.map_or_else(String::new, |p| p.name().to_string());

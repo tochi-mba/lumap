@@ -18,6 +18,7 @@ mod day_strip;
 mod focus;
 mod followers;
 mod grab;
+mod health;
 mod inspector;
 mod menu;
 mod night;
@@ -291,6 +292,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         );
         studio::room_switch(ui, editor);
         room_status_pills(ui, editor);
+        health::line(ui, editor);
     });
     ui.add_space(4.0);
     day_strip::strip(ui, editor);

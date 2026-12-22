@@ -419,10 +419,13 @@ impl Editor {
                 self.set_lightbar(*rgb, on, off);
                 Ok(())
             }
-            RuleAction::LampMode { mode } => {
-                self.game_settings(|g| g.lightbar.lamp_mode = *mode);
-                Ok(())
-            }
+            RuleAction::LampMode { mode } => self.dispatch_person(
+                Command::SetParam {
+                    address: "/lightbar/mode".into(),
+                    value: ParamValue::Text(mode.slug().to_string()),
+                },
+                now_s,
+            ),
             RuleAction::CueGo { cue } => self.dispatch_person(
                 Command::GoCue {
                     id: (!cue.trim().is_empty()).then(|| cue.trim().to_string()),

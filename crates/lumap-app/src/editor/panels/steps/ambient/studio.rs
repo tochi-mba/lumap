@@ -135,6 +135,7 @@ fn theme(ui: &mut egui::Ui, editor: &mut Editor) {
 pub fn live_room(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, brightness: bool) {
     room_switch(ui, editor);
     super::sound_toggle(ui, editor);
+    super::health::trouble(ui, &editor.room_health());
     live_room_quick_toggles(ui, editor);
     ui.horizontal_wrapped(|ui| {
         for preset in AmbientPreset::ALL {
