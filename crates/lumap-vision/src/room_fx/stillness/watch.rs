@@ -88,12 +88,10 @@ impl Watch {
 
     /// Forgets everybody: no camera watches.
     pub(super) fn clear(&mut self) {
-        if self.awake || self.people.iter().any(|p| p.here) {
-            self.now.fill(0.0);
-            self.near.fill(FAR);
-            self.who.fill(NOBODY);
-            self.people = [Person::default(); PEOPLE];
-        }
+        self.now.fill(0.0);
+        self.near.fill(FAR);
+        self.who.fill(NOBODY);
+        self.people = [Person::default(); PEOPLE];
         self.moves = [Move::default(); PEOPLE];
         self.awake = false;
     }
@@ -280,19 +278,18 @@ impl Watch {
                 sums[who][1] += (i / COLS) as f32 + 0.5;
             }
         }
-        for who in 0..PEOPLE {
-            let n = self.moves[who].cells;
+        let each = self.moves.iter_mut().zip(&mut self.people);
+        for ((m, person), (sum, restless)) in each.zip(sums.into_iter().zip(restless)) {
+            let n = m.cells;
             if n < MOVED {
-                self.moves[who].cells = 0;
+                m.cells = 0;
             } else {
-                self.moves[who].at = [
-                    sums[who][0] / n as f32 / COLS as f32,
-                    sums[who][1] / n as f32 / ROWS as f32,
-                ];
+                let middle = [sum[0] / n as f32, sum[1] / n as f32];
+                m.at = [middle[0] / COLS as f32, middle[1] / ROWS as f32];
             }
-            let most = restless[who].max(n);
+            let most = restless.max(n);
             if most >= MOVED {
-                self.people[who].still *= (-dt * 9.0 * (most - MOVED + 1) as f32).exp();
+                person.still *= (-dt * 9.0 * (most - MOVED + 1) as f32).exp();
             }
         }
     }
@@ -446,6 +443,7 @@ mod tests {
         run(&mut watch, &person(80, 20, 70, 0), 30);
         assert_eq!(run(&mut watch, &Gray::from_fn(192, 108, |_, _| 255), 30), 0);
         assert_eq!(watch.count(), 0);
+        assert!(watch.covered([0.5, 0.5]) < 0.01, "and flowers may grow");
         run(&mut watch, &person(80, 20, 70, 0), 30);
         watch.hold();
         assert_eq!(run(&mut watch, &person(20, 20, 70, 30), 5), 0);

@@ -360,8 +360,15 @@ impl Garden {
         let mut least = f32::INFINITY;
         // At first the very nearest; the longer, the wider they spread along the room's edges.
         let tries = (26.0 - 1.4 * g.still).max(3.0) as usize;
+        // Later ones often come up beside another, so what grows far off grows in drifts.
+        let drift = g.still > 8.0 && !self.flowers.is_empty() && self.dice.unit() < 0.55;
         for _ in 0..tries {
-            let spot = self.spots[self.dice.below(self.spots.len())];
+            let spot = if drift {
+                let by = self.flowers[self.dice.below(self.flowers.len())].at;
+                self.spot_near(by)
+            } else {
+                self.spots[self.dice.below(self.spots.len())]
+            };
             let far = if person {
                 let near = bed.watch.nearest([spot[0] / self.w, spot[1] / self.h]);
                 near.filter(|(who, _)| *who == g.owner)
@@ -399,17 +406,24 @@ impl Garden {
             let far = self.dice.range(18.0, 75.0) * self.px;
             return Some(([by[0] + c * far, by[1] + s * far], scale));
         }
+        let spot = match by {
+            Some(by) => self.spot_near(by),
+            None => self.spots[self.dice.below(self.spots.len())],
+        };
+        Some((self.beside(spot, 14.0 * self.px * scale), scale))
+    }
+
+    /// The nearest to `by` of a handful of places on the room's edges.
+    fn spot_near(&mut self, by: [f32; 2]) -> [f32; 2] {
+        let far = |p: [f32; 2]| (p[0] - by[0]).hypot(p[1] - by[1]);
         let mut best = self.spots[self.dice.below(self.spots.len())];
-        if let Some(by) = by {
-            let far = |p: [f32; 2]| (p[0] - by[0]).hypot(p[1] - by[1]);
-            for _ in 0..20 {
-                let spot = self.spots[self.dice.below(self.spots.len())];
-                if far(spot) < far(best) {
-                    best = spot;
-                }
+        for _ in 0..24 {
+            let spot = self.spots[self.dice.below(self.spots.len())];
+            if far(spot) < far(best) {
+                best = spot;
             }
         }
-        Some((self.beside(best, 14.0 * self.px * scale), scale))
+        best
     }
 
     /// Puts one flower at `at` unless something is in the way.

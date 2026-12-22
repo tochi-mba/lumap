@@ -408,8 +408,8 @@ impl Stillness {
                 ..Grower::default()
             });
         }
-        for owner in 0..ROOM {
-            if self.known[owner] && !known[owner] {
+        for (owner, (was, is)) in self.known.into_iter().zip(known).enumerate() {
+            if was && !is {
                 self.garden.leave(owner);
             }
         }
@@ -548,7 +548,7 @@ impl Stillness {
                     ((i % w) as f32 + 0.5) / w as f32,
                     ((i / w) as f32 + 0.5) / h as f32,
                 ];
-                keep *= 1.0 - 0.9 * smooth(0.45, 0.95, self.watch.covered(at));
+                keep *= 1.0 - 0.97 * smooth(0.4, 0.85, self.watch.covered(at));
             }
             for c in px {
                 *c = (f32::from(*c) * keep + 0.5) as u8;
