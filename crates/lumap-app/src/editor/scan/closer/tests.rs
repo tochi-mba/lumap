@@ -364,18 +364,14 @@ fn a_box_daylight_washes_out_is_left_without_a_stripe_shown() {
 
 #[test]
 fn the_scan_closer_button_starts_a_check_and_its_skip_button_ends_it() {
+    use crate::editor::ui_tests::click;
     use egui_kittest::kittest::Queryable;
     let dir = tempfile::tempdir().unwrap();
     let mut h = egui_kittest::Harness::builder()
         .with_size(egui::Vec2::new(1400.0, 1400.0))
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app(dir.path()));
     h.run_steps(3);
-    let click = |h: &mut egui_kittest::Harness<'static, LumapApp>, label: &str| {
-        h.get_by_label(label).scroll_to_me();
-        h.run_steps(2);
-        h.get_by_label(label).click();
-        h.run_steps(2);
-    };
+    // It waits until a long inspector has come to rest: this button is far down in it.
     click(&mut h, "Design");
     click(&mut h, "Surfaces");
     click(&mut h, "white-box");
@@ -391,7 +387,10 @@ fn the_scan_closer_button_starts_a_check_and_its_skip_button_ends_it() {
         h.run_steps(1);
     }
     assert!(h.query_by_label(sheet::SKIP).is_some());
-    click(&mut h, sheet::SKIP);
+    // At once, before the checks end by themselves; its window does not scroll.
+    h.run_steps(2);
+    h.get_by_label(sheet::SKIP).click();
+    h.run_steps(2);
     run_out(h.state_mut());
     let last = h.state().live.closer.last.clone().unwrap();
     assert_eq!(last["stopped"], SKIPPED, "{last}");

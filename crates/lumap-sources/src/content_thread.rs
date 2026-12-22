@@ -54,7 +54,7 @@ pub(crate) struct SyncStamp {
 impl SyncStamp {
     pub(crate) fn of(project: &Project) -> Self {
         Self {
-            camera_device: project.camera.device.clone(),
+            camera_device: project.camera.main_camera(),
             sources: project.sources.clone(),
             surfaces: project.surfaces.clone(),
             outputs: project.outputs.clone(),
@@ -296,7 +296,7 @@ impl ContentMirror {
         for s in &project.sources {
             self.state.known_ids.insert(s.id.clone());
             let changed = if let SourceKind::Camera { device } = &s.kind {
-                let dev = camera_shown(project, device);
+                let dev: &str = &camera_shown(project, device);
                 let diff = core.opened_kinds.get(&s.id) != Some(&s.kind)
                     || core.cameras.get(&s.id).map(String::as_str) != Some(dev);
                 if diff {
@@ -335,7 +335,7 @@ impl ContentMirror {
         let epoch = self.bump_epoch();
         for s in &project.sources {
             if let SourceKind::Camera { device } = &s.kind {
-                let dev = camera_shown(project, device);
+                let dev: &str = &camera_shown(project, device);
                 if core.cameras.get(&s.id).is_some_and(|shown| shown != dev) {
                     core.cameras.insert(s.id.clone(), dev.to_string());
                     self.min_source_epoch.insert(s.id.clone(), epoch);
@@ -719,7 +719,7 @@ impl WorkerState {
                         .filter(|m| m.id == s.id && !m.pending_remove)
                     {
                         if let SourceKind::Camera { device } = &s.kind {
-                            let dev = camera_shown(&project, device);
+                            let dev: &str = &camera_shown(&project, device);
                             if self
                                 .core
                                 .cameras
@@ -756,7 +756,7 @@ impl WorkerState {
                     let s = project.sources.iter().find(|s| s.id == meta.id);
                     let changed = s.is_none_or(|s| {
                         self.core.opened_kinds.get(&meta.id) != Some(&s.kind)
-                            || matches!(&s.kind, SourceKind::Camera { device } if self.core.cameras.get(&meta.id).map(String::as_str) != Some(camera_shown(&project, device)))
+                            || matches!(&s.kind, SourceKind::Camera { device } if self.core.cameras.get(&meta.id).map(String::as_str) != Some(camera_shown(&project, device).as_str()))
                     });
                     if changed {
                         meta.pending_remove = true;

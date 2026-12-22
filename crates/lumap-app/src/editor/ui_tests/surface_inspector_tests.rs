@@ -242,7 +242,9 @@ fn several_chosen_surfaces_are_fitted_at_once_and_one_undo_takes_it_back() {
     let said = "Moved 2 surfaces. Could not fit 1: wall-right (its projector has no scan). One \
                 Undo takes all of it back.";
     assert_eq!(h.state().editor.status, said);
-    // On the card too, where it stays when the status line moves on.
+    // On the card too, where it stays when the status line moves on and its toast is gone.
+    settle(&mut h);
+    h.state_mut().panels.toasts.clear();
     h.state_mut().editor.status.clear();
     settle(&mut h);
     assert!(h.query_by_label(said).is_some(), "the card says it");

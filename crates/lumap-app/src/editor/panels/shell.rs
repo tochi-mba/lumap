@@ -350,6 +350,9 @@ fn top_controls_items(
     }
 
     super::camera_pill::pill_and_popover(ui, state, actions, false);
+    // What stops a phone and covers a shared screen has its place before anything rarer: at the
+    // end of the strip there was no room left for it, and a click on it missed.
+    crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
     if vp_w < 960.0 {
         ui.spacing_mut().button_padding.x = 5.0;
     }
@@ -415,7 +418,6 @@ fn top_controls_items(
     }
 
     super::steps::record::pill(ui, &state.record);
-    crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
     super::lab_pill::pill_and_popover(ui, state, Instant::now());
 
     if vp_w >= 1520.0 {
@@ -542,17 +544,26 @@ fn menu(
             editor.edit(|p| p.name = name.trim().to_string());
         }
         ui.separator();
-        if ui.button("Home").clicked() {
-            state.home = true;
-            ui.close();
-        }
-        ui.separator();
-        menu_undo_redo(ui, editor);
-        ui.separator();
-        menu_files(ui, editor, &project_name, state, settings, actions);
-        ui.separator();
-        menu_help(ui, editor, state);
-        menu_tool_items(ui, state, actions);
+        // Longer than a small window is high: what does not fit is scrolled to.
+        let room = ui.ctx().content_rect().height() - crate::theme::TOKENS.top_bar_height - 72.0;
+        let room = room.max(160.0);
+        egui::ScrollArea::vertical()
+            .id_salt("lumap-menu-scroll")
+            .min_scrolled_height(room)
+            .max_height(room)
+            .show(ui, |ui| {
+                if ui.button("Home").clicked() {
+                    state.home = true;
+                    ui.close();
+                }
+                ui.separator();
+                menu_undo_redo(ui, editor);
+                ui.separator();
+                menu_files(ui, editor, &project_name, state, settings, actions);
+                ui.separator();
+                menu_help(ui, editor, state);
+                menu_tool_items(ui, state, actions);
+            });
     });
 }
 

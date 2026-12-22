@@ -493,7 +493,7 @@ mod tests {
     use crate::editor::camera::fakes::listed;
     use crate::editor::camera::CameraHub;
     use crate::editor::panels::shell::Workspace;
-    use crate::editor::ui_tests::app;
+    use crate::editor::ui_tests::{app, click};
     use crate::editor::Editor;
     use eframe::egui;
     use egui_kittest::kittest::{NodeT, Queryable};
@@ -521,9 +521,9 @@ mod tests {
         h.state_mut().panels.workspace = Workspace::Rig;
         h.run_steps(3);
 
-        // Unplaced projector shows plain-English message.
-        h.get_by_label("Aim it").click();
-        h.run_steps(2);
+        // Unplaced projector shows plain-English message. The camera's card stands under the
+        // projectors, so its controls are scrolled to.
+        click(&mut h, "Aim it");
         assert!(h
             .query_by_label("This projector is not on a display yet.")
             .is_some());
@@ -535,13 +535,11 @@ mod tests {
             y: 0,
         });
         h.run_steps(2);
-        h.get_by_label("Aim it").click();
-        h.run_steps(2);
+        click(&mut h, "Aim it");
         assert!(h
             .query_by_label("The projector's window is closed.")
             .is_some());
-        h.get_by_label("Open it and check").click();
-        h.run_steps(3);
+        click(&mut h, "Open it and check");
         assert!(h.state().editor.sightings.is_aiming());
         assert!(!h.state().editor.open_outputs.is_empty());
         assert!(h.query_by_label("Stop aiming").is_some());

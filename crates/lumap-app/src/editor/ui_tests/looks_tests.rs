@@ -108,7 +108,9 @@ fn a_look_keeps_its_colour_on_a_second_surface_until_it_is_reset() {
     });
     let mine = kind(&h);
     // The same look on the other wall is the same content: blue there too.
+    // It is the other projector's, and the layers show one projector at a time.
     design_surfaces(&mut h);
+    click(&mut h, "right");
     click(&mut h, "wall-right");
     design_library(&mut h);
     click(&mut h, "Campfire");

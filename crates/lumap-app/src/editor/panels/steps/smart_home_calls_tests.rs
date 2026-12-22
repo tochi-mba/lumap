@@ -269,8 +269,14 @@ fn drawing(
 ) -> (Card, Lab) {
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(560.0, 1400.0))
-        .build_ui_state(move |ui, editor: &mut Editor| draw(ui, editor), editor);
-    theme::apply(&h.ctx);
+        .build_ui_state(
+            move |ui, editor: &mut Editor| {
+                if themed(ui) {
+                    draw(ui, editor);
+                }
+            },
+            editor,
+        );
     let lab = Lab::default();
     h.ctx
         .add_plugin(plugin::LabPlugin::new(std::sync::Arc::clone(&lab)));

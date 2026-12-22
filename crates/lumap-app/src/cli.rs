@@ -327,11 +327,11 @@ fn only_allowed_cameras(project: &Project, here: Option<&Path>) -> Vec<String> {
             continue;
         };
         let device = if device.is_empty() {
-            &project.camera.device
+            project.camera.main_camera()
         } else {
-            device
+            device.clone()
         };
-        if refusal(scope, device).as_deref() == Some(WAITING_FOR_YOU) {
+        if refusal(scope, &device).as_deref() == Some(WAITING_FOR_YOU) {
             out.push(format!(
                 "the camera content {:?} was not opened, because nobody at this computer has \
                  allowed its address. Open the show in lumap and answer its question, then \

@@ -569,7 +569,9 @@ impl Editor {
             // The phone still has the link, and is told there how to show it as a code.
             return self.window_remote.say(who, Err(why));
         }
-        self.problem(why.clone());
+        // The question that offers the QR code says why, and stays until it is answered. The
+        // same words as a problem would lie over its buttons, and take the clicks on them.
+        self.status.clear();
         self.window_remote.pages.failed = Some(FailedPage {
             why,
             page: o.page,

@@ -13,7 +13,7 @@ use super::super::super::state::ambient::{Content, Put};
 use super::super::super::{Editor, Selection};
 use super::super::missing::{self, Step, Want};
 use super::super::Actions;
-use super::content::{apply_tile_to_surfaces, tile_kind, Tile, SOLID_PRESETS};
+use super::content::{apply_tile_to_surfaces, tile_kind, Tile, CANDLE_GLOW, SOLID_PRESETS};
 use eframe::egui::{self, RichText};
 use lumap_core::looks::LOOKS;
 use lumap_core::project::{Project, Source, SourceKind};
@@ -156,7 +156,13 @@ pub(super) fn source_to_tile(project: &Project, surface_id: &str, source_id: &st
     if source_id == "light-white" {
         return Some(Tile::White);
     }
-    if let Some(i) = SOLID_PRESETS.iter().position(|p| p.0 == source_id) {
+    // A show made before the look and this light had names of their own.
+    let light = if source_id == "Candlelight" {
+        CANDLE_GLOW
+    } else {
+        source_id
+    };
+    if let Some(i) = SOLID_PRESETS.iter().position(|p| p.0 == light) {
         return Some(Tile::SolidLight(i));
     }
     if let Some(i) = LOOKS.iter().position(|l| l.source_id() == source_id) {

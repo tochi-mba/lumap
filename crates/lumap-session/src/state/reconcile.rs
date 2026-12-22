@@ -190,7 +190,8 @@ impl Editor {
         self.open_outputs
             .retain(|id| self.project.output(id).is_some());
 
-        if prev.sources != self.project.sources || prev.camera.device != self.project.camera.device
+        if prev.sources != self.project.sources
+            || prev.camera.main_camera() != self.project.camera.main_camera()
         {
             self.reload_sources();
         } else {

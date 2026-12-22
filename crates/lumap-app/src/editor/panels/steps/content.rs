@@ -41,6 +41,10 @@ pub const ADVANCED: &str = "Advanced";
 /// The header of Project Media's fold holding the Spout receiver row.
 pub const SPOUT_FOLD: &str = "Video from another app (Spout)";
 
+/// The plain light of a candle's colour. The look with the flame is *Candlelight*, and both
+/// stand on one page.
+pub const CANDLE_GLOW: &str = "Candle glow";
+
 /// Light solid presets (`name`, `blurb`, `rgba`, `warmth_k`, `soft_edge_pct`) shown alongside `White`.
 pub const SOLID_PRESETS: [(&str, &str, [f32; 4], f32, f32); 3] = [
     (
@@ -51,7 +55,7 @@ pub const SOLID_PRESETS: [(&str, &str, [f32; 4], f32, f32); 3] = [
         DEFAULT_SOFT_EDGE_PCT,
     ),
     (
-        "Candlelight",
+        CANDLE_GLOW,
         "Deep 1800 K candlelight with wide soft edge",
         [1.0, 0.65, 0.34, 1.0],
         1800.0,
