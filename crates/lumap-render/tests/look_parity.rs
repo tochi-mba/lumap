@@ -16,8 +16,8 @@ const MOVED: [GeneratorKind; 1] = [GeneratorKind::Plasma];
 
 /// Four moments of a show, and ten hours and a week into one: a shader has 32-bit numbers, too
 /// coarse for a look that has run that long unless its time is wrapped first. Unwrapped, Plasma
-/// would be 1.06 of 255 off on average at the week (worked out apart from this test) and still
-/// pass at ten hours, so keep the week.
+/// is 0.17 of 255 off on average at ten hours (lavapipe), just past the limit, and would be 1.06
+/// off at the week (worked out apart from this test), so keep the week.
 const MOMENTS: [f64; 6] = [0.0, 1.7, 12.34, 59.9, 36_000.4, 604_800.7];
 
 fn context() -> Option<GpuContext> {

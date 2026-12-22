@@ -7,7 +7,7 @@
 ## Context
 
 A look is drawn on the processor, at about 256 pixels a side, and enlarged 5.6 times
-on a full HD wall. Drawing it larger costs in proportion: three looks written for Christmas took 44
+on a full HD wall. Drawing it larger costs in proportion: three written for Christmas took 44
 to 114 ms a frame at 969 x 535 on the owner's computer, against a target of 8 ms. The picture is
 then copied to the card, which would have drawn it at full size in the first place.
 
@@ -43,7 +43,14 @@ through the card's filter, lights added up in a 16-bit texture) states its own b
 name and why, never above a mean of 2 of 255. `Thresholds::GPU` is not used: it is for a whole
 scene and would let one pixel in a hundred be anything.
 
-**The flash test stays on the processor's version.** It holds for the card because parity does.
+**Whatever holds light back sees what the shader drew.** The flash test
+(`generator/flash_tests.rs`) stays on the processor's version, and speaks for a shader only as far
+as parity does. It passes because of what `GeneratorSource` does before it draws: the safe speed,
+the song lock and the softened pulse. So the source makes the description, after those three. The
+one limiter at the output, for flashes and for white over large areas (`made-things-stay-safe`), is
+not built yet. It has to measure the picture on its way to the projector, with the shader's looks
+in it. A processor's frame of the same look is not enough. The road is done when a test shows that, or, while there is no limiter, when that
+test stands in `made-things-stay-safe` as a condition of its own done.
 
 **The app falls back a look at a time.** A shader the card refuses is told to the log once and that
 look is drawn by the processor, as it is today. No frame is ever black for it.
@@ -55,17 +62,20 @@ once a frame, into a texture kept by source id, at the largest size any surface 
 1920 on the long side. The processor then draws a look only when somebody asks for its bytes, at
 the size it does now. Three things in the renderer count on a frame's bytes and need an answer
 there: a scene is "the same picture" when its frames are the same `Arc` (a description is compared
-by value), the crop is worked out from the frame's size, and anything that measures light from a
-frame's bytes must ask for the processor's picture.
+by value), the crop is worked out from the frame's size, and whoever wants a frame's bytes (a tile,
+the phone) must ask for the processor's picture. What limits light may not: see above.
 
-**The budget** is 8 ms for 26 looks at 1920 x 1080 on a laptop's built-in card: half of a 60 Hz
+**The budget** is 8 ms for 26 of them up at once at 1920 x 1080 on a laptop's built-in card: half of a 60 Hz
 frame, leaving the rest for warping, films and the editor. It is measured in three places, and only
 the last decides:
 
 1. `look_costs` in `tests/look_parity.rs` prints both painters' time for each look. On lavapipe the
    card is the processor, so it can show a shader that is far too dear, and cannot show a gain.
-2. `gpu_ms` in the heartbeat (`gpu-time-in-heartbeat`), where the card has timestamps.
-3. The missed-pictures count on the rig with 26 looks up: a try-out card.
+2. `gpu_ms` in the heartbeat, with `gpu_by` for how it is known (ADR 0014, its note of 2026-12-22).
+   It is built, and times the projectors' composite pass only: a look's own pass is outside the
+   card's stamps until the road brings it in. The app does not ask its device for timestamps yet,
+   so there the number is the most the card can have taken, not what it took.
+3. The missed-pictures count on the rig with 26 up at once: a try-out card.
 
 When pictures are missed, the one step-down of `slow-looks-are-said-and-eased` halves the side of
 the dearest look. There is no second one here.
