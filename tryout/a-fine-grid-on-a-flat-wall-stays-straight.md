@@ -6,7 +6,7 @@ priority: 2
 area: vision
 gear: [projector, phone]
 session: camera-and-scan
-todos: []
+todos: [rig-a-fine-grid-shows-how-true-the-scan-is]
 added: 2026-12-20
 last_tested: ""
 ---
@@ -79,4 +79,5 @@ stripes for a minute or two: warn anybody who minds flashing light.
   feature is in the app.
 - Not built yet: a fine grid (lines about 20 projector pixels apart) that is drawn through the
   scan's own map, which is what would show waves and steps directly. The **Grid** of *Set up*
-  is the projector's own grid and is not bent by the scan. No to-do asks for it.
+  is the projector's own grid and is not bent by the scan. To-do:
+  `rig-a-fine-grid-shows-how-true-the-scan-is`.
