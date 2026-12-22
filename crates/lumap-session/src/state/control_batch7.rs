@@ -7,10 +7,13 @@ use super::companion_view::redact_screens_in_scene;
 use super::Editor;
 use lumap_control::web::trackpad_keyboard::{
     cover_actor_for_role, uncover_actor_for_role, CouchAccessPolicy, TrackpadKeyboardCommand,
+    ERR_YES_FROM_A_LINK,
 };
 use lumap_control::web::{RemoteCommand, RemoteScreenSummary, RemoteState};
 use lumap_core::cast_rules::CastKind;
 use lumap_core::command::{Actor, Command, CommandEnvelope};
+use lumap_core::companion::rights::{may_say_yes, CompanionAsker};
+use lumap_core::companion::turn::says_yes;
 use lumap_core::couch_input::{CouchKeyName, KeyboardTarget, SanitizedKeyInput};
 use lumap_core::params::ParamValue;
 use lumap_core::project::{SourceKind, WidgetKind};
@@ -263,17 +266,32 @@ impl Editor {
                 .map_err(|e| e.clone())
             }
             KeyboardTarget::CompanionOneBox => {
-                if input.text.trim().is_empty() {
-                    return Err("Enter a message for Companion.".into());
-                }
-                // Only a link that runs the room may type here (`RemoteRole::permits`), so this
-                // is an owner or room phone, never a guest's.
-                let asker = lumap_core::companion::rights::CompanionAsker::Phone;
-                let _ = self.tell_companion_as(&input.text, TellFrom::Phone, asker, None, now);
-                self.remote_dirty = true;
-                Ok(true)
+                // The web remote says who typed (`RemoteCommand::Asked`, see
+                // `run_asked_command`); words nobody is named for may be a program's.
+                self.type_to_companion(&input.text, CompanionAsker::OutsideAi, None, now)
             }
         }
+    }
+
+    /// Words typed or pasted to the companion on the couch keyboard by `asker` (and which
+    /// phone, `who`). A yes from someone who may not say yes approves nothing, and they are
+    /// told so.
+    pub(super) fn type_to_companion(
+        &mut self,
+        text: &str,
+        asker: CompanionAsker,
+        who: Option<&str>,
+        now: f64,
+    ) -> Result<bool, String> {
+        if text.trim().is_empty() {
+            return Err("Enter a message for Companion.".into());
+        }
+        if says_yes(text) && !may_say_yes(asker) {
+            return Err(ERR_YES_FROM_A_LINK.into());
+        }
+        let _ = self.tell_companion_as(text, TellFrom::Phone, asker, who, now);
+        self.remote_dirty = true;
+        Ok(true)
     }
 
     /// Handles OSC `/screens/cover` (`1` covers every remote/osc actor, `0` refuses uncovering).
@@ -454,3 +472,8 @@ impl Editor {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "keyboard_companion_tests.rs"]
+mod keyboard_companion_tests;

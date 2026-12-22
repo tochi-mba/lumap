@@ -19,6 +19,9 @@ mod owner_place_tests;
 #[path = "links_tests.rs"]
 mod links_tests;
 
+#[path = "companion_view_tests.rs"]
+mod companion_view_tests;
+
 /// The `name=value` part of a `Set-Cookie` header value.
 fn cookie_pair(set_cookie: &str) -> String {
     format!(

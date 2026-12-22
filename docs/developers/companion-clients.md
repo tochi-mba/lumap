@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [companion.md]
 ---
 # Companion clients for Python and Node
@@ -9,6 +9,11 @@ Move a character on the wall and make it speak, from a few lines of script.
 **Export Companion SDK...** in the *AI Companion* card writes both clients into a folder, with nothing
 else to install. (An **SDK** is a folder of ready-made code and examples for connecting your own
 program to something.) What each call does is in [The companion API](companion.md).
+
+**The token.** The exported clients do not send the phone remote's token yet, and lumap answers a
+request without one `401`. Until they do, add `Authorization: Bearer <token>` to the headers of every
+request in the exported file, the one for the picture too. What each token may do is in
+[The companion API](companion.md).
 
 ## Python
 

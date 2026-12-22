@@ -9,7 +9,9 @@ use super::phones::{
 use super::roles::RemoteRole;
 use super::room_walk::{handle_room_walk_route, RoomWalkAction};
 use super::routes::{self, ParsedWebRequest};
-use super::trackpad_keyboard::{parse_trackpad_keyboard_route, TrackpadKeyboardCommand};
+use super::trackpad_keyboard::{
+    json_err, parse_trackpad_keyboard_route, TrackpadKeyboardCommand, ERR_YES_FROM_A_LINK,
+};
 use super::{
     cast, intake, mcp_route, send_http_text_opt, unix_secs, RequestMeta, Served, FORBIDDEN,
 };
@@ -49,7 +51,7 @@ pub(super) fn send_binary_asset(
     let _ = request.respond(response);
 }
 
-fn token_from_header<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
+pub(super) fn token_from_header<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
     if name.eq_ignore_ascii_case("Authorization") {
         value
             .get(..7)
@@ -344,7 +346,14 @@ pub(super) fn parse_batch7_route(
             now_ms,
         )
     };
-    if let Some(res) = tk_res {
+    if let Some(mut res) = tk_res {
+        if res
+            .command
+            .as_ref()
+            .is_some_and(|c| c.is_a_yes_it_may_not_say(role, phone_id.is_some()))
+        {
+            res = json_err(403, ERR_YES_FROM_A_LINK);
+        }
         return Some(wrap_tk_result(res.status, res.body, res.command));
     }
     if path == "/api/room-walk" || path.starts_with("/api/room-walk/") {
@@ -529,6 +538,7 @@ pub(super) fn dispatch_companion_mcp(
         body,
         snapshot,
         served.view,
+        served.view_ends,
         served.view_req,
         served.tx,
         profile,

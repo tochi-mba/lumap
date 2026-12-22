@@ -232,6 +232,16 @@ impl RemoteRole {
                 who: phone,
                 command: Box::new(command),
             },
+            // Words typed or pasted to the companion on the couch keyboard are a message to it.
+            RemoteCommand::TrackpadKeyboard(ref typed)
+                if typed.text_for_the_companion().is_some() =>
+            {
+                RemoteCommand::Asked {
+                    asker,
+                    who: phone,
+                    command: Box::new(command),
+                }
+            }
             // An ambient change left bare is an outside AI's, so only a phone's is wrapped.
             RemoteCommand::CompanionAmbient(_) if asker != CompanionAsker::OutsideAi => {
                 RemoteCommand::Asked {

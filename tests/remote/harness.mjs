@@ -149,6 +149,7 @@ class El {
 
   removeAttribute(name) {
     delete this.attrs[name];
+    if (name === 'src') this.src = '';
   }
 
   contains(other) {
@@ -391,6 +392,7 @@ export function load(options = {}) {
   const answers = { confirm: true };
   const seen = {
     vibrations: [], wake: [], sentinels: [], confirms: [], replaced: [], recognitions: [], sensors: [], videos: [],
+    pictures: [], dropped: [],
   };
   const heard = { document: new Map(), window: new Map() };
   const listen = map => (type, listener) => {
@@ -494,6 +496,7 @@ export function load(options = {}) {
         if (reply.body === undefined) throw new SyntaxError('not JSON');
         return JSON.parse(JSON.stringify(reply.body));
       },
+      blob: async () => ({ from: String(url) }),
     };
   };
 
@@ -571,6 +574,14 @@ export function load(options = {}) {
     location: { search: options.search || '', hostname: options.hostname || '192.168.1.20' },
     history: { replaceState: (_state, _title, url) => { seen.replaced.push(String(url)); } },
     URLSearchParams,
+    URL: {
+      createObjectURL: blob => {
+        const made = `blob:${blob.from}#${seen.pictures.length}`;
+        seen.pictures.push(made);
+        return made;
+      },
+      revokeObjectURL: url => { seen.dropped.push(String(url)); },
+    },
     console,
     fetch,
     confirm: text => {

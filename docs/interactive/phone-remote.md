@@ -151,6 +151,11 @@ In the **Room** tab (`Full` and `Room` phones), open *More*, **Set up the room**
 
 Shared live windows and displays (see [Screens and windows](../design/screens.md#cover-and-privacy)) are covered from the Room tab, under *More*, **The computer**: every role can press **Cover every screen** to black them out (`#000000`), while only **Full** remotes can **Uncover** (except after OS lock/sleep, which requires desktop **Uncover**). When enabled on the computer (**Let phones move the pointer** / **Allow remote keyboard**), Full/Room phones also unlock the OLED **Phone Trackpad** and collapsible **Couch Keyboard & Clipboard Drop** drawer with an inline **Cast this URL** shortcut.
 
+Typing or pasting to **Companion** there works from any Full or Room link. A *yes* to something
+the companion asked first counts only from a phone that joined with an invitation or its own PIN: a plain
+link may be held by a program, and a program cannot say yes for a person. Such a link is told so
+and nothing is approved. Say yes on the computer or aloud instead.
+
 On Windows the moves and keys go through a small helper program that runs beside lumap and
 never holds up the picture: each move is passed on at once, and when Windows refuses one (an
 administrator window is in front) the phone hears it with the next move. Whether the computer
