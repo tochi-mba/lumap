@@ -329,6 +329,10 @@ See [MIDI learn](../perform/control.md#midi-learn).
    ticked, and Windows Firewall must let lumap receive on that port.
 4. The card counts what arrives (*Listening on port 9000: 3 messages received*). If the count
    does not move, the messages are not reaching lumap.
+5. *1 OSC message refused. Last: ...* on the status line means the message arrived and lumap
+   could not use it; the sentence says why. An address has to be spelled as in
+   [OSC addresses](osc.md), and a number is refused where lumap wants text. Type an address
+   into *Send changes to* and the sentence is sent there as well, as `/lumap/error`.
 
 See [OSC](../perform/control.md#osc).
 

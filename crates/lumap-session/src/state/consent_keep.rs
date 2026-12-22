@@ -464,7 +464,7 @@ impl Editor {
 
     /// Says `said` in place of `before` (what an earlier try said) when the status line still
     /// shows it, otherwise after what it says.
-    fn say_instead(&mut self, before: Option<&str>, said: &str) {
+    pub(super) fn say_instead(&mut self, before: Option<&str>, said: &str) {
         match before {
             Some(before) if self.status.contains(before) => {
                 self.status = self.status.replace(before, said);
