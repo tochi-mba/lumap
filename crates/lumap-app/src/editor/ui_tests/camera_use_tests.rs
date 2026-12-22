@@ -3,15 +3,24 @@
 
 #![allow(clippy::unwrap_used)]
 
+use super::context_menu_tests::item;
+use super::rig_menu_tests::camera_card_menu;
 use super::*;
 use crate::editor::camera::fakes::{eventually, listed};
 use crate::editor::camera::CameraHub;
 use crate::editor::panels::camera_pill::{DOT, NOT_RECORDED, STAYS, TURN_OFF, TURN_ON};
+use crate::editor::panels::steps::camera::MORE;
+use crate::editor::panels::steps::rig_menus::HOLD;
+use crate::editor::panels::Actions;
+use crate::editor::scan::{leaning_scan, Kind};
+use lumap_control::lab::LabRequest;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, RoomTuning, SourceKind};
 use lumap_sources::camera_hub::User;
 use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
 use lumap_sources::Frame;
+use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 /// The editor on Design with one camera, which nothing uses yet. Each test names its own: the
 /// cameras that run are shared by name across the process.
@@ -203,4 +212,169 @@ fn the_mark_and_its_open_list_stay_while_the_camera_starts_again() {
         h.run_steps(1);
         h.query_by_label("Camera on").is_none()
     }));
+}
+
+/// [`with_camera`] for a show kept in `dir`, with the list under the mark open before a scan: the
+/// scan's own sheet lies over the mark while it runs.
+fn saved_with_list_open(name: &str, dir: &Path) -> Harness<'static, LumapApp> {
+    let (mut h, _camera) = with_camera(name);
+    let app = h.state_mut();
+    app.editor.path = Some(dir.join("gala.lumap.toml"));
+    app.live.camera_hold = Some(Instant::now() + std::time::Duration::from_mins(10));
+    assert!(eventually(|| {
+        h.run_steps(1);
+        uses(&h).contains(&User::Kept)
+    }));
+    h.run_steps(1);
+    click(&mut h, "Camera on");
+    h
+}
+
+/// Starts a scan of `kind` on `left` and waits until the mark names it.
+fn scan(h: &mut Harness<'static, LumapApp>, kind: Kind) {
+    let started = h.state_mut().start_scan(kind, Some("left"), Instant::now());
+    assert_eq!(started, Ok(()));
+    assert!(eventually(|| {
+        h.run_steps(1);
+        uses(h).contains(&User::Scan)
+    }));
+    h.run_steps(2);
+}
+
+fn on_screen(h: &Harness<'static, LumapApp>, words: &str) -> usize {
+    h.query_all_by_label(words).count()
+}
+
+#[test]
+fn while_a_scan_runs_the_mark_says_what_it_keeps_and_where_and_not_that_nothing_is_kept() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = saved_with_list_open("Camera of a scan that keeps photos (mark test)", dir.path());
+    assert_eq!(on_screen(&h, NOT_RECORDED), 1);
+
+    scan(&mut h, Kind::Full);
+    let keeps = "The scan keeps a few photos of your room, in the folder gala.scan, beside the \
+                 show's file.";
+    assert_eq!(
+        on_screen(&h, keeps),
+        2,
+        "in the list, and on the scan's sheet"
+    );
+    assert_eq!(on_screen(&h, NOT_RECORDED), 0);
+    assert_eq!(on_screen(&h, STAYS), 1);
+
+    // Stopped, it kept nothing.
+    h.state_mut().cancel_scan();
+    h.run_steps(2);
+    assert_eq!(on_screen(&h, keeps), 0);
+    assert_eq!(on_screen(&h, NOT_RECORDED), 1);
+}
+
+#[test]
+fn a_scan_of_a_show_never_saved_says_its_photos_wait_for_the_save() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = saved_with_list_open("Camera of an unsaved show (mark test)", dir.path());
+    h.state_mut().editor.path = None;
+    scan(&mut h, Kind::Full);
+    let keeps = "The scan keeps a few photos of your room, in a temporary folder until you save \
+                 the show.";
+    assert_eq!(on_screen(&h, keeps), 2);
+}
+
+#[test]
+fn after_a_scan_the_mark_says_where_its_photos_are_and_a_drift_check_keeps_none() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = saved_with_list_open("Camera after a scan (mark test)", dir.path());
+    let mut done = leaning_scan("left");
+    done.folder = dir.path().join("gala.scan").join("left");
+    let editor = &mut h.state_mut().editor;
+    editor.project.outputs[0].scan = Some(done.folder.to_string_lossy().into());
+    editor.scans.put(done);
+    h.run_steps(2);
+    let kept = "Photos of your room from your scan are kept in the folder gala.scan, beside the \
+                show's file.";
+    assert_eq!(on_screen(&h, kept), 1);
+    assert_eq!(on_screen(&h, NOT_RECORDED), 1, "nothing is, now");
+
+    scan(&mut h, Kind::Drift);
+    assert_eq!(on_screen(&h, NOT_RECORDED), 1);
+    assert_eq!(h.query_all_by_label_contains("The scan keeps").count(), 0);
+}
+
+#[test]
+fn a_program_that_keeps_the_cameras_pictures_is_named_and_not_called_nothing() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = saved_with_list_open("Camera a program records (mark test)", dir.path());
+    let app = h.state_mut();
+    app.lab.core.dir = dir.path().to_path_buf();
+    // The press on the mark was a person's, and a person comes first.
+    app.lab.plugin_handle().lock().unwrap().person_at = None;
+    let _answer = app.lab.submit(LabRequest::Record { seconds: 60.0 });
+    let keeps = "A program keeps pictures from the camera on this computer, through the lab.";
+    assert!(eventually(|| {
+        h.run_steps(1);
+        on_screen(&h, keeps) == 1
+    }));
+    assert_eq!(on_screen(&h, NOT_RECORDED), 0);
+}
+
+/// The names the switch had before it had one.
+const OLD_NAMES: [&str; 4] = [
+    "Camera busy",
+    "Release",
+    "Mark it busy for another app",
+    "Release it back to lumap",
+];
+
+fn no_old_name(h: &Harness<'static, LumapApp>, at: &str) {
+    for old in OLD_NAMES {
+        assert_eq!(on_screen(h, old), 0, "{old:?} {at}");
+    }
+}
+
+#[test]
+fn the_switch_has_one_name_on_the_card_in_its_menu_and_on_the_note() {
+    let _settings = settings_guard();
+    let (mut h, _camera) = with_camera("Camera with one switch (mark test)");
+    workspace(&mut h, "Rig");
+    click(&mut h, MORE);
+    assert_eq!(on_screen(&h, TURN_OFF), 1, "on the card");
+    no_old_name(&h, "on the card");
+
+    // The card's right-click menu has it too, and there it works the same.
+    camera_card_menu(&mut h);
+    assert!(h.query_by_label(HOLD).is_some(), "the menu did not open");
+    assert_eq!(on_screen(&h, TURN_OFF), 2, "in the menu");
+    no_old_name(&h, "in the menu");
+    item(&mut h, TURN_OFF);
+    assert!(h.state().live.camera_busy);
+    settle(&mut h);
+    assert!(h.query_by_label("The camera is off").is_some());
+    assert_eq!(on_screen(&h, TURN_ON), 2, "on the card and on the note");
+    assert_eq!(on_screen(&h, TURN_OFF), 0);
+    no_old_name(&h, "while it is off");
+    // Any of them turns it on again.
+    item(&mut h, TURN_ON);
+    settle(&mut h);
+    assert!(!h.state().live.camera_busy);
+    assert_eq!(on_screen(&h, TURN_ON), 0);
+}
+
+#[test]
+fn what_needs_a_camera_that_is_off_says_so_in_words() {
+    let _settings = settings_guard();
+    let (mut h, _camera) = with_camera("Camera that is off (mark test)");
+    h.state_mut().settings.prove_camera = false;
+    h.state_mut().live.camera_busy = true;
+    let actions = Actions {
+        scan: Some((Kind::Full, Some("left".into()))),
+        ..Default::default()
+    };
+    h.state_mut().run_scan_action(&actions, Instant::now());
+    let said = h.state().panels.error.clone().unwrap();
+    assert!(said.contains(TURN_ON), "it names the switch: {said}");
+    assert!(!said.contains(['{', '}', '"']), "{said}");
 }

@@ -239,6 +239,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- While a scan runs, *Camera on* and the scan's window say that photos of your room are kept and where, instead of "Nothing is recorded." The switch that turns the camera off now has one name everywhere, and *Borrow a Colour* no longer says that a show runs after it has ended.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".

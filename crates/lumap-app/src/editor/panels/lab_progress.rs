@@ -1,5 +1,6 @@
-//! Floating Lab long-task progress card (with `"Stop"`) and Camera hold / busy pill (with
-//! `"Let it go"` / `"Release"`), rendered above corner toasts and never in Show Mode.
+//! Floating Lab long-task progress card (with `"Stop"`), and the note that the camera is kept
+//! open (with `"Let it go"`) or turned off (with its switch), rendered above corner toasts and
+//! never in Show Mode.
 
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
@@ -8,11 +9,12 @@ use std::time::{Duration, Instant};
 /// Draws active long-task progress cards and camera hold/busy pills above corner toasts.
 pub fn overlay(ctx: &egui::Context, state: &mut PanelState, actions: &mut Actions, now: Instant) {
     let progress = state.lab.progress.clone();
-    let busy = state.camera_busy;
+    // The list under the mark "Camera off" has the switch too: one of them is enough.
+    let off = state.camera_busy && !state.camera_use.open;
     let hold_left = state
         .camera_hold
         .and_then(|until| until.checked_duration_since(now));
-    if progress.is_none() && !busy && hold_left.is_none() {
+    if progress.is_none() && !off && hold_left.is_none() {
         return;
     }
 
@@ -40,18 +42,20 @@ pub fn overlay(ctx: &egui::Context, state: &mut PanelState, actions: &mut Action
                 });
                 ui.add_space(6.0);
             }
-            if busy {
+            if off {
                 crate::theme::toast_frame(true).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        crate::theme::pill_tone(ui, "Camera busy", crate::theme::PillTone::Warning);
+                        crate::theme::pill_tone(
+                            ui,
+                            "The camera is off",
+                            crate::theme::PillTone::Warning,
+                        );
                         ui.label(
-                            RichText::new("Another tool is using the camera.")
+                            RichText::new("lumap uses no camera until you turn it on again.")
                                 .weak()
                                 .small(),
                         );
-                        if ui.small_button("Release").clicked() {
-                            actions.camera_release_busy = true;
-                        }
+                        super::camera_pill::switch(ui, true, actions);
                     });
                 });
             } else if let Some(rem) = hold_left {

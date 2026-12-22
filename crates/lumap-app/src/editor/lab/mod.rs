@@ -294,6 +294,11 @@ impl LabCore {
         })
     }
 
+    /// True while a program has the camera's pictures written to the disk.
+    pub(crate) fn keeps_pictures(&self) -> bool {
+        (self.waits.iter()).any(|w| matches!(w, Wait::Record { .. }))
+    }
+
     /// Answers new requests and finishes waiting ones; call once per frame.
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
         // Every frame, or a dialog the lab opened would be seen too late to know it by.

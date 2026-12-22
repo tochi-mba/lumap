@@ -20,9 +20,10 @@ mod borrow_ring;
 #[path = "lent_cameras.rs"]
 mod lent_cameras;
 
-/// What a use of the camera hears while it is held off.
+/// What a use of the camera hears while it is held off, in words for the screen. The lab adds the
+/// action that ends it to its own answer, and knows this by "camera is busy" (`lab::errors`).
 pub const BUSY: &str =
-    "The camera is busy until it is released with {\"do\": \"camera\", \"busy\": false}.";
+    "The camera is busy or turned off, so lumap cannot use it. Turn the camera on again first.";
 
 /// How long after a scan or a check gave the wall back the camera's readings are the room's
 /// again; a camera that shows things late is given its lag on top.

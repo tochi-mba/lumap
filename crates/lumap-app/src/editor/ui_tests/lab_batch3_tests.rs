@@ -1,5 +1,6 @@
 //! Regression tests for Batch 3 lab UX & room-light features:
-//! - Floating lab progress card (`"Stop"`) and Camera hold / busy pills (`"Let it go"` / `"Release"`).
+//! - Floating lab progress card (`"Stop"`) and the notes that the camera is
+//!   kept open (`"Let it go"`) or turned off (its one switch).
 //! - Presenter navigation, AccessKit focus, and Show Mode suppression.
 //! - Person-comes-first busy waiting, 2 s no-steal guard, AccessKit `Click`, and `Pace`.
 //! - Lab-check GUI parity controls and `"Adapt to room light"`.
@@ -7,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
 use super::{click, config_dir, design_library, design_surfaces, harness, settle, workspace};
+use crate::editor::panels::camera_pill::{TURN_OFF, TURN_ON};
 use crate::editor::panels::shell::Workspace;
 use crate::editor::scan::ScanData;
 use crate::editor::{Editor, Selection};
@@ -124,12 +126,11 @@ fn lab_progress_card_stop_and_camera_hold_busy_pills_work() {
     click(&mut h, "Let it go");
     assert!(h.state().live.camera_hold.is_none());
 
-    // Camera busy pill & release button.
+    // The note that the camera is off, with the switch by its one name.
     h.state_mut().live.camera_busy = true;
     settle(&mut h);
-    assert!(h.query_by_label("Camera busy").is_some());
-    assert!(h.query_by_label("Release").is_some());
-    click(&mut h, "Release");
+    assert!(h.query_by_label("The camera is off").is_some());
+    click(&mut h, TURN_ON);
     assert!(!h.state().live.camera_busy);
 }
 
@@ -298,7 +299,7 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
         "Scan this projector",
         "Test pattern",
         "Keep the camera open",
-        "Camera busy",
+        TURN_OFF,
     ] {
         assert!(
             h.query_by_label(label).is_some(),

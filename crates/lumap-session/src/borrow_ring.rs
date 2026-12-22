@@ -62,6 +62,8 @@ const NOBODY: Duration = Duration::from_secs(90);
 const LAMP: f32 = 0.85;
 const LEAST_LAMP: f32 = 0.2;
 
+/// What to do with the ring, while there is nothing else to say.
+const HOW: &str = "Show the ring, then hold something with a colour in it, flat against the wall.";
 /// Why the ring is not up, for each thing that keeps it down.
 pub const SHOW_ON: &str =
     "A show is running, so no colour is borrowed until it ends. The colours on the wall stay as \
@@ -191,10 +193,7 @@ impl Borrow {
     #[must_use]
     pub fn words(&self) -> String {
         let Some(run) = &self.run else {
-            return self.said.clone().unwrap_or_else(|| {
-                "Show the ring, then hold something with a colour in it, flat against the wall."
-                    .into()
-            });
+            return self.said.clone().unwrap_or_else(|| HOW.into());
         };
         match &run.step {
             Step::Camera => "Waiting for the camera's first picture.".into(),
@@ -472,6 +471,16 @@ impl Editor {
         } else {
             None
         }
+    }
+
+    /// What the ring's card says: [`Borrow::words`], but that a show runs only while one does.
+    #[must_use]
+    pub fn ring_words(&self) -> String {
+        let words = self.borrow.words();
+        if words == SHOW_ON && self.wall_can_be_borrowed() {
+            return HOW.into();
+        }
+        words
     }
 
     /// The Borrow a Colour the ring would go on: the one on the selected surface, else the first

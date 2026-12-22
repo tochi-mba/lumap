@@ -3,6 +3,7 @@
 //! this frame, so the mark cannot promise something that is not so.
 
 use super::panels::shell::Workspace;
+use super::scan::{home, Kind, ScanSession};
 use super::LumapApp;
 use crate::settings::RecordPolicy;
 use lumap_core::companion::{CompanionViewMode, FollowCameraMode};
@@ -10,6 +11,7 @@ use lumap_core::project::{CameraRole, SourceKind};
 use lumap_session::vision::Vision;
 use lumap_sources::camera_hub::User;
 use lumap_sources::live_input::camera::actioncam::{self, Life};
+use std::path::Path;
 use std::time::Instant;
 
 /// What the mark and its list show.
@@ -20,6 +22,10 @@ pub struct CameraUse {
     pub on: Vec<(String, Vec<User>)>,
     /// True while a film is being made.
     pub filming: bool,
+    /// What else keeps pictures from the camera on the disk now, and where.
+    pub keeps: Vec<String>,
+    /// Where the photos of a scan made before are. Known while the list is open.
+    pub kept: Option<String>,
     /// What can be sent on from this computer, or to another program on it.
     pub leaves: Vec<&'static str>,
     /// True while an action camera goes on sending a picture nobody looks at.
@@ -72,6 +78,10 @@ impl LumapApp {
         self.editor.camera_dot = self.settings.camera_dot && !on.is_empty();
         let filming = self.record.wants_camera();
         let leaves = self.camera_leaves();
+        let keeps = self.camera_keeps();
+        let kept = (self.panels.camera_use.open && keeps.is_empty())
+            .then(|| self.scan_photos_kept())
+            .flatten();
         let told = self.panels.camera_use.told;
         let first = on
             .iter()
@@ -89,6 +99,8 @@ impl LumapApp {
         view.on = on;
         view.filming = filming;
         view.leaves = leaves;
+        view.keeps = keeps;
+        view.kept = kept;
         view.unwatched = unwatched;
         view.dot = self.settings.camera_dot;
     }
@@ -205,6 +217,56 @@ impl LumapApp {
             Some((camera.clone()?, user))
         })
         .collect()
+    }
+
+    /// What keeps pictures from the camera on the disk now, beside a film of the show. A drift
+    /// check writes nothing, and a scan read again from its photos uses no camera.
+    fn camera_keeps(&self) -> Vec<String> {
+        let running = |s: &&ScanSession| {
+            (!s.finished() || s.reviewing()) && !s.rereading() && s.kind != Kind::Drift
+        };
+        let mut keeps = Vec::new();
+        if let Some(scan) = self.scan.as_ref().filter(running) {
+            let all = scan.photos_kept().is_some_and(|k| k.lost.is_none());
+            let what = if all {
+                "every photo it takes"
+            } else {
+                "a few photos"
+            };
+            keeps.push(format!(
+                "The scan keeps {what} of your room, {}.",
+                self.folder_words(&self.editor.scan_root())
+            ));
+        }
+        if self.lab.keeps_pictures() {
+            keeps.push(
+                "A program keeps pictures from the camera on this computer, through the lab."
+                    .into(),
+            );
+        }
+        keeps
+    }
+
+    /// Where the photos of the show's scan are, when it has one.
+    fn scan_photos_kept(&self) -> Option<String> {
+        let scan = self.editor.scans.ready().into_iter().next()?;
+        let words = self.folder_words(scan.folder.parent()?);
+        Some(format!(
+            "Photos of your room from your scan are kept {words}."
+        ))
+    }
+
+    /// Where the scan folder `root` is, to go on a sentence with.
+    fn folder_words(&self, root: &Path) -> String {
+        let show = self.editor.path.as_deref().and_then(Path::parent);
+        match root.file_name() {
+            _ if home::is_unsaved(root) => "in a temporary folder until you save the show".into(),
+            Some(name) if show == root.parent() => format!(
+                "in the folder {}, beside the show's file",
+                name.to_string_lossy()
+            ),
+            _ => format!("in {}", root.display()),
+        }
     }
 
     /// What may be sent on from what the camera sees, because somebody allowed it.

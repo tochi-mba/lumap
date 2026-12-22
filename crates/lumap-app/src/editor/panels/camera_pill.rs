@@ -13,10 +13,35 @@ pub const TURN_OFF: &str = "Turn the camera off";
 pub const TURN_ON: &str = "Turn the camera on again";
 /// Shows a small dot on every projector while a camera is on.
 pub const DOT: &str = "Show a small dot on the wall while it is on";
-/// Said while no film is being made.
+/// Said while no film is being made and nothing else keeps what the camera sees.
 pub const NOT_RECORDED: &str = "Nothing is recorded.";
 /// Said while nothing of it can leave the computer.
 pub const STAYS: &str = "Nothing leaves this computer.";
+
+/// The one name of the switch, wherever it stands: what a press on it does.
+#[must_use]
+pub const fn switch_label(off: bool) -> &'static str {
+    if off {
+        TURN_ON
+    } else {
+        TURN_OFF
+    }
+}
+
+/// The switch itself. True when it was pressed.
+pub fn switch(ui: &mut egui::Ui, off: bool, actions: &mut Actions) -> bool {
+    let hint = if off {
+        "Whatever needs the camera starts it again"
+    } else {
+        "Everything lets go of every camera, so another app can use it, and a film ends. It stays \
+         off until you turn it on again"
+    };
+    let pressed = ui.button(switch_label(off)).on_hover_text(hint).clicked();
+    if pressed {
+        actions.camera_busy_toggle = true;
+    }
+    pressed
+}
 
 /// What the mark says, or `None` while there is nothing to say.
 pub fn label(state: &PanelState) -> Option<String> {
@@ -123,8 +148,15 @@ fn list(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions, live: 
             ui.label(
                 RichText::new("The film is kept on this computer.").color(crate::theme::WARNING),
             );
-        } else {
+        }
+        for words in &view.keeps {
+            ui.label(RichText::new(words).color(crate::theme::WARNING));
+        }
+        if !view.filming && view.keeps.is_empty() {
             ui.label(NOT_RECORDED);
+        }
+        if let Some(words) = &view.kept {
+            ui.label(words);
         }
         for words in &view.leaves {
             ui.label(RichText::new(*words).color(crate::theme::WARNING));
@@ -148,16 +180,5 @@ fn list(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions, live: 
     if ui.checkbox(&mut dot, DOT).changed() {
         state.camera_use.dot_set = Some(dot);
     }
-    let (words, hint) = if state.camera_busy {
-        (TURN_ON, "Whatever needs the camera starts it again")
-    } else {
-        (
-            TURN_OFF,
-            "Everything lets go of every camera, and a film ends. It stays off until you turn it \
-             on again",
-        )
-    };
-    if ui.button(words).on_hover_text(hint).clicked() {
-        actions.camera_busy_toggle = true;
-    }
+    switch(ui, state.camera_busy, actions);
 }

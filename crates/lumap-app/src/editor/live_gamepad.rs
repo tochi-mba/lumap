@@ -322,14 +322,12 @@ impl LumapApp {
             if self.live.camera_hold.is_some() {
                 self.live.camera_hold = None;
             } else if self.live.camera_busy {
-                self.editor.status = "The camera is busy until it is released.".into();
+                self.editor.status = super::live::BUSY.into();
             } else {
                 self.hold_camera(now, super::lab::rig::LONGEST_HOLD);
             }
         }
-        if actions.camera_release_busy {
-            self.live.camera_busy = false;
-        } else if actions.camera_busy_toggle {
+        if actions.camera_busy_toggle {
             self.live.camera_busy = !self.live.camera_busy;
             if self.live.camera_busy {
                 self.live.camera_hold = None;

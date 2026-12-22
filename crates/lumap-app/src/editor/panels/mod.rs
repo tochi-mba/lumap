@@ -39,12 +39,10 @@ pub struct Actions {
     pub put_back: bool,
     /// Toggle keeping the camera open between photos.
     pub camera_hold_toggle: bool,
-    /// Toggle marking the camera busy / held off.
+    /// Turn every camera off, or on again.
     pub camera_busy_toggle: bool,
     /// Release camera hold from the floating camera pill (`Let it go`).
     pub camera_release_hold: bool,
-    /// Release camera busy from the floating camera pill (`Release`).
-    pub camera_release_busy: bool,
     /// Trigger a close-up scan covering this surface `(surface_id, slow)`.
     pub closeup_surface: Option<(String, bool)>,
     /// Add media through the dialog.

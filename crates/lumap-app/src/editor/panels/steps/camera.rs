@@ -280,16 +280,7 @@ fn hold_and_busy(ui: &mut egui::Ui, state: &PanelState, actions: &mut Actions) {
                 ui.label(RichText::new(format!("{mins} min left")).weak().small());
             }
         }
-        let mut busy = state.camera_busy;
-        if ui
-            .checkbox(&mut busy, "Camera busy")
-            .on_hover_text(
-                "Release the camera for another app while leaving the projector show alone",
-            )
-            .changed()
-        {
-            actions.camera_busy_toggle = true;
-        }
+        super::super::camera_pill::switch(ui, state.camera_busy, actions);
     });
 }
 
