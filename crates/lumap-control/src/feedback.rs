@@ -3,24 +3,39 @@
 use lumap_core::params::{ParamPatch, ParamValue};
 use rosc::{OscMessage, OscPacket, OscType};
 use std::cell::Cell;
+use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
-/// How long an answer to "is that address this computer's?" is kept while values are sent: a
-/// fader sends many a second, and a network that changes is noticed this soon.
-const ANSWER_KEPT: Duration = Duration::from_millis(250);
+/// How long an answer to "is that address this computer's?" is kept while values are sent or the
+/// OSC card is drawn: both happen many times a second, and a network that changes is noticed this
+/// soon.
+pub const ANSWER_KEPT: Duration = Duration::from_millis(250);
 
-/// Whether a packet sent to `ip` can arrive on this computer: a loopback address in any
-/// spelling, the unspecified one, a multicast group (a sender hears its own), or an address one
-/// of this computer's networks has at this moment, a VPN's and an IPv6 one included.
+/// Whether what is sent to an address comes back to lumap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComesBack {
+    /// It is another computer's, or another port than lumap's own.
+    No,
+    /// It arrives on lumap's own port.
+    Yes,
+    /// It is lumap's own port number, and the system could not say whose address it is.
+    Unknown,
+}
+
+/// Whether a packet sent to `target` can arrive on this computer: a loopback address in any
+/// spelling, the unspecified one, a multicast group (a sender hears its own), everybody on the
+/// network, or an address one of this computer's networks has at this moment, a VPN's and an
+/// IPv6 one included.
 ///
 /// The operating system is asked by opening a socket on the address, which it allows only for
 /// its own. Nothing is sent, no name is looked up and nothing waits, unlike the list of
 /// networks in `platform.rs`, which runs a system tool and knows IPv4 only.
-fn reaches_this_computer(target: SocketAddr) -> bool {
+fn reaches_this_computer(target: SocketAddr) -> ComesBack {
     let ip = target.ip().to_canonical();
-    if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
-        return true;
+    let everybody = matches!(ip, IpAddr::V4(v4) if v4.is_broadcast());
+    if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() || everybody {
+        return ComesBack::Yes;
     }
     // An IPv6 address keeps its scope: a link-local one means nothing without it.
     let mut here = match ip {
@@ -28,13 +43,28 @@ fn reaches_this_computer(target: SocketAddr) -> bool {
         IpAddr::V6(_) => target,
     };
     here.set_port(0);
-    UdpSocket::bind(here).is_ok()
+    whose(UdpSocket::bind(here).map(drop))
+}
+
+/// What opening a socket on an address says about it. Only "that address is not available" means
+/// another computer's; any other failure (no sockets left, a rule against it) says nothing.
+fn whose(opened: std::io::Result<()>) -> ComesBack {
+    match opened {
+        Ok(()) => ComesBack::Yes,
+        Err(e) if e.kind() == ErrorKind::AddrNotAvailable => ComesBack::No,
+        Err(_) => ComesBack::Unknown,
+    }
 }
 
 /// Whether what is sent to `target` comes back to lumap, which listens on `own_port` (`None`:
 /// it does not listen). Another port of this computer is another app's, and is fine.
-pub fn comes_back(target: SocketAddr, own_port: Option<u16>) -> bool {
-    own_port == Some(target.port()) && reaches_this_computer(target)
+#[must_use]
+pub fn comes_back(target: SocketAddr, own_port: Option<u16>) -> ComesBack {
+    if own_port == Some(target.port()) {
+        reaches_this_computer(target)
+    } else {
+        ComesBack::No
+    }
 }
 
 /// Sends parameter values to one OSC destination.
@@ -44,8 +74,8 @@ pub struct OscFeedback {
     target: SocketAddr,
     /// The port lumap itself listens on: nothing is sent there on this computer.
     own_port: Option<u16>,
-    /// When [`Self::held_back`] last asked, and the answer.
-    answer: Cell<Option<(Instant, bool)>>,
+    /// When [`Self::comes_back`] last asked, and the answer.
+    answer: Cell<Option<(Instant, ComesBack)>>,
 }
 
 impl OscFeedback {
@@ -71,15 +101,24 @@ impl OscFeedback {
     /// Says which port lumap listens on now (`None`: it does not listen), so this never sends
     /// to it.
     pub fn keep_off(&mut self, own_port: Option<u16>) {
-        self.own_port = own_port;
-        self.answer.set(None);
+        if self.own_port != own_port {
+            self.own_port = own_port;
+            self.answer.set(None);
+        }
     }
 
-    /// Whether nothing is sent now, because it would come straight back to lumap: OSC was
-    /// started on the target's port, or the target's address has become this computer's.
+    /// Whether nothing is sent now, because it would come straight back to lumap or may.
+    #[must_use]
     pub fn held_back(&self) -> bool {
+        self.comes_back() != ComesBack::No
+    }
+
+    /// Whether what is sent now comes straight back to lumap: OSC was started on the target's
+    /// port, or the target's address has become this computer's.
+    #[must_use]
+    pub fn comes_back(&self) -> ComesBack {
         if self.own_port != Some(self.target.port()) {
-            return false;
+            return ComesBack::No;
         }
         let now = Instant::now();
         if let Some((at, back)) = self.answer.get() {
@@ -191,18 +230,37 @@ mod tests {
             "[::]:9000",
             "[::ffff:127.0.0.1]:9000",
             "224.0.0.1:9000",
+            "[ff02::1]:9000",
+            "255.255.255.255:9000",
         ] {
             let target: SocketAddr = own.parse().unwrap();
-            assert!(comes_back(target, Some(9000)), "{own}");
-            assert!(!comes_back(target, Some(9001)), "{own} on another port");
-            assert!(!comes_back(target, None), "{own} while lumap is deaf");
+            assert_eq!(comes_back(target, Some(9000)), ComesBack::Yes, "{own}");
+            assert_eq!(comes_back(target, Some(9001)), ComesBack::No, "{own}");
+            assert_eq!(comes_back(target, None), ComesBack::No, "{own}, deaf");
         }
         // An address set aside for examples: no computer has it.
-        assert!(!comes_back("192.0.2.7:9000".parse().unwrap(), Some(9000)));
+        let far = "192.0.2.7:9000".parse().unwrap();
+        assert_eq!(comes_back(far, Some(9000)), ComesBack::No);
         // This machine's own address on its network, when it has one.
         if let Some(ip) = crate::web::lan_ip() {
-            assert!(comes_back(SocketAddr::new(ip, 9000), Some(9000)), "{ip}");
-            assert!(!comes_back(SocketAddr::new(ip, 9001), Some(9000)), "{ip}");
+            let at = |port| comes_back(SocketAddr::new(ip, port), Some(9000));
+            assert_eq!(at(9000), ComesBack::Yes, "{ip}");
+            assert_eq!(at(9001), ComesBack::No, "{ip}");
+        }
+    }
+
+    #[test]
+    fn only_an_address_that_is_not_available_is_another_computers() {
+        assert_eq!(whose(Ok(())), ComesBack::Yes);
+        let failed = |kind: ErrorKind| whose(Err(kind.into()));
+        assert_eq!(failed(ErrorKind::AddrNotAvailable), ComesBack::No);
+        for kind in [
+            ErrorKind::PermissionDenied,
+            ErrorKind::AddrInUse,
+            ErrorKind::InvalidInput,
+            ErrorKind::Other,
+        ] {
+            assert_eq!(failed(kind), ComesBack::Unknown, "{kind:?}");
         }
     }
 

@@ -4,7 +4,6 @@
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText};
-use lumap_session::state::osc_feedback::TALKS_TO_ITSELF;
 
 use super::remote_help::reachability_help;
 
@@ -839,8 +838,7 @@ fn osc_feedback_row(
     });
     // Said as it is typed, before anybody presses the button; what was in force stays so.
     let why = editor
-        .feedback_would_come_back(&state.feedback_target)
-        .then_some(TALKS_TO_ITSELF)
+        .feedback_blocked(&state.feedback_target)
         .or(editor.feedback_refused(&state.feedback_target));
     if let Some(why) = why {
         ui.label(RichText::new(why).small().color(crate::theme::DANGER_FG));
@@ -848,14 +846,10 @@ fn osc_feedback_row(
     let feedback = if let Some(name) = editor.feedback_looking_for() {
         format!("Looking for {name}")
     } else {
-        match &editor.feedback {
-            None => "Feedback off".to_string(),
-            Some(f) if f.held_back() => format!(
-                "Nothing is sent to {}: lumap listens there itself. Choose the port your other \
-                 app listens on.",
-                f.target()
-            ),
-            Some(f) => format!("Sending changes to {}", f.target()),
+        match (&editor.feedback, editor.feedback_stopped()) {
+            (None, _) => "Feedback off".to_string(),
+            (Some(f), Some(why)) => format!("Nothing is sent to {}. {why}", f.target()),
+            (Some(f), None) => format!("Sending changes to {}", f.target()),
         }
     };
     ui.label(RichText::new(feedback).weak().small());

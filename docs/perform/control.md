@@ -47,7 +47,8 @@ value, so a TouchOSC or Lemur layout follows the app. The other app may be on th
 a port of its own. lumap's own port on this computer is refused, however it is written
 (`127.0.0.1`, `localhost`, the computer's address or its name): lumap would hear every change it
 sends and send it again without end. The card says so as you type it, and the destination you had
-before stays. If you start OSC later on the port you send to, lumap sends nothing there and the card
+before stays. An address for everybody on the network (broadcast or multicast) is refused on that port
+too, and so is one lumap could not check: use another port then. If you start OSC later on the port you send to, lumap sends nothing there and the card
 says why. A name instead of an address is looked up while lumap goes on.
 
 **A message lumap refuses** is not silent. The status line says how many and why, for example

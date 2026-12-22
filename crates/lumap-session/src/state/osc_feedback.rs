@@ -3,13 +3,28 @@
 //! come back, be applied and be sent again without end.
 
 use super::Editor;
-use lumap_control::feedback::{comes_back, OscFeedback};
+use lumap_control::feedback::{comes_back, ComesBack, OscFeedback, ANSWER_KEPT};
+use std::cell::RefCell;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::time::Instant;
 
 /// Why lumap's own port is refused, where the person typed it.
 pub const TALKS_TO_ITSELF: &str = "That is lumap's own port, so it would talk to itself. Choose \
                                    the port your other app listens on.";
+
+/// Why lumap's own port number is refused when the system does not say whose the address is.
+pub const CANNOT_TELL: &str = "lumap could not check if that address is this computer, and it has \
+                               lumap's own port. Use another port in your other app and here.";
+
+/// Why nothing may be sent where `back` was found; `None` when it may.
+fn refusal(back: ComesBack) -> Option<&'static str> {
+    match back {
+        ComesBack::No => None,
+        ComesBack::Yes => Some(TALKS_TO_ITSELF),
+        ComesBack::Unknown => Some(CANNOT_TELL),
+    }
+}
 
 /// Finds the address of a computer's name; it may take seconds.
 type Find = fn(&str, u16) -> Result<SocketAddr, String>;
@@ -20,6 +35,19 @@ pub(super) struct Aim {
     looking: Option<Looking>,
     /// What was typed, and why it was refused.
     refused: Option<(String, String)>,
+    /// What is typed so far, asked about for the card.
+    typed: RefCell<Option<Asked>>,
+    /// It has been said that nothing is sent to the destination in force.
+    said_held: bool,
+}
+
+/// An answer the card keeps: it is drawn many times a second.
+#[derive(Debug)]
+struct Asked {
+    typed: String,
+    own: Option<u16>,
+    at: Instant,
+    why: Option<&'static str>,
 }
 
 /// A name being looked up on a thread of its own.
@@ -52,7 +80,9 @@ fn read(target: &str) -> Result<Typed, String> {
     if let Ok(ip) = host.parse::<IpAddr>() {
         return Ok(Typed::Address(SocketAddr::new(ip, port)));
     }
-    if host.eq_ignore_ascii_case("localhost") {
+    // The full spelling of a name ends in a dot.
+    let plain = host.strip_suffix('.').unwrap_or(host);
+    if plain.eq_ignore_ascii_case("localhost") {
         return Ok(Typed::Address(SocketAddr::new(
             IpAddr::V4(Ipv4Addr::LOCALHOST),
             port,
@@ -83,8 +113,12 @@ impl Editor {
     }
 
     fn aim_feedback(&mut self, target: &str, find: Find) -> Result<(), String> {
-        self.feedback_aim = Aim::default();
         let target = target.trim();
+        // Pressed again while the same name is being looked up: one look-up is enough.
+        if !target.is_empty() && self.feedback_looking_for() == Some(target) {
+            return Ok(());
+        }
+        self.feedback_aim = Aim::default();
         if target.is_empty() {
             self.feedback = None;
             return Ok(());
@@ -115,8 +149,10 @@ impl Editor {
     }
 
     /// Takes the answer for a name being looked up, once it is there. Returns what was typed
-    /// when it is in force from now on, so that the app remembers it.
+    /// when it is in force from now on, so that the app remembers it. Each frame it also says on
+    /// the status line when sending has stopped by itself.
     pub fn poll_feedback(&mut self) -> Option<String> {
+        self.keep_feedback_off_own_port();
         let found = match self.feedback_aim.looking.as_ref()?.found.try_recv() {
             Ok(found) => found,
             Err(TryRecvError::Empty) => return None,
@@ -139,8 +175,8 @@ impl Editor {
 
     fn open_feedback(&mut self, target: &str, address: SocketAddr) -> Result<(), String> {
         let own = self.own_osc_port();
-        if comes_back(address, own) {
-            return Err(TALKS_TO_ITSELF.to_string());
+        if let Some(why) = refusal(comes_back(address, own)) {
+            return Err(why.to_string());
         }
         let mut feedback = OscFeedback::new(address).map_err(|e| format!("{target}: {e}"))?;
         feedback.keep_off(own);
@@ -153,23 +189,49 @@ impl Editor {
         self.osc.as_ref().map(|s| s.local_addr().port())
     }
 
-    /// Tells the sender which port is lumap's own, whenever that changes. When its target is that
-    /// port now, it sends nothing until one of the two changes, and the status line says so.
+    /// Tells the sender which port is lumap's own. When its target is that port on this computer
+    /// now, it sends nothing until one of the two changes, and the status line says so once.
     pub(super) fn keep_feedback_off_own_port(&mut self) {
         let own = self.own_osc_port();
-        if let Some(feedback) = &mut self.feedback {
+        let why = self.feedback.as_mut().and_then(|feedback| {
             feedback.keep_off(own);
-            if feedback.held_back() {
-                self.status = format!("Changes are not sent back. {TALKS_TO_ITSELF}");
-            }
+            refusal(feedback.comes_back())
+        });
+        let said = std::mem::replace(&mut self.feedback_aim.said_held, why.is_some());
+        if let Some(why) = why.filter(|_| !said) {
+            self.status = format!("Changes are not sent back. {why}");
         }
     }
 
-    /// Whether what is typed so far is lumap's own port on this computer. A name is not looked
-    /// up for this.
+    /// Why what is typed so far cannot be taken: it is lumap's own port on this computer, or may
+    /// be. A name is not looked up for this, and the system is asked again only for other text or
+    /// after [`ANSWER_KEPT`].
     #[must_use]
-    pub fn feedback_would_come_back(&self, typed: &str) -> bool {
-        matches!(read(typed.trim()), Ok(Typed::Address(at)) if comes_back(at, self.own_osc_port()))
+    pub fn feedback_blocked(&self, typed: &str) -> Option<&'static str> {
+        let own = self.own_osc_port();
+        let mut asked = self.feedback_aim.typed.borrow_mut();
+        if let Some(a) = asked.as_ref() {
+            if a.typed == typed && a.own == own && a.at.elapsed() < ANSWER_KEPT {
+                return a.why;
+            }
+        }
+        let why = match read(typed.trim()) {
+            Ok(Typed::Address(at)) => refusal(comes_back(at, own)),
+            Ok(Typed::Name(..)) | Err(_) => None,
+        };
+        *asked = Some(Asked {
+            typed: typed.to_string(),
+            own,
+            at: Instant::now(),
+            why,
+        });
+        why
+    }
+
+    /// Why nothing is sent to the destination in force, while that is so.
+    #[must_use]
+    pub fn feedback_stopped(&self) -> Option<&'static str> {
+        refusal(self.feedback.as_ref()?.comes_back())
     }
 
     /// The destination whose name is being looked up.
@@ -200,7 +262,7 @@ mod tests {
     use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
     use lumap_core::project::demo_project;
     use std::net::UdpSocket;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     fn editor() -> Editor {
         Editor::new(demo_project(), None)
@@ -237,13 +299,16 @@ mod tests {
             "127.0.0.1",
             "localhost",
             "LOCALHOST",
+            "Localhost.",
+            "224.0.0.1",
+            "255.255.255.255",
             "0.0.0.0",
             "[::1]",
             "::1",
             "[::ffff:127.0.0.1]",
         ] {
             let typed = format!(" {own}:{port} ");
-            assert!(e.feedback_would_come_back(&typed), "{typed}");
+            assert_eq!(e.feedback_blocked(&typed), Some(TALKS_TO_ITSELF), "{typed}");
             assert_eq!(
                 e.set_feedback(&typed),
                 Err(TALKS_TO_ITSELF.to_string()),
@@ -256,7 +321,7 @@ mod tests {
         if let Some(ip) = lumap_control::web::lan_ip() {
             assert!(e.set_feedback(&format!("{ip}:{port}")).is_err(), "{ip}");
         }
-        assert!(!e.feedback_would_come_back(&there.to_string()));
+        assert_eq!(e.feedback_blocked(&there.to_string()), None);
         let typed = format!("localhost:{}", there.port());
         e.set_feedback(&typed).unwrap();
         assert_eq!(e.feedback_refused(&typed), None);
@@ -315,9 +380,54 @@ mod tests {
         master(&mut e, 0.5);
         let osc = e.osc.as_ref().unwrap();
         assert_eq!(osc.recv_timeout(Duration::from_millis(400)), None);
+        // Said once, not each frame, and again once it was over and is back.
+        e.status.clear();
+        assert_eq!(e.poll_feedback(), None);
+        assert_eq!(e.status, "");
+        assert_eq!(e.feedback_stopped(), Some(TALKS_TO_ITSELF));
         // Closed, the port is free for another program again.
         e.set_osc_port_with_bind(0, false).unwrap();
         assert!(!e.feedback.as_ref().unwrap().held_back());
+        assert_eq!(e.feedback_stopped(), None);
+        e.set_osc_port_with_bind(port, false).unwrap();
+        assert!(e.status.contains(TALKS_TO_ITSELF), "{}", e.status);
+    }
+
+    #[test]
+    fn numbers_only_the_system_reads_as_this_computer_are_refused_once_looked_up() {
+        let mut e = editor();
+        let port = e.start_ephemeral_osc();
+        // Not read as an address here, so they are looked up like a name.
+        for odd in ["2130706433", "127.000.000.001"] {
+            let typed = format!("{odd}:{port}");
+            assert_eq!(read(&typed), Ok(Typed::Name(odd.into(), port)));
+            e.set_feedback(&typed).unwrap();
+            assert_eq!(found(&mut e), None, "{typed}");
+            assert!(e.feedback.is_none() && e.feedback_refused(&typed).is_some());
+        }
+    }
+
+    #[test]
+    fn the_same_name_asked_for_twice_is_looked_up_once() {
+        static LOOK_UPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let slow: Find = |_, port| {
+            LOOK_UPS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(100));
+            Ok(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port))
+        };
+        let mut e = editor();
+        for _ in 0..5 {
+            e.aim_feedback("desk:9001", slow).unwrap();
+        }
+        assert_eq!(found(&mut e).as_deref(), Some("desk:9001"));
+        assert_eq!(LOOK_UPS.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn what_could_not_be_checked_is_refused_in_words_that_say_so() {
+        assert_eq!(refusal(ComesBack::No), None);
+        assert_eq!(refusal(ComesBack::Yes), Some(TALKS_TO_ITSELF));
+        assert_eq!(refusal(ComesBack::Unknown), Some(CANNOT_TELL));
     }
 
     #[test]

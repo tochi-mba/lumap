@@ -70,3 +70,37 @@ frame for ever.
 
 Nothing of the loop. The empty hook secret, described there too, belongs to
 `secrets-leave-the-show-file-and-the-rules-panel`.
+
+## Second reading 2026-12-22
+
+Read, not built. The lead's decisions, applied:
+
+- Only `AddrNotAvailable` means another computer (`whose`). Any other failure is `ComesBack::Unknown`:
+  refused on lumap's own port, in words that say it could not be checked and to use another port.
+- The card keeps its answer until the text or lumap's port changes, or for 250 ms, as sending does.
+- `255.255.255.255` is refused on lumap's own port, as multicast was. A network's own broadcast address
+  (`192.168.1.255`) is refused where the system lets a socket open on it (Linux). On Windows it is
+  probably not refused, but sending there fails anyway: lumap never asks for the right to broadcast.
+
+Also fixed: sending that stops by itself later is said once on the status line, not only on the card;
+`localhost.` is read as `localhost`; pressing the button again while the same name is looked up starts
+no second thread.
+
+Read and right: a name with several addresses is sent to the first only, and that one is checked; the
+address found is kept, and whether it is this computer's is asked again at most every 250 ms while
+sending and while the card is drawn; `[::1]`, this computer's IPv6 addresses and `::ffff:` spellings;
+`2130706433` and `127.000.000.001` are looked up like a name and refused after it (not while typing);
+another lumap or app on another port works; a thread still looking when lumap closes ends with it, and
+an answer for a destination that was replaced is dropped with its channel. Other names pressed one
+after another each start a thread, which ends when the system gives up on the name.
+
+Stricter than needed: `[::1]` on lumap's port is refused while lumap listens on IPv4 only. An IPv6
+address on the local link without its network (`fe80::1` with no `%`) cannot be checked, so it is
+refused on lumap's own port.
+
+For the lane, first: `cargo check -p lumap-control -p lumap-session -p lumap-app --all-features --all-targets`,
+then `cargo nextest run -p lumap-control -p lumap-session --all-features -E 'test(/feedback/)'`. Most
+likely not to compile: `keep_feedback_off_own_port` (the closure over `feedback`), `feedback_blocked`
+(`RefCell` in `Aim`), `whose` in the tests. Most likely to fail:
+`numbers_only_the_system_reads_as_this_computer_are_refused_once_looked_up` where the system reads
+those numbers differently.
