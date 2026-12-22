@@ -27,11 +27,20 @@ export function detectPlatform(navigator) {
   return 'other';
 }
 
+/** Whether a browser runs on a phone or a tablet, where no version of lumap will ever be offered. */
+export function isHandheld(navigator) {
+  if (navigator?.userAgentData?.mobile) return true;
+  if (/android|iphone|ipad|ipod/i.test(`${navigator?.platform ?? ''} ${navigator?.userAgent ?? ''}`)) return true;
+  // An iPad says it is a Mac; no Mac has a touch screen.
+  return /^mac/i.test(String(navigator?.platform ?? '')) && Number(navigator?.maxTouchPoints ?? 0) > 1;
+}
+
 /**
  * Shapes the download button for a platform. Windows keeps the installer link; any other platform
- * gets an honest "not yet" button that still leads to the releases page, and the note is shown.
+ * gets an honest "not yet" button that still leads to the releases page, and the note is shown. A
+ * phone or a tablet is told where to open the page instead: news of a Mac version is no use to it.
  */
-export function applyPlatform(doc, platform) {
+export function applyPlatform(doc, platform, handheld = false) {
   if (SUPPORTED[platform]) return false;
   const name = PLATFORM_NAMES[platform] ?? PLATFORM_NAMES.other;
   const button = doc.getElementById('download');
@@ -42,7 +51,12 @@ export function applyPlatform(doc, platform) {
     button.removeAttribute('download');
   }
   const meta = doc.getElementById('download-meta');
-  if (meta) meta.textContent = `Not available for ${name} yet · Windows installer and portable zip on GitHub`;
+  if (meta) {
+    meta.textContent = handheld
+      ? 'lumap runs on a Windows 10 or 11 PC · open this page there to download it'
+      : `Not available for ${name} yet · Windows installer and portable zip on GitHub`;
+  }
+  if (handheld) return true;
   const note = doc.getElementById('unsupported');
   if (note) note.classList.add('shown');
   return true;
@@ -133,7 +147,7 @@ export function start(doc = globalThis.document, win = globalThis) {
   const year = doc.getElementById('year');
   if (year) year.textContent = String(new Date().getFullYear());
   const platform = detectPlatform(win.navigator);
-  applyPlatform(doc, platform);
+  applyPlatform(doc, platform, isHandheld(win.navigator));
   // Only a page with a download button asks GitHub anything: the docs ask nobody.
   if (typeof win.fetch === 'function' && doc.querySelector('[data-latest-installer]')) decorateDownload(doc, win.fetch.bind(win), platform);
 }

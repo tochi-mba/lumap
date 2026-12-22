@@ -1,16 +1,22 @@
 # lumap
 
-**A REX Technologies product.** Projection mapping that you can trust on show day, and
-that a first-timer can run in two minutes.
+**Turn a wall, a door or a whole room into a screen.** Point a projector at something real, drag
+the corners of a picture until it fits, then choose what plays there: your films and photos, or a
+ready-made look. This is called projection mapping. lumap is a Windows program by REX Technologies,
+free for noncommercial use.
+
+Run a show to your music, leave something calm on the wall all evening, or play games across the
+room. No projector yet? The demo plays in a preview window.
 
 [Website](https://tochi-mba.github.io/lumap/) ·
-[Docs Hub](https://tochi-mba.github.io/lumap/docs.html) ·
-[Game Dev Guide](https://tochi-mba.github.io/lumap/docs.html#games) ·
-[AI Companion SDK](https://tochi-mba.github.io/lumap/docs/developers/companion.html) ·
-[Latest Release](https://github.com/tochi-mba/lumap/releases/latest)
+[Download for Windows](https://github.com/tochi-mba/lumap/releases/latest) ·
+[Docs](https://tochi-mba.github.io/lumap/docs.html) ·
+[For developers](https://tochi-mba.github.io/lumap/docs.html#developers)
 
-lumap maps video, images, loops, shaders, games, and room-aware AI companions onto physical
-surfaces through one or many projectors. It is a native Rust application (`egui` editor,
+## What is in it
+
+lumap puts video, images, loops, shaders, games and AI companions onto real surfaces through one
+or many projectors. It is a native Rust application (`egui` editor,
 `wgpu` renderer) with a few deliberate differences from the usual tools:
 
 - **Fast calibration & whole-room mapping.** Plug in projectors, click *One projector per display*
