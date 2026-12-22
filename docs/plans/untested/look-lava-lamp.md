@@ -123,3 +123,68 @@ The shared ones: `cargo nextest run -p lumap-core looks dial flashing source_tra
 
 **Lava lamp**: soft blobs of orange and pink wax that rise, join, part and sink on black, as
 slowly as the real thing.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. **Read, not built or run**: no cargo command was
+run. The figures come from a separate Python copy of the drawing; they are not proof of the Rust.
+
+Checked: every line of the diff against the definitions it uses (paths, visibility, signatures,
+types), the places a `GeneratorKind` is registered, and the tests that loop over every kind.
+
+### Changed in this reading
+
+- **The dial is wired**, so "The dial" under "Left on the to-do" is done except for its UI test.
+  `generators.rs` `dial`: "How much wax", 0 to 1, 0.5 as it comes. `library/mod.rs`:
+  `render_dialled` has the lamp's arm and `render` passes `None`. `lava_lamp.rs`: `draw` takes the
+  dial. `dial_tests.rs`: the lamp is in the list. `helpers.rs` is untouched.
+- **A softer edge**: `SOFT` in `lava_lamp.rs`, 0.04 of the short side where it was 0.012.
+- Tests: `the_dial_sets_how_much_wax_and_its_default_is_the_lamp_as_it_comes` and
+  `the_dial_dragged_end_to_end_in_a_second_is_one_soft_rise`. No test was loosened.
+
+### The four checks
+
+1. **Flash.** By `flash_tests.rs` (a rise and fall of 0.1 of full light, averaged over a place an
+   eighth of the picture across, in a quarter of the places, at speed 10, limit three a second): at
+   four shapes, the dial at 0, 0.5 and 1, with and without three beats a second, over 90 s, no
+   quarter of the places passed **one** a second, and no single place did. That was with the old
+   edge. A stricter count, single points at half that rise, in 400 s: with the old edge up to
+   four a second on a 1 to 2 door and six at 1 to 4; with the new edge three at most in the runs
+   that finished (1 to 4 with the dial at 1 did not). So the margin is wide by the repository's
+   rule; by the stricter one there is none left over at 1 to 4 and speed 10, and it is measured,
+   not proved for all time. The writer's own brightness test draws so small that a pixel is wider
+   than the edge at 16 by 64, so it still meets its limit exactly there (three; four fails).
+   No arm was added to `flashing.rs`.
+   - *The beat.* The glow is at most 6 % of the wax's own light: about 0.03 of full light, under a
+     third of a flash. It starts from nothing on the beat. It is not perfectly smooth: at 30
+     pictures a second the first picture after the beat has about two thirds of it, and with
+     beats a third of a second apart the last 39 % of a glow drops at once as the next begins.
+     Even the whole glow in one picture would not be a flash.
+   - *The dial.* It changes only the blobs' size, so a step moves each edge a little and never cuts
+     to another moment. Dragged end to end in a second, a place rises once at most. Even a jump
+     from end to end changed 6 of 64 places by 0.1, where a flash needs 16. It is not in
+     `dial_sets_its_length`.
+2. **White.** The brightest wax with the loudest music is red 238, green 110, blue 85 of 255; a
+   tint only darkens it. `it_is_never_white_and_the_water_is_black` asserts it.
+3. **Easing.** No blob starts, ends or comes round with a jump. The look has no fade of its own;
+   a cue's crossfade does that. A surface resized across 1.35 to 1 goes from two blobs to seven
+   in one step: a resize is a person's act.
+4. **Loops.** Counts, category, label and look are there. `a_dial_at_its_default_draws_the_look_it_always_was`
+   in `helpers_tests.rs` now takes the lamp in, and both ways draw through the same function.
+
+### Cost
+
+Not measured. Each pixel asks nine blobs, with two divisions each, which is of the order of the
+other per-pixel looks and far from ten times the middle one, which is all that
+`no_generator_costs_many_times_what_the_others_do` refuses. A show draws about 65,000 pixels a
+look, not 960x540; at 960x540, eight times that, 8 ms depends on the workers and must be measured.
+The 1600 places are about a fortieth of the pixels at the usual size; sorting them all is more
+than needed (`select_nth_unstable_by` would do), but it is not where the time goes. Left as it is.
+
+### What a build is most likely to reject
+
+Clippy in the two test files; the `f64` inferred in `Lamp::field`. The docs gate will want
+"Lava lamp" in `docs/terms.json` and "How much wax" in `docs/ordinary-names.txt`.
+
+**Verdict: ready for the proving lane**, after a third reader has read the new tests and the
+wider edge: it is light on people. Look at the edge on a real picture: it is softer than drawn.

@@ -1,8 +1,10 @@
 //! Tests of the lava lamp ([`super`]).
 
-use super::super::super::{render_live, render_sized};
+use super::super::super::helpers::{render_tuned, Tuning};
+use super::super::super::{render_live, render_sized, GeneratorSource};
 use super::*;
-use lumap_core::project::GeneratorKind;
+use crate::FrameSource;
+use lumap_core::project::{GeneratorKind, SourceKind};
 
 const WHITE: [f32; 4] = [1.0; 4];
 /// The speed the look comes at.
@@ -257,5 +259,93 @@ fn it_draws_the_same_picture_twice_at_any_size() {
     }
     for size in [(64, 16), (16, 64), (96, 54), (54, 54)] {
         assert!(share(&waxen(&lamp(3.0, size))) > 0.05, "{size:?} is lit");
+    }
+}
+
+#[test]
+fn the_dial_sets_how_much_wax_and_its_default_is_the_lamp_as_it_comes() {
+    let kind = GeneratorKind::LavaLamp;
+    let default = kind.dial().map(|d| d.default);
+    assert!(default.is_some());
+    let at = |dial, pulse| {
+        let set = Tuning { dial, hour: None };
+        render_tuned(kind, 9.0, WHITE, 90, 180, pulse, set)
+    };
+    let loud = AudioPulse {
+        env: 0.7,
+        bass: 0.5,
+        beat_phase: 0.0,
+        beat_hit: 0.5,
+    };
+    for pulse in [AudioPulse::QUIET, loud] {
+        let none = render_live(kind, 9.0, WHITE, 90, 180, pulse);
+        assert_eq!(at(default, pulse), none);
+        assert_ne!(at(Some(0.6), pulse), none, "another setting differs");
+        let covers = |dial| share(&waxen(&at(Some(dial), pulse)));
+        assert!(covers(0.0) < covers(0.5) && covers(0.5) < covers(1.0));
+    }
+}
+
+/// The light of each of 8 by 8 places of a picture, row by row.
+fn places(f: &Frame) -> Vec<f64> {
+    let (w, h) = (f.width as usize, f.height as usize);
+    let (mut lit, mut n) = (vec![0.0_f64; 64], vec![0.0_f64; 64]);
+    for (i, p) in f.rgba.chunks_exact(4).enumerate() {
+        let place = (i / w) * 8 / h * 8 + (i % w) * 8 / w;
+        lit[place] += light(p);
+        n[place] += 1.0;
+    }
+    lit.iter().zip(n).map(|(l, n)| l / n).collect()
+}
+
+#[test]
+fn the_dial_dragged_end_to_end_in_a_second_is_one_soft_rise() {
+    /// What counts as a flash in `flash_tests.rs`.
+    const FLASH: f64 = 0.1;
+    const RATE: u32 = 30;
+    let look = |speed, dial| SourceKind::Generator {
+        pattern: GeneratorKind::LavaLamp,
+        speed,
+        color: WHITE,
+        audio_reactive: false,
+        beats_per_cycle: None,
+        dial: Some(dial),
+        restart_token: 0,
+    };
+    for (size, speed) in [((32, 32), 0.6), ((23, 46), 0.6), ((46, 23), 10.0)] {
+        // Minutes into the show, up in a second and down again in the next.
+        let mut g = GeneratorSource::new(GeneratorKind::LavaLamp, speed, WHITE);
+        g.size = size;
+        let mut seen: Vec<Vec<f64>> = Vec::new();
+        for i in 0..=2 * RATE {
+            let up = f64::from(i) / f64::from(RATE);
+            let dial = up.min(2.0 - up) as f32;
+            FrameSource::configure(&mut g, &look(speed, dial));
+            let f = g.frame(200.0 + up);
+            seen.extend(f.map(|f| places(&f)));
+        }
+        assert_eq!(seen.len(), 2 * RATE as usize + 1);
+        let total = |lit: &[f64]| lit.iter().sum::<f64>();
+        let (first, full) = (total(&seen[0]), total(&seen[RATE as usize]));
+        assert!(full > 1.3 * first, "it was dragged: {first} to {full}");
+        for place in 0..64 {
+            let (mut low, mut high) = (seen[0][place], seen[0][place]);
+            let (mut rising, mut rises) = (false, 0);
+            for pair in seen.windows(2) {
+                let (was, v) = (pair[0][place], pair[1][place]);
+                assert!(
+                    (v - was).abs() < 0.6 * FLASH,
+                    "{size:?}: place {place} jumps from {was} to {v}"
+                );
+                (low, high) = (low.min(v), high.max(v));
+                if !rising && v - low >= FLASH {
+                    (rising, high) = (true, v);
+                    rises += 1;
+                } else if rising && high - v >= FLASH {
+                    (rising, low) = (false, v);
+                }
+            }
+            assert!(rises <= 1, "{size:?}: place {place} rises {rises} times");
+        }
     }
 }

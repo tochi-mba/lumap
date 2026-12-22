@@ -17,7 +17,7 @@ use super::super::canvas::{cover, smoothstep, Canvas};
 use crate::{AudioPulse, Frame};
 use std::f64::consts::{PI, TAU};
 
-/// How much wax there is, 0 to 1, until a dial says otherwise.
+/// How much wax there is, 0 to 1, until its dial says otherwise: the dial's own default.
 const WAX: f64 = 0.5;
 /// A picture this many times as long as it is wide is a tall or a wide lamp with every blob in
 /// it; anything rounder gets two large lazy ones.
@@ -39,6 +39,10 @@ const GLASS: (f64, f64) = (0.02, 0.14);
 const PLACES: f64 = 1600.0;
 /// The lowest that level goes, so black water is never taken for wax.
 const LOWEST: f64 = 0.2;
+/// How wide the wax's edge is at least, however fine the picture. Liquid has no hard edge, and
+/// a soft one is what keeps wax that passes quickly, at speed 10, a slow rise of light: at 0.012
+/// some places of a tall lamp had half a flash six times a second, and at this three at most.
+const SOFT: f64 = 0.04;
 
 /// How one blob goes about, for ever: nothing here ever starts again somewhere else.
 struct Path {
@@ -199,9 +203,15 @@ impl Lamp {
     }
 }
 
-/// Draws the lamp with as much wax as it comes with.
-pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    wax(t, c, color, pulse, WAX)
+/// Draws the lamp with its dial at `dial` (0 to 1; `None` is as much wax as it comes with).
+pub(super) fn draw(
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+) -> Frame {
+    wax(t, c, color, pulse, dial.map_or(WAX, f64::from))
 }
 
 /// Draws the lamp with `amount` of wax in it, 0 to 1.
@@ -213,8 +223,7 @@ fn wax(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse, amount: f64) -> Fr
     let hit = f64::from(pulse.beat_hit);
     let beat = 4.0 * hit * (1.0 - hit);
     let gain = BRIGHT * (1.0 + GLOW * bass + BEAT * beat);
-    // Liquid has no hard edge, however fine the picture.
-    let soft = c.px.max(0.012);
+    let soft = c.px.max(SOFT);
     c.paint(color, move |x, y| {
         let (u, v) = c.uv(x, y);
         let (px, py) = c.sq(u, v);

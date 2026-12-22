@@ -135,6 +135,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::LavaLamp => Some(Dial {
+                label: "How much wax",
+                range: (0.0, 1.0),
+                default: 0.5,
+                whole: false,
+            }),
             _ => None,
         }
     }
