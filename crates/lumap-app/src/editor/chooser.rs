@@ -153,7 +153,7 @@ impl FileDialogs for SlowBox {
         None
     }
     fn pick_songs(&mut self) -> Vec<std::path::PathBuf> {
-        Vec::new()
+        self.save_project(None).into_iter().collect()
     }
     fn pick_mapping(&mut self) -> Option<std::path::PathBuf> {
         None
@@ -229,4 +229,39 @@ fn frames_go_on_while_a_box_waits_ten_frames_and_its_answer_is_used_when_it_come
     assert_eq!(h.state().editor.path.as_deref(), Some(target.as_path()));
     assert!(target.is_file(), "the show was saved where the box said");
     assert_ne!(h.state().editor.status, CHOOSING);
+}
+
+#[cfg(test)]
+#[test]
+#[allow(clippy::unwrap_used)]
+fn songs_picked_after_not_now_start_no_party() {
+    use super::ui_tests::{click, harness, settings_guard};
+    let _lock = settings_guard();
+    let mut editor = super::Editor::new(lumap_core::project::demo_project(), None);
+    editor.edit(|p| p.name = "Living room".into());
+    let mut h = harness(editor);
+    let (answer, waiting) = sync_channel::<std::path::PathBuf>(1);
+    let app = h.state_mut();
+    app.editor.jukebox = lumap_session::jukebox::Jukebox::new(std::sync::Arc::new(
+        lumap_sources::audio::player::FakeOut::new(0.0),
+    ));
+    app.panels.dialogs = Box::new(SlowBox {
+        answer: std::sync::Arc::new(std::sync::Mutex::new(waiting)),
+        opened: std::sync::Arc::default(),
+    });
+    app.ask_party();
+    h.run_steps(3);
+    click(&mut h, super::party::MY_SONGS);
+    assert!(h.state().panels.choosing.is_some());
+    click(&mut h, "No party now");
+    answer.send("one.mp3".into()).unwrap();
+    for _ in 0..500 {
+        h.step();
+        if h.state().panels.choosing.is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(h.state().panels.choosing.is_none(), "the answer was taken");
+    assert!(!h.state().editor.party_on());
 }

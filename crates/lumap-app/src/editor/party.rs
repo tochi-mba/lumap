@@ -14,6 +14,7 @@ use super::scan::Kind;
 use super::{Editor, LumapApp, MonitorInfo, Pending};
 use eframe::egui::{self, RichText};
 use lumap_core::project::{Output, Project};
+use lumap_session::assistant_bus::AssistantEdit;
 use lumap_session::displays::in_doubt;
 use lumap_session::party::{room_in, room_of};
 use std::path::{Path, PathBuf};
@@ -87,6 +88,8 @@ pub(super) struct PartyUi {
     dropped: Option<Dropped>,
     /// What waits until that is answered: another show, or closing lumap.
     then: Option<Pending>,
+    /// What the Co-Pilot changed in the show that waits, for its Undo there.
+    co_pilot: Vec<AssistantEdit>,
 }
 
 impl PartyUi {
@@ -109,6 +112,7 @@ impl Default for PartyUi {
             told: false,
             dropped: None,
             then: None,
+            co_pilot: Vec::new(),
         }
     }
 }
@@ -271,6 +275,8 @@ impl LumapApp {
             return;
         }
         self.party.open = false;
+        self.co_pilot_leaves_the_show();
+        self.party.co_pilot = std::mem::take(&mut self.live.assistant.ledger);
         self.party.back = back;
         self.party.looked_at.clear();
         self.panels.error = None;
@@ -286,6 +292,14 @@ impl LumapApp {
         } else {
             "The party is on, in a window here. Plug the projector in and it moves there.".into()
         };
+    }
+
+    /// Stops a run of the Co-Pilot: what it still has to do was meant for the show that goes, and
+    /// the room's surfaces have the same names in both.
+    fn co_pilot_leaves_the_show(&mut self) {
+        if self.live.assistant.running {
+            self.live.assistant.stop();
+        }
     }
 
     /// Puts the party's projectors on the displays that are free and goes live there. `was` is
@@ -356,6 +370,8 @@ impl LumapApp {
         let changed = self.editor.party_changes();
         let kept = self.editor.path.clone();
         let ended = self.editor.end_party_handing_back();
+        self.co_pilot_leaves_the_show();
+        self.live.assistant.ledger = std::mem::take(&mut self.party.co_pilot);
         if let (Some(changed), Some(mut show)) = (changed, ended) {
             if std::mem::take(&mut self.party.told) {
                 show.drop_autosave();
@@ -624,8 +640,9 @@ impl LumapApp {
             Some(Press::Songs) => self.choose(
                 |d| d.pick_songs(),
                 |app, songs| {
-                    // None picked: the question is still there to answer.
-                    if !songs.is_empty() {
+                    // None picked: the question is still there to answer. Not now was pressed
+                    // while the box was open: no party begins.
+                    if app.party.open && !songs.is_empty() {
                         app.start_party(&songs);
                     }
                 },

@@ -43,11 +43,12 @@ impl LumapApp {
         !self.record.active() && self.editor.ambient_untouched_for() >= QUIET
     }
 
-    /// The moment as the updater should see it: the plain facts, and whether the room only
+    /// The moment as the updater should see it: the plain facts (a party is a show, also with
+    /// the editor unlocked: installing would end it), and whether the room only
     /// idles (which lets it look and fetch, never install).
     pub(super) fn update_moment(&self, now: Instant) -> Moment {
         self.updater.moment(
-            self.on_air(),
+            self.on_air() || self.editor.party_on(),
             !self.editor.open_outputs.is_empty(),
             self.room_idles(),
             now,
