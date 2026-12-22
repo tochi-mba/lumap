@@ -6,6 +6,7 @@
 
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
+use lumap_core::companion::manners::TalkPolicy;
 use lumap_core::companion::rights::CompanionAsker;
 use lumap_session::state::companion_tell::{TellFrom, TellSpeaker, TellTurn};
 
@@ -23,6 +24,9 @@ pub const TALK_HINT: &str = "put a globe on the shelf · timer 10 min · say: he
 pub const TELL_PRIVACY: &str = "Everyday room requests run on this computer and are never written \
      to disk. When an outside AI or Claude is configured and you ask something broader, it goes \
      on the companion's event feed or to Anthropic's API.";
+
+/// Names the choice of how much the companion talks.
+pub const WHEN_IT_TALKS: &str = "When it talks";
 
 /// Companion display name, falling back to `"Companion"` when empty.
 #[must_use]
@@ -133,6 +137,7 @@ pub fn talk_section(ui: &mut egui::Ui, editor: &mut Editor) {
         );
     }
     ui.add_space(3.0);
+    render_when_it_talks(ui, editor);
     render_quick_actions(ui, editor);
     render_tonight_list(ui, editor);
 }
@@ -183,6 +188,33 @@ fn render_recent_turns(
     }
     if let Some(id) = undo_turn_id {
         editor.undo_companion_turn(id);
+    }
+}
+
+/// How much the companion talks. It holds for the show that is open: nothing saves it yet.
+fn render_when_it_talks(ui: &mut egui::Ui, editor: &mut Editor) {
+    let current = editor.companion_manners().talk_policy;
+    let mut chosen = current;
+    egui::ComboBox::from_label(WHEN_IT_TALKS)
+        .selected_text(current.label())
+        .show_ui(ui, |ui| {
+            for policy in TalkPolicy::ALL {
+                ui.selectable_value(&mut chosen, policy, policy.label())
+                    .on_hover_text(match policy {
+                        TalkPolicy::OnlyWhenAsked => "It answers you, and says nothing by itself.",
+                        TalkPolicy::NowAndThen => {
+                            "It also tells you when a timer is done, at most twice an hour."
+                        }
+                        TalkPolicy::NeverSpeaks => {
+                            "It answers in its speech bubble, without a sound. Timers still ring."
+                        }
+                    });
+            }
+        })
+        .response
+        .on_hover_text("Kept until you open another show or close lumap.");
+    if chosen != current {
+        editor.set_companion_talk_policy(chosen);
     }
 }
 

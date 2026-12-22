@@ -390,3 +390,89 @@ fn the_card_lists_what_the_companion_remembers() {
     assert!(h.query_by_label("\"the shelf\" means logo").is_some());
     assert!(h.query_by_label_contains("Nothing yet.").is_none());
 }
+
+/// Picks `choice` under *When it talks*.
+fn pick_when_it_talks(h: &mut Harness<'static, LumapApp>, choice: &str) {
+    h.get_by_role_and_label(Role::ComboBox, "When it talks")
+        .scroll_to_me();
+    h.run_steps(20);
+    h.get_by_role_and_label(Role::ComboBox, "When it talks")
+        .click_accesskit();
+    settle(h);
+    click(h, choice);
+}
+
+/// Clears the bubble, lets a timer that is due end, and gives what the companion says of it.
+fn said_of_a_timer(h: &mut Harness<'static, LumapApp>) -> Option<String> {
+    let e = &mut h.state_mut().editor;
+    e.apply_companion_command(CompanionCommand::Say {
+        text: String::new(),
+        mood: None,
+        duration: None,
+        speak: None,
+    });
+    let wall = e.project.surfaces[0].id.clone();
+    e.add_memory_pin(&wall, [0.5, 0.5], "Pasta", None, Some(1_000), None)
+        .unwrap();
+    e.tick_rule_clock_at(2_000.0, Some(lumap_core::room_clock::Zone::fixed(0)), 0.0);
+    e.companion.speech.as_ref().map(|s| s.text.clone())
+}
+
+#[test]
+fn when_it_talks_is_picked_on_the_card_and_obeyed_at_once() {
+    use lumap_core::companion::manners::TalkPolicy;
+    use lumap_sources::audio::player::FakeOut;
+    use lumap_sources::voice::{FakeSpeaker, FakeSpeakerLog, VoicePlayer};
+    use std::sync::{Arc, Mutex};
+
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let log = Arc::new(Mutex::new(FakeSpeakerLog::default()));
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, "Enable AI Companion");
+    let e = &mut h.state_mut().editor;
+    // Noon, a voice that makes no sound, and a room turned down: no player starts.
+    e.fixed_clock_secs = Some(12.0 * 3600.0);
+    e.project.ambient.sound = true;
+    e.project.ambient.sound_level = 0.0;
+    e.project.companion.speak_audio = true;
+    e.companion.voice = VoicePlayer::new(
+        Box::new(FakeSpeaker::new(dir.path().to_path_buf(), Arc::clone(&log))),
+        Arc::new(FakeOut::new(0.0)),
+        dir.path().to_path_buf(),
+    );
+    settle(&mut h);
+    let policy = |h: &Harness<'static, LumapApp>| h.state().editor.companion_manners().talk_policy;
+
+    assert_eq!(policy(&h), TalkPolicy::OnlyWhenAsked);
+    assert_eq!(said_of_a_timer(&mut h), None);
+
+    pick_when_it_talks(&mut h, "Now and then");
+    assert_eq!(policy(&h), TalkPolicy::NowAndThen);
+    assert_eq!(
+        said_of_a_timer(&mut h).as_deref(),
+        Some("Your timer is done.")
+    );
+    assert!(h.state().editor.companion.voice.is_speaking());
+
+    // In the middle of the sentence.
+    pick_when_it_talks(&mut h, "Never speaks");
+    assert_eq!(policy(&h), TalkPolicy::NeverSpeaks);
+    assert!(!h.state().editor.companion.voice.is_speaking());
+    assert_eq!(said_of_a_timer(&mut h), None);
+    // An answer is a bubble and no sound.
+    h.state_mut()
+        .editor
+        .apply_companion_command(CompanionCommand::Say {
+            text: "It is noon.".into(),
+            mood: None,
+            duration: Some(60.0),
+            speak: None,
+        });
+    assert!(h.state().editor.companion.speech.is_some());
+    assert_eq!(log.lock().unwrap().spoken.len(), 1);
+
+    pick_when_it_talks(&mut h, "Only when I talk to it");
+    assert_eq!(policy(&h), TalkPolicy::OnlyWhenAsked);
+}

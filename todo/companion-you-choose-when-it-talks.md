@@ -4,24 +4,29 @@ title: You choose whether the companion talks by itself, only when asked, or nev
 status: open
 priority: 2
 area: companion
-files: [crates/lumap-session/src/state/notify.rs, crates/lumap-core/src/companion/manners.rs]
+files: [crates/lumap-session/src/settings.rs, crates/lumap-session/src/state/control.rs, crates/lumap-session/src/state/notify.rs]
 depends: []
 added: 2026-12-22
 ---
 Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, nothing was run.
 
-**What is true today.** `set_companion_talk_policy` in `state/notify.rs` is called by tests only. The three choices and their words are in `companion/manners.rs`: "Only when I talk to it" (the start), "Now and then", "Never speaks". The value lives in the session and no saving was found.
+**Written 2026-12-22, not built or run** (docs/plans/untested/companion-you-choose-when-it-talks.md): *When it talks* on the companion's card, a combo box that calls `set_companion_talk_policy` and is obeyed at once, and the first thing the companion says by itself: with *Now and then*, "Your timer is done." when a wall note's timer ends. Before that nothing but tests called `companion_speak_first`, so *Now and then* would have changed nothing. The timer rings whatever is chosen.
 
-**What a person meets.** The companion stays quiet unless spoken to and nothing on screen says that this can be changed.
+**What is left.**
 
-**Done looks like.** A choice on the companion's card calls the setter, is kept for the next start, and is obeyed at once: *Never speaks* stops a sentence in the middle. A kittest picks each by its label and sees whether a due remark is spoken. A person's timer still rings.
+1. The choice is kept for the next start. It lives in the session, so it goes back to *Only when I talk to it* when lumap closes. A line in the settings file, read at the start. This is saving, so it is never written first: build and test it.
+2. The choice is kept when another show is opened. Each show is a new `Editor` with manners of its own; `adopt_services` in `state/control.rs` should carry the choice over, or whoever picked *Never speaks* hears it again.
+3. The phone's companion page shows the same choice, for the owner's link only. `/api/companion` already says it (`manners.talk_policy`); a way to set it is a new right for a link, so it is built and reviewed, never written first.
+4. The hover text and the guide say that the choice holds until another show is opened or lumap closes. Change both when 1 and 2 are done.
 
-**UI/UX.** *When it talks*, a combo box with that label and the three texts as they are. The phone's companion page shows the same choice, for the owner's link only. Hush ("Quiet until ...") goes on winning over it. Words are spoken or shown in its bubble as now; the choice itself is never on the wall.
+**UI/UX.** The three texts stay as they are. Hush ("Quiet until ...") goes on winning over the choice. The choice itself is never on the wall.
 
-**Owner decision.** The lead's rule of 2026-12-22 (a dead control goes now) does not reach this one: no control for it is on screen, so it is a thing to build. D3: M still mutes everything. D10: it is the companion, never the Co-Pilot.
+**Owner decision.** D3: M still mutes everything. D10: it is the companion, never the Co-Pilot.
 
 ## Docs & ADRs to update
 
 - `docs/interactive/companion.md`, the card companion-turn-offline-words-and-voice.
-- `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5) if a person would notice.
+- `CHANGELOG.md` and the 0.16.1 notes (`docs/reference/whats-new/0-16.md`) if a person would notice.
 - ADR: none expected unless the change alters a file format or a protocol.
+
+Note (2026-12-22, crew4-companion-you-choose-when-it-talks): Written 2026-12-22, not built or run: see docs/plans/untested/companion-you-choose-when-it-talks.md

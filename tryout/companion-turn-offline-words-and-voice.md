@@ -34,7 +34,11 @@ Takes about 10 minutes. Laptop only, with its sound on.
 5. Send two messages one straight after the other while it is speaking. *Hear:* the first
    voice stops; the two never talk over each other.
 6. Press *Quiet for an hour*. Ask something. *See:* it answers in writing only. Press *Wake up*.
-7. Press **Copy Companion API URL** and paste into Notepad. *See:* one address.
+7. Open *When it talks* and pick *Now and then*. Type `timer 1 min` and wait. *Hear:* the ring, and
+   the companion says "Your timer is done." Ask it something long, and pick *Never speaks* while it
+   talks. *Hear:* it stops in the middle of the sentence. Set another timer. *Hear:* the ring only.
+   Pick *Only when I talk to it* again.
+8. Press **Copy Companion API URL** and paste into Notepad. *See:* one address.
 
 ## What good looks like
 
@@ -70,9 +74,8 @@ Takes about 10 minutes. Laptop only, with its sound on.
 
 ## Where this stands
 
-- Not built yet: a control to choose how often it speaks by itself (*Only when I talk to it*,
-  *Now and then*, *Never speaks*). The words exist; nothing on screen sets them. To-do:
-  `companion-you-choose-when-it-talks`.
+- *When it talks* is written, not built or run. It is not kept when lumap closes or another show
+  opens, and the phone does not show it yet. To-do: `companion-you-choose-when-it-talks`.
 - The to-dos this sheet named when it was written (`companion-answers-at-once`,
   `companion-knows-the-rooms-words`, `companion-one-safe-voice`, `companion-one-box`,
   `companion-round-face-readable-words`, `companion-shh`) are not in `todo/` now. Open:

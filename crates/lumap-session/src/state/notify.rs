@@ -908,6 +908,29 @@ impl Editor {
         true
     }
 
+    /// `done` timers ring now: with [`TalkPolicy::NowAndThen`] the companion says so too. It
+    /// never talks over an answer or a question, nor in any quiet: the ring is enough then.
+    pub(super) fn remark_on_timers_done(&mut self, done: usize) {
+        let now_secs = self.companion.turn_clock;
+        let busy = self.companion.speech.is_some()
+            || self.companion.tell.waiting.is_some()
+            || self.bus.companion_ask.is_some();
+        if done == 0
+            || busy
+            || !self.project.companion.enabled
+            || self.companion_voice_silenced(now_secs)
+        {
+            return;
+        }
+        // Not the note's own words: they may be nobody else's business.
+        let text = if done == 1 {
+            "Your timer is done."
+        } else {
+            "Your timers are done."
+        };
+        self.companion_speak_first(UnpromptedReason::OwnerTimer, text, now_secs);
+    }
+
     pub(super) fn companion_speech_context(&self, now_secs: f64) -> SpeechContext {
         let talk_policy = with_manners(self.session_id, |m| m.talk_policy);
         let game_running = self.builtin_game_active()

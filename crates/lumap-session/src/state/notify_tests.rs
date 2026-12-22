@@ -464,6 +464,76 @@ mod focus_tests {
     }
 }
 
+mod timers_done_tests {
+    use super::*;
+    use lumap_core::room_clock::Zone;
+    use lumap_sources::audio::mixer::{ClipDecoder, MixedAudioOut, BLOCK_FRAMES};
+    use std::sync::Arc;
+
+    /// A show at noon with the companion on, set to `policy`, and the room's sound.
+    fn show(policy: TalkPolicy) -> (Editor, Arc<MixedAudioOut>) {
+        let decoder: ClipDecoder = Arc::new(|_| Err("no files in this test".to_string()));
+        let out = Arc::new(MixedAudioOut::headless(decoder));
+        let mut e = Editor::new(demo_project(), None);
+        e.fixed_clock_secs = Some(12.0 * 3600.0);
+        e.project.companion.enabled = true;
+        e.project.companion.speak_audio = false;
+        e.use_room_mixer(Arc::clone(&out));
+        e.set_companion_talk_policy(policy);
+        (e, out)
+    }
+
+    /// Sets `timers` that are already due, lets the room's clock tick, and gives what is said.
+    fn timers_end(e: &mut Editor, timers: usize) -> Option<String> {
+        let wall = e.project.surfaces[0].id.clone();
+        for _ in 0..timers {
+            e.add_memory_pin(&wall, [0.5, 0.5], "Pasta", None, Some(1_000), None)
+                .unwrap();
+        }
+        e.tick_rule_clock_at(2_000.0, Some(Zone::fixed(0)), 0.0);
+        e.companion.speech.as_ref().map(|s| s.text.clone())
+    }
+
+    #[test]
+    fn a_timer_rings_whatever_is_chosen_and_is_spoken_of_only_now_and_then() {
+        for (policy, said) in [
+            (TalkPolicy::OnlyWhenAsked, None),
+            (TalkPolicy::NowAndThen, Some("Your timer is done.")),
+            (TalkPolicy::NeverSpeaks, None),
+        ] {
+            let (mut e, out) = show(policy);
+            assert_eq!(timers_end(&mut e, 1).as_deref(), said, "{policy:?}");
+            let _ = out.render_block(BLOCK_FRAMES);
+            assert_eq!(out.active_channels(), 1, "it rings: {policy:?}");
+        }
+        let (mut e, _out) = show(TalkPolicy::NowAndThen);
+        assert_eq!(
+            timers_end(&mut e, 2).as_deref(),
+            Some("Your timers are done.")
+        );
+    }
+
+    #[test]
+    fn a_timer_is_not_spoken_of_in_a_hush_or_over_an_answer() {
+        let (mut e, _out) = show(TalkPolicy::NowAndThen);
+        e.hush_companion(60.0, HushSource::CardButton);
+        assert_eq!(timers_end(&mut e, 1), None);
+        // The card's own button is a second hush, kept apart from the first.
+        let (mut e, _out) = show(TalkPolicy::NowAndThen);
+        e.companion.tell.quiet_until = Some(Instant::now() + Duration::from_secs(3600));
+        assert_eq!(timers_end(&mut e, 1), None);
+
+        let (mut e, _out) = show(TalkPolicy::NowAndThen);
+        e.apply_companion_command(lumap_core::companion::CompanionCommand::Say {
+            text: "It is noon.".into(),
+            mood: None,
+            duration: Some(60.0),
+            speak: Some(false),
+        });
+        assert_eq!(timers_end(&mut e, 1).as_deref(), Some("It is noon."));
+    }
+}
+
 mod second_screen_tests {
     use super::*;
     use lumap_core::companion::CompanionCommand;

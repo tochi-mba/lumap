@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [co-pilot.md, ../developers/companion.md]
 ---
 # AI Companion
@@ -62,6 +62,22 @@ keeps speaking via bubbles. On Windows, a helper that stops answering in the mid
 ended and started again by itself: the card says *The voice stopped answering and is being started
 again* for a moment, that line is skipped, and the next one is heard. A long line is given longer
 before the helper counts as stuck, so a long reply that is still being read out is never cut.
+
+## When it talks
+
+*When it talks*, on the card under the talk box, says how much you hear from it:
+
+| Choice | What it does |
+|---|---|
+| *Only when I talk to it* | It answers you and says nothing by itself. This is how it starts. |
+| *Now and then* | It also tells you when a wall note's timer is done, at most twice an hour, and once an hour for a week after you hush it twice in a row. |
+| *Never speaks* | It answers in its speech bubble, without a sound. A sentence it is saying stops at once. |
+
+A timer rings whichever you choose. *Now and then* stays silent while you have asked for quiet, in
+quiet hours, at night, in Focus, in a blackout, during a show or a game, and while the companion is
+answering or asking something. The choice holds until you open another show or close lumap. A
+program you connected can still make it say something, unless you choose *Never speaks*, which keeps
+that to the bubble.
 
 ## What it does by itself, and Undo tonight
 
@@ -154,9 +170,8 @@ the picture it gets:
   requests in the Companion card or Phone Remote (`put a clock on the wall`, `quiet for an hour`,
   `show only clock and companion`, `undo all that`) using `POST /api/companion/tell`. Hold an open
   palm in front of a camera (or tap *Quiet for an hour*) to hush spoken replies; tap *Hide the
-  ambient room pieces* or *Wake up* anytime. It speaks only when you talk to it; choosing that
-  yourself is planned, and so is always-on wake word capture, which waits on built-in speech
-  recognition. Speaker output pans
+  ambient room pieces* or *Wake up* anytime. Always-on wake word capture is planned; it waits on
+  built-in speech recognition. Speaker output pans
   horizontally to match the companion's position on the wall across stereo or surround outputs.
 - **Fast small-talk mind, memory, queue & daily budget.** When no outside AI is listening and
   Claude is set up under *Settings... > Companion / AI* (*Claude key*), small talk runs a light,
