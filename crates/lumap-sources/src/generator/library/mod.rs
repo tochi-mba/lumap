@@ -18,7 +18,7 @@ pub(super) fn render(
     pulse: AudioPulse,
 ) -> Option<Frame> {
     Some(match kind {
-        GeneratorKind::PaperDoor => paper_door::draw(t, c, color, pulse),
+        GeneratorKind::PaperDoor => paper_door::draw(t, c, color),
         _ => return None,
     })
 }

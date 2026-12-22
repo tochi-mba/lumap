@@ -16,15 +16,21 @@ docs/plans/untested/look-the-paper-door.md. Still to do, in this order:
    (`Cat::paw`), the shadow rule (`Cat::cast`) and tapering parts (`Bone`). Legs under a robe
    must not pass a place more than three times a second at the speed `flashes_per_second` holds.
    The name's blurb then says people.
-2. The one that comes to the paper in a quiet passage, and figures that sway to the music. Today
-   music only swings the cat's tail wider.
+2. The one that comes to the paper in a quiet passage, and figures that sway to the music, with
+   "Move with the music" on again. Today music changes nothing: the look is not given it. A
+   picture knows only one moment's pulse, and that falls to nothing in the silence between two
+   notes, so a tail that swung wider with it jumped, and lit the paper by it five times a second.
+   A sway has to follow something that never jumps.
 3. The dial, "How busy the house is" (default 0.4; at its low end only the cat and far figures).
-   It needs an arm in `GeneratorKind::dial`, one in `render_tuned`
-   (crates/lumap-sources/src/generator/helpers.rs), and the list in
-   `only_some_looks_have_a_dial_a_beginning_or_the_hour`.
+   It needs an arm in `GeneratorKind::dial`, one in `render_dialled`
+   (crates/lumap-sources/src/generator/library/mod.rs), the list in
+   `only_some_looks_have_a_dial_a_beginning_or_the_hour`, and the UI test that finds the dial by
+   its label.
 4. A hand that slides along the top of a panel now and then.
-5. The pages, the counts, the glossary entry, the changelog line, the measured frame time, and
-   renders looked at by a person.
+5. Fading in as empty lit paper. A look has no clock that starts when it is put up, so today the
+   paper is simply there, empty, and a cue's fade brings it up.
+6. The pages, the counts, the glossary entry, the changelog line, the measured frame time, and
+   renders looked at by a person (door, shelf and square). A card in `tryout/` for the real door.
 
 The rest of this file is the look as it was first asked for.
 

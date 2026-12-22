@@ -48,7 +48,6 @@ fn the_party_looks_place_generators_that_move_with_the_music() {
             "Wire cube",
             "Bauhaus grid",
             "CRT phosphor",
-            "The paper door",
             "Disco floor",
             "Kaleido",
             "Laser lissajous",

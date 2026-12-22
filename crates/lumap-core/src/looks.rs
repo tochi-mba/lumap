@@ -540,7 +540,7 @@ pub const LOOKS: &[Look] = &[
         kind: GeneratorKind::PaperDoor,
         color: [1.0, 0.86, 0.66, 1.0],
         speed: 1.0,
-        blend: BlendMode::Normal, audio_reactive: true,
+        blend: BlendMode::Normal, audio_reactive: false,
         blurb: "A door of lamplit paper with a cat walking past behind it. For a door or a tall panel.",
     },
     Look {

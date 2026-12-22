@@ -3,7 +3,7 @@
 
 use super::super::super::{render_live, render_sized, GeneratorSource};
 use super::*;
-use crate::FrameSource;
+use crate::{AudioPulse, FrameSource};
 use lumap_core::project::GeneratorKind;
 
 const WHITE: [f32; 4] = [1.0; 4];
@@ -61,7 +61,7 @@ fn the_paper_is_lit_well_under_white_in_a_black_lattice_at_any_shape() {
 fn the_same_moment_is_the_same_picture_whatever_was_drawn_between() {
     let first = render_sized(KIND, 5.0, WHITE, 90, 160);
     // More sizes than are kept, so the paper is worked out again.
-    for side in 30..36 {
+    for side in 30..32 + KEPT_SIZES as u32 {
         let _ = render_sized(KIND, 1.0, WHITE, side, side);
     }
     assert_eq!(render_sized(KIND, 5.0, WHITE, 90, 160), first);
@@ -93,7 +93,7 @@ fn a_planted_paw_stays_where_it_is_until_it_lifts() {
     let (mut lifts, mut under) = (0, 0.0);
     for i in 0..(3.0 * every(1.0) / step) as u32 {
         let t = f64::from(i) * step;
-        let (Some(now), Some(next)) = (visit(t, 1.0, 0.0), visit(t + step, 1.0, 0.0)) else {
+        let (Some(now), Some(next)) = (visit(t, 1.0), visit(t + step, 1.0)) else {
             continue;
         };
         let went = next.along - now.along;
@@ -122,11 +122,11 @@ fn a_planted_paw_stays_where_it_is_until_it_lifts() {
 
 #[test]
 fn it_stops_with_every_paw_down_and_looks_at_you() {
-    let cat = visit(7.9, 1.0, 0.0).unwrap();
+    let cat = visit(9.5, 1.0).unwrap();
     assert!(cat.along.abs() < 1e-9, "in the middle: {}", cat.along);
     assert_eq!(cat.look, 1.0);
     assert!(FEET.iter().all(|f| cat.paw(*f).1 < 1e-6));
-    assert_eq!(visit(2.0, 1.0, 0.0).unwrap().look, 0.0, "not as it walks");
+    assert_eq!(visit(2.0, 1.0).unwrap().look, 0.0, "not as it walks");
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn it_comes_in_and_leaves_out_of_sight() {
         let mut edges = 0;
         for i in 0..(6.0 * every(c.ax) / step) as u32 {
             let t = f64::from(i) * step;
-            let there = match (visit(t, c.ax, 1.0), visit(t + step, c.ax, 1.0)) {
+            let there = match (visit(t, c.ax), visit(t + step, c.ax)) {
                 (Some(last), None) => last,
                 (None, Some(first)) => first,
                 _ => continue,
@@ -150,13 +150,13 @@ fn it_comes_in_and_leaves_out_of_sight() {
         assert_eq!(edges, 11, "{w}x{h}");
         for slot in 1..6 {
             let seam = f64::from(slot) * every(c.ax);
-            assert_eq!(visit(seam - 1e-6, c.ax, 0.0), None, "nobody at {seam} s");
+            assert_eq!(visit(seam - 1e-6, c.ax), None, "nobody at {seam} s");
         }
     }
 }
 
 #[test]
-fn music_swings_the_tail_and_a_beat_changes_nothing() {
+fn music_and_its_beat_change_nothing() {
     let pulse = |bass: f32, beat_hit: f32| AudioPulse {
         env: 0.6,
         bass,
@@ -165,8 +165,9 @@ fn music_swings_the_tail_and_a_beat_changes_nothing() {
     };
     let at = |p: AudioPulse| render_live(KIND, 7.9, WHITE, 256, 256, p);
     let still = render_sized(KIND, 7.9, WHITE, 256, 256);
-    assert_ne!(at(pulse(0.5, 0.0)), still);
-    assert_eq!(at(pulse(0.5, 1.0)), at(pulse(0.5, 0.0)));
+    for (bass, beat_hit) in [(0.02, 0.0), (0.5, 0.0), (0.5, 1.0), (1.0, 1.0)] {
+        assert_eq!(at(pulse(bass, beat_hit)), still, "{bass}, {beat_hit}");
+    }
 }
 
 /// The most times in any one second a pixel gets brighter by a twentieth of full light, its
@@ -194,19 +195,23 @@ fn rises(lit: &[f32], rate: usize) -> usize {
 
 #[test]
 fn nowhere_does_it_brighten_more_than_three_times_a_second_at_any_speed() {
-    // Set far too fast, with loud music, as the show draws it: every pixel of the picture over
-    // the first two visits.
+    // Set as fast as any speed may be (it is drawn at the fastest it is let run), to loud notes
+    // with silence between them: every pixel of the picture over the first two visits.
     let (side, rate) = (64_u32, 30_usize);
     let mut g = GeneratorSource::new(KIND, 10.0, WHITE).with_audio_reactive(true);
     g.size = (side, side);
     let mut lit = vec![Vec::new(); (side * side) as usize];
     for i in 0..40 * rate {
-        let beat = (i as f32 / 10.0).fract();
-        g.set_audio_pulse(AudioPulse {
-            env: 1.0,
-            bass: 1.0,
-            beat_phase: beat,
-            beat_hit: 1.0 - beat,
+        let beat = (i as f32 / 6.0).fract();
+        g.set_audio_pulse(if beat < 0.5 {
+            AudioPulse {
+                env: 1.0,
+                bass: 1.0,
+                beat_phase: beat,
+                beat_hit: 1.0 - beat,
+            }
+        } else {
+            AudioPulse::QUIET
         });
         let f = g.frame(i as f64 / rate as f64).unwrap();
         for (place, p) in lit.iter_mut().zip(f.rgba.chunks_exact(4)) {
@@ -222,7 +227,8 @@ fn the_speed_is_held_where_four_legs_take_over_a_second_to_pass() {
     let fastest = f64::from(KIND.fastest_safe_speed());
     assert!((1.0..2.0).contains(&fastest), "{fastest}");
     let in_a_second = WALK * fastest;
-    assert!(in_a_second < FORE - HIND, "{in_a_second} a second");
-    // The tail, even to music, swings slower than the cat walks: it passes a place once.
+    // With a quarter to spare for the soft edges.
+    assert!(in_a_second < 0.75 * (FORE - HIND), "{in_a_second} a second");
+    // The tail swings slower than the cat walks: it passes a place once.
     assert!(2.0 * TAIL_SWING * TAU * TAIL_RATE < WALK);
 }

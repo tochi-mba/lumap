@@ -127,3 +127,61 @@ counts, the measured frame time and the renders. The to-do is rewritten to these
 
 **The paper door**: a door of warm lamplit paper in a dark wooden lattice, with a cat that walks
 past behind it, stops, looks at you and walks on.
+
+## Second reading
+
+Read whole on 2026-12-22 by someone who did not write it. Nothing was compiled or run. The look's
+arithmetic was copied into a small Python program outside the repository and its pictures and
+flashes counted there; that is evidence about the numbers, not a test of the Rust. Where this
+section and the ones above differ, this one is right.
+
+**Fixed**
+
+- `library/paper_door.rs`, `draw` and `visit`: the look no longer hears the music. The pulse falls
+  to nothing in the silence between two notes (`lumap-session/src/pulse.rs`, `SILENT`), so the
+  tail's swing jumped from wide to narrow and back at every note. In the Python copy, five to
+  eight brightenings a second beside the tail at four to six notes a second. It was a way from
+  `pulse` to brightness, and the test (steady music) could not see it. With it went the argument
+  in `library/mod.rs`, `audio_reactive: true` in `looks.rs` and the added name in the pinned list
+  in `looks_tests.rs`, which is again as it was. The to-do keeps the wish.
+- `library/paper_door.rs`, `WALK`: 0.16 is now 0.12. At 0.16 and speed 1.5 the soft edges of a far
+  cat's legs left almost nothing to spare: a fourth, faint brightening (2 % of full) forwards, and
+  a full fourth (5 %) in a few places backwards, which a project file can ask for. At 0.12 the
+  Python copy counts three at most, both ways, at four depths. A visit comes every 24 to 39 s on a
+  square.
+- `library/paper_door.rs`, `KEPT_SIZES`: 4 is now 12. With five shapes up at once the sheet would have been
+  worked out again for each, every frame.
+- `library/paper_door_tests.rs`: any pulse draws the picture of silence; the pixel test plays notes with
+  silence between them, set to speed 10; the speed test asks for a quarter to spare; the moment
+  the cat stands is 9.5 s; more sizes than are kept.
+- `project/flashing.rs`: the comment only. `todo/look-the-paper-door.md`: the fade-in, the dial's UI test,
+  the try-out card and the music are named as left, and the dial's arm is in `render_dialled`.
+
+**The shared flash table is still touched.** `Self::PaperDoor => 2.0` stays. A look is given a time and not
+its speed, so without the arm it runs at up to ten times its pace: to be safe there the cat would
+have to cross at 0.02 of the short side a second at speed 1. The tail would swing 3.5 times a
+second as well. What the arm does: `safe_speed` draws the look at 1.5 at most, either way.
+`GeneratorSource::new`, `configure` and a change of pattern all go through it, so the inspector
+(0 to 4), OSC, MIDI, cues and the lab (`/source/<id>/speed`, 0 to 10) and a project file do too.
+The inspector and `validate` also warn above 1.5. The table is defined as flashes of a quarter of the
+picture and this is a strip, so 2.0 is on the careful side of that definition; for one place it is
+right. Four legs take 0.26 / 0.12 = 2.2 s at speed 1 (1.85 a second), 1.44 s at speed 1.5. The
+only tests that loop over the table are the ones in `flashing.rs` and `flash_tests.rs`.
+
+**The four checks**
+
+1. FLASH: only the cat darkens a place and lights it again. Four legs in 1.44 s at the fastest: three
+   in any second at most. The tail swings 0.5 times a second there. The lamp moves 6 % in nine
+   seconds (six at speed 1.5). Music reaches nothing.
+2. WHITE: paper is at most 0.62 of full, the lamp's factor never over 1. The assert is at most 160
+   of 255 with a white tint at four shapes; the Python copy gives 146 to 156.
+3. EASING: the cat walks in and out past the frame and slows to stop, and nobody is there where one
+   visit gives way to the next. The paper itself does not fade in: left on the to-do.
+4. LOOPS: every test over `ALL` or `LOOKS` was read against it. The line the writer asked for in
+   `generator/looks.rs` is in `crew5/base` now. `xtask`'s count of looks and kinds in the docs is the lane's.
+
+**A build is most likely to reject:** nothing found. `cast(&self.body())` hands `&[Bone; 7]` to a closure whose
+argument is written `&[Bone]`: that coerces. The lock is held while a sheet is worked out, as
+`TimedLayer` in `helpers.rs` does. The tests' slowest is the pixel test (1200 pictures of 64 by 64).
+
+**Verdict:** ready for the proving lane, with a third reader on the flash arm.

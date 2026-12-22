@@ -7,18 +7,18 @@
 //! room is still on the paper too.
 //!
 //! Safe by how it is drawn: the paper never passes [`PAPER`] of full light; the lamp only stirs
-//! by a few hundredths; the beat changes nothing; and the cat comes in and leaves beyond the
+//! by a few hundredths; music changes nothing; and the cat comes in and leaves beyond the
 //! picture's edge. The one thing that darkens a place and lights it again is the cat, and the
 //! most often it does so is its four legs, one after another. All four pass a place only while
 //! the cat goes the distance from its hind feet to its fore feet, and
-//! `GeneratorKind::flashes_per_second` holds the speed so that this takes over a second.
+//! `GeneratorKind::flashes_per_second` holds the speed so that this takes nearly a second and a half.
 //!
 //! What it costs: the paper is worked out once for a size and kept; a frame draws each part of
 //! the cat into the pixels round it, and one multiplication a pixel for the rest.
 
 use super::super::canvas::{cover, smoothstep, Canvas};
 use super::super::{hash, scratch, value_noise};
-use crate::{AudioPulse, Frame};
+use crate::Frame;
 use std::f64::consts::{PI, TAU};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -32,8 +32,9 @@ const PANES: (f64, f64) = (3.0, 3.5);
 /// square measure.
 const BAR: f64 = 0.007;
 const FRAME: f64 = 0.02;
-/// How many sizes of paper are kept: a door, its tile in the Library, and a spare or two.
-const KEPT_SIZES: usize = 4;
+/// How many sizes of paper are kept: a room of doors and panels, each of its own shape, and the
+/// tile in the Library. With fewer than are up at once each would be worked out every frame.
+const KEPT_SIZES: usize = 12;
 
 /// How far the cat is from the paper on the way to the lamp (0 the paper, 1 the lamp): the
 /// nearest and the furthest it walks.
@@ -45,8 +46,10 @@ const LAMP_HIGH: f64 = 0.06;
 /// How high the floor is over the picture's bottom edge.
 const SILL: f64 = 0.04;
 
-/// How fast the cat walks at speed 1, in the square measure a second.
-const WALK: f64 = 0.16;
+/// How fast the cat walks at speed 1, in the square measure a second. Slow enough that at the
+/// fastest speed it is drawn at its four legs take well over a second to pass a place: the soft
+/// edges of a far cat's shadow bring them closer together than its feet are.
+const WALK: f64 = 0.12;
 /// How long it takes to stop or to set off, and how long it stands.
 const RAMP: f64 = 0.8;
 const PAUSE: f64 = 3.6;
@@ -146,9 +149,8 @@ fn walked(since: f64, to_stop: f64) -> (f64, f64) {
     (far, since - arrive)
 }
 
-/// The cat at `t` on a picture `ax` times its short side wide, if it is about. `music` is how
-/// much music there is, 0 to 1: its tail swings wider to it.
-fn visit(t: f64, ax: f64, music: f64) -> Option<Cat> {
+/// The cat at `t` on a picture `ax` times its short side wide, if it is about.
+fn visit(t: f64, ax: f64) -> Option<Cat> {
     let slot = (t / every(ax)).floor() as i64;
     let roll = |n: i64| hash(slot, 211, n);
     // The first visit starts at once, close to the paper and through the middle: it is what a
@@ -181,7 +183,7 @@ fn visit(t: f64, ax: f64, music: f64) -> Option<Cat> {
         way,
         depth,
         look: turned * (1.0 - back),
-        tail: TAIL_SWING * (1.0 + music) * (TAU * TAIL_RATE * t).sin(),
+        tail: TAIL_SWING * (TAU * TAIL_RATE * t).sin(),
     })
 }
 
@@ -404,13 +406,13 @@ impl Sheet {
 }
 
 /// Draws the paper door at `t` (seconds on the look's own clock), its lamp tinted `color`.
-/// While music plays the cat's tail swings twice as wide; the beat itself changes nothing.
-pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    // Whether there is music, and not how loud it is: heard softly, as a look held to a safe
-    // speed hears it, music is music too.
-    let music = smoothstep(0.0, 0.05, f64::from(pulse.bass));
+///
+/// It is not given the music. A picture is drawn from one moment's pulse, and that falls to
+/// nothing between two notes with silence between them: whatever moved by it would jump there
+/// and back at every note, and light the paper round it more than three times a second.
+pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
     let sheet = Sheet::kept(&c);
-    let cat = visit(t, c.ax, music);
+    let cat = visit(t, c.ax);
     let dark = cat.map_or(0.0, |cat| cat.dark());
     let shadow = Arc::new(cat.map_or_else(|| c.layer(), |cat| cat.shadow(&c)));
     let lamp = 1.0 - STIR + STIR * (0.7 * t).sin();
