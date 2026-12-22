@@ -3,6 +3,8 @@
 //! is the Layers list's own (`surface_context_menu`) with the quick warp operations above it.
 //! Every edit goes through the editor, one undo step each.
 
+pub mod snap_preview;
+
 use super::canvas::{CanvasState, CanvasView, Tool};
 use super::handles::{self, Handle, Mapping, GRAB_RADIUS};
 use super::panels::missing::{self, Step, Want};
@@ -202,6 +204,8 @@ pub fn projector(
             Target::Empty { at } => empty_menu(ui, editor, state, output, at, scan),
         }
     });
+    let painter = ui.painter_at(response.rect);
+    state.ghost.drawn += snap_preview::paint(&painter, map, output);
 }
 
 /// The right-click menus of the whole-room view: a surface's menu, or the views and snapping.
@@ -320,7 +324,7 @@ pub fn bend(editor: &mut Editor, id: &str) {
     }
 }
 
-/// *Snap to edges*, in the words of the inspector's *Fit to scan* menu.
+/// *Snap to edges*, in the words of the inspector's *Fit to scan* menu, with what it would do.
 fn snap_item(ui: &mut egui::Ui, editor: &mut Editor, id: &str, s: &Surface) {
     let Some((_, label, hint)) = FIT_ITEMS.iter().find(|(f, _, _)| *f == Fit::SnapToEdges) else {
         return;
@@ -336,13 +340,7 @@ fn snap_item(ui: &mut egui::Ui, editor: &mut Editor, id: &str, s: &Surface) {
     } else {
         None
     };
-    let r = missing::waiting(
-        ui,
-        why_not.is_none(),
-        egui::Button::new(*label),
-        why_not.unwrap_or_default(),
-    )
-    .on_hover_text(*hint);
+    let r = snap_preview::button(ui, editor, s, why_not, (*label, *hint));
     if r.clicked() {
         if let Err(why) = editor.snap_surface_to_edges(id, None) {
             editor.problem(why);

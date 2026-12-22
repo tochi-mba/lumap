@@ -8,7 +8,61 @@ use lumap_core::warp::{Quad, WarpKind};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+/// What the last *Snap to edges* did, for the surface's card.
+pub(super) struct LastSnap {
+    surface: String,
+    /// The shape it left and how many undo steps there were: once either changes the words
+    /// are old.
+    warp: WarpKind,
+    steps: usize,
+    words: String,
+}
+
 impl Editor {
+    /// What [`Editor::snap_surface_to_edges`] would do to surface `id` now, with nothing
+    /// changed; an error with the reason when the surface cannot be snapped at all.
+    pub fn foresee_snap(&self, id: &str, reach: Option<f64>) -> Result<EdgeSnap, String> {
+        if self.show_mode {
+            return Err("Leave show mode to change the surfaces.".into());
+        }
+        let surface = self
+            .project
+            .surface(id)
+            .ok_or_else(|| format!("No surface {id}."))?;
+        if surface.locked {
+            return Err(format!("{id} is locked. Unlock it to snap it to edges."));
+        }
+        if matches!(surface.warp, WarpKind::Bezier(_)) {
+            return Err(format!(
+                "{id} is curved: only four-corner surfaces snap to edges."
+            ));
+        }
+        if self.draws_the_room(surface) {
+            return Err(format!(
+                "{id} draws the whole room, so its corners do nothing."
+            ));
+        }
+        let scan = self
+            .scans
+            .get(&surface.output)
+            .ok_or_else(|| format!("{} has no room scan yet.", surface.output))?;
+        crate::scan::surface::snap_surface_to_edges(&scan, surface, reach)
+            .ok_or_else(|| format!("The scan of {} cannot place {id}.", surface.output))
+    }
+
+    /// What the last *Snap to edges* did to surface `id`, until the surface or the show is
+    /// changed again.
+    #[must_use]
+    pub fn snapped_words(&self, id: &str) -> Option<&str> {
+        let last = self.last_snap.as_ref().filter(|l| l.surface == id)?;
+        let still = self.history.undo_len() == last.steps
+            && self
+                .project
+                .surface(id)
+                .is_some_and(|s| s.warp == last.warp);
+        still.then_some(last.words.as_str())
+    }
+
     /// Puts each side of a four-corner surface on the edge its projector's scan shows for it,
     /// as one undo step, and says which sides it left alone and why. A surface that is on its
     /// edges already is good news and changes nothing; one where the scan tells of no side is
@@ -19,34 +73,8 @@ impl Editor {
         id: &str,
         reach: Option<f64>,
     ) -> Result<EdgeSnap, String> {
-        if self.show_mode {
-            return Err("Leave show mode to change the surfaces.".into());
-        }
-        let surface = self
-            .project
-            .surface(id)
-            .cloned()
-            .ok_or_else(|| format!("No surface {id}."))?;
-        if surface.locked {
-            return Err(format!("{id} is locked. Unlock it to snap it to edges."));
-        }
-        if matches!(surface.warp, WarpKind::Bezier(_)) {
-            return Err(format!(
-                "{id} is curved: only four-corner surfaces snap to edges."
-            ));
-        }
-        if self.draws_the_room(&surface) {
-            return Err(format!(
-                "{id} draws the whole room, so its corners do nothing."
-            ));
-        }
-        let scan = self
-            .scans
-            .get(&surface.output)
-            .ok_or_else(|| format!("{} has no room scan yet.", surface.output))?;
-        let snap = crate::scan::surface::snap_surface_to_edges(&scan, &surface, reach)
-            .ok_or_else(|| format!("The scan of {} cannot place {id}.", surface.output))?;
-        if snap.moved() + snap.right() == 0 {
+        let snap = self.foresee_snap(id, reach)?;
+        if !snap.tells() {
             return Err(format!("{id}: {}", snap.words()));
         }
         if snap.moved() > 0 {
@@ -60,6 +88,12 @@ impl Editor {
                 }
             });
         }
+        self.last_snap = self.project.surface(id).map(|s| LastSnap {
+            surface: id.to_string(),
+            warp: s.warp.clone(),
+            steps: self.history.undo_len(),
+            words: snap.words(),
+        });
         self.status = format!("{id}: {}", snap.words());
         Ok(snap)
     }

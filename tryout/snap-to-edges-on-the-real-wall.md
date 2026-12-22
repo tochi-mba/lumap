@@ -31,8 +31,9 @@ Takes about 15 minutes. Do not look into the projector's lens when you go to the
    on every side that was moved.
 3. Press **Snap to edges** again. *See:* *Already on the edges*, and nothing moves.
 4. Press `Ctrl+Z` until the surface is where it started. *See:* one press takes the snap back.
-5. Right-click the surface on the door and choose **Snap to edges** from that menu. *See:*
-   which sides it moved. Where the door and its frame are as likely, that side stays, and the
+5. Right-click the surface on the door and point at **Snap to edges** in that menu. *See:* its
+   name says how many sides will move, and the canvas shows them dashed. The wall shows nothing
+   new. Press it. *See:* the same sides moved. Where the door and its frame are as likely, that side stays, and the
    line says so.
 6. Do the same with the surface on bare wall. *See:* nothing moves, and it says why.
 7. Press **Look closer**, then **Snap to edges** on the first surface again. Compare on the
@@ -50,6 +51,7 @@ Takes about 15 minutes. Do not look into the projector's lens when you go to the
 
 - A side moved onto the wrong edge (the door, not its frame) without a word.
 - A line that says *Moved* for a side that is plainly off on the wall.
+- Sides that stay although you see their edge plainly: note how many moved and how many should have.
 - Note: a photo of the wall before and after, the line word for word, how far the camera is
   from the wall, and the newest log in `%LOCALAPPDATA%\lumap\logs`.
 

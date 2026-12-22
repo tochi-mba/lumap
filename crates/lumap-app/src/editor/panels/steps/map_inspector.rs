@@ -227,6 +227,9 @@ fn surface_transform_tab(
     appearance(ui, editor, id, surface);
     super::media_fit::picture_shape(ui, editor, state, id, surface);
     super::surface_shape::shape_section(ui, editor, state, id, surface);
+    if let Some(words) = editor.snapped_words(id) {
+        ui.add(egui::Label::new(RichText::new(words).small()).wrap());
+    }
 
     crate::theme::section_header(ui, "Arrange");
     ui.horizontal_wrapped(|ui| {

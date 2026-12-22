@@ -71,6 +71,74 @@ fn one_press_moves_the_sides_says_so_and_one_undo_takes_it_back() {
 }
 
 #[test]
+fn a_press_is_foreseen_without_a_change_and_told_until_the_next_one() {
+    let mut editor = drawn(3);
+    let (before, steps) = (warp(&editor), editor.history.undo_len());
+    let ahead = editor.foresee_snap("wall-left", None).unwrap();
+    assert_eq!(ahead.ahead(), "all 4 sides will move");
+    // Drawn 3 camera pixels too small: about 8 projector pixels on every side.
+    assert!(
+        ahead.by.iter().all(|d| (2.0..12.0).contains(d)),
+        "{ahead:?}"
+    );
+    assert_eq!(warp(&editor), before);
+    assert_eq!(editor.history.undo_len(), steps);
+    assert_eq!(editor.snapped_words("wall-left"), None);
+
+    let done = editor.snap_surface_to_edges("wall-left", None).unwrap();
+    assert_eq!(done, ahead, "what was foreseen is what happens");
+    let words = "Moved all 4 sides. Undo puts it back.";
+    assert_eq!(editor.snapped_words("wall-left"), Some(words));
+    assert_eq!(editor.snapped_words("another"), None);
+    assert!(editor.undo());
+    assert_eq!(editor.snapped_words("wall-left"), None);
+}
+
+#[test]
+fn the_forecast_names_the_sides_how_far_they_go_and_why_others_stay() {
+    let (moved, right) = (SideSnap::Moved, SideSnap::Right);
+    let none = SideSnap::Left(Kept::NoEdge);
+    let two = SideSnap::Left(Kept::TwoEdges);
+    let says = |sides| {
+        let snap = EdgeSnap {
+            corners: [[0.0; 2]; 4],
+            sides,
+            by: [4.0, 7.25, 0.0, 1.5],
+            names: ["top", "right side", "bottom", "left side"],
+        };
+        (snap.ahead(), snap.forecast())
+    };
+    let said = |ahead: &str, forecast: &str| (ahead.to_string(), forecast.to_string());
+    assert_eq!(
+        says([moved, two, right, moved]),
+        said(
+            "2 sides will move",
+            "Moves the top by 4.0 px and the left side by 1.5 px. 1 side is on its edge \
+             already. The right side stays: two edges there are as likely."
+        )
+    );
+    assert_eq!(
+        says([right, none, none, right]),
+        said(
+            "no side will move",
+            "2 sides are on their edges already. The right side and the bottom stay: no clear \
+             edge there."
+        )
+    );
+    assert_eq!(
+        says([none; 4]),
+        said(
+            "nothing to snap to",
+            "All 4 sides stay: no clear edge there."
+        )
+    );
+    assert_eq!(
+        says([right; 4]),
+        said("already on the edges", "Already on the edges.")
+    );
+}
+
+#[test]
 fn what_cannot_be_snapped_says_why_and_stays() {
     let mut editor = drawn(3);
     let before = warp(&editor);
@@ -101,6 +169,7 @@ fn the_words_name_the_sides_and_the_reasons() {
         EdgeSnap {
             corners: [[0.0; 2]; 4],
             sides,
+            by: [0.0; 4],
             names: names(&square),
         }
         .words()

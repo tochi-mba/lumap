@@ -40,3 +40,5 @@ Review 2026-12-22 (list review): the sections from here to the docs list were ad
 ## Docs & ADRs to update
 
 - docs/rig/scan.md where Snap to edges is explained.
+
+Note (2026-12-22, crew4-snap): Written 2026-12-22, not built or run: see docs/plans/untested/snap-to-edges-shows-what-it-will-do.md

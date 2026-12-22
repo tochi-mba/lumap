@@ -51,7 +51,11 @@ photo is burnt out or stops there, when the scan read too little, and when the o
 already. "Already on the edges" means there is nothing to do. One Undo takes it back. The camera
 cannot place an edge finer than about one of its own pixels: with a camera far away that is several
 projector pixels, so do the last bit with the arrow keys, or press *Look closer* first. The same item is in
-the menu of a right-click on the surface.
+the menu of a right-click on the surface. There it says before you press how many sides will move
+("Snap to edges: 2 sides will move"). Point at it and the canvas shows those sides dashed at their new
+place, with "stays" on the others, and the tooltip says how many projector pixels each one goes. It is
+greyed out, with the reason, when the photo tells of no side. Afterwards the surface's *Transform* tab
+keeps the line that says what was done, until you change something else.
 
 The inspector warns whenever an
 unreached shadow sits right beside one of the surface's edges

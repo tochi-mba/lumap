@@ -209,7 +209,8 @@ fn a_surface_is_snapped_to_edges_from_its_menu_which_waits_for_a_scan() {
     let steps = h.state().editor.history.undo_len();
     let centre = on_canvas(&h, Vec2::new(0.5, 0.5));
     right_click_at(&mut h, centre);
-    item(&mut h, SNAP);
+    // Once there is a scan the item says what it would do.
+    item(&mut h, "Snap to edges: all 4 sides will move");
     assert_eq!(
         h.state().editor.status,
         "wall-left: Moved all 4 sides. Undo puts it back."
@@ -219,10 +220,82 @@ fn a_surface_is_snapped_to_edges_from_its_menu_which_waits_for_a_scan() {
 
     let centre = on_canvas(&h, Vec2::new(0.5, 0.5));
     right_click_at(&mut h, centre);
-    item(&mut h, SNAP);
+    item(&mut h, "Snap to edges: already on the edges");
     assert_eq!(h.state().editor.status, "wall-left: Already on the edges.");
     h.state_mut().editor.undo();
     assert_eq!(surface_warp(&h, "wall-left"), rough);
+}
+
+/// How many outlines and sides the canvas has drawn ahead of a press.
+fn drawn(h: &Harness<'static, LumapApp>) -> usize {
+    h.state().canvas.ghost.drawn
+}
+
+#[test]
+fn snap_to_edges_is_drawn_before_the_press_and_the_card_says_what_it_did() {
+    const AHEAD: &str = "Snap to edges: all 4 sides will move";
+    const DONE: &str = "Moved all 4 sides. Undo puts it back.";
+    let _settings = settings_guard();
+    let mut h = on_map();
+    let rough = scan_with_rectangle(&mut h, 3);
+    h.state_mut().editor.set_warp("wall-left", rough.clone());
+    h.state_mut().editor.commit();
+    settle(&mut h);
+    let steps = h.state().editor.history.undo_len();
+    let centre = on_canvas(&h, Vec2::new(0.5, 0.5));
+    right_click_at(&mut h, centre);
+    assert_eq!(drawn(&h), 0, "nothing is pointed at yet");
+
+    h.get_all_by_label(AHEAD).last().unwrap().hover();
+    settle(&mut h);
+    assert_eq!(drawn(&h), 4, "every side at its new place");
+    // Another item takes it off again, and the keyboard's focus brings it back.
+    h.get_all_by_label(COPY).last().unwrap().hover();
+    settle(&mut h);
+    assert_eq!(drawn(&h), 0);
+    h.get_all_by_label(AHEAD).last().unwrap().focus();
+    settle(&mut h);
+    assert_eq!(drawn(&h), 4);
+    assert_eq!(
+        surface_warp(&h, "wall-left"),
+        rough,
+        "looking moves nothing"
+    );
+    assert_eq!(h.state().editor.history.undo_len(), steps);
+
+    item(&mut h, AHEAD);
+    assert_eq!(drawn(&h), 0);
+    assert_ne!(surface_warp(&h, "wall-left"), rough);
+    click(&mut h, "Transform");
+    assert!(h.query_by_label(DONE).is_some(), "the card says it");
+    h.state_mut().editor.undo();
+    settle(&mut h);
+    assert_eq!(surface_warp(&h, "wall-left"), rough);
+    assert!(h.query_by_label(DONE).is_none(), "it is no longer so");
+}
+
+#[test]
+fn snap_to_edges_is_greyed_out_with_the_reason_when_no_edge_is_near() {
+    let _settings = settings_guard();
+    let mut h = on_map();
+    let warp = scan_with_rectangle(&mut h, 3);
+    h.state_mut().editor.set_warp("wall-left", warp);
+    h.state_mut().editor.commit();
+    // The same wall, plain grey.
+    let plain = crate::editor::wall::tests::leaning_scan("left");
+    h.state_mut().editor.scans.put(plain);
+    settle(&mut h);
+    let centre = on_canvas(&h, Vec2::new(0.5, 0.5));
+    right_click_at(&mut h, centre);
+    let greyed = h
+        .get_all_by_label("Snap to edges: nothing to snap to")
+        .last()
+        .unwrap();
+    assert!(greyed.accesskit_node().is_disabled());
+    assert_eq!(
+        greyed.accesskit_node().description().as_deref(),
+        Some("All 4 sides stay: no clear edge there.")
+    );
 }
 
 /// The demo with "left" on the first display, in Rig's stage.

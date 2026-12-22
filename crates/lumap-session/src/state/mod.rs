@@ -218,6 +218,8 @@ pub struct Editor {
     pub identify_until: Option<Instant>,
     /// Additional surfaces selected with Shift-click (the primary is in `selection`).
     pub extra_selected: Vec<String>,
+    /// What the last *Snap to edges* did ([`Editor::snapped_words`]).
+    last_snap: Option<objects_layout::LastSnap>,
     /// An action waiting for the user to decide about unsaved changes.
     pub pending: Option<Pending>,
     /// Handles are drawn on the output windows while editing.
@@ -557,6 +559,7 @@ impl Editor {
             borrow: crate::borrow_ring::Borrow::default(),
             identify_until: None,
             extra_selected: Vec::new(),
+            last_snap: None,
             pending: None,
             edit_on_wall: true,
             cues: CueRunner::default(),
