@@ -2,6 +2,7 @@
 //! music's [`AudioPulse`] on a canvas of any shape. A new look adds its file, its `mod` line
 //! and its arm in [`render`] here, and nothing else in this folder's parent.
 
+mod loudspeaker_door;
 mod mirror_ball_spots;
 mod the_lift;
 mod wheels_that_turn;
@@ -23,6 +24,7 @@ pub(super) fn render(
         GeneratorKind::WheelsThatTurn => wheels_that_turn::draw(t, c, color, pulse),
         GeneratorKind::MirrorBallSpots => mirror_ball_spots::draw(t, c, color, pulse),
         GeneratorKind::TheLift => the_lift::draw(t, c, color, pulse),
+        GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, None),
         _ => return None,
     })
 }
@@ -38,9 +40,10 @@ pub(super) fn render_dialled(
     pulse: AudioPulse,
     dial: Option<f32>,
 ) -> Option<Frame> {
-    // No look here has a dial yet: the first replaces this with a `match kind` like `render`'s.
-    let _ = (kind, t, c, color, pulse, dial);
-    None
+    Some(match kind {
+        GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, dial),
+        _ => return None,
+    })
 }
 
 /// Renders a look of this folder that is told something besides the time, the tint and the

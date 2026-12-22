@@ -135,6 +135,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::LoudspeakerDoor => Some(Dial {
+                label: "How far the cones move",
+                range: (0.0, 1.0),
+                default: 0.6,
+                whole: false,
+            }),
             _ => None,
         }
     }
@@ -164,7 +170,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 66] = [
+    pub const ALL: [Self; 67] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -227,6 +233,7 @@ impl GeneratorKind {
         Self::SolarNebula,
         Self::InkFlow,
         Self::LissajousLaser,
+        Self::LoudspeakerDoor,
         Self::CherryDrift,
         Self::AutumnLanterns,
         Self::FrostCrystal,
@@ -292,9 +299,11 @@ impl GeneratorKind {
             | Self::HearthEmbers
             | Self::SolarNebula
             | Self::InkFlow => GeneratorCategory::Nature,
-            Self::Disco | Self::Kaleidoscope | Self::LissajousLaser | Self::MirrorBallSpots => {
-                GeneratorCategory::Party
-            }
+            Self::Disco
+            | Self::Kaleidoscope
+            | Self::LissajousLaser
+            | Self::MirrorBallSpots
+            | Self::LoudspeakerDoor => GeneratorCategory::Party,
             Self::Hearts | Self::Candle => GeneratorCategory::Romance,
             Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
                 GeneratorCategory::Seasonal
@@ -368,6 +377,7 @@ impl GeneratorKind {
             Self::SolarNebula => "Solar nebula",
             Self::InkFlow => "Ink flow",
             Self::LissajousLaser => "Laser lissajous",
+            Self::LoudspeakerDoor => "The door is a loudspeaker",
             Self::CherryDrift => "Cherry blossoms",
             Self::AutumnLanterns => "Sky lanterns",
             Self::FrostCrystal => "Frost crystal",

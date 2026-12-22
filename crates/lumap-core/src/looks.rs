@@ -639,6 +639,14 @@ pub const LOOKS: &[Look] = &[
         blend: BlendMode::Screen, audio_reactive: true,
         blurb: "What a turning mirror ball throws: soft spots of warm light sweeping slowly over a wall or a door.",
     },
+    Look {
+        name: "The door is a loudspeaker",
+        kind: GeneratorKind::LoudspeakerDoor,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: true,
+        blurb: "The door turns into a stack of speakers and the cones move with the bass. For a door or a cupboard front.",
+    },
     Look { name: "Anniversary", kind: GeneratorKind::Hearts, color: [1.0, 0.35, 0.55, 1.0], speed: 1.0, blend: BlendMode::Screen, audio_reactive: false, blurb: "Soft hearts drifting up the wall, beating together. For an anniversary or a first dance." },
     Look { name: "Candlelight", kind: GeneratorKind::Candle, color: [1.0, 0.62, 0.28, 1.0], speed: 1.0, blend: BlendMode::Add, audio_reactive: false, blurb: "One tapered candle flame in a soft warm halo, flickering slowly. For a dinner table or an alcove." },
     Look {
