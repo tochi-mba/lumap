@@ -41,7 +41,9 @@ use lumap_core::notice_manners::Shows;
 use lumap_core::project::SourceKind;
 use lumap_core::rules::{Notification, RuleEvent, RuleTrigger};
 use lumap_core::words::count;
-use lumap_sources::live_input::notices::{self, NoticeFeed, Picture};
+#[cfg(test)]
+use lumap_sources::live_input::notices;
+use lumap_sources::live_input::notices::{NoticeFeed, Picture};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};

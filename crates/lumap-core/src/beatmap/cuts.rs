@@ -149,7 +149,7 @@ impl SongBeat {
         let mut starts: Vec<(SongPart, bool)> = self.parts.iter().map(|p| (*p, false)).collect();
         let mut moved = Vec::new();
         for cut in &old.moved_cuts {
-            if !cut.heard.is_finite() || !(cut.to >= SAME && cut.to <= end - SAME) {
+            if !(cut.heard.is_finite() && cut.to >= SAME && cut.to <= end - SAME) {
                 continue;
             }
             let told = (1..starts.len())

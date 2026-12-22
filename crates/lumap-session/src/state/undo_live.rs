@@ -15,7 +15,7 @@
 
 use super::rule_steps::carry_restarts;
 use super::Editor;
-use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::project::Project;
 use std::collections::HashSet;
 
@@ -193,6 +193,7 @@ fn capitalised(words: &str) -> String {
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
+    use lumap_core::params::ParamValue;
     use lumap_core::project::{demo_project, SourceKind};
 
     const LOGO: &str = "/surface/logo/opacity";

@@ -90,6 +90,7 @@ impl Versions {
     }
 
     /// True while a thread is making a copy.
+    #[cfg(test)]
     #[must_use]
     pub fn busy(&self) -> bool {
         self.0.busy.load(Ordering::SeqCst) > 0

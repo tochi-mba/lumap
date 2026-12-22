@@ -4,7 +4,7 @@
 
 use super::notify::with_manners_mut;
 use super::Editor;
-use lumap_core::show_clock::{sooner, stood_for, LONGEST_FRAME};
+use lumap_core::show_clock::{stood_for, LONGEST_FRAME};
 
 impl Editor {
     /// How far the song that sounds has played on since the last frame, in seconds. `None` while

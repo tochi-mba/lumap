@@ -74,7 +74,7 @@ impl Editor {
     }
 
     /// Undo the latest edit and reconcile all derived runtime state with the restored project.
-    /// What was changed live since stays as it is (see [`super::undo_live`]).
+    /// What was changed live since stays as it is (see `undo_live.rs`).
     pub fn undo(&mut self) -> bool {
         if self.wipe_is_newest() {
             // Paint is part of what a show plays, not of what it is: its wipe can be undone live.
