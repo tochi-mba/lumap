@@ -329,19 +329,21 @@ impl RemoteAuth {
         ct_eq(candidate.trim().as_bytes(), self.token.as_bytes())
     }
 
-    /// Check and account for a PIN atomically across all request workers.
+    /// Check and account for a PIN atomically across all request workers. The error is how long
+    /// this phone waits before its next try is looked at.
     pub(super) fn pair_pin(
         &self,
         phone: std::net::IpAddr,
         candidate: &str,
         now: Instant,
-    ) -> Result<bool, ()> {
-        let mut state = self.pairing.lock().map_err(|_| ())?;
+    ) -> Result<bool, Duration> {
+        let mut state = self.pairing.lock().map_err(|_| PAIR_WINDOW)?;
         state.phones.retain(|_, a| {
             now.saturating_duration_since(a.last) < Duration::from_mins(15) || a.blocked(now)
         });
-        if state.phones.get(&phone).is_some_and(|a| a.blocked(now)) {
-            return Err(());
+        let waits = state.phones.get(&phone).and_then(|a| a.blocked_until);
+        if let Some(until) = waits.filter(|until| now < *until) {
+            return Err(until.saturating_duration_since(now));
         }
         if ct_eq(candidate.trim().as_bytes(), state.pin.as_bytes()) {
             state.phones.remove(&phone);
@@ -371,9 +373,9 @@ impl RemoteAuth {
         state.total += 1;
         if state.total >= 10 {
             let mut bytes = [0; 4];
-            getrandom::fill(&mut bytes).map_err(|_| ())?;
+            getrandom::fill(&mut bytes).map_err(|_| PAIR_WINDOW)?;
             let offset = 1 + u32::from_le_bytes(bytes) % 999_999;
-            let old = state.pin.parse::<u32>().map_err(|_| ())?;
+            let old = state.pin.parse::<u32>().map_err(|_| PAIR_WINDOW)?;
             state.pin = format!("{:06}", (old + offset) % 1_000_000);
             state.total = 0;
         }
@@ -546,13 +548,9 @@ pub(super) fn handle_pair(
         Some(pin) => match auth.pair_pin(phone, pin, now) {
             Ok(true) => Some(RemoteRole::Full),
             Ok(false) => None,
-            Err(()) => {
-                return (
-                    429,
-                    "application/json",
-                    r#"{"error":"Too many pairing attempts. Wait before trying again."}"#.into(),
-                    None,
-                )
+            Err(left) => {
+                let secs = u64::try_from(left.as_millis().div_ceil(1000)).unwrap_or(u64::MAX);
+                return super::phones::too_many_wrong_pins(secs);
             }
         },
         None => parsed.token.as_deref().and_then(|t| auth.role_of_token(t)),

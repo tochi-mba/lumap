@@ -4,7 +4,8 @@
 use super::auth::{self, handle_pair, RemoteAuth};
 use super::crowd::{handle_crowd_route, CrowdRouteAction};
 use super::phones::{
-    apple_touch_icon_png, handle_phones_http, manifest_icon_512_png, KnownPhoneSummary, PhoneStore,
+    apple_touch_icon_png, handle_phones_http, manifest_icon_512_png, too_many_wrong_pins,
+    KnownPhoneSummary, PhoneStore, PinFrom, PinRefusal, PHONES_FULL,
 };
 use super::roles::RemoteRole;
 use super::room_walk::{handle_room_walk_route, RoomWalkAction};
@@ -250,8 +251,11 @@ struct PinNameBody {
 }
 
 /// Handles `POST /api/pair`, checking single-use 10-minute phone role PINs before session PIN/tokens.
+///
+/// The two kinds of PIN count wrong ones apart: a phone that waits before its next role PIN is
+/// told so, but is still let in by the session's own PIN or a token.
 pub(super) fn handle_pair_with_phones(
-    phone_ip: std::net::IpAddr,
+    from: PinFrom,
     auth: &RemoteAuth,
     phones: &PhoneStore,
     allowed: bool,
@@ -259,10 +263,11 @@ pub(super) fn handle_pair_with_phones(
     secure_cookie: bool,
     now: u64,
 ) -> (u16, &'static str, String, Option<String>) {
+    let mut wait = None;
     if allowed {
         if let Ok(parsed) = serde_json::from_str::<PinNameBody>(body) {
             if let Some(pin) = parsed.pin.as_deref() {
-                match phones.redeem_pin(pin, parsed.name.as_deref(), now, secure_cookie) {
+                match phones.redeem_pin(from, pin, parsed.name.as_deref(), now, secure_cookie) {
                     Ok((phone, _tok, set_cookie)) => {
                         let reply = serde_json::json!({
                             "ok": true,
@@ -274,16 +279,21 @@ pub(super) fn handle_pair_with_phones(
                     }
                     // A right PIN that would remember one phone too many: say so, rather
                     // than the session PIN's "invalid pin" the page would show otherwise.
-                    Err(why) if why == super::phones::PHONES_FULL => {
-                        let reply = serde_json::json!({ "error": why }).to_string();
+                    Err(PinRefusal::PhonesFull) => {
+                        let reply = serde_json::json!({ "error": PHONES_FULL }).to_string();
                         return (503, "application/json", reply, None);
                     }
-                    Err(_) => {}
+                    Err(PinRefusal::Wait { secs }) => wait = Some(secs),
+                    Err(PinRefusal::Wrong) => {}
                 }
             }
         }
     }
-    handle_pair(phone_ip, auth, allowed, body)
+    let answer = handle_pair(from.address(), auth, allowed, body);
+    match wait {
+        Some(secs) if answer.0 != 200 => too_many_wrong_pins(secs),
+        _ => answer,
+    }
 }
 
 /// Serves `/api/phones` and `/api/phones/*` endpoints via [`PhoneStore`].

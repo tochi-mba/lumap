@@ -43,7 +43,10 @@ fn pair(e: &Editor, name: &str) -> Who {
         .as_secs();
     let store = e.phone_store();
     let pin = store.issue_role_pin(RemoteRole::Full, now);
-    let (phone, _, _) = store.redeem_pin(&pin.pin, Some(name), now, false).unwrap();
+    let from = lumap_control::web::phones::PinFrom::new([192, 0, 2, 1].into(), None);
+    let (phone, _, _) = store
+        .redeem_pin(from, &pin.pin, Some(name), now, false)
+        .unwrap();
     Some(phone.id)
 }
 

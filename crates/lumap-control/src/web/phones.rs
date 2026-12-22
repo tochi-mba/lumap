@@ -9,11 +9,15 @@ pub mod icons;
 mod invites;
 #[path = "phones/owner.rs"]
 mod owner;
+#[path = "phones/pin_guard.rs"]
+mod pin_guard;
 #[path = "phones/save.rs"]
 mod save;
 pub use http::handle_phones_http;
 pub use icons::*;
 pub use invites::INVITE_ENDED;
+pub(in crate::web) use pin_guard::too_many_wrong_pins;
+pub use pin_guard::{PinFrom, PinRefusal};
 
 use super::auth::{ct_eq, PartyCount};
 use super::roles::RemoteRole;
@@ -34,8 +38,6 @@ pub const PIN_TTL_SECS: u64 = 10 * 60;
 /// Default session cookie name shared with `auth.rs`.
 pub const SESSION_COOKIE_NAME: &str = "lumap_session";
 
-const MAX_PIN_FAILURES: usize = 5;
-const PIN_LOCKOUT_SECS: u64 = 30;
 const LAST_SEEN_TOUCH_SECS: u64 = 60;
 
 /// Most phones remembered at once. A household has a handful of phones and a party a few
@@ -238,8 +240,8 @@ struct StoreInner {
     invites: Vec<InviteEntry>,
     pending: Vec<PendingEntry>,
     pins: Vec<RolePin>,
-    pin_failures: usize,
-    pin_blocked_until: u64,
+    /// Who typed wrong PINs, and who waits for it.
+    pin_guard: pin_guard::PinGuard,
     revoked_ids: HashSet<String>,
     /// [`Self::revoked_ids`] in the order they went, oldest first, to keep them at
     /// [`MAX_REVOKED_IDS`].
@@ -297,8 +299,7 @@ impl PhoneStore {
             invites: Vec::new(),
             pending: Vec::new(),
             pins: Vec::new(),
-            pin_failures: 0,
-            pin_blocked_until: 0,
+            pin_guard: pin_guard::PinGuard::default(),
             revoked_ids: HashSet::new(),
             revoked_order: VecDeque::new(),
             next_id: next_id.max(max_id.saturating_add(1)),
@@ -536,19 +537,21 @@ impl PhoneStore {
         s.pins.push(rec.clone());
         rec
     }
-    /// Redeems a single-use 10-minute role-scoped PIN and issues a per-phone token.
+    /// Redeems a single-use 10-minute role-scoped PIN, typed at `from`, and issues a per-phone
+    /// token. Too many wrong ones make the place they came from wait, and nobody else.
     pub fn redeem_pin(
         &self,
+        from: PinFrom,
         candidate: &str,
         proposed_name: Option<&str>,
         now: u64,
         secure_cookie: bool,
-    ) -> Result<(KnownPhoneSummary, String, String), &'static str> {
+    ) -> Result<(KnownPhoneSummary, String, String), PinRefusal> {
         let trimmed = candidate.trim();
         let mut s = self.lock();
-        if now < s.pin_blocked_until {
-            return Err("Too many PIN attempts. Wait before trying again.");
-        }
+        s.pin_guard
+            .may_try(from, now)
+            .map_err(|secs| PinRefusal::Wait { secs })?;
         prune_all(&mut s, now);
         let mut hit = None;
         for (i, p) in s.pins.iter().enumerate() {
@@ -557,21 +560,21 @@ impl PhoneStore {
             }
         }
         let Some(idx) = hit else {
-            count_pin_failure(&mut s, now);
-            return Err("Invalid or expired PIN.");
+            s.pin_guard.wrong(from, now);
+            return Err(PinRefusal::Wrong);
         };
         let (role, name) = (
             s.pins[idx].role,
             resolve_phone_name(&s.phones, proposed_name),
         );
         // A right PIN is used up whether or not there is room, and a refusal for want of room
-        // counts toward the lockout like a wrong PIN: a guesser learns nothing it can use.
+        // counts toward the wait like a wrong PIN: a guesser learns nothing it can use.
         s.pins[idx].used = true;
         let Ok((phone, token)) = insert_known_phone(&mut s, name, role, now, false) else {
-            count_pin_failure(&mut s, now);
-            return Err(PHONES_FULL);
+            s.pin_guard.wrong(from, now);
+            return Err(PinRefusal::PhonesFull);
         };
-        (s.pin_failures, s.pin_blocked_until) = (0, 0);
+        s.pin_guard.right(from);
         self.save_after(s, Write::Now);
         let cookie = session_cookie_header(&token, secure_cookie);
         Ok((phone, token, cookie))
@@ -825,12 +828,6 @@ fn next_seq(s: &mut StoreInner) -> u64 {
     let n = s.next_id;
     s.next_id += 1;
     n
-}
-fn count_pin_failure(s: &mut StoreInner, now: u64) {
-    s.pin_failures += 1;
-    if s.pin_failures.is_multiple_of(MAX_PIN_FAILURES) {
-        s.pin_blocked_until = now.saturating_add(PIN_LOCKOUT_SECS);
-    }
 }
 /// How readily a remembered phone gives its place to one the owner allowed: guests and
 /// players first, then Room, then Show, and a Full phone only when every place is Full.

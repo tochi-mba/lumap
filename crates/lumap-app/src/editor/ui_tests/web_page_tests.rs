@@ -85,8 +85,9 @@ fn paired_phone(h: &mut Ui, phones: &std::path::Path) -> String {
         .as_secs();
     let store = editor.phone_store();
     let pin = store.issue_role_pin(lumap_control::web::RemoteRole::Full, now);
+    let from = lumap_control::web::phones::PinFrom::new([192, 0, 2, 1].into(), None);
     let (_, key, _) = store
-        .redeem_pin(&pin.pin, Some("Ann's phone"), now, false)
+        .redeem_pin(from, &pin.pin, Some("Ann's phone"), now, false)
         .unwrap();
     settle(h);
     key

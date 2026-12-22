@@ -22,6 +22,35 @@ mod links_tests;
 #[path = "companion_view_tests.rs"]
 mod companion_view_tests;
 
+#[path = "pin_wait_tests.rs"]
+mod pin_wait_tests;
+
+/// [`http`] as a phone at `ip`: through the door the https relay uses, which says the phone's
+/// address before the request, so a test can be many phones on any computer. `door` is the
+/// server's `tls_relay_port`.
+fn http_from(
+    door: u16,
+    ip: std::net::IpAddr,
+    path: &str,
+    headers: &str,
+    body: &str,
+) -> (u16, String, String) {
+    let mut s = TcpStream::connect(("127.0.0.1", door)).unwrap();
+    s.set_write_timeout(Some(READ_DEADLINE)).unwrap();
+    s.write_all(&intake::encode_relay_header(ip)).unwrap();
+    write!(
+        s,
+        "POST {path} HTTP/1.1\r\nHost: lumap\r\n{headers}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let raw = read_all(&mut s, &format!("the answer to POST {path} from {ip}"));
+    let text = String::from_utf8(raw).unwrap();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    (status, head.to_string(), body.to_string())
+}
+
 /// The `name=value` part of a `Set-Cookie` header value.
 fn cookie_pair(set_cookie: &str) -> String {
     format!(

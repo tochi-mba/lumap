@@ -512,7 +512,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     }
     if pairing {
         let (st, mime, text, cookie) = batch7_routes::handle_pair_with_phones(
-            phone,
+            phones::PinFrom::new(phone, role),
             served.auth,
             served.phones,
             allowed,

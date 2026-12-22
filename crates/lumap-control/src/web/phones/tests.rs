@@ -2,6 +2,11 @@
 use super::*;
 use serde_json::Value;
 
+/// A phone with no link, at one address.
+fn someone() -> PinFrom {
+    PinFrom::new([192, 0, 2, 1].into(), None)
+}
+
 #[test]
 fn phone_key_persists_across_restart_without_plaintext_secrets_or_ips() {
     let dir = tempfile::tempdir().unwrap();
@@ -34,7 +39,11 @@ fn the_id_of_a_removed_phone_is_never_given_to_another_also_after_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let pair = |store: &PhoneStore| {
         let pin = store.issue_role_pin(RemoteRole::Full, 1_000);
-        store.redeem_pin(&pin.pin, None, 1_001, false).unwrap().0.id
+        store
+            .redeem_pin(someone(), &pin.pin, None, 1_001, false)
+            .unwrap()
+            .0
+            .id
     };
     let store = PhoneStore::load_from_dir(dir.path());
     let kept = pair(&store);
@@ -117,15 +126,19 @@ fn role_scoped_pin_is_single_use_and_expires_after_10_minutes() {
     let store = PhoneStore::new_in_memory();
     let pin = store.issue_role_pin(RemoteRole::Room, 1_000);
     let (phone, token, _) = store
-        .redeem_pin(&pin.pin, Some("Spare"), 1_100, false)
+        .redeem_pin(someone(), &pin.pin, Some("Spare"), 1_100, false)
         .unwrap();
     assert_eq!((phone.role, pin.pin.len()), (RemoteRole::Room, 6));
     assert!(
         store.verify_token(&token, 1_101).is_some()
-            && store.redeem_pin(&pin.pin, None, 1_102, false).is_err()
+            && store
+                .redeem_pin(someone(), &pin.pin, None, 1_102, false)
+                .is_err()
     );
     let expired = store.issue_role_pin(RemoteRole::Guest, 2_000);
-    assert!(store.redeem_pin(&expired.pin, None, 2_600, false).is_err());
+    assert!(store
+        .redeem_pin(someone(), &expired.pin, None, 2_600, false)
+        .is_err());
 }
 
 #[test]
@@ -246,13 +259,17 @@ fn a_guests_flood_of_redeems_stops_at_the_cap_and_the_owner_still_gets_in() {
     // says only that it is invalid.
     let pin = store.issue_role_pin(RemoteRole::Guest, 1_011);
     assert_eq!(
-        store.redeem_pin(&pin.pin, None, 1_012, false).unwrap_err(),
-        PHONES_FULL
+        store
+            .redeem_pin(someone(), &pin.pin, None, 1_012, false)
+            .unwrap_err(),
+        PinRefusal::PhonesFull
     );
-    assert_eq!(store.lock().pin_failures, 1);
+    assert_eq!(store.lock().pin_guard.wrong_from(someone()), 1);
     assert_eq!(
-        store.redeem_pin(&pin.pin, None, 1_013, false).unwrap_err(),
-        "Invalid or expired PIN."
+        store
+            .redeem_pin(someone(), &pin.pin, None, 1_013, false)
+            .unwrap_err(),
+        PinRefusal::Wrong
     );
 }
 
