@@ -8,6 +8,25 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
+**What is left (2026-12-22).** The storm, which is the default mood, is written: the whole round
+of rain, wisp, sun, rainbow and growing back, as `GeneratorKind::CloudOfItsOwn`. Still to do, in
+this order:
+
+1. Prove it: the commands, the renders and the frame time in
+   docs/plans/untested/look-a-cloud-of-its-own.md.
+2. The mood dial (drizzle, storm, snow). `library::render` is not told the dial, so it needs an arm
+   of its own in `render_tuned` (crates/lumap-sources/src/generator/helpers.rs), a `Dial` in
+   crates/lumap-core/src/project/generators.rs (default the storm) and its place in the pinned
+   list in crates/lumap-core/src/project/dial_tests.rs. `look_dial`
+   (crates/lumap-app/src/editor/panels/source_settings.rs) only draws a number slider: a mood
+   with a name needs a choice there, or the words in the label. Snow must be fat flakes and
+   pass the same brightness test as the rain.
+3. Follow the weather widget, with its two lines in the settings. A look is told nothing about
+   the show's other sources today, so typed words have to be handed to it from `SourceSet`.
+4. The docs, the changelog and the words "fifty-nine".
+
+What follows is the task as it was first written; `configure_project` below is the widget
+source's own way in, not one a look has.
 
 Pitch: One small cloud lives in the picture frame, and it is having a bad day.
 
@@ -70,3 +89,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a0ffbd8f8c5bfa7d1): Written 2026-12-22, not built or run: see docs/plans/untested/look-a-cloud-of-its-own.md

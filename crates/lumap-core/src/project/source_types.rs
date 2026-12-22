@@ -164,6 +164,9 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// One small cloud having a bad day: it rains itself down to a wisp over rising water with a
+    /// paper boat, the sun and a rainbow come out, and it grows back.
+    CloudOfItsOwn,
 }
 
 /// Built-in test patterns.

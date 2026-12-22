@@ -67,6 +67,31 @@ fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
 }
 
 #[test]
+fn the_cloud_of_its_own_goes_on_the_chosen_surface_and_one_undo_takes_it_away() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "A cloud of its own");
+    let p = &h.state().editor.project;
+    assert_eq!(
+        p.surface("wall-left").unwrap().source,
+        "look-a-cloud-of-its-own"
+    );
+    assert!(matches!(
+        p.source("look-a-cloud-of-its-own").unwrap().kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::CloudOfItsOwn,
+            audio_reactive: true,
+            ..
+        }
+    ));
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}
+
+#[test]
 fn the_source_menu_groups_generators_by_category() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);

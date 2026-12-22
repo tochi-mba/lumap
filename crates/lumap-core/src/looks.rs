@@ -592,6 +592,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Luminous tendrils of ink unfurling and sinking slowly through black water.",
     },
     Look {
+        name: "A cloud of its own",
+        kind: GeneratorKind::CloudOfItsOwn,
+        color: [0.88, 0.94, 1.0, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Screen, audio_reactive: true,
+        blurb: "One small cloud having a bad day. For a picture frame, a shelf or a round lamp.",
+    },
+    Look {
         name: "Disco floor",
         kind: GeneratorKind::Disco,
         color: [1.0, 0.3, 0.8, 1.0],
