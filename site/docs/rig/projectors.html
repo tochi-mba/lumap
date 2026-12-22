@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,39 +183,81 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#put-a-projector-on-its-display">Put a projector on its display</a></li>
+          <li class="level-2"><a href="#bring-last-nights-projectors-back">Bring last night's projectors back</a></li>
+          <li class="level-2"><a href="#type-a-size-or-a-place">Type a size or a place</a></li>
+          <li class="level-2"><a href="#a-projector-keeps-its-own-display">A projector keeps its own display</a></li>
+          <li class="level-2"><a href="#right-click-menus-in-rig">Right-click menus in Rig</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Projectors and displays</li></ol></nav>
 <h1 id="projectors-and-displays">Projectors and displays</h1>
-<p>Tell lumap which projector is plugged into which display.</p>
-<p>An <strong>output</strong> is one projector. Create them from the welcome screen (<em>Create 1 projector</em>, or as
-many as there are displays besides the editor's, starts a new show with one on each, placed and
-full size) or with <em>Add a projector</em> in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>.</p>
-<p>The guided way is <strong><a class="term" data-term="light-up-my-wall" href="../get-started/first-light.html">Light up my wall</a></strong> on the welcome screen: it puts a warm light on the projector
-and asks whether your wall glows (<a href="../get-started/first-light.html">Light up your wall</a>).</p>
+<p>Tell lumap which projector is plugged into which display, so that the show opens on the wall and not on
+your laptop.</p>
+<p><strong>Before you start:</strong></p>
 <ul>
-<li><strong>Placement</strong> ties an output to a monitor. <em>Fill monitor …</em> sets size and position from the
-OS; <em>Use current window position</em> takes the preview window where you dragged it. Placed
-outputs open borderless and always on top. Unplaced ones open as draggable previews.</li>
-<li><strong>Identify</strong> (<kbd>I</kbd>) flashes every output's id, size and a colour on its projector for three
-seconds.</li>
-<li><strong><a class="term" data-term="put-last-nights-show-back-on-the-wall" href="../ambient/after-a-restart.html#the-next-evening">Put last night's show back on the wall</a></strong>, on the welcome page, opens each projector on the
-display it was on last night, found by name or else by its size. A projector that is off
-waits for its own display and starts when it is turned on; it never opens on another screen.
-See <a href="../ambient/after-a-restart.html#the-next-evening">The next evening</a>.</li>
+<li>Plug the projector in, switch it on, and pick the input this computer is on.</li>
+<li>On Windows, set the displays to Extend (<code>Win+P</code>).</li>
 </ul>
+<h2 id="put-a-projector-on-its-display">Put a projector on its display <a class="heading-link" href="#put-a-projector-on-its-display" aria-label="Link to: Put a projector on its display"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Open <strong>Rig</strong>. The projectors are listed on the left, under the scan card.</li>
+<li>Press <strong>Use every display</strong> to have a projector on each display but the one lumap is on. The
+button is there when the computer has more than one display. For a single one, press
+<strong>Add a projector</strong>.</li>
+<li>Click the projector's card. Its settings open on the right.</li>
+<li>Under <strong>Placement</strong>, choose its display. <strong>Look for displays again</strong> finds one you have just
+switched on.</li>
+<li>Press <strong>Turn this projector on</strong>.</li>
+<li>Press <strong>Flash the names</strong>, or <kbd>I</kbd>.</li>
+</ol>
+<p><strong>You should see:</strong> the projector's name on the wall for three seconds, and &quot;window open&quot; on its card.
+Leave <strong>On in show mode</strong> switched on for each projector that takes part in the show.</p>
+<div class="callout callout-tip" role="note"><p><strong>Tip:</strong> the quickest start is <strong><a class="term" data-term="light-up-my-wall" href="../get-started/first-light.html">Light up my wall</a></strong> on the welcome page. It puts a warm light on the
+projector and asks whether your wall glows. See <a href="../get-started/first-light.html">Light up your wall</a>.
+<strong>Create 1 projector</strong>, on the same page, starts a new show with one projector on its display. With more
+displays the button names how many it makes.</p>
+</div>
+<p>A projector that is on a display fills it, without a frame, and stays on top. One that is not on a
+display opens as a small window you can drag about.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>The right rail says that the projector is on your only screen or on your main screen: choose another
+display. <kbd>Ctrl+Shift+D</kbd> closes every projector window.</li>
+<li>Two projectors have changed places: press <strong>Flash the names</strong>, then choose each one's display again.</li>
+<li><a href="../reference/troubleshooting.html#nothing-on-the-wall">Nothing on the wall</a></li>
+<li><a href="../reference/troubleshooting.html#the-wall-shows-the-windows-desktop">The wall shows the Windows desktop</a></li>
+</ul>
+<h2 id="bring-last-nights-projectors-back">Bring last night's projectors back <a class="heading-link" href="#bring-last-nights-projectors-back" aria-label="Link to: Bring last night's projectors back"><span aria-hidden="true">#</span></a></h2>
+<p>Press <strong><a class="term" data-term="put-last-nights-show-back-on-the-wall" href="../ambient/after-a-restart.html#the-next-evening">Put last night's show back on the wall</a></strong> on the welcome page. Each projector opens on the
+display it was on last night. One that is switched off waits for its own display and starts when you
+turn it on. It never opens on another screen. See
+<a href="../ambient/after-a-restart.html#the-next-evening">The next evening</a>.</p>
+<h2 id="type-a-size-or-a-place">Type a size or a place <a class="heading-link" href="#type-a-size-or-a-place" aria-label="Link to: Type a size or a place"><span aria-hidden="true">#</span></a></h2>
+<div class="callout callout-studio" role="note"><p><strong>Studio only:</strong> the <strong>Precise</strong> section is open by itself in Studio, and folded in Starter.</p>
+</div>
+<p>Under <strong>Precise</strong> you type the projector's width and height in pixels. A projector that is not on a display
+also has <strong>Use current window position</strong>: drag its window where you want it, then press this to keep it
+there.</p>
 <h2 id="a-projector-keeps-its-own-display">A projector keeps its own display <a class="heading-link" href="#a-projector-keeps-its-own-display" aria-label="Link to: A projector keeps its own display"><span aria-hidden="true">#</span></a></h2>
-<p>Windows numbers its displays afresh when one is plugged in, taken away or made by a program, so
-<em>Display 2</em> may be your laptop tomorrow. lumap goes by the projector itself, not by its number. It
-learns which one it is when the projector is on, and keeps that with the show the next time you
-save it. The show's file holds only a code made from the projector's details, never its serial
-number.</p>
-<p>When a projector is off, its window waits. It does not open on your laptop's own screen, on the
-display the editor is on, or on a virtual display, unless you choose that display yourself.</p>
-<p>When lumap is not sure, it asks on the line above the canvas that says what is on the wall, and on
-the live bar during a show:</p>
+<p>The number of a display can change. <em>Display 2</em> may be your laptop tomorrow, when something was plugged
+in or taken away. On Windows, lumap goes by the projector itself and not by its number. It learns which
+one it is while the projector is on, and keeps that with the show the next time you save it. The
+<a href="../reference/platforms.html">platforms page</a> says which computers can do this. Elsewhere lumap goes by
+the display's name, place and size.</p>
+<p>When a projector is off, its window waits. It does not open on your laptop's own screen, on the display
+the editor is on, or on a virtual display, unless you choose that display yourself.</p>
+<p>When lumap is not sure, it asks on the line above the canvas, and on the live bar during a show:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: A projector keeps its own display"><table class="api-table">
 <thead><tr><th scope="col">What happened</th><th scope="col">What lumap does</th><th scope="col">What you can press</th></tr></thead>
 <tbody>
@@ -217,16 +267,34 @@ the live bar during a show:</p>
 <tr><td>Two projectors look the same and both changed connection</td><td>Uses the nearest</td><td>Swap them, or <strong>They are right</strong></td></tr>
 <tr><td>The display has another shape, such as 4:3 for 16:9</td><td>Keeps the picture's shape between black bars</td><td><strong>Use the whole display</strong> and scan the room again, or <strong>Leave it</strong></td></tr>
 </tbody></table></div>
-<p>A display that comes back smaller or larger in the same shape needs nothing: the picture still
-fits, and lumap says so. While a show runs, a press that would move a picture waits until the show
-is stopped. Putting a dark projector on a free display always works.</p>
-<p>To know which of two equal projectors is which, press <kbd>I</kbd>: each shows its name on the wall.</p>
-<p>This works on Windows. On a Mac and on Linux lumap goes by the display's name, place and size.</p>
+<p>A press that would move a picture waits until the show is stopped. Putting a dark projector on a free
+display always works.</p>
+<details>
+<summary>How it works</summary>
+<p>The show's file holds only a code made from the projector's details, never its serial number.</p>
+<p>A display that comes back smaller or larger in the same shape needs nothing: the picture still fits, and
+lumap says so.</p>
+</details>
+<h2 id="right-click-menus-in-rig">Right-click menus in Rig <a class="heading-link" href="#right-click-menus-in-rig" aria-label="Link to: Right-click menus in Rig"><span aria-hidden="true">#</span></a></h2>
+<p>Almost everything here is also on the cards and in the right rail. Right-click is only the short way.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Right-click menus in Rig"><table class="api-table">
+<thead><tr><th scope="col">Right-click</th><th scope="col">What the menu has</th></tr></thead>
+<tbody>
+<tr><td>A projector's card</td><td>A box for a new name with <strong>Rename it</strong>, <strong>Open its window</strong> or <strong>Close its window</strong>, <strong>Identify this projector</strong>, <strong>Put on a display</strong>, <strong>Scan it with the camera</strong>, <strong>Suggest blends from overlaps</strong>, <strong>Lights up in show mode</strong>, <strong>Test pattern on it</strong>, <strong>Did it move?</strong>, <strong>Check it for glare</strong>, <strong>Delete this projector</strong></td></tr>
+<tr><td>A projector in <a class="term" data-term="stage-view" href="stage-view.html">Stage view</a></td><td><strong>Open its window</strong> or <strong>Close its window</strong>, <strong>Identify this projector</strong>, <strong>Put on a display</strong>, <strong>Scan it with the camera</strong>, <strong>Suggest blends from overlaps</strong>, <strong>Lights up in show mode</strong></td></tr>
+<tr><td>An empty place in Stage view</td><td><strong>+ Add a projector</strong>, <strong>Make one projector per display</strong>, <strong>Suggest blends for every projector</strong></td></tr>
+<tr><td>The Camera card</td><td><strong>Look through the camera</strong> or <strong>Stop looking through it</strong>, <strong>Turn the picture left</strong>, <strong>Turn the picture right</strong>, <strong>Mirror the picture</strong>, <strong>Hold it open</strong>, <strong>Mark it busy for another app</strong> or <strong>Release it back to lumap</strong>, <strong>Refresh the camera list</strong>, <strong>Open the Calibration Studio</strong></td></tr>
+<tr><td>An extra camera's row</td><td><strong>Use it for</strong>, <strong>Rename this camera</strong>, <strong>Remove this camera</strong>, <strong>Refresh the camera list</strong>, <strong>Open the Calibration Studio</strong></td></tr>
+<tr><td>The picture of a finished scan</td><td><strong>Review them in Design</strong>, <strong>Play the room on the wall</strong>, <strong>Try an effect on the wall</strong>, <strong>Sharpen the unsure spots</strong>, <strong>Fix the scan with Claude</strong>, and a tick for each layer of the picture</td></tr>
+<tr><td>A found surface's name</td><td><strong>Rename this surface</strong>, then the same as the picture</td></tr>
+</tbody></table></div>
+<p><strong>Did it move?</strong> and <strong>Check it for glare</strong> need a scan of that projector.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="stage-view.html">Stage view</a><span>See every projector to scale, and drag each one onto its display.</span></li>
             <li><a href="edge-blending.html">Edge blending</a><span>Hide the seam where two projectors overlap.</span></li>
+            <li><a href="colour.html">Projector colour</a><span>Match the colour and the light of your projectors.</span></li>
             <li><a href="../design/corner-pin.html">Corner pin</a><span>Drag four corners until the picture fits the wall.</span></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a><span>Have the room come back by itself when the computer restarts.</span></li>
           </ul>

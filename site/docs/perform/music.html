@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
+            <li><a href="go-live-check.html">The go-live check</a></li>
             <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,6 +183,8 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,103 +192,98 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
+          <li class="level-2"><a href="#add-songs">Add songs</a></li>
+          <li class="level-2"><a href="#fix-the-tempo">Fix the tempo</a></li>
+          <li class="level-2"><a href="#follow-music-from-another-app">Follow music from another app</a></li>
           <li class="level-2"><a href="#the-song-strip">The song strip</a></li>
-          <li class="level-2"><a href="#the-strip-and-the-storyboard">The strip and the Storyboard</a></li>
+          <li class="level-3"><a href="#move-an-edge">Move an edge</a></li>
           <li class="level-2"><a href="#audio-and-video-sync">Audio and video sync</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Music</li></ol></nav>
 <h1 id="music">Music</h1>
 <p>Add songs, and let the <a class="term" data-term="cue" href="cues.html">cues</a> keep time with them.</p>
-<p>The <strong>Music</strong> card on Show holds the show's songs in playing order (mp3, flac, wav, m4a, aac,
-ogg, opus, wma, aiff). <em>Add songs</em> (or drop the files on the window), click a song to move it
-up or down or remove it, and set the
-<strong>Crossfade</strong>: how long one song takes to fade into the next. <em>Play music</em> plays them without
-the cues, to hear the order and the fades. <a class="term" data-term="go" href="cues.html">GO</a> on the first cue starts the music; a GO on any
-cue of a list that runs itself moves the music to that cue's place, so the two stay together.
-lumap listens for where the sound really is and makes the cues wait when a song starts late, so
-pictures land on the beat they were made for.</p>
-<p>lumap listens to a song as soon as you add it, one song after another, and the <em><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></em> card
-under the songs says how far it is (&quot;Listening: 3 of 20&quot;). You need not wait: a song can be played,
-moved and taken off meanwhile. When it is done the card shows the song as a picture, the
-<a href="#the-song-strip">song strip</a>. While a show is on, or while the editor is locked live, lumap listens
-to nothing new; it goes on by itself afterwards.</p>
-<p>You can change the list while the show plays in the editor. A change that leaves the song you
-hear where it is (moving or removing a later song, the crossfade) keeps it playing without a
-break. A change that moves it goes on from the same moment of the show, as a seek does, with the
-song that now falls there, and the status bar says so (&quot;Music changed. Continuing with Intro from
-0:03 in the show.&quot;). When the list now ends before that moment, the music stops and the status bar
-says why. A paused show stays paused, and with nothing playing an edit starts nothing.</p>
-<p>Tick <strong>React to any music this computer plays</strong> to let audio-reactive looks, locked looks, the
-<a class="term" data-term="audio-scope" href="../design/room-widgets.html">Audio scope</a>, and the Now Playing panel follow whatever Spotify, a browser, or another app plays
-through your speakers on Windows (lumap listens only while this is on, and the sound is never
-saved or sent). lumap's own songs still take over whenever they play. If an app blocks its
-sound from being heard while the volume meter moves, lumap shows <em>This app does not let its
-sound be heard</em> and falls back to the level meter.</p>
-<h2 id="the-song-strip">The song strip <a class="heading-link" href="#the-song-strip" aria-label="Link to: The song strip"><span aria-hidden="true">#</span></a></h2>
-<p>The strip draws one song: the one selected in the list, else the one that plays. With more songs
-the whole music is drawn above it.</p>
+<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>The blocks on top are the song's parts</strong>, each with its name: <em>Start</em>, <em>Quiet</em>, <em>Steady</em>,
-<em>Rising</em>, <em>Big</em>, <em>Break</em>, <em>End</em>. The shape of a block says the same as its name: a rising part
-climbs, a break is nearly flat. A block too narrow for its name has its number in the list below.</li>
+<li>Song files on this computer: mp3, flac, wav, m4a and others.</li>
+<li>ffmpeg and ffplay, which the Windows installer brings. See
+<a href="../get-started/files.html#where-ffmpeg-comes-from">Where ffmpeg comes from</a>.</li>
+</ul>
+<h2 id="add-songs">Add songs <a class="heading-link" href="#add-songs" aria-label="Link to: Add songs"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Open <strong>Perform</strong>, then the <strong>Show</strong> tab on the right.</li>
+<li>On the <strong>Music</strong> card, press <strong>Add songs</strong> and pick your files. You can also drop them on the window.</li>
+<li>Drag a song by its dots to change the order. <strong>Remove</strong> takes out the one you clicked.</li>
+<li>Set <strong>Crossfade</strong>: how long one song takes to fade into the next.</li>
+<li>Press <strong>Play music</strong> to hear the songs without the <a class="term" data-term="cue" href="cues.html">cues</a>.</li>
+<li>Press <strong>GO</strong>. The first cue starts the music.</li>
+</ol>
+<p>You should see the song as a picture on the <strong><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></strong> card once lumap has listened to it.
+lumap starts to listen when you add a song. &quot;Listening: 3 of 20&quot; says how far it is. You need not wait: a
+song plays meanwhile. While a show is on, lumap listens to nothing new.</p>
+<p>In <a href="self-running-list.html">a list that runs itself</a>, a <a class="term" data-term="go" href="cues.html">GO</a> on any cue moves the music to that cue's place, so
+the two stay together. You can change the songs while the show plays: it goes on from the same moment.</p>
+<h2 id="fix-the-tempo">Fix the tempo <a class="heading-link" href="#fix-the-tempo" aria-label="Link to: Fix the tempo"><span aria-hidden="true">#</span></a></h2>
+<p>lumap hears how fast a song is and where its bars begin. If it heard wrong:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Fix the tempo"><table class="api-table">
+<thead><tr><th scope="col">What you see</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td>The show moves at twice the speed of the song</td><td>Press <strong>x0.5</strong></td></tr>
+<tr><td>The show moves at half the speed</td><td>Press <strong>x2</strong></td></tr>
+<tr><td>The speed is wrong in another way</td><td>Press <strong><a class="term" data-term="tap-bpm" href="show-maker.html">Tap BPM</a></strong> along with the beat, four times or more</td></tr>
+<tr><td>The changes come on the wrong beat</td><td>Play the song and press <strong>This is one</strong> on the first beat of a bar</td></tr>
+<tr><td>The song counts in three, like a waltz</td><td>Choose <em>3/4</em></td></tr>
+</tbody></table></div>
+<p>Then press <strong>Rebuild show</strong>, so that a made show follows. The first two are also in the menu when you
+right-click a song: <strong>Halve its tempo</strong> and <strong>Double its tempo</strong>. What a beat, a bar and <a class="term" data-term="bpm" href="show-maker.html">BPM</a> are is in
+<a href="show-maker.html#how-the-show-maker-chooses">The show maker</a>.</p>
+<h2 id="follow-music-from-another-app">Follow music from another app <a class="heading-link" href="#follow-music-from-another-app" aria-label="Link to: Follow music from another app"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>On the <strong>Music</strong> card, tick <strong>React to any music this computer plays</strong>.</li>
+<li>Play music in Spotify, a browser or any other app.</li>
+</ol>
+<p>Looks that move with sound now follow it. This works on Windows. lumap listens only while this is on, and the
+sound is never saved or sent. lumap's own songs come first when they play.</p>
+<p>Some apps do not let their sound be heard. lumap says so, and follows only how loud it is.</p>
+<h2 id="the-song-strip">The song strip <a class="heading-link" href="#the-song-strip" aria-label="Link to: The song strip"><span aria-hidden="true">#</span></a></h2>
+<p>The strip on the <strong><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></strong> card draws one song: the one you selected, else the one that plays.</p>
+<ul>
+<li><strong>The blocks on top are the song's parts:</strong> <em>Start</em>, <em>Quiet</em>, <em>Steady</em>, <em>Rising</em>, <em>Big</em>, <em>Break</em> and &quot;End&quot;.</li>
 <li><strong>The columns are the bars</strong>, as tall as each is loud.</li>
 <li><strong>The ticks at the bottom are hits of light</strong>, once a show is made.</li>
 <li><strong>The line</strong> is where the music is.</li>
 </ul>
-<p>Click anywhere to hear the song from there. The parts are also a list of buttons under the strip:
-press one to hear it. With the keyboard, the left and right arrows go from part to part and Enter
-plays; on the strip itself, hold Shift with an arrow for steps of a second.</p>
-<p><strong>To move where a part begins</strong>, drag its edge between two blocks. It lands on the first beat of a bar. Or press
-the part in the list, then <em>Begin a bar earlier</em> or <em>Begin a bar later</em>. An edge you moved has a small
-diamond on it, stays where you put it when lumap listens again or makes the show again, and
-<em>Put the part back</em> returns it to where lumap heard it.</p>
-<p><strong>When the bars begin on the wrong beat</strong>, play the song and press <strong>This is one</strong> on the first
-beat of a bar, or go on tapping along with the beat for a surer answer. The beats lumap heard stay
-where they are; only which of them is the first moves. One undo takes back all presses of one go.
-A paused song works too: the press counts where the line is. The card says &quot;Not sure where the bar
-starts. Tap along for four beats.&quot; only when lumap is not sure itself.</p>
-<p><strong>When a song cannot be listened to</strong>, the card names it and says why: the file has moved, it is
-broken, or <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> does not start. Put that right and press <em>Try to listen once more</em>. Until then
-the song still plays if it can, and a show treats it as steady. A song with no clear beat, or one
-too short to have parts, says so in place of the blocks.</p>
-<p>While the editor is locked live the strip shows the song and where it is, and changes nothing.</p>
-<h2 id="the-strip-and-the-storyboard">The strip and the Storyboard <a class="heading-link" href="#the-strip-and-the-storyboard" aria-label="Link to: The strip and the Storyboard"><span aria-hidden="true">#</span></a></h2>
-<p>On the <a href="cues.html#the-storyboard">Storyboard</a> the song strip of the <em><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></em> card and the
-moment cards stay in step: click or drag along the strip and the show goes to that point of the
-song, the moment that is on there becomes the current card, and the <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice wall</a> shows it. In the
-cue list the strip only plays the music from there, so you can listen without moving the cues.</p>
+<p>Click anywhere to hear the song from there. In the <a href="cues.html#the-storyboard">Storyboard</a> the whole show goes
+there, <a class="term" data-term="cue" href="cues.html">cues</a> and all. The parts are also buttons under the strip. With the keyboard, <kbd>Left</kbd> and <kbd>Right</kbd> pick a
+part and <kbd>Enter</kbd> plays it.</p>
+<h3 id="move-an-edge">Move an edge <a class="heading-link" href="#move-an-edge" aria-label="Link to: Move an edge"><span aria-hidden="true">#</span></a></h3>
+<p><strong>To move where a part begins</strong>:</p>
+<ol>
+<li>Click the part in the list under the strip.</li>
+<li>Press <strong>Begin a bar earlier</strong> or <strong>Begin a bar later</strong>. Or drag the edge between two blocks.</li>
+</ol>
+<p>The edge stays where you put it, also when lumap listens again. <strong>Put the part back</strong> undoes it.</p>
+<p>While the show is live, the strip shows the song and changes nothing.</p>
 <h2 id="audio-and-video-sync">Audio and video sync <a class="heading-link" href="#audio-and-video-sync" aria-label="Link to: Audio and video sync"><span aria-hidden="true">#</span></a></h2>
-<p>While soundtrack audio plays and is healthy, its playback clock drives <a class="term" data-term="cue" href="cues.html">cues</a>, surface videos, and
-beat-locked visuals (targeting <code>&lt;= 20 ms</code> drift over long shows without accumulating frame-time
-error). On <code>GO</code> or a cue jump, active cue videos pre-warm together behind a bounded <code>2.0 s</code>
-pre-roll barrier (<em>Syncing audio &amp; video...</em>) so audio and surface films start together on frame 0.</p>
-<p>Two sync modes are available (stored per show with no file-format change). Choose one under
-<strong>Audio and video sync</strong> on the Music card, beside the crossfade, once the show has a song; it is
-one undo step, and while the show is locked live it waits for the unlock:</p>
+<p>When a film or a song is late, one has to wait for the other. <strong>Audio and video sync</strong>, on the <strong>Music</strong>
+card, says which. You see it once the show has a song.</p>
 <ul>
-<li><strong>Keep audio and video locked (wait on buffer)</strong> (default): if audio buffers or stalls, the show
-clock, videos, cues, and beat-locked visuals wait (<em>Waiting for audio...</em>), for <code>8 s</code> at most: a
-song whose player has gone silent does not hold the show for ever. After that the show plays on
-by the clock (<em>Playing on without the music.</em>) and says why. When the song plays again it is
-moved to where the show has got to, so the show, the videos and the cues never jump back to
-where the music stopped, and from then on the show follows the song again. If any active cue
-video stalls past a short <code>120 ms</code> grace window, audio soft-pauses with a <code>12 ms</code> micro-fade to
-avoid pops and waits (<code>Waiting for &lt;source&gt;...</code>) until the decoder catches up, up to an <code>8 s</code>
-safety cap so a broken file reports an error instead of deadlocking the show.</li>
-<li><strong>Never pause audio (live DJ)</strong>: audio keeps playing smoothly if a video stalls, and the video
-re-seeks to the live audio position when it recovers.</li>
+<li><strong>Keep audio and video locked (wait on buffer)</strong> is how it starts. The film and the song wait for each other,
+for eight seconds at most. Then the show goes on without the one that failed, and the status line says so.</li>
+<li><strong>Never pause audio (live DJ)</strong> keeps the music playing whatever happens. A late film catches up.</li>
 </ul>
-<p>Songs are played by <code>ffplay</code>, which comes with <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> and is looked for beside the ffmpeg lumap
-uses (<code>LUMAP_FFPLAY</code> names another). The check before going live says when it is missing or a
-song's file has gone. Song files are stored in the project as paths, like media.</p>
-<p>If the show moves at half or twice the speed you hear, the <a class="term" data-term="tempo" href="show-maker.html">tempo</a> was heard wrong. Right-click the
-song and choose <em>Halve its tempo</em> or <em>Double its tempo</em>.
-If the changes come on the wrong beat, the bar was counted wrong: press <em>This is one</em> on
-<a href="#the-song-strip">the song strip</a>, or count it in three or four there
-(see <a href="show-maker.html">the show maker</a>). A song with no clear beat
-changes scene where the music swells or falls.</p>
+<p>The status line says <em>Syncing audio &amp; video...</em> for a moment after a <a class="term" data-term="go" href="cues.html">GO</a>, while the films get ready, and
+<em>Waiting for audio...</em> when a song is late.</p>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>When a song cannot be listened to</strong>, the card names it and says why. Put the file back, then press
+<strong>Try to listen once more</strong>. Until then the song still plays if it can.</li>
+<li><strong>There is no sound.</strong> See <a href="../reference/troubleshooting.html#no-sound">No sound</a>.</li>
+<li><strong>The song has no clear beat.</strong> The card says <em>No clear beat: scenes change by loudness</em>, and the show changes where the music swells or falls.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

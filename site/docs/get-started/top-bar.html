@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,6 +183,8 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -183,8 +193,12 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#the-top-bar">The top bar</a></li>
+          <li class="level-2"><a href="#the-menu">The Menu</a></li>
+          <li class="level-2"><a href="#the-output-pill">The output pill</a></li>
           <li class="level-2"><a href="#hold-wall">Hold Wall</a></li>
           <li class="level-2"><a href="#test-picture">Test picture</a></li>
+          <li class="level-2"><a href="#what-is-on-the-wall">What is on the wall</a></li>
+          <li class="level-2"><a href="#around-the-canvas">Around the canvas</a></li>
           <li class="level-2"><a href="#command-palette">Command palette</a></li>
         </ul>
       </nav>
@@ -193,84 +207,145 @@
 <h1 id="the-top-bar-and-the-command-palette">The top bar and the command palette</h1>
 <p>What every button along the top does, and how to jump to anything by typing its name.</p>
 <h2 id="the-top-bar">The top bar <a class="heading-link" href="#the-top-bar" aria-label="Link to: The top bar"><span aria-hidden="true">#</span></a></h2>
-<p>The bar across the top always has the <a class="term" data-term="workspace" href="window.html#the-workspaces">workspace</a> tabs on the left: <strong><a class="term" data-term="rig" href="window.html#rig">Rig</a></strong>, <strong>Design</strong>,
-<strong><a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a></strong>, <strong>Interactive</strong> and <strong>Perform</strong>. Press <code>1</code> to <code>5</code> (or <kbd>Ctrl+1</kbd> to <kbd>Ctrl+5</kbd>) to
-open one. A tab you are not on gets a small tick when its
-groundwork is done: Rig when a projector is on a display, scanned or open, Design when it has a surface and every
-surface shows content, Perform when a cue is stored. Ambient and Interactive never tick. Hover a
-tab and the status bar at the bottom says what it is for.</p>
+<p>On the left are the five workspaces: <strong><a class="term" data-term="rig" href="window.html#rig">Rig</a></strong>, <strong>Design</strong>, <strong><a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a></strong>, <strong>Interactive</strong> and
+<strong>Perform</strong>. Press <code>1</code> to <code>5</code> (or <kbd>Ctrl+1</kbd> to <kbd>Ctrl+5</kbd>) to open one. Rest the pointer on a tab and
+the status bar at the bottom says what it is for. The <kbd>?</kbd> after the tabs opens the guide page of the
+workspace you are in.</p>
+<p>A tab you are not on gets a small tick when its groundwork is done: Rig when a projector is on a
+display, scanned or open, Design when it has a surface and every surface shows something, Perform
+when a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> is stored. Ambient and Interactive never tick.</p>
 <p>On the right, from the edge inwards:</p>
 <ul>
-<li><strong>Menu</strong>: the show's name, <em>Home</em> (the welcome screen), <em>New show</em>, <em>New show, keep the
-projectors</em>, <em>Open…</em>, <em>Recent shows</em> (greyed out until you have opened or saved a show),
-<em>Save</em>, <em>Save as…</em>, <em>Earlier versions…</em> (see <a class="term" data-term="earlier-version" href="files.html#earlier-versions">Earlier versions</a>), <em>Room mappings</em>, <em>Add media…</em>, <em>Paste a picture or files</em>,
-<em>Settings…</em>, <em>Lumap Co-Pilot</em>, <em>Command palette…</em>, <em>Hide coach bar</em> / <em>Show coach bar</em>, <em>Keyboard shortcuts</em> and <em>Check for updates</em>.</li>
-<li><strong>Go live</strong>: opens the check before going live (see <a href="../perform/go-live.html#in-short">Going live</a>). <kbd>F10</kbd> does the
-same.</li>
-<li>The <strong>output pill</strong>: <code>Output: Off</code>, <code>PREVIEW WINDOW</code> (projector windows open but not
-full screen on a display), <code>LIVE: Disp 2</code>, <code>HOLDING WALL</code>, <code>DISCONNECTED</code> (a projector's display
-is unplugged) or <code>BLACKOUT</code>. Click it for <em>Output &amp; Wall Routing</em>: <em>Show on wall</em> / <em>Close
-projectors</em>, <em>Rescan displays</em>, <em><a class="term" data-term="flash-the-names" href="../rig/projectors.html">Flash the names</a></em>, <em><a class="term" data-term="test-picture" href="#test-picture">Test picture</a></em>, <em><a class="term" data-term="hold-the-wall" href="#hold-wall">Hold the wall</a></em> (press it
-again to let the wall follow you), <em>Send to the wall</em> (greyed out until you hold the wall), <em>Blackout</em>, <em>Simulated wall</em>,
-the list of displays to put a projector on, and <em>Open Stage view</em>.</li>
-<li><strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> (<em>End blackout</em> while the wall is black, <kbd>B</kbd>).</li>
+<li><strong>Menu</strong>: everything about the show as a whole, see <a href="#the-menu">The Menu</a>.</li>
+<li><strong>Go live</strong> (<kbd>F10</kbd>): opens the check before a show
+(<a href="../perform/go-live.html#in-short">Going live</a>).</li>
+<li>The <strong>output pill</strong>: says what your projectors are doing. Click it to turn the wall on or off, see
+<a href="#the-output-pill">The output pill</a>.</li>
+<li><strong><a class="term" data-term="send-to-the-wall" href="#hold-wall">Send to the wall</a></strong>: here only while a projector window is open and the wall is held, see
+<a href="#hold-wall">Hold the wall</a>.</li>
+<li><strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> (<kbd>B</kbd>): makes every projector black. The button then says <strong>End blackout</strong>.</li>
+<li><strong>Camera on</strong>: here only while lumap uses a camera. Click it to see what uses the camera and to
+turn it off; it then says <em>Camera off</em> until you turn it on again.</li>
 <li><strong>Studio</strong> and <strong>Starter</strong>: how much of each panel opens by itself, see
 <a href="window.html#starter-and-studio">Starter and Studio</a>.</li>
-<li>Then, only when the window is wide enough: <strong><a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a></strong>, <strong><a class="term" data-term="send-to-the-wall" href="#hold-wall">Send to the wall</a></strong>
-(while the wall is held), <strong>Identify</strong> (<kbd>I</kbd>), <strong>Undo</strong> and <strong>Redo</strong>, <strong>Ctrl+K</strong>, and the
-<strong>Master</strong> fader and <strong><a class="term" data-term="soundscape" href="../ambient/sound.html">Ambient sound</a></strong> switch (when an ambient piece has a sound). Perform has
-no Master here: it is on the console under the bar. <em>Undo</em> takes back what you edited and leaves
-what was moved live since (see <a href="../perform/control.html#undo-and-what-is-moved-live">Undo and what is moved live</a>). <em>Undo</em> says <em>Nothing to undo yet.</em> on
-hover when it is greyed out.</li>
 </ul>
-<p>As the window narrows these last items go, the last-listed first. The <a class="term" data-term="command-palette" href="#command-palette">command palette</a>, Settings
-and the Co-Pilot stay in <strong>Menu</strong>; Undo (<kbd>Ctrl+Z</kbd>), Redo (<kbd>Ctrl+Y</kbd>) and Blackout (<kbd>B</kbd>) keep
-their keys.</p>
-<p>Above the canvas, <strong><a class="term" data-term="practice-wall" href="wall-sim.html">Wall Sim</a></strong> opens the <a href="wall-sim.html">simulated wall</a> (<kbd>Ctrl+Shift+M</kbd>).
-In Design, open Layout to hide either side panel. Focus canvas hides both panels and keeps
-the output controls in reach. Choose Show panels to restore the side panels. In a narrow window,
-choose Show browser or Show <a class="term" data-term="inspector" href="window.html#design">inspector</a> in Layout. Drag the edge of either panel to resize it.
-lumap remembers those widths, and Reset layout restores their defaults.</p>
-<p>Under the bar is the <strong>coach bar</strong>: <em>Rig guide</em>, <em>Design guide</em> and so on, one sentence on what to
-do next and one button to do it (<em>Add projector</em> or <em>Use every display</em> in Rig, <em>Add your
-first surface</em> or <em>Add your media…</em> in Design, <em>Open Design</em> and so on once a workspace is done).
-The <em>×</em> hides it; <em>Menu &gt; Show coach bar</em> brings it back.</p>
-<p>Above the canvas, in every workspace, one line says <strong>what is on the wall and why</strong>: <em>On the wall:
-cue Opening, on 3 surfaces.</em>, <em>The wall is black. Blackout is on.</em>,
-<em>The wall is dark: no piece is set for this hour.</em>, <em>Nothing is on the wall. No
-projector window is open.</em> Beside it are the buttons that change it: <em>End blackout</em>, <em>Turn up
-Master</em>, <em>Take the pattern off</em>, <em>Take it off</em> (a Set up pattern), <em>Hide ambient</em>, <em>Stop game mode</em>, or <em>Send to the wall</em> and <em><a class="term" data-term="let-it-follow-again" href="#hold-wall">Let it follow again</a></em> while the wall is held. <strong>Send to the wall</strong> replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
-many more there are. A live show has the same line under <strong><a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a></strong>, and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> at the
-top of its page. If you are editing and the wall does not change, look here first.</p>
+<p>A wider window shows more: <strong><a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a></strong>, <strong><a class="term" data-term="flash-the-names" href="../rig/projectors.html">Identify</a></strong> (<kbd>I</kbd>, flashes each projector's name on its
+wall), <strong>Undo</strong> and <strong>Redo</strong>, the <em>Ctrl+K</em> button, the <strong>Master</strong> fader and, when an ambient piece
+has a sound, the <strong>Ambient sound</strong> switch. In a narrow one the Co-Pilot, Undo, Redo
+and the command palette are in <strong>Menu</strong> too, and their keys always work. Perform has no Master here:
+it is on the console under the bar.</p>
+<p><em>Undo</em> (<kbd>Ctrl+Z</kbd>) takes back what you edited and leaves what was moved live since (see
+<a href="../perform/control.html#undo-and-what-is-moved-live">Undo and what is moved live</a>).</p>
+<h2 id="the-menu">The Menu <a class="heading-link" href="#the-menu" aria-label="Link to: The Menu"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The Menu"><table class="api-table">
+<thead><tr><th scope="col">In the Menu</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td>The box at the top</td><td>The show's name. Type to change it</td></tr>
+<tr><td><em>Home</em></td><td>Back to the welcome screen</td></tr>
+<tr><td><em>Undo</em>, <em>Redo</em></td><td>Take back an edit, or make it again</td></tr>
+<tr><td><em>New show</em>, <em><a class="term" data-term="light-up-my-wall" href="first-light.html">Light up my wall</a></em>, <em>New show, keep the projectors</em></td><td>Start again: empty, guided one question at a time, or with the projectors you have now</td></tr>
+<tr><td><em>Open…</em>, <em>Recent shows</em></td><td>Open a show you saved</td></tr>
+<tr><td><em>Save</em>, <em>Save as…</em></td><td>Keep the show in its file, or in a new one</td></tr>
+<tr><td><em>Earlier versions…</em></td><td>Get an older copy back (<a class="term" data-term="earlier-version" href="files.html#earlier-versions">Earlier versions</a>)</td></tr>
+<tr><td><em>Room mappings</em></td><td>Save where the projectors and surfaces are, or load that into another show</td></tr>
+<tr><td><em>Add media…</em>, <em>Paste a picture or files</em></td><td>Bring in films and pictures</td></tr>
+<tr><td><em>Help</em></td><td>This guide, the shortcuts, what is new, and <em>Save a report</em> or <em>Report a problem</em></td></tr>
+<tr><td><em>Settings…</em></td><td>lumap's own settings (<a href="files.html#settings">Settings</a>)</td></tr>
+<tr><td><em>Lumap Co-Pilot</em>, <em>Command palette…</em></td><td>Ask the AI helper, or find anything by name</td></tr>
+<tr><td><em>Hide coach bar</em> / <em>Show coach bar</em></td><td>The line of advice under the top bar</td></tr>
+<tr><td><em>Check for updates</em></td><td>Look for a newer lumap now</td></tr>
+</tbody></table></div>
+<h2 id="the-output-pill">The output pill <a class="heading-link" href="#the-output-pill" aria-label="Link to: The output pill"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The output pill"><table class="api-table">
+<thead><tr><th scope="col">It says</th><th scope="col">It means</th></tr></thead>
+<tbody>
+<tr><td><code>Output: Off</code></td><td>No projector window is open. Nothing is on the wall</td></tr>
+<tr><td><code>LIVE: Disp 2</code></td><td>The show is on display 2. With more than one it says how many, <code>LIVE: 2 displays</code></td></tr>
+<tr><td><code>PREVIEW WINDOW</code></td><td>A projector window is open as a small window, not full screen on a display</td></tr>
+<tr><td><code>NOT FULL SCREEN</code></td><td>A projector window does not fill its display. Close it and open it again</td></tr>
+<tr><td><code>HOLDING WALL</code></td><td>The wall keeps its picture while you work, see <a href="#hold-wall">Hold the wall</a></td></tr>
+<tr><td><code>DISCONNECTED</code></td><td>A projector's display is unplugged or off</td></tr>
+<tr><td><code>BLACKOUT</code></td><td>Every projector is black on purpose</td></tr>
+</tbody></table></div>
+<p>Click the pill for <em>Output &amp; Wall Routing</em>:</p>
+<ul>
+<li><strong>Turn the wall on</strong> opens a full-screen window on each projector's display. <strong>Turn the wall off</strong>
+closes them all.</li>
+<li><em>Rescan displays</em> looks for displays again, after you plug in a projector.</li>
+<li><em><a class="term" data-term="flash-the-names" href="../rig/projectors.html">Flash the names</a></em> shows each projector's name on its wall for a moment, so you can see which is
+which.</li>
+<li><em>Test picture</em> puts an alignment grid up, see <a href="#test-picture">Test picture</a>.</li>
+<li><em>Hold the wall</em> and <em><a class="term" data-term="send-to-the-wall" href="#hold-wall">Send to the wall</a></em> are explained in <a href="#hold-wall">Hold the wall</a>.</li>
+<li><em>Practice wall</em> shows the show on a photo of your room (<a class="term" data-term="practice-wall" href="wall-sim.html">Practice wall</a>).</li>
+<li>The list of displays puts a projector on the display you pick. The one with lumap's own window on
+it says <em>Editor</em>.</li>
+<li><em>Open Stage view</em> shows how the projectors stand beside each other.</li>
+</ul>
+<p>A right-click on the pill offers <em>Open all placed windows</em>, <em>Identify all</em> and <em>Stage Layout</em>.</p>
 <h2 id="hold-wall">Hold Wall <a class="heading-link" href="#hold-wall" aria-label="Link to: Hold Wall"><span aria-hidden="true">#</span></a></h2>
-<p>Change the show without anybody seeing you work. <em>Hold the wall</em>, in the output pill, freezes what every
-projector shows. Your changes then stay on the canvas. When you like them, <em>Send to the wall</em>
-puts them on the wall immediately, without a fade, and the wall stays held for the next change. <em>Let it follow again</em> ends the hold:
-from then on every change shows on the wall at once. While the wall is held, the output pill says
-<code>HOLDING WALL</code> and the bar above the canvas says <em>Wall held</em>. A <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> still works.</p>
-<p>Right-click menus call it <em>Hold the wall</em>, and <em>Let it follow again</em> to end it. After a push
-the status bar confirms that the new picture is held.</p>
+<p>Hold the wall to change the show without anybody seeing you work.</p>
+<ol>
+<li>Click the output pill and press <em>Hold the wall</em>. The status bar says <em>Wall held</em> and
+every projector keeps the picture it has.</li>
+<li>Work on the canvas. Nothing you change shows on the wall.</li>
+<li>Press <strong>Send to the wall</strong> when you like it. The new picture goes up at once, without a fade, and
+the wall is held again for the next change.</li>
+<li>Press <em>Let it follow again</em> to end the hold. From then on every change shows at once.</li>
+</ol>
+<p>Meanwhile the pill says <code>HOLDING WALL</code>. <strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> works on a held wall too. <em>Send to the wall</em> is
+greyed out while nothing is held.</p>
 <h2 id="test-picture">Test picture <a class="heading-link" href="#test-picture" aria-label="Link to: Test picture"><span aria-hidden="true">#</span></a></h2>
 <p><em>Test picture</em>, in the output pill, puts an alignment grid on every projector at once, so you can
-focus them and see where they reach. Choose it again to take the grid away. It never changes your
-show.</p>
+focus them and see where they reach. Press it again to take the grid away. Do that before you save:
+a grid that is on is saved with the show.</p>
+<h2 id="what-is-on-the-wall">What is on the wall <a class="heading-link" href="#what-is-on-the-wall" aria-label="Link to: What is on the wall"><span aria-hidden="true">#</span></a></h2>
+<p>One line above the canvas, in every <a class="term" data-term="workspace" href="window.html#the-workspaces">workspace</a>, says what is on the wall and why. If you are editing
+and the wall does not change, look here first:</p>
+<ul>
+<li><em>On the wall: cue Opening, on 3 surfaces.</em></li>
+<li><em>The wall is black. Blackout is on.</em></li>
+<li><em>Nothing is on the wall. No projector window is open.</em></li>
+<li><em>The wall is dark: no piece is set for this hour.</em></li>
+</ul>
+<p>When something is in the way, a button beside it takes it away: <em>Turn up Master</em>, <em>Take the pattern
+off</em>, <em>Hide ambient</em>, <em>Stop game mode</em>, <em><a class="term" data-term="send-to-the-wall" href="#hold-wall">Send to the wall</a></em> or <em><a class="term" data-term="let-it-follow-again" href="#hold-wall">Let it follow again</a></em>. When several
+things are in the way it names the first and says how many more there are. <strong><a class="term" data-term="it-looks-wrong" href="../rig/scan.html#it-looks-wrong">It looks wrong</a></strong> is
+always there: it helps you find out why the picture is not as you want it.</p>
+<p>A live show has the same line under <strong><a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a></strong>, and the phone remote has it at the top of its
+page.</p>
+<h2 id="around-the-canvas">Around the canvas <a class="heading-link" href="#around-the-canvas" aria-label="Link to: Around the canvas"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong><a class="term" data-term="practice-wall" href="wall-sim.html">Practice wall</a></strong>, above the canvas, opens the <a href="wall-sim.html">practice wall</a> (<kbd>Ctrl+Shift+M</kbd>).</li>
+<li><em>Layout</em>, in Design, hides either side panel. <em>Focus canvas</em> hides both and <em>Show panels</em> brings
+them back. In a narrow window it has <em>Show browser</em> and <em>Show inspector</em>. Drag the edge of a panel
+to make it wider; lumap remembers, and <em>Reset layout</em> puts it back.</li>
+<li>The <strong>coach bar</strong> (<em>Design guide</em> and so on), under the top bar, says in one sentence what to do
+next, often with a button to do it, such as <em>Add projector</em> in <a class="term" data-term="rig" href="window.html#rig">Rig</a>. The <em>×</em> hides it;
+<strong>Menu &gt; Show coach bar</strong> brings it back.</li>
+</ul>
 <h2 id="command-palette">Command palette <a class="heading-link" href="#command-palette" aria-label="Link to: Command palette"><span aria-hidden="true">#</span></a></h2>
-<p><kbd>Ctrl+K</kbd>, the <em>Ctrl+K</em> button, or <em>Menu &gt; Command palette…</em> opens it. Type part of a name: it finds
-<a class="term" data-term="workspace" href="window.html#the-workspaces">workspaces</a>, the Design tabs (<em>Surfaces &amp; layers</em>, <em>Content library</em>), panels (<em>Music &amp;
-Soundtrack</em>, <em><a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">Room Lamp</a></em>, <em>Keyboard &amp; Phone Remote &amp; OSC &amp; MIDI &amp; Camera</em>, <em>Switch Starter /
-Studio mode</em> ...), canvas <a class="term" data-term="overlay" href="../design/canvas.html">overlays</a>, actions (<em>Go live (Show Mode)</em>, <em>Blackout</em>, <em>Save
-show</em>, the <a class="term" data-term="practice-wall" href="wall-sim.html">Wall Sim</a> views, ambient presets, room effects), every surface (<em>Select surface S1</em>),
-every cue (<em>GO cue ...</em>) and every saved room spot. Arrow keys move, <kbd>Enter</kbd> runs, <kbd>Esc</kbd> closes.</p>
-<p>A greyed-out line says why on the right: <em>Add a surface first</em>, <em>Select a
-surface first</em>, <em>Engage Hold Wall first</em>. Where lumap can do what is missing, the line has a
-button instead, such as <strong>Add a projector</strong> or <strong>Scan the room</strong>
-(<a href="window.html#a-control-that-is-greyed-out">A control that is greyed out</a>). Picking a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> opens Perform
-and GOes that cue; picking a surface opens Design. The palette does not open while the
-show is live.</p>
+<p>The command palette finds anything by its name. Press <kbd>Ctrl+K</kbd> or choose <strong>Menu &gt; Command palette…</strong>,
+type part of a name, move with the arrow keys and press <kbd>Enter</kbd>. <kbd>Esc</kbd> closes it.</p>
+<p>It finds:</p>
+<ul>
+<li>the <a class="term" data-term="workspace" href="window.html#the-workspaces">workspaces</a> and panels, such as <em>Content library</em>, <em>Music &amp; Soundtrack</em> and <em>Room Lamp</em>;</li>
+<li>switches, each with <em>on</em> or <em>off</em> beside it, such as <em>Studio tools</em>, <em>Blackout</em>, <em><a class="term" data-term="hold-the-wall" href="#hold-wall">Hold the wall</a></em>
+and <em>Practice wall</em>;</li>
+<li>actions, such as <em>Go live (Show Mode)</em>, <em>Save show</em> and <em><a class="term" data-term="flash-the-names" href="../rig/projectors.html">Flash the names</a></em>;</li>
+<li>ambient presets and <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a>;</li>
+<li>every surface and <a class="term" data-term="cue" href="../perform/cues.html">cue</a> in the show and every room spot you saved: type its name.</li>
+</ul>
+<p>Picking a surface opens Design. Picking a cue opens Perform and plays that cue at once.</p>
+<p>A greyed-out line says why on the right: <em>Add a surface first</em>, <em>Select a surface first</em>, <em>Press Hold
+the wall first</em>. Where lumap can do what is missing, the line has a button instead, such as <strong>Add a
+projector</strong> or <strong>Scan the room</strong>
+(<a href="window.html#a-control-that-is-greyed-out">A control that is greyed out</a>). The palette does not open
+while the show is live.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="window.html">The window</a><span>The welcome screen, the five workspaces, and what each side of the window is for.</span></li>
+            <li><a href="wall-sim.html">Wall Sim</a><span>See the show on a picture of your room, with no projector plugged in.</span></li>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a><span>Every key lumap knows, grouped by where it works.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">

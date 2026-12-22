@@ -109,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,6 +183,8 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -184,6 +194,10 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#whole-room">Whole room</a></li>
           <li class="level-2"><a href="#map-with-the-wall">Map with the wall</a></li>
+          <li class="level-3"><a href="#make-a-straight-screen">Make a straight screen</a></li>
+          <li class="level-3"><a href="#fit-a-surface-to-the-scan">Fit a surface to the scan</a></li>
+          <li class="level-3"><a href="#when-snap-to-edges-leaves-a-side">When Snap to edges leaves a side</a></li>
+          <li class="level-3"><a href="#when-a-shadow-is-in-the-way">When a shadow is in the way</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -191,50 +205,79 @@
 <h1 id="the-whole-room">The whole room</h1>
 <p>Work on the picture of your real room after a scan.</p>
 <h2 id="whole-room">Whole room <a class="heading-link" href="#whole-room" aria-label="Link to: Whole room"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Whole room</strong> (Design, once any projector has a scan). The toolbar's one <em>View</em> switcher
-chooses what the canvas shows: <em>Projector</em> is one projector's own picture, and once a scan
-exists it also lists <em>Whole room</em>, each extra camera and each <a class="term" data-term="audience-seat" href="../rig/several-cameras.html#what-each-camera-is-for">audience seat</a> (before a scan
-they are not listed: there is nothing to draw them from). <em>Whole room</em> shows the room as the
-camera sees it: the scan's photo, lit by what every scanned projector is showing, with each
-surface outlined where it lands in the room and named. Click a surface to select it, and
-drag its corners there or back in the projector's own picture (pick <em>Projector</em> in <em>View</em>), where
-its sides and <a class="term" data-term="cut-out" href="masks-and-pins.html">cut-outs</a> have handles too. The picture is redrawn a few times a second. An empty
-ring is a corner where the scan read nothing: it stands where the rest of the surface says it is, so
-it is less exact than the others. Check it on the wall.</p>
+<p>The <em>Whole room</em> view shows the room as the camera sees it: the scan's photo, lit by what every scanned
+projector is showing. Each surface has its outline and its name where it lands in the room.</p>
+<p><strong>Before you start:</strong> a <a href="../rig/scan.html">scan</a> of one projector or more. Before that, <em>View</em> has only
+<em>Projector</em>.</p>
+<ol>
+<li>Open Design, and choose <em>Whole room</em> under <em>View</em> above the canvas.</li>
+<li>Click a surface to select it.</li>
+<li>Drag its corners onto the real thing in the photo.</li>
+</ol>
+<p><strong>You should see:</strong> the picture on the wall follow the corners you drag, with the photo a moment behind.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>A corner is an empty ring: the scan read nothing there. The ring stands where the rest of the surface
+says it is, so check that corner on the wall.</li>
+<li>A corner is missing: a note says so. Choose <em>Projector</em> under <em>View</em> and move it there.</li>
+<li>You want to move a side or a <a class="term" data-term="mask" href="masks-and-pins.html">mask</a>: only <em>Projector</em> has handles for those.</li>
+</ul>
+<p><em>View</em> also lists each extra camera and each <a class="term" data-term="audience-seat" href="../rig/several-cameras.html#what-each-camera-is-for">audience seat</a>. <a href="canvas.html#which-view-am-i-in">The canvas</a>
+says what each view draws.</p>
 <h2 id="map-with-the-wall">Map with the wall <a class="heading-link" href="#map-with-the-wall" aria-label="Link to: Map with the wall"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Map with the wall</strong> (Design). The toolbar is in groups: <em>+ Add</em> (a surface, a <a class="term" data-term="cut-out" href="masks-and-pins.html">cut-out</a>, a
-straight screen), <em>Tools</em> (what works on the scan's wall photo, and <em>Mappings</em>), <em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em>,
-<em>Snap</em>, <em>Magnifier</em>, <em><a class="term" data-term="edit-on-the-wall" href="canvas.html">Edit on the wall</a></em> and <em>Show all of it</em>. <em>Wall photo</em> (in <em>Overlays</em>) draws what the
-projector sees over the canvas (slider for strength). With snapping on (S), corners and sides
-snap to real corners and edges.
-<em>+ Add ▸ Straight screen</em> adds the biggest screen that looks upright and rectangular from
-where the camera stood, however the projector leans: <em>Whole picture</em> squares up the whole
-projection (what stands in front of the wall is lit too), <em>Clear wall only</em> keeps to wall with
-nothing in front of it. Put the camera where the audience sits before scanning, then fine-tune
-the corners by hand if you like.
-<em>Tools ▸ Find surfaces</em> shows what the scan found as dashed outlines: click one to leave it out,
-then <em>Use these</em> makes a surface on each of the others. <em>Tools ▸ Pick Surface</em>: click anything on the photo to outline
-it, then <em>Make a surface</em> or <em>Cut it out of</em> the selected surface. The strip of the tool in use,
-the found areas and the <em><a class="term" data-term="how-sharp-it-will-look" href="focus-map.html#focus-optics-and-room-edges">How sharp it will look</a></em> pill are stacked in the canvas's top-left corner,
-so none covers another. <em>Hands</em> appears beside <em>Edit on the wall</em> while that is on: pinch near a
-corner on the wall to grab it, and <a href="../interactive/hands.html"><em>Try your hands</em></a> shows whether the camera sees you. A quad surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> also offers the <em>Fit to scan</em> menu:
-<em>Snap to edges</em> (moves each side to its own edge in the scan's photo, see below), <em>Make level</em>
-(squares a tilted rectangle to real horizontal and vertical on the scanned wall), <em>Square to
-the object</em> (a rectangle on the wall itself from its straight edges, also as <em>Square, with a
-checkerboard</em> so you can see on the wall that its squares come out square), and <em>Square as I see
-it</em> (a rectangle in the camera's view, for surfaces meant to look square from the sofa). With several
-surfaces chosen, <em>Fit all to scan</em> does it to all of them in one step.</p>
-<p><em>Snap to edges</em> looks along the whole of each side for a straight edge near it. It moves a side only
-when the photo shows which edge is meant, and says what it did: &quot;Moved 3 sides. Left the top: no
-clear edge there.&quot; A side also stays when two edges are as likely (a door and its frame), when the
-photo is burnt out or stops there, when the scan read too little, and when the other sides fit
-already. &quot;Already on the edges&quot; means there is nothing to do. One Undo takes it back. The camera
-cannot place an edge finer than about one of its own pixels: with a camera far away that is several
-projector pixels, so do the last bit with the arrow keys, or press <em>Look closer</em> first. The same item is in
-the menu of a right-click on the surface.</p>
-<p>The inspector warns whenever an
-<a class="term" data-term="unreached-shadow" href="focus-map.html#where-the-light-cannot-reach">unreached shadow</a> sits right beside one of the surface's edges
-(<code>/lab/scan/&lt;id&gt;/unreached.png</code>).</p>
+<p><strong>Map with the wall</strong> in the <em>Projector</em> view of Design. The toolbar has what you
+need to fit surfaces to the photo of the wall:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Map with the wall"><table class="api-table">
+<thead><tr><th scope="col">Button</th><th scope="col">What it is for</th></tr></thead>
+<tbody>
+<tr><td><em>+ Add</em></td><td><em>Add surface</em>, <em>Add cut-out</em> and <em>Straight screen</em></td></tr>
+<tr><td><em>Tools</em></td><td><a href="picking-surfaces.html">Pick surfaces from the scan</a>, and <em>Mappings</em></td></tr>
+<tr><td><em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em></td><td><em>Wall photo</em> and the other <a href="canvas.html#what-is-drawn-over-the-picture">layers over the picture</a></td></tr>
+<tr><td><em>Snap</em> (<kbd>S</kbd>)</td><td>Corners and sides catch on real edges</td></tr>
+<tr><td><em>Magnifier</em></td><td><a href="corner-pin.html#look-closer-while-you-drag">Look closer while you drag</a></td></tr>
+<tr><td><em><a class="term" data-term="edit-on-the-wall" href="canvas.html">Edit on the wall</a></em></td><td>The same handles on the wall itself</td></tr>
+<tr><td><em>Hands</em></td><td>Pinch near a corner on the wall to grab it. It is there while <em>Edit on the wall</em> is on: see <a href="../interactive/hands.html">Try your hands</a>.</td></tr>
+<tr><td><em>Show all of it</em> (<code>0</code>)</td><td>Puts the zoom back</td></tr>
+</tbody></table></div>
+<h3 id="make-a-straight-screen">Make a straight screen <a class="heading-link" href="#make-a-straight-screen" aria-label="Link to: Make a straight screen"><span aria-hidden="true">#</span></a></h3>
+<p><em>Straight screen</em> adds the biggest screen that looks upright and rectangular from where the camera
+stood, however the projector leans.</p>
+<p><strong>Before you start:</strong> put the camera where the audience sits, and scan.</p>
+<ol>
+<li>Open <em>+ Add</em>, then <em>Straight screen</em>.</li>
+<li>Choose <em>Clear wall only</em> for wall with nothing in front of it, or <em>Whole picture</em> for all of the
+projector's light. That lights what stands in front of the wall too.</li>
+<li>Drag the corners by hand if you want them a little different.</li>
+</ol>
+<h3 id="fit-a-surface-to-the-scan">Fit a surface to the scan <a class="heading-link" href="#fit-a-surface-to-the-scan" aria-label="Link to: Fit a surface to the scan"><span aria-hidden="true">#</span></a></h3>
+<p><em>Fit to scan</em>, in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>'s <em>Transform</em> tab, has four ways. They need a surface with four corners.
+With several surfaces chosen, <em>Fit all to scan</em> does it to all of them in one step.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Fit a surface to the scan"><table class="api-table">
+<thead><tr><th scope="col">Choose</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>Snap to edges</em></td><td>Moves each side to its own edge in the scan's photo</td></tr>
+<tr><td><em>Make level</em></td><td>Turns a tilted rectangle level and upright on the scanned wall</td></tr>
+<tr><td><em>Square to the object</em></td><td>Makes a true rectangle on the wall, from its straight edges</td></tr>
+<tr><td><em>Square as I see it</em></td><td>Makes a rectangle in the camera's view, for a surface that must look square from the sofa</td></tr>
+</tbody></table></div>
+<p><em>Square, with a checkerboard</em> is in the menu of a right-click on the surface. It does the same as
+<em>Square to the object</em> and shows a checkerboard, so you can see on the wall that its squares are square.</p>
+<h3 id="when-snap-to-edges-leaves-a-side">When Snap to edges leaves a side <a class="heading-link" href="#when-snap-to-edges-leaves-a-side" aria-label="Link to: When Snap to edges leaves a side"><span aria-hidden="true">#</span></a></h3>
+<p>It looks along the whole of each side for a straight edge near it. It moves a side only when the photo
+shows which edge is meant, and says what it did: &quot;Moved 3 sides. Left the top: no clear edge there.&quot; A
+side stays when:</p>
+<ul>
+<li>two edges are as likely, such as a door and its frame</li>
+<li>the photo is burnt out or stops there</li>
+<li>the scan read too little there</li>
+<li>the other sides fit already</li>
+</ul>
+<p>&quot;Already on the edges&quot; means there is nothing to do. One Undo takes it all back.</p>
+<p>The camera cannot place an edge finer than about one of its own pixels. With a camera far away that is
+several projector pixels. So do the last bit with the arrow keys, or press <em>Look closer</em> first.</p>
+<h3 id="when-a-shadow-is-in-the-way">When a shadow is in the way <a class="heading-link" href="#when-a-shadow-is-in-the-way" aria-label="Link to: When a shadow is in the way"><span aria-hidden="true">#</span></a></h3>
+<p>The inspector warns when a place the light cannot reach is right beside an edge of the surface. See
+<a href="focus-map.html#where-the-light-cannot-reach">Where the light cannot reach</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
+            <li><a href="first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="room-switch.html">The ambient scene</a></li>
+            <li><a href="room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="atmospheres.html">Atmospheres</a></li>
             <li><a href="pieces.html">Pieces and the room canvas</a></li>
             <li><a href="day-parts.html">Parts of the day</a></li>
+            <li><a href="last-light.html">Last Light and the night</a></li>
             <li><a href="sound.html">Ambient sound</a></li>
             <li><a href="notifications.html">Notifications on the wall</a></li>
+            <li><a href="notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="room-lamp.html">The room lamp</a></li>
             <li><a href="controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="automations.html">Automations</a></li>
+            <li><a href="automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="smart-home.html">Connect your smart home</a></li>
             <li><a href="presence.html">Presence and the manual override</a></li>
+            <li><a href="position-check.html">If the projector is knocked</a></li>
             <li><a href="after-a-restart.html">Keep the room running</a></li>
             <li><a href="power.html" aria-current="page">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,24 +183,62 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#choose-when-to-save-power">Choose when to save power</a></li>
+          <li class="level-2"><a href="#choose-what-gets-less">Choose what gets less</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
+          <li class="level-2"><a href="#related">Related</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Power and battery</li></ol></nav>
 <h1 id="power-and-battery">Power and battery</h1>
 <p>Save power on a laptop without dimming the projectors.</p>
-<p><em>Menu ▸ Settings… ▸ Power &amp; battery</em> saves power on a laptop without touching the projectors:</p>
+<p>lumap saves power in the editor window, on your controllers and, if you ask, in the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a>. The
+projector windows always run at full speed.</p>
+<p><strong>Before you start:</strong> decide whether the laptop will be on its charger for the show. If it will, you need
+nothing here.</p>
+<h2 id="choose-when-to-save-power">Choose when to save power <a class="heading-link" href="#choose-when-to-save-power" aria-label="Link to: Choose when to save power"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Open <strong>Menu &gt; Settings...</strong> and open <strong>Power &amp; battery</strong>.</li>
+<li>Pick a <em>Power mode</em>:</li>
+</ol>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Choose when to save power"><table class="api-table">
+<thead><tr><th scope="col">Power mode</th><th scope="col">When it saves power</th></tr></thead>
+<tbody>
+<tr><td><em>Automatic (Energy Saver &amp; low battery)</em></td><td>When Windows Energy Saver is on, or the laptop is unplugged and low</td></tr>
+<tr><td><em>Always Eco</em></td><td>Always</td></tr>
+<tr><td><em>Off (full performance)</em></td><td>Never</td></tr>
+</tbody></table></div>
+<p><em>Low laptop battery threshold</em> is what counts as low (laptop default <code>25 %</code>).</p>
+<h2 id="choose-what-gets-less">Choose what gets less <a class="heading-link" href="#choose-what-gets-less" aria-label="Link to: Choose what gets less"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>Power mode</strong>: <em>Automatic (Energy Saver &amp; low battery)</em> saves power when Windows Energy Saver
-is on or the laptop is unplugged at or below <em>Low laptop battery threshold</em> (laptop default
-<code>25 %</code>); <em>Always Eco</em> always saves power; <em>Off (full performance)</em> never does.</li>
-<li><strong>Controller</strong>: while saving power, and when a controller reports its own battery low, its
-<a class="term" data-term="light-bar" href="../rig/controllers.html">lightbar</a> dims to <em>Eco controller lightbar level</em> (lightbar default <code>25 %</code>, at most 15 % when the
-controller's battery is dying) and rumble is halved (off when dying). Each has its own tick box.</li>
-<li><strong>Editor</strong>: <em>Cap editor preview at 30 fps while Eco mode is active</em> and <em>Pause heavy background
-previews (blur &amp; web PNG) in Eco mode</em>; the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> can be dimmed too (off unless ticked,
-ambient default <code>60 %</code>). <a class="term" data-term="show-mode" href="../perform/go-live.html">Show mode</a> and the projector windows always run at full rate.</li>
+<li><strong>The controller's light.</strong> It dims to <em>Eco controller lightbar level</em> (<a class="term" data-term="light-bar" href="../rig/controllers.html">lightbar</a> default <code>25 %</code>), and its rumble is
+halved. The same happens when the controller's own battery is low. Each of the two has its own tick box.</li>
+<li><strong>The editor.</strong> It draws less often with <em>Cap editor preview at 30 fps while Eco mode is active</em>, and stops
+its heavier previews with <em>Pause heavy background previews (blur &amp; web PNG) in Eco mode</em>.</li>
+<li><strong>The ambient scene.</strong> It gets dimmer only if you tick <em>Dim room Ambient level while Eco mode is active</em> (ambient
+default <code>60 %</code>).</li>
+</ul>
+<p>You should see the <a class="term" data-term="room-lamp" href="room-lamp.html">Room Lamp</a> card say that the light is dimmed while power is being saved.</p>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>The controller's light is dim and you want it bright:</strong> pick <em>Off (full performance)</em>, or untick the box for the
+light. <em>Power settings</em> on the <a class="term" data-term="room-lamp" href="room-lamp.html">Room Lamp</a> card leads here too.</li>
+<li><strong>The show stutters:</strong> see <a href="../reference/troubleshooting.html#the-show-stutters">The show stutters</a>.</li>
+</ul>
+<h2 id="related">Related <a class="heading-link" href="#related" aria-label="Link to: Related"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><a class="term" data-term="keep-the-room-running" href="after-a-restart.html">Keep the room running</a></li>
+<li><a href="../rig/controllers.html">Controllers</a></li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -204,7 +250,7 @@ ambient default <code>60 %</code>). <a class="term" data-term="show-mode" href="
             <a class="prev" rel="prev" href="after-a-restart.html"><span>Previous</span>Keep the room running</a>
             <a class="next" rel="next" href="../interactive/phone-remote.html"><span>Next</span>Phone remote</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/power.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Power%20and%20battery&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpower.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/power.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Power%20and%20battery&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpower.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

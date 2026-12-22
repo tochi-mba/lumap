@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,56 +183,95 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#connect-the-phone">Connect the phone</a></li>
+          <li class="level-2"><a href="#when-its-picture-stops">When its picture stops</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">A phone as the camera</li></ol></nav>
 <h1 id="a-phone-as-the-camera">A phone as the camera</h1>
-<p>Use your phone as the camera, and what to do when it runs late, stops or locks.</p>
-<p><strong>A phone as the camera.</strong> A phone streamed as a webcam (over USB or Wi-Fi) works, and lumap
-allows for what it does differently. Its picture arrives late, and over Wi-Fi not equally late
-each time; on a busy computer it can freeze for seconds and then run several seconds behind.
-The scan watches the projector's light in the camera's picture, pixel by pixel, and photographs
-each pattern once it sees the camera show it, however late that is. Only stripes finer than the
-camera can resolve are timed instead, by the delay it has measured. The scan sheet says when
-the camera runs behind; a scan through a slow phone takes longer, not worse.
-A hot phone on a computer that is busy with other work can run twenty seconds behind and more.
-So the scan starts each projector black, then white, and takes its white photo only once the
-camera shows the light coming on (it waits up to 30 s, and the scan sheet says it is waiting).
-A camera that froze through that black never sees the white arrive: the scan then holds black
-until the camera shows the light go out, and starts again from there, so only a camera that
-shows neither is told it cannot see the projector.
-Black is then given twice the delay white needed, and never less than ten seconds. A scan
-through a camera that far behind is as true as any other, but each of its 46 patterns waits out
-the delay: allow ten minutes and more, or close what keeps the computer busy and let the phone
-cool down.
-A phone also keeps adjusting its <a class="term" data-term="exposure" href="action-camera.html">exposure</a> for a few seconds after the white pattern, which is
-not taken for black arriving: black is photographed once the projector's light has gone out.
-A stripe photo taken before a late frame arrived shows up as a pair with no contrast, and that
-pair is photographed again. When the phone's camera stops or the link drops it sends a paused
-screen: the scan waits for the room to come back (half a minute at most) and carries on by
-itself. A phone that has locked itself sends a padlock instead of the room, and a scan started
-then waits the same way before it lights anything: unlock the phone and the scan begins. Keep
-the phone unlocked with its camera open, and set its screen to stay on for as long as you scan
-or run a show with its picture: most phones lock themselves after a minute or two.
-A phone whose camera has stopped (too hot, taken by another app, put away) goes on sending
-something that is not the room: plain black, or a crossed-out phone on black, for as long as
-lumap keeps the stream open. Outside a scan lumap notices after eight seconds of that, says so
-on the camera card, and opens the camera afresh, which often brings the room back by itself.
-A sign (a spinner, a padlock, a crossed-out phone) is left up for half a minute first: a
-spinner means the phone is still connecting, and opening it afresh would only make it start
-again. If the room does not come back, the phone needs you: unlock it, let it cool, open its
-camera again. lumap goes on trying after 16, 32 and then every 60 seconds, and the card says
-the camera is sending no picture until one arrives.
-If the phone locks or drops off the network outside a scan, the camera card says why it will not
-start and lumap keeps trying in the background, every few seconds, without slowing the editor
-or the projectors: unlock it and the picture is back within about eight seconds. A phone on
-poor Wi-Fi that opens and then drops straight away is opened again at once the first time, then
-after 2, 4 and at most every 8 seconds while it keeps dropping, so it is never hammered; once it
-has sent pictures for thirty seconds, the next drop is opened again at once.
-Anything else in the camera's view (a television, a window, someone walking past) is ignored
-once the projection is found: only the part of the picture the projector lights is watched.</p>
+<p>Use your phone as the camera that sees the wall, and get its picture back when it stops.</p>
+<p><strong>Before you start:</strong> a phone, a cable if you have one (steadier and less late than Wi-Fi), and somewhere to stand
+the phone so that it sees the whole wall.</p>
+<h2 id="connect-the-phone">Connect the phone <a class="heading-link" href="#connect-the-phone" aria-label="Link to: Connect the phone"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, on the Camera card, open <strong>Use my phone</strong>.</li>
+<li>Choose <strong>Android</strong> or <strong>iPhone</strong>, and do what it says for your computer.</li>
+<li>When it finds a new camera, press <strong>Use this phone camera</strong>. If nothing comes up, press
+<strong>Check for phone camera</strong>.</li>
+<li>Press <strong>Look through it</strong> and aim the phone, so that every projector's picture is inside the frame.</li>
+<li>In the phone's own settings, set its screen to stay on.</li>
+<li>Press <strong>Scan the room</strong>.</li>
+</ol>
+<p><strong>You should see:</strong> the wall on the Camera card. The first picture can take half a minute.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Connect the phone"><table class="api-table">
+<thead><tr><th scope="col">Your phone</th><th scope="col">What to use</th></tr></thead>
+<tbody>
+<tr><td>Android, with Windows 11</td><td>Link the phone in the Windows settings, under Mobile devices, and let it be a connected camera</td></tr>
+<tr><td>Android 14 or newer, on a cable</td><td>Tap the USB notification on the phone and choose Webcam. Not every phone has it</td></tr>
+<tr><td>iPhone, with a Mac</td><td>Lock the iPhone and put it near the Mac with its rear camera facing the wall</td></tr>
+<tr><td>iPhone, with Windows</td><td>A webcam app on the phone and its partner on the computer</td></tr>
+</tbody></table></div>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> most phones lock themselves after a minute or two, and a locked phone sends no picture. Keep it
+unlocked, with its camera open, for as long as you scan or run a show with its picture.</p>
+</div>
+<h2 id="when-its-picture-stops">When its picture stops <a class="heading-link" href="#when-its-picture-stops" aria-label="Link to: When its picture stops"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: When its picture stops"><table class="api-table">
+<thead><tr><th scope="col">What you see</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td>&quot;paused&quot; on the card, or a padlock in the picture</td><td>Unlock the phone. The picture comes back by itself, within a minute or so</td></tr>
+<tr><td>&quot;black&quot;</td><td>Unlock the phone. Check that nothing covers the lens</td></tr>
+<tr><td>&quot;no answer&quot; or &quot;no new pictures&quot;</td><td>Check that the phone is awake and on the same Wi-Fi</td></tr>
+<tr><td>A crossed-out phone</td><td>The phone is too hot, or another app took its camera. Let it cool, close the app, open its camera again</td></tr>
+<tr><td>A spinner</td><td>The phone is still connecting. Wait half a minute</td></tr>
+<tr><td>The scan sheet says that the camera runs behind</td><td>Nothing. The scan takes longer, not worse</td></tr>
+</tbody></table></div>
+<p>lumap keeps trying by itself, so you never have to restart lumap. For the other words see
+<a href="camera.html#what-the-camera-card-says">What the camera card says</a>.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li><a href="../reference/troubleshooting.html#a-phone-camera-stops-freezes-or-shows-black">A phone camera stops, freezes or shows black</a></li>
+<li>The scan is very slow: close what keeps the computer busy, let the phone cool down, and use a cable. With a hot
+phone on a busy computer one projector can take ten minutes and more.</li>
+<li>The picture is on its side: see <a href="camera.html#a-camera-on-its-side">A camera on its side</a>.</li>
+</ul>
+<details>
+<summary>How it works</summary>
+<p>A phone's picture arrives late, and over Wi-Fi not equally late each time. On a busy computer it
+can freeze for seconds and then run several seconds behind, sometimes twenty and more. The scan watches the
+projector's light in the camera's picture and photographs each pattern once it sees the camera show it, however late
+that is. Only stripes finer than the camera can resolve are timed instead, by the delay it has measured.</p>
+<p>The scan starts each projector black, then white, and takes its white photo only once the
+camera shows the light coming on. It waits up to 30 seconds, and the scan sheet says it is waiting. A camera that
+froze through that black never sees the white arrive: the scan then holds black until the camera shows the light go
+out, and starts again from there. So only a camera that shows neither is told that it cannot see the projector. Black
+is then given twice the delay white needed, and never less than ten seconds.</p>
+<p>A phone keeps adjusting its <a class="term" data-term="exposure" href="action-camera.html">exposure</a> for a few seconds after the white pattern. That is not taken for
+black arriving: black is photographed once the projector's light has gone out. A stripe photo taken before a late
+picture arrived shows up as a pair with no contrast, and that pair is photographed again.</p>
+<p>When a phone stops during a scan it sends a paused screen, or a padlock. The scan waits for the room to come back,
+half a minute at most, and carries on by itself. A scan started then waits the same way before it lights anything.</p>
+<p>A phone that stops outside a scan goes on sending something that is not the room, for as long as lumap keeps the
+stream open. lumap notices plain black after eight seconds, says so on the card, and opens the camera afresh, which
+often brings the room back. A sign (a spinner, a padlock, a crossed-out phone) is left up for half a minute first: a
+spinner means that the phone is still connecting, and opening it afresh would only make it start again. lumap goes on
+trying after 16, 32 and then every 60 seconds.</p>
+<p>A phone that drops off the network is tried again every few seconds, without slowing the editor or the
+projectors, and its picture is back within about eight seconds of unlocking it. One on poor Wi-Fi that opens and
+drops straight away is opened again at once the first time, then after 2, 4 and at most every 8 seconds. Once it has
+sent pictures for thirty seconds, the next drop is opened again at once.</p>
+<p>Other things in view (a television, a window, someone walking past) are ignored once the projection is found:
+only the part of the picture the projector lights is watched.</p>
+</details>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -235,7 +282,7 @@ once the projection is found: only the part of the picture the projector lights 
             <a class="prev" rel="prev" href="camera-check.html"><span>Previous</span>Check that a camera sees the wall</a>
             <a class="next" rel="next" href="several-cameras.html"><span>Next</span>Several cameras</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/phone-camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20A%20phone%20as%20the%20camera&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fphone-camera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/phone-camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20A%20phone%20as%20the%20camera&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fphone-camera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

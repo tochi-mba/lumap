@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,6 +183,8 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,77 +192,86 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#run-a-scan">Run a scan</a></li>
           <li class="level-2"><a href="#aiming-the-camera">Aiming the camera</a></li>
-          <li class="level-2"><a href="#review-surface-positions">Review surface positions</a></li>
           <li class="level-2"><a href="#what-it-found">What it found</a></li>
           <li class="level-3"><a href="#map-the-room-in-one-press">Map the room in one press</a></li>
           <li class="level-3"><a href="#the-reveal">The reveal</a></li>
-          <li class="level-2"><a href="#one-more-look-only-when-it-helps">One more look, only when it helps</a></li>
-          <li class="level-2"><a href="#keep-a-scans-photos">Keep a scan's photos</a></li>
+          <li class="level-3"><a href="#try-an-effect">Try an effect</a></li>
           <li class="level-2"><a href="#put-the-scan-right">Put the scan right</a></li>
+          <li class="level-2"><a href="#one-more-look-only-when-it-helps">One more look, only when it helps</a></li>
+          <li class="level-2"><a href="#review-surface-positions">Review surface positions</a></li>
+          <li class="level-2"><a href="#keep-a-scans-photos">Keep a scan's photos</a></li>
           <li class="level-2"><a href="#it-looks-wrong">It looks wrong</a></li>
+          <li class="level-2"><a href="#the-scans-folder">The scan's folder</a></li>
           <li class="level-2"><a href="#one-model-of-the-room">One model of the room</a></li>
-          <li class="level-2"><a href="#wall-directions-for-squaring">Wall directions for squaring</a></li>
-          <li class="level-2"><a href="#checking-each-stripe-pair-as-it-runs">Checking each stripe pair as it runs</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Scan the room</li></ol></nav>
 <h1 id="scan-the-room">Scan the room</h1>
 <p>Let the camera find the wall, the doors and the boxes your projectors light.</p>
-<p><strong>Scan the room</strong> is the first button in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, on a card above the projectors. On the <em>Camera</em> card,
-under the projectors, pick the camera and <em>Look through it</em> to aim it so every projector's picture
-is inside the frame, then press <em>Scan the room</em>. With several cameras and none chosen, lumap says
-so on the card, looks through each of them before the scan and uses the one that sees the
-projector's light largest. It says which and why, and you can choose another. A camera you chose is
-never changed, and a network camera that only the show names is not opened to compare. Each
-projector in turn shows white, black and stripe patterns while the others stay black. The photos of
-one projector take about a minute with a webcam and about a minute and a half with a phone, whose
-picture runs further behind. Setting the camera first, and photos that have to be taken again, come
-on top; a <a class="term" data-term="careful-scan" href="scan-daylight.html">careful scan</a> takes two or three times as long.
-Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
-one <a class="term" data-term="exposure" href="action-camera.html">exposure</a> before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/</code>
-(<code>photo.png</code>, <code>camera.png</code>, <code>white.png</code>, <code>black.png</code>, <code>cam2proj.png</code>, <code>sharp.png</code>, <code>direct.png</code>,
-<code>glow.png</code>, <code>scan.toml</code>, <code>room.toml</code>), or, when that folder is already there, in a new
-<code>&lt;show&gt;.scan/&lt;projector&gt;.take-...</code> beside it, and the
-projector remembers its folder (<code>scan = &quot;…&quot;</code> in the project file). The folder is named after the
-projector, so a projector whose name is not only letters, digits, <code>-</code> and <code>_</code> (or is a name
-Windows keeps, such as <code>CON</code>) gets none: a show with one still opens and says so, and the
-projector is scanned once it is renamed. A scan folder whose white or black picture is not the
-size of its map (the files of two scans mixed) is not loaded, and the status says which picture
-differs; a colour photo (<code>camera.png</code>) of another size is only set aside, and the scan loads
-shown by its white picture. If the camera changes its picture size during a scan, that
-projector's scan stops and says so, and its previous scan is kept. <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> keeps the stripes off
-the wall, so pressing it during a scan stops the scan, and the previous <a class="term" data-term="calibration" href="calibration-studio.html">calibration</a> is unchanged. At its end the scan also picks
-about two dozen well-read, matte places on the wall and keeps them in <code>scan.toml</code>: after a bump,
-<em>Put it back</em> shows dots on them and puts the picture back from two photos (see
-<a href="alignment.html#when-the-projector-is-bumped">Check the alignment</a>).
-Beside <em>Scan the room</em>, <em>Check &amp; fine-tune...</em> opens the <a class="term" data-term="calibration-studio" href="calibration-studio.html">Calibration Studio</a> on its checklist
-(before any scan, on <a class="term" data-term="quick-scan" href="calibration-studio.html">Quick Scan</a>): <em><a class="term" data-term="projector-drift" href="calibration-studio.html">Check projector drift</a></em>, <em>Check
-alignment of all surfaces</em>, <em>Did it move?</em>, <em><a class="term" data-term="check-glare" href="calibration-studio.html">Check glare</a></em> and <em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em>, each with a line on
-when to use it. A connected controller gets one row wherever it is shown (this card, the scan
-results, the controller card, the <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a>): <em>Located</em>, <em>Placed by you</em>, <em>Not placed yet</em> or
-<em>Controller off</em>, with a <em><a class="term" data-term="locate-controller" href="controllers.html#locate-controller">Locate controller</a></em> and a <em>Place the controller</em> button. With lamps in the room the row is about all of them, and
-the button looks for one after another: see <a href="controllers.html#locate-controller">Controllers</a>. Making your
-own <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> or Godot game for the room: see <a href="../developers/game-kit.html">The game kit</a>.
-<em><a class="term" data-term="alignment-check" href="alignment.html">Check alignment</a></em> runs a two-second check per projector. A scan started before the camera is
-ready waits for it and says why if the camera never starts: twenty seconds for a camera that
-has said why it will not open, 45 for one that is still starting (a phone or Wi-Fi camera on a busy network
-can take a moment). If the Studio says a Wi-Fi camera does not answer, check that the camera is
-powered on and on the same network, or open <strong>Wi-Fi cameras</strong> in the Studio to probe it.</p>
+<p><strong>Before you start:</strong></p>
+<ul>
+<li>Each projector is <a href="projectors.html">on its display</a>, switched on and in focus.</li>
+<li>A camera sees the whole of every projector's picture (<a href="camera.html">The camera</a>). Stand it where it can stay.</li>
+<li>No show is running.</li>
+</ul>
+<h2 id="run-a-scan">Run a scan <a class="heading-link" href="#run-a-scan" aria-label="Link to: Run a scan"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, look at the scan card, first on the left.</li>
+<li>In a sunlit room, tick <strong>Scan carefully (slower, for daylight)</strong>. See <a href="scan-daylight.html">Scan in daylight</a>.</li>
+<li>Press <strong>Scan the room</strong>.</li>
+<li>Step out of the light, and leave the camera and the projectors alone until it is done.</li>
+<li>Read what it found, and press <strong>Use these</strong> to make a surface on every place.</li>
+</ol>
+<p><strong>You should see:</strong> each projector in turn go white, black and striped while the others stay black. Then the room's
+edges glow on the real wall for a few seconds.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Run a scan"><table class="api-table">
+<thead><tr><th scope="col">How long</th><th scope="col">Time</th></tr></thead>
+<tbody>
+<tr><td>One projector, with a webcam</td><td>About a minute</td></tr>
+<tr><td>One projector, with a phone</td><td>About a minute and a half</td></tr>
+<tr><td>Setting the camera first</td><td>Up to about a minute with each projector</td></tr>
+<tr><td>A <a class="term" data-term="careful-scan" href="scan-daylight.html">careful scan</a></td><td>Two or three times as long</td></tr>
+<tr><td><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Close-up</a> checks at the end</td><td>Four minutes at most</td></tr>
+</tbody></table></div>
+<p>The scan sheet shows how long is left. <strong>Stop scanning</strong> ends the scan and changes nothing. So does a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>&quot;Fix the camera first&quot;: see <a href="#aiming-the-camera">Aiming the camera</a>.</li>
+<li><strong>Scan the room</strong> is greyed out: hover over it to read why. A show is running, or there is no camera.</li>
+<li>The camera does not start: look its word up in
+<a href="camera.html#what-the-camera-card-says">What the camera card says</a>, then press <strong>Try again</strong>.</li>
+<li><a href="../reference/troubleshooting.html#the-scan-fails-in-daylight">The scan fails in daylight</a></li>
+<li><a href="../reference/troubleshooting.html#outlines-land-beside-the-real-edges">Outlines land beside the real edges</a></li>
+</ul>
+<p>A scan that stops or fails never harms the one you had.</p>
+<p>With several cameras and none chosen, lumap looks through each of them first and uses the one that sees the
+projector's light largest. It says which and why, and you can choose another. A camera you chose is never changed, and a
+network camera that only the show names is not opened to compare.</p>
 <h2 id="aiming-the-camera">Aiming the camera <a class="heading-link" href="#aiming-the-camera" aria-label="Link to: Aiming the camera"><span aria-hidden="true">#</span></a></h2>
-<p>If the first two photos show a view that would spoil the scan (the
-projection runs off the picture, is tiny, comes out pure white, or cannot be seen) the scan stops before the stripes
-and the sheet becomes an aiming aid. The projector stays white; the projection's outline
-follows the camera as you move it, a bar and an arrow mark each side it runs off, and a dashed
-frame shows how much of the picture to fill. A phone that stands upright sends black bars at the
-sides, and lumap says so here, on the camera card and in the result: <em>Turn the phone on its side:
-black bars take up more than half of the camera's picture.</em> The bars never stop a scan. When the view has looked right for a second and a
-half the scan checks again by itself (once per projector; after that, <em>Check again</em>). <em>Scan
-anyway</em> scans with the view as it is.</p>
-<p><strong>lumap sets the camera.</strong> A webcam that hunts for focus or changes its <a class="term" data-term="exposure" href="action-camera.html">exposure</a> while the stripes
-are up spoils the reading, so on Windows lumap sets it before the first photo. The sheet says
-<em>Setting the camera: focus</em> while it does, for about 20 seconds with each projector:</p>
+<p>If the first photos show a view that would spoil the scan, it stops before the stripes and helps you aim. The projector
+stays white, and its outline follows the camera as you move it.</p>
+<ol>
+<li>Turn the camera toward each side that has a bar and an arrow: the light runs off there.</li>
+<li>Come closer until the outline fills the dashed frame.</li>
+<li>Hold the camera still. After a second and a half the scan looks again by itself. If it does not, press
+<strong>Check again</strong>.</li>
+</ol>
+<p><strong>Scan anyway</strong> scans with the view as it is. What the camera cannot see is then missing.</p>
+<ul>
+<li><strong>The wall comes out pure white.</strong> lumap turns its own light down first. If it still asks: for the projector's light,
+put a lamp on, or lower the <a class="term" data-term="exposure" href="action-camera.html">exposure</a> in the camera's own app. For the room's light, close the curtain or switch the
+lamp off.</li>
+<li><strong>The camera is far off.</strong> lumap says to come closer when the light fills less than 30 % of the picture, because edges
+come out coarse. It never stops a scan for this.</li>
+<li><strong>A phone stands upright.</strong> Turn it on its side: black bars take up much of its picture.</li>
+</ul>
+<details>
+<summary>How it works</summary>
+<p><strong>lumap sets the camera.</strong> A webcam that hunts for focus or changes its exposure while the stripes are up spoils the
+reading, so on Windows lumap sets it before the first photo. The sheet says <strong>Setting the camera: focus</strong> meanwhile.</p>
 <ol>
 <li>The camera settles on fine stripes by itself, and lumap photographs black and white the way the
 camera makes them. Then it holds the <a class="term" data-term="white-balance" href="colour.html">white balance</a>.</li>
@@ -265,15 +284,13 @@ picture softer, autofocus stays on.</li>
 </ol>
 <p>lumap also checks that the picture really follows what the camera says it did. If it does not,
 everything goes back and the scan runs with the camera's own choices.</p>
-<p>The camera gets its own settings back when the scan ends: finished, stopped, blacked out, when a
-show starts, and when lumap closes. If lumap crashes or the camera is unplugged, or if it does not
-take a setting back, lumap tries again when it next starts. A setting you change in the camera's
-own app during the scan stays as you set it.</p>
-<p>The results say what was set, what was left as it was, or that the camera could not be set. They
-also say when the camera avoids flicker for 60 Hz mains in a country with 50 Hz, or the other way
-round: that can leave faint bands in its picture, and you change it in the camera's own app.
-Phones, network cameras and <a class="term" data-term="action-camera" href="action-camera.html">action cameras</a> choose for themselves, as before. <em>Let lumap set the
-camera for a scan</em> in Settings turns this off.</p>
+<p>The camera gets its own settings back when the scan ends: finished, stopped, blacked out, when a show starts, and when
+lumap closes. If lumap crashes, the camera is unplugged or it does not take a setting back, lumap tries again when it
+next starts. A setting you change in the camera's own app during the scan stays as you set it.</p>
+<p>The results say what was set, what was left as it was, or that the camera could not be set. They also say when the
+camera avoids flicker for 60 Hz mains in a country with 50 Hz, or the other way round: that can leave faint bands in its
+picture, and you change it in the camera's own app. Phones, network cameras and <a class="term" data-term="action-camera" href="action-camera.html">action cameras</a> choose for themselves.
+<strong>Let lumap set the camera for a scan</strong> in Settings turns this off.</p>
 <p><strong>When the wall comes out pure white.</strong> Nothing can be read where a photo is
 <a class="term" data-term="clipped" href="scan-details.html#how-the-scan-checks-itself">clipped</a>, so lumap deals with that before the stripes:</p>
 <ol>
@@ -288,154 +305,180 @@ that is only a small part of the view does not count.</li>
 </ol>
 <p>If the light changes during the stripes and white is photographed again, the new photo replaces
 the old one everywhere, the colour picture of the wall too.</p>
-<p><strong>When the camera is far off.</strong> If the light fills less than 30 % of the picture, edges come out
-coarse. lumap says <em>Come closer: the light fills only 20% of the picture...</em> while you aim, while it scans
-and once with the result. It never stops a scan for this, and it says nothing when the light
-already spans 70 % of the picture's width or height, because coming closer would cut it off.</p>
-<h2 id="review-surface-positions">Review surface positions <a class="heading-link" href="#review-surface-positions" aria-label="Link to: Review surface positions"><span aria-hidden="true">#</span></a></h2>
-<p>After moving the projector, scan the room again. When the scan is done, lumap says it is comparing
-it with the one before, which takes a few seconds; the wall goes on showing what it showed, and
-<em>Keep the old scan</em> stops it. lumap compares the new scan with the one your
-show has and opens <em>Review surface positions</em>: for each projector, what would happen to every
-surface, by name, on a picture of the wall: the ones that move are outlined where they would go,
-the ones that stay in amber. Nothing changes until you choose, and nothing goes in while a show is
-running: the review waits until it is over.</p>
-<ul>
-<li>To move: the thing the surface is on (a door, a shelf) was found again for sure. The
-surface goes with it, and everything you did to it comes along: its corners or curved shape,
-cut-outs, pins, content, cues, and the <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> and OSC controls that drive it.</li>
-<li>A question, such as <em>Is this the same door?</em>: lumap is not sure. Compare the yellow outlines
-in the two camera pictures. For two similar doors, check the handle and the nearby wall before
-choosing <em>Yes, move it</em>. <em>No, leave it where it is</em> moves nothing. One answer goes for every
-surface on that thing. On the picture of the wall, a dashed outline shows where a yes would put
-it. <em>Change answer</em> asks again.</li>
-<li>Right where it is: the projector's picture still falls there as before, so the surface is not
-touched at all. Scanning a room where nothing moved changes no surface.</li>
-<li>Stays where it is, with the reason: you already put it on its thing's new place, its thing was
-not found or is cut off by the edge of the projector's picture, it lies on bare wall or across
-several things, or it was added or renamed after the scan. It keeps its place, its content and
-stays lit. <em>Turn off what was not
-found</em> hides the ones whose thing is gone, and keeps them in the show.</li>
-<li>New in this scan: things the old scan did not have. Nothing is added by itself; they are in
-the scan's results.</li>
-</ul>
-<p><em>Use new places</em> takes the scan in and moves the surfaces. <em>Keep the old places</em> takes the scan in
-and moves nothing. <em>Keep the old scan</em> (or Escape) puts the new scan away: the show, its surfaces and its scan folder
-stay exactly as they were (see
-<a href="scan-details.html#when-a-new-scan-replaces-the-old-one">When a new scan replaces the old one</a>).
-One Undo puts back the surfaces, the places of your lamps and the old scan together.</p>
-<p>A surface left where it was after the projector moved no longer lies on what it was made for. Move
-it by hand to where it belongs: the next scan then takes it along like the others. Until you do,
-every scan leaves it alone and says so. If the camera moved as well, so that its old photo no longer
-lies over the new one, lumap asks about everything: it then has only the size, shape, colour and
-neighbours of each thing to go by.</p>
-<p>A surface keeps the shape you gave it: lumap moves the shape as it is and never fits it anew to
-what the new scan found. A thing found only in part is asked about. Locked and hidden surfaces move
-with the rest, and the list says which they are. A surface you delete during the review and bring
-back with Undo goes where it would have gone.</p>
-<p>If you go live with a review open, it waits: Space, B and Escape are the show's, and nothing puts
-the new scan away until the show is over. It also waits if you open another show meanwhile.</p>
-<p>Another scan cannot start while the review is open: answer it or press <em>Keep the old scan</em> first.
-If the scan cannot go in after all (the projector was removed or changed size, say), lumap says why
-and what to do, and the show stays as it was. Illusion <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoints</a> are measured from where you
-stand, so no scan moves them: the review names them when the picture moved.</p>
+<p>When the camera is far off, lumap says nothing if the light already spans 70 % of the picture's width or height,
+because coming closer would cut it off.</p>
+<p>When the camera is not ready, the scan waits for it: twenty seconds for a camera that has said why it will not open,
+45 for one that is still starting.</p>
+</details>
 <h2 id="what-it-found">What it found <a class="heading-link" href="#what-it-found" aria-label="Link to: What it found"><span aria-hidden="true">#</span></a></h2>
-<p>When the scan lands, the sheet shows the wall as the projector sees it with
-the room's edges glowing on it, the found surfaces drawing themselves in with their names, and
-everything standing off the wall shaded by how far it stands off (point at it for the distance
-in projector pixels; <em>Relief</em> turns the shading off). Beside it: how
-much of the projector the camera saw, the surfaces found, how long the scan took. <em>See them in
-Design</em>, <em><a class="term" data-term="use-measured-blends" href="edge-blending.html">Use measured blends</a></em> and <em>Close</em> are where they were.</p>
+<p>The scan sheet shows the wall as the projector sees it, with the room's edges and the found surfaces on it. Beside it
+stand how much of the projector's picture the camera saw, how many surfaces it found and how long the scan took. Point at
+a name to find it on the picture.</p>
+<p>The switches over the picture show more: <strong>How deep</strong> shades the relief (what stands off the wall), <strong>Grey by depth</strong> gives each face
+a grey of its own, <strong>How sharp</strong> shows blur, <strong>Where no light reaches</strong> shows shadows, <strong>What went wrong</strong> shows the
+trouble spots, and <strong>Edges and corners</strong> shows <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a> and clutter. A switch is there only when the scan has something for
+it.</p>
 <h3 id="map-the-room-in-one-press">Map the room in one press <a class="heading-link" href="#map-the-room-in-one-press" aria-label="Link to: Map the room in one press"><span aria-hidden="true">#</span></a></h3>
-<p><em>Use these</em>, with the number of places that are on, makes a surface on every one of them. Each
-gets the name of its place (<code>door</code>, and <code>door-2</code> for a second one) and the first content of your
-show, and all are one undo step. With several projectors scanned, the button works on the one whose
-results show and says which.</p>
-<ul>
-<li><strong>Leave one out.</strong> Press its name in the list, or press the thing in the picture. It turns grey
-and stays listed; press it again to use it after all. Double-click a name to change it first.</li>
-<li><strong>Left out by themselves</strong>, with the reason beside the name: places <em>too shallow to map</em> (the
-projector's light only grazes them, so a picture there is stretched and dim) and <em>too thin to
-map</em> (a sliver with little room for a picture). Switch one on to use it anyway.</li>
-<li><strong>In your show already.</strong> A place that one of your surfaces is on is marked and is not made
-twice. Surfaces you have are never moved or changed by this.</li>
-<li>When the projector moved, the review above is what moves your surfaces along (<em>Use new
-places</em>). A surface it could not place is named here too, with what to do.</li>
-</ul>
-<p>Then <em>Put something on them</em> opens the <a class="term" data-term="library" href="../design/library.html">Library</a> with all the new surfaces selected, so the look you
-pick goes on every one. <em>Take them away again</em> is the same as Undo and is there while mapping
-was the last thing you did. If the projector's window is closed, a button opens it: until then
-nothing shows on the wall. While a show is live nothing can be added.</p>
-<p>If the scan found no flat places, it says so: outline things yourself with
-<a href="../design/picking-surfaces.html"><em>Pick Surface</em></a>, or scan again with more of the room in the
-camera's picture.</p>
-<h3 id="the-reveal">The reveal <a class="heading-link" href="#the-reveal" aria-label="Link to: The reveal"><span aria-hidden="true">#</span></a></h3>
-<p>At the same moment the scanned projectors play it <strong>on the real wall</strong> for a few seconds. This is
-the <strong>reveal</strong>: a line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
-then the found outlines draw on, and the show comes back. It is the proof that lumap knows the
-room, and an honest check: outlines that sit beside the real edges mean the camera or the
-projector moved, so scan again. <em>Play the room on the wall</em> plays it again, becoming <em>Stop playing the room</em> while it plays. It never plays in <a class="term" data-term="show-mode" href="../perform/go-live.html">show
-mode</a>.</p>
-<p>Try-out tiles (<em><a class="term" data-term="snow-that-settles" href="../design/room-effects.html">Snow that settles</a></em>, <em>Trace the room</em>, <em>Bouncing light</em>) preview on the wall without
-changing your show (no undo step). Press the same tile again, pick another, press <kbd>Esc</kbd>, or leave
-the sheet to take it off; <em>Keep it in my show</em> adds it in one undo step. While a show is live,
-they stay disabled with <em>Stop the show first</em>.</p>
-<h2 id="one-more-look-only-when-it-helps">One more look, only when it helps <a class="heading-link" href="#one-more-look-only-when-it-helps" aria-label="Link to: One more look, only when it helps"><span aria-hidden="true">#</span></a></h2>
-<p>At the end of a scan, lumap checks whether one extra photo from another spot is worth taking:</p>
 <ol>
-<li>If one flat plane explains at least 95 % of the readings within noise and neither shadow nor <a class="term" data-term="glare" href="calibration-studio.html">glare</a>
-covers more than 2 % of the picture, it says <em>One look was enough: this wall is flat.</em></li>
-<li>If every found surface corner is already known within 1 camera pixel, it says <em>One look was enough.</em></li>
-<li>If a photo from another place would show something this one could not, it says where to stand
-and what that brings, such as <em>Stand about two big steps to the left of where the camera stood,
-facing the wall. That brings Shelf's left side into view.</em> <em>Take that look</em> opens
-<a href="several-cameras.html">the walk around the room</a> with this scan as its first look. When the camera
-only has to be turned, <em>Scan once more</em> scans again.</li>
-<li>If corners are in doubt and no photo would help, it says so, and <em>Set the corners by hand</em> opens
-Design with the wall photo.</li>
+<li>Look at the list of places. Press a name, or the thing in the picture, to leave it out or to use it.</li>
+<li>Double-click a name to change it.</li>
+<li>Press <strong>Use these</strong>, with the number of places that are on.</li>
+<li>Press <strong>Put something on them</strong>. The <a class="term" data-term="library" href="../design/library.html">Library</a> opens with the new surfaces selected, so the look you pick goes on every
+one.</li>
 </ol>
-<p><em>Good enough</em> puts the advice away. The scan is kept whatever you choose.</p>
-<h2 id="keep-a-scans-photos">Keep a scan's photos <a class="heading-link" href="#keep-a-scans-photos" aria-label="Link to: Keep a scan's photos"><span aria-hidden="true">#</span></a></h2>
-<p>Tick <strong>Keep this scan's photos</strong> under <em>Scan carefully</em> before you scan, and lumap keeps every photo
-the scan takes. A later version of lumap that reads scans better can then read this one again,
-without the projector or the camera.</p>
-<p>They are photos of your room. They stay on this computer, in the show's own scan folder, usually
-30 to 150 MB for each projector. lumap leaves them out when you save the show under another name
-or export the room. The choice is off each time lumap starts.</p>
-<p>Once photos are kept, the camera card and the scan's result show how many there are and how big they
-are, with two buttons:</p>
+<p><strong>You should see:</strong> a surface on every place, with the first content of your show. <strong>Take them away again</strong> undoes it
+while mapping was the last thing you did.</p>
 <ul>
-<li><strong>Read this scan again</strong> makes a new scan from them, with nothing on the wall. You see what it would
-move before anything changes, as after any scan, and Undo brings the old scan back.</li>
-<li><strong>Delete the photos</strong> deletes every photo kept of that projector, from earlier scans too. The scans
-stay. This cannot be undone.</li>
+<li><strong>Left out by themselves</strong>, with the reason beside the name: <em>too shallow to map</em> (the light only grazes
+them) or <em>too thin to map</em>. Switch one on to use it anyway.</li>
+<li>A place that one of your surfaces is on is marked &quot;in your show&quot; and not made twice. The surfaces you have are never
+moved by this.</li>
+<li>If the projector's window is closed, a button opens it. Until then nothing shows on the wall.</li>
+<li>If the scan found no flat places, <a href="../design/picking-surfaces.html">outline things yourself</a>, or scan again with more of
+the room in the camera's picture.</li>
 </ul>
-<p>If the disk is full or too slow, lumap gives the photos up, says so in the result, and the scan goes on.
-More in <a href="scan-details.html#photos-kept-with-a-scan">How a scan works</a>.</p>
+<h3 id="the-reveal">The reveal <a class="heading-link" href="#the-reveal" aria-label="Link to: The reveal"><span aria-hidden="true">#</span></a></h3>
+<p>When a scan is done, the projectors play it <strong>on the real wall</strong> for a few seconds. This is the <strong>reveal</strong>: a line of
+light crosses the wall and leaves the room's edges glowing on the real edges, then the found outlines draw on, and the
+show comes back.</p>
+<p>It is an honest check. Outlines that sit beside the real edges mean that the camera or the projector moved, so scan
+again. <strong>Play the room on the wall</strong> plays it again, and <strong>Stop playing the room</strong> ends it. It never plays during a show.</p>
+<h3 id="try-an-effect">Try an effect <a class="heading-link" href="#try-an-effect" aria-label="Link to: Try an effect"><span aria-hidden="true">#</span></a></h3>
+<p><strong><a class="term" data-term="snow-that-settles" href="../design/room-effects.html">Snow that settles</a></strong>, <strong>Trace the room</strong> and <strong>Bouncing light</strong> play on the wall without changing your show. Press the
+same one again, or <kbd>Esc</kbd>, to take it off. <strong>Keep it in my show</strong> adds it.</p>
+<p>Right-click the picture for all of this in one menu: see
+<a href="projectors.html#right-click-menus-in-rig">Right-click menus in Rig</a>.</p>
 <h2 id="put-the-scan-right">Put the scan right <a class="heading-link" href="#put-the-scan-right" aria-label="Link to: Put the scan right"><span aria-hidden="true">#</span></a></h2>
 <p>The result says where it could not read the wall, as numbered spots. Point at one to see what to do.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Put the scan right"><table class="api-table">
 <thead><tr><th scope="col">Spot</th><th scope="col">What happened</th><th scope="col">What helps</th></tr></thead>
 <tbody>
-<tr><td><em>Too-bright</em></td><td>The camera saw pure white.</td><td>lumap already turned its light down if much of the wall was like this. Lower the <a class="term" data-term="exposure" href="action-camera.html">exposure</a> in the camera's own app if it has one, then scan again. For one glossy thing, press <em>Sharpen unsure spots</em>.</td></tr>
-<tr><td><em>Washed-out</em></td><td>The room's light was stronger than the projector.</td><td>Close the curtains or dim the lights, then scan again.</td></tr>
-<tr><td><em>Blurry</em></td><td>The finest stripes were too soft to read.</td><td>Focus the projector or the camera, or press <em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em>.</td></tr>
-<tr><td><em>lit by bounced light</em></td><td>Light bounced off a bright wall or object nearby and flipped wide stripes.</td><td>Aim the projector more straight on, cover the reflecting wall, or scan that area again on its own.</td></tr>
+<tr><td>&quot;Too-bright&quot;</td><td>The camera saw pure white</td><td>Lower the <a class="term" data-term="exposure" href="action-camera.html">exposure</a> in the camera's own app if it has one, then scan again. For one glossy thing, press <strong>Sharpen unsure spots</strong></td></tr>
+<tr><td>&quot;Washed-out&quot;</td><td>The room's light was stronger than the projector</td><td>Close the curtains or dim the lights, then scan again</td></tr>
+<tr><td>&quot;Blurry&quot;</td><td>The finest stripes were too soft to read</td><td>Focus the projector or the camera, or press <strong><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></strong>. If pointing at the spot says &quot;lit by bounced light&quot;, aim the projector more straight on or cover the wall that throws the light back</td></tr>
 </tbody></table></div>
-<p><em>Fix it with Claude</em> asks the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> to look at the scan, say what
-went wrong and propose changes. It needs an <a class="term" data-term="api-key" href="../interactive/co-pilot.html">API key</a>, and nothing changes before you say yes.</p>
-<h2 id="it-looks-wrong">It looks wrong <a class="heading-link" href="#it-looks-wrong" aria-label="Link to: It looks wrong"><span aria-hidden="true">#</span></a></h2>
-<p>Beside the wall line above the canvas (and inside <em>Check &amp; fine-tune</em>), <strong>It looks wrong</strong> helps when the wall does not look right and you do not want to guess technical names. It first checks everything that needs no camera (no open projector, <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, Master at 0, a held wall, missing media files, slow drawing, dead sound, or a scan that did not load) and offers that single sentence with a one-click fix button.</p>
-<p>When none of those explains it (or when you choose <em>Pick what you see</em>), it shows six small drawings (<em>Nothing there</em>, <em>Slid off</em>, <em>Too dark</em>, <em>Blurred</em>, <em>A bright spot</em>, and <em>Frozen</em>) and runs the matching check, comparing with the live camera view when a camera is on. Each answer gives one plain-English sentence, one primary fix button, and <em>That did not help</em> to step to the next most likely cause.</p>
-<p>Right-click the picture for the rest:</p>
+<p><strong>Fix it with Claude</strong> asks the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> to look at the scan, say what went wrong and propose
+changes. It needs an <a class="term" data-term="api-key" href="../interactive/co-pilot.html">API key</a>, and nothing changes before you say yes.</p>
+<h2 id="one-more-look-only-when-it-helps">One more look, only when it helps <a class="heading-link" href="#one-more-look-only-when-it-helps" aria-label="Link to: One more look, only when it helps"><span aria-hidden="true">#</span></a></h2>
+<p>At the end of a scan lumap says whether a photo from another place is worth taking:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: One more look, only when it helps"><table class="api-table">
+<thead><tr><th scope="col">It says</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td><em>One look was enough.</em></td><td>Nothing</td></tr>
+<tr><td>Where to stand, and what that brings into view</td><td>Press <strong>Take that look</strong>. It opens <a href="several-cameras.html#walkaround">the walk around the room</a> with this scan as its first look</td></tr>
+<tr><td>That the camera only has to be turned</td><td>Turn it, then press <strong>Scan once more</strong></td></tr>
+<tr><td>That corners are not sure, and no photo would help</td><td>Press <strong>Set the corners by hand</strong></td></tr>
+</tbody></table></div>
+<p><strong>Good enough</strong> puts the advice away. The scan is kept whatever you choose.</p>
+<details>
+<summary>How it works</summary>
+<p>One look is enough when every part of the projector's picture was read and every corner of what was found is known to
+within 1 camera pixel. A part counts as missing from about 1 % of the picture. When at least 95 % of the readings lie on
+one flat plane, lumap adds that the wall is flat.</p>
+</details>
+<h2 id="review-surface-positions">Review surface positions <a class="heading-link" href="#review-surface-positions" aria-label="Link to: Review surface positions"><span aria-hidden="true">#</span></a></h2>
+<p>You scan again after moving a projector. lumap compares the new scan with the old one and shows, for each projector, what
+would happen to every surface. Nothing changes until you choose.</p>
+<ol>
+<li>Look at the picture of the wall. Surfaces that move are outlined where they would go. Those that stay are in amber.</li>
+<li>Answer each question, such as <em>Is this the same door?</em>. Compare the outlines in the two pictures, then press
+<strong>Yes, move it</strong> or <strong>No, leave it where it is</strong>. <strong>Change answer</strong> asks again.</li>
+<li>Press one of these:</li>
+</ol>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Review surface positions"><table class="api-table">
+<thead><tr><th scope="col">Button</th><th scope="col">The scan</th><th scope="col">Your surfaces</th></tr></thead>
+<tbody>
+<tr><td><strong>Use new places</strong></td><td>The new one</td><td>Move along with their things</td></tr>
+<tr><td><strong>Keep the old places</strong></td><td>The new one</td><td>Stay where they are</td></tr>
+<tr><td><strong>Keep the old scan</strong>, or <kbd>Esc</kbd></td><td>The old one</td><td>Stay where they are</td></tr>
+</tbody></table></div>
+<p>One Undo puts back the surfaces, the places of your lamps and the old scan together.</p>
 <ul>
-<li><em>Play the reveal on the wall</em> shows the found edges on the real wall again.</li>
-<li><em>Try an effect on the wall</em> starts snow, a light that traces the room, or a bouncing light.</li>
-<li><em>Fix the scan with Claude</em> is the same as the button.</li>
-<li><em>Shade the relief</em> and <em>Show the trouble spots</em> switch the shading and the numbered spots on the
-picture.</li>
+<li>A surface that moves takes everything along: its shape, <a class="term" data-term="cut-out" href="../design/masks-and-pins.html">cut-outs</a>, pins, content, cues and controls.</li>
+<li>A surface that stays says why. Drag it to where it belongs in Design, and the next scan takes it along.</li>
+<li><strong>Turn off what was not found</strong> hides the ones whose thing is gone, and keeps them in the show.</li>
+<li>New things are listed, and never added by themselves.</li>
 </ul>
+<p><strong>If it goes wrong:</strong> another scan cannot start while the review is open. Answer it, or press <strong>Keep the old scan</strong>. If a
+show starts meanwhile, the review waits until it is over, and Space, B and Escape are the show's.</p>
+<details>
+<summary>How it works</summary>
+<p>A surface moves when the thing it is on, such as a door or a shelf, was found again for sure. One answer goes for every
+surface on that thing. A surface where the projector's picture still falls as before is not touched at all, so scanning a
+room where nothing moved changes nothing.</p>
+<p>A surface stays when you already put it on its thing's new place, when its thing was not found or is cut off by the edge
+of the projector's picture, when it lies on bare wall or across several things, and when it was added or renamed after the
+scan. A thing found only in part is asked about.</p>
+<p>If the camera moved as well, so that its old photo no longer lies over the new one, lumap asks about everything: it then has
+only the size, shape, colour and neighbours of each thing to go by.</p>
+<p>lumap moves a surface's shape as it is and never fits it anew to what the new scan found. Locked and hidden surfaces move
+with the rest, and the list says which they are. A surface you delete during the review and bring back with Undo goes where
+it would have gone. Illusion <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoints</a> are measured from where you stand, so no scan moves them: the review names them when
+the picture moved.</p>
+<p>See also <a href="scan-details.html#when-a-new-scan-replaces-the-old-one">When a new scan replaces the old one</a>.</p>
+</details>
+<h2 id="keep-a-scans-photos">Keep a scan's photos <a class="heading-link" href="#keep-a-scans-photos" aria-label="Link to: Keep a scan's photos"><span aria-hidden="true">#</span></a></h2>
+<p>Tick <strong>Keep this scan's photos</strong> on the scan card before you scan, and lumap keeps every photo the scan takes. A later
+version of lumap that reads scans better can then read this one again, without the projector or the camera.</p>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> they are photos of your room. They stay on this computer, in the show's own scan folder, usually 30 to 150 MB for
+each projector. lumap leaves them out when you save the show under another name or export the room. The choice is off each
+time lumap starts.</p>
+</div>
+<ul>
+<li><strong>Read this scan again</strong> makes a new scan from the photos, with nothing on the wall. You see what it would move before
+anything changes, and Undo brings the old scan back.</li>
+<li><strong>Delete the photos</strong> deletes every photo kept of that projector, from earlier scans too. The scans stay. This cannot be
+undone.</li>
+</ul>
+<p>If the disk is full or too slow, lumap gives the photos up and says so in the result. The scan itself goes on.</p>
+<p>More in <a href="scan-details.html#photos-kept-with-a-scan">How a scan works</a>.</p>
+<h2 id="it-looks-wrong">It looks wrong <a class="heading-link" href="#it-looks-wrong" aria-label="Link to: It looks wrong"><span aria-hidden="true">#</span></a></h2>
+<p>When the wall does not look right and you do not know what the fault is called, press <strong>It looks wrong</strong>, on the line above
+the canvas or in <a href="calibration-studio.html">the Calibration Studio</a>.</p>
+<ol>
+<li>lumap checks everything that needs no camera, such as a closed projector window, a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, missing files or a scan that
+did not load. If it finds the fault, it says so in one sentence, with a button that puts it right.</li>
+<li>If not, choose what you see from six small drawings: <strong>Nothing there</strong>, <strong>Slid off</strong>, <strong>Too dark</strong>, <strong>Blurred</strong>,
+<strong>A bright spot</strong> or <strong>Frozen</strong>.</li>
+<li>Press the button it offers. If the wall is still wrong, press <strong>That did not help</strong> for the next likely cause.</li>
+</ol>
+<p><strong>Pick what you see</strong> goes straight to the drawings.</p>
+<h2 id="the-scans-folder">The scan's folder <a class="heading-link" href="#the-scans-folder" aria-label="Link to: The scan's folder"><span aria-hidden="true">#</span></a></h2>
+<p>Each projector's scan is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/</code>, or, when that folder is already there, in a new
+<code>&lt;show&gt;.scan/&lt;projector&gt;.take-...</code> beside it. The show file says which one it uses.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The scan's folder"><table class="api-table">
+<thead><tr><th scope="col">File</th><th scope="col">What it is for</th></tr></thead>
+<tbody>
+<tr><td><code>photo.png</code></td><td>The wall as the projector sees it. Design shows it behind your surfaces</td></tr>
+<tr><td><code>camera.png</code></td><td>The wall in colour, as the camera sees it</td></tr>
+<tr><td><code>white.png</code></td><td>The camera's view with the projector white</td></tr>
+<tr><td><code>black.png</code></td><td>The camera's view with the projector black: the room's own light</td></tr>
+<tr><td><code>cam2proj.png</code></td><td>The map: which projector pixel each camera pixel sees</td></tr>
+<tr><td><code>cam2proj-error.png</code></td><td>How far off each reading may be</td></tr>
+<tr><td><code>sharp.png</code></td><td>How sharp the projector's picture is, place by place</td></tr>
+<tr><td><code>direct.png</code></td><td>The light that comes straight from the projector</td></tr>
+<tr><td><code>glow.png</code></td><td>Where bounced light got in the way of the stripes</td></tr>
+<tr><td><code>scan.toml</code></td><td>How good the scan is, the lens, the <a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">close-up</a> checks and the places used to put a bumped projector right</td></tr>
+<tr><td><code>room.toml</code></td><td>The planes, edges and corners of the room, and your changes to them</td></tr>
+</tbody></table></div>
+<p>The folder is named after the projector. A projector whose name is not only letters, digits, <code>-</code> and <code>_</code> (or is a name that
+Windows keeps, such as <code>CON</code>) gets no folder: rename it, then scan it.</p>
+<details>
+<summary>How it works</summary>
+<p>A scan folder whose white or black picture is not the size of its map (the files of two scans mixed) is not loaded, and the
+status says which picture differs. A <code>camera.png</code> of another size is only set aside, and the scan loads, shown by its white
+picture. If the camera changes its picture size during a scan, that projector's scan stops and says so, and its previous
+scan is kept.</p>
+<p>Lights on or off, lumap brings every photo to one <a class="term" data-term="exposure" href="action-camera.html">exposure</a> before reading the patterns, and measures the room's light. If the
+light changes during the stripes and white is photographed again, the new photo replaces the old one everywhere.</p>
+<p>At its end the scan picks about two dozen well-read, matte places on the wall and keeps them in <code>scan.toml</code>. After a bump,
+<strong>Put it back</strong> shows dots on them: see <a href="alignment.html#when-the-projector-is-bumped">Check the alignment</a>.</p>
+</details>
 <h2 id="one-model-of-the-room">One model of the room <a class="heading-link" href="#one-model-of-the-room" aria-label="Link to: One model of the room"><span aria-hidden="true">#</span></a></h2>
+<p><code>room.toml</code> lets a saved scan open again with the same surfaces and names, and lets lumap say when it worked a side out rather
+than saw it.</p>
+<details>
+<summary>How it works</summary>
 <p>Each projector's scan folder keeps <code>room.toml</code> alongside <code>scan.toml</code> (and copies it when you save a
 room spot). It holds the fitted wall and object planes (<code>[[plane]]</code>), detected edge lines
 (<code>[[line]]</code>) with how much of each line was backed by real points and which photos saw it, line
@@ -446,40 +489,7 @@ links such as panels on a door, solver checks (<code>[[rule]]</code>), and your 
 surfaces and names, and lets screens explain inferred boundaries (such as <code>&quot;I worked this side out from the other three&quot;</code> when three sides were seen and the fourth was derived). If <code>room.toml</code> is
 missing, damaged, or written by a newer version, lumap rebuilds the model cleanly from the scan's
 photos, replays saved edits when compatible, and notes <code>&quot;remade from the photos&quot;</code>.</p>
-<h2 id="wall-directions-for-squaring">Wall directions for squaring <a class="heading-link" href="#wall-directions-for-squaring" aria-label="Link to: Wall directions for squaring"><span aria-hidden="true">#</span></a></h2>
-<p>When you choose <em>Fit to scan ▸ Square to the object</em> or <em><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Make level</a></em> on a four-corner surface (or
-<em>Fit all to scan</em> with several chosen),
-lumap reads the room's upright edges from the full-size photo (straightened for lens bend) to find
-one vertical <em>up</em> direction for the room, then finds each face's horizontal <em>level</em> direction from at
-least three non-upright edges on that face (or edges totaling at least a quarter of its width)
-within three degrees of square to <em>up</em>. Squaring then happens on the wall's own plane rather than
-in the camera's perspective; <em>Square as I see it</em> stays available in the same menu when you want a
-surface rectangular from the camera's <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoint</a> instead. If a face has too few straight edges,
-lumap falls back cleanly to camera-view squaring.</p>
-<h2 id="checking-each-stripe-pair-as-it-runs">Checking each stripe pair as it runs <a class="heading-link" href="#checking-each-stripe-pair-as-it-runs" aria-label="Link to: Checking each stripe pair as it runs"><span aria-hidden="true">#</span></a></h2>
-<p>After each stripe pair is photographed, lumap checks on a small thumbnail that the pattern plus
-its inverse still equals the white plus black baseline after adjusting for <a class="term" data-term="exposure" href="action-camera.html">exposure</a>
-(<code>e(x) = (P/g + Q/h) / S - 1</code>). When at least 2 % of the lit view is off by 15 % or more, lumap
-names the cause and acts right away instead of waiting for the decode:</p>
-<ul>
-<li><strong>A late camera frame</strong> (collapsed contrast or residual shaped like the previous pattern):
-repeats the pair and waits longer for later patterns.</li>
-<li><strong>The camera moved</strong> (errors of both signs along strong edges): measures the shift in camera
-pixels. Under 1 px carries on; from 1 to 4 px corrects the later photos and repeats the pair;
-over 4 px starts the stripes over from white and black.</li>
-<li><strong>The room's light changed</strong> (smooth residual growing over several pairs or a large instant
-shift): photographs black and white again in place and keeps the baseline snapshot nearest in
-time.</li>
-<li><strong>Something moved in the light</strong> (a compact blob): repeats the pair.</li>
-</ul>
-<p>Each pair is repeated at most twice, and a projector scan repeats at most eight pairs in all.
-Any pair still off after its repeats is recorded as suspect for the next stage. If over a third
-of checked pairs fail (after at least six pairs), lumap turns the check off for that scan, logs
-it, and finishes as usual. At the end of the projector's stripes, closing black and white photos
-are compared with the opening pair in the same way.</p>
-<p>While photos are being taken again, the line at the foot of the scan sheet says why and what to
-do, for example <em>Taking photos again: something moved in the light. Stay out of the light until
-the scan is done.</em> The rung of a pair taken twice names what spoiled its first try.</p>
+</details>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

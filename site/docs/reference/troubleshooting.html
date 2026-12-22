@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="osc.html">OSC addresses</a></li>
             <li><a href="cli.html">Command line</a></li>
             <li><a href="project-file.html">The project file</a></li>
-            <li><a href="platforms.html">Platforms</a></li>
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html">System requirements</a></li>
             <li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a></li>
@@ -175,6 +183,8 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -229,9 +239,9 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#reference">Reference</a></li><li aria-current="page">Troubleshooting</li></ol></nav>
 <h1 id="troubleshooting">Troubleshooting</h1>
 <p>Find the fix by what you see on the wall or on the screen.</p>
-<p>Find what you see, then follow the fix. Each entry gives the message lumap shows, when there is
-one, the likely causes (most likely first) and the steps. If nothing here helps, see
-<a href="#get-help">Get help</a> at the end.</p>
+<p>Each entry gives the message lumap shows, when there is one, the likely causes (most likely first)
+and the steps. If nothing here helps, see <a href="#get-help">Get help</a> at the end.</p>
+<p>With lumap open, <strong><a class="term" data-term="it-looks-wrong" href="../rig/scan.html#it-looks-wrong">It looks wrong</a></strong> above the canvas asks what you see and helps you find the cause.</p>
 <p>Before a show, the quickest check is <strong>Go live</strong> (<kbd>F10</kbd>): it lists what the show still needs, and
 most lines have a button that fixes them. Its lines are explained in
 <a href="#the-go-live-check">The go-live check</a> below.</p>
@@ -241,16 +251,17 @@ most lines have a button that fixes them. Its lines are explained in
 is on, or the master is at 0.</p>
 <ol>
 <li>Look at the <a class="term" data-term="output-pill" href="../get-started/top-bar.html">output pill</a> on the right of the top bar. <code>Output: Off</code> means no projector window
-is open: click it and choose <strong>Show on wall</strong>.</li>
+is open: click it and press <strong>Turn the wall on</strong>. <code>NOT FULL SCREEN</code> means a window does not fill
+its display: turn the wall off and on again.</li>
 <li>If the line above the canvas says <em>The wall is black. Blackout is on.</em>, press <kbd>B</kbd> (or <strong>End blackout</strong>).</li>
 <li>Press <kbd>F10</kbd>. If it says <em>Blackout is on: the wall stays dark until it is lifted</em> or <em>The
 master is at 0: nothing will be seen</em>, press <strong>Lift the blackout</strong> or <strong>Master to full</strong>.</li>
 <li>Press <kbd>I</kbd> (<strong>Identify</strong>): each projector flashes its name on its wall. A name on the wrong
 wall means the projector is on the wrong display (next entry).</li>
 </ol>
-<p>See <a href="../get-started/top-bar.html#the-top-bar">Workspaces: the top bar</a>.</p>
+<p>See <a href="../get-started/top-bar.html#the-top-bar">The top bar</a>.</p>
 <h3 id="the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected">The window opened on the wrong display, or the pill says DISCONNECTED <a class="heading-link" href="#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected" aria-label="Link to: The window opened on the wrong display, or the pill says DISCONNECTED"><span aria-hidden="true">#</span></a></h3>
-<p><em>DISCONNECTED</em> means the display the projector was placed on is not connected (<em>Assigned
+<p><code>DISCONNECTED</code> means the display the projector was placed on is not connected (<em>Assigned
 projector display is unplugged. Reconnect or pick another monitor.</em>). The go-live check says
 <em>P1 has no display yet</em>.</p>
 <ol>
@@ -263,11 +274,11 @@ plugged in shows as <em>(not connected)</em>.</li>
 <a href="../rig/projectors.html#a-projector-keeps-its-own-display">A projector keeps its own display</a>.</li>
 </ol>
 <p>If the projector is missing on show day, <strong>Open Practice wall</strong> in the <em>Projector unplugged</em> bar
-lets you rehearse on the photo of the scanned room. See <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Wall Sim</a>.</p>
+lets you rehearse on the photo of the scanned room. See <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice wall</a>.</p>
 <h3 id="the-wall-shows-the-windows-desktop">The wall shows the Windows desktop <a class="heading-link" href="#the-wall-shows-the-windows-desktop" aria-label="Link to: The wall shows the Windows desktop"><span aria-hidden="true">#</span></a></h3>
 <p>The projector window is not open, or Windows put its desktop on the projector.</p>
 <ol>
-<li>Click the output pill and <strong>Show on wall</strong>.</li>
+<li>Click the output pill and press <strong>Turn the wall on</strong>.</li>
 <li>In Windows' display settings, set the projector to &quot;Extend these displays&quot;, not &quot;Duplicate&quot;.</li>
 </ol>
 <h3 id="the-picture-is-mirrored-or-upside-down">The picture is mirrored or upside down <a class="heading-link" href="#the-picture-is-mirrored-or-upside-down" aria-label="Link to: The picture is mirrored or upside down"><span aria-hidden="true">#</span></a></h3>
@@ -317,8 +328,9 @@ not move.</li>
 <li><em>The wall is blacked out</em> or <em>A show is running</em>: lift the blackout, or stop the show, then
 press <strong>Put it back</strong>.</li>
 <li>If it says <em>The camera moved since the scan</em>, the camera moved, not the projector: press
-<strong>Scan again</strong>, or <strong>Re-align</strong> in the status bar (<em>Camera moved 8 px since the scan</em>), which
-moves the scans to where the camera stands now without projecting anything.</li>
+<strong>Scan again</strong> in the go-live check. When the status bar says it too
+(<em>Camera moved 8 px since the scan</em>), its <strong>Re-align</strong> moves the scans to where the camera stands
+now without projecting anything, and <em>Scan the room again</em> beside it starts over.</li>
 <li><em>Cannot tell whether P1 has moved in this light</em> means daylight hides the picture: close the
 curtains or check after dark.</li>
 </ol>
@@ -365,7 +377,14 @@ in and the sound comes back by itself.</em>, the speakers or headphones went awa
 switched off, or a wireless one out of range). Plug them back in or switch them on: lumap
 tries again every second or so and the sound comes back without reopening the show. The
 show's picture and <a class="term" data-term="cue" href="../perform/cues.html">cues</a> go on meanwhile, and closing lumap or opening another show is
-never held up by it.</li>
+never held up by it. <em>Room audio:</em> or <em>The companion's voice:</em> in front says that it was
+those sounds that were lost.</li>
+<li><em>lumap cannot reach the speakers and keeps trying. Check that they are on and chosen in the
+computer's sound settings.</em> means <code>ffplay</code>, which plays lumap's sound, would not start or
+closed at once. Switch the speakers on and choose them there: lumap tries again every second
+or so while something plays, and the sound comes by itself. If it does not, look at item 1:
+<code>ffplay</code> may be gone or blocked. With no sound output at all, lumap may say the sentence of
+item 4 instead.</li>
 </ol>
 <h3 id="the-show-stutters">The show stutters <a class="heading-link" href="#the-show-stutters" aria-label="Link to: The show stutters"><span aria-hidden="true">#</span></a></h3>
 <p>The status bar says <em>The computer is busy: playing at 14 fps</em>, and the go-live check says <em>The
@@ -403,7 +422,7 @@ on and desktop apps may use it.</li>
 pin</strong>.</li>
 </ol>
 <h3 id="the-camera-card-says-the-computer-did-not-say-which-cameras-it-has">The camera card says &quot;The computer did not say which cameras it has&quot; <a class="heading-link" href="#the-camera-card-says-the-computer-did-not-say-which-cameras-it-has" aria-label="Link to: The camera card says &quot;The computer did not say which cameras it has&quot;"><span aria-hidden="true">#</span></a></h3>
-<p>lumap asks the computer for its cameras when Setup opens and when you press <strong>Refresh</strong>. A
+<p>lumap asks the computer for its cameras the first time <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> opens and when you press <strong>Refresh</strong>. A
 camera driver that does not answer (often a phone's webcam app or another <a class="term" data-term="phone-camera" href="../rig/phone-camera.html">virtual camera</a>) could
 make that question hang. lumap gives up after 5 seconds and says <em>The computer did not say
 which cameras it has (...)</em>. The cameras it found before stay in the list, and a camera that is
@@ -424,7 +443,7 @@ camera that froze or went quiet again by itself.</p>
 <p>A phone's Wi-Fi webcam can also freeze with its connection still open: the picture on the wall
 stops moving. lumap waits before it does anything, because a phone on Wi-Fi often pauses for 10
 or 15 seconds and carries on by itself, and a phone asked to connect again may be slow to
-answer or refuse. While the camera is open in Setup, the scanner or the trackers, lumap's
+answer or refuse. While the camera is open in Rig, the scanner or the trackers, lumap's
 camera watch handles it. When the camera is only shown as content on a surface, the content
 waits until no new picture has come for half a minute. Then it keeps the last picture on the
 wall, says <em>the camera has stopped sending pictures. lumap is starting it again by itself</em>,
@@ -468,7 +487,7 @@ camera's view</em>.</p>
 surfaces: close the curtains or scan after dark.</em></p>
 <ol>
 <li>Close the curtains, or scan after dark.</li>
-<li>Or tick <strong>Scan carefully (slower, for daylight)</strong> on <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s <strong>Camera</strong> card, or press <strong>Try
+<li>Or tick <strong>Scan carefully (slower, for daylight)</strong> on Rig's <strong>Camera</strong> card, or press <strong>Try
 again carefully (slower, for daylight)</strong>. It takes two or three times as long.</li>
 </ol>
 <h3 id="outlines-land-beside-the-real-edges">Outlines land beside the real edges <a class="heading-link" href="#outlines-land-beside-the-real-edges" aria-label="Link to: Outlines land beside the real edges"><span aria-hidden="true">#</span></a></h3>
@@ -508,7 +527,8 @@ longer connected. Plug it in again: lumap connects it by itself.</em></p>
 <ol>
 <li>In Perform, <strong>Control</strong> tab, open <strong>Control from other apps (OSC)</strong>. <em>Not listening</em> means
 press <strong>Start listening</strong>.</li>
-<li><em>OSC port 9000 is already in use by another app</em> means another program took the port.
+<li><em>OSC port 9000 is already in use by another app. Change it in Perform &gt; Control.</em> means another
+program took the port.
 <a class="term" data-term="ds4windows" href="../rig/controllers.html#setting-up-ds4windows">DS4Windows</a>' own OSC server often uses 9000 or 9001: turn it off, or give lumap another port
 (<code>lumap show --osc-port 9100</code>).</li>
 <li>Messages from another computer need <strong>Accept messages from other devices on this network</strong>
@@ -530,7 +550,8 @@ by itself.</li>
 </ol>
 <h3 id="the-phone-remote-asks-for-a-pin">The phone remote asks for a PIN <a class="heading-link" href="#the-phone-remote-asks-for-a-pin" aria-label="Link to: The phone remote asks for a PIN"><span aria-hidden="true">#</span></a></h3>
 <p>Type the six digits shown as <em><a class="term" data-term="pin-1" href="../interactive/phone-remote.html">Pairing PIN</a></em> under <strong>Phone remote</strong> in lumap, or scan the QR code
-again. After several wrong PINs it says <em>too many pairing attempts; wait 30 seconds</em>.</p>
+again. After five wrong PINs it takes no more for 30 seconds, and for longer each time after
+that: wait, or scan the code, which needs no PIN.</p>
 <h3 id="the-phones-screen-goes-to-sleep">The phone's screen goes to sleep <a class="heading-link" href="#the-phones-screen-goes-to-sleep" aria-label="Link to: The phone's screen goes to sleep"><span aria-hidden="true">#</span></a></h3>
 <p>Tap the page once (<em>Tap once to keep the screen on</em>); it then says <em><a class="term" data-term="screen-stays-on" href="../interactive/phone-remote.html">Screen stays on</a></em>.</p>
 <ol>
@@ -570,7 +591,7 @@ rewrites the file in the current format.</li>
 beside the show as <code>&lt;name&gt;.autosave</code>; a show that was never saved has its own in the settings
 folder. lumap only asks after it ended with edits nobody saved or gave up: <em>Quit without saving</em>
 deletes the autosave.</p>
-<p>Saving a show over another show's file with <strong>Save As</strong> never deletes that file's autosave,
+<p>Saving a show over another show's file with <em>Save as…</em> never deletes that file's autosave,
 which may be the only copy of edits another window had not saved. It is set aside as
 <code>&lt;name&gt;.replaced.autosave</code> and offered the next time that file is opened, saying that
 another show was saved over the file and that it is the unsaved work of the show the file
@@ -646,19 +667,22 @@ hid it. Open the show from <strong>Open a show</strong> instead.</li>
 <p>See <a href="../ambient/after-a-restart.html#the-next-evening">The next evening</a>.</p>
 <h2 id="the-go-live-check">The go-live check <a class="heading-link" href="#the-go-live-check" aria-label="Link to: The go-live check"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Go live</strong> (<kbd>F10</kbd>) opens <em>Before you go live</em> (<em>Ready to go live</em> when every line is ticked).
-The lines are advice: <strong>Go live anyway</strong> is always there.</p>
+When it is ready the button says <strong>Go live now</strong>. The lines are advice: <strong>Go live anyway</strong> is there
+when some are not ticked. The <kbd>?</kbd> beside a line opens the page that explains it.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The go-live check"><table class="api-table">
 <thead><tr><th scope="col">Line you may see</th><th scope="col">What to do</th></tr></thead>
 <tbody>
 <tr><td><em>No projectors yet</em> / <em>Every projector is off in show mode</em></td><td><strong>Open Rig</strong>: add a projector in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, or turn one on in show</td></tr>
-<tr><td><em>P1 has no display yet</em></td><td><strong>Place on free displays</strong>, or pick a display in Rig</td></tr>
+<tr><td><em>P1 has no display yet</em></td><td><strong>Place on free displays</strong> when enough are free, or <strong>Open Rig</strong> and pick one</td></tr>
 <tr><td><em>No surfaces yet</em></td><td><strong>Open Design</strong>: add a surface in Design</td></tr>
 <tr><td><em>1 surface still shows a test pattern</em></td><td><strong>Choose content</strong></td></tr>
 <tr><td><em>Video needs ffmpeg, and lumap cannot find it</em></td><td><strong>Open Settings</strong>, see <a href="#a-video-will-not-play">A video will not play</a></td></tr>
 <tr><td><em>Not saved yet: lumap keeps a draft until you save</em> / <em>Unsaved changes</em></td><td><strong>Save the show</strong></td></tr>
 <tr><td><em>No cues: GO has nothing to fade to</em></td><td><strong>Store the first cue</strong></td></tr>
 <tr><td><em>The music has lost a file: ...</em></td><td><strong>Open the music</strong></td></tr>
-<tr><td><em>The music needs ffplay beside ffmpeg, and lumap cannot find it</em></td><td>See <a href="#no-sound">No sound</a></td></tr>
+<tr><td><em>The music needs ffplay beside ffmpeg, and lumap cannot find it</em> / <em>The ambient sound needs ffplay ...</em></td><td><strong>Open Settings</strong>, see <a href="#no-sound">No sound</a></td></tr>
+<tr><td><em>The room scan of ... is missing. Scan the room again.</em></td><td><strong>Scan again</strong></td></tr>
+<tr><td><em>The black bars were cut off when the room was scanned ...</em></td><td><strong>Cut the bars again</strong></td></tr>
 <tr><td><em>Not checked with the camera since the scan</em></td><td><strong>Check with the camera</strong></td></tr>
 <tr><td><em>Moved since the scan: P1 (12 px)</em></td><td><strong><a class="term" data-term="re-align" href="../rig/alignment.html#before-going-live">Re-align</a></strong></td></tr>
 <tr><td><em>The camera moved since the scan</em></td><td><strong>Scan again</strong></td></tr>
@@ -675,9 +699,10 @@ The lines are advice: <strong>Go live anyway</strong> is always there.</p>
 <tr><td><em>Cannot be shown: ...</em></td><td><strong>Choose content</strong>, see <a href="#a-picture-or-film-does-not-show">A picture or film does not show</a></td></tr>
 <tr><td><em>An ambient sound has lost its file: ...</em></td><td><strong>Open Ambient</strong></td></tr>
 <tr><td><em>OSC is not listening: ...</em></td><td><strong>Open Control</strong>, see <a href="#osc-messages-do-not-arrive">OSC messages do not arrive</a></td></tr>
-<tr><td><em>The MIDI port did not open: ...</em> / <em>The MIDI controller ... is no longer connected</em></td><td><strong>Open Control</strong></td></tr>
-<tr><td><em>The laptop is on battery: plug it in before the show</em></td><td>Plug it in</td></tr>
+<tr><td><em>The MIDI port did not open: ...</em> / <em>2 controls mapped, but no MIDI port is open</em> / <em>The MIDI controller ... is no longer connected</em></td><td><strong>Open Control</strong></td></tr>
+<tr><td><em>The laptop is on battery: plug it in before the show</em></td><td>Plug it in. <strong>Open Settings</strong> has <em>Power &amp; battery</em></td></tr>
 <tr><td><em>Eco is on (...)</em></td><td><strong>Open Settings</strong></td></tr>
+<tr><td><em>This show waits for your say on 2 things: they stay off during the show</em></td><td><strong>Answer now</strong></td></tr>
 <tr><td><em>Camera trouble: ...</em></td><td><strong>Open Rig</strong></td></tr>
 <tr><td><em>The computer is busy (running at ... fps ...)</em></td><td>See <a href="#the-show-stutters">The show stutters</a></td></tr>
 </tbody></table></div>

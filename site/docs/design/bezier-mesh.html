@@ -109,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,6 +183,8 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,12 +192,29 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Curved surfaces</li></ol></nav>
 <h1 id="curved-surfaces">Curved surfaces</h1>
 <p>Bend a surface round a pillar or a curved wall.</p>
-<p><strong>Bezier mesh</strong>: <em>Bend it</em> (the two numbers beside the button set the grid: patches
-across and down), then drag the control points. <em>Flatten the curve</em> and <em>Back to four
-corners</em> are one click.</p>
-<p>The four edges have a bar in the middle too, beside the control points. Dragging it moves the whole
-edge with every point on it and the points just behind them, so the edge keeps its curve. How sides,
-catching and the magnifier work is in <a class="term" data-term="corner-pin" href="corner-pin.html">Corner pin</a>.</p>
+<p>A surface with straight sides cannot follow a curve. Bending turns it into a <strong>Bezier mesh</strong>: a net of
+points you can pull one by one.</p>
+<p><strong>Before you start:</strong> a <a href="surfaces.html">surface</a> whose four corners are already
+<a href="corner-pin.html">on the wall</a>. It must not be locked.</p>
+<ol>
+<li>Select the surface and open the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>'s <em>Transform</em> tab.</li>
+<li>Under <em>Shape</em>, set the two numbers beside <em>Bend it</em>: how many patches across and how many down.
+Start small. Each patch adds points to place.</li>
+<li>Press <em>Bend it</em>. The points show on the canvas.</li>
+<li>Drag the points until the picture follows the curve.</li>
+</ol>
+<p><strong>You should see:</strong> straight lines in the picture that follow the real curve. A
+<a class="term" data-term="test-pattern" href="../rig/test-patterns.html">test pattern</a> with a grid makes it easy to judge.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>There are too few points or too many: change the numbers under <em>Curve grid</em> and press <em>Apply patches</em>.</li>
+<li>The curve is a mess: <em>Flatten the curve</em> makes it flat again and keeps the points.</li>
+<li>You want straight sides after all: press <em>Back to four corners</em>.</li>
+</ul>
+<h2 id="move-a-whole-edge">Move a whole edge <a class="heading-link" href="#move-a-whole-edge" aria-label="Link to: Move a whole edge"><span aria-hidden="true">#</span></a></h2>
+<p>Each of the four edges has a bar in its middle, beside the points. Dragging it moves the whole edge
+with every point on it and the points just behind them, so the edge keeps its curve. Sides, catching
+and the magnifier work as they do in <a class="term" data-term="corner-pin" href="corner-pin.html">Corner pin</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

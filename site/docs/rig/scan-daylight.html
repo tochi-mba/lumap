@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,6 +183,8 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,27 +192,44 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Scan in daylight</li></ol></nav>
 <h1 id="scan-in-daylight">Scan in daylight</h1>
 <p>Scan a bright room with the slower, careful scan.</p>
-<p><strong>Scanning in daylight.</strong> In a sunlit room the camera exposes for the dark things, so pale
-walls and doors sit near the top of its range and the projector adds only a few levels to them:
-a normal scan cannot tell its stripes apart there and leaves them unread. (A pixel counts as
-reached when the projector's 8 to 64 px stripes actually switch it above sensor noise on both
-axes, so dark wood still reads while shadows that merely glow with bounced light are marked not
-reached.) A <em>careful</em> scan reads
-them. It photographs each stripe slowly (it waits 1.8 s after the camera shows the pattern, then
-takes the median of seven frames, which leaves noise and a stray late frame out), reads
-stripes that differ by as little as three levels, leaves out the finest three stripe pairs, and
-keeps places that read only the coarse stripes, each known to within a band up to 32 projector
-pixels wide. It takes a few times as long: about a minute and a half to several minutes a
-projector, with the time left on the sheet. A scan turns careful by itself once the white and
-black photos show a bright room where much of the projection is washed out (the header then
-shows <em>careful, for daylight</em>); tick <em>Scan carefully (slower, for daylight)</em> under <em>Scan the
-room</em> to ask for it whatever the room, or press <em>Try again carefully (slower, for daylight)</em> when a scan fails. A
-careful scan of a projector that already has a scan, from the same camera and place, is laid
-over it: it fills the places the earlier scan could not read, and the finer reading of a place
-wins where both read it. The lab asks for one with <code>{&quot;careful&quot;: true}</code> on <code>/lab/scan</code>. If daylight or a <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a> shifts
-smoothly during a scan (seen in the per-pair sum-rule check growing over several pairs, or as a
-large instant smooth shift), lumap retakes black and white in place and records the
-nearest-in-time baseline snapshot while keeping the opening baseline for the closing comparison.</p>
+<p><strong>Before you start:</strong> close the curtains and switch off the lamps that shine on the wall, as far as you can. After dark
+an ordinary scan is quicker and finer.</p>
+<ol>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, on the scan card, tick <strong>Scan carefully (slower, for daylight)</strong>.</li>
+<li>Press <strong>Scan the room</strong>.</li>
+<li>Stay out of the light until it is done. The sheet shows how long is left.</li>
+</ol>
+<p><strong>You should see:</strong> <em>careful, for daylight</em> at the top of the scan sheet.</p>
+<p>You can leave the tick off: a scan turns careful by itself when the room is so bright that much of the projection is washed
+out. When a scan fails, <strong>Try again carefully (slower, for daylight)</strong> is there too.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Scan in daylight"><table class="api-table">
+<thead><tr><th scope="col"></th><th scope="col">An ordinary scan</th><th scope="col">A careful scan</th></tr></thead>
+<tbody>
+<tr><td>Time for one projector</td><td>About a minute with a webcam</td><td>Two or three times as long, and more with a slow camera</td></tr>
+<tr><td>Finest stripes</td><td>Read</td><td>Left out</td></tr>
+<tr><td>Places known only roughly</td><td>Left out</td><td>Kept, to within up to 32 projector pixels</td></tr>
+</tbody></table></div>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li><a href="../reference/troubleshooting.html#the-scan-fails-in-daylight">The scan fails in daylight</a></li>
+<li>Some places are still washed out: darken the room and scan carefully again, with the camera in the same place. The new
+scan fills the holes of the old one.</li>
+</ul>
+<details>
+<summary>How it works</summary>
+<p>In a sunlit room the camera exposes for the dark things, so pale walls and doors sit near the top of its range and the
+projector adds only a few levels to them. An ordinary scan cannot tell its stripes apart there and leaves them unread. A
+pixel counts as reached when the projector's 8 to 64 px stripes actually switch it above sensor noise on both axes, so
+dark wood still reads, while shadows that merely glow with bounced light are marked not reached.</p>
+<p>A careful scan photographs each stripe slowly: it waits 1.8 s after the camera shows the pattern, then takes the median of
+seven pictures, which leaves noise and a stray late picture out. It reads stripes that differ by as little as three levels,
+leaves out the finest three stripe pairs, and keeps places that read only the coarse stripes.</p>
+<p>A careful scan of a projector that already has a scan, from the same camera and place, is laid over it. It fills the places
+the earlier scan could not read, and the finer reading of a place wins where both read it.</p>
+<p>If daylight or a <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a> shifts smoothly during a scan, lumap photographs black and white again in place, and goes by the
+one nearest in time.</p>
+<p>The lab asks for a careful scan with <code>{&quot;careful&quot;: true}</code> on <code>/lab/scan</code>.</p>
+</details>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -213,7 +240,7 @@ nearest-in-time baseline snapshot while keeping the opening baseline for the clo
             <a class="prev" rel="prev" href="scan.html"><span>Previous</span>Scan the room</a>
             <a class="next" rel="next" href="scan-details.html"><span>Next</span>How a scan works</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-daylight.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Scan%20in%20daylight&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-daylight.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-daylight.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Scan%20in%20daylight&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-daylight.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

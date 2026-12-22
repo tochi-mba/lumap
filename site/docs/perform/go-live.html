@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html" aria-current="page">Go live</a></li>
+            <li><a href="go-live-check.html">The go-live check</a></li>
             <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,6 +183,8 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,95 +192,129 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#the-check-and-show-mode">The check and show mode</a></li>
           <li class="level-2"><a href="#in-short">In short</a></li>
-          <li class="level-2"><a href="#a-film-made-in-another-program">A film made in another program</a></li>
+          <li class="level-2"><a href="#before-you-go-live">Before you go live</a></li>
+          <li class="level-2"><a href="#what-happens-when-you-go-live">What happens when you go live</a></li>
+          <li class="level-2"><a href="#the-live-console">The live console</a></li>
+          <li class="level-2"><a href="#keys-that-work-while-live">Keys that work while live</a></li>
+          <li class="level-2"><a href="#leave-show-mode">Leave show mode</a></li>
+          <li class="level-2"><a href="#what-is-saved-while-live-and-what-is-not">What is saved while live, and what is not</a></li>
           <li class="level-2"><a href="#the-displays-stay-on">The displays stay on</a></li>
           <li class="level-2"><a href="#if-the-computer-sleeps">If the computer sleeps</a></li>
-          <li class="level-2"><a href="#show-clock-and-buffer-wait">Show clock and buffer wait</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Go live</li></ol></nav>
 <h1 id="go-live">Go live</h1>
 <p>Check the show, lock the editor and open the projectors.</p>
-<h2 id="the-check-and-show-mode">The check and show mode <a class="heading-link" href="#the-check-and-show-mode" aria-label="Link to: The check and show mode"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Go live</strong> in the top bar checks the show first (&quot;N of M checks ready&quot;, scrollable): projectors on their displays, content on every surface, <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> when there is video, the show saved, <a class="term" data-term="cue" href="cues.html">cues</a> to fade between, the music's files and player when the show has songs, and - for a scanned show - a white/black camera check, started by opening this sheet and never by opening a show, that confirms no projector moved since its scan (offering <em><a class="term" data-term="check-position" href="../rig/calibration-studio.html">Check position</a></em> or <em><a class="term" data-term="re-align" href="../rig/alignment.html#before-going-live">Re-align</a></em>; in bright daylight, or with somebody in the light, it says that it cannot tell and holds nothing up), listing heaviest sources if FPS drops. Camera scans, checks, and recordings also wait patiently with a clear <em>&quot;wake the phone and open its camera app&quot;</em> prompt until a sleeping camera sends its first real picture. Each line ticks or offers a one-click fix; <em>Go live anyway</em> is always there. The check also says when <a class="term" data-term="blackout" href="cues.html">blackout</a> is on, the master is at 0, a picture or film a surface shows is missing on the disk or cannot be shown, the <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sound</a> has no player, <a class="term" data-term="osc" href="control.html#osc">OSC</a> would not listen, <a class="term" data-term="midi" href="control.html#midi-learn">MIDI</a> is mapped but not connected, <a class="term" data-term="eco" href="../ambient/power.html">Eco</a> is on, one of several cameras sends no picture, or lumap is drawing without a <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a> (the status bar then says <em>No graphics card</em>; update or reinstall the graphics driver and start lumap again). <kbd>F10</kbd> opens the same check and, pressed again, goes live; <code>lumap show project.lumap.toml</code> starts live. Editing is locked, every enabled output opens where it is placed (a projector switched off during the show, by a cue or <code>/output/&lt;id&gt;/enabled 0</code>, keeps its window open and goes black until it is switched on again; one that is off when the show goes live but has a display to itself opens black too, so a cue or <code>/output/&lt;id&gt;/enabled 1</code> lights it later, while one that is off and on no display, or on a display that a projector that is on or the editor's own window uses, gets no window, so no black window ever covers the live picture or your screen, and the status line says that it stays dark for the whole show), OSC/MIDI/remote stay live, <a class="term" data-term="overlay" href="../design/canvas.html">overlays</a> are hidden, the ring that follows a hand is hidden too (unless you turned on <em>Show the ring in a live show</em> in <a href="../interactive/hands.html#try-your-hands"><em>Try your hands</em></a>), a <a class="term" data-term="test-pattern" href="../rig/test-patterns.html">test pattern</a> left up is taken down, and edits not saved yet are kept as a draft. Going live does not change the screen: the Perform console stays, under a <strong>LIVE LOCK</strong> bar. Its <a class="term" data-term="safety-bus" href="console.html">safety bus</a> keeps <strong><a class="term" data-term="go" href="cues.html">GO</a></strong> (with an optional <em><a class="term" data-term="go-guard" href="cues.html">GO guard</a></em> that ignores a doubled press), <strong>Back</strong>, <strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong>, the countdown with <strong>Cancel countdown</strong> and <em>GO NOW</em>, the fade bar, <strong>Blackout</strong>, <strong>Master</strong>, <strong>Music level</strong> and the <a class="term" data-term="vu-meter" href="../design/room-widgets.html">VU meter</a> (it meters what plays through lumap's own mixer, songs and ambient sound alike; the music level, a blackout's mute and a pause reach a song while it plays. Only when the mixer cannot open a sound output do songs fall back to one ffplay each, with no meter and a level that changes from the next song); under it are a live monitor of every projector, the health of camera, MIDI, OSC, remote, sound and power, and what a controller last sent (the last MIDI message and the last change), so a fader that is moved is seen to arrive. The cue list stays on the left (GO a cue; storing and editing wait for the unlock), <strong>Record show</strong> and <strong><a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Wall Sim</a></strong> on the LIVE LOCK bar, <strong>Ambient &amp; sound</strong>, the playlist, the <strong><a class="term" data-term="setlist" href="setlists.html">Setlist</a></strong> and the collapsible <strong><a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">Phone remote</a></strong> QR on the right, an Escape countdown banner on first <kbd>Escape</kbd>, and a two-tap <strong>Unlock editor</strong> button for touchscreens. Keyboard controls remain <kbd>Space</kbd> (GO), <kbd>B</kbd> (blackout), <kbd>A</kbd> (ambient), <kbd>M</kbd> (mute the ambient sound), <kbd>R</kbd> (record), <kbd>?</kbd>, <kbd>Ctrl+S</kbd>, and double-<kbd>Escape</kbd> (<kbd>F10</kbd>, <kbd>Ctrl+K</kbd> and undo wait for the unlock, except that <kbd>Ctrl+Z</kbd> brings back paint that was just wiped) (or two taps on <strong>Unlock editor</strong>) to unlock. The window's own X opens an <strong>&quot;A show is running&quot;</strong> confirmation offering <strong>Stop show &amp; close</strong>, <strong>Keep running</strong>, and <strong>Don't ask again while a show is running</strong> (which turns on <strong>Settings -&gt; Live shows -&gt; Allow closing while a show is running</strong>). Pressing X again within three seconds still exits right away; unsaved changes are prompted afterwards either way.</p>
 <h2 id="in-short">In short <a class="heading-link" href="#in-short" aria-label="Link to: In short"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Go live</strong> (or <kbd>F10</kbd>) opens <em>Before you go live</em>: one line per thing the show needs, each ticked
-or with a button that fixes it, some of which take you to the <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a> where the fix is. When all
-are ticked the button is <em>Go live now</em>; otherwise it is <em>Go live anyway</em> (the lines are advice).
-<em>Not yet</em> closes it. With the check open, <kbd>F10</kbd> again goes live. What it checks is above.</p>
-<p>Going live opens every projector that is on in the show and turns Perform into the live console,
-under a <strong>LIVE LOCK</strong> bar with the show's name (and <em><a class="term" data-term="eco" href="../ambient/power.html">Eco</a></em> or <em>Pad low</em> when power saving is on).</p>
-<p>What stays live:</p>
+<ol>
+<li>Press <strong>Go live</strong> in the top bar, or <kbd>F10</kbd>. A sheet lists what the show needs.</li>
+<li>Press the button beside a line that is not ticked, to put it right.</li>
+<li>Press <strong>Go live now</strong>, or <kbd>F10</kbd> again.</li>
+</ol>
+<p>To stop, press <kbd>Escape</kbd> twice within two seconds.</p>
+<p>The sheet is called <em>Before you go live</em>, or <em>Ready to go live</em> when every line is ticked. The
+lines are advice: when some are not ticked the button says <strong>Go live anyway</strong>, and it always works.
+<strong>Not yet</strong> closes the sheet.</p>
+<h2 id="before-you-go-live">Before you go live <a class="heading-link" href="#before-you-go-live" aria-label="Link to: Before you go live"><span aria-hidden="true">#</span></a></h2>
+<p>The sheet has one line for each thing the show needs. lumap shows only the lines that matter for your
+show: the camera lines come with a scanned room, the film line with a film, and so on. The ones that
+need you come first, most with a button that puts them right.</p>
+<p><a href="go-live-check.html">The go-live check</a> has every line, what it means and what its button does.</p>
+<h2 id="what-happens-when-you-go-live">What happens when you go live <a class="heading-link" href="#what-happens-when-you-go-live" aria-label="Link to: What happens when you go live"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li>the safety bus: <a class="term" data-term="go" href="cues.html">GO</a>, Back, Stop all, the countdown, Blackout, Master and Music level;</li>
-<li>the <a class="term" data-term="cue" href="cues.html">cue</a> list on the left: each cue's <em>GO</em> works, but <em>Locked while live: GO a cue here.
-Storing and editing wait for the unlock.</em>;</li>
-<li>the right-hand console: <em>Ambient &amp; sound</em> with <em>Ambient level</em>, the <em>Playlist</em> of songs (read
-only), the <em>Setlist</em>, and <em>Phone remote</em> (its address, <a class="term" data-term="pin-1" href="../interactive/phone-remote.html">PIN</a> and QR code, or <em>Start remote</em>);</li>
-<li><strong>Big moments</strong> in that console, when a <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> on the wall has one: a button each
-(<a href="../design/room-effects.html#big-moment-now">Big moment now</a>);</li>
-<li><strong>Record show</strong> (<kbd>R</kbd>, twice to stop) and <strong><a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Wall Sim</a></strong> on the lock bar;</li>
-<li>the keys <kbd>Space</kbd>, <kbd>B</kbd>, <kbd>A</kbd>, <kbd>M</kbd>, <kbd>R</kbd>, <kbd>E</kbd>, <kbd>?</kbd> and <kbd>Ctrl+S</kbd>.</li>
+<li>Editing is locked, so nobody can move a surface by mistake.</li>
+<li>Every projector that is on opens on its display. One that is off opens black if it has a display to
+itself, so a <a class="term" data-term="cue" href="cues.html">cue</a> can light it later. If not, it stays dark, and the status line says so.</li>
+<li><a class="term" data-term="test-pattern" href="../rig/test-patterns.html">Test patterns</a> and guide lines come off the wall.</li>
+<li>Unsaved edits are written to a draft.</li>
+<li><a href="console.html">Perform</a> stays on the screen, under the <strong>LIVE LOCK</strong> bar.</li>
 </ul>
-<p>If a film, a picture or a <a class="term" data-term="spout" href="../design/media.html">Spout</a> sender stops while the show is live, the wall does not say it: the
-surface keeps its last picture, or shows nothing if it had none. The console tells you instead,
-with a message that stays until you close it and <em>No picture: ...</em> in the status line, each with
-the reason. lumap tries again by itself and the status line says when the picture can be shown
-again. The show does not stop to wait for it. See
-<a href="../design/media.html#content-that-cannot-be-shown">Content that cannot be shown</a>.</p>
-<p>What is locked: everything else. The <em><a class="term" data-term="go-guard" href="cues.html">GO guard</a></em> says <em>Locked while the show is live</em>, the health
-pills are no longer buttons, the Layers tab, the Show and Control tabs and the workspaces are
-gone, and <kbd>Ctrl+K</kbd>, <kbd>F10</kbd>, the number keys, Undo, Open, New and Save as do nothing. Only paint that was wiped comes back, with <kbd>Ctrl+Z</kbd> or
-<em>Bring the paint back</em> on the bar. The middle
-of the screen shows every projector's picture, large; if none is on it says <em>No projector is on</em>.</p>
-<p><strong>Unlock editor</strong>: press <kbd>Escape</kbd> twice within two seconds (the bar says <em>Press Escape again
-within 2s to unlock the editor</em> after the first), or tap <em>Unlock editor</em> and then <em>Tap again to
-unlock editor</em>. The projectors stay open and the show keeps playing; you are back in the
-workspace you went live from.</p>
-<h2 id="a-film-made-in-another-program">A film made in another program <a class="heading-link" href="#a-film-made-in-another-program" aria-label="Link to: A film made in another program"><span aria-hidden="true">#</span></a></h2>
-<p>A film animated in Blender or cut in a video editor for this room goes live like any other
-content. Export the room with <strong>Export Film &amp; Story Kit...</strong>, make the film against its mattes and
-backdrop, then bring it back with <strong>Import Creator Film / Folder...</strong>: each surface gets its own
-render, or its part of one master file, in one undo step, and a <code>markers.json</code> becomes <a class="term" data-term="cue" href="cues.html">cues</a>. The
-check above then finds the films like any other. See <a href="../developers/film-kit.html">The film kit</a>.</p>
+<p>You can also start live from a terminal, with <code>lumap show project.lumap.toml</code>.</p>
+<h2 id="the-live-console">The live console <a class="heading-link" href="#the-live-console" aria-label="Link to: The live console"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>The LIVE LOCK bar</strong>, at the top: the show's name, <strong>Put it back</strong> for a bumped projector,
+<strong>Record show</strong>, <strong><a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice wall</a></strong> and <strong>Unlock editor</strong>.</li>
+<li><strong>The safety bus:</strong> <strong><a class="term" data-term="go" href="cues.html">GO</a></strong>, <strong>Back</strong>, <strong>Stop all</strong>, the countdown, the clock, the fade bar,
+<strong>Blackout</strong>, <strong>Master</strong>, <strong>Music level</strong> and the sound meter. The <a href="console.html">console page</a> explains
+each.</li>
+<li><strong>The health pills:</strong> projector, camera, <a class="term" data-term="midi" href="control.html#midi-learn">MIDI</a>, OSC, remote, sound and power. Under them is the last
+message from a controller, so you can see a fader arrive.</li>
+<li><strong>On the left:</strong> the <a class="term" data-term="cue" href="cues.html">cues</a>. <strong>GO</strong> or <strong>Play</strong> on one works. Storing and editing wait for the unlock.</li>
+<li><strong>In the middle:</strong> the picture of every projector, large.</li>
+<li><strong>On the right:</strong> <strong>Ambient &amp; sound</strong>, <strong>Ambient level</strong>, a button for each
+<a href="../design/room-effects.html#big-moment-now">big moment</a> on the wall, the songs, the <strong>Setlist</strong> and
+the phone remote with its <a class="term" data-term="qr-code" href="../interactive/phone-remote.html">QR code</a>.</li>
+<li><strong>At the bottom:</strong> how many projector windows are open, and <em>Smooth</em> or how many pictures were missed.</li>
+</ul>
+<h2 id="keys-that-work-while-live">Keys that work while live <a class="heading-link" href="#keys-that-work-while-live" aria-label="Link to: Keys that work while live"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Keys that work while live"><table class="api-table">
+<thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>Space</kbd></td><td><a class="term" data-term="go" href="cues.html">GO</a>: fades to the next cue</td></tr>
+<tr><td><kbd>B</kbd></td><td><a class="term" data-term="blackout" href="cues.html">Blackout</a> on and off. The songs and the ambient sound go silent with it, and run on</td></tr>
+<tr><td><kbd>A</kbd></td><td>The <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> now, or away, when the show has one</td></tr>
+<tr><td><kbd>M</kbd></td><td>The <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sound</a> on and off. The songs play on. The change is kept in the show</td></tr>
+<tr><td><kbd>R</kbd></td><td>Starts a recording. Press it twice to stop one</td></tr>
+<tr><td><kbd>E</kbd></td><td><a href="../design/room-effects.html#big-moment-now">Big moment now</a></td></tr>
+<tr><td><kbd>?</kbd></td><td>The list of shortcuts</td></tr>
+<tr><td><kbd>Ctrl+S</kbd></td><td>Saves the show</td></tr>
+<tr><td><kbd>Ctrl+Shift+M</kbd></td><td>The practice wall, on and off</td></tr>
+<tr><td><kbd>Ctrl+Z</kbd></td><td>Brings back paint that was just wiped, and nothing else</td></tr>
+<tr><td><kbd>Escape</kbd> twice</td><td>Leaves show mode</td></tr>
+</tbody></table></div>
+<p><kbd>F10</kbd>, <kbd>Ctrl+K</kbd>, the number keys, New, Open and Save as wait for the unlock. While one of lumap's own
+games runs, the game has the keys: <kbd>R</kbd> starts it again and <kbd>Space</kbd> launches. <kbd>B</kbd>, <kbd>?</kbd>, <kbd>Escape</kbd>,
+<kbd>Ctrl+S</kbd> and <kbd>Ctrl+Shift+M</kbd> still work as above. <kbd>A</kbd>, <kbd>M</kbd> and <kbd>E</kbd> do not, and <kbd>R</kbd> does not record.</p>
+<p>The keys act when lumap's own window is in front. When a projector window is in front, only <kbd>Space</kbd>,
+<kbd>B</kbd> and <kbd>Escape</kbd> work.</p>
+<h2 id="leave-show-mode">Leave show mode <a class="heading-link" href="#leave-show-mode" aria-label="Link to: Leave show mode"><span aria-hidden="true">#</span></a></h2>
+<p>Press <kbd>Escape</kbd> twice within two seconds. Or press <strong>Unlock editor</strong>, then
+<strong>Tap again to unlock editor</strong>.</p>
+<p>The projectors stay open and the show plays on. You are back in the editor.</p>
+<p>If you press the window's own X, lumap asks: <em>A show is running</em>. <strong>Keep running</strong> goes back.
+<strong>Stop show &amp; close</strong> ends it. X pressed again within three seconds closes at once. To never be asked,
+tick <strong>Allow closing while a show is running</strong> in Settings.</p>
+<h2 id="what-is-saved-while-live-and-what-is-not">What is saved while live, and what is not <a class="heading-link" href="#what-is-saved-while-live-and-what-is-not" aria-label="Link to: What is saved while live, and what is not"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What is saved while live, and what is not"><table class="api-table">
+<thead><tr><th scope="col">What was changed during the show</th><th scope="col">Is it kept?</th></tr></thead>
+<tbody>
+<tr><td>A projector's own settings, from a phone or a controller: brightness, blend widths</td><td>Yes, by itself, about two seconds after the last change</td></tr>
+<tr><td>The <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> and its sound, also with <kbd>M</kbd></td><td>Yes, by itself</td></tr>
+<tr><td><a class="term" data-term="automation" href="../ambient/automations.html">Automation</a> rules</td><td>Yes, by itself</td></tr>
+<tr><td>Master, <a class="term" data-term="blackout" href="cues.html">Blackout</a>, Music level, a surface's opacity</td><td>No, unless you save, during the show or after it</td></tr>
+<tr><td>Edits you made before you went live and did not save</td><td>They wait in the draft until you save</td></tr>
+</tbody></table></div>
+<p>This needs a show that has a file. In one that was never saved, <kbd>Ctrl+S</kbd> gives it one without asking.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> before you save, lift the <strong>Blackout</strong> and bring <strong>Master</strong> back up. A save writes them as they are at that
+moment, so the show would open dark the next time.</p>
+</div>
 <h2 id="the-displays-stay-on">The displays stay on <a class="heading-link" href="#the-displays-stay-on" aria-label="Link to: The displays stay on"><span aria-hidden="true">#</span></a></h2>
-<p>While a projector window is open, in show mode or not, lumap holds the computer's displays on:
-a show that runs on <a class="term" data-term="cue" href="cues.html">cues</a>, <a class="term" data-term="osc" href="control.html#osc">OSC</a>, <a class="term" data-term="midi" href="control.html#midi-learn">MIDI</a> or the phone remote is not blacked out when the system's
-&quot;turn off the display&quot; minutes run out, and the computer does not lock itself in the middle of
-it. The hold ends when the last projector window closes. This works on Windows and macOS; on
-Linux turn screen blanking off yourself for the show. A lock that a company policy forces after
-a fixed time is not lumap's to prevent.</p>
+<p>While a projector window is open, lumap keeps the displays from going to sleep and the computer from
+locking itself. This works on Windows and macOS. On Linux, turn screen blanking off yourself. A lock
+that a company forces after a fixed time is not lumap's to prevent.</p>
 <h2 id="if-the-computer-sleeps">If the computer sleeps <a class="heading-link" href="#if-the-computer-sleeps" aria-label="Link to: If the computer sleeps"><span aria-hidden="true">#</span></a></h2>
-<p>A lid closed by mistake does not run the show without you. While the computer sleeps, or
-something holds lumap up for more than two seconds, the show stands still. When lumap draws again
-the show goes on from where it was: the look, the film, the fade, the song, the <a class="term" data-term="cue" href="cues.html">cue</a> that follows by
-itself and any countdown. The status line says for how long nothing was drawn. If a song played on
-through such a hold-up, the show goes on where the song is.</p>
-<p>What belongs to a time of day keeps to the clock: clocks on the wall, quiet hours, the parts of the
-day, timed rules and <em>for 10 minutes</em> in a rule. A computer screen shown on the wall is covered when
-the computer wakes; uncover it when you want it seen.</p>
-<p>To move on, press <strong><a class="term" data-term="go" href="cues.html">GO</a></strong>, or drag the bar of the running show to where it should be.</p>
-<h2 id="show-clock-and-buffer-wait">Show clock and buffer wait <a class="heading-link" href="#show-clock-and-buffer-wait" aria-label="Link to: Show clock and buffer wait"><span aria-hidden="true">#</span></a></h2>
-<p>In live shows with a soundtrack, audio is the authoritative clock for <a class="term" data-term="cue" href="cues.html">cues</a> and surface videos
-(see <a href="music.html">Music</a>). Under <strong>Audio and video sync</strong> on the Music card, choose <strong><a class="term" data-term="keep-audio-and-video-locked-wait-on-buffer" href="music.html#audio-and-video-sync">Keep audio and video locked (wait on buffer)</a></strong> (default) to
-hold both sides smoothly if either stalls (with a <code>12 ms</code> micro-fade pause and an <code>8 s</code> safety
-timeout), or <strong>Never pause audio (live DJ)</strong> to keep music playing while a stalled video catches
-up and re-seeks.</p>
+<p>A lid closed by mistake does not run the show without you. While the computer sleeps, or something holds
+lumap up for more than two seconds, the show stands still. Then it goes on from where it was: the look,
+the film, the fade, the song and any countdown. The status line says for how long nothing was drawn.</p>
+<p>What belongs to a time of day keeps to the clock: clocks on the wall, quiet hours and timed rules. A
+computer screen shown on the wall is covered when the computer wakes. Uncover it when you want it seen.</p>
+<p>To move on, press <strong><a class="term" data-term="go" href="cues.html">GO</a></strong>, or drag <strong>Show position</strong> to where the show should be.</p>
+<p>If something else goes wrong, see <a href="when-something-fails.html">When something fails in a show</a>. For a film
+made in another program, see <a href="../developers/film-kit.html">The film kit</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
+            <li><a href="go-live-check.html">The go-live check</a><span>Every line you can see before you go live, what it means, and what its button does.</span></li>
             <li><a href="when-something-fails.html">When something fails in a show</a><span>What lumap does by itself when the graphics card, the computer or lumap stops.</span></li>
             <li><a href="console.html">The Perform console</a><span>Every button you run the show with, and why one is greyed out.</span></li>
-            <li><a href="music.html">Music</a><span>Add songs, and let the cues keep time with them.</span></li>
-            <li><a href="../reference/troubleshooting.html">Troubleshooting</a><span>Find the fix by what you see on the wall or on the screen.</span></li>
+            <li><a href="cues.html">Cues and GO</a><span>Keep a look as a cue, and fade from one to the next.</span></li>
             <li><a href="../developers/film-kit.html">The film kit</a><span>Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="control.html"><span>Previous</span>OSC and MIDI</a>
-            <a class="next" rel="next" href="party.html"><span>Next</span>A party right now</a>
+            <a class="next" rel="next" href="go-live-check.html"><span>Next</span>The go-live check</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/go-live.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Go%20live&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fgo-live.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>

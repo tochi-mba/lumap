@@ -183,8 +183,7 @@ fn system_read(keep: &Path) -> Result<Copied, String> {
 #[cfg(target_os = "macos")]
 fn system_read(keep: &Path) -> Result<Copied, String> {
     /// The path goes in through the environment, so nothing in it is ever run.
-    const READ: &str = "\
-ObjC.import('AppKit');
+    const READ: &str = r"ObjC.import('AppKit');
 function run() {
   const board = $.NSPasteboard.generalPasteboard;
   const files = [];
@@ -194,7 +193,7 @@ function run() {
     const named = $.NSURL.URLWithString(address).filePathURL;
     files.push('U ' + (named.isNil() ? address : named.absoluteString).js);
   }
-  if (files.length) return files.join('\\n');
+  if (files.length) return files.join('\n');
   let picture = board.dataForType('public.png');
   if (picture.isNil()) {
     const tiff = board.dataForType('public.tiff');

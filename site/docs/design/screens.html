@@ -109,16 +109,24 @@
             <li><a href="screens.html" aria-current="page">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,6 +183,8 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -223,6 +233,7 @@
 <ul>
 <li><strong>Your own tabs are never touched.</strong> lumap's browser has its own folder for sign-ins and cookies. If a site asks you to sign in or about cookies, answer it once in that window and it is remembered.</li>
 <li><strong>Take off</strong> closes that window, and only that one. So do Undo, opening another show, and closing lumap. lumap asks the window again until it is gone. If lumap stops unexpectedly, the browser window stays open: close it yourself.</li>
+<li><strong>Opened again on the same surface.</strong> Until lumap closes or another show is opened, a page you open where something else took an earlier page's place uses that page's entry in the content list again, with the name and pointer setting you gave it, unless anything in the show still uses that entry.</li>
 <li><strong>What can be opened.</strong> Links that start with <code>http://</code> or <code>https://</code> and lead out on the internet. Links to this computer or to a device on your own network are refused, also when the server says at the first request that it sends visitors on to one. A link that cannot be checked is not opened. This is a check of the link, not a wall round the page: a server can send only the browser on, and a page's own scripts can reach devices on your network once it is open.</li>
 <li><strong>Downloads and pop-ups are not blocked.</strong> The page is in an ordinary browser window, so open only sites you trust.</li>
 <li><strong>Films that stay black.</strong> Netflix, Disney+ and other sites with copy-protected films give lumap a black picture. There is no way round that.</li>
@@ -266,7 +277,7 @@
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="camera-as-content.html"><span>Previous</span>The camera as content</a>
-            <a class="next" rel="next" href="../ambient/room-switch.html"><span>Next</span>The ambient scene</a>
+            <a class="next" rel="next" href="../ambient/first-evening.html"><span>Next</span>Make the room look good when nothing is on</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/screens.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Screens%20and%20windows&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fscreens.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>

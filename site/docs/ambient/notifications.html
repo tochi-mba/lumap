@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
+            <li><a href="first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="room-switch.html">The ambient scene</a></li>
+            <li><a href="room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="atmospheres.html">Atmospheres</a></li>
             <li><a href="pieces.html">Pieces and the room canvas</a></li>
             <li><a href="day-parts.html">Parts of the day</a></li>
+            <li><a href="last-light.html">Last Light and the night</a></li>
             <li><a href="sound.html">Ambient sound</a></li>
             <li><a href="notifications.html" aria-current="page">Notifications on the wall</a></li>
+            <li><a href="notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="room-lamp.html">The room lamp</a></li>
             <li><a href="controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="automations.html">Automations</a></li>
+            <li><a href="automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="smart-home.html">Connect your smart home</a></li>
             <li><a href="presence.html">Presence and the manual override</a></li>
+            <li><a href="position-check.html">If the projector is knocked</a></li>
             <li><a href="after-a-restart.html">Keep the room running</a></li>
             <li><a href="power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,6 +183,8 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -188,162 +198,117 @@
           <li class="level-2"><a href="#the-banner">The banner</a></li>
           <li class="level-2"><a href="#the-glow">The glow</a></li>
           <li class="level-2"><a href="#safety-alerts-and-private-notifications">Safety alerts and private notifications</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
+          <li class="level-2"><a href="#related">Related</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Notifications on the wall</li></ol></nav>
 <h1 id="notifications-on-the-wall">Notifications on the wall</h1>
 <p>Show this computer's notifications on the wall, as words or as a glow.</p>
+<p><strong>Before you start:</strong> you need Windows, and a <a href="../design/surfaces.html">mapped surface</a> that people can read from
+the room. A flat, wide place, such as the tops of the doors, is best.</p>
+<ol>
+<li>In the <strong>Ambient</strong> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, find <strong>Pieces on your wall</strong>.</li>
+<li>Choose the surface in <em>Ambient surface</em> and <em>Notifications banner</em> in <em>Ambient content</em>, then press
+<em>Add to ambient</em>.</li>
+<li>Click the piece and press <strong>Settings</strong> on its card. Press <em>Send test notification</em>.</li>
+<li>Choose what each app may show, as below.</li>
+</ol>
+<p>You should see the test run across the surface twice, and then the band is clear again.</p>
 <h2 id="what-each-app-may-show">What each app may show <a class="heading-link" href="#what-each-app-may-show" aria-label="Link to: What each app may show"><span aria-hidden="true">#</span></a></h2>
-<p>Each app's name goes up when something comes, and nothing that was written. The words go up only
-for the apps you pick them for, and a login code goes up for none.</p>
-<p>Open <strong><a class="term" data-term="ambient" href="room-switch.html">Ambient</a></strong> and find <strong>Notifications</strong> under <strong>Room behaviors</strong>, or press
-<strong>What each app may show...</strong> where a banner or a glow is set up, or in its right-click menu.
-An app joins the list with its first notification, and lumap says so once on the status line.</p>
+<p>A new app shows only its name when something comes, and nothing that was written. The words go up only for the
+apps you pick them for.</p>
+<p>Open <strong>Notifications</strong> under <strong>Room behaviors</strong>, or press <strong>What each app may show...</strong> in the banner's
+settings. An app joins the list with its first notification.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: What each app may show"><table class="api-table">
 <thead><tr><th scope="col">Pick</th><th scope="col">What the wall shows</th></tr></thead>
 <tbody>
 <tr><td><strong>Words</strong></td><td>The app's name, the title, the words and the picture</td></tr>
 <tr><td><strong>Just the name</strong></td><td>The app's name. This is what a new app shows</td></tr>
-<tr><td><strong>Not on the wall</strong></td><td>Nothing, not even its name. A rule for it still runs, but its flash, its words and what it has the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> say stay off the wall too</td></tr>
+<tr><td><strong>Not on the wall</strong></td><td>Nothing, not even its name. A rule for it still runs, but nothing of it goes on the wall</td></tr>
 </tbody></table></div>
 <ul>
-<li><strong>A login code is never shown.</strong> That goes for the title and the words, whichever app sends it and
-whatever you picked. lumap looks for a number near words like &quot;code&quot;, &quot;<a class="term" data-term="pin-1" href="../interactive/phone-remote.html">PIN</a>&quot;, &quot;Passwort&quot; or
-&quot;код&quot;, in some thirty languages, also when the digits are cut up as <code>48-21</code> or <code>4 8 2 1</code>, and
-for a six-digit number by itself or one written out as &quot;four eight two one&quot;. For two minutes after an
-app speaks of a code, a number from it counts as that code. When it is not sure it shows the name only.</li>
-<li><strong>What was up comes down.</strong> It does so the moment you pick less for an app.</li>
-<li><strong>One app under two names is one line.</strong> WhatsApp and WhatsAppDesktop are, for example.</li>
-<li><strong>Put back</strong> beside the list takes your last pick back. Undo does not reach it, because the
-list is kept on this computer (<code>this-computer.toml</code> in the settings folder) and not in your
-show. It holds names and picks, never a word anybody wrote, and a show somebody sends you
-cannot change it.</li>
-<li><strong>What counts as an app.</strong> The programs of this computer, and any program that posts to
-<code>/api/notify</code>. What is written for the wall shows its words at once: a message typed on the phone, a rule, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> and the
-test button. Pick for its name, if it is on the list, and the pick counts for those too. A
-program that posts words you wrote yourself can say so with <code>&quot;written&quot;: true</code>.</li>
-<li>lumap cannot see whether Windows itself is set not to disturb you: use the switch below.</li>
+<li><strong>A login code is never shown.</strong> That holds whatever you picked. When lumap is not sure whether a number is a code, it shows
+the name only. For two minutes after an app speaks of a code, any number from it counts as one.</li>
+<li><strong>What was up comes down.</strong> That is the moment you pick less for an app.</li>
+<li><strong>To take a pick back:</strong> press <strong>Put back</strong> beside the list. Undo does not reach it, because the list belongs to
+this computer and not to your show. It holds names and picks, never what anybody wrote, and a show somebody sends
+you cannot change it.</li>
+<li><strong>What you wrote for the wall:</strong> its words show at once. That is a message typed on the phone, a rule and the
+test button. If its name is on the list, your pick for it counts here too.</li>
 </ul>
 <h2 id="friends-are-here">Friends are here <a class="heading-link" href="#friends-are-here" aria-label="Link to: Friends are here"><span aria-hidden="true">#</span></a></h2>
-<p>One switch for a room full of people: every notification shows its app's name at most, whatever
-you picked, and an app that is not on the wall stays off it. What is up when you press it comes
-down. It is at the top of <strong><a class="term" data-term="ambient" href="room-switch.html">Ambient</a></strong>, under the room in Perform, and on the phone's Room tab.</p>
-<p>It says until when it lasts, and ends by itself at 6:00 the next morning (after twelve hours when
-lumap does not know the time). It stays on when you open another show or start lumap again. A
-rule, a controller or another program can turn it on with <code>/ambient/friends</code>; only a person at the computer or on
-the phone turns it off. Words you type on the phone to show on the wall still go up, and so do
-safety alerts. With two lumaps open on one computer, the other one follows within a few seconds.</p>
+<p>One switch for a room full of people. Every notification shows its app's name at most, whatever you picked, and
+what is up comes down.</p>
+<p>It is at the top of <strong><a class="term" data-term="ambient" href="room-switch.html">Ambient</a></strong>, in Perform under <strong><a class="term" data-term="room-ambient" href="room-switch.html">Room ambient</a></strong>, and on the phone. It ends by itself at 6:00 the
+next morning, or after twelve hours when lumap does not know the time, and stays on through a restart. Use it when you
+have set Windows not to disturb you, because lumap cannot see that. A rule or a controller can turn it on, but only a person can turn it
+off. Words you type on the phone still go up, and so do safety alerts.</p>
 <h2 id="what-you-missed">What you missed <a class="heading-link" href="#what-you-missed" aria-label="Link to: What you missed"><span aria-hidden="true">#</span></a></h2>
-<p>What comes while a show runs or the wall is blacked out does not go up, and in the
-<a href="room-switch.html#quiet-hours">quiet hours</a> it is held to a glow. When that is over, a line under
-the room's switch says how many: &quot;Not shown in full: 3 while the show ran, 4 in the quiet hours.&quot;
-Rest the pointer on it for the apps. <strong>Got it</strong> clears it. The numbers are kept until lumap
-closes, and never what was said.</p>
+<p>What comes while a show runs or the wall is blacked out does not go up. In the
+<a href="room-switch.html#quiet-hours">quiet hours</a> it is held to a glow. Afterwards a line under the room's switch says how
+many, for example &quot;Not shown in full: 3 while the show ran, 4 in the quiet hours.&quot; Rest the pointer on it for the
+apps. <strong>Got it</strong> clears it.</p>
 <h2 id="the-banner">The banner <a class="heading-link" href="#the-banner" aria-label="Link to: The banner"><span aria-hidden="true">#</span></a></h2>
+<p>The <strong>Notifications banner</strong> runs each notification across its surface in large letters, twice. Only what comes
+after the show opened is shown.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The banner"><table class="api-table">
 <thead><tr><th scope="col">Setting</th><th scope="col">What you can choose</th></tr></thead>
 <tbody>
-<tr><td><em>Banner style</em></td><td><em>Rich (chip, plate, entrance)</em>: the app's name in a coloured outline, on a faint plate. <em>Plain (one line)</em>: just the words.</td></tr>
-<tr><td><em>Banner entrance</em></td><td><em>Light sweep</em>: a bar of light leaves the words behind it. <em>Letters rise</em>: they come up one by one. <em>No entrance</em>: they are simply there.</td></tr>
-<tr><td><em>Frame colour</em></td><td><em>Auto (from the picture)</em> picks for you. <em>Analogous</em> is a neighbour of the picture's colour, <em>Complementary</em> its opposite, <em>Split complementary</em> a colour beside the opposite.</td></tr>
+<tr><td><em>Banner style</em></td><td><em>Rich (chip, plate, entrance)</em>: the app's name in a coloured outline, on a faint plate. <em>Plain (one line)</em>: just the words</td></tr>
+<tr><td><em>Banner entrance</em></td><td><em>Light sweep</em>: a bar of light leaves the words behind it. <em>Letters rise</em>: they come up one by one. <em>No entrance</em>: they are simply there</td></tr>
+<tr><td><em>Scroll speed</em>, <em>Passes</em></td><td>How fast it goes, and how many times</td></tr>
+<tr><td><em>Band aspect</em></td><td>How many times as wide as tall the place is, so that the letters keep their shape</td></tr>
+<tr><td><em>Show notification pictures</em></td><td>Pictures that come with a message. <em>Picture brightness</em> keeps a white photo from lighting the room</td></tr>
 </tbody></table></div>
-<p>The rest of this page says what each one does, and what it is called in the show file.</p>
-<p><strong>Notifications banner.</strong> <em>Notifications banner</em> in a piece's content menu (or
-<code>&quot;content&quot;: {&quot;kind&quot;: &quot;notifications&quot;}</code>) shows the computer's own notifications as they
-arrive: each scrolls across its surface in large letters, twice, and the band goes clear
-again. Put it on a flat, wide place people can
-read from the room, such as the tops of the doors, and give <code>wide</code> (how many times as wide as tall the place is, 4 when not given) so the letters keep their shape. Only notifications that come after
-the show opened are shown, the words go to the wall and nowhere else, and hiding the piece (or
-taking it out) keeps them off the wall. Windows only for now. If the
-reader ever stops, lumap starts it again within seconds and shows what came meanwhile; if it keeps
-stopping, the banner's settings and <a class="term" data-term="room-health" href="after-a-restart.html#a-room-that-runs-all-week">Room health</a> say so. A very long notification is cut
-the show opened are shown, each with what you <a href="#what-each-app-may-show">picked for its app</a>, and hiding the piece (or
-taking it out) keeps them off the wall. The words go to the wall, to your rules and, if you ask for that, to your own
-phone (whole, with a login code in it: only its full and room links get them), and nowhere else. Windows only for now. A very long notification is cut
-to its first 200 characters of title and 1000 of message, with <code>...</code> where it was cut.
-A notification that carries a picture (a photo or GIF sent through <a class="term" data-term="phone-link" href="../design/status-and-now-playing.html#more-on-device-status">Phone Link</a>, for one) shows
-it at the head of its words, whole and in its own shape, filling most of the band's height
-(<em>Picture size</em>, <code>picture_scale</code>, 0.92 of the band when not given, <code>/source/&lt;id&gt;/picture_scale</code>;
-a very wide picture is fitted, never cropped), travelling with them on every pass; a GIF plays
-as it goes. It is shown in its own colours, never tinted, held under <em>Picture brightness</em>
-(<code>image_peak</code>, 0.6 when not given, live as <code>/source/&lt;id&gt;/image_peak</code>) so a white photo cannot
-light the room: the cap dims the whole picture evenly, so its colours stay as they are, and a
-gentle contrast lift helps it read on a grey wall. It fades in and out with
-the words. A picture that is still arriving is waited for a few seconds, and the notification
-comes with it. Untick <em>Show notification pictures</em> (<code>images = false</code>, <code>/source/&lt;id&gt;/images</code>)
-to keep pictures off the wall and show the words alone.</p>
-<p><em>Banner style</em> (<code>style</code>, <code>/source/&lt;id&gt;/style</code>) is <code>rich</code> when not given: a small spark and a
-pulsing dot (the new-badge, gone after the first pass) lead the line, then the app's name in
-small capitals inside a rounded outline in the app's colour, the title in bold with an
-underline in the same colour, a small dot, and the rest in regular weight, all on a faint
-plate of that colour (about a tenth of full light, its ends feathered) so the words read on a
-grey wall. A slow glint passes over the letters once a pass. Every app has its own colour, the
-same every time, from its name (<em>A colour for each app</em>, <code>app_colours</code>, on when not given,
-<code>/source/&lt;id&gt;/app_colours</code>; off, every app is amber); with a framed picture the words take
-the frame's colours instead. <em>Banner entrance</em> (<code>entrance</code>, <code>/source/&lt;id&gt;/entrance</code>) is how
-a new notification comes in on its first pass, all over in under a second: <code>sweep</code> (the
-default, a soft bar of light runs along the band and leaves the words behind it), <code>rise</code> (the
-letters rise into place one after another) or <code>none</code>; the underline draws itself as it comes.
-<em>Backing plate behind the words</em> (<code>plate</code>, on when not given, <code>/source/&lt;id&gt;/plate</code>) turns the
-plate off. <code>plain</code> is the banner's first look: one line in one weight, the app's name in amber.
-Nothing is ever brighter than the words' colour, and the bright lights (the spark and the
-dot) are a few hundred pixels of the band. No dash is ever drawn: a dash in a notification
-becomes the banner's dot (a pause) or a hyphen (a range such as 10-12).</p>
-<p><em>Frame notification pictures</em> (<code>frame</code>, on when not given, <code>/source/&lt;id&gt;/frame</code>) puts the
-picture in a dark mat and a thin frame with a soft glow that fades into the wall, the mat 8 %
-and the frame 4 % of the picture's short side, the mat's bottom a quarter heavier, as framers
-do. The frame's colour comes from the picture: lumap finds its five main colours and takes the most
-colourful one that covers a fair share of it. <em>Frame colour</em>
-(<code>frame_harmony</code>, <code>/source/&lt;id&gt;/frame_harmony</code>) turns that hue round the colour wheel:
-<code>complementary</code> (opposite), <code>analogous</code> (30 degrees along), <code>split</code> (150 degrees, beside the
-opposite), or <code>auto</code> (the default), which answers a grey or one-colour picture with its
-complement and calms a busy, saturated one with a neighbour, and uses split between them. A
-grey picture's hue comes from the letters' colour, else the app name's amber. The frame's
-lightness is then the one nearest a mid-light that stands clearly apart from the picture's
-outer edge and reads against a dark wall, and its colour is kept inside what the projector
-can show by lowering only its strength, never its hue or lightness. The mat is a near-neutral
-dark, tinted toward the accent so the eye goes to the picture. <em>Words follow the frame colour</em>
-(<code>text_follows_frame</code>, on when not given, <code>/source/&lt;id&gt;/text_follows_frame</code>) draws the app's
-name in the frame's colour and the words in a lighter tint of it, so picture, frame and words
-read as one.</p>
+<p><a href="notice-banner.html">Every banner and glow setting</a> has the rest.</p>
 <h2 id="the-glow">The glow <a class="heading-link" href="#the-glow" aria-label="Link to: The glow"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Notifications glow.</strong> <em>Notifications glow</em> (or <code>&quot;content&quot;: {&quot;kind&quot;: &quot;notice_glow&quot;}</code>) is
-the banner's partner for places too far or too soft for words, such as doors seen down a
-hallway. At each notification the whole surface flashes twice, quickly and up to <code>peak</code>, 0.42 s
-apart (under three flashes a second), so it is noticed from across the room; then a warm swell
-blooms from the surface's centre and rings ripple out from it; the surface then breathes with a slow heartbeat for exactly as long as the
-banner takes to scroll the words across, and fades out over a second and a half. Another
-notification mid-glow swells again from where the light already is. <code>peak</code> caps how bright
-it gets (0.6 when not given, live as <code>/source/&lt;id&gt;/peak</code>), <code>color</code> is its colour (the
-banner's amber when not given), and <code>speed</code>, <code>passes</code>, <code>wide</code>, <code>images</code> and <code>style</code> (<code>/source/&lt;id&gt;/style</code>)
-must be the banner's so the two keep time (the menu copies them from the show's banner; when
-the show has a notifications banner the glow keeps that banner's time whatever its own say). It is clear while idle.</p>
+<p>The <strong>Notifications glow</strong> is for a place too far away for words, such as a door at the end of a hallway. The surface
+flashes twice, and then glows and breathes for as long as the banner takes to run. Set <em>Glow brightness</em> and
+<em>Glow colour</em> in its settings.</p>
 <h2 id="safety-alerts-and-private-notifications">Safety alerts and private notifications <a class="heading-link" href="#safety-alerts-and-private-notifications" aria-label="Link to: Safety alerts and private notifications"><span aria-hidden="true">#</span></a></h2>
-<p>With <em><a class="term" data-term="focus--do-not-disturb" href="room-switch.html#room-behaviors">Focus / Do Not Disturb</a></em> on, or with <em><a class="term" data-term="private-second-screen" href="../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Keep personal messages here</a></em> switched on in the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone
-remote</a>, a notification stays off the wall (a quiet corner dot, or your phone's private inbox).
-Only a safety alert still reaches the wall, and lumap decides what is one by where it came from,
-never by what it says. List those sources in <em>Safety alert sources</em> on the Focus card: the app
-names or topics your smoke alarm, carbon monoxide sensor or doorbell send under, separated by
-commas (for example <code>Smoke alarm, Doorbell</code>). The list is kept on this computer
-(<code>this-computer.toml</code> in the settings folder), for every show, and is never in a show you send.
-Nothing is listed at first, so nothing breaks through until you list it. A show saved by an older
-lumap may hold a list: opening it asks once whether to add those names to this computer's list, and
-none of them counts until you tick the box and save. A message whose words say
-&quot;security code&quot;, &quot;urgent&quot; or &quot;fire&quot; is still personal unless its source is on that list, so a
-one-time code is never projected for the room to read. A safety alert always shows its words,
-whatever is picked for its app; if it holds a code, its digits are drawn as stars, and so are the capitals right after &quot;code:&quot; or &quot;code is&quot;.</p>
-<p>At night a notification is held to a glow; see <a class="term" data-term="quiet-hours" href="room-switch.html#quiet-hours">Quiet hours</a>. A safety
-alert, or the one thing you let through there, comes as it does by day.</p>
+<p>With <strong><a class="term" data-term="focus--do-not-disturb" href="room-switch.html#room-behaviors">Focus / Do Not Disturb</a></strong> on, a notification stays off the wall and becomes a small dot in the corner. With
+<em>Keep personal messages here</em> on in the phone remote, it goes to your phone instead. Only a safety alert still
+reaches the wall.</p>
+<p>lumap knows a safety alert by who sent it, never by what it says. A message with the word &quot;urgent&quot; or &quot;fire&quot; in it is
+still private. To list your smoke alarm or doorbell:</p>
+<ol>
+<li>Find the <strong>Focus / Do Not Disturb</strong> card under <strong>Room behaviors</strong>. You do not have to turn it on.</li>
+<li>In <em>Safety alert sources</em>, type the names they send under, with commas between them, for example
+<code>Smoke alarm, Doorbell</code>.</li>
+</ol>
+<p>Nothing is on the list at first, so nothing breaks through. The list belongs to this computer, for every
+show, and is never in a show you send. A show saved by an older lumap may hold a list: lumap asks once, and none of its
+names counts until you say yes. A
+safety alert always shows its words. If there is a code in them, its digits are drawn as stars.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> lumap is not an alarm. A blacked-out wall, a sleeping projector or a closed lumap shows nothing.</p>
+</div>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Nothing comes up:</strong> check that a show is not running, that the wall is not blacked out, and that Focus is
+off. Then press <em>Send test notification</em>.</li>
+<li><strong>Only a name comes up:</strong> pick <strong>Words</strong> for that app.</li>
+<li><strong>It is only a faint glow:</strong> these are the <a href="room-switch.html#quiet-hours">quiet hours</a>.</li>
+<li><strong>It stopped working:</strong> lumap starts the reader again by itself. If it keeps stopping, <em><a class="term" data-term="room-health" href="after-a-restart.html#a-room-that-runs-all-week">Room health</a></em> at the top of
+<strong>Ambient</strong> says so.</li>
+</ul>
+<h2 id="related">Related <a class="heading-link" href="#related" aria-label="Link to: Related"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><a href="notice-banner.html">Every banner and glow setting</a></li>
+<li><a href="automation-recipes.html#flash-the-wall-when-the-doorbell-rings">Flash the wall when the doorbell rings</a></li>
+<li><a class="term" data-term="quiet-hours" href="room-switch.html#quiet-hours">Quiet hours</a></li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
+            <li><a href="notice-banner.html">Every banner and glow setting</a><span>What each setting of the notifications banner and glow does, and its name in the show file.</span></li>
             <li><a href="automations.html">Automations</a><span>When something happens, do something: rules for the room.</span></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a><span>Show batteries, the Wi-Fi and the song that is playing.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="sound.html"><span>Previous</span>Ambient sound</a>
-            <a class="next" rel="next" href="room-lamp.html"><span>Next</span>The room lamp</a>
+            <a class="next" rel="next" href="notice-banner.html"><span>Next</span>Every banner and glow setting</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/notifications.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Notifications%20on%20the%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fnotifications.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>

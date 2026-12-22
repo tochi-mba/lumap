@@ -109,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -175,46 +183,85 @@
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#picking-surfaces-from-the-scan">Picking surfaces from the scan</a></li>
+          <li class="level-2"><a href="#use-what-the-scan-found">Use what the scan found</a></li>
+          <li class="level-2"><a href="#pick-one-thing">Pick one thing</a></li>
+          <li class="level-2"><a href="#round-things-and-ragged-outlines">Round things and ragged outlines</a></li>
+          <li class="level-2"><a href="#the-other-tools">The other tools</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Pick surfaces from the scan</li></ol></nav>
 <h1 id="pick-surfaces-from-the-scan">Pick surfaces from the scan</h1>
 <p>Make a surface by clicking a real thing in the photo of the room.</p>
 <h2 id="picking-surfaces-from-the-scan">Picking surfaces from the scan <a class="heading-link" href="#picking-surfaces-from-the-scan" aria-label="Link to: Picking surfaces from the scan"><span aria-hidden="true">#</span></a></h2>
-<p>All of these are in Design, the toolbar's <em>Tools</em> menu, and need a scan of the projector you are on.</p>
-<p><strong>Find surfaces.</strong> The scan looks for flat areas in the room. <em>Find surfaces</em> (with the count in
-brackets) shows them as dashed outlines, and a strip in the canvas corner says how many areas
-were found. <em>Use these</em>, with the number that are on, makes a named surface on each, all in one undo
-step. Click an outline to leave it out (it turns grey) and again to use it; <em>More</em> on the strip has
-the same switches for the keyboard, and <em>Combine into one surface</em>, which makes one box round them
-all. Places too shallow or too thin to map start off, with the reason on them, and a place your
-show has a surface on is not made twice. <em>Hide this bar</em> puts the strip away. <em>Keep light off depth edges</em> (on by default) pulls in the sides that run along a step
-back in the room, so light meant for an object does not spill onto the wall behind it.
-<em>Found surfaces</em> in <em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em> shows the same outlines.</p>
-<p><strong>Pick Surface.</strong> Click any object in the wall photo and lumap outlines the patch of similar
-colour around the click. <em>Tolerance</em> sets how alike the colours must be; <em>Edge trim</em> pulls the
-outline in or pushes it out by a few pixels. Then <em>Make a surface</em>, or, with a surface selected,
-<em>Cut it out of</em> that surface (light stays off the object). <em>Done</em> or Esc leaves the tool.</p>
-<p><strong>Round things, L shapes and ragged outlines.</strong> A place with four clear corners is pinned to them.
-Any other shape gets a true rectangle on the wall, door or table it is on, level as the room is
-level, and the outline is kept as its <em>Window</em>, so light still ends at the object's edge. A
-picture on it is not squeezed however slanted the wall is: a round clock gets a square, and a
-circle drawn on it is round. The four corner handles are that rectangle's corners, so on a slanted
-wall they can lie a little outside the object, or outside the picture. <em>Combine into one surface</em>
-stays an upright box, because the places may be on several walls.</p>
-<p>lumap tells how a wall leans from long straight edges on it: a skirting board, a shelf, a door
-frame. Where it sees too few, or there is no scan, the shape is a guess, and the <em>Transform</em> tab
-says so. Drag the corners until a picture on it looks right, and the note goes away. Surfaces you
-already have are not changed; to get the new shape, delete one and pick the object again.</p>
-<p><strong>Pin a point</strong> and <strong>Even out bright and pale</strong> are in the same menu: a pin marks a spot of the real
-wall (a light switch, a frame corner) on the selected surface and gives it a name, so content can
-be aimed at it; <em>Even out bright and pale</em> brings pale surfaces down so they do not <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a>
-beside dark ones, from how much light each sent back in the scan.</p>
-<p><strong>What can go wrong.</strong> Pick Surface works on colour, not depth: a white box on a white wall
-leaks into the wall. Lower <em>Tolerance</em>, click nearer the middle of the object, or draw the
-surface by hand. Find surfaces finds flat areas only; a bowl or a curtain will not appear.</p>
+<p>Everything here is in Design, in the <em>Tools</em> menu above the canvas.</p>
+<p><strong>Before you start:</strong> a <a href="../rig/scan.html">scan</a> of the projector you are on, and <em>Projector</em> under <em>View</em>.</p>
+<h2 id="use-what-the-scan-found">Use what the scan found <a class="heading-link" href="#use-what-the-scan-found" aria-label="Link to: Use what the scan found"><span aria-hidden="true">#</span></a></h2>
+<p>The scan looks for flat areas in the room.</p>
+<ol>
+<li>Open <em>Tools</em> and choose <em>Find surfaces</em>. The number after it is how many there are. Each shows as a
+dashed outline.</li>
+<li>Click an outline to leave it out. It turns grey. Click it again to use it.</li>
+<li>Press <em>Use these</em> on the strip in the corner of the canvas. Its number is how many are on.</li>
+</ol>
+<p><strong>You should see:</strong> a surface with a name on each place you used. One Undo takes them all back.</p>
+<ul>
+<li>Places too shallow or too thin start off, with the reason on them.</li>
+<li>A place your show has a surface on already is not made twice.</li>
+<li><em>More</em> on the strip has the same switches for the keyboard, and <em>Combine into one surface</em>, which
+makes one box round them all.</li>
+<li><em>Keep light off depth edges</em> is on at the start. It pulls in the sides that run along a step back in
+the room, so light for an object does not spill onto the wall behind it.</li>
+<li><em>Hide this bar</em> puts the strip away. <em>Found surfaces</em> in <em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em> shows the outlines again.</li>
+</ul>
+<h2 id="pick-one-thing">Pick one thing <a class="heading-link" href="#pick-one-thing" aria-label="Link to: Pick one thing"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Open <em>Tools</em> and choose <em>Pick a thing in the photo</em>.</li>
+<li>Click the thing. lumap outlines the patch of similar colour round the click.</li>
+<li>Change <em>Tolerance</em> until the outline fits: it says how alike the colours must be. <em>Edge trim</em> pulls
+the outline in or pushes it out by a few pixels.</li>
+<li>Press <em>Make a surface</em>. To keep light off the thing instead, press <em>Cut it out of</em>: it needs a
+selected surface, and names it.</li>
+<li>Press <em>Done</em>, or <kbd>Escape</kbd>, to put the tool away.</li>
+</ol>
+<p><strong>You should see:</strong> the new surface, or the new <a class="term" data-term="cut-out" href="masks-and-pins.html">cut-out</a>, on the thing you clicked.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>The outline leaks into the wall, as with a white box on a white wall: the tool goes by colour, not by
+depth. Lower <em>Tolerance</em>, or click nearer the middle of the thing.</li>
+<li>It still leaks: draw the surface by hand with <em>+ surface</em>.</li>
+<li><em>Find surfaces</em> misses a bowl or a curtain: it finds flat areas only. Pick the thing in the photo.</li>
+</ul>
+<h2 id="round-things-and-ragged-outlines">Round things and ragged outlines <a class="heading-link" href="#round-things-and-ragged-outlines" aria-label="Link to: Round things and ragged outlines"><span aria-hidden="true">#</span></a></h2>
+<p>A place with four clear corners is pinned to them. Any other shape gets a true rectangle on the wall,
+door or table it is on, level as the room is level. Its outline is kept as a <em>Window</em>, so light still
+ends at the object's edge.</p>
+<p>A picture on it is not squeezed, however slanted the wall is: a round clock gets a square, and a circle
+drawn on it is round. The four corner handles are that rectangle's corners. On a slanted wall they can
+lie a little outside the object, or outside the picture. <em>Combine into one surface</em> stays an upright
+box, because the places may be on several walls.</p>
+<p>lumap tells how a wall leans from long straight edges on it: a skirting board, a shelf, a door frame.
+Where it sees too few, the shape is a guess, and the <em>Transform</em> tab says so. Drag the corners until a
+picture on it looks right, and the note goes away.</p>
+<p>Surfaces you already have are not changed. To get the true shape, delete one and pick the object again.</p>
+<h2 id="the-other-tools">The other tools <a class="heading-link" href="#the-other-tools" aria-label="Link to: The other tools"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The other tools"><table class="api-table">
+<thead><tr><th scope="col">In <em>Tools</em></th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>Pin a point</em></td><td>Marks a spot of the real wall on the selected surface and gives it a name: see <a href="masks-and-pins.html#mark-a-real-spot">Masks and pins</a></td></tr>
+<tr><td><em>Even out bright and pale</em></td><td>Turns pale surfaces down so they do not <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a> beside dark ones, from how much light each sent back in the scan</td></tr>
+<tr><td><em>Mappings</em></td><td>Your saved mappings of the room: see <a href="../rig/room-spots.html">Room spots</a></td></tr>
+</tbody></table></div>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
