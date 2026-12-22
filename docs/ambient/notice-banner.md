@@ -59,7 +59,7 @@ itself.
 ## How it works
 
 In the show file a banner is `"content": {"kind": "notifications"}` and a glow is `"content": {"kind": "notice_glow"}`.
-Another program can send lumap a notification through `/api/notify`: see [The lab](../developers/lab.md). A program
+Another program can send lumap a notification through `/api/notify`: see [Build on lumap](../developers/build-on-lumap.md#send-one-message). A program
 that posts words you wrote yourself can say so with `"written": true`.
 
 The words go to the wall, to your rules and, if you ask for that, to your own phone. They go nowhere else. Your phone gets
