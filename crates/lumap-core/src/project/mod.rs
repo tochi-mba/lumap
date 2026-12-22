@@ -13,9 +13,11 @@ use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::Path;
 
-pub use generators::{
-    Dial, GeneratorCategory, PHOTOSAFE_FLASHES_PER_SECOND, STROBE_FLASHES_PER_SECOND,
+pub use flashing::{
+    BARBER_STRIPES_PER_SECOND, DISCO_BEATS_PER_SECOND, PHOTOSAFE_FLASHES_PER_SECOND,
+    SHAFT_FRAMES_PER_SECOND, STROBE_FLASHES_PER_SECOND, WATERFALL_RADIANS_PER_SECOND,
 };
+pub use generators::{Dial, GeneratorCategory};
 
 /// The schema version written by this build.
 pub const SCHEMA_VERSION: u32 = 2;
@@ -866,6 +868,7 @@ mod colour_params;
 mod demo;
 mod device;
 pub mod fit;
+mod flashing;
 mod forget;
 mod generators;
 mod groups;

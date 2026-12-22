@@ -183,3 +183,22 @@ fn every_door_shares_one_black_and_one_light_source() {
     let a = black_source(&mut q);
     assert_eq!(black_source(&mut q), a, "the black already there is used");
 }
+
+#[test]
+fn putting_the_light_on_again_or_on_a_second_door_keeps_the_colour_somebody_gave_it() {
+    let mut p = doors();
+    let look = find(LOOK).unwrap();
+    assert!(look.apply(&mut p, "wall-left"));
+    let id = look.source_id();
+    let blue = [0.2, 0.3, 1.0, 1.0];
+    let source = p.sources.iter_mut().find(|s| s.id == id).unwrap();
+    let SourceKind::Generator { color, dial, .. } = &mut source.kind else {
+        panic!("a generator");
+    };
+    (*color, *dial) = (blue, Some(0.9));
+    let mine = source.kind.clone();
+    for door in ["wall-left", "wall-right"] {
+        assert!(look.apply(&mut p, door), "{door}");
+        assert_eq!(p.source(&id).unwrap().kind, mine, "{door}");
+    }
+}

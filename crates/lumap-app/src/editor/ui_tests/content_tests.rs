@@ -230,6 +230,27 @@ fn search_empty_state_clears_and_filters_own_sources_out() {
 }
 
 #[test]
+fn an_occasion_finds_looks_and_a_search_with_no_match_offers_words_that_work() {
+    let mut h = on_content();
+    h.state_mut().panels.library.search = "halloween".into();
+    settle(&mut h);
+    assert!(h.query_by_label("Somebody's in there").is_some());
+    assert!(
+        h.query_by_label("Shadow monsters").is_some(),
+        "a room effect"
+    );
+    assert!(h.query_by_label("Campfire").is_none());
+    assert!(h.query_by_label("No matches").is_none());
+    h.state_mut().panels.library.search = "dentist".into();
+    settle(&mut h);
+    assert!(h.query_by_label("No matches").is_some());
+    click(&mut h, "party");
+    assert_eq!(h.state().panels.library.search, "party");
+    assert!(h.query_by_label("Disco floor").is_some());
+    assert!(h.query_by_label("No matches").is_none());
+}
+
+#[test]
 fn search_finds_an_edge_of_the_room_by_its_name() {
     let mut h = on_content();
     let left = h.state().editor.project.outputs[0].id.clone();
@@ -569,17 +590,25 @@ fn a_look_that_moves_with_the_music_says_so_on_its_tile_and_a_still_one_does_not
 }
 
 #[test]
-fn the_all_view_folds_the_looks_after_the_first_category() {
+fn the_all_view_opens_on_the_best_looks_and_unfolds_the_rest() {
     use crate::editor::panels::steps::content::{FEWER_LOOKS, MORE_LOOKS};
     let mut h = harness(Editor::new(demo_project(), None));
     // Not `design_library`: that helper unfolds every category.
     click(&mut h, "Design");
     click(&mut h, "Library");
-    // Scenes is open; Nature's Campfire waits behind the button.
-    assert!(h.query_by_label("Astrolabe vault").is_some());
+    // The best of every sort, each tile once; the rest waits behind the button.
+    assert!(h.query_by_label("Best looks (12)").is_some());
+    for name in lumap_core::looks::BEST {
+        assert!(h.query_by_label(name).is_some(), "{name}");
+    }
     assert!(h.query_by_label("Campfire").is_none());
     click(&mut h, MORE_LOOKS);
+    assert!(h.query_by_label("Best looks (12)").is_none());
     assert!(h.query_by_label("Campfire").is_some());
+    assert!(
+        h.query_by_label("Kintsugi moon").is_some(),
+        "one tile of it"
+    );
     click(&mut h, FEWER_LOOKS);
     assert!(h.query_by_label("Campfire").is_none());
     // A search shows every match, folded or not.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [room-effects.md, library.md, ../ambient/atmospheres.md]
 ---
 # Looks
@@ -11,18 +11,18 @@ category, in this order: *Scenes* (21), *Illusions* (7 optical illusions that ho
 in the room), *Edges* (4), *Facade* (10), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (3)
 and *Classic* (2).
 
-- In the **Library**, the *Looks* filter shows every category; the *All* view shows the first
-  and *Show every look* unfolds the rest. Each tile has a small moving preview; hover for where
-  it works best. Search
-  finds a look by name, description or category.
+- In the **Library**, the *Looks* filter shows every category; the *All* view opens on
+  the best twelve, a few of every sort, and *Show every look* unfolds the rest. Each tile has a
+  small moving preview; hover for where it works best. Search finds a look by name,
+  description, category or [what it is for](#find-a-look-for-an-occasion).
 - **On the welcome screen**, *Try a look* puts one on every surface.
 - **In the Ambient workspace**, *Ambient content* lists each as *Look: \<name>*.
 - **From the command line**, `lumap looks` prints every look with its category and one line on
   where it works; `lumap new FILE --look NAME` writes the demo with that look on every surface.
 
 A look becomes a generator source in the show, so its tint and speed change in the inspector like
-any source. *+ Add* > *Generator* adds a plain generator by category instead:
-63 patterns in 9 groups.
+any source. *+ Add* > *Generator* adds a new one of its own by category, under the same names and
+with the look's own colour and speed: 63 patterns in 9 groups.
 
 ## Use a look
 
@@ -30,6 +30,50 @@ any source. *+ Add* > *Generator* adds a plain generator by category instead:
 welcome screen puts one on every surface; a tile in Design's *Library* (filter *Looks*) puts one
 on the selected surfaces (one undo step either way); `lumap new FILE --look NAME` writes the demo with it;
 `lumap looks` lists them. Change the generator's tint or speed afterwards like any source.
+
+**What you set is kept.** The first time you choose a look it comes with its own colour, speed and
+answer to the music. After that it is yours: choose it again, or put it on a second surface, and
+it keeps what you set. Every surface that shows the look shows the same one, so a new tint
+changes on all of them. For a second copy with its own settings, press *Make unique*.
+
+**Reset this look**, in the look's settings, gives it its own colour, speed and answer to the
+music back. It is grey while there is nothing to reset, and one undo brings your settings back.
+A cue still puts back the values it was stored with.
+
+## Find a look for an occasion
+
+Type what the evening is for in the Library's search: *party*, *birthday*, *wedding*, *calm*,
+*sleep*, *kids*, *christmas*, *halloween*, *snow*, *winter*, *space*, *ocean* and more. It finds
+only looks and room effects that really suit the word. When nothing does, lumap says so and
+offers words that work; press one to search for it. The assistant understands the same words.
+
+## Looks and music
+
+These looks move with the music from the start, and keep the song's beat where they have one:
+*Edge chase*, *Neon outline*, *Scanner*, *Tetris*, *Wire cube*, *Bauhaus grid*, *CRT phosphor*,
+*Kaleido*, *Disco floor*, *Laser lissajous*, *Plasma* and *Somebody's in there*. With no music
+playing they run at their own speed. Untick *Move with the music* to hold one still to it. A show
+saved before this keeps what it had.
+
+## No look flashes too fast
+
+More than three flashes a second can trigger seizures in people with photosensitive epilepsy. So
+lumap never draws a look faster than that, whatever its speed is set to and wherever the speed
+comes from: the slider, a cue, a controller or another app. When the speed asks for more, a line
+under it says how fast the look would flash and the speed it is held at:
+
+| Pattern | Held at speed |
+|---|---|
+| Strobe | 1.2 |
+| Disco floor | 1.5 |
+| Barber pole | 2.7 |
+| Campfire | 3 |
+| Infinite shaft | 3.7 |
+| Waterfall drift | 4.9 |
+| Scanner | 5 |
+
+Every other pattern is held only at a speed of 7.5 or more, past the end of the slider. This
+covers each look by itself. A film, or several looks laid over each other, can still flash faster.
 
 ## Scenes and illusions
 
@@ -60,14 +104,14 @@ bringing fifty-nine ready-to-use looks out of the box alongside click-or-drag *W
 | Window light | Sun through a window that is not there, leaf shadows stirring in it, slanted and coloured for the hour; street light and a passing car at night | A plain wall with no window |
 | CRT phosphor | An old green screen with lines | A box, a frame |
 | Kinetic moire | Two sets of fine rings that slide past each other | A flat surface in sharp focus |
-| Rain on glass | Rings that spread where drops land | A window, a table |
+| Rain on glass | Faint blue rings that spread on the dark, like rain on still water | A wall, a floor |
 | Campfire | Flames that rise | A wall, a column |
 | Northern lights | Slow curtains of light | A ceiling, a dome |
 | Starfield | Stars that twinkle and drift; *How many stars* fills or empties the sky | Any dark surface |
 | Hearth embers | Glowing coals and sparks | A fireplace, a low wall |
 | Solar nebula | A cloud of gas round a bright star | A ceiling, a round surface |
 | Ink flow | Glowing ink that sinks through black water | A wall |
-| Disco floor | Tiles that flash twice a second | A floor |
+| Disco floor | Coloured tiles that change twice a second, or on the beat of the song | A floor |
 | Kaleido | A turning kaleidoscope | A round surface, centred on it |
 | Laser lissajous | Laser ribbons over a fan of rays | A party wall, with the music |
 | Anniversary | Soft hearts that drift up | A first dance |

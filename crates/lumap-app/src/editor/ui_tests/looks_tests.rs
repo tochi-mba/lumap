@@ -4,6 +4,7 @@
 use super::*;
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
+use lumap_core::looks::find;
 use lumap_core::project::{demo_project, BlendMode, GeneratorKind, SourceKind};
 use lumap_core::warp::Quad;
 
@@ -74,14 +75,81 @@ fn the_source_menu_groups_generators_by_category() {
     // Two "Nature"s: the open menu's and the library's category header; take the menu item.
     h.get_all_by_label("Nature").next().unwrap().click();
     settle(&mut h);
-    click(&mut h, "Generator: Aurora");
-    assert!(h.state().editor.project.sources.iter().any(|s| matches!(
-        s.kind,
-        SourceKind::Generator {
-            pattern: GeneratorKind::Aurora,
-            ..
+    click(&mut h, "Generator: Northern lights");
+    // It comes as its look does, not plain white.
+    let aurora = find("Northern lights").unwrap().source_kind();
+    assert!(h
+        .state()
+        .editor
+        .project
+        .sources
+        .iter()
+        .any(|s| s.kind == aurora));
+}
+
+#[test]
+fn a_look_keeps_its_colour_on_a_second_surface_until_it_is_reset() {
+    let blue = [0.1, 0.2, 1.0, 1.0];
+    let own = find("Campfire").unwrap().source_kind();
+    let kind = |h: &Harness<'static, LumapApp>| {
+        let p = &h.state().editor.project;
+        p.source("look-campfire").unwrap().kind.clone()
+    };
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    design_library(&mut h);
+    click(&mut h, "Campfire");
+    assert_eq!(kind(&h), own, "a first choice is the look as it comes");
+    h.state_mut().editor.edit_source("look-campfire", |k| {
+        if let SourceKind::Generator { color, speed, .. } = k {
+            (*color, *speed) = (blue, 0.4);
         }
-    )));
+    });
+    let mine = kind(&h);
+    // The same look on the other wall is the same content: blue there too.
+    design_surfaces(&mut h);
+    click(&mut h, "wall-right");
+    design_library(&mut h);
+    click(&mut h, "Campfire");
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-right").unwrap().source, "look-campfire");
+    assert_eq!(kind(&h), mine);
+    assert!(
+        h.state().editor.status.contains("as it already is"),
+        "{}",
+        h.state().editor.status
+    );
+    // The way back, in its settings, and one undo to take that back.
+    h.state_mut().editor.selection = Selection::Source("look-campfire".into());
+    settle(&mut h);
+    click(&mut h, "Reset this look");
+    assert_eq!(kind(&h), own);
+    click(&mut h, "Undo");
+    assert_eq!(kind(&h), mine);
+}
+
+#[test]
+fn a_look_set_to_flash_too_fast_says_so_where_the_speed_is() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    design_library(&mut h);
+    click(&mut h, "Disco floor");
+    h.state_mut().editor.selection = Selection::Source("look-disco-floor".into());
+    settle(&mut h);
+    let warned = |h: &Harness<'static, LumapApp>| {
+        h.query_all_by_label_contains("no faster than at speed 1.5")
+            .count()
+    };
+    assert_eq!(warned(&h), 0, "safe as it comes");
+    h.state_mut().editor.edit_source("look-disco-floor", |k| {
+        if let SourceKind::Generator { speed, .. } = k {
+            *speed = 4.0;
+        }
+    });
+    settle(&mut h);
+    assert!(warned(&h) >= 1);
 }
 
 #[test]

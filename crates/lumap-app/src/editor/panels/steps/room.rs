@@ -706,7 +706,7 @@ pub fn library_section(
     let mut clicked = None;
     let room_fx: Vec<RoomEffect> = RoomEffect::ALL
         .into_iter()
-        .filter(|e| matches_query(query, e.label(), &format!("room {}", e.blurb())))
+        .filter(|e| lumap_core::looks::occasions::effect_matches(query, e.label(), e.blurb()))
         .collect();
     let paint_fx: Vec<(PaintInput, &str)> = [
         (PaintInput::Light, "Paint with light"),

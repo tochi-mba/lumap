@@ -31,6 +31,7 @@ pub mod content;
 mod content_drop;
 mod content_edges_photo;
 pub mod content_features;
+mod content_looks;
 mod content_previews;
 mod content_widgets;
 pub mod control_menus;

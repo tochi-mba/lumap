@@ -7,9 +7,9 @@ use super::super::{Actions, PanelState};
 pub use super::content_drop::canvas_drop;
 pub(super) use super::content_drop::grid;
 use super::content_drop::{filters, header_add_menu, render_light_and_setup};
+use super::content_previews::tile_response;
 #[cfg(test)]
 pub use super::content_previews::MOVES_WITH_MUSIC;
-use super::content_previews::{look_preview, tile_response};
 pub use super::content_widgets::WidgetPreset;
 use super::library_menu::LibraryMenu;
 use super::{content_drop, content_widgets};
@@ -17,9 +17,7 @@ use eframe::egui::{self, RichText};
 use lumap_core::illusion::{IllusionConfig, IllusionShape};
 use lumap_core::looks::LOOKS;
 use lumap_core::pet::PetConfig;
-use lumap_core::project::{
-    Brush, GeneratorCategory, PaintInput, RoomEffect, Source, SourceKind, TestPattern,
-};
+use lumap_core::project::{Brush, PaintInput, RoomEffect, Source, SourceKind, TestPattern};
 use lumap_session::state::tool_stage::ToolKind;
 use lumap_sources::last_light_src::mark_last_light_source;
 use lumap_sources::solid_soft::{SolidLightSettings, DEFAULT_SOFT_EDGE_PCT, DEFAULT_WARMTH_K};
@@ -32,9 +30,9 @@ pub const TILE: f32 = 96.0;
 pub(super) const PREVIEW_EVERY: f64 = 0.12;
 const PREVIEWS_PER_FRAME: usize = 3;
 
-/// The All view's button that shows the look categories after the first.
+/// The All view's button that shows every look by category instead of the best twelve.
 pub const MORE_LOOKS: &str = "Show every look";
-/// The same button once they are shown: back to the first category only.
+/// The same button once they are shown: back to the best twelve.
 pub const FEWER_LOOKS: &str = "Show fewer looks";
 /// The `+ Add` submenu holding the inputs most shows never need.
 pub const ADVANCED: &str = "Advanced";
@@ -132,7 +130,7 @@ pub struct LibraryState {
     pub filter: Filter,
     /// Case-insensitive text filter across looks, widgets, effects, media, Light, and Set up.
     pub search: String,
-    /// The All view shows every look category, not only the first.
+    /// The All view shows every look by category, not only the best twelve.
     pub more_looks: bool,
     pub(super) previews: HashMap<usize, (f64, egui::TextureHandle)>,
     pub(super) patterns: HashMap<&'static str, egui::TextureHandle>,
@@ -528,12 +526,13 @@ fn render_library_header(
     super::content_features::warnings_summary(ui, editor, &target_ids);
     super::content_features::best_text_hint(ui, editor);
     ui.add_space(4.0);
-    ui.add(
+    let search = ui.add(
         egui::TextEdit::singleline(&mut state.library.search)
             .desired_width(ui.available_width())
             .hint_text("Search effects, looks and media"),
-    )
-    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search library"));
+    );
+    search.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search library"));
+    search.on_hover_text(super::content_looks::SEARCH_HINT);
     if !state.library.search.is_empty() || state.library.filter != Filter::All {
         ui.horizontal_wrapped(|ui| {
             if !state.library.search.is_empty() && ui.small_button("Clear search").clicked() {
@@ -593,7 +592,8 @@ fn render_library_scroll(
                 };
                 let filter = state.library.filter;
                 if matches!(filter, Filter::All | Filter::Looks) {
-                    let (s, c, a) = render_looks_section(ui, editor, state, query, now, menu);
+                    let (s, c, a) =
+                        super::content_looks::section(ui, editor, state, query, now, menu);
                     anim |= a;
                     take((s, c));
                 }
@@ -622,104 +622,10 @@ fn render_library_scroll(
                 }
             }
             if !shown && !query.is_empty() {
-                ui.add_space(12.0);
-                crate::theme::card_frame().show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new("No matches")
-                            .family(crate::theme::strong_family())
-                            .color(crate::theme::TEXT),
-                    );
-                    ui.label(
-                        RichText::new(format!(
-                            "Nothing matches \"{}\".",
-                            state.library.search.trim()
-                        ))
-                        .weak()
-                        .small(),
-                    );
-                });
+                super::content_looks::no_matches(ui, &mut state.library.search);
             }
         });
     (clicked, anim, shown)
-}
-
-fn render_looks_section(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    state: &mut PanelState,
-    query: &str,
-    now: f64,
-    menu: &mut LibraryMenu,
-) -> (bool, Option<Tile>, bool) {
-    let cats: Vec<(GeneratorCategory, Vec<usize>)> = GeneratorCategory::ALL
-        .into_iter()
-        .filter_map(|cat| {
-            let cl = cat.label();
-            let list: Vec<usize> = (0..LOOKS.len())
-                .filter(|&i| {
-                    LOOKS[i].category() == cat
-                        && (matches_query(query, LOOKS[i].name, LOOKS[i].blurb)
-                            || cl.to_ascii_lowercase().contains(query))
-                })
-                .collect();
-            (!list.is_empty()).then_some((cat, list))
-        })
-        .collect();
-    if cats.is_empty() {
-        return (false, None, false);
-    }
-    let total: usize = cats.iter().map(|(_, v)| v.len()).sum();
-    crate::theme::section_header(ui, &format!("Looks ({total})"));
-    let folded = state.library.filter == Filter::All && query.is_empty();
-    let shown = if folded && !state.library.more_looks {
-        1
-    } else {
-        cats.len()
-    };
-    let more = (folded && cats.len() > 1).then(|| {
-        let rest = &cats[1..];
-        (
-            rest.iter().map(|(_, v)| v.len()).sum::<usize>(),
-            rest.iter()
-                .map(|(c, _)| c.label())
-                .collect::<Vec<_>>()
-                .join(", "),
-        )
-    });
-    let (mut clicked, mut anim) = (None, false);
-    for (category, cat_looks) in cats.into_iter().take(shown) {
-        egui::CollapsingHeader::new(format!("{} ({})", category.label(), cat_looks.len()))
-            .id_salt(("lumap-library-cat", category))
-            .default_open(true)
-            .show(ui, |ui| {
-                grid(ui, |ui| {
-                    for i in cat_looks {
-                        let lib = &mut state.library;
-                        let (_, vis) = add_tile(
-                            ui,
-                            editor,
-                            menu,
-                            &mut clicked,
-                            Tile::Look(i),
-                            LOOKS[i].name,
-                            LOOKS[i].blurb,
-                            |ctx| {
-                                look_preview(ctx, lib, i, now).map(|h| {
-                                    let [w, hp] = h.size();
-                                    (h.id(), (w as u32, hp as u32))
-                                })
-                            },
-                        );
-                        anim |= vis;
-                    }
-                });
-            });
-    }
-    if let Some((n, names)) = more {
-        content_drop::more_looks_toggle(ui, &mut state.library.more_looks, n, &names);
-    }
-    (true, clicked, anim)
 }
 
 fn render_widgets_section(

@@ -208,12 +208,7 @@ pub fn place_with(
         opacity: 1.0,
         ..door.clone()
     };
-    let id = look.source_id();
-    let kind = look.source_kind();
-    match project.sources.iter_mut().find(|s| s.id == id) {
-        Some(existing) => existing.kind = kind,
-        None => project.sources.push(Source { id, kind }),
-    }
+    look.put_source(project);
     let black = black_source(project);
     if let Some(i) = project.surfaces.iter().position(|s| s.id == light.id) {
         project.surfaces[i] = light;

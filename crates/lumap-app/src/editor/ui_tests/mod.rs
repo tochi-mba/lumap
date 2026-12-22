@@ -171,7 +171,7 @@ pub(super) fn design_surfaces(h: &mut Harness<'static, LumapApp>) {
 }
 
 /// Switches to `Design` and activates the `Library` left-rail tab.
-/// Every look category is shown (the All view folds all but the first), so a test can reach
+/// Every look category is shown (the All view opens on the best twelve), so a test can reach
 /// any look tile by name; `content_tests` drives the fold itself.
 pub(super) fn design_library(h: &mut Harness<'static, LumapApp>) {
     click(h, "Design");

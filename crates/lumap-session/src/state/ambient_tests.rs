@@ -95,6 +95,30 @@ fn a_piece_is_put_on_a_surface_and_the_others_stay_as_they_are() {
 }
 
 #[test]
+fn a_look_put_on_its_piece_again_keeps_the_colour_it_was_given() {
+    let mut e = editor();
+    let mut fire = put("logo", Content::Look("Campfire".into()));
+    fire.id = "fire".into();
+    e.ambient_put(fire.clone()).unwrap();
+    e.edit_source("ambient-fire", |k| {
+        if let SourceKind::Generator { color, .. } = k {
+            *color = [0.1, 0.2, 1.0, 1.0];
+        }
+    });
+    let mine = e.project.source("ambient-fire").unwrap().kind.clone();
+    e.ambient_put(fire).unwrap();
+    assert_eq!(e.project.source("ambient-fire").unwrap().kind, mine);
+    // Another look on the piece comes as it is.
+    let mut stars = put("logo", Content::Look("Starfield".into()));
+    stars.id = "fire".into();
+    e.ambient_put(stars).unwrap();
+    assert_eq!(
+        e.project.source("ambient-fire").unwrap().kind,
+        lumap_core::looks::find("Starfield").unwrap().source_kind()
+    );
+}
+
+#[test]
 fn bad_pieces_are_refused_and_change_nothing() {
     let mut e = editor();
     let before = e.project.clone();

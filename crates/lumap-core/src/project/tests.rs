@@ -700,17 +700,11 @@ fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
     let fast = strobe.photosensitivity_warning(2.0).unwrap();
     assert!(fast.contains("5.0 times a second"), "{fast}");
     assert!(fast.contains("photosensitive epilepsy"), "{fast}");
-    assert!(fast.contains("1.2 or under"), "{fast}");
+    assert!(fast.contains("no faster than at speed 1.2"), "{fast}");
     assert!(
         strobe.photosensitivity_warning(-2.0).is_some(),
         "backwards is as fast"
     );
-    for kind in GeneratorKind::ALL {
-        if kind != strobe {
-            assert_eq!(kind.flashes_per_second(4.0), None, "{kind:?}");
-            assert_eq!(kind.photosensitivity_warning(4.0), None, "{kind:?}");
-        }
-    }
 
     let mut p = demo_project();
     let strobe_at = |speed: f32| Source {
@@ -735,7 +729,7 @@ fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
     assert!(p.is_valid());
     let said = issues[0].to_string();
     assert!(
-        said.starts_with("warning: source \"strobe\": Strobe flashes 7.5 times a second"),
+        said.starts_with("warning: source \"strobe\": Strobe would flash 7.5 times a second"),
         "{said}"
     );
 }

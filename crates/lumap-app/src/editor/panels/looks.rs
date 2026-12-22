@@ -8,7 +8,7 @@ use eframe::egui::{self};
 use lumap_core::behind_door;
 use lumap_core::geom::Vec2;
 use lumap_core::looks::{self, Look, FEATURED};
-use lumap_core::project::{GeneratorCategory, GeneratorKind, SourceKind};
+use lumap_core::project::{GeneratorCategory, GeneratorKind};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -66,8 +66,9 @@ pub fn reach(editor: &Editor) -> impl Fn(&str, Vec2) -> bool {
 
 /// Puts `look` on `surfaces` in one undo step named `label`, a look that goes round a door
 /// only on the sides `reach` says its projector lights. When it cannot go on any of them the
-/// status line says why, in words a person can act on, and nothing changes. Returns whether
-/// anything changed.
+/// status line says why, in words a person can act on, and nothing changes. A look the show
+/// already holds keeps the colour, speed and music it was given, and the status says so.
+/// Returns whether anything changed.
 pub fn put_on(editor: &mut Editor, look: &Look, surfaces: &[String], label: String) -> bool {
     let reach = reach(editor);
     let refusals: Vec<&str> = surfaces
@@ -81,6 +82,11 @@ pub fn put_on(editor: &mut Editor, look: &Look, surfaces: &[String], label: Stri
         editor.problem(*why);
         return false;
     }
+    let kept = editor
+        .project
+        .source(&look.source_id())
+        .filter(|s| look.in_place_of(Some(&s.kind)) == s.kind)
+        .is_some_and(|s| looks::reset(&s.kind) != Some(s.kind.clone()));
     let changed = editor.edit_named(label.clone(), |p| {
         for sid in surfaces {
             if look.kind == GeneratorKind::SomebodysInThere {
@@ -93,7 +99,11 @@ pub fn put_on(editor: &mut Editor, look: &Look, surfaces: &[String], label: Stri
     if changed {
         editor.yield_stage_for_content(look.name);
         editor.reload_sources();
-        editor.status = label;
+        editor.status = if kept {
+            format!("{label}, set as it already is in this show.")
+        } else {
+            label
+        };
     }
     changed
 }
@@ -125,15 +135,7 @@ pub fn generator_menu(ui: &mut egui::Ui, editor: &mut Editor) {
                 let response = ui.button(format!("Generator: {}", g.label()));
                 crate::editor::ghost_overlay::Destination::Selected.point(&response);
                 if response.clicked() {
-                    editor.add_source(SourceKind::Generator {
-                        pattern: g,
-                        speed: 1.0,
-                        color: [1.0; 4],
-                        audio_reactive: false,
-                        beats_per_cycle: None,
-                        dial: None,
-                        restart_token: 0,
-                    });
+                    editor.add_source(looks::defaults_for(g));
                     ui.close();
                 }
             }

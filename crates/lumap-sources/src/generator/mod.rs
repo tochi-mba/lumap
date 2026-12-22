@@ -3,6 +3,9 @@
 mod architectural;
 mod canvas;
 mod door;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod flash_tests;
 mod hearth;
 mod helpers;
 mod illusions;
@@ -293,7 +296,7 @@ impl GeneratorSource {
             color,
             size: native_size(kind),
             aspect: None,
-            phase: Phase::new(speed),
+            phase: Phase::new(kind.safe_speed(speed)),
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
@@ -332,20 +335,29 @@ impl GeneratorSource {
     }
 
     /// The pulse it draws with: what the music is doing when it moves with the music, and
-    /// [`AudioPulse::QUIET`] when it does not.
+    /// [`AudioPulse::QUIET`] when it does not. A pattern that flashes more than once a second
+    /// by itself hears the music softly: the dip between beats would be a flash on top of its
+    /// own, and the two together may pass three a second.
     fn drawn_pulse(&self) -> AudioPulse {
-        if self.audio_reactive {
-            self.pulse
+        if !self.audio_reactive {
+            return AudioPulse::QUIET;
+        }
+        let own = self
+            .kind
+            .flashes_per_second(self.kind.safe_speed(self.speed));
+        if own.is_some_and(|rate| rate > 1.0) {
+            self.pulse.softened()
         } else {
-            AudioPulse::QUIET
+            self.pulse
         }
     }
 
     /// Updates the parameters without resetting time: a new speed carries the pattern on from
-    /// where it is, without a jump.
+    /// where it is, without a jump. However fast it is set, it runs no faster than is safe to
+    /// show ([`GeneratorKind::safe_speed`]).
     pub fn configure(&mut self, speed: f32, color: [f32; 4]) {
         if (speed, color) != (self.speed, self.color) {
-            self.phase.set_speed(speed);
+            self.phase.set_speed(self.kind.safe_speed(speed));
             self.speed = speed;
             self.color = color;
             self.last_t = None;
@@ -374,7 +386,8 @@ impl FrameSource for GeneratorSource {
                 &mut self.phase,
                 t,
                 self.song,
-                self.beats_per_cycle,
+                self.beats_per_cycle
+                    .map(|b| b.max(self.kind.fewest_beats_per_cycle())),
                 self.kind.cycle().map(|(seconds, _)| seconds),
             );
             let tuning = helpers::Tuning {
@@ -427,6 +440,7 @@ impl FrameSource for GeneratorSource {
             }
             if *pattern != self.kind {
                 self.kind = *pattern;
+                self.phase.set_speed(pattern.safe_speed(self.speed));
                 self.size = size_for(*pattern, self.aspect);
                 self.last_t = None;
             }

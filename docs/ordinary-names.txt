@@ -177,7 +177,6 @@ Assistant name
 At sunrise
 At sunset
 Atelier
-Aurora
 Auto (...)
 Auto (from the picture)
 Auto projector
@@ -186,7 +185,6 @@ Auto-avoid cluttered areas
 Auto-avoid shadows
 Auto-dismiss away
 Automatic
-Autumn lanterns
 Avatar style
 Away
 Back
@@ -233,7 +231,6 @@ Blends need two projectors that overlap
 Blink
 Blink every (s)
 Block surface
-Blocks
 Blue gain
 Bluetooth & devices
 Blur and shadows
@@ -253,7 +250,6 @@ Breathe in
 Breathe out
 Breathe with the light
 Brick
-Bricks
 Bright
 Bright Daylight
 Bright white line
@@ -353,7 +349,6 @@ Checking alignment
 Checking close up
 Checking the new camera's view...
 Checking...
-Cherry blossom drift
 Chime interval
 Choose a file in the box
 Choose a folder and export the kit
@@ -555,7 +550,6 @@ Dim
 Dim Lamp (25%)
 Dimmed & hatched
 Discard
-Disco
 DISCONNECTED
 Dismiss
 Dismiss this note (undoable)
@@ -708,7 +702,6 @@ Fine tuning
 Finished
 Finishes the video file (R)
 Finishing the recording
-Fire
 Fire full-power 500ms dual-motor vibration test
 First light
 Fit the view
@@ -836,7 +829,6 @@ Happy
 Head bob
 Head layer
 Heartbeat
-Hearts
 Heaviest sources
 Heavy (L)
 Height
@@ -1030,7 +1022,6 @@ Light sweep
 Lighting the wall to find the projection
 Line colour
 Link stays open
-Lissajous laser
 List hits too
 LISTEN
 Listen again
@@ -1344,7 +1335,6 @@ Orb
 Orbit
 Organic
 Out of date
-Outline
 Outline mapped surfaces
 Outline: the projector's light, all in view
 Output & Wall Routing
@@ -1616,6 +1606,7 @@ Reset path
 Reset Phone Cast drop rules
 Reset surface filters
 Reset this corner
+Reset this look
 Reset timer
 Reset to default
 Reset zone sensitivity
@@ -1945,7 +1936,6 @@ Stage Layout
 Stage/Wall
 Standing by
 Stands outside every projector's light
-Stars
 Start
 Start again
 Start again (R)
@@ -2142,7 +2132,6 @@ Top edge of that part
 Top left
 Top right
 Top side
-Topographic contours
 Torch or laser
 Town or city
 Trace the room
@@ -2285,7 +2274,6 @@ Watch
 Watches the desk
 Watches the room
 Watching
-Water
 WEATHER
 Weather place
 Webcam hand (pinch to draw)
@@ -2360,7 +2348,6 @@ Wind-down scheduled
 Wind-down start edge
 Window or display
 Wipe a wall people paint on
-Wireframe
 Words
 Words follow the frame colour
 Work / break completion chime

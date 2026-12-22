@@ -82,9 +82,9 @@ that shows them, so keep them for soft, big shapes; what they do not light is tr
 `plasma`, `noise`, `color_cycle`, `strobe`, `radar`, `grid_pulse` (classic); `edge_chase`,
 `outline`, `scan` (edges of boxes and frames); `bricks`, `windows`, `blocks`, `wireframe`
 (facades); `water`, `fire`, `aurora`, `stars` (nature); `disco`, `kaleidoscope` (party);
-`hearts`, `candle`. `strobe` flashes 2.5 times a second at `speed = 1.0`: keep its speed at
-1.2 or under (3 flashes a second is the photosensitivity limit, and `lumap validate` warns
-above it).
+`hearts`, `candle`. `strobe` flashes 2.5 times a second at `speed = 1.0`: past
+1.2 it would pass 3 flashes a second, the photosensitivity limit, so it is drawn at 1.2 and
+`lumap validate` warns. Every pattern is held at that limit (`disco` at speed 1.5).
 
 Other kinds, for live effects: `test_pattern` (`grid`, `bars`, `checker`, `ramp`), `camera`
 (`device`), `room` (`projector`, `effect` = `trace` | `letters` | `shadow_fill` |

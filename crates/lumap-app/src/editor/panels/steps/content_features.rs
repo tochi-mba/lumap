@@ -737,7 +737,7 @@ pub(super) fn more_looks_toggle(ui: &mut egui::Ui, more: &mut bool, n: usize, na
     let (label, hint) = if *more {
         (
             super::content::FEWER_LOOKS,
-            "Only the first category, as the library opens".to_string(),
+            "Only the best twelve, as the library opens".to_string(),
         )
     } else {
         (

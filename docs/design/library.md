@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [looks.md, widgets.md, media.md]
 ---
 # The content library
@@ -8,6 +8,10 @@ Find something to show and put it on a surface.
 
 A press puts a tile on; the next press of the same tile takes it off and brings back what was there.
 The tile that is on has a bright edge. After any other change, a press puts it on again.
+
+The *All* view opens on the best twelve looks; *Show every look* unfolds the rest. The search box
+takes a name, or what the evening is for: *party*, *calm*, *christmas*, *kids*
+([Find a look for an occasion](looks.md#find-a-look-for-an-occasion)).
 
 ## Light and Set up
 
@@ -62,7 +66,11 @@ folder*, and content nothing shows can be taken out with *Remove from show*.
 ## A look's own settings
 
 Pick a look on a surface and its settings show *Animation speed*, *Tint* and *Move with the
-music*. Some looks have a little more, and only those show it:
+music*. They stay as you set them when you choose the look again or put it on another surface;
+*Reset this look* gives back the look's own. A speed that would make a look flash more than three
+times a second is held below that, and a line under it says so
+([No look flashes too fast](looks.md#no-look-flashes-too-fast)). Some looks have a little more,
+and only those show it:
 
 - One setting of its own, under its own name: *Starfield* has *How many stars*, from none to
   twice the usual sky. It starts where the look always was, so a show made before it looks the
