@@ -18,3 +18,5 @@ Found by reading, 2026-12-22 (second reading of friends-are-here-cannot-be-ended
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, only-a-person-lets-a-phone-in): Written 2026-12-22, not built or run: see docs/plans/untested/only-a-person-lets-a-phone-in.md. Remove and Party's over stay open to a full link, by the lead's decision: a-program-cannot-remove-the-owners-phone.
+
+Note (2026-12-22, last reading): Lead: this, its sister and the approvals branch (companion-yes-needs-the-owner, remote-keyboard-cannot-press-yes-in-lumap) land together as one set, never alone. Last reading: READY. The one merge list is in docs/plans/untested/only-a-person-lets-a-phone-in.md, 'Merging with the approvals branch'.

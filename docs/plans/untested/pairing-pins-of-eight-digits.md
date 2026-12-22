@@ -134,3 +134,51 @@ code: that lets this phone in now, without a name."; the two guide pages say the
 
 **For the lane.** The commands above, this order. Most likely to fail: `h.get_by_label("1234 5678").rect()`; the height of
 the PIN in a picture test of the *Phone remote* card; the generated `site/docs` pages, which need `cargo xtask docs`.
+
+## Last reading 2026-12-22
+
+**READY for the lane**, together with `only-a-person-lets-a-phone-in` and the approvals branch (the lead: never alone;
+the merge list is in that plan). No Rust was compiled or run; the page tests: 229 pass. Eight digits are better than
+six in every case below.
+
+**The odds, worked out again from the constants.** Session PIN (`pair_pin`): 5 tries, then waits of 30, 60, 120, 240 and
+480 seconds; forgotten after 15 minutes without a try. The best a guesser can do is 25 tries every 22.5 minutes from
+each address. Role PIN (`pin_guard.rs`): the same waits for each address and link, and past 30 wrong a minute from
+everybody but the Full link each try costs a wait.
+
+| Tries, and the chance | 1 address | 254 addresses | 1024 addresses |
+|---|---|---|---|
+| Session PIN, 10 minutes | 25, 1 in 4 million | 6350, 1 in 15 700 | 25 600, 1 in 3900 |
+| Session PIN, 8 hours | 545, 1 in 183 000 | 138 000, 1 in 720 | 558 000, 1 in 180 |
+| Session PIN, a day | 1600, 1 in 62 500 | 406 000, 1 in 246 | 1.6 million, 1 in 61 |
+| Role PIN, its 10 minutes, no link | 25, 1 in 4 million | 1600, 1 in 62 000 | 5450, 1 in 18 000 |
+| Role PIN, its 10 minutes, with the bare Full token | 50, 1 in 2 million | 7950, 1 in 12 600 | 31 000, 1 in 3200 |
+
+The last row was not in the plan, and it is the program D12 is about.
+
+**Above 1024 addresses** the two differ. The role PIN's guard makes a new address wait, so the last column is its worst.
+`pair_pin` lets the oldest address go, so with 1025 or more there is **no limit but speed**: at 1000 tries a second an
+even chance after 19 hours; at 100 a second, 1 in 12 in a day (speeds assumed, not measured).
+
+**IPv6.** lumap does not listen on it: the plain and the https door both bind `0.0.0.0` (`Gate::listen` in `intake.rs`,
+`tls/mod.rs`), so no machine on the network has a /64 to use. Both guards count the whole address, not its /64: should
+lumap ever listen on IPv6, one machine would be without limit at once.
+
+**One machine can have more than 1024 addresses today**, though not by IPv6:
+- **A program on this computer.** The door takes connections from the computer itself, and there any address in
+  127.0.0.0/8 can be the sender's (tried on Linux with a plain socket; Windows has the same range; a Mac by default only
+  127.0.0.1). On every system it can also connect to the https relay's own door on 127.0.0.1 and write any address
+  it likes in the 21 bytes before its request: `accept_tls_relay` asks for no secret, only the letters `LMP1`.
+- **A machine on a network larger than 1024 addresses**, which can take one free address after another. On a home's 254
+  it can take most of them: the middle column.
+What it wins is the bare Full token, no name. Written in the first line of `session-pin-works-only-after-it-is-shown`.
+
+**The new words.** Every label is the code's own: *Full remote* (`RemoteRole::label`), *Hold to show PIN*, *Make 10-minute
+PIN*, *Allow*, *More* and *This phone* (under the *Room* tab). The lock card and both guide pages say what is true: the
+Full code lets a phone in with no name, *Make 10-minute PIN* gives it one. The lock card does not say that such a phone
+cannot record or say yes; `the-first-phone-is-told-how-to-get-a-name` puts that beside the code.
+
+**Changed** (words only): the count in the note at the top of `pin_guard.rs`.
+
+**Read as a compiler:** nothing found. `rustfmt --check` passes on each file. `sync_tests.rs` and `web/tests.rs` still
+try "000000" as a wrong PIN, which is wrong for any PIN now, so they pass.

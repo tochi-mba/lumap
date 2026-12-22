@@ -18,3 +18,5 @@ Found by reading, 2026-12-22 (second reading of role-pin-lockout-is-shared-by-ev
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, only-a-person-lets-a-phone-in): Written 2026-12-22, not built or run (the page tests were): see docs/plans/untested/pairing-pins-of-eight-digits.md.
+
+Note (2026-12-22, last reading): Lead: this, its sister and the approvals branch (companion-yes-needs-the-owner, remote-keyboard-cannot-press-yes-in-lumap) land together as one set, never alone. Last reading: READY. The one merge list is in docs/plans/untested/only-a-person-lets-a-phone-in.md, 'Merging with the approvals branch'.

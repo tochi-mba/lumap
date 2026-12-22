@@ -155,14 +155,7 @@ names the way. The line under the code itself is a new to-do, `the-first-phone-i
 priority 1. On the phone the refusals are right and complete. The live panel (`show_mode.rs`) shows the code but has
 neither *Allow* nor *Make 10-minute PIN*.
 
-**For whoever merges 682618a1 and a61bfdd1.** This guard is the fuller one: it also asks for the Full role by itself and
-that the phone is still remembered. From 682618a1 drop, in `phones/http.rs`, the constant `A_LINK_LETS_NOBODY_IN`, the
-arm `("POST", "/api/phones/allow") if caller.is_none()` with its comment, and the second `caller` parameter; in
-`phones_owner_tests.rs` its whole hunk (its `redeem_pin` call lacks the `PinFrom` this base needs, so it would not
-compile). Keep its CHANGELOG and plan words that are not about Allow. From a61bfdd1 keep every guard. In
-`controllers.rs` put its `if held && !refuse_all_but_a_person(..)` round this branch's `big_pin` line, not round
-`ui.monospace`, and keep the guard at *Allow*, which that branch lacks. In its `remote_hands_tests.rs`, change
-`query_by_label_contains(" PIN: ")` to `" PIN:"`: the label now ends at the colon, so its last check would fail.
+**For whoever merges 682618a1 and a61bfdd1:** the one list is under "Merging with the approvals branch" below.
 
 **The tests.** `a_program_...`, `a_phone_removed_...`, `a_phone_that_has_the_pointer_...` and the changed step fail without
 the change; `the_computer_or_a_known_full_phone_...` is a guard, as the writer says. New:
@@ -174,3 +167,67 @@ the change; `the_computer_or_a_known_full_phone_...` is a guard, as the writer s
 the closure that moves `applied` in `known_phones_tests.rs`; the row of the *Known phones* card, whose sentence is
 longer now, in any picture test of it.
 `controllers.rs` has 964 lines.
+
+## Merging with the approvals branch
+
+One list, made from this plan's notes and those in `companion-yes-needs-the-owner.md` and
+`remote-keyboard-cannot-press-yes-in-lumap.md` there; it replaces all of them. Their tip is 44163f45 (a7ffe8e7,
+5212f74d, a61bfdd1, 682618a1). **The lead: this change, the PINs and that branch land together, never alone.**
+`git merge-tree --write-tree` of 5b778f57 and 44163f45 reports two files in conflict, two places in each. What Git
+merges by itself is wrong in six more rows, marked **by hand**.
+
+| File | What to do |
+|---|---|
+| `web/phones/http.rs` (conflict, 2) | Keep this branch's side of both. Drop theirs: the constant `A_LINK_LETS_NOBODY_IN` with its doc line, and the arm `("POST", "/api/phones/allow") if caller.is_none()` with its comment. The `caller` argument both add comes out once. |
+| `web/phones_owner_tests.rs` (conflict, 2) | Keep this branch's side of both. Drop theirs from `assert!(text.contains("may be a program")` to `assert!(store.list_pending(unix_secs()).is_empty());`: the words are gone, its `redeem_pin` has no `PinFrom` and would not compile, and `let_in_tests.rs` tests a known phone's Allow. |
+| `panels/steps/controllers.rs` (**by hand**, one line) | At *Allow*, `crate::editor::web_page_ui::refuse_all_but_a_person(ui.ctx())` becomes `refuse_all_but_a_person(ui.ctx())`: their `use` line imports it, and the workspace has `unused_qualifications` on, which `-D warnings` makes an error. The rest is right as Git makes it, read in the merged tree: the greyed *Allow* and `refuse_all_but_a_person` on its click (the lab), the guards on *Make 10-minute PIN* and both switches, and `if held && !refuse_all_but_a_person(..)` round the `big_pin` line. 980 lines. |
+| `panels/steps/known_phones_tests.rs` (**by hand**) | `a_phone_that_has_the_pointer_lets_no_phone_in`: a greyed button never sets the status line. Replace the `assert_eq!` on `h.state().status` with `assert!(h.query_all_by_label(PHONE_HANDS).count() > 0)` (short, for the same lint, as `use super::*` brings it; the words can be there twice, under the rows and at the pointer). It then no longer proves the guard on the click; nothing tests that with the lab. |
+| `ui_tests/remote_hands_tests.rs` (**by hand**) | In `a_phone_gives_itself_and_others_nothing_more`, `" PIN: "` becomes `" PIN:"` in both places. The second would fail; the first would pass whatever the button did. |
+| `state/notify/manners_tests.rs` (**by hand**; neither reader had seen it) | `joined_phone` joins by a **Room** invitation, and a Room phone is no person after the merge. Three tests fail: `a_link_may_still_say_friends_are_here_and_a_phone_that_joined_ends_it`, `while_friends_are_here_a_program_cannot_pass_its_words_off_as_typed`, `a_programs_typed_words_stay_off_the_wall_while_nobody_knows_whether_friends_are_here`. Give it a PIN for the Full remote instead (`issue_role_pin`, then `redeem_pin` with a `PinFrom`), and add that a Room phone's *off* is refused. |
+| `web/types.rs`, `state/notify/manners.rs` (**by hand**) | Three texts, not two: `ERR_FRIENDS_FROM_A_LINK`, `ERR_WORDS_FROM_A_LINK` and `ERR_WORDS_FRIENDS_UNKNOWN` must say "with the Full remote", and "this link may be a program" is not true of a friend's phone. |
+| `docs/ambient/notifications.md`, `docs/interactive/phone-remote.md` (**by hand**) | "a phone lumap knows by name" becomes "a phone lumap knows by name with the Full remote", for ending *Friends are here* and for typed words. |
+| `CHANGELOG.md` (merges) | Drop the last sentence of their first line, "A program that holds the Full link can no longer let another phone in.": this branch's line says it. |
+| `web/batch7_routes.rs`, `web/roles.rs`, `state/companion_rights.rs`, `ui_tests/web_page_tests.rs`, `assets/remote.html`, `tests/remote/answers.test.mjs` (merge) | Nothing. The page tests were run on the merged files: 230 pass. |
+
+`remote-keyboard-cannot-press-yes-in-lumap` is at STOP in its own last reading (a click that Windows brings late). As
+the set lands together, the lead has to lift that first.
+
+## Last reading 2026-12-22
+
+**READY for the lane**, as part of the set above. No Rust was compiled or run; `node --test tests/remote/*.mjs`: 229
+pass.
+
+**Who reads a waiting phone's two digits.** One function decides both, `may_let_in` in `phones/http.rs`: it is asked by
+the list and by *Allow*, so the two cannot drift apart. Everybody else with the Full role gets each waiting phone with
+`"code": ""`, so they still count them, and see their names and ids. The waiting phone gets its own digits in the
+answer to its invitation and each time it asks, against its own claim secret, and never another's. The computer's card
+reads the store itself and shows them all. No other route, log line or file has them.
+
+**"Ask again until it drew the same."** The digits are drawn once for each request, from the system's randomness, and no
+call draws them again for a request that stands. A bare token alone can make no request. With a Full or Show
+invitation's code anybody can make new ones, 16 at once, but can no longer know which digits to wait for. **What is
+left needs no reading**: it sees its own digits, so it can hold 15 requests with 15 different pairs under the real
+phone's name, and with the bare token deny the real one: 15 in 100 that one matches. The card then shows 15 rows of
+one name, and the real phone says it was not let in. Denying is what makes this work, so it closes with
+`a-program-cannot-remove-the-owners-phone`. It does not stop this change: before it, the match was certain.
+
+**The odds in the table above are for a guesser with no link.** One with the bare Full token, which is the program
+D12 is about, is not slowed by the overall limit: 254 addresses get about 7950 tries at a Full PIN in its 10
+minutes, 1 in 12 600, not 1 in 62 000. One address gets 50, 1 in 2 million. See the other plan.
+
+**Changed** (words only): the guide said a phone with the Full remote can let one in; no page has the button, only the
+route takes it. `pin_guard.rs` said nothing of the Full link's share of the guesses.
+
+**Can wait**, on the to-do list:
+- `ONLY_A_PERSON_LETS_IN` sends the reader to "a phone lumap remembers", which has no *Allow* to press. Only a program
+  reads it.
+- The empty *Known phones* card says "under More, This phone". The page hides that part from a *Show operator* or
+  *Game pad* link (`more-phone`, `data-roles="full room guest"`), and *Make 10-minute PIN* makes a PIN for the remote
+  chosen above, a guest's at first. Noted on `the-first-phone-is-told-how-to-get-a-name`.
+
+**The new test** fails if the digits are not cleared (the program would read two digits, not ""), and if they are
+cleared for everybody. Most likely not to compile: nothing found; first to look at are the closures in
+`known_phones_tests.rs`.
+
+**What still lets a bare token gain or keep a place:** none gains one by itself. It can guess a role PIN (above), and
+take a place that an open Room, Guest or Game invitation's code gives anybody. It can deny and remove.

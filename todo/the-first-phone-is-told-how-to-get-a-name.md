@@ -21,3 +21,5 @@ Done: UI tests that the line shows for Full in both places and for no other remo
 - User documentation pages: docs/interactive/phone-remote.md.
 - UI copy, glossary & validation: `site/` regenerated with `cargo xtask docs`.
 - Architecture Decision Record (ADR / Plans): none expected.
+
+Note (2026-12-22, last reading): Say where on the phone: This phone is under the Room tab, More, so the line ends 'under Room, More, This phone.', as the companion's card on the phone has it (remote.html). Put the same into the empty Known phones card (known_phone_rows). That card's words are also wrong for two links: the page hides This phone from Show operator and Game pad (more-phone, data-roles "full room guest"), so for those say 'press Make an invite link and open it on the phone'. And Make 10-minute PIN makes a PIN for the remote chosen above, a guest's until Full remote is chosen: a phone that should let others in or record needs Full remote chosen first. controllers.rs has 980 lines once the approvals branch is in: put new code in a file beside it. Letting a phone in during a show is a task of its own: a-phone-can-be-let-in-during-a-show.
