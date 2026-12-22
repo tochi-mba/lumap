@@ -4,62 +4,79 @@ Written 2026-12-22. Not built, not run.
 
 ## Files changed
 
-- `crates/lumap-app/src/editor/put_back.rs`: `ask_realign`, `scanning_again`; `ask_put_back` returns
-  the projectors it was asked for; `tick_put_back` starts the scan after the last put-back
-  (its old body is `move_put_back_on`).
+- `crates/lumap-app/src/editor/put_back.rs`: `ask_realign`; what a put-back that could not tell said is
+  kept with it (`scan_again_said`); `tick_put_back` tells the window each frame (its old body is
+  `move_put_back_on`).
+- `crates/lumap-app/src/editor/panels/looks_wrong.rs`: both realign fixes set `Actions::realign` and
+  leave the window open; `scan_again_card`.
 - `crates/lumap-app/src/editor/panels/mod.rs`: `Actions::realign`.
-- `crates/lumap-app/src/editor/panels/looks_wrong.rs`: both realign fixes set it.
 - `crates/lumap-app/src/editor/live_gamepad.rs`: `run_lab_check_actions` carries it out.
-- Tests: `put_back_tests.rs`, `ui_tests/looks_wrong_tests.rs`.
+- `crates/lumap-app/src/editor/sees.rs`: `scan_waits` leaves a scan asked for under Blackout to
+  `start_scan`, which refuses it.
+- Tests: `put_back_tests.rs`, `ui_tests/looks_wrong_tests.rs`, `ui_tests/scan_again_tests.rs`.
 - Docs: `docs/rig/alignment.md`, `docs/adr/0009-bumped-put-it-back.md` (decision 11),
   `docs/reference/troubleshooting.md`. The site pages need `cargo xtask docs`.
 - To-dos: this one rewritten to what is left; `fit-one-moved-surface-from-two-photos` added.
 
 ## Tests written
 
-- `realign_scans_only_after_two_photos_that_could_not_tell_and_never_in_show_mode` and
-  `realign_that_two_photos_answer_never_scans`:
-  `cargo nextest run -p lumap-app put_back_tests::realign`
-- `realign_in_it_looks_wrong_asks_for_the_two_photo_put_back_not_a_scan`:
-  `cargo nextest run -p lumap-app looks_wrong_tests`
+`cargo nextest run -p lumap-app realign` runs them all:
 
-No test covers the camera-free route (`CameraFreeFix::Readiness(Fix::Realign)`), two projectors that
-both got "scan again", or *ObjectMoved* asked for by Re-align.
+- `put_back_tests::realign_that_could_not_tell_offers_the_scan_and_starts_none`
+- `put_back_tests::realign_interrupted_by_blackout_or_show_mode_starts_nothing_later`
+- `put_back_tests::realign_is_refused_while_something_else_has_the_wall_and_never_waits`
+- `put_back_tests::realign_that_two_photos_answer_never_scans`
+- `scan_again_tests::realign_is_refused_while_a_review_waits_and_leaves_it_open`
+- `looks_wrong_tests::realign_in_it_looks_wrong_asks_for_the_two_photo_put_back_not_a_scan`
+
+And `cargo nextest run -p lumap-app only_scan_again_starts_the_scan`:
+
+- `put_back_tests::only_scan_again_starts_the_scan_after_a_realign_that_could_not_tell` (whole frames
+  of the real window, its button clicked)
+
+Run `sees_tests` and `scan_first_tests` too: `scan_waits` changed. No test covers the camera-free route
+(`CameraFreeFix::Readiness(Fix::Realign)`), two projectors that both could not tell, or *ObjectMoved*
+asked for by Re-align.
 
 ## To check by hand in the app
 
-- *It looks wrong*, *Slid off*, **Re-align**: dots, not stripes; the window closes.
-- Cover the camera's view of the wall and do it again: the reason is said (a toast, 4 seconds), then
-  the scan sheet opens with **Stop scanning**, and the reason can still be read when it does.
+- *It looks wrong*, *Slid off*, **Re-align**: dots, not stripes; the window says to wait.
+- Cover the camera's view of the wall and do it again: the window says why and has **Scan again**.
+  Leave it for minutes: nothing goes on the wall. Press it: the scan sheet opens.
+- With Place by light up, **Re-align** says what has the wall. Close Place by light: no dots.
+- After a repair the window stays open on its next explanation: does that read right?
 
 ## To check on the real rig
 
 - `tryout/bump-the-projector-and-put-it-back.md`, starting from *It looks wrong*.
-- With somebody standing in the light: the scan's stripes follow the two photos by themselves. The
-  same press started that scan at once before; is a few seconds' warning enough?
+- With somebody standing in the light: no pattern after the two photos until **Scan again** is pressed.
 
 ## Least sure of
 
-- That a person over most of the picture gives the verdict *ScanAgain*. The existing tests with the
-  same box only assert "nothing changed"; the new one needs *ScanAgain*. The camera-move code is
-  being changed by `put-back-names-a-moved-cabinet`.
-- That `start_scan` gets past its checks in the put-back test's app (fake camera, demo project, no
-  file). Read, not run.
-- That three frames after the click in the UI test leave the put-back busy, or ended with a sentence
-  that names "left".
-- Two or more projectors told to scan again start one scan of every scanned projector (a scan takes
-  one or all), so one just put back is scanned too.
+- That the person box gives the verdict *ScanAgain* and not another that changes nothing
+  (`put-back-names-a-moved-cabinet` changes that code). The tests need any verdict that could not tell.
+- That the scan in the window test is still the same `Arc` after whole frames
+  (`ScanStore::sync` keeps one whose folder the show names): if it is made again, the offer goes.
+- That `start_scan` gets past its checks in that test's app (fake camera, a projector on no display).
+  Read, not run.
+- *Scan again* here is the Realign scan of that projector, as *Re-align* always was; the go-live
+  line's *Scan again* is a full scan of every projector.
+- Two or more projectors that could not tell are scanned by one scan of every scanned projector.
+- With two projectors, the second one's dots still wait if something takes the wall between the two.
+- A scan that was pressed for and is behind its camera check can still go on after a Blackout pressed
+  and lifted during that check, as for every scan button. Not changed here.
 
 ## Left on the to-do
 
 - The scan panel's Re-align, in a file the second crew holds:
   `crates/lumap-app/src/editor/panels/scan/done.rs`, `fn drift`, replace
-  `actions.scan = Some((Kind::Realign, None));` with `actions.realign = true;`.
+  `actions.scan = Some((Kind::Realign, None));` with `actions.realign = true;`. `ask_realign` opens
+  *It looks wrong* for the answer.
 - The refit of one moved surface: `fit-one-moved-surface-from-two-photos`.
 
 ## Changelog line
 
-*Re-align* in *It looks wrong* puts a bumped projector's picture back from two photos, and scans only when they cannot tell, saying why first.
+*Re-align* in *It looks wrong* puts a bumped projector's picture back from two photos; when they cannot tell it says why and offers *Scan again*, and no scan starts until you press it.
 
 ## Second reading
 
@@ -134,3 +151,28 @@ With two, all scanned projectors are scanned again, one just put back included. 
 `cargo xtask docs`.
 
 Verdict: send back (a scan can start by itself long after the press; points 1 and 2 and their tests)
+
+## Rework after the second reading
+
+Written 2026-12-22, not built or run. The second reading above is about the version before this.
+The lead decided: lumap never goes on to a scan by itself.
+
+- `scan_if_unsure`, `to_scan`, `scanning_again` and the scan started from `tick_put_back` are gone.
+  What is kept is what the last put-back said, and only *Scan again* in *It looks wrong* reads it.
+- That button sends the same action every scan button sends, so `start_scan` refuses it in show mode
+  and under Blackout (points 1 and 2). `scan_waits` came first and would have kept a scan pressed for
+  under Blackout behind the camera check; it no longer does.
+- *Re-align* is refused at once while something else has the wall or a put-back is busy.
+- The message is the put-back's own sentence; nothing in it says that a scan follows (point 3).
+- The window stays open after **Re-align**, because the answer and the button come in it.
+- `ask_put_back` returns nothing again, as before the change.
+
+Tests changed to the new rule:
+
+- `realign_scans_only_after_two_photos_that_could_not_tell_and_never_in_show_mode` demanded a scan
+  that started by itself. It is now `realign_that_could_not_tell_offers_the_scan_and_starts_none`;
+  that the scan is a Realign of that projector is checked after the press in the window test.
+- `realign_in_it_looks_wrong_asks_for_the_two_photo_put_back_not_a_scan` said that the window closes;
+  it now says that it stays open.
+
+This is light and people: build it, run its tests and have it read again before it lands.

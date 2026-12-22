@@ -95,8 +95,8 @@ again.*
 1. Press **Put it back** beside that sentence, on the bar *The projector was bumped. Put the
    picture back?*, or **Re-align** in the go-live check or in *It looks wrong*. Two photos with
    dots on the wall, and every surface moves back onto its object in one step (**Undo** takes it
-   back). From *It looks wrong*, photos that cannot tell are followed by a scan (*Two photos were
-   not enough to put P1 back ...*): step out of the light, or press **Stop scanning**.
+   back). When the photos cannot tell, *It looks wrong* says why and offers **Scan again**. No scan
+   starts until you press it: step out of the light first.
 2. *Could not put P1 back, so nothing changed* with *Only 9 of 24 guard spots could be read*:
    something or somebody covers much of the wall, or the room is too bright. Step out of the
    light, dim the room and press **Put it back** again, or scan again.

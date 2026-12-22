@@ -131,7 +131,7 @@ fn realign_in_it_looks_wrong_asks_for_the_two_photo_put_back_not_a_scan() {
     click(&mut h, "Re-align");
 
     let app = h.state();
-    assert!(!app.panels.looks_wrong.open);
+    assert!(app.panels.looks_wrong.open, "the answer comes in it");
     assert!(app.scan.is_none(), "no scan before the two photos");
     let said = app.live.put_back.said.clone().unwrap_or_default();
     assert!(

@@ -107,12 +107,14 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
 10. **The go-live lines follow it.** A put-back that put the picture back, or found it had not
    moved, answers the drift and position lines of that projector; one that could not tell has
    its *Re-align* line offer *Scan again*.
-11. **Re-align goes on to the scan by itself, from *It looks wrong* only.** There the person asked
-   for the picture to be right, and that press used to start the Realign scan at once. Now it asks
-   for the put-back (`ask_realign`), and only the verdict *ScanAgain* starts that scan, after
-   saying why, once every put-back asked for has ended. Any other end (a camera that failed, an
-   object that moved, Blackout) starts nothing, and in show mode no scan follows. *Put it back*
-   anywhere else, the phone included, still only says to scan again.
+11. **No scan starts by itself.** *Re-align* in *It looks wrong* used to start the Realign scan at
+   once. Now it asks for the put-back (`ask_realign`), and a verdict that says to scan again shows
+   in that window with *Scan again*, as the go-live line has it. Only that press starts the scan
+   (the Realign kind, through `start_scan` and its refusals). Going on to the scan without a press
+   was written, never shipped, and rejected: its bright patterns could light the wall, and somebody in front of it,
+   long after the press. For the same reason a *Re-align* pressed while something else has the wall
+   is refused at once, where *Put it back* waits, and a scan asked for under Blackout is refused
+   before the camera check that may come first, so it is not kept for when the Blackout ends.
 
 ## Alternatives Considered
 

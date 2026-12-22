@@ -70,9 +70,12 @@ wall (a scan, its *Review surface positions* sheet, Place by light), the status 
 meanwhile. When the photos could not tell, the go-live check's **Re-align** line offers *Scan
 again* instead.
 
-**Re-align** in [It looks wrong](scan.md#it-looks-wrong) takes the same two photos first. When they
-could not tell, it says why and goes on to a scan of that projector by itself; **Stop scanning** on
-its sheet ends it, and the show keeps the scan it had. In show mode no scan follows.
+**Re-align** in [It looks wrong](scan.md#it-looks-wrong) takes the same two photos, and the window
+stays open for the answer. When they could not tell, it says why and offers **Scan again**: that
+scans the projector and moves its surfaces to follow. The scan puts bright patterns on the wall, so
+it starts only when you press that button, never by itself, and not under **Blackout** or in show
+mode. While something else has the wall, *Re-align* says what, and does nothing later: press it
+again when the wall is free.
 
 A show that was saved before the repair is saved with it. If it had other changes nobody saved,
 lumap saves nothing by itself: the message ends *Save to keep it.*, and the repaired scan is
