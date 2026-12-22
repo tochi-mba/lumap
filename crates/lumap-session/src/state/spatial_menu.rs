@@ -753,8 +753,10 @@ impl Editor {
                 .into();
             }
             SpatialMenuEffect::FiredWallButton { action, label, .. } => {
-                let _ = self.execute_wall_rule_action(action, now_s);
-                self.status = format!("Wall button: {label}");
+                self.status = match self.execute_wall_rule_action(action, now_s) {
+                    Ok(()) => format!("Wall button: {label}"),
+                    Err(why) => why,
+                };
             }
             SpatialMenuEffect::HapticPulse(pulse) => self.trigger_rumble(*pulse),
             SpatialMenuEffect::SoundCue { event } => self.play_menu_sound_cue(event),

@@ -1,5 +1,5 @@
 //! Every door a program has to the recording, each through its real way in: a rule set off by an
-//! OSC notification, an MCP call and a phone link's token. None starts a recording, each is told
+//! OSC notification, an MCP call, a phone link's token and a button on the wall. None starts a recording, each is told
 //! why, and each may stop one. A phone that joined is a person's, and may start one.
 
 #![allow(clippy::unwrap_used)]
@@ -10,7 +10,9 @@ use lumap_control::mcp::McpProfile;
 use lumap_control::web::RemoteRole;
 use lumap_core::params::ParamValue;
 use lumap_core::project::demo_project;
+use lumap_core::recording::BUTTON_DOES_NOT_START;
 use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
+use lumap_core::spatial_menu::WallButton;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, UdpSocket};
@@ -204,6 +206,8 @@ fn a_links_token_starts_no_recording_and_may_stop_one() {
                 let (status, said) = post(&mut e, "/api/param", &who, &setting(address, &value));
                 assert_eq!(e.record_ask, None, "{address}");
                 assert_eq!(status, 403, "{address}: {said}");
+                // The page shows the reason by this, whatever the words are.
+                assert_eq!(said["code"], "recording_needs_a_person");
                 let why = said["error"].as_str().unwrap();
                 assert!(why.contains("Only a person can start a recording"), "{why}");
             }
@@ -238,5 +242,54 @@ fn a_phone_that_joined_keeps_its_record_button() {
             assert_eq!(status, 200, "{said}");
             assert_eq!(e.record_ask, Some(ask));
         }
+    }
+}
+
+/// Puts a button on the wall that sets `address`, as a show file may hold one: its id.
+fn wall_button(e: &mut Editor, address: &str, value: &ParamValue) -> String {
+    e.add_wall_button(WallButton {
+        id: "film".into(),
+        label: "Film".into(),
+        action: RuleAction::Param {
+            address: address.into(),
+            value: value.clone(),
+        },
+        ..WallButton::default()
+    })
+}
+
+#[test]
+fn a_wall_button_pressed_by_a_plain_link_starts_no_recording_and_may_stop_one() {
+    for role in [RemoteRole::Room, RemoteRole::Full] {
+        let (mut e, _dir) = remote();
+        let token = e.remote.as_ref().unwrap().role_token(role);
+        let who = format!("Authorization: Bearer {token}\r\n");
+        let asks = starts().map(|s| (s, None)).into_iter();
+        for ((address, value), ask) in asks.chain(stops().map(|s| (s, Some(Ask::Stop)))) {
+            e.record_ask = None;
+            e.status.clear();
+            let id = wall_button(&mut e, address, &value);
+            let press = json!({ "kind": "wall_button", "id": id, "action": "press" });
+            let (status, said) = post(&mut e, "/api/wall/item/action", &who, &press);
+            assert_eq!(status, 200, "the press itself is allowed: {said}");
+            assert_eq!(e.record_ask, ask, "{address}");
+            assert_eq!(
+                e.status == BUTTON_DOES_NOT_START,
+                ask.is_none(),
+                "{address}"
+            );
+        }
+    }
+}
+
+/// A hand sign on the wall menu, a shortcut's address and **Test** all press it this way.
+#[test]
+fn a_wall_button_pressed_on_the_wall_starts_no_recording_and_says_so() {
+    let mut e = Editor::new(demo_project(), None);
+    for (address, value) in starts() {
+        let id = wall_button(&mut e, address, &value);
+        assert!(e.trigger_wall_button(&id, 1.0), "{address}: it was found");
+        assert_eq!(e.record_ask, None, "{address}");
+        assert_eq!(e.status, BUTTON_DOES_NOT_START, "{address}");
     }
 }

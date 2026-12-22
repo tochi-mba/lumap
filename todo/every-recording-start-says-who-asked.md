@@ -1,0 +1,18 @@
+---
+id: every-recording-start-says-who-asked
+title: Every start of a recording passes one place that knows who asked
+status: open
+priority: 2
+area: security
+files: [crates/lumap-session/src/state/control.rs, crates/lumap-session/src/state/mod.rs, crates/lumap-app/src/editor/record/app.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-control/src/web/types.rs]
+depends: [a-recording-starts-only-from-a-person]
+added: 2026-12-22
+---
+Found by reading, nothing run. The refusal of a recording asked for by a program is in four places: the command bus, OSC's queue, the phone remote's server and the wall button's action. Editor::record_ask is a public field that panels and the lab write themselves, and Camera learn reaches it through handle_control, round the command bus, with no check. A door added tomorrow is open until somebody remembers. Wanted: the field is private and set by one method that takes who asked (a phone says whether it joined), which refuses a start by anything not marked a person's and never refuses a stop. Done: the four checks are that one, each door has its test, and a new door does not compile without saying who asks.
+
+## Docs & ADRs to update
+
+- User documentation pages: list `docs/<section>/<page>.md` files (or note N/A if internal).
+- UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
+- Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
+- Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.

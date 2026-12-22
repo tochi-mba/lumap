@@ -443,6 +443,12 @@ impl Editor {
                 now_s,
             ),
             RuleAction::Param { address, value } => {
+                // Every press comes through here as `Actor::Person`, whoever made it.
+                if lumap_core::recording::setting_starts_a_recording(address, value) {
+                    let why = lumap_core::recording::BUTTON_DOES_NOT_START;
+                    self.status = why.into();
+                    return Err(why.into());
+                }
                 self.dispatch_menu_param(address.clone(), value.clone(), now_s)
             }
             RuleAction::Blackout { on } => {

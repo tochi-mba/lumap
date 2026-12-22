@@ -38,6 +38,10 @@ pub const ERR_RECORD_FROM_A_LINK: &str = "Only a person can start a recording, a
      be a program. Start it on the computer, or on a phone lumap knows by name: open an invitation \
      on it, or type a PIN made for it under This phone. Stopping one always works.";
 
+/// The `code` beside [`ERR_RECORD_FROM_A_LINK`] in the answer: the page goes by it, never by the
+/// words.
+pub const CODE_RECORD_FROM_A_LINK: &str = "recording_needs_a_person";
+
 /// Whether `command` would start a recording through the camera with nothing to show that a
 /// person asked: a link's bare token, which is all a program has, and not a remembered
 /// (paired) phone, the one thing [`RemoteRole::companion_asker_for`] goes by too.

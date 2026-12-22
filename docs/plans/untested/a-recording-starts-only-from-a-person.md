@@ -44,7 +44,7 @@ Attack cases read, and what was chosen:
 - The Co-Pilot keeps its approval card. By reading: the card can be pressed by the remote keyboard or
   trackpad door while the owner has *Allow remote keyboard* or *Let phones move the pointer* on, and so
   can *Record now*. That is `remote-keyboard-cannot-press-yes-in-lumap`, not closed here.
-- **Still open, found on the way:** a wall button in a show file whose action is `/record/start` runs as
+- **Closed in the second reading** (below); was open: a wall button in a show file whose action is `/record/start` runs as
   a person and a plain Room or Full link can press it. lumap's menus cannot make one. New to-do,
   priority 1: `a-wall-button-can-start-a-recording`.
 - *Record by itself, every live show* is a person's standing choice: a program that takes the show live
@@ -101,3 +101,93 @@ that and do not run a camera.
 - Build, tests, a second reader, `cargo xtask docs`.
 - `a-wall-button-can-start-a-recording` (priority 1) and `remote-keyboard-cannot-press-yes-in-lumap`.
 - Later: `a-rule-may-record-when-a-persons-own-key-set-it-off`.
+
+## Second reading 2026-12-22
+
+Read by an agent that did not write it. No cargo: nothing in Rust was compiled or run. The phone page's
+tests ran (`node --test tests/remote/*.mjs`: 229 pass, 0 fail).
+
+### Every way to the recorder's start
+
+`Recorder::start` has one caller, `LumapApp::record_ask` (`editor/record/app.rs`). That is reached from
+`Editor::record_ask` (a field), the key `R`, and `record_show` (`record/show.rs`, `playlist.rs`).
+
+| Entry point | Who causes it | Way to the start | A program alone? |
+|---|---|---|---|
+| *Record now*, *Record show* | person at the computer | sets the field | only by pressing it with the remote keyboard or trackpad, when the owner has those on (`remote-keyboard-cannot-press-yes-in-lumap`) |
+| `R` | person at the computer | `record_key` | the same |
+| Phone that joined, Show or Full | person | `/api/param`, `dispatch` as PhoneRemote | only with that phone's own key, or by letting itself in (see below) |
+| Bare link token, any role | program | 403 in `routes.rs` | no |
+| OSC | program | refused in `run_osc`, and again in `dispatch` | no |
+| A rule, whatever set it off, *Try it* too | program | `rule_param`, `dispatch` as Rule | no |
+| MCP, any profile, preview too | program | `dispatch` as Mcp | no |
+| Companion, any asker | person or program | its rights: `/record` is Never | no |
+| Co-Pilot | AI, after a yes on its card | `dispatch` as Assistant | no: a link's token cannot say yes |
+| Wall button: link, phone pointer, shortcut address, hand on the wall menu, *Test* | anybody | `execute_wall_rule_action`, as Person | **was yes, now no** |
+| MIDI | a hand | `dispatch` as Midi | through a virtual MIDI port, if the show maps one; accepted |
+| Camera learn: a zone or a hand sign | whatever moves in view | `send_camera_patches`, `handle_control`: **not the bus, no check** | **yes**: a picture moving on the wall inside the zone is enough, and the tie can come in a show file |
+| Lab `recording`, and `param` with `/record/start` | program with the lab's token | sets the field; `dispatch` as Lab | yes, accepted |
+| *Every live show* | person's standing choice | `follow_show` sees `show_mode` turn on | yes, see below |
+| Playlist entry with its record box on | person presses Play | `record_show` | later shows of the list start theirs with nobody there; a standing choice |
+| Party | person | show mode, so *every live show* | no |
+| A cue, a follow-on | anybody | a cue's values go to `apply_patch`, which knows no `/record` | no |
+| Game, app, widget, soundboard, inbound webhook | program | no way but a rule | no |
+
+**Every live show.** `Command::GoLive` is for the computer and the lab only (`AuthScope::LocalUi`): OSC, MCP,
+a rule, a phone and the Co-Pilot cannot take a show live, and the companion needs a yes at the
+computer. What can: the lab's `go_live`; whatever starts lumap with `--show`, at login, or again after a
+crash in a show; and a press through the remote keyboard or trackpad. Smallest cure: keep who took the show live
+beside `show_mode`, and let `follow_show` begin a film only when that was a person.
+
+**One place?** Not yet. Every start by address passes `record_control`, which is not told who asks; `dispatch`
+is told, and the check is there, but Camera learn goes round it, wall buttons call themselves a
+person, and the phone link's check is in the server because `Actor::PhoneRemote` does not say whether the
+phone joined. Panels and the lab write the field themselves. `By` at `record_ask` (Hand or Show) is not who
+asked. To-do: `every-recording-start-says-who-asked`.
+
+**Joined** is `phone_id.is_some()`: a key in the phone store, the same notion as commit e25cca93. A program that
+holds such a key passes as the phone; known. A Show or Full invitation waits for *Allow*, and a Room one
+gives a role that may not set `/record/`. But `POST /api/phones/allow` asks only for the Full role, so a program
+with the bare Full token **and** an open Show or Full invitation can let itself in and then record. Older than
+this change. To-do: `a-link-cannot-let-its-own-phone-in`.
+
+**Spellings.** The check and the recorder read the address with the same `ParamAddress::parse`, exact and
+case-sensitive: `/Record/start`, `/record/start/`, `//record/start` and `record/start` start nothing. There is no
+alias and no batch of commands. A stored cue holds no recording state.
+
+**Stop.** `/record/stop` and `/record/active 0` pass every door. **`/record/toggle` from OSC, a rule, MCP or a
+bare link does not stop a running one**: it is refused whatever the recorder is doing, and the answer names
+`/record/stop` (a link's says stopping works). The landed OSC change chose that on purpose. The lead's brief for this reading says a toggle must stop, so the
+lead must choose. A cure with no race: a program's toggle, while one runs, becomes `Ask::Stop` and never
+`Ask::Toggle`.
+
+**Refusals.** OSC: one packet back and the status line. MCP: `isError`. A rule: its trace and card. A link: 403.
+None sounds or shows in the room.
+
+### Fixed
+
+- Wall buttons: one guard in `execute_wall_rule_action`, which every press goes through. It refuses a joined phone and
+  *Test* too, because nothing there says who pressed. The status line gives the reason instead of "Wall button: ...", for any
+  action that failed. A shortcut's address still answers that it ran, and the status line then says
+  "Shortcut: ..."; nothing records.
+- The 403 carries `code: "recording_needs_a_person"` and the page goes by that, not by the word. A long toast
+  stays longer (50 ms a letter), so the sentence can be read.
+- Tests: `a_wall_button_pressed_by_a_plain_link_starts_no_recording_and_may_stop_one`,
+  `a_wall_button_pressed_on_the_wall_starts_no_recording_and_says_so` (both set `record_ask` without the guard),
+  and the page's *any other refusal says only that the link may not*.
+
+### Tests, as read
+
+Each refusal test goes in through UDP or HTTP and would find `record_ask` set without the change. They read
+`Editor::record_ask`, the only thing these doors can set, not the `Recorder`, which is in `lumap-app`. No test
+runs the app's recorder behind a refused door. `state/rules.rs` needed no change: every parameter action of a rule goes
+through `rule_param`, and that through `dispatch`.
+
+### For the lane
+
+First: `cargo clippy -p lumap-session --all-features --all-targets -- -D warnings`, then
+`cargo nextest run -p lumap-session --all-features -E 'test(/recording_doors_tests|spatial_menu|osc_queue/)'`, then
+`cargo nextest run -p lumap-control --all-features`, then the plan's other commands.
+Most likely to fail: the chained arrays in the wall button test; the `matches!` guards in `core/recording.rs`
+under pedantic clippy; the exact-label match in `ambient_rule_menu_tests.rs` (by reading, a label keeps its whole text
+when it wraps, and the card shows it without being opened).

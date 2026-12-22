@@ -18,3 +18,5 @@ Done: such a button starts no recording unless a person at this computer or a ph
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-aa55ba41262822737): Written in the second reading of a-recording-starts-only-from-a-person, not built or run: execute_wall_rule_action refuses it for every press, a joined phone's and Test included. Left: build, tests, and the shortcut's address, which still answers that it ran.

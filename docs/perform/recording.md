@@ -18,7 +18,7 @@ the running time is in the top bar and on the show-mode screen.
 
 - **Only a person starts a recording.** The camera films the people in the room, so a program cannot
   switch it on. *Record now*, `R`, a MIDI button and a phone that joined by an invitation or a PIN
-  start one. An OSC message, an automation, an outside AI (MCP) and a phone that only holds a link do
+  start one. An OSC message, an automation, an outside AI (MCP), a button on the wall and a phone that only holds a link do
   not: each is told so. A step Claude proposes waits for your yes on its card. Everything may stop a
   recording, always: `/record/stop`.
 - **Only where the projectors show.** With a scan, the film is cut to the part of the

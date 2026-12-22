@@ -25,6 +25,11 @@ pub const NEEDS_A_PERSON: &str = "is refused: only a person can start a recordin
 pub const RULE_DID_NOT_START: &str =
     "it did not start a recording: a recording starts only from a person";
 
+/// Why a button on the wall starts no recording: a hand sign, a link and a shortcut's address
+/// press it too, and nothing says which of them did.
+pub const BUTTON_DOES_NOT_START: &str = "A button on the wall cannot start a recording: only a \
+     person can, with Record now or R on this computer, or a phone that joined";
+
 /// What `/record/<verb>` with `value` asks of the recorder; `None` when it asks for nothing. A
 /// button that sends 1 when pressed and 0 when let go would start and at once stop a recording,
 /// so the three commands ignore a zero.

@@ -101,7 +101,8 @@ function toast(text, kind) {
   el.textContent = text;
   box.appendChild(el);
   if (kind === 'bad') buzz([40, 60, 40]);
-  setTimeout(() => el.remove(), TOAST_MS);
+  // A long sentence stays long enough to be read.
+  setTimeout(() => el.remove(), Math.max(TOAST_MS, text.length * 50));
 }
 
 function sayUnsaid() {
@@ -160,10 +161,11 @@ async function post(url, body, quiet, target) {
   }
   if (quiet) return false;
   let why = '';
-  try { why = (await res.json()).error || ''; } catch (e) { /* not JSON */ }
+  let code = '';
+  try { ({ error: why = '', code = '' } = await res.json()); } catch (e) { /* not JSON */ }
   if (res.status === 403) {
     // A recording is refused with what to do about it; the rest say only this.
-    toast(why.includes('recording') ? why : 'This link is not allowed to do that', 'bad');
+    toast(code === 'recording_needs_a_person' ? why : 'This link is not allowed to do that', 'bad');
     return false;
   }
   toast(`Not done: ${why || `error ${res.status}`}`, 'bad');
