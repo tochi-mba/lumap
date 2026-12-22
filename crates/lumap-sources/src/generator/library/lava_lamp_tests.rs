@@ -158,7 +158,8 @@ fn no_place_brightens_more_than_three_times_a_second_at_the_fastest_speed() {
     /// Half of what counts as a flash, so there is room to spare.
     const STEP: f64 = 0.05;
     const RATE: usize = 30;
-    for (w, h) in [(32, 32), (23, 46), (46, 23), (16, 64)] {
+    // The last is fine enough for the wax's own soft edge to show, not only the pixels'.
+    for (w, h) in [(32, 32), (23, 46), (46, 23), (16, 64), (32, 128)] {
         let n = (w * h) as usize;
         // For each pixel: the last dip or peak, whether it is rising, and when it rose.
         let mut turn = vec![0.0; n];

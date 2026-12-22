@@ -7,7 +7,7 @@
 //! the wax always covers the same area: wax does not grow or shrink when it joins.
 //!
 //! What keeps it gentle on people is the way it is drawn. A place brightens only when wax moves
-//! over it, and the periods below are so long that this is under three times a second even at
+//! over it, and the periods below are so long that this is at most three times a second even at
 //! speed 10. The wax swells with [`AudioPulse::bass`], the slow body of the sound. A beat, of
 //! which a look is told three a second at most, is answered by a glow that grows and dies away,
 //! a few hundredths of the light and never a jump. And no wax is brighter than orange, whatever
@@ -40,8 +40,8 @@ const PLACES: f64 = 1600.0;
 /// The lowest that level goes, so black water is never taken for wax.
 const LOWEST: f64 = 0.2;
 /// How wide the wax's edge is at least, however fine the picture. Liquid has no hard edge, and
-/// a soft one is what keeps wax that passes quickly, at speed 10, a slow rise of light: at 0.012
-/// some places of a tall lamp had half a flash six times a second, and at this three at most.
+/// a soft one makes wax that passes quickly, at speed 10, a slower rise of light: a sharper one
+/// gives points of a tall lamp half a flash more often.
 const SOFT: f64 = 0.04;
 
 /// How one blob goes about, for ever: nothing here ever starts again somewhere else.

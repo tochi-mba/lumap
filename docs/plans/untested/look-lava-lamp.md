@@ -188,3 +188,58 @@ Clippy in the two test files; the `f64` inferred in `Lamp::field`. The docs gate
 
 **Verdict: ready for the proving lane**, after a third reader has read the new tests and the
 wider edge: it is light on people. Look at the edge on a real picture: it is softer than drawn.
+
+## Third reading
+
+2026-12-22, by an agent that wrote none of it. **Read, not built or run**: no cargo command was run.
+The figures come from a new copy of the drawing (its own maths, tint, dither and rounding to bytes),
+written from the Rust; they are not proof of the Rust.
+
+**Read as a compiler.** The second reader's lines and both test files against `render_dialled`,
+`render_told`, `render_tuned`, `Tuning`, `Dial`, `FrameSource::configure` and all seven fields of
+`SourceKind::Generator`. No fault was found, and none of the clippy complaints feared in the test
+file. The `f64` in `Lamp::field` is settled by the sums before `hypot` is called.
+
+**Flash.** Counted as a rise of a tenth of full light after a fall of a tenth, 30 pictures a second,
+bass at half, and a beat glow that may be anything in any picture (the worst choice for each point
+is taken, so no music can do worse). A place is an eighth of the picture each way.
+
+| Shape | Speed | Dial | Minutes each | Most in a second, a single point | A place |
+|---|---|---|---|---|---|
+| 1:4 | 10 and -10 | 0, 0.5, 1 | 5 | 3 | 2 |
+| 1:4 | 10 | 0.4, 0.5, 0.6, 1 | 60 | 3 | 2 |
+| 1:2 | 10 and -10 | 0, 0.5, 1 | 5 | 2 | 2 |
+| 1:1 | 10 and -10 | 0, 0.5, 1 | 5 | 1 | 1 |
+| 16:9 | 10 and -10 | 0, 0.5, 1 | 5 | 2 | 1 |
+
+So the run that had not finished (1:4, dial at 1) keeps the rule. **The margin of a single point at
+1:4 is thin**: the closest four rises in an hour took 32 pictures, where under 30 would break the
+rule. That is measured, not proved for all time. A place has room to spare. 1:4 is the narrowest
+picture a look is ever drawn at (`size_at_aspect`).
+
+At half that rise (0.05), which is not the rule, single points at 1:4 do pass three: four a second
+without a beat and up to six with the worst one. The second reading's "three at most" and the
+comment on `SOFT` that said so were too kind; the comment is changed.
+
+**The dial.** Dragged through 20 steps in a second at speed 10 and -10, from 30 moments of the
+look, up, and up and down again: three at most for a point (1:4), one for a place. Thrown from end
+to end six times in a second, it is three flashes made by hand, and points at 1:4 and 1:2 reach
+four, a place three.
+
+**The test at 16 by 64 is not at its limit.** It counts three in a second, but the closest four take
+67 pictures, over twice the 30 that would fail, and the count is three for any step from 0.045 to
+0.055. Rounding cannot move that, so the look was not made calmer for it.
+
+**Would the tests fail?** With the periods halved, the brightness test fails at 16 by 64. With the
+old edge (0.012) every test still passed, so nothing held `SOFT`; the size 32 by 128 was added to
+the brightness test: four rises in 28 pictures with the old edge, 50 with this one. The drag test
+fails if a step of the dial cuts to another moment (jumps of 0.13 to 0.16 where 0.06 is allowed) or
+if the dial does nothing. The numbers the other tests assert held in the copy with the softer edge;
+the closest is black water on the shelf with loud music, 0.445 of it where over 0.4 is asked.
+
+**Changed:** two comments in `lava_lamp.rs`, one size in `lava_lamp_tests.rs`. The drawing is as the
+second reader left it.
+
+**Still missing:** the UI test that finds the dial "How much wax" by its label, which the to-do asks for.
+
+**Verdict: ready for the proving lane.**
