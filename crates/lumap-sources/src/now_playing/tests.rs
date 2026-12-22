@@ -307,3 +307,63 @@ fn now_playing_visualizer_separates_low_and_high_bands() {
     let high_frame = src.frame(2.0).unwrap();
     assert_ne!(low_frame.rgba, high_frame.rgba);
 }
+
+#[test]
+fn a_panel_on_the_wall_never_opens_the_computer_s_sound_by_itself() {
+    // The Music card says lumap listens only while its switch is on: a panel drawn with the
+    // switch off (no bands handed to it) keeps to the level meter.
+    let mut src = NowPlayingSource::new(NowPlaying::default());
+    for k in 0..5 {
+        src.frame(1.0 + f64::from(k) * 0.1).unwrap();
+    }
+    assert!(!outside::shared_ear_runs());
+}
+
+#[test]
+fn a_meter_that_stands_still_is_not_an_app_that_hides_its_sound() {
+    use crate::live_input::system_sound::{FakeSystemSound, SoundState};
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    /// Gives each reading once, as the system's feed does.
+    struct Lines(Arc<Mutex<Vec<f32>>>);
+    impl MediaFeed for Lines {
+        fn latest(&mut self, _want_art: bool) -> Option<(u64, MediaReading)> {
+            let peak = self.0.lock().unwrap().pop()?;
+            let reading = MediaReading {
+                peak,
+                ..MediaReading::default()
+            };
+            Some((1, reading))
+        }
+    }
+
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let sound = FakeSystemSound::new(48_000);
+    let mut meter = OutsideMeter::default();
+    meter.open_sound_with_feed(Box::new(sound.clone()), Box::new(Lines(lines.clone())));
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+
+    // The music is paused just after a loud line, and the next line is seconds away.
+    sound.set_state(SoundState::Silent);
+    lines.lock().unwrap().push(0.5);
+    for ms in (0..3_000).step_by(16) {
+        let heard = meter.read_detail_at(at(ms));
+        assert_eq!(heard.notice(), None, "at {ms} ms");
+    }
+    lines.lock().unwrap().push(0.0);
+    assert_eq!(meter.read_detail_at(at(3_000)).notice(), None);
+
+    // A meter that goes on moving over silent samples is one.
+    let mut said = false;
+    for ms in (3_100..4_000).step_by(80) {
+        lines.lock().unwrap().push(0.5);
+        said = meter.read_detail_at(at(ms)).notice() == Some(PROTECTED_STREAM_NOTICE);
+    }
+    assert!(said);
+    // It is still said while the meter stands still, and taken back once samples come.
+    assert!(meter.read_detail_at(at(6_000)).protected_stream);
+    sound.push(&[0.4; 2_048], SoundState::Playing);
+    assert!(!meter.read_detail_at(at(6_016)).protected_stream);
+}

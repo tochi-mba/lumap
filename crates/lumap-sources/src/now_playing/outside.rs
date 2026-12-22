@@ -23,6 +23,10 @@ pub const PROTECTED_STREAM_NOTICE: &str = "This app does not let its sound be he
 const IDLE: Duration = Duration::from_mins(1);
 /// How long a moving old meter with silent loopback samples triggers the protected-stream notice.
 const PROTECTED_HOLD: Duration = Duration::from_millis(500);
+/// A meter reading older than this is not a moving meter. The reader sends a line about every
+/// 80 ms, but it can stand still for seconds while Windows is asked for the track; this is three
+/// lines missed.
+const METER_FRESH: Duration = Duration::from_millis(300);
 
 /// Combined snapshot of audio played by other apps on this computer.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -57,6 +61,12 @@ pub struct ProtectedDetector {
 }
 
 impl ProtectedDetector {
+    /// What the last [`ProtectedDetector::update`] said.
+    #[must_use]
+    pub const fn is_protected(&self) -> bool {
+        self.protected
+    }
+
     /// Updates protected-stream detection at `now`.
     pub fn update(
         &mut self,
@@ -174,8 +184,9 @@ fn start_worker() {
     }
 }
 
-/// Polls the shared background outside-audio ear, starting it if needed.
-pub(crate) fn poll_shared_ear() -> (SoundState, LiveEarSnapshot) {
+/// Polls the shared background outside-audio ear, starting it if needed. Only an open
+/// [`OutsideMeter`] calls it, so nothing listens while the show's switch is off.
+fn poll_shared_ear() -> (SoundState, LiveEarSnapshot) {
     let need_start = {
         let mut g = worker_shared()
             .lock()
@@ -194,11 +205,13 @@ pub(crate) fn poll_shared_ear() -> (SoundState, LiveEarSnapshot) {
     (g.state, g.snapshot)
 }
 
-/// Latest 16-band spectrum from the shared background outside-audio ear while playing.
-#[must_use]
-pub fn shared_live_bands() -> Option<Bands> {
-    let (state, snap) = poll_shared_ear();
-    (state == SoundState::Playing && snap.bands.iter().any(|&v| v > 0.001)).then_some(snap.bands)
+/// True while something keeps the shared outside-audio ear, and with it the capture, open.
+#[cfg(test)]
+pub(super) fn shared_ear_runs() -> bool {
+    worker_shared()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .running
 }
 
 enum MeterMode {
@@ -218,7 +231,8 @@ pub struct OutsideMeter {
     mode: Option<MeterMode>,
     feed: Option<Box<dyn MediaFeed>>,
     reading: MediaReading,
-    has_reading: bool,
+    /// When the last reading came; `None` before the first.
+    read_at: Option<Instant>,
     protected: ProtectedDetector,
     last: OutsideHearing,
 }
@@ -231,7 +245,7 @@ impl OutsideMeter {
         } else if self.mode.is_none() {
             self.mode = Some(MeterMode::System);
             self.feed = Some(Box::new(SystemMediaFeed::default()));
-            self.has_reading = false;
+            self.read_at = None;
             self.protected = ProtectedDetector::default();
             self.last = OutsideHearing::default();
         }
@@ -242,7 +256,7 @@ impl OutsideMeter {
         self.mode = Some(MeterMode::FeedOnly);
         self.feed = Some(feed);
         self.reading = MediaReading::default();
-        self.has_reading = false;
+        self.read_at = None;
         self.protected = ProtectedDetector::default();
         self.last = OutsideHearing::default();
     }
@@ -257,7 +271,7 @@ impl OutsideMeter {
         });
         self.feed = None;
         self.reading = MediaReading::default();
-        self.has_reading = false;
+        self.read_at = None;
         self.protected = ProtectedDetector::default();
         self.last = OutsideHearing::default();
     }
@@ -273,7 +287,7 @@ impl OutsideMeter {
         self.mode = None;
         self.feed = None;
         self.reading = MediaReading::default();
-        self.has_reading = false;
+        self.read_at = None;
         self.protected = ProtectedDetector::default();
         self.last = OutsideHearing::default();
     }
@@ -298,19 +312,24 @@ impl OutsideMeter {
 
     /// Reads the full [`OutsideHearing`] snapshot (level, real bands, predicted beat, notice).
     pub fn read_detail(&mut self) -> OutsideHearing {
+        self.read_detail_at(Instant::now())
+    }
+
+    /// [`OutsideMeter::read_detail`] at `now`.
+    pub(super) fn read_detail_at(&mut self, now: Instant) -> OutsideHearing {
         let Some(mode) = self.mode.as_mut() else {
             return OutsideHearing::default();
         };
         if let Some(feed) = self.feed.as_mut() {
             if let Some((_, reading)) = feed.latest(false) {
                 self.reading = reading;
-                self.has_reading = true;
+                self.read_at = Some(now);
             }
         }
         let muted = self.reading.volume.is_some_and(|v| v.muted);
         match mode {
             MeterMode::FeedOnly => {
-                if self.has_reading {
+                if self.read_at.is_some() {
                     self.last = OutsideHearing {
                         level: outside_level(&self.reading),
                         bands: None,
@@ -340,20 +359,22 @@ impl OutsideMeter {
                     MeterMode::FeedOnly => unreachable!(),
                 };
                 if muted {
-                    self.protected.update(state, None, true, Instant::now());
+                    self.protected.update(state, None, true, now);
                     self.last = OutsideHearing::default();
                     return self.last;
                 }
-                let meter_peak = self
-                    .has_reading
-                    .then(|| outside_level(&self.reading))
-                    .flatten();
-                let protected = self.protected.update(
-                    state,
-                    self.has_reading.then_some(self.reading.peak),
-                    false,
-                    Instant::now(),
-                );
+                let meter_peak = self.read_at.and_then(|_| outside_level(&self.reading));
+                let stood_still = self
+                    .read_at
+                    .is_some_and(|at| now.saturating_duration_since(at) > METER_FRESH);
+                // Music paused while the meter stands still would read as an app that hides its
+                // sound: nothing is decided until the meter is read again.
+                let protected = if state == SoundState::Silent && stood_still {
+                    self.protected.is_protected()
+                } else {
+                    let peak = self.read_at.map(|_| self.reading.peak);
+                    self.protected.update(state, peak, false, now)
+                };
                 if state == SoundState::Playing {
                     let has_bands = snap.bands.iter().any(|&v| v > 0.001);
                     self.last = OutsideHearing {

@@ -37,6 +37,11 @@ computer's speaker volume, under a safe
 `show_volume`, `show_progress`, `color`, `peak`, `wide`) works live through `/source/<id>/*`
 or the *Settings* button on any ambient piece row.
 
+The bars show the bass at one end and the hats at the other while **React to any music this
+computer plays** is on (**Perform**, *Music*: see [Music](../perform/music.md)) or lumap's own
+songs play. With it off lumap does not listen to the sound: the bars follow only how loud
+Windows says it is.
+
 ## More on device status
 
 **Device status.** *Device status, orb* (or *minimal*, *neon*, *retro*) in a piece's content
