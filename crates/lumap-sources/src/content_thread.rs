@@ -9,8 +9,8 @@ use crate::source_set::{camera_shown, SourceCore};
 #[path = "content_thread_meta.rs"]
 mod meta;
 use crate::{
-    ambient_post, room_light, AudioPulse, Frame, FrameSource, ShowHour, SongPlace, SourceError,
-    Standby,
+    ambient_post, room_light, solid_soft, AudioPulse, Frame, FrameSource, ShowHour, SongPlace,
+    SourceError, Standby,
 };
 use lumap_core::illusion::IllusionViewpoint;
 use lumap_core::last_light::LastLightConfig;
@@ -349,7 +349,7 @@ impl ContentMirror {
                     self.min_source_epoch.insert(s.id.clone(), epoch);
                 }
                 match &s.kind {
-                    SourceKind::Solid { color } => {
+                    SourceKind::Solid { color } if solid_soft::is_flat(project, &s.id) => {
                         let col = color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
                         cache.insert(s.id.clone(), Arc::new(Frame::solid(16, 16, col)));
                         self.min_source_epoch.insert(s.id.clone(), epoch);

@@ -2,6 +2,7 @@
 //! projector and empty stage each open their own menu, and its items make real, undoable edits.
 
 use super::*;
+use crate::editor::canvas::Tool;
 use crate::editor::canvas_menu::{ADD_HERE, BEND, COPY, PASTE_HERE};
 use crate::editor::stage::menu::{ADD, IDENTIFY, SHOW_MODE};
 use egui_kittest::kittest::NodeT;
@@ -186,7 +187,11 @@ fn scan_with_rectangle(h: &mut Harness<'static, LumapApp>, inside: u32) -> WarpK
         let p = scan.corr.get(x, y).unwrap();
         Vec2::new(p.x / w, p.y / d)
     });
-    h.state_mut().editor.scans.put(scan);
+    // As taking one in does: a scan the show does not name is dropped at the next frame.
+    let folder = scan.folder.to_string_lossy().into_owned();
+    let editor = &mut h.state_mut().editor;
+    editor.edit(|p| p.outputs[0].scan = Some(folder));
+    editor.scans.put(scan);
     WarpKind::Quad(lumap_core::warp::Quad { corners })
 }
 
@@ -223,6 +228,60 @@ fn a_surface_is_snapped_to_edges_from_its_menu_which_waits_for_a_scan() {
     assert_eq!(h.state().editor.status, "wall-left: Already on the edges.");
     h.state_mut().editor.undo();
     assert_eq!(surface_warp(&h, "wall-left"), rough);
+}
+
+#[test]
+fn escape_closes_an_open_menu_and_does_nothing_else_until_it_is_pressed_again() {
+    let _settings = settings_guard();
+    let mut h = on_map();
+    // The canvas puts its tools down by itself while there is no scan.
+    scan_with_rectangle(&mut h, 3);
+    settle(&mut h);
+    let centre = on_canvas(&h, Vec2::new(0.5, 0.5));
+    right_click_at(&mut h, centre);
+    assert!(h.query_by_label(BEND).is_some());
+    h.state_mut().canvas.tool = Tool::Pin;
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(h.query_by_label(BEND).is_none(), "the menu is closed");
+    assert_eq!(h.state().canvas.tool, Tool::Pin, "the tool stays in hand");
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert_eq!(h.state().canvas.tool, Tool::Edit);
+
+    // The next right-click opens a menu again.
+    right_click_at(&mut h, centre);
+    assert!(h.query_by_label(BEND).is_some());
+}
+
+/// Escape closes the menu and uses up nothing else: Blackout pressed in the same frame, as a
+/// slow frame delivers them, still darkens the wall.
+#[test]
+fn blackout_pressed_in_the_frame_of_the_escape_that_closes_a_menu_still_darkens() {
+    let _settings = settings_guard();
+    let mut h = on_map();
+    scan_with_rectangle(&mut h, 3);
+    settle(&mut h);
+    let centre = on_canvas(&h, Vec2::new(0.5, 0.5));
+    right_click_at(&mut h, centre);
+    assert!(h.query_by_label(BEND).is_some());
+    assert!(!h.state().editor.project.blackout);
+    // `key_press` would give each key a frame of its own. Put straight into the input, with
+    // nothing else queued, both keys reach lumap in the one frame this test is about.
+    for pressed in [true, false] {
+        for key in [Key::Escape, Key::B] {
+            h.input_mut().events.push(egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            });
+        }
+    }
+    settle(&mut h);
+    assert!(h.query_by_label(BEND).is_none(), "the menu is closed");
+    assert!(h.state().editor.project.blackout, "the wall is dark");
 }
 
 /// The demo with "left" on the first display, in Rig's stage.

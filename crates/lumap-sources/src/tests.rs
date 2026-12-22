@@ -728,6 +728,10 @@ fn another_room_light_draws_only_what_it_changes_again() {
         });
     }
     let (mut set, _) = SourceSet::open(&p, Path::new("."));
+    // The quote is the day's, so it is not drawn before the time zone is known.
+    assert!(live_input::localtime::wait_ready(
+        std::time::Duration::from_secs(10)
+    ));
     set.poll();
     let wall = Arc::clone(set.frame("wall").unwrap());
     assert!(set.frame("quote").is_some());

@@ -172,7 +172,7 @@ impl LumapApp {
             self.live.game_sfx.reap();
         }
         self.editor.game.sfx_route_note = self.live.game_sfx.route_note();
-        let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
+        let mut k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let paste = ctx.input(|i| self.files.paste_keys.heard(i, now));
         let live = self.editor.show_mode;
         let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
@@ -205,6 +205,13 @@ impl LumapApp {
                 }
             });
         };
+        // An open menu or list is on top of everything else. `read_keys` took the key, so egui
+        // never sees it and would leave the menu open. Only the Escape is used up: every other
+        // key of the same frame, Blackout's first of all, still acts below.
+        if k.escape && egui::Popup::is_any_open(ctx) {
+            egui::Popup::close_all(ctx);
+            k.escape = false;
+        }
         if k.escape {
             if panels::dialogs::help_topics::is_sheet_open(ctx) {
                 panels::dialogs::help_topics::close_sheet(ctx);

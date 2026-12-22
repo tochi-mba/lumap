@@ -2,7 +2,7 @@
 
 The four animated backgrounds in `generator/scenes/drawn.rs` are drawn from geometry at runtime.
 The remaining files came from the project's AI artwork import on 9 December 2026.
-The project owner retained these generated outputs. The original provider, prompts and licence records have not been independently verified.
+The project owner made these pictures and says so (22 December 2026); they are included in lumap by their maker, under the project's own licence. Which tool was used to make them is not recorded here.
 
 - `abyssal_hallway.jpg` - project AI artwork import, retained by the owner.
 - `biolum_jellyfish.jpg` - project AI artwork import, retained by the owner.
