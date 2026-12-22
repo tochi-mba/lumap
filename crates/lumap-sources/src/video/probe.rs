@@ -209,7 +209,8 @@ pub struct VideoInfo {
     /// Duration in seconds, when known.
     pub duration: Option<f64>,
     /// True when `duration` is the length of the pictures themselves. Some kinds of file only
-    /// say how long the whole file is, and its sound may go on after the last picture.
+    /// say how long the whole file is, and its sound may go on after the last picture; MPEG
+    /// files say nothing, and what ffprobe gives is counted from the times inside.
     pub own_duration: bool,
     /// Clockwise display rotation in degrees (`0`, `90`, `180`, or `270`).
     pub rotation: i32,
@@ -464,7 +465,14 @@ fn extract_duration(
         .map(|n| n as f64 / fps);
     let format_dur = parse_pos(root.get("format").and_then(|f| f.get("duration")));
     let own = stream_dur.or(nb_frames_dur);
-    (own.or(format_dur), own.is_some())
+    // MPEG files write no length: ffprobe takes the last time in the file from the first, which
+    // is hours too long for pieces joined from several recordings.
+    let counted = root
+        .get("format")
+        .and_then(|f| f.get("format_name"))
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|name| matches!(name, "mpeg" | "mpegts"));
+    (own.or(format_dur), own.is_some() && !counted)
 }
 
 fn extract_hdr(stream: &serde_json::Value) -> Option<ColorInfo> {
@@ -650,7 +658,7 @@ pub fn probe_with_timeout(
         "-select_streams",
         "v:0",
         "-show_entries",
-        "stream=width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate:format=duration",
+        "stream=width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate:format=duration,format_name",
         "-of",
         "json",
     ])
@@ -743,5 +751,30 @@ mod pixel_shape_tests {
         }
         let unsaid = r#"{"streams":[{"width":640,"height":360,"avg_frame_rate":"25/1"}]}"#;
         assert_eq!(VideoInfo::parse_probe(unsaid).unwrap().pixel_shape, (1, 1));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod length_tests {
+    use super::*;
+
+    /// Two recordings joined into one MPEG file count hours that are not there, so a film like
+    /// that is never said to end too soon.
+    #[test]
+    fn only_a_length_the_file_gives_for_its_pictures_is_their_own() {
+        let own = |stream: &str, format: &str| {
+            let json = format!(
+                r#"{{"streams":[{{"width":64,"height":36,"avg_frame_rate":"25/1"{stream}}}],
+                "format":{{"format_name":"{format}","duration":"9.0"}}}}"#
+            );
+            let info = VideoInfo::parse_probe(&json).unwrap();
+            (info.duration, info.own_duration)
+        };
+        let says = r#","duration":"5.0""#;
+        assert_eq!(own(says, "mov,mp4,m4a,3gp,3g2,mj2"), (Some(5.0), true));
+        assert_eq!(own("", "matroska,webm"), (Some(9.0), false));
+        assert_eq!(own(says, "mpeg"), (Some(5.0), false));
+        assert_eq!(own(says, "mpegts"), (Some(5.0), false));
     }
 }

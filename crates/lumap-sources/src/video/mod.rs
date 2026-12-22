@@ -697,8 +697,11 @@ impl FrameSource for VideoSource {
                             self.error = Some("decoder ended without delivering a frame".into());
                         } else if d.ended_well() == Some(false) {
                             self.error = Some("the film stopped in the middle".into());
-                        } else if let Some(said) = d.ended_early(&self.info) {
-                            self.cut_short = Some(said);
+                        } else if self.cut_short.as_deref().is_none_or(|said| said == CUT_OFF) {
+                            // Said once: a film held at its end comes by here at every frame.
+                            if let Some(said) = d.ended_early(&self.info) {
+                                self.cut_short = Some(said);
+                            }
                         }
                     }
                     self.stream_pos = (d.index.max(0) as f64) / self.info.fps;
