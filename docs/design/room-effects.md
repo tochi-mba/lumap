@@ -26,8 +26,18 @@ The panel's *Show on* list puts a room or paint source on one projector or the *
 (every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft pool
 of light where the wall is dark, so a shadow has light to stand in. The pool fades to black
 well before the edges of the picture, so no lit rectangle shows on a dark wall; stand near
-the middle of the projector's light to throw a shadow. Paint with your hand
-needs the hand tracking models (a `models` folder beside lumap, or `LUMAP_MODELS`).
+the middle of the projector's light to throw a shadow.
+
+*Shadow fill* and *Shadow monsters* draw beside the person who casts the shadow, not on them. In *Shadow fill*
+a soft rim of colour breathes round the lower part of your shadow while you stand still, and
+colour fills the place you leave, then fades. In *Shadow monsters* two eyes and a row of teeth
+open beside your shadow when you stand still. No light goes into a shadow, close to one, or
+anywhere at the height of a head: that part of the wall keeps only the soft pool, right across
+the picture. When the camera loses somebody, or stops, the colour goes out. A late camera can
+still let some colour fall on your body as you move. This is a comfort, not a safety device: do not look into the
+lens.
+
+Paint with your hand needs the hand tracking models (a `models` folder beside lumap, or `LUMAP_MODELS`).
 
 *Letters* lets words fall and settle on the ledges. Type your own in *Letters text*; left empty, it
 uses the one it comes with (*Default falling poem*).

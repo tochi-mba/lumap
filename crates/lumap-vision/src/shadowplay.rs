@@ -1,27 +1,32 @@
-//! Light for people's shadows: a fill of slowly moving colour, or eyes and teeth.
+//! Light round people's shadows: a rim of slowly moving colour, or eyes and teeth beside them.
+//!
+//! The light that falls in somebody's shadow falls on them, so nothing here is drawn in one: the
+//! tricks go beside a shadow and where one was, and never at the height of a face. `keep_out`
+//! holds that rule and is the only place that decides it.
 //!
 //! A shadow is found by comparing what the camera sees with what the projector should be
-//! putting on the wall, and what these effects draw must never count in that sum: a fill that
+//! putting on the wall, and what these effects draw must never count in that sum: light that
 //! changes what a shadow is expected to look like switches itself off, the shadow comes back,
 //! and the room strobes. So the pictures made here keep two promises.
 //!
-//! * Where there is no shadow they show the backlight and nothing else: a faint wash over
-//!   whatever part of the backdrop is too dark to throw a shadow at all ([`wash`]), or that
-//!   wash in a pool that fades to pure black well before every edge of the frame ([`pool`],
-//!   for a [`ShadowPlay::pooled`] one), which depends on the backdrop alone and is what the
-//!   camera is told to expect.
-//! * Inside a shadow nothing is ever darker than that lit wall, so light that spills past a
-//!   shadow's edge, or stays behind when somebody moves, never reads as a shadow itself.
+//! * In a shadow, and wherever there is no trick, they show the backlight and nothing else: a
+//!   faint wash over whatever part of the backdrop is too dark to throw a shadow at all
+//!   ([`wash`]), or that wash in a pool that fades to pure black well before every edge of the
+//!   frame ([`pool`], for a [`ShadowPlay::pooled`] one), which depends on the backdrop alone and
+//!   is what the camera is told to expect.
+//! * A trick is never darker than that lit wall, so it never reads as a shadow itself.
 //!
-//! The mask that comes from the camera is hard-edged and noisy. [`ShadowPlay`] settles it
-//! over a few frames into a soft silhouette, so edges are anti-aliased and a frame the camera
-//! drops does not blank the room, and it follows each shadow from frame to frame, so a
-//! monster's eyes glide instead of jumping and every monster blinks in its own time.
+//! The mask that comes from the camera is hard-edged and noisy. [`ShadowPlay`] follows each
+//! shadow from frame to frame, so a monster's eyes glide instead of jumping, a frame the camera
+//! drops does not blank the room, and every monster blinks in its own time.
+
+mod keep_out;
 
 use crate::features;
 use crate::paint::light;
 use crate::physics::rng::hash01;
 use crate::{Gray, Rgba};
+use keep_out::{heads_end, KeepOut, Sighting};
 use lumap_core::geom::Vec2;
 
 /// The backlight: how bright (0 to 1) a shadow effect makes a wall the rest of the show
@@ -37,6 +42,19 @@ const APPEAR: f64 = 0.25;
 const VANISH: f64 = 0.35;
 /// The smallest shadow that grows a face, as a share of the frame.
 const SMALLEST: f64 = 0.004;
+/// The smallest shadow light stays under, as a share of the frame: a child's head on a picture
+/// 5 m wide.
+const HEADS: f64 = 0.001;
+/// The share of its size a shadow has to keep to be in one piece. With less, the camera may
+/// have lost a part of somebody.
+const WHOLE: f64 = 0.6;
+/// Seconds before a shadow that vanished, or how big one was, is forgotten.
+const FORGET: f64 = 3.0;
+/// How bright the brightest part of a monster's eye is, 0 to 1.
+const EYE: f32 = 0.8;
+/// How bright a lit wall has to be, as a share of the backlight, before a trick is drawn on it,
+/// and to draw it in full: on a darker one the camera could not see somebody's shadow.
+const SURE: (f64, f64) = (0.5, 0.8);
 /// How long a blink lasts, in seconds.
 const BLINK: f64 = 0.16;
 /// The silhouette's soft edge: the coverage at which it starts and at which it is whole.
@@ -170,8 +188,8 @@ pub struct Look<'a> {
     /// The tint, straight RGBA in `0..=1`; its alpha is the effect's opacity.
     pub color: [f32; 4],
     /// The luma of what the projector shows behind the effect, at any size, while a camera is
-    /// watching for shadows. With it the backlight is drawn and nothing in a shadow is darker
-    /// than the lit wall; without it there is no camera to keep steady and neither is done.
+    /// watching for shadows. With it the backlight is drawn and no trick is darker than
+    /// the lit wall; without it there is no camera to keep steady and neither is done.
     pub backdrop: Option<&'a Gray>,
 }
 
@@ -186,19 +204,68 @@ struct Monster {
     shown: f64,
     /// Whether this frame's mask had its shadow.
     seen: bool,
+    /// How big its shadow is, or was a moment ago, in pixels.
+    area: f64,
+    /// Whether its face is on the left of the shadow and not the right.
+    left: bool,
 }
 
-/// The shadows in a frame, settled over time, and what is drawn in them.
+/// Where a monster's face goes.
+#[derive(Debug, Clone, Copy)]
+struct Face {
+    /// Midway between the eyes.
+    at: Vec2,
+    /// An eye's radius.
+    r: f64,
+}
+
+/// How far a face reaches to each side of its middle, and down from its eyes, in eye radii.
+const FACE: (f64, f64) = (2.8, 3.5);
+
+impl Monster {
+    /// Where its face goes in a frame `w` by `h` pixels: `beside` pixels off its shadow and
+    /// under row `below`. It changes sides, and appears anew, when it no longer fits where it
+    /// is. `None` when it fits nowhere.
+    fn stand(&mut self, (w, h): (f64, f64), (beside, below): (f64, f64)) -> Option<Face> {
+        let (lo, hi) = (self.lo, self.hi);
+        let r = ((hi.x - lo.x).min(hi.y - lo.y) * 0.09)
+            .min(w * 0.03)
+            .max(2.0);
+        let half = r * FACE.0;
+        let middle = |left: bool| {
+            if left {
+                lo.x - beside - half
+            } else {
+                hi.x + beside + half
+            }
+        };
+        let fits = |left: bool| middle(left) >= half && middle(left) + half <= w;
+        if !fits(self.left) {
+            if !fits(!self.left) {
+                return None;
+            }
+            self.left = !self.left;
+            self.shown = 0.0;
+        }
+        let at = Vec2::new(middle(self.left), below + r);
+        (at.is_finite() && at.y + r * FACE.1 <= h).then_some(Face { at, r })
+    }
+}
+
+/// The shadows in a frame, followed over time, and what is drawn round them.
 #[derive(Debug, Clone)]
 pub struct ShadowPlay {
     w: u32,
     h: u32,
-    /// How much of each pixel is in shadow, 0 to 1, settled over time.
+    /// How much of each pixel is in shadow, 0 to 1, settled over time (for [`Self::pool`]).
     cover: Vec<f32>,
     /// Whether any of `cover` is above zero.
     any: bool,
     monsters: Vec<Monster>,
     born: u64,
+    /// Seconds until a shadow that vanished is forgotten.
+    unsure: f64,
+    keep_out: KeepOut,
     /// Whether the backlight is a pool that fades to pure black before every edge, rather
     /// than a wash over the whole frame.
     pooled: bool,
@@ -214,6 +281,8 @@ impl ShadowPlay {
             any: false,
             monsters: Vec::new(),
             born: 0,
+            unsure: 0.0,
+            keep_out: KeepOut::new(w, h),
             pooled: false,
         }
     }
@@ -269,17 +338,24 @@ impl ShadowPlay {
     }
 
     /// Matches this frame's shadows to the monsters already here, eases each face toward its
-    /// shadow, and lets monsters appear on new shadows and fade from lost ones.
-    fn track(&mut self, mask: &Gray, dt: f64) {
+    /// shadow, and lets monsters appear on new shadows and fade from lost ones. Says what it
+    /// made of the people in the frame.
+    fn track(&mut self, mask: &Gray, dt: f64) -> Sighting {
+        let mut now = Sighting {
+            whole: true,
+            moving: 0.0,
+            heads: 0.0,
+        };
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
         for m in &mut self.monsters {
             m.seen = false;
         }
         if self.fits(mask) {
-            let smallest = f64::from(self.w) * f64::from(self.h) * SMALLEST;
+            let frame = f64::from(self.w) * f64::from(self.h);
             let k = follow(dt, FOLLOW);
             for blob in features::contours(mask) {
-                if features::polygon_area(&blob).abs() < smallest {
+                let area = features::polygon_area(&blob).abs();
+                if area < frame * HEADS {
                     continue;
                 }
                 let (mut lo, mut hi) =
@@ -287,6 +363,10 @@ impl ShadowPlay {
                 for p in &blob {
                     lo = Vec2::new(lo.x.min(p.x), lo.y.min(p.y));
                     hi = Vec2::new(hi.x.max(p.x), hi.y.max(p.y));
+                }
+                now.heads = now.heads.max(heads_end(lo.y, hi.y, f64::from(self.w)));
+                if area < frame * SMALLEST {
+                    continue;
                 }
                 let centre = lo.lerp(hi, 0.5);
                 let reach = (hi.x - lo.x).max(hi.y - lo.y) * 0.6;
@@ -298,6 +378,9 @@ impl ShadowPlay {
                     .filter(|(d, _)| *d <= reach)
                     .min_by(|a, b| a.0.total_cmp(&b.0));
                 if let Some((_, m)) = near {
+                    now.moving = now.moving.max(m.lo.distance(lo)).max(m.hi.distance(hi));
+                    m.area = area.max(m.area * (-dt / FORGET).exp());
+                    now.whole &= area >= m.area * WHOLE;
                     m.lo = m.lo.lerp(lo, k);
                     m.hi = m.hi.lerp(hi, k);
                     m.seen = true;
@@ -309,6 +392,8 @@ impl ShadowPlay {
                         hi,
                         shown: 0.0,
                         seen: true,
+                        area,
+                        left: f64::from(self.w) - hi.x < lo.x,
                     });
                 }
             }
@@ -320,35 +405,66 @@ impl ShadowPlay {
                 (m.shown - dt / VANISH).max(0.0)
             };
         }
+        now.whole &= !self.monsters.is_empty() && self.monsters.iter().all(|m| m.seen);
+        let before = self.monsters.len();
         self.monsters.retain(|m| m.seen || m.shown > 0.0);
+        self.unsure = if self.monsters.len() < before {
+            FORGET
+        } else {
+            (self.unsure - dt).max(0.0)
+        };
+        now.whole &= self.unsure <= 0.0;
+        now
     }
 
-    /// Shadow fill: `out` (resized to the frame and cleared) gets every shadow of `mask`
-    /// (255 = shadow, the size of the frame) filled with slowly moving colour, soft at its
-    /// edges and as opaque as the tint, over the backlight. `dt` is the seconds since the
-    /// last frame and `t` the effect's own time.
+    /// Follows the shadows of this frame's `mask` and works out where light may go.
+    fn watch(&mut self, mask: &Gray, dt: f64) {
+        let now = self.track(mask, dt);
+        let shadow = self.fits(mask) && mask.data.iter().any(|&v| v > 0);
+        self.keep_out.update(shadow.then_some(mask), &now, dt);
+    }
+
+    /// The wall at pixel `(x, y)` under `look`'s backlight: how opaque the backlight is there,
+    /// how bright the wall is with it, and how surely the camera would see a shadow on it.
+    fn wall(&self, look: &Look<'_>, x: u32, y: u32) -> (f32, f32, f32) {
+        let Some(backdrop) = look.backdrop else {
+            // No camera watches: the shadow is the Simulated Wall's.
+            return (0.0, 0.0, 1.0);
+        };
+        let share = self.reach(x, y);
+        let b = behind(backdrop, (x, y), (self.w, self.h));
+        let lit = lit_wall(b, share);
+        let sure = light::smoothstep(SURE.0, SURE.1, f64::from(lit / WASH)) as f32;
+        (wash_over(b) * share, lit, sure)
+    }
+
+    /// Shadow fill: `out` (resized to the frame and cleared) gets, over the backlight, a rim of
+    /// slowly moving colour round every shadow of `mask` (255 = shadow, the size of the frame)
+    /// that stands still, and the same colour where a shadow was a moment ago, as opaque as the
+    /// tint. Nothing is drawn in a shadow, near one, or at the height of a head. `dt` is the
+    /// seconds since the last frame and `t` the effect's own time.
     pub fn fill(&mut self, out: &mut Rgba, mask: &Gray, look: &Look<'_>, dt: f64, t: f64) {
-        self.settle(mask, dt);
+        self.watch(mask, dt);
         out.clear_resize(self.w, self.h);
-        if !self.any && look.backdrop.is_none() {
+        let lit = self.keep_out.any();
+        if !lit && look.backdrop.is_none() {
             return;
         }
         let (rgb, alpha) = light::split(look.color);
         let t = if t.is_finite() { t } else { 0.0 };
-        let size = (self.w, self.h);
         for y in 0..self.h {
             for x in 0..self.w {
-                let i = y as usize * self.w as usize + x as usize;
-                let wall = look.backdrop.map(|b| behind(b, (x, y), size));
-                let share = self.reach(x, y);
-                let back = wall.map_or(0.0, |b| wash_over(b) * share);
-                let front = edge(self.cover[i]) * alpha;
+                let (back, least, sure) = self.wall(look, x, y);
+                let open = if lit { self.keep_out.open(x, y) } else { 0.0 };
+                let front = if open > 0.0 {
+                    alpha * sure * open * self.keep_out.colour(x, y, t)
+                } else {
+                    0.0
+                };
                 let a = front + back * (1.0 - front);
                 if a <= 0.0 {
                     continue;
                 }
-                // Never darker than the wall the backlight has lit.
-                let least = wall.map_or(0.0, |b| lit_wall(b, share));
                 let wave = if front > 0.0 {
                     let swell = (f64::from(x) * 0.045 + t * 1.7).sin()
                         * (f64::from(y) * 0.05 - t * 1.3).cos();
@@ -356,10 +472,11 @@ impl ShadowPlay {
                 } else {
                     0.0
                 };
+                let i = y as usize * self.w as usize + x as usize;
                 let px = &mut out.data[i * 4..i * 4 + 4];
                 for (dst, c) in px.iter_mut().zip(rgb) {
-                    let lit = (c * wave).max(least);
-                    let v = (lit * front + back * (1.0 - front)) / a;
+                    // Never darker than the wall the backlight has lit.
+                    let v = ((c * wave).max(least) * front + back * (1.0 - front)) / a;
                     *dst = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
                 }
                 px[3] = (a.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -367,30 +484,42 @@ impl ShadowPlay {
         }
     }
 
-    /// Shadow monsters: `out` (resized to the frame and cleared) gets, over the backlight,
-    /// two blinking eyes and a row of teeth in the tint near the top of every big enough
-    /// shadow of `mask`, drawn only where the shadow is. `dt` is the seconds since the last
-    /// frame and `t` the effect's own time.
+    /// Shadow monsters: `out` (resized to the frame and cleared) gets, over the backlight, two
+    /// blinking eyes and a row of teeth in the tint beside every big enough shadow of `mask`
+    /// that stands still, below the height of a head and never in a shadow or near one. `dt` is
+    /// the seconds since the last frame and `t` the effect's own time.
     pub fn monsters(&mut self, out: &mut Rgba, mask: &Gray, look: &Look<'_>, dt: f64, t: f64) {
-        self.settle(mask, dt);
-        self.track(mask, dt);
+        self.watch(mask, dt);
         light::begin(out, self.w, self.h);
-        if let Some(backdrop) = look.backdrop {
-            let size = (self.w, self.h);
+        if look.backdrop.is_some() {
             for y in 0..self.h {
                 for x in 0..self.w {
-                    let a = wash_over(behind(backdrop, (x, y), size)) * self.reach(x, y);
-                    if a > 0.0 {
+                    let (back, _, _) = self.wall(look, x, y);
+                    if back > 0.0 {
                         let i = (y as usize * self.w as usize + x as usize) * 4;
-                        out.data[i..i + 4].fill((a * 255.0).round() as u8);
+                        out.data[i..i + 4].fill((back * 255.0).round() as u8);
                     }
                 }
             }
         }
-        let (rgb, alpha) = light::split(look.color);
-        let t = if t.is_finite() { t } else { 0.0 };
-        for m in &self.monsters {
-            face(out, &self.cover, m, rgb, alpha, t);
+        if self.keep_out.any() {
+            let (rgb, alpha) = light::split(look.color);
+            let alpha = alpha * self.keep_out.still();
+            let t = if t.is_finite() { t } else { 0.0 };
+            let size = (f64::from(self.w), f64::from(self.h));
+            let place = (self.keep_out.beside(), self.keep_out.below());
+            let faces: Vec<(Monster, Face)> = self
+                .monsters
+                .iter_mut()
+                .filter_map(|m| m.stand(size, place).map(|f| (m.clone(), f)))
+                .collect();
+            let spot = |x: u32, y: u32| {
+                let (_, least, sure) = self.wall(look, x, y);
+                (sure * self.keep_out.open(x, y), least)
+            };
+            for (m, f) in &faces {
+                face(out, &spot, m, f, (rgb, alpha), t);
+            }
         }
         light::finish(out);
     }
@@ -423,38 +552,42 @@ impl ShadowPlay {
     pub fn monsters_seen(&self) -> usize {
         self.monsters.len()
     }
-
-    /// How much of pixel `(x, y)` the settled silhouette covers, 0 to 1.
-    pub fn coverage(&self, x: u32, y: u32) -> f32 {
-        if x >= self.w || y >= self.h {
-            return 0.0;
-        }
-        edge(self.cover[y as usize * self.w as usize + x as usize])
-    }
 }
 
-/// Lays `rgb` at opacity `a` over the premultiplied pixel at `(x, y)`, as far as the
-/// silhouette covers it.
-fn over(out: &mut Rgba, cover: &[f32], (x, y): (i64, i64), rgb: [f32; 3], a: f32) {
+/// How much light may go on a pixel (0 to 1), and how bright the wall is there already.
+type Spot<'a> = dyn Fn(u32, u32) -> (f32, f32) + 'a;
+
+/// Lays `rgb` at opacity `a` over the premultiplied pixel at `(x, y)`, as far as light may go
+/// there, and never darker than the wall.
+fn over(out: &mut Rgba, spot: &Spot<'_>, (x, y): (i64, i64), rgb: [f32; 3], a: f32) {
     if x < 0 || y < 0 || x >= i64::from(out.width) || y >= i64::from(out.height) {
         return;
     }
-    let i = y as usize * out.width as usize + x as usize;
-    let a = (a * edge(cover.get(i).copied().unwrap_or(0.0))).clamp(0.0, 1.0);
-    let Some(px) = out.data.get_mut(i * 4..i * 4 + 4) else {
-        return;
-    };
+    let (open, least) = spot(x as u32, y as u32);
+    let a = (a * open).clamp(0.0, 1.0);
     if a <= 0.0 {
         return;
     }
-    for (dst, src) in px.iter_mut().zip([rgb[0], rgb[1], rgb[2], 1.0]) {
+    let i = y as usize * out.width as usize + x as usize;
+    let Some(px) = out.data.get_mut(i * 4..i * 4 + 4) else {
+        return;
+    };
+    let [r, g, b] = rgb.map(|c| c.max(least));
+    for (dst, src) in px.iter_mut().zip([r, g, b, 1.0]) {
         let v = src * a * 255.0 + f32::from(*dst) * (1.0 - a);
         *dst = v.round().clamp(0.0, 255.0) as u8;
     }
 }
 
 /// A filled ellipse with a soft rim (`squash` below 1 flattens it, for a blink).
-fn ellipse(out: &mut Rgba, cover: &[f32], c: Vec2, (r, squash): (f64, f64), rgb: [f32; 3], a: f32) {
+fn ellipse(
+    out: &mut Rgba,
+    spot: &Spot<'_>,
+    c: Vec2,
+    (r, squash): (f64, f64),
+    rgb: [f32; 3],
+    a: f32,
+) {
     if !c.is_finite() || !positive(r) {
         return;
     }
@@ -473,7 +606,7 @@ fn ellipse(out: &mut Rgba, cover: &[f32], c: Vec2, (r, squash): (f64, f64), rgb:
             let (dx, dy) = ((x as f64 + 0.5 - c.x) / r, (y as f64 + 0.5 - c.y) / ry);
             let k = ((1.0 - (dx * dx + dy * dy).sqrt()) * thin + 0.5).clamp(0.0, 1.0);
             if k > 0.0 {
-                over(out, cover, (x, y), rgb, a * k as f32);
+                over(out, spot, (x, y), rgb, a * k as f32);
             }
         }
     }
@@ -482,7 +615,7 @@ fn ellipse(out: &mut Rgba, cover: &[f32], c: Vec2, (r, squash): (f64, f64), rgb:
 /// A tooth pointing down from the middle of its top edge at `top`, with soft sides.
 fn tooth(
     out: &mut Rgba,
-    cover: &[f32],
+    spot: &Spot<'_>,
     top: Vec2,
     (half, height): (f64, f64),
     rgb: [f32; 3],
@@ -507,46 +640,45 @@ fn tooth(
             let sides = (height * (half - px.abs()) - half * py) / slant;
             let k = (py.min(sides) + 0.5).clamp(0.0, 1.0);
             if k > 0.0 {
-                over(out, cover, (x, y), rgb, a * k as f32);
+                over(out, spot, (x, y), rgb, a * k as f32);
             }
         }
     }
 }
 
-/// One monster's eyes and teeth.
-fn face(out: &mut Rgba, cover: &[f32], m: &Monster, rgb: [f32; 3], alpha: f32, t: f64) {
-    let (bw, bh) = (m.hi.x - m.lo.x, m.hi.y - m.lo.y);
-    if !positive(bw) || !positive(bh) {
-        return;
-    }
+/// One monster's eyes and teeth at `f`, in the tint `rgb` as opaque as `alpha`.
+fn face(
+    out: &mut Rgba,
+    spot: &Spot<'_>,
+    m: &Monster,
+    f: &Face,
+    (rgb, alpha): ([f32; 3], f32),
+    t: f64,
+) {
     let a = alpha * light::smoothstep(0.0, 1.0, m.shown) as f32;
-    let r = (bw.min(bh) * 0.09).max(2.0);
-    let eye_y = m.lo.y + bh * 0.22;
+    let (r, at) = (f.r, f.at);
+    // Paler than the tint, and never white: it is the brightest thing here.
+    let white = rgb.map(|c| (0.5 + 0.5 * c) * EYE);
     let shut = blinking(m.id, t);
     let glance = (t * 0.7 + hash01(m.id, 3) * std::f64::consts::TAU).sin() * r * 0.4;
-    for ex in [m.lo.x + bw * 0.36, m.lo.x + bw * 0.64] {
-        let eye = Vec2::new(ex, eye_y);
+    for side in [-1.5, 1.5] {
+        let eye = at + Vec2::new(side * r, 0.0);
         if shut {
-            ellipse(out, cover, eye, (r, 0.25), [1.0; 3], a);
+            ellipse(out, spot, eye, (r, 0.25), white, a);
         } else {
-            ellipse(out, cover, eye, (r, 1.0), [1.0; 3], a);
+            ellipse(out, spot, eye, (r, 1.0), white, a);
             let pupil = eye + Vec2::new(glance, 0.0);
-            ellipse(out, cover, pupil, (r * 0.45, 1.0), [0.04; 3], a);
+            ellipse(out, spot, pupil, (r * 0.45, 1.0), [0.04; 3], a);
         }
     }
-    let mouth_y = m.lo.y + bh * 0.4;
     for i in 0..6 {
-        let cx = m.lo.x + bw * (0.3 + 0.4 * f64::from(i) / 5.0);
-        tooth(
-            out,
-            cover,
-            Vec2::new(cx, mouth_y),
-            (r * 0.6, r * 1.1),
-            rgb,
-            a,
-        );
+        let across = (f64::from(i) / 5.0 - 0.5) * 4.4 * r;
+        let top = at + Vec2::new(across, 2.4 * r);
+        tooth(out, spot, top, (r * 0.6, r * 1.1), rgb, a);
     }
 }
 
+#[cfg(test)]
+mod people_tests;
 #[cfg(test)]
 mod tests;

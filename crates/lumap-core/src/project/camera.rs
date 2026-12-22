@@ -214,9 +214,9 @@ pub enum RoomEffect {
     Trace,
     /// Letters fall and land on people's shadows.
     Letters,
-    /// People's shadows fill with colour.
+    /// Colour round people's shadows, and where one was.
     ShadowFill,
-    /// Shadows grow eyes and teeth.
+    /// Eyes and teeth beside a shadow.
     ShadowMonsters,
     /// Snow falls and settles on the room's real ledges.
     Snow,
@@ -316,8 +316,10 @@ impl RoomEffect {
         match self {
             Self::Trace => "Light runs along every real edge the scan found.",
             Self::Letters => "Letters rain down and land on anyone standing in the light.",
-            Self::ShadowFill => "Your shadow fills with moving colour.",
-            Self::ShadowMonsters => "Shadows grow eyes and teeth.",
+            Self::ShadowFill => {
+                "Colour follows the edge of your shadow and fills the place you leave."
+            }
+            Self::ShadowMonsters => "Eyes and teeth open beside your shadow when you stand still.",
             Self::Snow => "Snow drifts down and piles up on shelves and frames.",
             Self::Bounce => "Balls of light bounce off the room and off people.",
             Self::MarbleRun => "Marbles roll along the room's edges.",
@@ -334,7 +336,7 @@ impl RoomEffect {
     }
 
     /// Whether it watches the live camera (shadows), not only the scan: letters and snow land
-    /// on people, shadows fill and grow faces, and balls and marbles are shoved by them. Only
+    /// on people, colour and faces come beside shadows, and balls and marbles are shoved by them. Only
     /// Trace draws from the scan alone.
     pub fn needs_camera(self) -> bool {
         matches!(

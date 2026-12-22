@@ -27,20 +27,25 @@ round to look into the lens.
 1. In **Design**, tab **Library**, choose the filter *Room FX* and press **Shadow fill**.
    *See:* a soft pool of light in the middle of the wall over the moving show.
 2. Walk out of the light and watch the wall for a minute with nobody in it.
-3. Stand still in the middle of the light for a few seconds, then walk across it. *See:* your
-   shadow filled with light, following you.
-4. In the Library press **Shadow monsters** and do steps 2 and 3 again.
+3. Stand still in the middle of the light for a few seconds, then walk across it. *See:* a
+   rim of colour round the lower part of your shadow while you stand, none in the shadow or at the
+   height of your head, and colour in the place you leave when you walk.
+4. In the Library press **Shadow monsters** and do steps 2 and 3 again. *See:* two eyes and a row
+   of teeth beside your shadow, lower than your chin, while you stand still.
+5. With somebody else watching you from the side: stand still, then walk to and fro, crouch, lift
+   both arms, and let a second, shorter person walk past. They look at your faces, not the wall.
 
 ## What good looks like
 
 - With nobody there, nothing lights up as if it were a shadow while the show moves.
 - The backlight is a soft pool in the middle of the wall that fades to black well before every
   edge of the picture: no lit rectangle shows round the frame.
-- A person standing still has their shadow filled; it follows them as they walk, a moment late
-  with a late phone.
+- The colour stays beside the shadow. No colour, eyes or teeth land on anybody's face, whatever
+  they do and however late the phone runs.
 
 ## What a fail looks like, and what to note
 
+- Any colour on a face, or in the shadow of somebody who stands still. Note what they did.
 - Patches that light up with nobody there, in time with the film.
 - A lit rectangle at the picture's edge.
 - A shadow left behind on the wall after you have gone.

@@ -48,76 +48,98 @@ fn the_backlight_lifts_a_dark_wall_and_leaves_a_bright_one_alone() {
 }
 
 #[test]
-fn a_shadow_fills_softly_in_the_tint_at_its_opacity() {
-    let mask = block((120, 80), 40..80, 20..60);
-    let mut play = ShadowPlay::new(120, 80);
+fn the_fill_is_a_soft_rim_beside_the_shadow_and_never_in_it() {
+    // Somebody 40 wide and 130 tall. The line under their head is at row 81.7, and light keeps
+    // 5.8 px off them.
+    let mask = block((240, 160), 100..140, 20..150);
+    let mut play = ShadowPlay::new(240, 160);
     let mut out = Rgba::default();
     let look = plain([1.0, 0.5, 0.0, 0.5]);
-    for _ in 0..30 {
+    for _ in 0..60 {
         play.fill(&mut out, &mask, &look, DT, 0.0);
     }
-    assert_eq!((out.width, out.height), (120, 80));
-    // Well inside: the tint's colour, moving between dim and bright, at the tint's opacity.
-    let inside = out.get(60, 40);
-    assert!((126..=129).contains(&inside[3]), "{inside:?}");
-    assert!(
-        inside[0] > inside[1] && inside[1] > 0 && inside[2] == 0,
-        "{inside:?}"
-    );
-    assert!(play.coverage(60, 40) > 0.99 && play.coverage(500, 500) <= 0.0);
-    // Outside: nothing.
-    assert_eq!(out.get(10, 10), [0; 4]);
-    // The edge between columns 39 and 40 is a ramp a few pixels wide, not a step.
-    let alpha = |x: u32| out.get(x, 40)[3];
-    assert_eq!(alpha(36), 0);
-    assert!(
-        alpha(39) > 0 && alpha(39) < alpha(40),
-        "{} {}",
-        alpha(39),
-        alpha(40)
-    );
-    assert!(alpha(40) < inside[3], "{}", alpha(40));
-    assert_eq!(alpha(43), inside[3]);
+    assert_eq!((out.width, out.height), (240, 160));
+    // Beside them: the tint's colour at about the tint's opacity, on both sides.
+    for x in [148, 91] {
+        let rim = out.get(x, 120);
+        assert!((110..=128).contains(&rim[3]), "{x}: {rim:?}");
+        assert!(rim[0] > rim[1] && rim[1] > 0 && rim[2] == 0, "{x}: {rim:?}");
+    }
+    // It comes up over a few pixels, and ends.
+    let alpha = |x: u32| out.get(x, 120)[3];
+    assert_eq!(alpha(144), 0, "too near them");
+    assert!(alpha(146) > 0 && alpha(146) < alpha(148), "{}", alpha(146));
+    assert!(alpha(151) > 0 && alpha(151) < alpha(149), "{}", alpha(151));
+    assert_eq!(alpha(160), 0);
+    for y in 0..160 {
+        for x in 0..240 {
+            if mask.get(x, y) > 0 || y < 81 {
+                assert_eq!(out.get(x, y), [0; 4], "light on them at ({x}, {y})");
+            }
+        }
+    }
 }
 
 #[test]
-fn the_fill_fades_in_holds_through_a_dropped_frame_and_fades_away() {
-    let mask = block((120, 80), 40..80, 20..60);
-    let none = Gray::new(120, 80);
-    let mut play = ShadowPlay::new(120, 80);
+fn the_fill_comes_in_softly_holds_through_a_dropped_frame_and_fades_away() {
+    let mask = block((240, 160), 100..140, 20..150);
+    let none = Gray::new(240, 160);
+    let mut play = ShadowPlay::new(240, 160);
     let mut out = Rgba::default();
-    let look = plain([1.0; 4]);
-    let middle = |out: &Rgba| out.get(60, 40)[3];
-    play.fill(&mut out, &mask, &look, DT, 0.0);
-    assert!(
-        middle(&out) < 100,
-        "a first glimpse is not a flash: {}",
-        middle(&out)
-    );
-    for _ in 0..29 {
+    let look = plain([1.0, 1.0, 1.0, 0.5]);
+    let rim = |out: &Rgba| out.get(148, 120)[3];
+    for _ in 0..9 {
+        play.fill(&mut out, &mask, &look, DT, 0.0);
+        assert_eq!(rim(&out), 0, "a first glimpse is not a flash");
+    }
+    for _ in 0..51 {
         play.fill(&mut out, &mask, &look, DT, 0.0);
     }
-    assert_eq!(middle(&out), 255);
-    // The camera loses the shadow for one frame: the fill is still there.
+    assert!(rim(&out) > 110, "{}", rim(&out));
+    // The camera loses the shadow for one frame: the rim is still there.
     play.fill(&mut out, &none, &look, DT, 0.0);
-    assert!(middle(&out) > 230, "{}", middle(&out));
-    for _ in 0..10 {
+    assert!(rim(&out) > 85, "{}", rim(&out));
+    for _ in 0..20 {
         play.fill(&mut out, &mask, &look, DT, 0.0);
     }
-    assert_eq!(middle(&out), 255);
-    // The shadow leaves: the fill fades, never flickers, and is gone within a second.
+    assert!(rim(&out) > 110, "{}", rim(&out));
+    // The shadow is gone: the rim fades, never flickers, and is gone within a second.
     let mut fading = Vec::new();
     for _ in 0..30 {
         play.fill(&mut out, &none, &look, DT, 0.0);
-        fading.push(middle(&out));
+        fading.push(rim(&out));
     }
     assert!(fading.windows(2).all(|p| p[1] <= p[0]), "{fading:?}");
     assert_eq!(fading.last(), Some(&0));
     assert!(out.data.iter().all(|&v| v == 0));
     // A mask of another size and time that is no time draw nothing and break nothing.
     play.fill(&mut out, &Gray::new(3, 3), &look, f64::NAN, f64::NAN);
-    assert_eq!(out.data.len(), 120 * 80 * 4);
+    assert_eq!(out.data.len(), 240 * 160 * 4);
     assert!(out.data.iter().all(|&v| v == 0));
+}
+
+#[test]
+fn colour_fills_the_place_somebody_leaves_and_fades() {
+    let mut play = ShadowPlay::new(240, 160);
+    let mut out = Rgba::default();
+    let look = plain([1.0, 0.5, 0.0, 1.0]);
+    let at = |x: u32| block((240, 160), x..x + 40, 20..150);
+    let place = |out: &Rgba| out.get(110, 120)[3];
+    for _ in 0..60 {
+        play.fill(&mut out, &at(100), &look, DT, 0.0);
+    }
+    // They walk 60 px to the right in a second and stay there.
+    let mut seen = Vec::new();
+    for i in 1..=100_u32 {
+        play.fill(&mut out, &at(100 + (2 * i).min(60)), &look, DT, 0.0);
+        seen.push(place(&out));
+    }
+    assert!(seen[..12].iter().all(|&a| a == 0), "still theirs: {seen:?}");
+    let most = seen.iter().copied().max().unwrap();
+    assert!(most > 140, "filled: {seen:?}");
+    assert_eq!(seen[90..], [0; 10], "and faded");
+    // Never at the height of the head that was there.
+    assert_eq!(out.get(110, 40), [0; 4]);
 }
 
 /// The luma of what reaches the wall: `frame` laid over `backdrop`.
@@ -177,35 +199,39 @@ fn what_a_shadow_effect_draws_never_reads_as_a_shadow_itself() {
     let mut play = ShadowPlay::new(size.0, size.1);
     let mut frame = Rgba::default();
     wash(&mut frame, &backdrop);
-    for i in 0..70u32 {
-        let shade = stand(if i < 25 { 0 } else { 12 });
+    let (mut rim, mut left) = (false, false);
+    for i in 0..90u32 {
+        let shade = stand(if i < 40 { 0 } else { 12 });
         let seen = camera(&backdrop, &frame, &shade, (white, black));
         let mask = shadow::mask(&seen, &expected, &settings);
         // Frame after frame the shadows found are the shadows there are: nothing the effect
         // drew a frame ago, and nothing it left behind when they moved, is taken for one.
         assert!(mask == shade, "frame {i}");
         play.fill(&mut frame, &mask, &look, DT, f64::from(i) * DT);
-        if i == 24 {
-            // Filled, in the tint, where the shadow is...
-            let px = frame.get(45, 45);
-            assert!(px[3] == 255 && px[2] > px[0], "{px:?}");
-            // ...the backlight and nothing else on the dark wall beside it...
-            let beside = frame.get(10, 45);
-            assert_eq!(beside[..3], [255, 255, 255]);
-            assert!((76..=77).contains(&beside[3]), "{beside:?}");
-            // ...and nothing at all over the bright picture.
-            assert_eq!(frame.get(150, 45)[3], 0);
+        for y in 0..90 {
+            for x in 0..160 {
+                let lit = on_the_wall(&backdrop, &frame, x, y);
+                let least = f64::from(told.get(x, y));
+                assert!(lit >= least - 1.5, "frame {i}: dark at ({x}, {y})");
+            }
         }
-        if i == 25 {
-            // The step: columns 30 to 41 are lit wall again and still carry the fill.
-            let left = frame.get(34, 45);
-            assert!(left[3] > 200, "{left:?}");
-            assert!(on_the_wall(&backdrop, &frame, 34, 45) >= 75.0);
+        if i == 39 {
+            // In the shadow, and on the wall away from it: the backlight and nothing else.
+            for (x, y) in [(45, 45), (10, 45)] {
+                let px = frame.get(x, y);
+                assert_eq!(px[..3], [255, 255, 255]);
+                assert!((76..=77).contains(&px[3]), "{px:?}");
+            }
+            // Beside it: the tint.
+            let px = frame.get(66, 60);
+            rim = px[3] > 200 && px[2] > px[0];
         }
+        // The step: columns 30 to 37 are lit wall again, and the colour comes there.
+        let px = frame.get(32, 60);
+        left |= i > 41 && px[3] > 150 && px[2] > px[0];
     }
-    // A second later the fill has let go of where they were.
-    assert!(play.coverage(34, 45) <= 0.0);
-    assert!(play.coverage(50, 45) > 0.99);
+    assert!(rim, "a rim beside the shadow");
+    assert!(left, "colour where they were");
 }
 
 /// A time at which monster 1 has its eyes open, and one at which they are shut.
@@ -220,38 +246,50 @@ fn open_and_shut() -> (f64, f64) {
 }
 
 #[test]
-fn a_monster_has_eyes_and_teeth_that_blink_and_fade() {
-    // A shadow 100 by 120: its eyes are 9 px discs at (96, 47) and (124, 47), its teeth hang
-    // from row 68.
+fn a_monster_has_eyes_and_teeth_beside_the_shadow_that_blink_and_fade() {
+    // A shadow 100 by 120. The line under the head is at row 78.2, so its eyes are 7 px discs at
+    // (177, 88) and (199, 88), to its right where there is more room, and its teeth hang from
+    // row 105.
     let mask = block((240, 160), 60..160, 20..140);
     let none = Gray::new(240, 160);
     let mut play = ShadowPlay::new(240, 160);
     let mut out = Rgba::default();
     let look = plain([1.0, 0.2, 0.2, 1.0]);
     let (open, shut) = open_and_shut();
-    play.monsters(&mut out, &mask, &look, DT, open);
+    for _ in 0..9 {
+        play.monsters(&mut out, &mask, &look, DT, open);
+        assert!(out.data.iter().all(|&v| v == 0), "it does not pop");
+    }
     assert_eq!(play.monsters_seen(), 1);
-    assert!(
-        out.get(96, 40)[3] < 60,
-        "it appears, it does not pop: {:?}",
-        out.get(96, 40)
-    );
-    for _ in 0..29 {
+    for _ in 0..41 {
         play.monsters(&mut out, &mask, &look, DT, open);
     }
-    assert_eq!(out.get(96, 40), [255; 4], "the white of an eye");
-    assert_eq!(out.get(124, 40), [255; 4], "and of the other");
-    assert_eq!(out.get(90, 70), [255, 51, 51, 255], "a tooth, in the tint");
-    assert_eq!(out.get(96, 100)[3], 0, "the body is left alone");
-    assert_eq!(out.get(20, 40)[3], 0);
+    for x in [179, 200] {
+        let eye = out.get(x, 82);
+        assert!(eye[3] > 250, "{eye:?}");
+        assert!(
+            eye[0] > eye[1] && eye[0] <= 206,
+            "paler, never white: {eye:?}"
+        );
+    }
+    let tooth = out.get(174, 106);
+    assert!(tooth[3] > 250, "{tooth:?}");
+    assert_eq!(tooth[..3], [255, 51, 51], "a tooth, in the tint");
+    for y in 0..160 {
+        for x in 0..240 {
+            if x < 165 || y < 78 {
+                assert_eq!(out.get(x, y), [0; 4], "on them at ({x}, {y})");
+            }
+        }
+    }
     // Eyes shut: a slit where the eye was.
     play.monsters(&mut out, &mask, &look, DT, shut);
-    assert_eq!(out.get(96, 40)[3], 0);
-    assert_eq!(out.get(96, 46), [255; 4]);
+    assert_eq!(out.get(179, 82)[3], 0);
+    assert!(out.get(179, 87)[3] > 250);
     // One frame without its shadow and it is still there...
     play.monsters(&mut out, &none, &look, DT, open);
     assert_eq!(play.monsters_seen(), 1);
-    assert!(out.get(96, 40)[3] > 200, "{:?}", out.get(96, 40));
+    assert!(out.get(179, 82)[3] > 170, "{:?}", out.get(179, 82));
     // ...a second without it and it has faded away.
     for _ in 0..30 {
         play.monsters(&mut out, &none, &look, DT, open);
@@ -266,46 +304,19 @@ fn a_monster_has_eyes_and_teeth_that_blink_and_fade() {
 }
 
 #[test]
-fn eyes_and_teeth_are_cut_to_the_shadow_and_glide_when_it_shakes() {
-    // An L: the same box as a whole block, but nothing where the right eye and most of the
-    // teeth would be, and the left eye half out of it.
-    let ell = Gray::from_fn(240, 160, |x, y| {
-        let foot = (60..160).contains(&x) && (100..140).contains(&y);
-        let leg = (60..100).contains(&x) && (20..140).contains(&y);
-        if foot || leg {
-            255
-        } else {
-            0
-        }
-    });
-    let mut play = ShadowPlay::new(240, 160);
-    let mut out = Rgba::default();
+fn a_face_glides_when_its_shadow_shakes_and_changes_sides_when_it_runs_out_of_room() {
     let look = plain([1.0; 4]);
     let (open, _) = open_and_shut();
-    for _ in 0..30 {
-        play.monsters(&mut out, &ell, &look, DT, open);
-    }
-    assert_eq!(play.monsters_seen(), 1);
-    assert_eq!(out.get(92, 46)[3], 255, "the half of the eye on the shadow");
-    assert_eq!(out.get(104, 46)[3], 0, "and the half off it");
-    for y in 0..96 {
-        for x in 104..240 {
-            assert_eq!(
-                out.get(x, y)[3],
-                0,
-                "light outside the shadow at ({x}, {y})"
-            );
-        }
-    }
+    let mut out = Rgba::default();
     // A shadow whose edge the camera puts four pixels left or right from frame to frame:
-    // one monster, the same one, whose face moves a fraction of that.
+    // one monster, the same one, whose face moves a fraction of that and stays lit.
     let (a, b) = (
         block((240, 160), 60..160, 20..140),
         block((240, 160), 64..164, 20..140),
     );
     let mut play = ShadowPlay::new(240, 160);
     let mut lefts = Vec::new();
-    for i in 0..40 {
+    for i in 0..60 {
         let mask = if i % 2 == 0 { &a } else { &b };
         play.monsters(&mut out, mask, &look, DT, open);
         assert_eq!(play.monsters_seen(), 1, "frame {i}");
@@ -316,6 +327,24 @@ fn eyes_and_teeth_are_cut_to_the_shadow_and_glide_when_it_shakes() {
         assert!((pair[1] - pair[0]).abs() < 1.0, "{pair:?}");
     }
     assert!(lefts[39] > 60.5 && lefts[39] < 64.5, "{}", lefts[39]);
+    assert!(out.data.chunks_exact(4).any(|p| p[3] > 200), "still lit");
+    // Somebody walks to the right edge and stands there: the face is on their left.
+    let mut play = ShadowPlay::new(240, 160);
+    for i in 0..200_u32 {
+        let x = (60 + i).min(170);
+        let mask = block((240, 160), x..x + 60, 20..140);
+        play.monsters(&mut out, &mask, &look, DT, open);
+    }
+    let mut lit = 0;
+    for y in 0..160 {
+        for x in 0..240 {
+            if out.get(x, y)[3] > 0 {
+                assert!(x < 165, "light on them or right of them at ({x}, {y})");
+                lit += 1;
+            }
+        }
+    }
+    assert!(lit > 50, "{lit}");
     // Two shadows, two monsters.
     let two = Gray::from_fn(240, 160, |x, y| {
         let column = (20..80).contains(&x) || (150..220).contains(&x);
@@ -362,26 +391,33 @@ fn with_a_camera_watching_the_backlight_is_under_everything() {
     let backlight = |px: [u8; 4]| px[..3] == [255, 255, 255] && (76..=77).contains(&px[3]);
     let mut play = ShadowPlay::new(160, 90);
     let mut out = Rgba::default();
-    for _ in 0..30 {
+    for _ in 0..60 {
         play.fill(&mut out, &mask, &look, DT, 0.0);
     }
     assert!(backlight(out.get(10, 45)), "{:?}", out.get(10, 45));
+    assert!(backlight(out.get(45, 45)), "{:?}", out.get(45, 45));
     assert_eq!(out.get(150, 45)[3], 0);
-    // In the shadow: blue, with no channel under the backlight's level.
-    let px = out.get(45, 45);
-    assert_eq!(px[3], 255);
+    // Beside the shadow: blue, with no channel under the backlight's level.
+    let px = out.get(65, 60);
     assert!(
-        (75..=78).contains(&px[0]) && px[1] == px[0] && px[2] > px[0],
+        px[3] > 240 && px[0] >= 75 && px[1] == px[0] && px[2] > px[0],
         "{px:?}"
     );
-    // Monsters stand on the same backlight.
+    // Monsters stand on the same backlight, and nothing of them is darker than it.
     let mut play = ShadowPlay::new(160, 90);
-    for _ in 0..30 {
+    for _ in 0..60 {
         play.monsters(&mut out, &mask, &look, DT, 0.0);
     }
     assert!(backlight(out.get(10, 45)), "{:?}", out.get(10, 45));
+    assert!(backlight(out.get(45, 45)), "{:?}", out.get(45, 45));
     assert_eq!(out.get(150, 45)[3], 0);
     assert_eq!(play.monsters_seen(), 1);
+    assert!(out.data.chunks_exact(4).any(|p| p[3] > 200 && p[2] > p[0]));
+    for y in 0..90 {
+        for x in 0..80 {
+            assert!(on_the_wall(&Gray::new(160, 90), &out, x, y) >= 75.0);
+        }
+    }
     // With no shadow anywhere the backlight is all there is.
     let mut play = ShadowPlay::new(160, 90);
     play.fill(&mut out, &Gray::new(160, 90), &look, DT, 0.0);

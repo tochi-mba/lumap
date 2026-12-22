@@ -16,10 +16,12 @@ use lumap_sources::Frame;
 use lumap_vision::{shadow, shadowplay, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError};
+use std::time::Instant;
 
 /// One of the camera's shadow masks for the projector of `inputs.scan` (`which` picks it from
 /// the camera's report), carried from camera pixels to source pixels `size` big through the
-/// scan. `None` without a scan, a camera, a mask for that projector or a map for that camera.
+/// scan. `None` without a scan, a camera, a mask for that projector or a map for that camera,
+/// and from a camera that stopped: its last shadow says nothing about where anybody is now.
 pub(super) fn from_camera(
     inputs: &Inputs,
     (w, h): (u32, u32),
@@ -28,6 +30,9 @@ pub(super) fn from_camera(
     let (scan, vision) = (inputs.scan.as_ref()?, inputs.vision.as_ref()?);
     let (mask, eye) = {
         let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        if seen.stale(Instant::now(), vision.delay()) {
+            return None;
+        }
         let mask = which(&seen).get(&scan.projector).cloned();
         (mask, scan.eye(&seen.camera))
     };

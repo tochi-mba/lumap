@@ -33,8 +33,9 @@ fn edges_shrink_and_clearing_reaches_running_paint() {
 }
 
 #[test]
-fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
-    // The simulated shadow: a disc 61 px across in the middle of a 640 by 360 frame.
+fn shadow_fill_and_monsters_draw_beside_the_shadow_and_never_in_it() {
+    // The simulated shadow: a disc 61 px across in the middle of a 640 by 360 frame. It may be
+    // only a head, so light stays under it: from row 214 down, and 13.8 px off it.
     let pointer = Inputs {
         sim_pointer: Some(([0.5, 0.5], false)),
         ..Inputs::default()
@@ -48,7 +49,7 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
             frame.rgba[i + 3],
         ]
     };
-    let second = |effect: RoomEffect, color: [f32; 4], inputs: &Inputs| {
+    let drawn = |effect: RoomEffect, color: [f32; 4], inputs: &Inputs| {
         let kind = SourceKind::Room {
             projector: "left".into(),
             effect,
@@ -59,7 +60,7 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         };
         let mut state = State::default();
         let mut frame = render(&kind, inputs, &mut state, 1.0 / 30.0, 0.0, 0);
-        for i in 1..30 {
+        for i in 1..45 {
             frame = render(
                 &kind,
                 inputs,
@@ -71,39 +72,44 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         }
         frame
     };
-    // The fill: the tint in the shadow, as opaque as the tint, and nothing outside it.
-    let fill = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 0.5], &pointer);
-    let inside = pixel(&fill, 320, 180);
-    assert!((126..=129).contains(&inside[3]), "{inside:?}");
-    assert!(inside[0] > inside[1] && inside[2] == 0, "{inside:?}");
-    assert_eq!(pixel(&fill, 10, 10), [0; 4]);
-    assert_eq!(pixel(&fill, 320, 100), [0; 4]);
-    // Monsters: white eyes in the shadow, nothing outside it.
-    let eyes = second(RoomEffect::ShadowMonsters, [1.0; 4], &pointer);
-    let mut white = 0;
+    // How far a pixel is from the middle of the shadow.
+    let away = |x: usize, y: usize| (x as f64 + 0.5 - 320.0).hypot(y as f64 + 0.5 - 180.0);
+    // The fill: a rim in the tint under the shadow, as opaque as the tint.
+    let fill = drawn(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 0.5], &pointer);
+    let rim = pixel(&fill, 320, 232);
+    assert!((110..=129).contains(&rim[3]), "{rim:?}");
+    assert!(rim[0] > rim[1] && rim[2] == 0, "{rim:?}");
+    // Monsters: pale eyes beside the shadow.
+    let eyes = drawn(RoomEffect::ShadowMonsters, [1.0; 4], &pointer);
+    let mut pale = 0;
     for y in 0..360 {
         for x in 0..640 {
-            let px = pixel(&eyes, x, y);
-            let (dx, dy) = (x as f64 + 0.5 - 320.0, y as f64 + 0.5 - 180.0);
-            if dx.hypot(dy) > 34.0 {
-                assert_eq!(px[3], 0, "light outside the shadow at ({x}, {y})");
+            if away(x, y) < 44.0 || y < 213 {
+                for (name, frame) in [("fill", &fill), ("monsters", &eyes)] {
+                    assert_eq!(pixel(frame, x, y), [0; 4], "{name} on them at ({x}, {y})");
+                }
             }
-            white += usize::from(px == [255; 4]);
+            pale += usize::from(pixel(&eyes, x, y)[3] > 200);
         }
     }
-    assert!(white > 4, "{white}");
-    // With a camera watching, the backlight comes up on a dark backdrop, under the fill. It
+    assert!(pale > 40, "{pale}");
+    // With a camera watching, the backlight comes up on a dark backdrop, in the shadow too. It
     // is a pool: whole beside the shadow, and pure black at every edge of the frame, so no
     // lit rectangle shows round the picture on a dark wall.
     let watched = Inputs {
         backdrop: Some(Arc::new(Gray::new(16, 9))),
         ..pointer.clone()
     };
-    let lit = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 1.0], &watched);
+    let lit = drawn(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 1.0], &watched);
     let wall = pixel(&lit, 200, 180);
     assert_eq!(wall[..3], [255, 255, 255]);
     assert!((76..=77).contains(&wall[3]), "{wall:?}");
-    assert_eq!(pixel(&lit, 320, 180)[3], 255);
+    assert_eq!(
+        pixel(&lit, 320, 180),
+        wall,
+        "the backlight and no more on them"
+    );
+    assert_eq!(pixel(&lit, 320, 232)[3], 255);
     assert_eq!(pixel(&lit, 10, 10), [0; 4], "the corner is left dark");
     for x in 0..640 {
         for y in [0, 359] {
@@ -115,7 +121,7 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
             assert_eq!(pixel(&lit, x, y), [0; 4], "light at the edge ({x}, {y})");
         }
     }
-    let eyes = second(RoomEffect::ShadowMonsters, [1.0; 4], &watched);
+    let eyes = drawn(RoomEffect::ShadowMonsters, [1.0; 4], &watched);
     assert!((76..=77).contains(&pixel(&eyes, 200, 180)[3]));
     assert_eq!(
         pixel(&eyes, 10, 10),
@@ -123,8 +129,83 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         "the monsters' corner is dark too"
     );
     // The physics effects have no use for a backdrop.
-    let snow = second(RoomEffect::Snow, [1.0; 4], &watched);
+    let snow = drawn(RoomEffect::Snow, [1.0; 4], &watched);
     assert_eq!((snow.width, snow.height), (640, 360));
+}
+
+#[test]
+fn a_camera_s_shadow_gets_no_light_and_a_camera_that_stopped_puts_the_trick_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let scan = Arc::new(crate::scan::beam_wall(dir.path().to_path_buf(), 2, None));
+    // Somebody on projector pixels 200 to 300 across, from row 60 down. The camera sees the
+    // projector's light from its pixel (40, 30), one pixel to a pixel.
+    let person = Gray::from_fn(720, 420, |x, y| {
+        if (240..340).contains(&x) && (90..390).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let camera = |changed: Option<Instant>| {
+        let shared = Arc::new(VisionShared::default());
+        *shared.seen.lock().unwrap() = Seen {
+            camera: "cam".into(),
+            size: (720, 420),
+            shadows: HashMap::from([("left".to_string(), Arc::new(person.clone()))]),
+            changed,
+            ..Seen::default()
+        };
+        Inputs {
+            scan: Some(Arc::clone(&scan)),
+            vision: Some(shared),
+            backdrop: Some(Arc::new(Gray::new(16, 9))),
+            ..Inputs::default()
+        }
+    };
+    let nobody = Inputs {
+        vision: None,
+        ..camera(None)
+    };
+    let live = camera(None);
+    let long_ago = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
+    let stopped = camera(Some(long_ago));
+    for effect in [RoomEffect::ShadowFill, RoomEffect::ShadowMonsters] {
+        let kind = room_kind(effect);
+        let step = 1.0 / 30.0;
+        let backlight = render(&kind, &nobody, &mut State::default(), step, 0.0, 0);
+        assert_eq!((backlight.width, backlight.height), (213, 120));
+        let mut state = State::default();
+        let mut beside = 0;
+        for i in 0..60 {
+            let frame = render(&kind, &live, &mut state, step, f64::from(i) * step, 0);
+            beside = 0;
+            for y in 0..120 {
+                for x in 0..213 {
+                    let same = rgba_at(&frame, x, y) == rgba_at(&backlight, x, y);
+                    let on_them = (67..100).contains(&x) && y >= 20;
+                    assert!(
+                        same || (!on_them && y >= 69),
+                        "{effect:?}: light on them or at a head's height at ({x}, {y}), frame {i}"
+                    );
+                    beside += usize::from(!same);
+                }
+            }
+        }
+        assert!(beside > 50, "{effect:?}: the trick shows: {beside}");
+        // The camera stops: within a second there is the backlight and nothing else.
+        let mut frame = render(&kind, &stopped, &mut state, step, 2.0, 0);
+        for i in 0..30 {
+            frame = render(
+                &kind,
+                &stopped,
+                &mut state,
+                step,
+                2.0 + f64::from(i) * step,
+                0,
+            );
+        }
+        assert_eq!(frame.rgba, backlight.rgba, "{effect:?}");
+    }
 }
 
 #[test]
