@@ -38,3 +38,5 @@ program may do). `docs/ambient/notifications.md` and `docs/interactive/phone-rem
 ## Docs & ADRs to update
 
 - docs/ambient/notifications.md
+
+Note (2026-12-22, the-last-reading): The same token wakes a bedroom: a program holding the Full or Room link counts as a person on a phone (Actor::PhoneRemote, Editor::note_person in crates/lumap-session/src/state/ambient_night.rs), so it lights a room that lumap started dark or asleep (night-a-restart-does-not-wake-the-room). Whatever is decided here should hold there too. Read, not run.

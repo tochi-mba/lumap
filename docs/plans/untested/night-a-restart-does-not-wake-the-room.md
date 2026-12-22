@@ -228,3 +228,37 @@ For the lane, first: `cargo check -p lumap-session -p lumap-app --all-targets`, 
 `cargo nextest run -p lumap-session -E 'test(/night|presence|quiet|shortcuts/)'` and
 `cargo nextest run -p lumap-app -E 'test(/night_tests/)'`. Least sure of: the rule in the first test firing
 exactly once, and the app's first frames being dark in the second.
+
+## The last reading 2026-12-22
+
+Commits 15c13aa6 and d814bf86, by an agent that wrote neither. Read, not built and not run.
+
+Changed, nothing of the behaviour:
+
+- `ui_tests/night_tests.rs`: the lab half of `a_dark_start_is_lit_by_the_pointer_or_a_key_and_not_by_the_lab`
+  could not pass. Going live opens both projector windows, the harness draws them inside the editor's
+  window, and there they read the lab's events as a person's. The test now closes them. Also
+  `std::slice::from_ref` for a slice of one clone, which clippy refuses.
+- A note on `friends-are-here-cannot-be-ended-by-a-program`: a program with a phone's token wakes the room.
+
+**Stops it from landing:**
+
+1. **lumap's own projector window moves under a resting pointer, and that counts as a person.** The window
+   opens a quarter of the way into its display (`unzoomed_spec`, `outputs.rs`) and goes full screen after
+   two frames. On Windows winit then reports the resting pointer at a new place in the window, `delta()` is
+   not zero, and `person_moved` lights the room. It needs the pointer to rest on the projector's display: a
+   computer whose only or main display is the projector, or one that mirrors it. There a restart at 3 am
+   would light the bedroom. The comment on `pointer_moved` in `idle.rs` ("which is nobody") covers only the
+   opening, not the move.
+2. **A program still lights a room that presence started dark:** `/ambient/presence/enabled 0` over OSC,
+   MIDI or a rule. `PresenceFlow::tick` then answers full light, in one frame. The guide says a message from
+   another program does not light it.
+
+Can wait:
+
+- The lab can press *Wake room* (`night.rs` 48, `studio.rs` 242): `wake_from_sleep` asks nobody who pressed.
+- After the lab's last press, a person's pointer and wheel in the editor count as the lab's until they
+  click or press a key (`is_the_lab`), so those two do not light a dark start.
+- With a camera picture that shows nobody, the morning does not end the dark start (decided), so an
+  `/ambient/...` message from a program does nothing by day either until somebody is seen or a person is here.
+- Nothing says that Blackout is on when a touch wakes the room under it. Blackout itself stays on.

@@ -79,6 +79,9 @@ fn lit_after(events: &[egui::Event], by_the_lab: bool) -> f64 {
     let hook = plugin::LabPlugin::new(std::sync::Arc::clone(&lab));
     h.ctx.add_plugin(hook);
     h.state_mut().editor.enter_show_mode();
+    // The harness draws the projector windows inside this one, where they would take the lab's
+    // events for a person's. In the app each has a window, and input, of its own.
+    h.state_mut().editor.open_outputs.clear();
     h.state_mut().editor.opened_in_the_night(true);
     settle(&mut h);
     let dark = h.state().editor.presence_look().shown_level();
@@ -107,7 +110,7 @@ fn a_dark_start_is_lit_by_the_pointer_or_a_key_and_not_by_the_lab() {
     // Where the pointer rests is no movement: a window may open under it.
     assert_eq!(lit_after(&[at(700.0)], false), 0.0);
     assert!(lit_after(&[at(700.0), at(720.0)], false) > 0.0, "it moved");
-    assert!(lit_after(&[key.clone()], false) > 0.0, "a key");
+    assert!(lit_after(std::slice::from_ref(&key), false) > 0.0, "a key");
     assert_eq!(
         lit_after(&[at(700.0), at(720.0), key], true),
         0.0,
