@@ -56,7 +56,7 @@ what moved:
 
 When the photos cannot tell (half the dots unread, somebody standing in most of the picture, a
 fit that is not clearly better than what is there, something big that moved or stands in the
-picture, so that the camera's own move cannot be told, or a projector move larger or more slanted than a knock gives)
+picture, or a room too dim or plain, so that the camera's own move cannot be told, or a projector move larger or more slanted than a knock gives)
 nothing changes, and the message says why and to scan again. A scan made before lumap kept these places has them chosen from its own
 photos at the moment of the check, which works the same.
 

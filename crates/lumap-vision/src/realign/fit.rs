@@ -89,9 +89,9 @@ impl CameraMove {
     /// Why no repair may rest on this camera (when it is not trusted).
     pub(super) fn why_not_trusted(&self) -> String {
         if self.measured {
-            "Something big in the room has moved or is in the way (a cabinet, a door, a person), \
-             so lumap cannot tell how far the projector moved. Step out of the picture and check \
-             again, or scan again."
+            "Something big in the room may have moved or be in the way (a cabinet, a door, a \
+             person), or the room is too dim or plain to check, so lumap cannot tell how far the \
+             projector moved. Step out of the picture and check again, or scan again."
                 .into()
         } else {
             "The room has too little texture for the camera's own position to be checked, so a \

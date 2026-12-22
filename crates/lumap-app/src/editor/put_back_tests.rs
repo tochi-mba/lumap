@@ -406,7 +406,7 @@ fn a_camera_move_that_cannot_be_trusted_changes_nothing_and_says_what_to_do() {
     r.run();
     let said = r.app.live.put_back.said.clone().unwrap();
     assert!(
-        said.contains("so nothing changed. Something big in the room has moved"),
+        said.contains("so nothing changed. Something big in the room may have moved"),
         "{said}"
     );
     assert!(said.contains("scan again"), "{said}");
