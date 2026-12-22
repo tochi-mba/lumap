@@ -36,3 +36,5 @@ Size: one change.
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, crew4-blur-profile-between-levels): Written 2026-12-22, not built or run: see docs/plans/untested/blur-profile-between-levels.md
