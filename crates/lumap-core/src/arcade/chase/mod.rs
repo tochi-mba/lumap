@@ -618,6 +618,15 @@ pub fn buzz_pulse(close: f32) -> RumblePulse {
 }
 
 impl super::RoomGame for LightChase {
+    fn would_do(&self) -> ArcadeInput {
+        let mut input = super::games::pointing(if self.hidden() {
+            self.target
+        } else {
+            self.light
+        });
+        input.launch = self.phase != Phase::Running;
+        input
+    }
     fn kind(&self) -> GameKind {
         GameKind::LightChase
     }

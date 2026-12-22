@@ -20,6 +20,7 @@ mod beat;
 mod chase;
 mod cool;
 pub mod crowd;
+mod demo;
 mod echo;
 mod games;
 mod geom;
@@ -45,6 +46,7 @@ use crate::game::{RumblePulse, StageKit};
 pub use beat::BeatCatch;
 pub use chase::LightChase;
 pub use cool::CoolWall;
+pub use demo::Demo;
 pub use echo::EchoTheRoom;
 pub use games::{GameKind, RoomGame};
 pub use join::{Join, JoinCode, JoinHud, JoinList, Joiner, JOIN_HOLD, STARTS_ALONE};
@@ -52,7 +54,9 @@ pub use mote::MoteFetch;
 pub use night::{Night, NightHud, NightMode};
 pub use own::{Cost, Ends, Every, Goal, Hurts, OwnGame, OwnPlay};
 pub use paint::PaintTheRoom;
-pub use players::{colour_name, most_players, player_rgb, MAX_PLAYERS, PLAYER_COLOURS};
+pub use players::{
+    colour_name, mark_rgba, most_players, player_rgb, shape_name, MAX_PLAYERS, PLAYER_COLOURS,
+};
 pub use room::Dark;
 pub use sound::GameSound;
 pub use table::room_for;

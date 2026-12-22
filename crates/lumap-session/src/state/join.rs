@@ -57,6 +57,17 @@ impl Asking {
 }
 
 impl GamePlayers {
+    /// The place of whoever joins with the keys, while the wall asks.
+    pub(super) fn keys_asking(&self) -> Option<u8> {
+        let mut players = self.asking.last.players.iter();
+        players.find(|j| j.held == Held::Keys).map(|j| j.seat)
+    }
+
+    /// Whoever played with the keys is in the next game too, when `they` did.
+    pub(super) fn keys_come_along(&mut self, they: bool) {
+        self.asking.keys = they;
+    }
+
     /// The places of those who play with a controller.
     pub(in super::super) fn pad_places(&self) -> impl Iterator<Item = u8> + '_ {
         self.joined.iter().map(|j| j.place)

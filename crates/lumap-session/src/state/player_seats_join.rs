@@ -2,9 +2,17 @@
 //! seat, the seats a phone is not to take, and what to try when no phone comes.
 
 use super::super::Editor;
-use super::{heartbeat_timeout, with_seats, with_seats_mut};
+use super::{heartbeat_timeout, with_seats, with_seats_mut, SeatInputState};
+use lumap_core::arcade::lobby::LobbySeatEntry;
 use lumap_core::arcade::{most_players, MAX_PLAYERS};
 use std::time::Instant;
+
+/// A phone with its seat, on the way from one game to the next.
+#[derive(Debug)]
+pub(in super::super) struct KeptPhone {
+    entry: LobbySeatEntry,
+    input: SeatInputState,
+}
 
 impl Editor {
     /// The seats phones have, in order.
@@ -39,6 +47,40 @@ impl Editor {
             moved
         });
         self.remote_dirty |= moved;
+    }
+
+    /// Every phone with a seat, for [`Self::bring_phones`]: the next game empties the seats.
+    pub(in super::super) fn take_phones(&mut self) -> Vec<KeptPhone> {
+        with_seats_mut(self.session_id, |hub| {
+            let entries = hub.lobby.entries().to_vec();
+            let kept = entries.into_iter().filter_map(|entry| {
+                let input = hub.inputs.remove(&entry.seat)?;
+                Some(KeptPhone { entry, input })
+            });
+            kept.collect()
+        })
+    }
+
+    /// Gives the phones of the last game their seats in this one, those it has places for.
+    pub(in super::super) fn bring_phones(&mut self, phones: Vec<KeptPhone>) {
+        let most = self.builtin_game_kind().map_or(1, most_players);
+        let now_s = self.sources.time();
+        with_seats_mut(self.session_id, |hub| {
+            for KeptPhone { entry, input } in phones {
+                if entry.seat > most {
+                    continue;
+                }
+                let full = entry.is_full_controller;
+                let seat = hub.lobby.join(&entry.seat_id, full, now_s).seat;
+                if seat == 0 {
+                    continue;
+                }
+                let kept = seat == entry.seat || hub.lobby.move_seat(seat, entry.seat);
+                let seat = if kept { entry.seat } else { seat };
+                hub.inputs.insert(seat, input);
+            }
+        });
+        self.remote_dirty = true;
     }
 
     /// The phone in `seat` is not waited for: its seat is free.

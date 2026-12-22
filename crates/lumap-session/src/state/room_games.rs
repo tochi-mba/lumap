@@ -7,7 +7,7 @@ use super::Editor;
 use lumap_core::arcade::{
     most_players, room_for, Dark, GameKind, Join, Night, OwnGame, PadAim, RoomGame, MAX_PLAYERS,
 };
-use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
+use lumap_core::game::{build_stage_kit, RumblePulse, StageKit, GAME_SOURCE_ID};
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons, GamepadState};
 use lumap_sources::{Frame, FrameSource};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -116,10 +116,9 @@ impl Editor {
         self.start_game_with(kind, None, false);
     }
 
-    /// Starts `kind`, or the game that the `own` rules say; when it `asks`, with the question who
-    /// plays on the wall before it ([`Join`]).
-    pub(super) fn start_game_with(&mut self, kind: GameKind, own: Option<&OwnGame>, asks: bool) {
-        self.request_stage_owner(super::stage::StageTarget::Arcade, kind.title());
+    /// The room as the built-in games are played in it.
+    #[must_use]
+    pub fn stage_kit_for_games(&self) -> StageKit {
         let mut kit = if self.project.game_surface().is_some() {
             // The game is the whole of one surface: where the controller and the room's ledges
             // are along the stage is not where they are along the picture.
@@ -135,6 +134,14 @@ impl Editor {
             // A lamp is not where a player stands.
             kit.controller_location = None;
         }
+        kit
+    }
+
+    /// Starts `kind`, or the game that the `own` rules say; when it `asks`, with the question who
+    /// plays on the wall before it ([`Join`]).
+    pub(super) fn start_game_with(&mut self, kind: GameKind, own: Option<&OwnGame>, asks: bool) {
+        self.request_stage_owner(super::stage::StageTarget::Arcade, kind.title());
+        let kit = self.stage_kit_for_games();
         // Which games a party picks is different every evening.
         let luck = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

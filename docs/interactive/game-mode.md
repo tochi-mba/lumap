@@ -14,10 +14,22 @@ Choosing a game puts a question on the wall first: [who plays?](room-games.md#wh
 stands there, the button on the card is *Start now*, and *Start the game* in the bar over the
 canvas: both start with those who are in.
 
-**Interactive -> Game Mode** opens with the Arcade launcher: a tile for each game (*Play Room
-Breaker*, *Play Light Chase* and so on, and *Connect your own game* for a Unity or other engine
-over Spout), and *Game sound volume* for the game's sound effects. While a game has the wall a
-banner sits over the canvas: its score and what else it counts, *Launch*, *Pause game* / *Resume game*, *Restart*, *Mute game sounds*
+**Interactive -> Game Mode** opens with the people: a chip for each controller with its player's
+shape, colour and name, and *low battery* when it is. With nobody there it says how to join. Below
+stands a tile for each game, your show's own among them. The picture on a tile is that game on your
+own surfaces, playing by itself. The pictures stand still during a show, while the battery is saved,
+and when you ask for less movement in the settings. A game that cannot be played says why on its
+tile.
+
+Click a tile to choose it, then press *Play Light Chase*, or whichever it is; a double click does
+both. *Connect your own game* is for a Unity or other engine over Spout. *Difficulty and sound* holds
+*Game difficulty*, *Game sound volume* and where the sounds play. *Camera and room* holds *Steer with
+the camera* and *Use only my surfaces*.
+
+While a game plays, the chips have everybody's score, and somebody whose controller went away has a
+hollow one that says so. *Pause* holds the game still. *Next game* opens the next one in the list
+that has a place for everybody, with everybody in it already. While a game has the wall a banner
+sits over the canvas: its score and what else it counts, *Launch*, *Pause game* / *Resume game*, *Restart*, *Mute game sounds*
 (its own mute, apart from the show's sound; a blackout mutes it too) and *Exit to wall*, which
 ends the game and gives the wall back to your surfaces through the stage's one owner.
 

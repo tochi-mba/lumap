@@ -49,6 +49,42 @@ pub const fn colour_name(seat: u8) -> &'static str {
     }
 }
 
+/// What the shape of the player in seat `seat` (from 1) is called.
+#[must_use]
+pub const fn shape_name(seat: u8) -> &'static str {
+    match seat {
+        0 | 1 => "circle",
+        2 => "square",
+        3 => "triangle",
+        4 => "diamond",
+        5 => "plus",
+        6 => "cross",
+        7 => "two bars",
+        _ => "arrow",
+    }
+}
+
+/// The shape of the player in seat `seat` (from 1) in their colour, `side` pixels either way, as
+/// RGBA with nothing around it: for the editor, which shows the players as the wall does.
+#[must_use]
+pub fn mark_rgba(seat: u8, side: u32) -> Vec<u8> {
+    let mut buf = vec![0; (side * side * 4) as usize];
+    let half = side as f32 * 0.5;
+    if let Some(mut canvas) = Canvas::over_black(&mut buf, side, side) {
+        let player = usize::from(seat.max(1)) - 1;
+        draw_mark(&mut canvas, player, [half; 2], [half * 0.7; 2]);
+    }
+    let rgb = player_rgb(seat);
+    let full = f32::from(rgb.into_iter().max().unwrap_or(255).max(1));
+    for px in buf.chunks_exact_mut(4) {
+        // How much of the colour is there is how solid it is.
+        let lit = f32::from(px[0].max(px[1]).max(px[2]));
+        px[3] = (255.0 * lit / full).round().min(255.0) as u8;
+        px[..3].copy_from_slice(&rgb);
+    }
+    buf
+}
+
 /// How many can play `kind` at once, each with a controller of their own.
 #[must_use]
 #[allow(clippy::cast_possible_truncation)]
@@ -218,6 +254,8 @@ mod tests {
         assert_eq!(player_rgb(0), PLAYER_COLOURS[0]);
         let names: std::collections::BTreeSet<_> = (1..=8).map(colour_name).collect();
         assert_eq!(names.len(), MAX_PLAYERS, "and a name for it");
+        let shapes: std::collections::BTreeSet<_> = (1..=8).map(shape_name).collect();
+        assert_eq!(shapes.len(), MAX_PLAYERS, "and for its shape");
     }
 
     #[test]
@@ -256,6 +294,19 @@ mod tests {
         assert_eq!(leader(&scores, here(&[0])), None, "no race");
         assert_eq!(tally(&scores, here(&[0])), [None; MAX_PLAYERS]);
         assert_eq!(tally(&scores, here(&[0, 2]))[..3], [Some(3), None, Some(5)]);
+    }
+
+    #[test]
+    fn the_editors_shape_is_the_walls_with_nothing_around_it() {
+        for seat in 1..=8 {
+            let mark = mark_rgba(seat, 24);
+            assert_eq!(mark.len(), 24 * 24 * 4);
+            assert_eq!(mark[3], 0, "its corner is clear");
+            assert_eq!(mark[..3], player_rgb(seat));
+            let solid = mark.chunks_exact(4).filter(|p| p[3] > 200).count();
+            assert!((30..500).contains(&solid), "seat {seat}: {solid}");
+        }
+        assert_eq!(mark_rgba(0, 8), mark_rgba(1, 8));
     }
 
     #[test]

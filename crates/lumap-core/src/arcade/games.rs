@@ -80,6 +80,11 @@ pub trait RoomGame: Send + std::fmt::Debug {
     fn meet(&mut self, _who: &JoinList) {}
     /// Starts with those who are in, without waiting for the others ([`super::Join`]).
     fn begin_now(&mut self) {}
+    /// What somebody who knows the game would do now: it plays itself with this for the moving
+    /// picture on its tile ([`super::Demo`]).
+    fn would_do(&self) -> ArcadeInput {
+        ArcadeInput::default()
+    }
 }
 
 /// The built-in games the picker offers.
@@ -244,6 +249,15 @@ impl GameKind {
     }
 }
 
+/// Pointing at `at` and doing nothing else.
+pub(super) fn pointing(at: [f32; 2]) -> ArcadeInput {
+    ArcadeInput {
+        pointer_x: Some(at[0]),
+        pointer_y: Some(at[1]),
+        ..ArcadeInput::default()
+    }
+}
+
 /// `game` at `difficulty`, boxed.
 fn at<G: RoomGame + 'static>(mut game: G, difficulty: Difficulty) -> Box<dyn RoomGame> {
     game.set_difficulty(difficulty);
@@ -251,6 +265,15 @@ fn at<G: RoomGame + 'static>(mut game: G, difficulty: Difficulty) -> Box<dyn Roo
 }
 
 impl RoomGame for RoomBreaker {
+    fn would_do(&self) -> ArcadeInput {
+        // Under the ball that comes down first, and not always with the middle of the paddle.
+        let coming = self.balls.iter().filter(|b| b.vy > 0.0 || b.stuck);
+        let ball = coming.max_by(|a, b| a.y.total_cmp(&b.y));
+        let aside = 0.35 * self.paddle_w * (1.3 * self.clock).sin();
+        let mut input = pointing([ball.map_or(self.paddle_x, |b| b.x + aside), 0.9]);
+        input.launch = self.game_over || self.balls.iter().any(|b| b.stuck);
+        input
+    }
     fn kind(&self) -> GameKind {
         GameKind::RoomBreaker
     }

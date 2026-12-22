@@ -6,7 +6,7 @@ use super::super::super::state::game::GamePhase;
 use super::super::super::Editor;
 use super::super::{draft_field, Actions, PanelState};
 use eframe::egui::{self, RichText};
-use lumap_core::arcade::{most_players, ArcadeHud, GameKind, NightMode};
+use lumap_core::arcade::{ArcadeHud, GameKind, NightMode};
 use lumap_sources::game_sfx::SfxRoute;
 
 /// What the pill on the Game Mode card says, and whether it is lit.
@@ -21,17 +21,8 @@ pub fn pill(editor: &Editor) -> (String, bool) {
 
 /// The Game Mode card body.
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
-    ui.label(
-        RichText::new(
-            "Play directly on your mapped walls, or connect a Unity / external game over Spout.",
-        )
-        .weak()
-        .small(),
-    );
-    ui.add_space(4.0);
-
     // Starting or restarting the game lets go of the focus so Space/Arrows drive it cleanly.
-    builtin_section(ui, editor, actions);
+    builtin_section(ui, editor, state, actions);
     super::own_game::section(ui, editor, state, actions);
     ui.add_space(6.0);
     super::gamepad_ui::widget(ui, editor, actions);
@@ -41,59 +32,128 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     external_section(ui, editor, state);
 }
 
-/// The built-in games' launcher and, while one plays, its controls and live score.
-fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+/// Who is there, then the games to choose from or, while one plays, its buttons and its score.
+fn builtin_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    super::game_launcher::people(ui, editor, &mut state.films);
+    ui.add_space(4.0);
     if let Some(hud) = editor
         .builtin_game_hud()
         .filter(|_| editor.builtin_game_active())
     {
-        let title = hud.game.title();
-        ui.horizontal_wrapped(|ui| {
-            if hud.waiting_launch {
-                let (label, hover) = if hud.joining.is_some() {
-                    let hover = "Starts with those who are in, without waiting for the others";
-                    (START_NOW, hover.to_string())
-                } else {
-                    let label = hud.game.launch_label();
-                    (label, format!("{label} (Space or Enter)"))
-                };
-                if crate::theme::primary_button(ui, label)
-                    .on_hover_text(hover)
-                    .clicked()
-                {
-                    editor.launch_builtin_game();
-                    editor.game.release_focus = true;
-                }
-            }
-            if crate::theme::danger_button(ui, "Stop game")
-                .on_hover_text(format!("Stop {title} (or press Esc)"))
-                .clicked()
-            {
-                editor.stop_builtin_game();
-                return;
-            }
-            if super::arcade_banner::restart(ui, "Restart game", hud.score > 0) {
-                editor.restart_builtin_game();
-            }
-        });
-        ui.add_space(4.0);
-        egui::Frame::new()
-            .fill(crate::theme::RAISED)
-            .corner_radius(egui::CornerRadius::same(6))
-            .inner_margin(egui::Margin::same(8))
-            .show(ui, |ui| {
-                score_card(ui, &hud);
-                if let Some(notice) = editor.builtin_game_notice() {
-                    ui.label(RichText::new(format!("{title}: {notice}")).weak().small());
-                }
-            });
+        running(ui, editor, &hud);
     } else {
+        super::game_launcher::tiles(ui, editor, &mut state.films, actions);
         rounds_row(ui, editor);
-        launcher(ui, editor, actions);
         best_scores(ui, editor);
     }
-    sfx_volume(ui, editor);
-    difficulty_row(ui, editor);
+    let mode = state.ui_mode;
+    super::super::studio_section(ui, "game-sound", SOUND_FOLD, mode, |ui| {
+        difficulty_row(ui, editor);
+        sfx_volume(ui, editor);
+    });
+    // A camera that steers is not to be hidden behind a closed fold.
+    let open = mode.is_studio() || editor.game.camera_plays;
+    egui::CollapsingHeader::new(
+        RichText::new(CAMERA_FOLD)
+            .size(11.0)
+            .color(crate::theme::MUTED),
+    )
+    .id_salt(("lumap-game-camera", open))
+    .default_open(open)
+    .show(ui, |ui| camera_and_room(ui, editor));
+}
+
+/// The buttons of the game that plays, and its score.
+fn running(ui: &mut egui::Ui, editor: &mut Editor, hud: &ArcadeHud) {
+    let title = hud.game.title();
+    ui.horizontal_wrapped(|ui| {
+        if hud.waiting_launch {
+            let (label, hover) = if hud.joining.is_some() {
+                let hover = "Starts with those who are in, without waiting for the others";
+                (START_NOW, hover.to_string())
+            } else {
+                let label = hud.game.launch_label();
+                (label, format!("{label} (Space or Enter)"))
+            };
+            if crate::theme::primary_button(ui, label)
+                .on_hover_text(hover)
+                .clicked()
+            {
+                editor.launch_builtin_game();
+                editor.game.release_focus = true;
+            }
+        } else if editor.waiting_for_players().is_none() && !hud.game_over {
+            let paused = editor.builtin_game_paused();
+            let (label, hover) = if paused {
+                (GO_ON, "Plays on from where it was paused")
+            } else {
+                (HOLD, "Holds everything still until you press Go on")
+            };
+            if ui.button(label).on_hover_text(hover).clicked() {
+                editor.pause_builtin_game(!paused);
+            }
+        }
+        next_game(ui, editor, hud.score > 0 && !hud.game_over);
+        if crate::theme::danger_button(ui, "Stop game")
+            .on_hover_text(format!("Stop {title} (or press Esc)"))
+            .clicked()
+        {
+            editor.stop_builtin_game();
+            return;
+        }
+        if super::arcade_banner::restart(ui, "Restart game", hud.score > 0) {
+            editor.restart_builtin_game();
+        }
+    });
+    ui.add_space(4.0);
+    egui::Frame::new()
+        .fill(crate::theme::RAISED)
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            score_card(ui, hud);
+            if let Some(notice) = editor.builtin_game_notice() {
+                ui.label(RichText::new(format!("{title}: {notice}")).weak().small());
+            }
+        });
+}
+
+/// Goes on to the next game with everybody who is in this one. With a score on the wall it
+/// asks first.
+fn next_game(ui: &mut egui::Ui, editor: &mut Editor, scored: bool) {
+    let next = editor.next_room_game().title();
+    let hover = format!("{next} comes next, with everybody who plays now");
+    let mut go = false;
+    if scored {
+        ui.menu_button(NEXT_GAME, |ui| {
+            ui.label(format!(
+                "{next} comes next. This round ends without a winner."
+            ));
+            if ui.button(NEXT_NOW).clicked() {
+                go = true;
+                ui.close();
+            }
+            if ui.button("Keep playing").clicked() {
+                ui.close();
+            }
+        })
+        .response
+        .on_hover_text(hover);
+    } else {
+        go = ui.button(NEXT_GAME).on_hover_text(hover).clicked();
+    }
+    if go {
+        editor.open_next_room_game();
+    }
+}
+
+/// Playing with a hand or a light, and what the room scan adds.
+fn camera_and_room(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.checkbox(&mut editor.game.camera_plays, CAMERA_PLAYS)
         .on_hover_text(
             "The camera opens while a built-in game runs, and a hand or a small bright light it \
@@ -118,6 +178,19 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
              clutter that stays dark. From the next game you start",
         );
 }
+
+/// The fold with how hard the games are and how they sound.
+pub const SOUND_FOLD: &str = "Difficulty and sound";
+/// The fold with playing through the camera and what the room scan adds.
+pub const CAMERA_FOLD: &str = "Camera and room";
+/// Holds the running game still.
+pub const HOLD: &str = "Pause";
+/// Lets it go on.
+pub const GO_ON: &str = "Go on";
+/// Ends the running game and opens the next with the same people.
+pub const NEXT_GAME: &str = "Next game";
+/// Does so although this one has a score.
+pub const NEXT_NOW: &str = "End this round and go on";
 
 /// Leaves the room scan's ledges and clutter out of the built-in games.
 pub const ONLY_SURFACES: &str = "Use only my surfaces";
@@ -232,135 +305,8 @@ fn difficulty_row(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
-/// Switches Game Mode (Spout) on from the launcher.
-pub const CONNECT_OWN_GAME: &str = "Connect your own game";
 /// The game sound effects' loudness.
 pub const SFX_VOLUME: &str = "Game sound volume";
-
-/// The narrowest a game's tile is drawn.
-const TILE: f32 = 200.0;
-
-/// The Arcade launcher: a tile for each built-in game with its Play button, then one for your
-/// own game over Spout, in as many columns as the panel has room for.
-fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    let tiles: Vec<Option<GameKind>> = GameKind::ALL
-        .into_iter()
-        .map(Some)
-        .chain(std::iter::once(None))
-        .collect();
-    let held = editor.game.pads.pads.iter();
-    let held = held.filter(|p| p.role.player().is_some()).count();
-    // One button stands out: the first game that everybody with a controller can play.
-    let suits = |kind: &GameKind| held <= usize::from(most_players(*kind));
-    let first = GameKind::ALL.into_iter().find(suits);
-    if held > 1 {
-        let room = editor.room_for_players();
-        ui.label(RichText::new(format!("Room for {room} on this wall")).small())
-            .on_hover_text(
-                "How many can play on your mapped surfaces without standing on each other. \
-                 More may join: it is only a little crowded",
-            );
-    }
-    let gap = ui.spacing().item_spacing.x;
-    let room = ui.available_width();
-    let columns = ((room + gap) / (TILE + gap)).floor().max(1.0);
-    let width = (room - gap * (columns - 1.0)) / columns;
-    for row in tiles.chunks(columns as usize) {
-        ui.horizontal_top(|ui| {
-            for game in row {
-                match *game {
-                    Some(kind) => {
-                        let players = Some(for_whom(kind, held));
-                        tile(ui, width, players, kind.blurb(), |ui| {
-                            play_button(ui, editor, actions, kind, first == Some(kind));
-                        });
-                    }
-                    None => tile(
-                        ui,
-                        width,
-                        None,
-                        "Unity or another engine, drawn on your walls over Spout.",
-                        |ui| connect_button(ui, editor),
-                    ),
-                }
-            }
-        });
-    }
-}
-
-/// How many can play `kind`, and how many of the `held` controllers that are on that means.
-fn for_whom(kind: GameKind, held: usize) -> String {
-    let most = usize::from(most_players(kind));
-    let players = kind.players();
-    match held {
-        0 => players.to_string(),
-        1 => format!("{players}. Your controller plays"),
-        n if n <= most => format!("{players}. All {n} of your controllers play"),
-        n => format!("{players}. {most} of your {n} controllers at a time"),
-    }
-}
-
-/// One game in the launcher, `width` across: the button that names it, who can play it and a
-/// line about it.
-fn tile(
-    ui: &mut egui::Ui,
-    width: f32,
-    players: Option<String>,
-    blurb: &str,
-    button: impl FnOnce(&mut egui::Ui),
-) {
-    const MARGIN: i8 = 8;
-    egui::Frame::new()
-        .fill(crate::theme::RAISED)
-        .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
-        .corner_radius(egui::CornerRadius::same(6))
-        .inner_margin(egui::Margin::same(MARGIN))
-        .show(ui, |ui| {
-            // The frame's margins and its line are part of the tile.
-            ui.set_width((width - 2.0 * f32::from(MARGIN) - 2.0).max(40.0));
-            ui.vertical(|ui| {
-                button(ui);
-                if let Some(players) = players {
-                    ui.label(RichText::new(players).small());
-                }
-                ui.label(RichText::new(blurb).weak().small());
-            });
-        });
-}
-
-fn play_button(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    actions: &mut Actions,
-    kind: GameKind,
-    stands_out: bool,
-) {
-    let button = if stands_out {
-        crate::theme::primary_button(ui, kind.play_label())
-    } else {
-        ui.button(kind.play_label())
-    };
-    if button.on_hover_text(kind.blurb()).clicked() {
-        // Starting it lets go of the keyboard focus, so Space and the arrows reach the game.
-        editor.open_room_game(kind);
-        if editor.open_outputs.is_empty() {
-            actions.open_placed_outputs = true;
-        }
-    }
-}
-
-fn connect_button(ui: &mut egui::Ui, editor: &mut Editor) {
-    let on = editor.project.game.enabled;
-    let resp = ui
-        .add_enabled(!on, egui::Button::new(CONNECT_OWN_GAME))
-        .on_hover_text("Show the picture your game sends over Spout across your surfaces")
-        .on_disabled_hover_text(
-            "Game Mode (Spout) is already on: switch it off under For game developers",
-        );
-    if resp.clicked() {
-        editor.toggle_game_mode(true);
-    }
-}
 
 /// How loud the game's sound effects are, beside whichever launcher or score shows.
 fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {

@@ -21,7 +21,7 @@ companion has looked for them.
 
 After a room scan the games know your real room too. Mote runs along your real shelves, and the ball
 of Room Breaker bounces on them on its way down. Whatever a game draws, it never lights clutter the
-scan found. Tick *Use only my surfaces* on the Game Mode card, then start the game again, to leave all
+scan found. Tick *Use only my surfaces* under *Camera and room* on the Game Mode card, then start the game again, to leave all
 of that out.
 
 ## Who plays?
@@ -70,7 +70,7 @@ are as near both get the point.
 When a player's controller goes away in the middle of a round, the game waits for it: see
 [Players and their controllers](players.md#when-a-players-controller-goes-away).
 
-Tick *Steer with the camera* on the Game Mode card to play with a hand or a small bright light the
+Tick *Steer with the camera* under *Camera and room* on the Game Mode card to play with a hand or a small bright light the
 camera sees. The camera only opens for a game when this is ticked. It moves your cursor once nothing
 else has for four seconds, and stops a second after it loses sight of you. A light plays from when it
 first moves, so a lamp in the room plays nothing. The card says so when hands cannot be followed on

@@ -314,6 +314,7 @@ mod lab_guard_tests;
 mod lab_pill_tests;
 mod lamp_placing_tests;
 mod lamp_tests;
+mod launcher_tests;
 mod layout_tests;
 mod library_menu_tests;
 mod live_safety_tests;

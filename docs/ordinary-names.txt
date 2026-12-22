@@ -284,6 +284,7 @@ By the hour
 Called
 Calm
 Calm corner alert
+Camera and room
 Camera awareness
 Camera busy
 Camera delay
@@ -548,6 +549,7 @@ Device
 Devices bar
 Digits
 Digits clock
+Difficulty and sound
 Dim
 Dim Lamp (25%)
 Dimmed & hatched
@@ -628,6 +630,7 @@ Enable or disable room grab-and-snap movement
 Enabled
 End Evening wind-down
 End hour
+End this round and go on
 End the game
 End the party
 ENDS
@@ -793,6 +796,7 @@ Glowing orb
 Go here next
 Go live anyway
 Go live now
+Go on
 Goes at
 Gold
 Good spot - take the photo
@@ -890,6 +894,7 @@ Import mapping...
 In a row
 In a stack
 In shadow / blocked
+In the game
 In the beam
 In this show
 In use
@@ -1219,6 +1224,7 @@ New zone name
 Newer docs online
 News
 Next
+Next game
 Next show
 Next: 3 · Finale
 Night
@@ -1446,6 +1452,7 @@ Play without saving
 Playful
 Playlist
 PlayStation controllers
+Plays on from where it was paused
 PM
 Point
 Pop out
@@ -2080,6 +2087,7 @@ Text size
 That lamp glows with the room's colour
 That lamp's brightness, of the room's
 That player's colour
+The arrows or WASD, and Space
 The camera
 The camera did not see
 The camera missed this side

@@ -14,6 +14,10 @@ use std::time::{Duration, Instant};
 
 #[path = "join.rs"]
 mod join;
+#[path = "game_people.rs"]
+mod people;
+
+pub use people::{GamePerson, Presence};
 
 /// Gone for less than this is a hiccup of the radio.
 const MISSED: Duration = Duration::from_millis(400);

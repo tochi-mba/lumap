@@ -3,12 +3,14 @@ use crate::editor::panels::steps::arcade_banner::{
     EXIT, MUTE_SFX, PAUSE, PAUSED_PILL, RESUME, START,
 };
 use crate::editor::panels::steps::game::{
-    CONNECT_OWN_GAME, DEV_SECTION, SPOUT_TOGGLE, START_NOW, STREAM_VISION,
+    CAMERA_FOLD, DEV_SECTION, SOUND_FOLD, SPOUT_TOGGLE, START_NOW, STREAM_VISION,
 };
 use crate::editor::panels::steps::game_dev_ui::{AUTO_SYNC, CLEAR_MONITOR, OSC_MONITOR};
+use crate::editor::panels::steps::game_films::Tile;
 use crate::editor::panels::steps::game_kit::{
     role_label, GAME_KIT, KIT_CLOSE, KIT_EXPORT, KIT_HDRP, KIT_TITLE,
 };
+use crate::editor::panels::steps::game_launcher::{tile_name, CONNECT_OWN_GAME};
 use crate::editor::panels::steps::locate_ui::{Status, LOCATE};
 use lumap_core::game::GAME_SOURCE_ID;
 use lumap_sources::{Frame, StaticSource};
@@ -114,6 +116,24 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_ki
     assert!(!h.state().editor.project.game.fallback_to_ambient);
 }
 
+/// The name of the tile of `kind`.
+fn tile(h: &Harness<'static, LumapApp>, kind: lumap_core::arcade::GameKind) -> String {
+    tile_name(&h.state().editor, Tile::Game(kind))
+}
+
+/// Chooses the tile of `kind` and presses Play.
+fn play(h: &mut Harness<'static, LumapApp>, kind: lumap_core::arcade::GameKind) {
+    let name = tile(h, kind);
+    click(h, &name);
+    click(h, kind.play_label());
+}
+
+/// Opens the fold called `title`, which takes a few frames.
+fn unfold(h: &mut Harness<'static, LumapApp>, title: &str) {
+    click(h, title);
+    h.run_steps(20);
+}
+
 /// Starts the game that asks who plays, with whoever is in.
 fn start_now(h: &mut Harness<'static, LumapApp>) {
     click(h, START_NOW);
@@ -149,7 +169,7 @@ fn the_game_card_plays_light_chase_from_its_own_tile() {
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
 
-    click(&mut h, GameKind::LightChase.play_label());
+    play(&mut h, GameKind::LightChase);
     assert_eq!(
         h.state().editor.builtin_game_kind(),
         Some(GameKind::LightChase)
@@ -177,7 +197,7 @@ fn the_game_card_plays_light_chase_from_its_own_tile() {
     assert!(h
         .query_by_label(GameKind::LightChase.play_label())
         .is_some());
-    assert!(h.query_by_label(PLAY_ROOM_BREAKER).is_some());
+    assert!(h.query_by_label(&tile(&h, GameKind::RoomBreaker)).is_some());
 }
 
 #[test]
@@ -191,6 +211,7 @@ fn a_game_leaves_the_camera_alone_until_it_is_chosen() {
         .start_room_game(lumap_core::arcade::GameKind::EchoTheRoom);
     h.step();
     assert!(!h.state().editor.camera_plays_game());
+    unfold(&mut h, CAMERA_FOLD);
     click(&mut h, CAMERA_PLAYS);
     assert!(h.state().editor.camera_plays_game());
     h.state_mut().editor.stop_builtin_game();
@@ -204,6 +225,8 @@ fn every_built_in_game_has_a_tile_that_plays_it() {
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
     for kind in GameKind::ALL {
+        let name = tile(&h, kind);
+        click(&mut h, &name);
         assert!(h.query_by_label(kind.play_label()).is_some(), "{kind:?}");
     }
     for kind in GameKind::ALL {
@@ -526,7 +549,7 @@ fn the_rounds_picker_starts_a_night_and_the_best_scores_can_be_cleared() {
     click(&mut h, ROUNDS);
     click(&mut h, "Party");
     assert_eq!(h.state().editor.game.night, NightMode::Party);
-    click(&mut h, GameKind::LightChase.play_label());
+    play(&mut h, GameKind::LightChase);
     let night = h.state().editor.builtin_game_hud().unwrap().night;
     assert_eq!(night.unwrap().round, 1);
 }
@@ -539,6 +562,7 @@ fn the_difficulty_picker_sets_how_hard_room_breaker_plays() {
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
     assert_eq!(h.state().editor.project.game.difficulty, Difficulty::Chill);
+    unfold(&mut h, SOUND_FOLD);
     click(&mut h, DIFFICULTY);
     click(&mut h, "Arcade");
     assert_eq!(h.state().editor.project.game.difficulty, Difficulty::Arcade);

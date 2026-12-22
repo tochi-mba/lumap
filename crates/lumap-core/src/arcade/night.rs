@@ -639,6 +639,11 @@ impl RoomGame for Night {
     fn paddle_x(&self) -> f32 {
         self.game.paddle_x()
     }
+    fn would_do(&self) -> ArcadeInput {
+        let mut input = self.game.would_do();
+        input.launch |= self.phase == Phase::Table;
+        input
+    }
     fn light(&self, player: usize) -> Option<[u8; 3]> {
         self.game.light(player)
     }
