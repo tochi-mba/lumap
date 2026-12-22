@@ -366,7 +366,7 @@ fn ctrl_k_finds_the_big_moment_and_fires_it_or_says_why_not() {
     // a slow machine cannot outlast it.
     let editor = &mut h.state_mut().editor;
     editor.moments = Asked::default();
-    editor.press_moment(None, Instant::now() + Duration::from_secs(60));
+    editor.press_moment(None, Instant::now() + Duration::from_mins(1));
     let asked = editor.moments.asked_at(&arcs);
     moment_from_the_palette(&mut h);
     the_palette_says(&mut h, "It is happening now. Press again when it is over.");
