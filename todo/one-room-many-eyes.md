@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: vision
 files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-vision/src/gestures.rs, crates/lumap-session/src/vision.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-session/src/state/game_input.rs]
-depends: [one-clock-for-all-cameras]
+depends: []
 added: 2026-12-15
 ---
-
 The owner's words: if one camera can see my hand and one cannot, the one that sees it must still
 track it; the same with a person. Three steps, each a change of its own: the world with one
 camera; the second camera; the readers, one at a time. Split it when you start.
@@ -138,9 +137,12 @@ and the sums behind this are in docs/plans/people-and-cameras.md.
 ## Added 2026-12-22 (todo review: as the code stands, UI/UX, safety, split; read from the code, not run)
 
 As the code stands. There is no `crates/lumap-vision/src/world/`. The clock half of it
-exists in `crates/lumap-session/src/vision_clock.rs` (`Sight`, `Track`, `WorldClock`), used
-only by its tests; see `one-clock-for-all-cameras`, and do not write a second `Sight` and
-`Track` in `lumap-vision` without deciding which is kept. `crates/lumap-session/src/eyes/`
+exists in `crates/lumap-session/src/vision_clock.rs` (`Sight`, `Track`, `WorldClock`), and
+`RoomClock` in `vision_room_clock.rs` feeds it: `take(&seen, &scan)` for each camera's
+`Vision::seen()`, then `lights(now)` and `hands(now)`. The echo test runs through it. The app
+does not call it yet: `watching.rs` gives each job to one camera, so step 2 is a second
+worker on the wall and a `RoomClock` for each projector, and step 3 moves the readers. Do not
+write a second `Sight` and `Track` in `lumap-vision` without deciding which is kept. `crates/lumap-session/src/eyes/`
 is a folder (`mod.rs`, `trust.rs`) and `crates/lumap-session/src/scan/eyes.rs` says which
 camera may place things on the wall. `map_hand_to_projector` is called from
 `crates/lumap-app/src/editor/live_hands.rs`. `ScanData::merged` is in
@@ -199,3 +201,5 @@ Split when taken (the to-do says three steps; the third is several changes).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a9a3b3e4a40d7892b): From one-clock-for-all-cameras, measured on the walk in vision_clock_tests.rs (0.12 s and 0.95 s cameras, 8 % of sights missing, a turn where only the slow camera sees, looked at 10 times a second): middle error 4 cm (limit 7), but worst twentieth 122 cm (limit 65), biggest sharp jump 80 cm (33) and biggest drawn jump 39 cm (13). So the handover limits of the plan are NOT met yet; the walk is not the plan's own, so repeat it in the drawn room before tuning. Only the middle error is held by a test.

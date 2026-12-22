@@ -35,6 +35,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - New look *Written in the steam*: a finger nobody has draws a heart, a smile and a flower on fogged glass, until the mist creeps back and it starts again.
 - New look *Two birds on a wire*: two small birds, far apart at dusk, shuffle together over half an hour until one falls asleep on the other.
 - New look *Colours you made up*: stare at the dot, and a grey picture turns to colour that is not there. For a plain pale wall.
+- With a slow camera, such as a phone, a torch is followed from its first moment: for the first second or so after the camera started its dot used to stay almost where it was.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.
