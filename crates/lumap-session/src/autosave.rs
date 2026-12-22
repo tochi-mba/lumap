@@ -61,13 +61,15 @@ pub fn write(project: &Project, auto: &Path, by: &str) -> Result<(), ProjectErro
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let tmp = dir.join(format!(".{name}.tmp-{by}"));
-    {
-        let mut f = std::fs::File::create(&tmp)?;
+    // This process is in the name too: a live show writes into another lumap's autosave under
+    // that one's id (`save_keeping_mark`), and the two must never write one temporary file.
+    let tmp = dir.join(format!(".{name}.tmp-{}-{by}", std::process::id()));
+    let written = std::fs::File::create(&tmp).and_then(|mut f| {
         f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-    }
-    if let Err(e) = std::fs::rename(&tmp, auto) {
+        f.sync_all()
+    });
+    if let Err(e) = written.and_then(|()| std::fs::rename(&tmp, auto)) {
+        // Half a file on a full disk goes too: it would only take room.
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());
     }

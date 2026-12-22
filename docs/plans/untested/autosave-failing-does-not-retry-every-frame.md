@@ -59,3 +59,54 @@ folder that cannot be written, which is the fault the to-do names.
 
 The card with its two buttons and its UI test, two windows sharing one copy in `safety-copies`, and
 `docs/get-started/files.md`. `site/docs` needs `cargo xtask docs`: `troubleshooting.md` changed.
+
+## Second reading 2026-12-22
+
+Read only: nothing was compiled or run, also not the changes below. This section replaces
+"Least sure of" where the two differ.
+
+Checked: every delete and overwrite of an autosave or a safety copy, the retry timer, recovery,
+the show-mode paths, the words, the changed and the new tests, the platform rule.
+
+Fixed:
+
+- `Editor::wrote_autosave` no longer counts the copy beside the show with the same mark as this
+  editor's, and the copy it brought back is its own only while it holds exactly what was brought
+  back (`autosave_adopted` keeps the text, not the mark). A lumap still running that wrote it later
+  keeps its newer work: beside the show it is set aside, in `safety-copies` it is left alone.
+  So an older copy beside the show is offered once more at the next open. `write_kept` takes the
+  text again after it wrote the live changes into a copy that was brought back.
+- Another window's copy that the folder will not let go (a read-only folder) no longer stops this
+  editor's copy: it goes to `safety-copies`, and `write_safety_copy` never writes over the other.
+- The temporary file has the process in its name, and a half-written one on a full disk is removed.
+- Copies given up or saved are removed in both places (`own_copies`): an older one beside the show
+  was left and offered again after *Quit without saving*.
+- The status bar said "kept, not saved yet" while nothing could be written; it says "not saved,
+  not kept".
+- The new log lines and the words of a failed Save name no folder.
+- `held_by_another_program` has a pure part tested for Windows on every platform; the time limits in
+  `project/save.rs` tests are 700 ms (three tries take 750); the read-only test says when it skips;
+  `save_load_autosave_round_trip` also checks that the copy holds the work.
+
+Not decided by reading:
+
+- Every write here is on the draw thread, in a show too (`autosave_now`, `write_kept`): a slow or
+  vanished network folder can hold the picture for as long as the system takes to answer. A failing
+  folder now costs two writes where it cost one. `files-written-off-the-draw-thread` is the answer.
+- `write_kept` puts the live settings into another window's copy too, as it did beside the show: it
+  reads, changes and writes it whole, so a write by that window in between is lost until its next.
+- How `safety-copies` finds its show (on the to-do).
+
+For the lane, in this order:
+
+1. `cargo clippy -p lumap-core -p lumap-sources -p lumap-session --all-features --all-targets -- -D warnings`
+2. `cargo nextest run -p lumap-session --all-features --no-fail-fast -E 'test(/safety_copy|autosave|two_windows|save_as|keep|private_here|takes|unused|versions/)'`
+3. `cargo nextest run -p lumap-core --all-features -E 'test(/project::save/)'` and
+   `cargo nextest run -p lumap-sources --all-features -E 'test(/sharing_violation/)'`
+4. `cargo clippy -p lumap-app --all-targets -- -D warnings`, its `autosave_tests`, then
+   `cargo xtask docs` (`troubleshooting.md` changed and `site/` was not rebuilt).
+
+Most likely not to compile: the loop in `keep.rs` `write_kept` (assigns `autosave_adopted` while the
+closure `put_into` borrows `self.project`; it is also 98 lines of the 100 clippy allows);
+`write_safety_copy` in `safety_copy.rs`; `make_way_for_autosave`'s new argument.
+Run the read-only test once as an ordinary user: as root it skips the part that matters.

@@ -36,6 +36,10 @@ Done looks like:
 - Two windows on one show in an unwritable folder share one file in `safety-copies`: the
   second window is told its work is not kept anywhere. Give each editor its own name there
   or set the other's aside as `keep_aside` does beside the show.
+- From the second reading (2026-12-22): a copy in `safety-copies` is found by the path the show
+  was opened by. A folder moved, or opened by another spelling or drive letter, does not find it
+  (it stays on the disk, never offered), and another stick with the same letter, folder and file
+  name is offered it. Keep the show's place or id in the copy and look it up by that.
 - Docs: `docs/get-started/files.md` (troubleshooting.md is done); screenshots if the card
   shows in one.
 

@@ -665,14 +665,14 @@ impl Editor {
     pub(super) fn autosave_now(&mut self) {
         let Some(path) = &self.path else { return };
         let auto = crate::autosave::autosave_path(path);
-        if self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto) {
+        let now = std::time::Instant::now();
+        if self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto, now) {
             return;
         }
         if !self.settle_private().safe {
             self.status = format!("autosave failed: {}", super::private_here::NOT_SAFE_YET);
             return;
         }
-        let now = std::time::Instant::now();
         let file = self.for_the_file(&self.project);
         match self.write_safety_copy(&file, &auto, now) {
             Ok(written) => {

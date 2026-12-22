@@ -74,7 +74,7 @@ pub fn save_words(path: &Path, e: &ProjectError) -> String {
                 "{} could not be saved: the file is in use by another program (often OneDrive \
                  or an antivirus), or its folder cannot be written. Wait a moment and press \
                  Save again, or save somewhere else. ({io})",
-                path.display()
+                path.file_name().unwrap_or_default().to_string_lossy()
             )
         }
         _ => e.to_string(),
@@ -147,14 +147,21 @@ impl Editor {
         if self.safety.as_ref().is_some_and(|t| t.beside != beside) {
             self.safety = None;
         }
-        let waiting = self.safety.as_ref().is_some_and(|t| now < t.retry_at);
-        if !waiting {
-            match autosave::write(file, beside, &self.autosave_id) {
+        if !self.waits_to_retry(beside, now) {
+            // Another window's copy that would not move is never written over (an untitled
+            // show has no such place, `make_way_for_autosave`).
+            let theirs = self.path.is_some() && beside.is_file() && !self.wrote_autosave(beside);
+            let written = if theirs {
+                Err("another window's copy is there and cannot be moved".to_string())
+            } else {
+                autosave::write(file, beside, &self.autosave_id).map_err(|e| e.to_string())
+            };
+            match written {
                 Ok(()) => {
                     self.safety_copy_works();
                     return Ok(beside.to_path_buf());
                 }
-                Err(e) => self.safety_copy_failed(beside, e.to_string(), now),
+                Err(why) => self.safety_copy_failed(beside, why, now),
             }
         }
         let kept = self.keep_in_own_folder(file);
@@ -169,6 +176,13 @@ impl Editor {
         kept.ok_or_else(|| trouble.notice())
     }
 
+    /// True while `beside` failed and is not to be tried again yet at `now`.
+    pub(super) fn waits_to_retry(&self, beside: &Path, now: Instant) -> bool {
+        self.safety
+            .as_ref()
+            .is_some_and(|t| t.beside == beside && now < t.retry_at)
+    }
+
     /// The show's folder failed: counts it and sets the wait, with one line in the log when it
     /// starts and one when the wait has reached its longest.
     fn safety_copy_failed(&mut self, beside: &Path, why: String, now: Instant) {
@@ -176,8 +190,7 @@ impl Editor {
             log::warn!(
                 event = lumap_core::flight::AUTOSAVE_FAILED,
                 why = why.as_str();
-                "the safety copy {} cannot be written: {why}",
-                beside.display()
+                "the safety copy beside the show cannot be written: {why}"
             );
             Trouble {
                 beside: beside.to_path_buf(),
@@ -193,8 +206,8 @@ impl Editor {
         let wait = trouble.backoff.step();
         if wait == LONGEST_RETRY && before != Some(LONGEST_RETRY) {
             log::warn!(
-                "the safety copy {} still cannot be written; tried every {} minutes from now",
-                beside.display(),
+                "the safety copy beside the show still cannot be written; tried every {} minutes \
+                 from now",
                 LONGEST_RETRY.as_secs() / 60
             );
         }
@@ -206,18 +219,18 @@ impl Editor {
     /// The show's folder took the copy: the one in lumap's own folder is done with, and the
     /// notice goes by itself.
     fn safety_copy_works(&mut self) {
-        let Some(trouble) = self.safety.take() else {
+        if self.safety.take().is_none() {
             return;
-        };
-        if let Some(kept) = trouble.kept_in {
-            if self.recovery.as_ref() != Some(&kept) && self.wrote_autosave(&kept) {
+        }
+        // Asked of the disk and not of the trouble: one written earlier is there still when a
+        // later try in that folder failed too.
+        let kept = self.path.as_deref().and_then(autosave::fallback_path);
+        if let Some(kept) = kept.filter(|k| self.recovery.as_ref() != Some(k)) {
+            if self.wrote_autosave(&kept) {
                 autosave::remove(&kept);
             }
         }
-        log::info!(
-            "the safety copy {} can be written again",
-            trouble.beside.display()
-        );
+        log::info!("the safety copy beside the show can be written again");
         if !self.show_mode {
             self.status = SAVED_AGAIN.into();
         }
@@ -235,7 +248,7 @@ impl Editor {
         match autosave::write(file, &kept, &self.autosave_id) {
             Ok(()) => Some(kept),
             Err(e) => {
-                log::debug!("the safety copy {} was not written: {e}", kept.display());
+                log::debug!("the safety copy in lumap's own folder was not written: {e}");
                 None
             }
         }

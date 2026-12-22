@@ -283,7 +283,11 @@ fn save_load_autosave_round_trip() {
         "{}",
         bad.status
     );
+    let kept = autosave::fallback_path(bad.path.as_deref().unwrap()).unwrap();
+    assert_eq!(bad.autosaved.as_ref(), Some(&kept));
+    assert_eq!(Project::load(&kept).unwrap().name, bad.project.name);
     bad.drop_autosave();
+    assert!(!kept.exists());
 }
 
 #[test]

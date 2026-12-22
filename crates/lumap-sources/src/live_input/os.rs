@@ -15,10 +15,14 @@ pub fn open_in_file_manager(dir: &std::path::Path) {
 /// elsewhere, so it is false there.
 #[must_use]
 pub fn held_by_another_program(e: &std::io::Error) -> bool {
+    says_held(host_platform(), e.raw_os_error())
+}
+
+/// [`held_by_another_program`] for the system's error number `code` on `platform`.
+fn says_held(platform: HostPlatform, code: Option<i32>) -> bool {
     const SHARING_VIOLATION: i32 = 32;
     const LOCK_VIOLATION: i32 = 33;
-    host_platform() == HostPlatform::Windows
-        && matches!(e.raw_os_error(), Some(SHARING_VIOLATION | LOCK_VIOLATION))
+    platform == HostPlatform::Windows && matches!(code, Some(SHARING_VIOLATION | LOCK_VIOLATION))
 }
 
 /// Formats `path` (and an optional `#fragment`) as a `file://` URL suitable for opening in a
@@ -731,13 +735,22 @@ mod tests {
 
     #[test]
     fn a_sharing_violation_is_told_apart_on_windows_only() {
-        let windows = host_platform() == HostPlatform::Windows;
         for code in [32, 33] {
+            assert!(says_held(HostPlatform::Windows, Some(code)));
+            for other in [
+                HostPlatform::Linux,
+                HostPlatform::MacOs,
+                HostPlatform::Other,
+            ] {
+                assert!(!says_held(other, Some(code)));
+            }
             let e = std::io::Error::from_raw_os_error(code);
+            let windows = host_platform() == HostPlatform::Windows;
             assert_eq!(held_by_another_program(&e), windows);
         }
-        let denied = std::io::Error::from_raw_os_error(5);
-        assert!(!held_by_another_program(&denied));
+        for other in [Some(5), Some(31), Some(34), None] {
+            assert!(!says_held(HostPlatform::Windows, other));
+        }
     }
 
     #[test]

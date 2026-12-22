@@ -195,8 +195,8 @@ pub struct Editor {
     pub autosaved: Option<PathBuf>,
     /// The id this editor marks its autosaves with (see `autosave::writer_id`).
     pub autosave_id: String,
-    /// The autosave this editor brought back, with the mark it had then: its own to delete
-    /// once saved, unless another editor has written over it since.
+    /// The autosave this editor brought back, with all it held then: its own to delete once
+    /// saved, unless anybody has written over it since.
     pub autosave_adopted: Option<(PathBuf, Option<String>)>,
     /// True while this editor's autosave waits because another window's is in its place and
     /// could not be set aside (said once on the status line).

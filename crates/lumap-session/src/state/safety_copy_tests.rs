@@ -207,6 +207,8 @@ fn a_read_only_folder_keeps_the_copy_in_lumaps_own_folder() {
         assert_eq!(e.autosaved.as_ref(), Some(&kept));
         assert_eq!(autosave::recoverable(&path), Some(kept));
         assert!(e.status.starts_with(CANNOT), "{}", e.status);
+    } else {
+        eprintln!("skipping the read-only folder: this user (an administrator) may write in it");
     }
     e.drop_autosave();
 }
@@ -230,7 +232,7 @@ fn a_save_that_is_refused_says_what_to_do() {
 }
 
 #[test]
-fn work_brought_back_from_lumaps_own_folder_leaves_one_copy_and_none_after_a_save() {
+fn work_brought_back_from_lumaps_own_folder_leaves_the_copy_beside_the_show_aside() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("show.lumap.toml");
     demo_project().save(&path).unwrap();
@@ -249,14 +251,70 @@ fn work_brought_back_from_lumaps_own_folder_leaves_one_copy_and_none_after_a_sav
     e.offer_recovery(autosave::recoverable(&path).unwrap());
     assert!(e.recover());
     assert_eq!(e.project.name, "later");
-    // The folder can be written again: the one copy is beside the show, in place of the older.
+    // The folder can be written again: this editor's copy is beside the show, and the one that
+    // was there is set aside, as the lumap that wrote it may have written it since.
     assert!(e.maybe_autosave(Instant::now() + Duration::from_mins(1)));
     assert_eq!(e.autosaved.as_ref(), Some(&beside));
     assert_eq!(Project::load(&beside).unwrap().name, "later");
     assert!(!kept.exists(), "not offered again as older work");
-    assert!(autosave::other_paths(&path).all(|p| !p.exists()));
+    let aside = autosave::other_path(&path, 1);
+    assert_eq!(Project::load(&aside).unwrap().name, "older");
     e.save().unwrap();
-    assert_eq!(autosave::recoverable(&path), None);
+    assert!(!beside.exists());
+    assert_eq!(autosave::recoverable(&path), Some(aside));
+}
+
+#[test]
+fn newer_work_of_a_lumap_still_running_is_never_written_over_or_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("show.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let beside = autosave::autosave_path(&path);
+    let kept = autosave::fallback_path(&path).unwrap();
+    let mut theirs = demo_project();
+    theirs.name = "theirs".into();
+    autosave::write(&theirs, &kept, "still running").unwrap();
+    let mut e = Editor::open(&path).unwrap();
+    e.offer_recovery(kept.clone());
+    assert!(e.recover());
+    assert!(
+        e.wrote_autosave(&kept),
+        "unchanged since: all of it is here"
+    );
+
+    // The lumap that wrote it goes on, in both places.
+    theirs.name = "theirs, newer".into();
+    autosave::write(&theirs, &kept, "still running").unwrap();
+    autosave::write(&theirs, &beside, "still running").unwrap();
+    assert!(!e.wrote_autosave(&kept) && !e.wrote_autosave(&beside));
+    assert!(e.maybe_autosave(Instant::now() + Duration::from_mins(1)));
+    e.save().unwrap();
+    let aside = autosave::other_path(&path, 1);
+    for theirs in [&kept, &aside] {
+        assert_eq!(Project::load(theirs).unwrap().name, "theirs, newer");
+    }
+    std::fs::remove_file(&kept).unwrap();
+}
+
+#[test]
+fn another_windows_copy_that_would_not_move_is_kept_and_this_ones_goes_to_lumaps_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("show.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let beside = autosave::autosave_path(&path);
+    autosave::write(&demo_project(), &beside, "another lumap").unwrap();
+    let bytes = std::fs::read(&beside).unwrap();
+    let mut e = Editor::open(&path).unwrap();
+    assert!(e.edit(|p| p.name = "mine".into()));
+    // What is written once the folder refused to move it.
+    let file = e.project.clone();
+    let went = e.write_safety_copy(&file, &beside, Instant::now()).unwrap();
+    assert_eq!(Some(&went), autosave::fallback_path(&path).as_ref());
+    assert_eq!(Project::load(&went).unwrap().name, "mine");
+    assert_eq!(std::fs::read(&beside).unwrap(), bytes, "not written over");
+    e.drop_autosave();
+    assert!(!went.exists(), "given up, wherever it was kept");
+    assert_eq!(std::fs::read(&beside).unwrap(), bytes);
 }
 
 #[test]

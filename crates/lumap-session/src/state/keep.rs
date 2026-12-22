@@ -168,8 +168,19 @@ impl Editor {
         // Edits nobody has saved wait in the autosave: bringing them back must not turn the
         // projector back to how it was before the show.
         for auto in crate::autosave::written_places(&path).filter(|a| a.is_file()) {
-            if let Err(e) = put_into(&auto) {
-                log::warn!("what was changed live is not in the autosave: {e}");
+            let brought_back = self
+                .autosave_adopted
+                .as_ref()
+                .is_some_and(|(adopted, _)| *adopted == auto)
+                && self.wrote_autosave(&auto);
+            match put_into(&auto) {
+                // Still the work this editor brought back, now with what was changed live.
+                Ok(_) if brought_back => {
+                    let holds = std::fs::read_to_string(&auto).ok();
+                    self.autosave_adopted = Some((auto, holds));
+                }
+                Ok(_) => {}
+                Err(e) => log::warn!("what was changed live is not in the autosave: {e}"),
             }
         }
         match written {

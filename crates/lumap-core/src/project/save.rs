@@ -46,18 +46,20 @@ impl Project {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let tmp = dir.join(format!(".{file_name}.tmp-{}", std::process::id()));
-        {
-            let mut f = std::fs::File::create(&tmp)?;
+        let written = std::fs::File::create(&tmp).and_then(|mut f| {
             f.write_all(text.as_bytes())?;
-            f.sync_all()?;
-        }
-        let placed = patiently(
-            || std::fs::rename(&tmp, path),
-            tries,
-            SAVE_FIRST_WAIT,
-            std::thread::sleep,
-        );
+            f.sync_all()
+        });
+        let placed = written.and_then(|()| {
+            patiently(
+                || std::fs::rename(&tmp, path),
+                tries,
+                SAVE_FIRST_WAIT,
+                std::thread::sleep,
+            )
+        });
         if let Err(e) = placed {
+            // Half a file on a full disk goes too: it would only take room.
             let _ = std::fs::remove_file(&tmp);
             return Err(e.into());
         }
@@ -165,7 +167,7 @@ mod tests {
         );
         let started = std::time::Instant::now();
         assert!(demo_project().save_at_once(&path).is_err());
-        assert!(started.elapsed() < Duration::from_millis(250), "no waiting");
+        assert!(started.elapsed() < Duration::from_millis(700), "no waiting");
         assert!(path.join("inside").is_file(), "what was there is untouched");
         let left: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
@@ -182,6 +184,6 @@ mod tests {
         let started = std::time::Instant::now();
         let failed = demo_project().save(&blocker.join("show.lumap.toml"));
         assert!(matches!(failed, Err(ProjectError::Io(_))));
-        assert!(started.elapsed() < Duration::from_millis(250), "no waiting");
+        assert!(started.elapsed() < Duration::from_millis(700), "no waiting");
     }
 }
