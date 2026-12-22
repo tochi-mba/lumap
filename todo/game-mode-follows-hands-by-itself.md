@@ -27,3 +27,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, crew4-game-mode-follows-hands-by-itself): Written 2026-12-22, not built or run: see docs/plans/untested/game-mode-follows-hands-by-itself.md

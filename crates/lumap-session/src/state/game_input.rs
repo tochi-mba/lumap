@@ -206,6 +206,19 @@ impl Editor {
         self.game.camera_plays && self.builtin_game_active()
     }
 
+    /// Whether a game of one's own is to be told where the hands are that the camera sees: Game
+    /// Mode is on with its box ticked, and the messages have somewhere to go. A built-in game
+    /// hears nothing of them this way.
+    #[must_use]
+    pub fn game_hears_hands(&self) -> bool {
+        let game = &self.project.game;
+        game.enabled
+            && game.stream_vision
+            && game.osc_port != 0
+            && !self.builtin_game_active()
+            && self.game_messages_may_go()
+    }
+
     /// The camera saw a hand or a light at `at` on the stage (across and down, 0 to 1) at
     /// `when`: the running game's pointer until it is a second old.
     pub fn camera_points(&mut self, at: [f32; 2], when: Instant) {
@@ -329,6 +342,25 @@ mod tests {
     use super::*;
     use crate::scan::leaning_scan;
     use lumap_core::project::demo_project;
+
+    #[test]
+    fn a_game_of_ones_own_hears_hands_while_they_can_be_sent_to_it() {
+        let mut e = Editor::new(demo_project(), None);
+        assert!(!e.game_hears_hands(), "Game Mode is off");
+        e.project.game.enabled = true;
+        assert!(e.game_hears_hands());
+        e.project.game.osc_port = 0;
+        assert!(!e.game_hears_hands(), "nowhere to send them");
+        e.project.game.osc_port = 9001;
+        e.project.game.osc_host = "192.0.2.7".into();
+        assert!(!e.game_hears_hands(), "nobody said yes to that computer");
+        e.project.game.osc_host = lumap_core::game::DEFAULT_OSC_HOST.into();
+        e.project.game.stream_vision = false;
+        assert!(!e.game_hears_hands(), "the box is not ticked");
+        e.project.game.stream_vision = true;
+        e.launch_builtin_game();
+        assert!(!e.game_hears_hands(), "a built-in game plays");
+    }
 
     #[test]
     fn two_controls_split_only_when_used_together() {

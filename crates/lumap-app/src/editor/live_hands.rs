@@ -47,6 +47,9 @@ pub(super) struct HandsAtWork {
     /// Where on the wall a hand is matters to what follows it, or to somebody who only tries
     /// their hands. A sign needs no place.
     pub(super) wall_matters: bool,
+    /// Hands at the wall's camera are followed for a game of one's own and for nothing else in
+    /// the show: they are sent to it, and nothing here moves, starts or answers for them.
+    pub(super) only_sent: bool,
     /// The line that is told of the hand.
     line: SteadyLine,
     /// Sets the camera for a quick hand, and gives it back.
@@ -107,15 +110,29 @@ impl LumapApp {
         open || (self.editor.hands.trying && makes_one)
     }
 
-    /// The report `seen` as the show hears it: without the hands somebody only tries.
+    /// The report `seen` as the show hears it: without the hands somebody only tries, and
+    /// without those that are followed only to be sent to a game.
     pub(super) fn for_the_show<'a>(&self, seen: &'a Seen) -> Cow<'a, Seen> {
-        if !self.editor.hands.trying {
-            return Cow::Borrowed(seen);
+        if self.only_for_a_game(seen) {
+            return without_hands(seen);
         }
-        let mut seen = seen.clone();
-        seen.hands.clear();
-        seen.gestures.clear();
-        Cow::Owned(seen)
+        self.for_the_game(seen)
+    }
+
+    /// The report `seen` as a game of one's own hears it: without the hands somebody only tries.
+    pub(super) fn for_the_game<'a>(&self, seen: &'a Seen) -> Cow<'a, Seen> {
+        if self.editor.hands.trying {
+            without_hands(seen)
+        } else {
+            Cow::Borrowed(seen)
+        }
+    }
+
+    /// Whether the hands in `seen` are followed only to be sent to a game. The hand that draws
+    /// at the desk's own camera never is.
+    fn only_for_a_game(&self, seen: &Seen) -> bool {
+        let desk = self.live.desk.as_ref().map(Vision::camera);
+        self.live.hands.only_sent && desk != Some(seen.camera.as_str())
     }
 
     /// The signs of the hand at the wall's camera, as the person who makes them means them. A
@@ -156,7 +173,7 @@ impl LumapApp {
     pub(super) fn hand_cursor(&mut self, seen: &Seen) {
         self.editor.hand_cursor.clear();
         self.editor.hands.tried.clear();
-        if !self.allow_hand_cursor(seen) {
+        if self.only_for_a_game(seen) || !self.allow_hand_cursor(seen) {
             self.release_grab_of(&seen.camera);
             return;
         }
@@ -490,6 +507,14 @@ impl LumapApp {
             }
         }
     }
+}
+
+/// The report `seen` with no hand in it.
+fn without_hands(seen: &Seen) -> Cow<'_, Seen> {
+    let mut seen = seen.clone();
+    seen.hands.clear();
+    seen.gestures.clear();
+    Cow::Owned(seen)
 }
 
 /// Whether the show's camera faces the people whose hands it sees, rather than the wall from

@@ -3,7 +3,12 @@
 //! OSC monitor.
 
 use super::super::super::Editor;
+use super::super::camera_pill::TURN_ON;
+use super::super::shell::Workspace;
+use super::super::{Actions, PanelState};
+use super::try_hand::{small_door, FOLLOW};
 use eframe::egui::{self, RichText};
+use lumap_session::hand_sight::HandSight;
 use lumap_session::state::game_dev::OscDir;
 use std::time::Instant;
 
@@ -17,6 +22,51 @@ pub const CHECK_MY_GAME: &str = "Check my game";
 pub const OSC_MONITOR: &str = "OSC monitor";
 /// Forgets the monitor's lines.
 pub const CLEAR_MONITOR: &str = "Clear OSC monitor";
+
+/// Opens Rig, where a camera is chosen.
+pub const CHOOSE_CAMERA: &str = "Choose a camera in Rig";
+
+/// Under the box that sends the game what the camera sees: whether hands are followed for it,
+/// or why not, with the button that mends it. Nothing shows while none are to be sent.
+pub fn hands_state(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    if !editor.game_hears_hands() {
+        return;
+    }
+    let Some(sight) = state.try_hand.news.as_ref().map(|n| n.sight.clone()) else {
+        return;
+    };
+    let say = |ui: &mut egui::Ui, words: String| {
+        ui.label(RichText::new(words).weak().small());
+    };
+    if state.camera_busy {
+        say(ui, "The camera is off, so no hand is sent.".into());
+        actions.camera_busy_toggle |= ui.button(TURN_ON).clicked();
+    } else if editor.hands.off {
+        say(ui, "Following hands is switched off.".into());
+        if ui.button(FOLLOW).clicked() {
+            editor.hands.off = false;
+        }
+    } else if sight.good() > 0 || sight == HandSight::NoHand {
+        say(ui, format!("Following hands. {}", sight.words()));
+    } else {
+        say(ui, sight.words());
+        match sight {
+            HandSight::NoCamera => {
+                if ui.button(CHOOSE_CAMERA).clicked() {
+                    state.workspace = Workspace::Rig;
+                }
+            }
+            // The window says what is missing and where to get it.
+            HandSight::Missing(_) => small_door(ui),
+            _ => {}
+        }
+    }
+}
 
 /// A menu of the Spout senders a running receiver has seen; picking one makes it the sender.
 /// Nothing shows when none were seen (no receiver open, or not on Windows).

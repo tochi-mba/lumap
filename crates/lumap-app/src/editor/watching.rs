@@ -115,10 +115,14 @@ impl LumapApp {
         let signs = gesture_mapped || learning || self.editor.rules_need_hands();
         let points = game_camera || companion_vision;
         let draws = hand_paint || self.canvas.hands_map;
-        self.live.hands.wall_matters = draws || !(signs || points);
-        let hands =
+        let used =
             (hand_paint && desk.is_none()) || trying || self.canvas.hands_map || signs || points;
-        let hands = hands && !off;
+        // A game of one's own is told where hands are. When nothing else follows them, that is
+        // all they do: see `LumapApp::for_the_show`.
+        let only_sent = !off && !used && self.editor.game_hears_hands();
+        self.live.hands.only_sent = only_sent;
+        self.live.hands.wall_matters = draws || !(signs || points || only_sent);
+        let hands = (used || only_sent) && !off;
         self.live.hands.wanted = hands || desk.is_some();
         let spot = spot || game_vision || companion_vision;
         let presence = presence && people.is_none();
@@ -239,7 +243,7 @@ impl LumapApp {
         if self.editor.hand_cursor.is_empty() || self.desk_holds_a_corner() {
             self.desk_cursor(now);
         }
-        let heard = self.for_the_show(&seen);
+        let heard = self.for_the_game(&seen);
         self.stream_game_vision(&heard);
         super::live_camera::presence_reading(&seen, presence, now)
     }

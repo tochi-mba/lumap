@@ -453,3 +453,81 @@ fn a_fist_wipes_nothing_while_hands_are_only_tried() {
     }
     assert!(!app.editor.can_bring_paint_back());
 }
+
+/// Runs the app's own look through its cameras until `done`, its worker finding a closed fist
+/// whenever it is asked to look for hands.
+fn with_a_fist_until(app: &mut LumapApp, done: impl Fn(&LumapApp) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !done(app) {
+        assert!(Instant::now() < deadline, "it never came");
+        if let Some(worker) = &app.vision {
+            let shared = worker.shared();
+            let asked = shared.wants.lock().unwrap().hands;
+            let now = Instant::now();
+            let doing = (
+                asked.then_some(Shape::Fist),
+                START,
+                f64::from(u8::from(asked)),
+            );
+            *shared.seen.lock().unwrap() = Seen {
+                at: Some(now),
+                changed: Some(now),
+                ..report(worker.camera(), 1.0, doing, Gesture::Fist)
+            };
+        }
+        app.tick_vision(Instant::now());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_hand_followed_only_for_a_game_does_nothing_in_a_live_show() {
+    let _settings = crate::editor::ui_tests::settings_guard();
+    let camera = "Webcam (only for a game test)";
+    let (mut app, _) = by_a_corner(camera);
+    let fake = FakeCamera::stepped(
+        vec![CameraInfo::new(camera, camera)],
+        Arc::new(|_| lumap_sources::Frame::solid(64, 36, [90, 90, 90, 255])),
+    );
+    app.camera = listed(CameraHub::new(Arc::new(fake)));
+    app.editor.project.camera.device = camera.into();
+    app.canvas.hands_map = false;
+    app.editor.project.game.enabled = true;
+    app.editor.show_mode = true;
+    let hand_at_the_wall = |app: &LumapApp| {
+        let seen = app.vision.as_ref().map(Vision::seen);
+        seen.filter(|s| !s.hands.is_empty())
+    };
+    with_a_fist_until(&mut app, |a| {
+        a.live.hands.wanted && hand_at_the_wall(a).is_some()
+    });
+    app.tick_vision(Instant::now());
+    // The menus, the pieces that can be grabbed and the room's presence all read this.
+    assert!(app.editor.hand_cursor.is_empty());
+    let held = |app: &LumapApp| {
+        let signs = app.live.previous.iter();
+        signs.filter(|e| e.value >= PRESS_AT).count()
+    };
+    assert_eq!(held(&app), 0, "no sign is heard");
+    // The companion and the fist that wipes go by this; the game by the other.
+    let seen = hand_at_the_wall(&app).unwrap();
+    let show = app.for_the_show(&seen);
+    assert!(show.hands.is_empty() && show.gestures.is_empty());
+    assert_eq!(app.for_the_game(&seen).hands.len(), 1);
+
+    // Something else in the show follows hands: then the same hand is heard there too.
+    app.canvas.hands_map = true;
+    with_a_fist_until(&mut app, |a| !a.editor.hand_cursor.is_empty());
+    assert_eq!(held(&app), 1);
+}
+
+#[test]
+fn a_fist_followed_only_for_a_game_wipes_no_paint() {
+    let mut app = painted("paint-game-fist");
+    app.live.hands.only_sent = true;
+    for i in 0..30 {
+        fist(&mut app, f64::from(i) * 0.1, true);
+    }
+    assert!(!app.editor.can_bring_paint_back());
+    assert_eq!(app.editor.hands.wiping, None);
+}

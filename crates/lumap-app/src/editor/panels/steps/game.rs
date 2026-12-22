@@ -38,7 +38,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     ui.add_space(6.0);
     ui.separator();
     ui.add_space(4.0);
-    external_section(ui, editor, state);
+    external_section(ui, editor, state, actions);
 }
 
 /// The built-in games' launcher and, while one plays, its controls and live score.
@@ -422,7 +422,12 @@ pub const SPOUT_TOGGLE: &str = "Show a game's picture on the walls (Spout)";
 pub const STREAM_VISION: &str = "Send what the camera sees to the game (OSC)";
 
 /// External game engines (Unity and the like): one plain line, then the controls in a fold.
-fn external_section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
+fn external_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     ui.label(
         RichText::new(
             "Making your own game or picture in Unity, TouchDesigner or another program? It can \
@@ -433,13 +438,18 @@ fn external_section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelSta
     );
     let mode = state.ui_mode;
     super::super::studio_section(ui, "game-developers", DEV_SECTION, mode, |ui| {
-        external_body(ui, editor, state);
+        external_body(ui, editor, state, actions);
     });
 }
 
 /// External game engine (Unity / Godot over Spout, the Complete Game Kit, Vision OSC) controls.
 #[allow(clippy::too_many_lines)]
-fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
+fn external_body(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     let standing = editor.game_standing();
     let cfg = editor.project.game.clone();
     let mut enabled = cfg.enabled;
@@ -596,6 +606,7 @@ fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState)
     {
         editor.game_settings(|g| g.stream_vision = stream_vision);
     }
+    super::game_dev_ui::hands_state(ui, editor, state, actions);
     super::smart_home_calls::game_notice(ui, editor);
     super::game_dev_ui::monitor(ui, editor);
 }

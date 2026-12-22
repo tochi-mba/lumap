@@ -81,7 +81,7 @@ Places run from 0 to 1, from the left and from the bottom, as TouchDesigner coun
 | `pointer0_x`, `pointer0_y`, `pointer0_aiming`, `pointer0_trigger` | Where the first controller points | A controller that can feel how it is turned |
 | `light_x`, `light_y`, `light_strength`, `light_seen` | The brightest moving light, such as a torch | A camera |
 | `zone_door`, `touch_door` | Movement in the zone called `door`, and 1 while somebody stays in it | A camera and a [zone](../interactive/zones-and-gestures.md) that you drew |
-| `hand0_x`, `hand0_y`, `hand0_pinch`, `hand0_seen` | The first hand; the second is `hand1` | A camera, and the step below |
+| `hand0_x`, `hand0_y`, `hand0_pinch`, `hand0_seen` | The first hand; the second is `hand1` | A camera that sees the hand |
 | `phone_steer`, `phone_pointer`, `phone_launch`, `phone_restart` | The phone's game pad; the last two count the presses | A phone on the [phone remote](../interactive/phone-remote.md) |
 
 `lumap_hello` counts up once a second while lumap is there. A place is right on the wall only after a
@@ -89,17 +89,10 @@ room scan. A hand or a light that goes away keeps its last place, and its `_seen
 
 To try your work with no room, type a number into the `room_table` DAT.
 
-### Hands need one more step
+### When hands are sent
 
-Game Mode does not make the camera look for hands by itself yet. Tie one sign to a message that does
-nothing, and the camera looks for hands from then on:
-
-1. In **Perform > Control**, on the *Camera* card, open **Details: any camera address** and type
-   `/game/hello`.
-2. Press **Learn as button** (and **A hand sign**, if it asks), pinch three times in front of the
-   camera, and say yes when lumap asks whether it was a pinch.
-
-*Forget* beside it turns this off again.
+While Game Mode is on and **Send what the camera sees to the game (OSC)** is ticked, lumap follows
+hands for your work by itself. The line under the box says so, or says what is in the way.
 
 ## Send something back
 
