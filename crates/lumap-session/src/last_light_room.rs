@@ -49,7 +49,8 @@ impl Editor {
     }
 
     /// Tells the show's sources what Last Light reads of the room now (see the module's
-    /// notes), and with it what Borrow a Colour does. Nothing is sent on when nothing in it changed.
+    /// notes), and with it what Borrow a Colour does and how each Mote that follows the room
+    /// feels. Nothing is sent on when nothing in it changed.
     pub fn tell_last_light(&mut self) {
         let mut scans = HashMap::new();
         for source in &self.project.sources {
@@ -73,6 +74,7 @@ impl Editor {
             (false, NightOver::default())
         };
         let borrow = self.tell_borrow();
+        let pets = self.tell_pets();
         let room = LastLightRoom {
             empty_minutes: self.empty_room_minutes(),
             // An hour held by hand needs no clock.
@@ -83,6 +85,7 @@ impl Editor {
             over,
             scans,
             borrow,
+            pets,
         };
         self.sources.set_last_light_room(room);
     }

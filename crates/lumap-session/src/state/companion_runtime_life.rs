@@ -5,7 +5,7 @@ use super::super::notify::with_manners;
 use super::super::Editor;
 use lumap_core::companion::{
     project_film_playing, AttentionMode, AttentionOutput, CompanionMood, CompanionTurn,
-    CreatureLife, CreatureLifeInput, MoodOutput,
+    CreatureLife, CreatureLifeInput, MoodInput, MoodOutput,
 };
 use lumap_core::presence::PresenceState;
 use std::collections::HashMap;
@@ -88,20 +88,36 @@ impl Editor {
         spoken_to
     }
 
-    pub(super) fn tick_companion_life(&self, now_secs: f64, out_id: Option<&str>) {
-        let presence = self.presence_look();
+    /// What the slow mood of the room's creatures is read from now, the companion's and Mote's
+    /// alike. Whether a film plays depends on the projector, so it is left false here.
+    pub(crate) fn room_mood_input(&self, now_secs: f64) -> MoodInput {
         let hour = self
             .scene_hour()
             .map(|h| h as f32)
             .or(Some(self.local_hour() as f32));
         let pulse = self.sources.audio_pulse();
-        let known_beat = self.sources.song_place().is_some();
         let quiet = self.companion.tell.is_quiet()
             || with_manners(self.session_id, |m| m.is_hushed(now_secs));
         let calm = self.is_focus_active()
             || self.night_status().active
             || self.companion.tell.focus_mode
             || quiet;
+        MoodInput {
+            presence: self.presence_look().state,
+            hour,
+            audio_env: pulse.env,
+            beat_hit: pulse.beat_hit,
+            known_beat: self.sources.song_place().is_some(),
+            talked_to: !matches!(self.companion.turn.turn, CompanionTurn::Idle)
+                || self.companion.speech.is_some(),
+            hushed: quiet,
+            calm,
+            film_playing: false,
+        }
+    }
+
+    pub(super) fn tick_companion_life(&self, now_secs: f64, out_id: Option<&str>) {
+        let room = self.room_mood_input(now_secs);
         let owner = self.stage_state().owner;
         let film_playing = project_film_playing(
             &self.project,
@@ -110,8 +126,6 @@ impl Editor {
             owner == super::super::stage::WallOwner::Ambient,
             self.show_paused(),
         );
-        let talked_to = !matches!(self.companion.turn.turn, CompanionTurn::Idle)
-            || self.companion.speech.is_some();
         let own_words_pos = (self.companion.speech.is_some() || self.companion.card.is_some())
             .then(|| {
                 out_id.and_then(|id| self.companion_bubble_rect(id)).map_or(
@@ -154,14 +168,14 @@ impl Editor {
                 &CreatureLifeInput {
                     self_pos,
                     mode,
-                    presence: presence.state,
-                    hour,
-                    audio_env: pulse.env,
-                    beat_hit: pulse.beat_hit,
-                    known_beat,
-                    talked_to,
-                    hushed: quiet,
-                    calm,
+                    presence: room.presence,
+                    hour: room.hour,
+                    audio_env: room.audio_env,
+                    beat_hit: room.beat_hit,
+                    known_beat: room.known_beat,
+                    talked_to: room.talked_to,
+                    hushed: room.hushed,
+                    calm: room.calm,
                     film_playing,
                     speaker_pos,
                     hand_pos: life.hand_pos,
@@ -171,7 +185,7 @@ impl Editor {
                 },
             );
             (life.last_mood, life.last_att) = (mood_out, att_out);
-            (life.last_calm, life.last_film) = (calm, film_playing);
+            (life.last_calm, life.last_film) = (room.calm, film_playing);
         });
     }
 

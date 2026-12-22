@@ -91,6 +91,35 @@ fn wall_residents_add_a_mote_and_an_illusion_and_drag_motes_path() {
 }
 
 #[test]
+fn the_switch_lets_mote_follow_the_room_and_a_pose_picked_by_hand_turns_it_off() {
+    use crate::editor::panels::steps::pet_illusion_ui::FOLLOW_ROOM;
+    use lumap_session::state::mote_mood::MoteSetBy;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, ADD_PET);
+    let mote = selected(&h);
+    let set_by = |h: &Harness<'static, LumapApp>| h.state().editor.mote_set_by(&mote);
+    assert_eq!(set_by(&h), MoteSetBy::You);
+    assert!(h.query_by_label("Set by you.").is_some());
+
+    click(&mut h, FOLLOW_ROOM);
+    assert!(matches!(set_by(&h), MoteSetBy::Room(_)));
+    assert!(h.query_by_label("Set by you.").is_none());
+
+    // The pose it has already, picked by hand, is a pick too.
+    click(&mut h, "Pose");
+    h.query_all_by_label("Idle").last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(set_by(&h), MoteSetBy::You);
+    assert!(h.query_by_label("Set by you.").is_some());
+
+    click(&mut h, FOLLOW_ROOM);
+    click(&mut h, FOLLOW_ROOM);
+    assert_eq!(set_by(&h), MoteSetBy::You);
+}
+
+#[test]
 fn motes_inspector_keeps_the_ledge_joins_when_a_waypoint_goes_and_reset_clears_them() {
     use crate::editor::panels::steps::pet_illusion_ui::remove_waypoint_label;
     use crate::editor::panels::steps::pet_ledge::{roam_path, LedgePath};

@@ -309,7 +309,7 @@ pub trait FrameSource: Send {
     fn set_hour(&mut self, _hour: Option<ShowHour>) {}
     /// Told what Last Light reads of the room: how long nobody has been seen and the scan
     /// each Last Light source is shown on (see [`last_light_src::LastLightRoom`]). Last Light
-    /// draws from it; every other source ignores it.
+    /// draws from it, and Mote takes its pose and mood; every other source ignores it.
     fn set_last_light_room(&mut self, _room: &Arc<last_light_src::LastLightRoom>) {}
     /// How loud the computer's own sound output is (`0..=1`) as the operating system meters
     /// it, for a source that already reads that meter (the Now Playing widget) while it is
@@ -516,7 +516,7 @@ pub fn open_source_with(
         SourceKind::NowPlaying(look) => {
             Ok(Box::new(now_playing::NowPlayingSource::new(look.clone())))
         }
-        SourceKind::Pet(cfg) => Ok(Box::new(pet::PetSource::new(cfg.clone()))),
+        SourceKind::Pet(cfg) => Ok(Box::new(pet::PetSource::new(cfg.clone()).named(&source.id))),
         SourceKind::Illusion(cfg) => Ok(Box::new(illusion::IllusionSource::new(cfg.clone()))),
         SourceKind::Widget(cfg) => Ok(Box::new(widget::WidgetSource::new(cfg.clone()))),
         SourceKind::Screen(share) => Ok(live_input::screens::open_source_with(

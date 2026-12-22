@@ -384,14 +384,21 @@ impl MoodState {
         }
     }
 
-    /// Suggested Mote [`PetPose`] derived from room state and whether Mote is walking.
+    /// Suggested Mote [`PetPose`] for the `room` last given to [`Self::tick`]. A Mote that
+    /// `walks` goes on walking while somebody is here. It greets whoever comes in, and never
+    /// falls asleep on them; hushed, it does neither.
     #[must_use]
-    pub fn suggested_pet_pose(&self, moving: bool) -> PetPose {
-        if self.energy < 0.22 && !moving {
-            PetPose::Sleep
-        } else if self.stretch_until > self.last_tick.unwrap_or(0.0) {
+    pub fn suggested_pet_pose(&self, walks: bool, room: &MoodInput) -> PetPose {
+        let company = !room.hushed
+            && matches!(
+                room.presence,
+                PresenceState::Active | PresenceState::Greeting
+            );
+        if company && self.stretch_until > self.last_tick.unwrap_or(0.0) {
             PetPose::Greet
-        } else if moving {
+        } else if self.energy < 0.22 && !company {
+            PetPose::Sleep
+        } else if walks && (company || self.energy >= 0.40) {
             PetPose::Walk
         } else if self.energy < 0.40 {
             PetPose::Sit
@@ -788,6 +795,42 @@ mod tests {
         );
         assert!(calm.sway[0].abs() <= active.sway[0].abs() * 0.55 + 1e-6);
         assert!(calm.sway[1].abs() <= active.sway[1].abs() * 0.55 + 1e-6);
+    }
+
+    #[test]
+    fn mote_sleeps_in_an_empty_room_and_wakes_for_whoever_comes_in() {
+        let mut mood = MoodState::default();
+        let empty = MoodInput {
+            presence: PresenceState::Dark,
+            hour: Some(23.5),
+            ..Default::default()
+        };
+        for t in 0..120 {
+            mood.tick(f64::from(t), &empty);
+        }
+        for walks in [false, true] {
+            assert_eq!(mood.suggested_pet_pose(walks, &empty), PetPose::Sleep);
+        }
+        assert_eq!(mood.suggested_pet_mood(), PetMood::Sleepy);
+
+        let company = MoodInput {
+            presence: PresenceState::Greeting,
+            ..empty
+        };
+        mood.tick(120.0, &company);
+        assert_eq!(mood.suggested_pet_pose(false, &company), PetPose::Greet);
+        let hushed = MoodInput {
+            hushed: true,
+            ..company
+        };
+        assert_eq!(mood.suggested_pet_pose(false, &hushed), PetPose::Sleep);
+
+        // Still drowsy when the stretch is over, but it does not drop off again.
+        mood.tick(121.0, &company);
+        mood.tick(122.0, &company);
+        assert!(mood.energy < 0.22, "{}", mood.energy);
+        assert_eq!(mood.suggested_pet_pose(false, &company), PetPose::Sit);
+        assert_eq!(mood.suggested_pet_pose(true, &company), PetPose::Walk);
     }
 
     #[test]

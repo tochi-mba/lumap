@@ -7,6 +7,10 @@ use super::super::{finish_drag, midi_learn_button};
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::SourceKind;
+use lumap_session::state::mote_mood::MoteSetBy;
+
+/// The switch that lets the room's mood set Mote's pose and mood.
+pub const FOLLOW_ROOM: &str = "Mote follows the room's mood";
 
 /// Inspector controls for built-in [`SourceKind::Pet`] and [`SourceKind::Illusion`].
 pub fn pet_or_illusion_controls(
@@ -33,11 +37,14 @@ fn pet_controls(
     let mut next = cfg.clone();
     let mut changed = false;
     let mut discrete = false;
+    let mut by_hand = false;
     egui::ComboBox::from_label("Pose")
         .selected_text(next.pose.label())
         .show_ui(ui, |ui| {
             for p in PetPose::ALL {
-                if ui.selectable_value(&mut next.pose, p, p.label()).changed() {
+                let r = ui.selectable_value(&mut next.pose, p, p.label());
+                by_hand |= r.clicked();
+                if r.changed() {
                     changed = true;
                     discrete = true;
                 }
@@ -47,12 +54,15 @@ fn pet_controls(
         .selected_text(next.mood.label())
         .show_ui(ui, |ui| {
             for m in PetMood::ALL {
-                if ui.selectable_value(&mut next.mood, m, m.label()).changed() {
+                let r = ui.selectable_value(&mut next.mood, m, m.label());
+                by_hand |= r.clicked();
+                if r.changed() {
                     changed = true;
                     discrete = true;
                 }
             }
         });
+    follow_room(ui, editor, id, by_hand);
     let pos_r = ui
         .horizontal(|ui| {
             let r = ui.add(egui::Slider::new(&mut next.position, 0.0..=1.0).text("Path"));
@@ -110,6 +120,29 @@ fn pet_controls(
     finish_drag(editor, &scale_r);
     finish_drag(editor, &col_r);
     colour_menu(&col_r, editor, id);
+}
+
+/// The switch that lets the room's mood set Mote's pose and mood, and which of the two is in
+/// force. A pose or mood picked `by_hand` turns it off, also when it is the one it had.
+fn follow_room(ui: &mut egui::Ui, editor: &mut Editor, id: &str, by_hand: bool) {
+    if by_hand {
+        editor.set_mote_follows_room(id, false);
+    }
+    let mut on = editor.mote_set_by(id) != MoteSetBy::You;
+    if crate::theme::toggle(ui, &mut on, FOLLOW_ROOM).changed() {
+        editor.set_mote_follows_room(id, on);
+    }
+    let line = match editor.mote_set_by(id) {
+        MoteSetBy::You => "Set by you.".to_string(),
+        MoteSetBy::Show => "The show sets it until it ends. Then the room does.".to_string(),
+        MoteSetBy::Room(None) => "Following the room until this show is closed.".to_string(),
+        MoteSetBy::Room(Some((pose, mood))) => format!(
+            "Following the room until this show is closed. Now: {}, {}.",
+            pose.label(),
+            mood.label()
+        ),
+    };
+    ui.label(RichText::new(line).weak().small());
 }
 
 /// The accessible name of the button that takes waypoint `i` (from 0) out of Mote's path.

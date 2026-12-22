@@ -18,6 +18,7 @@ use lumap_core::last_light::{
     Bedtime, LastLightConfig, LastLightMoment, LastLightScan, LedgeSpan, NightOver, Settle,
     DEFAULT_NIGHT_GLOW_PCT,
 };
+use lumap_core::pet::{PetMood, PetPose};
 use lumap_core::project::Project;
 use lumap_core::sun::SunLocation;
 use std::collections::HashMap;
@@ -177,6 +178,9 @@ pub struct LastLightRoom {
     /// What each Borrow a Colour is told, by source id. It has the same way from the editor to
     /// the thread that draws as the rest of this.
     pub borrow: HashMap<String, crate::borrow_colour_src::BorrowTold>,
+    /// The pose and mood each Mote that follows the room wears in place of its own, by source
+    /// id; one missing here wears its own. It goes the same way as `borrow`.
+    pub pets: HashMap<String, (PetPose, PetMood)>,
 }
 
 impl SourceSet {

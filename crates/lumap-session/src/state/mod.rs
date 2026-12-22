@@ -214,6 +214,8 @@ pub struct Editor {
     pub sightings: crate::sighting::Sightings,
     /// The ring of Borrow a Colour, and what its walls were told.
     pub borrow: crate::borrow_ring::Borrow,
+    /// Which Motes follow the room's mood, and how the room feels.
+    mote: mote_mood::MoteMood,
     /// Outputs flash their id and colour until this instant.
     pub identify_until: Option<Instant>,
     /// Additional surfaces selected with Shift-click (the primary is in `selection`).
@@ -555,6 +557,7 @@ impl Editor {
             share_assistant_media: false,
             sightings: crate::sighting::Sightings::default(),
             borrow: crate::borrow_ring::Borrow::default(),
+            mote: mote_mood::MoteMood::default(),
             identify_until: None,
             extra_selected: Vec::new(),
             pending: None,
@@ -820,6 +823,7 @@ pub mod lamps;
 pub mod live_checks;
 pub mod master_fade;
 pub mod media_fit;
+pub mod mote_mood;
 mod music;
 mod new_show;
 pub mod newer_file;

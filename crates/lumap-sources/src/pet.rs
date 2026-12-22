@@ -5,8 +5,9 @@
 //! [`PetConfig`]. Nothing is ever drawn below the path, so on a real ledge it stands on the
 //! ledge and not in it.
 
+use crate::last_light_src::LastLightRoom;
 use crate::{Frame, FrameSource};
-use lumap_core::pet::{PetConfig, PetMood, PetPose};
+use lumap_core::pet::{PetConfig, PetMood, PetPose, PATROL_DWELL};
 use lumap_core::project::SourceKind;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -24,7 +25,17 @@ const HEIGHT_IN_R: f32 = 2.75;
 
 /// Live animated [`FrameSource`] drawing Mote according to [`PetConfig`].
 pub struct PetSource {
+    /// Its source id, by which the room's mood finds it.
+    id: String,
+    /// The show's own settings.
     config: PetConfig,
+    /// The pose and mood the room asks for, and those it wears now, in place of its own.
+    told: Option<(PetPose, PetMood)>,
+    worn: Option<(PetPose, PetMood)>,
+    /// What is drawn: the settings, with what is worn and where it stood when it put that on.
+    shown: PetConfig,
+    /// The frame-clock time its patrol is counted from.
+    began: f64,
     /// Everything the picture depends on besides the clock, as one number.
     fingerprint: u64,
     /// The settings and the 24th of a second the kept picture was drawn for.
@@ -37,11 +48,54 @@ impl PetSource {
     #[must_use]
     pub fn new(config: PetConfig) -> Self {
         Self {
+            id: String::new(),
             fingerprint: fingerprint(&config),
+            shown: config.clone(),
             config,
+            told: None,
+            worn: None,
+            began: 0.0,
             drawn: None,
             cached: None,
         }
+    }
+
+    /// The same Mote, as source `id` of the show.
+    #[must_use]
+    pub fn named(mut self, id: &str) -> Self {
+        self.id = id.to_string();
+        self
+    }
+
+    /// Puts on at `t` what the room asks for, where it stands and heading the way it went;
+    /// with nothing asked, goes back to the show's own settings. In the air it lands first.
+    fn wear(&mut self, t: f64) {
+        let at = self.shown.placement(t - self.began);
+        if self.told.is_some() && at.moving && at.leap.is_some() {
+            return;
+        }
+        let mut next = self.config.clone();
+        self.began = 0.0;
+        if let Some((pose, mood)) = self.told {
+            (next.pose, next.mood) = (pose, mood);
+            next.position = at.progress;
+            self.began = t;
+            let along = self.shown.tangent_at(at.progress)[0];
+            let ahead = if along.abs() > 1e-6 { along } else { 1.0 };
+            let speed = next.patrol_speed();
+            if at.moving && at.facing * ahead < 0.0 && speed > 0.0 {
+                // On its way back: the patrol is past the far end already.
+                let travel = next.path_length() / speed;
+                self.began -= 2.0 * travel * (1.0 - at.progress) + PATROL_DWELL;
+            }
+        }
+        self.worn = self.told;
+        self.show(next);
+    }
+
+    fn show(&mut self, next: PetConfig) {
+        self.fingerprint = fingerprint(&next);
+        self.shown = next;
     }
 }
 
@@ -78,15 +132,30 @@ impl FrameSource for PetSource {
     fn configure(&mut self, kind: &SourceKind) {
         if let SourceKind::Pet(cfg) = kind {
             if &self.config != cfg {
+                let mut next = cfg.clone();
+                if let Some((pose, mood)) = self.worn {
+                    (next.pose, next.mood) = (pose, mood);
+                    if cfg.position.to_bits() == self.config.position.to_bits() {
+                        next.position = self.shown.position;
+                    }
+                }
                 self.config = cfg.clone();
-                self.fingerprint = fingerprint(cfg);
+                self.show(next);
             }
         }
+    }
+
+    fn set_last_light_room(&mut self, room: &Arc<LastLightRoom>) {
+        self.told = room.pets.get(&self.id).copied();
     }
 
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         let t = if t.is_finite() { t } else { 0.0 };
         let slot = (t * PET_FPS).floor() as i64;
+        let at = slot as f64 / PET_FPS;
+        if self.told != self.worn {
+            self.wear(at);
+        }
         let key = (self.fingerprint, slot);
         if self.drawn == Some(key) {
             if let Some(kept) = &self.cached {
@@ -95,7 +164,7 @@ impl FrameSource for PetSource {
         }
         // Drawn for the slot's own instant, so the picture does not depend on when inside the
         // slot it was first asked for.
-        let frame = Arc::new(render_pet(&self.config, slot as f64 / PET_FPS));
+        let frame = Arc::new(render_pet(&self.shown, at - self.began));
         self.drawn = Some(key);
         self.cached = Some(Arc::clone(&frame));
         Some(frame)
@@ -514,6 +583,85 @@ mod tests {
         // A picture this size is mostly clear: only Mote is lit.
         let lit = f_right.rgba.chunks_exact(4).filter(|p| p[3] > 0).count();
         assert!(lit < (PET_W * PET_H / 4) as usize, "{lit}");
+    }
+
+    fn told(id: &str, look: Option<(PetPose, PetMood)>) -> Arc<LastLightRoom> {
+        Arc::new(LastLightRoom {
+            pets: look.map(|l| (id.to_string(), l)).into_iter().collect(),
+            ..LastLightRoom::default()
+        })
+    }
+
+    #[test]
+    fn mote_wears_what_the_room_asks_where_it_stands_and_then_its_own_again() {
+        let own = PetConfig {
+            pose: PetPose::Walk,
+            patrol: 0.2,
+            ..PetConfig::default()
+        };
+        let mut src = PetSource::new(own.clone()).named("mote");
+        // On its way back along the path.
+        let travel = own.path_length() / own.patrol_speed();
+        let slot = ((travel * 1.4 - own.position * travel + PATROL_DWELL) * PET_FPS).floor();
+        // The instant the picture is drawn for, and one a little later in the same slot.
+        let (at, t) = (slot / PET_FPS, (slot + 0.25) / PET_FPS);
+        let before = own.placement(at);
+        assert!(before.moving && before.facing < 0.0);
+        let plain = src.frame(t).unwrap();
+
+        // Another Mote's mood is not this one's.
+        src.set_last_light_room(&told("other", Some((PetPose::Sleep, PetMood::Sleepy))));
+        assert!(Arc::ptr_eq(&plain, &src.frame(t).unwrap()));
+
+        // Livelier: it goes on from where it is, the same way.
+        src.set_last_light_room(&told("mote", Some((PetPose::Walk, PetMood::Playful))));
+        src.frame(t).unwrap();
+        let after = src.shown.placement(at - src.began);
+        assert!((after.progress - before.progress).abs() < 1e-6);
+        assert!(after.moving && after.facing < 0.0);
+
+        // Asleep: on that very spot, however late it gets.
+        src.set_last_light_room(&told("mote", Some((PetPose::Sleep, PetMood::Sleepy))));
+        let asleep = src.frame(t).unwrap();
+        assert_ne!(asleep.rgba, plain.rgba);
+        let there = src.shown.placement(at + 60.0 - src.began);
+        assert!((there.progress - before.progress).abs() < 1e-6);
+
+        // A new colour does not wake or move it.
+        let blue = PetConfig {
+            color: [0.2, 0.4, 1.0, 1.0],
+            ..own.clone()
+        };
+        src.configure(&SourceKind::Pet(blue.clone()));
+        assert_eq!(src.shown.pose, PetPose::Sleep);
+        assert_eq!(src.shown.position, there.progress);
+
+        // Let go, it is the show's own Mote.
+        src.set_last_light_room(&told("mote", None));
+        let mut fresh = PetSource::new(blue);
+        assert_eq!(src.frame(t).unwrap().rgba, fresh.frame(t).unwrap().rgba);
+    }
+
+    #[test]
+    fn a_mote_in_the_air_lands_before_it_falls_asleep() {
+        let own = PetConfig {
+            pose: PetPose::Walk,
+            patrol: 0.2,
+            position: 0.0,
+            path: vec![[0.1, 0.8], [0.3, 0.8], [0.5, 0.8], [0.9, 0.8]],
+            gaps: vec![1],
+            ..PetConfig::default()
+        };
+        let travel = own.path_length() / own.patrol_speed();
+        let mut src = PetSource::new(own.clone()).named("mote");
+        src.set_last_light_room(&told("mote", Some((PetPose::Sleep, PetMood::Sleepy))));
+        let over_the_gap = travel * 0.375;
+        assert!(own.placement(over_the_gap).leap.is_some());
+        src.frame(over_the_gap).unwrap();
+        assert_eq!(src.shown.pose, PetPose::Walk);
+        src.frame(travel * 0.6).unwrap();
+        assert_eq!(src.shown.pose, PetPose::Sleep);
+        assert!(src.shown.placement(0.0).leap.is_none());
     }
 
     #[test]

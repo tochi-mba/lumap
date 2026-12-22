@@ -43,3 +43,7 @@ left alone; a UI test flips the switch; an old file opens with it off.
 ## Docs & ADRs to update
 
 - The page that describes it under docs/, docs/terms.json for new names, CHANGELOG.md.
+
+Note (2026-12-22, crew4-mote-reads-the-room-mood): Written 2026-12-22, not built or run: see docs/plans/untested/mote-reads-the-room-mood.md
+
+Note (2026-12-22, crew4-mote-reads-the-room-mood): Left: save the switch in the show (an optional field of PetConfig, so the show file's format: a built change), on for a new pet, with the test that an old file opens with it off; and say 'Set by a rule' when a rule or OSC set the pose. False in the review: a new pet cannot have it on before it is saved.
