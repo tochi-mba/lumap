@@ -140,7 +140,7 @@ fn it_is_a_whole_candle_of_the_same_shape_on_any_surface() {
             "wax near the foot on {w}x{h}"
         );
         let (right, bottom) = (i64::from(w) - 1, i64::from(h) - 1);
-        let dark = |x, y| f.pixel(x, y)[..3] == [0, 0, 0];
+        let dark = |x, y| f.pixel(x, y) == [0, 0, 0, 255];
         assert!(
             (0..=right).all(|x| dark(x, 0) && dark(x, bottom)),
             "{w}x{h}"
@@ -149,6 +149,13 @@ fn it_is_a_whole_candle_of_the_same_shape_on_any_surface() {
             (0..=bottom).all(|y| dark(0, y) && dark(right, y)),
             "{w}x{h}"
         );
+        // The light round it ends well before the sides, not only on the last pixel.
+        for y in 0..=bottom {
+            for x in 0..=right {
+                let off = (x as f64 + 0.5 - 0.5 * f64::from(w)) / f64::from(w.min(h));
+                assert!(off.abs() < 0.38 || dark(x, y), "{x},{y} of {w}x{h}");
+            }
+        }
     }
 }
 
@@ -186,7 +193,7 @@ fn a_rise_is_counted_when_it_is_a_tenth_and_only_then() {
 }
 
 #[test]
-fn at_speed_ten_with_the_wildest_music_no_point_rises_more_than_three_times_a_second() {
+fn at_speed_ten_with_the_wildest_music_no_point_rises_more_than_twice_a_second() {
     const RATE: usize = 30;
     const SECONDS: usize = 8;
     const SIDE: u32 = 48;
@@ -205,8 +212,9 @@ fn at_speed_ten_with_the_wildest_music_no_point_rises_more_than_three_times_a_se
                 }
             }
             let worst = lit.iter().map(|l| most_rises(l, RATE)).max().unwrap();
+            // The rule allows three; one less is kept in hand.
             assert!(
-                worst <= 3,
+                worst <= 2,
                 "{worst} a second at speed {speed}, from {from} s"
             );
         }

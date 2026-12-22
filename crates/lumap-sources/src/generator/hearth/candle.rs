@@ -3,9 +3,9 @@
 //! and size on a surface of any shape; on a tall one the wax is longer.
 //!
 //! It is slow on purpose. Everything that moves the flame's outline does so well under a third
-//! of a time a second, so at speed 10, forwards or backwards, no point of the picture rises by
-//! a tenth of full light more than three times in a second. The quick shimmer and what the
-//! music does are both far under that tenth.
+//! of a time a second, so at speed 10, forwards or backwards, no place of the picture rises by
+//! a tenth of full light more than twice in a second, and no single point more than three
+//! times. The quick shimmer and what the music does are both far under that tenth.
 
 use super::super::canvas::{cover, smoothstep, Canvas};
 use super::super::nature::blackbody;
@@ -31,11 +31,12 @@ const RUNS: [(f64, f64); 2] = [(-0.052, 0.075), (0.063, 0.12)];
 const HOTTEST: f64 = 0.93;
 
 /// The flame at time `t`: how tall it stands, how far its tip leans, and how bright it burns.
-/// Only the shimmer in its brightness, too small to see as a flash, is quick.
+/// Only the shimmer in its brightness, too small to see as a flash, is quick. The lean is the
+/// slowest: a point in the middle of its swing is lit twice each time it goes there and back.
 fn flicker(t: f64) -> (f64, f64, f64) {
     let tall = 0.45 * (1.0 + 0.05 * (t * 0.9).sin() + 0.015 * (t * 1.5 + 1.3).sin());
-    let lean = 0.024 * (t * 0.55).sin() + 0.004 * (t * 1.1 + 0.7).sin();
-    let burn = 0.94 + 0.03 * (t * 1.3 + 0.4).sin() + 0.008 * (t * 7.7 + 2.0).sin();
+    let lean = 0.018 * (t * 0.45).sin() + 0.003 * (t * 0.8 + 0.7).sin();
+    let burn = 0.94 + 0.03 * (t + 0.4).sin() + 0.006 * (t * 7.7 + 2.0).sin();
     (tall, lean, burn)
 }
 
