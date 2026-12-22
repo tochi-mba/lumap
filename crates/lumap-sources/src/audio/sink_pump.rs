@@ -3,7 +3,7 @@
 //! for a sink that stops taking its sound).
 
 use super::close::{OutSink, Stopper};
-use super::watch::{Done, Watch, HEALED, SOUND_LOST};
+use super::watch::{Done, Watch, HEALED, NO_SPEAKERS, SOUND_LOST};
 use super::{
     blocks_due, frames_unheard, FfplaySink, MixerEngine, BLOCK_FRAMES, CHANNELS, LEAD_BLOCKS,
     MAX_BURST, SAMPLE_RATE, WAKE,
@@ -154,13 +154,25 @@ pub(crate) fn pump_system_sink(engine: &Mutex<MixerEngine>, stop: &AtomicBool, t
 /// take what it is sent.
 pub(crate) fn pump_with(engine: &Mutex<MixerEngine>, stop: &AtomicBool, open: &OpenSink<'_>) {
     let watch = Watch::default();
+    // A sink that will not open is said as a lost one is: once until the sound plays well again.
+    let opening = |topology: SpeakerTopology, device: Option<&str>| {
+        open(topology, device).inspect_err(|why| {
+            if watch.first_loss() {
+                log::warn!("no sound output would open ({why}); another try follows in a moment");
+                engine
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .tell_sound_lost(NO_SPEAKERS);
+            }
+        })
+    };
     std::thread::scope(|s| {
         // Should no watcher start, the mix plays all the same, unwatched.
         let _ = std::thread::Builder::new()
             .name("lumap-sink-watch".into())
             .spawn_scoped(s, || watch.watch(stop));
         let _done = Done(&watch);
-        feed_until_stopped(engine, stop, open, &watch);
+        feed_until_stopped(engine, stop, &opening, &watch);
     });
 }
 

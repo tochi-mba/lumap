@@ -4,7 +4,7 @@ title: Lost sound is said on the status line for game sounds, voice and room aud
 status: open
 priority: 3
 area: music
-files: [crates/lumap-sources/src/audio/sink_watch.rs]
+files: [crates/lumap-sources/src/audio/sink_watch.rs, crates/lumap-app/src/editor/shortcuts.rs, crates/lumap-app/src/editor/panels/speakers_card.rs, crates/lumap-app/src/editor/panels/steps/camera_aim.rs]
 depends: []
 added: 2026-12-21
 ---
@@ -44,3 +44,25 @@ reach the speakers" sentence; a UI test reads it from the status bar.
 ## Docs & ADRs to update
 
 docs/reference/troubleshooting.md, No sound.
+
+## Left to do (2026-12-22)
+
+Written for the room audio, the companion's voice, and a sound output that will not open (every
+mixer). What is left, each in a file another crew held:
+
+1. Game sounds. `GameSfxPlayer::take_trouble` exists and nothing calls it. In
+   `crates/lumap-app/src/editor/shortcuts.rs`, after the line that sets `sfx_route_note`:
+
+       if let Some(why) = self.live.game_sfx.take_trouble() {
+           self.editor.problem(why);
+       }
+
+   Then add "Game sounds:" to `docs/reference/troubleshooting.md`, "No sound", item 4.
+2. The speakers card (`MixedSpeakerPlayer` in `crates/lumap-app/src/editor/panels/speakers_card.rs`)
+   and the aiming tick (`MIXER` in `panels/steps/camera_aim.rs`) own a mixer each and ask neither
+   for its trouble. Ask `take_decode_trouble()` and say it with "Speakers: " in front.
+3. Say once when the sound works again after "lumap cannot reach the speakers": `Watch::healed`
+   knows, but `take_trouble` is for bad news, so it needs its own way to `Editor::status`.
+4. A UI test that reads the sentence from the status bar.
+
+Note (2026-12-22, worktree-agent-a5a4ac4737ed67af0): Written 2026-12-22, not built or run: see docs/plans/untested/lost-sound-is-said-for-every-mixer.md

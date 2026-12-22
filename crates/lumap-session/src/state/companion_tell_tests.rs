@@ -394,3 +394,35 @@ fn outside_ai_falls_back_after_15_seconds_and_clears_when_answered() {
     assert!(e.companion.tell.pending_outside_ai.is_none());
     assert!(!e.fallback_outside_ai_at(Instant::now() + Duration::from_secs(30)));
 }
+
+#[test]
+fn a_voice_that_no_longer_reaches_the_speakers_is_said_once_and_a_bad_line_is_not() {
+    use lumap_sources::audio::player::FakeOut;
+    use lumap_sources::audio::sink::{NO_SPEAKERS, SOUND_LOST};
+    use lumap_sources::voice::{FakeSpeaker, FakeSpeakerLog, VoicePlayer};
+    use std::sync::{Arc, Mutex};
+
+    let dir = tempfile::tempdir().unwrap();
+    let log = Arc::new(Mutex::new(FakeSpeakerLog::default()));
+    let out = FakeOut::new(0.0);
+    let mut e = on();
+    e.companion.voice = VoicePlayer::new(
+        Box::new(FakeSpeaker::new(dir.path().to_path_buf(), log)),
+        Arc::new(out.clone()),
+        dir.path().to_path_buf(),
+    );
+    let base_t = Instant::now();
+    for (step, why) in [(1, SOUND_LOST), (2, NO_SPEAKERS)] {
+        out.tell_trouble(why);
+        e.tick_companion(base_t + Duration::from_secs(step), step as f64, None);
+        let said = format!("The companion's voice: {why}");
+        assert_eq!(e.problem.take().as_deref(), Some(said.as_str()));
+    }
+    e.tick_companion(base_t + Duration::from_secs(3), 3.0, None);
+    assert_eq!(e.problem, None, "said once");
+
+    // What a decoder says of a file stays in the log.
+    out.tell_trouble("not a RIFF/WAVE file");
+    e.tick_companion(base_t + Duration::from_secs(4), 4.0, None);
+    assert_eq!(e.problem, None);
+}

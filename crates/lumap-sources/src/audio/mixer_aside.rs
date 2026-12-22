@@ -131,7 +131,8 @@ impl MixedAudioOut {
 
     /// Why a sound started earlier could not be decoded, once for each file and once taken:
     /// found out on its decoding thread, after `start` had returned. Also that the sound
-    /// stopped reaching the speakers ([`super::super::sink::SOUND_LOST`]), once a loss.
+    /// stopped reaching the speakers ([`super::super::sink::SOUND_LOST`]) or never could
+    /// ([`super::super::sink::NO_SPEAKERS`]), once a loss.
     pub fn take_decode_trouble(&self) -> Option<String> {
         self.engine().decode_troubles.pending.take()
     }

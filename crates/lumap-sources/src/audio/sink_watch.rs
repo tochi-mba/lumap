@@ -29,6 +29,10 @@ pub(super) const HEALED: Duration = Duration::from_secs(10);
 pub const SOUND_LOST: &str = "The sound stopped reaching the speakers, so lumap started it again. \
 If they were unplugged or switched off, plug them back in and the sound comes back by itself.";
 
+/// What a person is told when no sound output would open at all.
+pub const NO_SPEAKERS: &str = "lumap cannot reach the speakers and keeps trying. \
+Check that they are on and chosen in the computer's sound settings.";
+
 /// What the watching thread sees of the feeding thread's writes.
 #[derive(Default)]
 pub(super) struct Watch {
