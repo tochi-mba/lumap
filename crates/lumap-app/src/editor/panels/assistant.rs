@@ -1,6 +1,6 @@
 //! Slide-over Lumap Co-Pilot drawer (`lumap-copilot-drawer`): Claude scan-review, prompt
-//! input, streamed steps, interactive approvals, session cost/budget display, photo consent, and
-//! one-click undo. Floats over the right edge without resizing the center canvas.
+//! input, the chat so far and its streamed steps, interactive approvals, what it costs, photo
+//! consent, and one-click undo. Floats over the right edge without resizing the center canvas.
 
 use crate::editor::assistant::AssistantState;
 use crate::editor::panels::Actions;
@@ -9,7 +9,11 @@ use crate::settings::Settings;
 use crate::theme::{INFO, LIVE, MUTED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText};
 use lumap_core::words::count;
+use lumap_session::assistant_chat::{copilot_day_limit, trouble};
 use lumap_session::assistant_notes as saved_notes;
+
+/// Where a person makes a Claude key.
+pub const KEYS_URL: &str = "https://platform.claude.com/settings/keys";
 
 /// Why the buttons that change the room are greyed out during a show.
 const SHOW_IS_LIVE: &str = "The show is live: Claude cannot change the room until it ends.";
@@ -87,6 +91,15 @@ pub fn show(
                     ui.add_space(4.0);
                 }
 
+                let has_key = editor
+                    .companion
+                    .tell
+                    .claude_key_override
+                    .unwrap_or_else(|| assistant.has_api_key());
+                if !has_key && settings.assistant.enabled && assistant.nothing_asked_yet() {
+                    first_use(ui, editor, actions);
+                }
+
                 let prompt_lbl = ui.label("Ask Claude");
                 let resp = ui
                     .add(
@@ -111,7 +124,7 @@ pub fn show(
                             "Type a question first."
                         });
                     if (ask.clicked() || (can_ask && enter)) && settings.assistant.enabled {
-                        let prompt = assistant.prompt.clone();
+                        let prompt = std::mem::take(&mut assistant.prompt);
                         assistant.start_run(editor, &settings.assistant, prompt);
                     }
                     if ui
@@ -170,7 +183,26 @@ pub fn show(
                     {
                         assistant.undo_changes(editor);
                     }
+                    let busy = assistant.running || assistant.pending_approval.is_some();
+                    if ui
+                        .add_enabled(
+                            !busy && !assistant.nothing_asked_yet(),
+                            egui::Button::new("New chat").small(),
+                        )
+                        .on_hover_text(
+                            "Forgets the questions and answers so far. Changes to the show stay.",
+                        )
+                        .on_disabled_hover_text(if busy {
+                            "Claude is still working on the last question."
+                        } else {
+                            "This is a new chat: nothing has been asked yet."
+                        })
+                        .clicked()
+                    {
+                        assistant.new_chat();
+                    }
                 });
+                cost_line(ui, assistant, settings);
 
                 egui::CollapsingHeader::new("Show notes")
                     .default_open(false)
@@ -263,9 +295,9 @@ pub fn show(
                         .color(WARNING),
                     );
                 }
-                if let Some(err) = &assistant.last_error {
+                if let Some(err) = assistant.last_error.clone() {
                     ui.add_space(4.0);
-                    ui.label(RichText::new(err).small().color(LIVE));
+                    failure(ui, &err, editor, assistant, settings, actions);
                 }
                 if let Some(summary) = &assistant.last_summary {
                     ui.add_space(4.0);
@@ -330,7 +362,9 @@ pub fn show(
                 egui::ScrollArea::vertical()
                     .id_salt("assistant-steps-scroll")
                     .max_height((max_h - 220.0).max(120.0))
+                    .stick_to_bottom(true)
                     .show(ui, |ui| {
+                        chat_so_far(ui, assistant);
                         if assistant.steps.is_empty() {
                             ui.label(
                                 RichText::new("No assistant steps yet.")
@@ -349,6 +383,97 @@ pub fn show(
                     });
             });
         });
+}
+
+/// What a person without a Claude key does first: get one, put it in Settings, ask.
+fn first_use(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
+    crate::theme::card_frame().show(ui, |ui| {
+        ui.strong("The Co-Pilot needs a Claude key");
+        ui.label(
+            RichText::new(
+                "1. Get a key from Anthropic, the company that makes Claude. Questions are \
+                 charged to your account there.",
+            )
+            .small(),
+        );
+        if ui
+            .add_enabled(!editor.show_mode, egui::Button::new("Get a Claude key"))
+            .on_hover_text("Opens platform.claude.com in your browser.")
+            .on_disabled_hover_text("Web pages do not open while the show is live.")
+            .clicked()
+        {
+            super::dialogs::help_topics::open_external_url(
+                ui.ctx(),
+                "Get a Claude key",
+                KEYS_URL,
+                editor.show_mode,
+                !editor.open_outputs.is_empty(),
+            );
+        }
+        ui.label(RichText::new("2. Paste it in Settings, under Companion / AI.").small());
+        if ui.button("Open Settings").clicked() {
+            actions.open_settings = true;
+        }
+        ui.label(RichText::new("3. Come back here and ask.").small());
+    });
+    ui.add_space(4.0);
+}
+
+/// What Claude has cost today, where the Co-Pilot stops, and the most one question may cost.
+fn cost_line(ui: &mut egui::Ui, assistant: &AssistantState, settings: &Settings) {
+    let a = &settings.assistant;
+    let today =
+        crate::editor::panels::settings::settings_claude::format_usd(assistant.today_cost_usd);
+    let of = copilot_day_limit(a).map_or_else(String::new, |limit| format!(" of ${limit:.2}"));
+    ui.label(
+        RichText::new(format!(
+            "Claude today: {today}{of}. One question costs at most ${:.2}.",
+            a.max_budget_usd
+        ))
+        .small()
+        .color(MUTED),
+    );
+}
+
+/// Why the last question failed, in plain words (what came back is in the hover text), with
+/// what to do next.
+fn failure(
+    ui: &mut egui::Ui,
+    err: &str,
+    editor: &Editor,
+    assistant: &mut AssistantState,
+    settings: &Settings,
+    actions: &mut Actions,
+) {
+    let told = trouble(err);
+    let label = ui.label(RichText::new(&told.says).small().color(LIVE));
+    if told.says != err {
+        label.on_hover_text(format!("What came back: {err}"));
+    }
+    ui.horizontal_wrapped(|ui| {
+        if told.in_settings && ui.button("Open Settings").clicked() {
+            actions.open_settings = true;
+        }
+        if settings.assistant.enabled
+            && assistant.can_try_again()
+            && ui.button("Try again").clicked()
+        {
+            assistant.try_again(editor, &settings.assistant);
+        }
+    });
+}
+
+/// The chat before the current answer: each earlier question and answer, then the question the
+/// steps below belong to.
+fn chat_so_far(ui: &mut egui::Ui, assistant: &AssistantState) {
+    for ex in assistant.chat.earlier() {
+        ui.label(RichText::new(format!("You asked: {}", ex.user)).strong());
+        ui.label(RichText::new(&ex.assistant).small());
+        ui.add_space(3.0);
+    }
+    if let Some(asked) = assistant.chat.asked() {
+        ui.label(RichText::new(format!("You asked: {asked}")).strong());
+    }
 }
 
 /// The answer as it streams in, until the step it belongs to lands.

@@ -21,9 +21,12 @@ pub const CAUTIOUS_BUDGET_USD: f64 = 0.10;
 /// The lowest daily limit the companion settings offer, in US dollars.
 pub const CAUTIOUS_DAY_LIMIT_USD: f64 = 0.05;
 
+/// The lowest daily limit the settings offer for the Co-Pilot, in US dollars.
+pub const CAUTIOUS_COPILOT_DAY_LIMIT_USD: f64 = 0.50;
+
 /// The settings that have a cautious side, by dotted name, in the order they are applied (the
 /// daily limit comes before the spending of the day, which is set to it).
-pub const CAUTIONS: [&str; 18] = [
+pub const CAUTIONS: [&str; 19] = [
     "osc_lan",
     "osc_port",
     "osc_feedback",
@@ -41,6 +44,7 @@ pub const CAUTIONS: [&str; 18] = [
     "assistant.companion_use_full_model",
     "assistant.max_budget_usd",
     "assistant.companion_day_limit_usd",
+    "assistant.copilot_day_limit_usd",
     "assistant.today_cost_usd",
 ];
 
@@ -71,9 +75,12 @@ fn apply(settings: &mut Settings, name: &str, today: u64) {
         "assistant.companion_day_limit_usd" => {
             settings.assistant.companion_day_limit_usd = CAUTIOUS_DAY_LIMIT_USD;
         }
+        "assistant.copilot_day_limit_usd" => {
+            settings.assistant.copilot_day_limit_usd = CAUTIOUS_COPILOT_DAY_LIMIT_USD;
+        }
         "assistant.today_cost_usd" | "assistant.today_day" => {
-            // Today counts as spent up to the daily limit, so nothing more is spent before
-            // midnight. A limit of nothing is the person's own choice of no daily limit.
+            // Today counts as spent up to the companion's daily limit, so it spends nothing more
+            // before midnight (the Co-Pilot may still go up to its own). A limit of nothing is the person's own choice of no daily limit.
             let limit = settings.assistant.companion_day_limit_usd;
             settings.assistant.today_day = today;
             settings.assistant.today_cost_usd = if limit.is_finite() && limit > 0.0 {

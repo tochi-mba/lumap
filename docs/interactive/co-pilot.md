@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-22
 related: [companion.md, ../developers/mcp.md]
 ---
 # Co-Pilot
@@ -14,8 +14,17 @@ which one program asks another to do something; the key is your password for tha
 Co-Pilot uses is charged to the account the key belongs to. Enter it under *Menu ▸ Settings… >
 Companion / AI* in *Claude key* (saved in your computer's password store, with *Test* and *Forget*),
 or put it in the `ANTHROPIC_API_KEY` environment variable before you start lumap, and never in a show file.
+Until there is a key, the drawer says so, with *Get a Claude key* (the page where Anthropic makes
+them) and *Open Settings*.
 
-The answer streams in as it is written.
+The answer streams in as it is written, and the next question remembers it: ask "make the logo blue",
+then "a bit darker". *New chat* forgets the questions and answers so far; changes to the show stay.
+Closing lumap forgets them too. Only the newest part of a long chat is sent, so it stays cheap.
+
+When a question fails, the drawer says why in plain words (no key, a key Claude did not accept, no
+internet, Claude is busy) and *Try again* asks it again. An answer that stopped at the longest
+length allowed says so; ask "go on" for the rest.
+
 Every change is tried first without touching the show: its card lists what would change
 (`surfaces[logo].opacity: 1 -> 0.25`) and draws the touched surfaces as a translucent ghost
 over the projector (and in place on the Map canvas and the Stage view), and nothing happens until you press **Approve** (or **Deny**). Read-only
@@ -34,9 +43,14 @@ description fits best) and adds an *Intro*, *Peak* and *Calm* cue after the cues
 
 Under *Menu ▸ Settings… > Companion / AI*, *Enable assistant* turns the Co-Pilot on or off,
 *Assistant budget* is the per-run dollar cap, *Companion day limit* caps daily companion small-talk
-spend, and *Companion model* switches between *Haiku 5.5 (fast, low cost)* and *Full Co-Pilot
+spend, *Co-Pilot day limit* ($5 until you change it) is where the Co-Pilot stops for the day, and
+*Companion model* switches between *Haiku 5.5 (fast, low cost)* and *Full Co-Pilot
 model*. Re-read cached input is billed at its cached tier price, and new questions sent from the
-phone's Ask tab while a run is active wait in a visible queue instead of dropping the run in flight.
+phone's Ask tab while a run is active wait in a visible queue (five at most) instead of dropping the
+run in flight. The drawer shows what Claude has cost today, the Co-Pilot's day limit and the most one
+question may cost. There is one count for the day: the companion and the Co-Pilot each stop once the
+whole of it reaches their own limit. `lumap assistant chat` in a terminal is not in that count: it has
+only its own `--max-budget-usd`.
 
 The budget and the day limit are checked before each question goes to Claude, never after: an
 answer Claude has already written (and that has been paid for) is always shown, and it is the next
