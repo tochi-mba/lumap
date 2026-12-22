@@ -50,3 +50,34 @@ Nothing for this change. `wide-stripes-swing-alike` will need a glossy cupboard 
 
 None needed: nothing a person would notice. If the lane wants one: The scan bench has a room with a glossy cupboard, which
 shows that a scan reads a mirroring side in the wrong place.
+
+## Second reading
+
+By an agent that did not write it. Nothing was compiled.
+
+- **A face without gloss is drawn to the same bit.** The closure `put` holds the old lines in the old order: the same
+  `f64` sums, the same casts, the same `sigmas` push, the same `1 / (n * n)` as `f32`. A matt face stops at `gloss <= 0`
+  before any ray, so the samples are the same list in the same order, and so are the blurs, the exposure and the light. No
+  random number is drawn for gloss; `plain` builds the same room through `white`. `every_system_draws_the_same_photo` proves it.
+- **`CLIPPED`.** All three were `u8` 250, as `exposure::CLIPPED` is, and no use changed: clipped is always `>=`, readable
+  always `<`. `trouble::CLIPPED` and `softread::CLIPPED` still reach their users.
+- **The mirror.** The ray is turned about the face's normal and tilted only along the face, so it always leaves the front and
+  cannot meet its own face. The camera (x 0.3) and the projector (x -0.1) both see the cupboard's right side (x -0.6), and
+  the ray goes on to the wall right of it. Rays that meet nothing add nothing. The 25 shares sum to `gloss`, but on top of the
+  paint: 0.8 + 0.35 is 1.15, so where the mirrored spot is lit the side can send back up to 15 % more than a real
+  one could (1.08 with this white wall). It is a strong reflection, not a measured one; the table is for that strength.
+- **The test's numbers.** The Python copy was run again: 772 of 772 read and 2 wrong when matt, 394 read and 220 wrong when
+  glossy. The limits (95 %, 2 %, over 100, a quarter) are far from them. No noise and no random number, so it cannot flake.
+- **How long.** `lumap-vision` is built with `opt-level = 2` for tests, so "unoptimised" above is wrong. One such scan takes
+  4.1 s in the lane's log (`a_camera_without_faults_finds_the_sides_within_a_pixel`). The mirrored rays about double or triple
+  the samples a photo adds up, so expect 8 to 12 s for the test's two scans. An estimate.
+- **Fixed:** the last assertion now says to turn it round if the fault is mended. The check that was decided on only marks
+  readings and leaves them in the map, so it would have left this test green: the test's comment and
+  `wide-stripes-swing-alike` now say to count the unmarked ones.
+- `todo.py check` passes; every file is under 1000 lines; `exposure::solve`, `Solver`, `GrayCode::axes` and
+  `Decoder::finish` are not touched.
+
+The lane should run `cargo nextest run -p lumap-vision scan_bench graycode closeup trouble doubt merge exposure`, look at the
+numbers `a_glossy_side_is_read` prints (`--no-capture`), and correct the table in `one-scan.md` if they differ.
+
+Verdict: ready for the lane, with doubts (whether the real decoder reads the glossy side as the Python copy does; the first run says)

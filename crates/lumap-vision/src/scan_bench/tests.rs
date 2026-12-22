@@ -259,7 +259,8 @@ fn read_the_side(gloss: f64) -> (u32, u32, u32) {
 /// A fault of today's scan, kept in sight: a glossy side mirrors the stripes on the wall beside
 /// it, sharp enough to pass for direct light, and is read as if it lay where the mirrored light
 /// fell. The decision on what should catch it is in `docs/plans/one-scan.md` ("A sharp
-/// reflection"). When it is caught, turn the last assertion round: few wrong readings are left.
+/// reflection"). When it is caught, turn the last assertion round: few wrong readings are left. A
+/// check that only marks them unsure leaves them in the map: count the unmarked ones then.
 #[test]
 fn a_glossy_side_is_read_where_its_reflection_lies_and_a_matt_one_is_not() {
     let (lit, read, wrong) = read_the_side(0.0);
@@ -269,5 +270,8 @@ fn a_glossy_side_is_read_where_its_reflection_lies_and_a_matt_one_is_not() {
 
     let (_, read, wrong) = read_the_side(0.35);
     assert!(read > 100, "only {read} read on the glossy side");
-    assert!(wrong * 4 >= read, "only {wrong} of {read} wrong");
+    assert!(
+        wrong * 4 >= read,
+        "only {wrong} of {read} wrong: if the fault is mended, turn this assertion round"
+    );
 }
