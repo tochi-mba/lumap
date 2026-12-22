@@ -100,6 +100,8 @@ impl Item {
     pub fn number(&self) -> String {
         match (self.state, self.percent) {
             (State::Offline, _) => "off".into(),
+            // Connected, and Windows does not say how well.
+            (State::Fine, None) if self.thing == Thing::Wifi => "on".into(),
             (State::NotLinked | State::Unknown, _) | (_, None) => "--".into(),
             (_, Some(p)) => format!("{p}%"),
         }
@@ -150,7 +152,7 @@ pub fn items(look: &DeviceStatus, tracker: &Tracker, reading: &Reading) -> Vec<I
         out.push(item(
             Thing::Wifi,
             &tracker.wifi,
-            w.map(|w| w.signal),
+            w.and_then(|w| w.signal),
             detail,
         ));
     }

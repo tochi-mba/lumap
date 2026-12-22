@@ -1,6 +1,8 @@
 //! [`WidgetSource`]: a widget as a live source of the show, redrawn when its picture changes,
 //! taking in the timer, the weather it may fetch, the music, the track and the readings.
 
+use super::age::LocalTime;
+use super::forecasts::Shown;
 use super::{
     redraw_key, render_widget_frame_live, weather, widget_size, FpsMeter, TrackInfo, WidgetLive,
     WidgetTime,
@@ -15,6 +17,19 @@ use lumap_core::project::{Project, SourceKind, WidgetConfig, WidgetKind};
 use lumap_core::sun::SunLocation;
 use std::sync::Arc;
 
+/// How bright a forecast that is no longer new is drawn, of what the widget is.
+const FAINT: f32 = 0.55;
+
+/// `config` with `text` for its words, fainter when they are old.
+pub(super) fn with_words(config: &WidgetConfig, text: &str, old: bool) -> WidgetConfig {
+    let mut cfg = config.clone();
+    cfg.text = text.to_string();
+    if old {
+        cfg.peak = (cfg.peak * FAINT).max(0.05);
+    }
+    cfg
+}
+
 /// Live [`FrameSource`] rendering [`WidgetConfig`].
 pub struct WidgetSource {
     config: WidgetConfig,
@@ -26,6 +41,8 @@ pub struct WidgetSource {
     /// needed), and the words last drawn from it.
     weather: Option<weather::WeatherFeed>,
     pub(super) weather_shown: Option<String>,
+    /// Those words are old: they are drawn fainter.
+    weather_old: bool,
     /// Seconds the timer has run since its last reset.
     timer: f64,
     /// The frame-clock time last seen, to advance the timer by.
@@ -63,6 +80,7 @@ impl WidgetSource {
             place: None,
             weather: None,
             weather_shown: None,
+            weather_old: false,
             timer: 0.0,
             last_t: None,
             last_key: None,
@@ -173,24 +191,22 @@ impl WidgetSource {
         }
     }
 
-    /// The words a `WeatherLocal` widget allowed the internet shows: the fetched forecast, a
-    /// sentence while it comes or when it failed. `None` for every other widget, which draws
-    /// its own text.
-    fn weather_text(&mut self) -> Option<String> {
+    /// What a `WeatherLocal` widget allowed the internet shows: the fetched forecast (with its
+    /// age once it is old), a sentence while the first comes, or `--`. `None` for every other
+    /// widget, which draws its own text.
+    fn weather_text(&mut self) -> Option<Shown> {
         let cfg = &self.config;
         if cfg.kind != WidgetKind::WeatherLocal || !cfg.allow_internet {
             return None;
         }
-        let place = cfg.place.clone();
+        let now = LocalTime {
+            unix: self.clock.unix_secs(),
+            offset: self.clock.utc_offset(),
+        };
         let feed = self
             .weather
             .get_or_insert_with(weather::WeatherFeed::default);
-        let answer = if place.trim().is_empty() {
-            None
-        } else {
-            feed.poll(&place)
-        };
-        Some(weather::shown_text(&place, answer))
+        Some(feed.poll(&cfg.place, now))
     }
 
     /// Waits for a weather fetch under way (for tests).
@@ -234,8 +250,11 @@ impl FrameSource for WidgetSource {
             return None;
         }
         self.fps.tick(t);
-        let fetched = self.weather_text();
-        if fetched != self.weather_shown {
+        let (fetched, old) = self
+            .weather_text()
+            .map_or((None, false), |s| (Some(s.text), s.old));
+        if fetched != self.weather_shown || old != self.weather_old {
+            self.weather_old = old;
             self.weather_shown = fetched;
             self.cached = None;
         }
@@ -265,8 +284,7 @@ impl FrameSource for WidgetSource {
             };
             let font = self.font.as_ref();
             let frame = if let Some(text) = &self.weather_shown {
-                let mut cfg = self.config.clone();
-                cfg.text.clone_from(text);
+                let cfg = with_words(&self.config, text, self.weather_old);
                 render_widget_frame_live(&cfg, w, h, &time, self.light, font, &self.live)
             } else {
                 render_widget_frame_live(&self.config, w, h, &time, self.light, font, &self.live)

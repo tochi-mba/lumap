@@ -14,7 +14,7 @@
 //! Nothing read here leaves the machine.
 
 use super::awake::System;
-use std::io::{BufRead, BufReader};
+use super::feed::{self, Heard, Line, Reader};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -22,6 +22,10 @@ use std::time::{Duration, Instant};
 pub const EVERY: Duration = Duration::from_secs(2);
 /// The reader stops once no widget has asked for this long.
 const IDLE: Duration = Duration::from_secs(20);
+/// The script prints a line every few seconds: silent for this long, it hangs.
+const SILENCE: Duration = Duration::from_mins(1);
+/// The longest line of it that is read.
+const MOST_LINE: usize = 4096;
 
 /// One look at the machine. Loads are percentages `0..=100`; `None` where the system did not
 /// say.
@@ -356,46 +360,42 @@ fn stop_if_idle() -> bool {
     }
 }
 
+/// Reads the script's lines for as long as a widget asks. A reader that stopped is started again
+/// ([`feed::watch`]); when it is not back at once the gauges go empty rather than stand still.
 fn run_windows() {
-    loop {
-        let child = super::background("powershell")
-            .args([
+    let mut helper = feed::Program {
+        thread: "lumap-telemetry-lines",
+        most: MOST_LINE,
+        make: || {
+            let mut command = super::background("powershell");
+            command.args([
                 "-NoProfile",
                 "-NonInteractive",
                 "-Command",
                 &windows_script(),
-            ])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-        if let Ok(mut child) = child {
-            if let Some(out) = child.stdout.take() {
-                let mut reader = BufReader::new(out);
-                let mut line = String::new();
-                loop {
-                    line.clear();
-                    match reader.read_line(&mut line) {
-                        Ok(0) | Err(_) => break,
-                        Ok(_) => {
-                            if let Some(r) = parse_windows_line(&line) {
-                                publish(r);
-                            }
-                        }
-                    }
-                    if lock().last_asked.is_none_or(|t| t.elapsed() > IDLE) {
-                        break;
-                    }
+            ]);
+            command
+        },
+    };
+    feed::watch(
+        &feed::Watched {
+            reader: Reader::Load,
+            silence: SILENCE,
+            board: &feed::BOARD,
+        },
+        &mut helper,
+        &feed::RealPace,
+        &mut || !stop_if_idle(),
+        &mut |heard| match heard {
+            Heard::Line(Line::Text(line)) => {
+                if let Some(reading) = parse_windows_line(&line) {
+                    publish(reading);
                 }
             }
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        if stop_if_idle() {
-            return;
-        }
-        std::thread::sleep(EVERY);
-    }
+            Heard::Line(Line::TooLong) => {}
+            Heard::Lost => publish(Reading::default()),
+        },
+    );
 }
 
 /// What a child prints, or `None` when it could not run.

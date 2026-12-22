@@ -39,7 +39,7 @@ fn sample_reading() -> Reading {
         }),
         wifi: Some(Wifi {
             connected: true,
-            signal: 78,
+            signal: Some(78),
             mbps: Some(120.0),
             ssid: None,
         }),

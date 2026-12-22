@@ -18,14 +18,15 @@
 //! words and the picture reach the wall together.
 
 use super::awake::System;
+use super::feed::{self, Health, Heard, Line, Reader};
 pub use super::notice_pictures::Picture;
 use super::notice_pictures::{self as pictures, Files};
+use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
-use std::process::Stdio;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 /// One notification.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +57,13 @@ pub const BODY_CHARS: usize = 1000;
 /// The longest line read from the helper (a toast's XML, in base64): toasts are a few
 /// kilobytes, and a longer line is skipped rather than held in memory however long it grows.
 const MOST_LINE: usize = 256 * 1024;
+/// What the helper prints every half minute while it can read the notifications, with the number
+/// of the last one: how lumap knows that no news is no news and not a helper that hangs.
+const BEAT: &str = "beat ";
+/// Silent for this long, the helper has hung or cannot read them: it is started again.
+const SILENCE: Duration = Duration::from_mins(3);
+/// Notifications that came while the helper was away for longer than this are not shown late.
+const STILL_NEWS: Duration = Duration::from_mins(2);
 
 /// `text` without the space around it and cut to `most` characters, with `...` where it was
 /// cut.
@@ -106,11 +114,24 @@ pub enum FeedState {
     Listening,
     /// This system has no reader (only Windows has one so far).
     Unsupported,
+    /// The reader stopped and is being started again.
+    Returning,
+    /// The reader stops every time it is started; it is still tried every few minutes.
+    Missing,
     /// The reader would not start.
     Failed,
 }
 
 impl FeedState {
+    /// A reader that was started, as its helper is doing now.
+    fn as_heard(self, health: Health) -> Self {
+        match (self, health) {
+            (Self::Listening, Health::Returning) => Self::Returning,
+            (Self::Listening, Health::Missing) => Self::Missing,
+            _ => self,
+        }
+    }
+
     /// One line for the inspector.
     #[must_use]
     pub fn says(self) -> &'static str {
@@ -120,6 +141,14 @@ impl FeedState {
             Self::Unsupported => {
                 "Computer notifications are not read on this system yet: OSC /notify, \
                  /api/notify and the phone remote still reach the wall."
+            }
+            Self::Returning => {
+                "Computer notifications: the reader stopped. lumap is starting it again."
+            }
+            Self::Missing => {
+                "Computer notifications: the reader keeps stopping, so none reach the wall. lumap \
+                 tries again every few minutes. OSC /notify, /api/notify and the phone remote \
+                 still reach the wall."
             }
             Self::Failed => {
                 "Computer notifications: the reader would not start. OSC /notify, /api/notify \
@@ -159,7 +188,8 @@ impl NoticeFeed for SystemFeed {
     }
 
     fn state(&self) -> FeedState {
-        log().lock().map_or(FeedState::Failed, |l| l.state)
+        let state = log().lock().map_or(FeedState::Failed, |l| l.state);
+        state.as_heard(feed::health(Reader::Notices))
     }
 }
 
@@ -360,6 +390,7 @@ public static class LumapNotices {
   [DllImport(L)] static extern int sqlite3_column_bytes(IntPtr st, int i);
   [DllImport(L)] static extern int sqlite3_finalize(IntPtr st);
   [DllImport(L)] static extern int sqlite3_close(IntPtr db);
+  public static bool CanRead;
   static byte[] Z(string s) { return Encoding.UTF8.GetBytes(s + "\0"); }
   static string B(IntPtr st, int i) {
     int n = sqlite3_column_bytes(st, i); if (n <= 0) return "";
@@ -367,6 +398,7 @@ public static class LumapNotices {
     return Convert.ToBase64String(b);
   }
   public static long Poll(string path, long after, bool print) {
+    CanRead = false;
     IntPtr db; if (sqlite3_open_v2(Z(path), out db, 1, IntPtr.Zero) != 0) { sqlite3_close(db); return after; }
     IntPtr st;
     string sql = "SELECT n.Id, h.PrimaryId, n.Payload FROM Notification n LEFT JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Type = 'toast' AND n.Id > " + after + " ORDER BY n.Id";
@@ -377,6 +409,7 @@ public static class LumapNotices {
         if (print) { Console.Out.WriteLine(id + "\t" + B(st, 1) + "\t" + B(st, 2)); }
       }
       sqlite3_finalize(st);
+      CanRead = true;
     }
     sqlite3_close(db);
     Console.Out.Flush();
@@ -387,15 +420,30 @@ public static class LumapNotices {
 
 impl System {
     /// The program that prints new notifications as lines, ending when lumap (`lumap`, its
-    /// process id) does.
-    fn notice_helper(self, lumap: u32) -> Option<(&'static str, Vec<String>)> {
+    /// process id) does: those after number `after`, or only new ones when that is 0. Every half
+    /// minute it can read them it prints [`BEAT`] and the last number. Until the first look
+    /// succeeds it does not know what is new, so it waits rather than print the whole list.
+    fn notice_helper(self, lumap: u32, after: u64) -> Option<(&'static str, Vec<String>)> {
         match self {
             Self::Windows => {
                 let script = format!(
                     "Add-Type -TypeDefinition @'\n{WINDOWS_READER}\n'@\n\
                      $p = Join-Path $env:LOCALAPPDATA 'Microsoft\\Windows\\Notifications\\wpndatabase.db'\n\
+                     function Alive {{ Get-Process -Id {lumap} -ErrorAction SilentlyContinue }}\n\
                      $last = [LumapNotices]::Poll($p, 0, $false)\n\
-                     while (Get-Process -Id {lumap} -ErrorAction SilentlyContinue) {{\n\
+                     while (-not [LumapNotices]::CanRead -and (Alive)) {{\n\
+                       Start-Sleep -Milliseconds 1500\n\
+                       $last = [LumapNotices]::Poll($p, 0, $false)\n\
+                     }}\n\
+                     if ({after} -gt 0 -and {after} -lt $last) {{ $last = {after} }}\n\
+                     $turn = 0\n\
+                     while (Alive) {{\n\
+                       if ([LumapNotices]::CanRead) {{\n\
+                         if ($turn % 20 -eq 0) {{\n\
+                           [Console]::Out.WriteLine('{BEAT}' + $last); [Console]::Out.Flush()\n\
+                         }}\n\
+                         $turn++\n\
+                       }}\n\
                        Start-Sleep -Milliseconds 1500\n\
                        $last = [LumapNotices]::Poll($p, $last, $true)\n\
                      }}"
@@ -413,52 +461,112 @@ impl System {
     }
 }
 
+/// Starts the thread that reads the system's notifications for as long as lumap runs.
 fn listen() -> FeedState {
-    let Some((program, args)) = System::current().notice_helper(std::process::id()) else {
+    let system = System::current();
+    if system.notice_helper(std::process::id(), 0).is_none() {
         return FeedState::Unsupported;
-    };
-    let child = super::background(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
-    let Ok(mut child) = child else {
-        log::warn!("the notification reader would not start: the banner shows nothing new");
-        return FeedState::Failed;
-    };
-    let Some(out) = child.stdout.take() else {
-        return FeedState::Failed;
-    };
+    }
     let spawned = std::thread::Builder::new()
         .name("lumap-notices".into())
-        .spawn(move || {
-            let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-            let disk: Arc<dyn Files> = Arc::new(pictures::Disk);
-            let mut out = BufReader::new(out);
-            while let Some(line) = bounded_line(&mut out, MOST_LINE) {
-                let Line::Text(line) = line else {
-                    log::debug!("a notification too long to read was left out");
-                    continue;
-                };
-                if let Some(t) = read_line(&line) {
-                    let path = t
-                        .image
-                        .as_deref()
-                        .and_then(|src| pictures::resolve(src, &t.app_id, local.as_deref()));
-                    let n = Incoming::words(&t.app, &t.title, &t.body);
-                    wait_then(disk.clone(), path, move |picture| {
-                        queue(Incoming { picture, ..n });
-                    });
-                }
-            }
-            let _ = child.wait();
-        });
+        .spawn(move || read_system(system));
     if spawned.is_err() {
         log::warn!("the notification reader has no thread: the banner shows nothing new");
         return FeedState::Failed;
     }
     FeedState::Listening
+}
+
+/// Keeps the system's helper going ([`feed::watch`]) and queues what it prints. A helper that is
+/// back soon goes on from the last notification heard of, so none that came meanwhile is missed;
+/// one that was away longer starts with the next, because hours-old news is no news.
+fn read_system(system: System) {
+    let place = RefCell::new(Place::default());
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let disk: Arc<dyn Files> = Arc::new(pictures::Disk);
+    let mut helper = feed::Program {
+        thread: "lumap-notice-lines",
+        most: MOST_LINE,
+        make: || {
+            let after = place.borrow().go_on_from(Instant::now());
+            let (program, args) = system
+                .notice_helper(std::process::id(), after)
+                .unwrap_or(("", Vec::new()));
+            let mut command = super::background(program);
+            command.args(args);
+            command
+        },
+    };
+    feed::watch(
+        &feed::Watched {
+            reader: Reader::Notices,
+            silence: SILENCE,
+            board: &feed::BOARD,
+        },
+        &mut helper,
+        &feed::RealPace,
+        &mut || true,
+        &mut |heard| match heard {
+            Heard::Line(Line::Text(line)) => {
+                place.borrow_mut().note(&line, Instant::now());
+                take_line(&line, local.as_deref(), &disk);
+            }
+            Heard::Line(Line::TooLong) => {
+                log::debug!("a notification too long to read was left out");
+            }
+            // What stands on the wall came when it says it came.
+            Heard::Lost => {}
+        },
+    );
+}
+
+/// How far the helper has read.
+#[derive(Debug, Default)]
+struct Place {
+    /// The number Windows gave the last notification heard of.
+    last: u64,
+    /// When the helper last said anything.
+    at: Option<Instant>,
+}
+
+impl Place {
+    /// Takes a line's number: a toast's, or the one the helper says every half minute.
+    fn note(&mut self, line: &str, now: Instant) {
+        self.at = Some(now);
+        let id = line
+            .strip_prefix(BEAT)
+            .unwrap_or_else(|| line.split('\t').next().unwrap_or_default());
+        if let Ok(id) = id.trim().parse() {
+            self.last = id;
+        }
+    }
+
+    /// The number a helper started at `now` goes on after; 0 for the newest there is.
+    fn go_on_from(&self, now: Instant) -> u64 {
+        let soon = self
+            .at
+            .is_some_and(|at| now.saturating_duration_since(at) <= STILL_NEWS);
+        if soon {
+            self.last
+        } else {
+            0
+        }
+    }
+}
+
+/// Queues the notification in one line of the helper's, once its picture is read.
+fn take_line(line: &str, local: Option<&Path>, disk: &Arc<dyn Files>) {
+    let Some(t) = read_line(line) else {
+        return;
+    };
+    let path = t
+        .image
+        .as_deref()
+        .and_then(|src| pictures::resolve(src, &t.app_id, local));
+    let n = Incoming::words(&t.app, &t.title, &t.body);
+    wait_then(disk.clone(), path, move |picture| {
+        queue(Incoming { picture, ..n });
+    });
 }
 
 /// One toast as the helper prints it.
@@ -472,55 +580,6 @@ struct Toast {
     body: String,
     /// The picture it names, as written (see [`pictures::toast_image`]).
     image: Option<String>,
-}
-
-/// One line the helper printed.
-#[derive(Debug, PartialEq, Eq)]
-enum Line {
-    /// Its words, without its end.
-    Text(String),
-    /// Longer than lumap reads: read to its end without being kept.
-    TooLong,
-}
-
-impl Line {
-    fn of(bytes: &[u8], over: bool) -> Self {
-        if over {
-            Self::TooLong
-        } else {
-            Self::Text(String::from_utf8_lossy(bytes).into_owned())
-        }
-    }
-}
-
-/// The next line of `reader`, or `None` once it has ended. A line longer than `most` bytes is
-/// [`Line::TooLong`].
-fn bounded_line(reader: &mut impl BufRead, most: usize) -> Option<Line> {
-    let mut line = Vec::new();
-    let mut over = false;
-    loop {
-        let (ended, used) = match reader.fill_buf() {
-            Ok([]) => return (over || !line.is_empty()).then(|| Line::of(&line, over)),
-            Ok(buf) => {
-                let end = buf.iter().position(|&b| b == b'\n');
-                let take = end.unwrap_or(buf.len());
-                if !over {
-                    line.extend_from_slice(&buf[..take]);
-                }
-                (end.is_some(), end.map_or(take, |e| e + 1))
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(_) => return None,
-        };
-        reader.consume(used);
-        if line.len() > most {
-            over = true;
-            line = Vec::new();
-        }
-        if ended {
-            return Some(Line::of(&line, over));
-        }
-    }
 }
 
 /// One helper line: `id \t base64(app id) \t base64(toast xml)`.
@@ -761,21 +820,6 @@ mod tests {
     }
 
     #[test]
-    fn a_line_too_long_is_skipped_and_the_ones_after_it_are_read() {
-        let mut text = b"first\n".to_vec();
-        text.extend(std::iter::repeat_n(b'x', 5000));
-        text.extend_from_slice(b"\nsecond\r\nlast");
-        // Read in small pieces, as a pipe gives them.
-        let mut reader = BufReader::with_capacity(64, std::io::Cursor::new(text));
-        let text = |s: &str| Some(Line::Text(s.into()));
-        assert_eq!(bounded_line(&mut reader, 1000), text("first"));
-        assert_eq!(bounded_line(&mut reader, 1000), Some(Line::TooLong));
-        assert_eq!(bounded_line(&mut reader, 1000), text("second\r"));
-        assert_eq!(bounded_line(&mut reader, 1000), text("last"));
-        assert_eq!(bounded_line(&mut reader, 1000), None);
-    }
-
-    #[test]
     fn a_notification_as_long_as_a_book_is_cut_to_what_a_banner_can_show() {
         let book = "word ".repeat(20_000);
         let xml = format!(
@@ -890,12 +934,53 @@ mod tests {
 
     #[test]
     fn only_windows_has_a_reader_and_it_ends_with_lumap() {
-        let (program, args) = System::Windows.notice_helper(4321).unwrap();
+        let (program, args) = System::Windows.notice_helper(4321, 0).unwrap();
         assert_eq!(program, "powershell");
         let script = args.last().unwrap();
         assert!(script.contains("Get-Process -Id 4321"), "{script}");
         assert!(script.contains("wpndatabase.db"));
-        assert!(System::MacOs.notice_helper(1).is_none());
-        assert!(System::Other.notice_helper(1).is_none());
+        assert!(System::MacOs.notice_helper(1, 0).is_none());
+        assert!(System::Other.notice_helper(1, 0).is_none());
+        assert!(script.contains("WriteLine('beat ' + $last)"), "{script}");
+    }
+
+    #[test]
+    fn a_helper_that_is_back_soon_goes_on_where_it_was_and_a_late_one_with_what_is_new() {
+        let start = Instant::now();
+        let mut place = Place::default();
+        assert_eq!(place.go_on_from(start), 0, "the first start: only new ones");
+        // The beat tells the number before any notification came.
+        place.note("beat 41", start);
+        let soon = start + Duration::from_secs(4);
+        assert_eq!(place.go_on_from(soon), 41);
+        place.note("42\tQQ==\tQQ==", soon);
+        place.note("half a li", soon);
+        assert_eq!(place.go_on_from(soon), 42, "a broken line changes nothing");
+        // Hours later the notifications of the hours between are old.
+        assert_eq!(place.go_on_from(soon + Duration::from_hours(5)), 0);
+        let (_, args) = System::Windows.notice_helper(1, 42).unwrap();
+        assert!(args.last().unwrap().contains("$last = 42"));
+        assert_eq!(read_line("beat 42"), None, "the beat is no notification");
+    }
+
+    #[test]
+    fn a_reader_that_died_never_says_it_is_listening() {
+        let on = FeedState::Listening;
+        assert_eq!(on.as_heard(Health::Well), FeedState::Listening);
+        assert_eq!(on.as_heard(Health::Idle), FeedState::Listening);
+        for (health, words) in [
+            (Health::Returning, "starting it again"),
+            (Health::Missing, "keeps stopping"),
+        ] {
+            let says = on.as_heard(health).says();
+            assert!(
+                says.contains(words) && !says.contains("listening"),
+                "{says}"
+            );
+        }
+        assert_eq!(
+            FeedState::Unsupported.as_heard(Health::Missing),
+            FeedState::Unsupported
+        );
     }
 }

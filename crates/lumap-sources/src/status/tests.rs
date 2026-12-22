@@ -262,7 +262,7 @@ fn layout_follows_the_shape_and_hidden_items_are_left_out() {
         }),
         wifi: Some(Wifi {
             connected: true,
-            signal: 75,
+            signal: Some(75),
             mbps: Some(866.7),
             ssid: Some("Home Net".into()),
         }),
@@ -382,7 +382,7 @@ fn all_four_status_styles_render_distinctly() {
         }),
         wifi: Some(Wifi {
             connected: true,
-            signal: 85,
+            signal: Some(85),
             mbps: Some(300.0),
             ssid: Some("Studio".into()),
         }),

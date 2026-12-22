@@ -121,9 +121,13 @@ pub fn wifi(reading: Option<&Wifi>, now: State) -> State {
             at
         }
     };
-    if w.signal >= line(STRONG, now == State::Strong) {
+    let Some(signal) = w.signal else {
+        // Connected is known, how well is not: neither praised nor blamed.
+        return State::Fine;
+    };
+    if signal >= line(STRONG, now == State::Strong) {
         State::Strong
-    } else if w.signal >= line(FINE, matches!(now, State::Strong | State::Fine)) {
+    } else if signal >= line(FINE, matches!(now, State::Strong | State::Fine)) {
         State::Fine
     } else {
         State::Weak
@@ -229,7 +233,7 @@ mod tests {
     fn net(signal: u8) -> Wifi {
         Wifi {
             connected: true,
-            signal,
+            signal: Some(signal),
             mbps: None,
             ssid: None,
         }
@@ -258,6 +262,11 @@ mod tests {
             ..net(90)
         };
         assert_eq!(wifi(Some(&off), State::Strong), State::Offline);
+        let untold = Wifi {
+            signal: None,
+            ..net(0)
+        };
+        assert_eq!(wifi(Some(&untold), State::Offline), State::Fine);
         assert_eq!(wifi(Some(&net(STRONG)), State::Unknown), State::Strong);
         assert_eq!(wifi(Some(&net(STRONG - 1)), State::Unknown), State::Fine);
         assert_eq!(wifi(Some(&net(FINE)), State::Unknown), State::Fine);

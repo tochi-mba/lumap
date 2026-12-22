@@ -1,16 +1,21 @@
 //! The computer's own device status, for a panel on the wall: its battery, its Wi-Fi, and the
 //! battery of the phone linked to it.
 //!
-//! On Windows the battery comes from WMI (`Win32_Battery`, through PowerShell), the Wi-Fi from
-//! `netsh wlan show interfaces`, and the phone's battery from the card Phone Link writes for the
+//! On Windows the battery comes from WMI (`Win32_Battery`, through PowerShell), whether the Wi-Fi
+//! is connected from its network adapter (the same class `Get-NetAdapter` reads: numbers, so the
+//! language of Windows does not matter, and no permission is asked for), its signal and name from
+//! `netsh wlan show interfaces` (which Windows may refuse without the location permission), and
+//! the phone's battery from the card Phone Link writes for the
 //! Start menu (`StartMenuCompanion.json`). That card holds more than the battery (the phone's
 //! name, recent messages), so only the battery line is ever taken from it: the rest is never
 //! kept, logged or passed on. The Wi-Fi network's name is read only while a panel asks for it.
 //! Other systems have no reader yet and say every item is unknown.
 //!
 //! Reading takes a second or more (PowerShell starts slowly), so it is never done on a frame:
-//! one thread for the whole app reads every [`EVERY`] while some panel is shown, and stops a
-//! minute after the last one stops asking.
+//! one thread for the whole app reads every [`EVERY`] while some panel, rule or power setting
+//! asks, and stops a minute after the last one did. It reads the Wi-Fi and the phone only for a
+//! panel or a rule that shows them. What was read before a pause is forgotten: nobody is shown the
+//! Wi-Fi of hours ago.
 
 use super::awake::System;
 use std::path::{Path, PathBuf};
@@ -20,7 +25,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 /// How often the system is read while a panel is shown.
 pub const EVERY: Duration = Duration::from_secs(20);
-/// The reader stops once no panel has asked for this long.
+/// How often the reader looks whether more is wanted between two reads.
+const NAP: Duration = Duration::from_secs(1);
+/// The reader stops once nothing has asked for this long.
 const IDLE: Duration = Duration::from_mins(1);
 /// The phone's card is older than this when Phone Link has lost the phone: its battery is
 /// then not known.
@@ -42,8 +49,8 @@ pub struct Power {
 pub struct Wifi {
     /// Connected to a network.
     pub connected: bool,
-    /// Signal strength, 0 to 100.
-    pub signal: u8,
+    /// Signal strength, 0 to 100; `None` when Windows says only that it is connected.
+    pub signal: Option<u8>,
     /// Receive rate in megabits a second, when known.
     pub mbps: Option<f32>,
     /// The network's name, only when asked for.
@@ -92,6 +99,11 @@ pub trait DeviceStatus: Send + Sync {
     /// Reads everything now (slow: call it off the frame). The network's name is read only
     /// when `ssid` is true.
     fn read(&self, ssid: bool) -> Reading;
+
+    /// Reads the computer's own battery and energy saver alone, which costs less.
+    fn read_power(&self) -> Reading {
+        self.read(false)
+    }
 }
 
 /// Says every item is unknown: a system with no reader.
@@ -151,6 +163,23 @@ const BATTERY_SCRIPT: &str = "try { \
     Get-CimInstance Win32_Battery | ForEach-Object { \"$($_.EstimatedChargeRemaining) $($_.BatteryStatus)\" } \
 }";
 
+/// Says for each Wi-Fi adapter whether it is connected (1) or not (2), and how fast it receives in
+/// bits a second. `9` is the kind Windows gives Wi-Fi; the made-up adapters beside it are no
+/// hardware.
+const ADAPTER_SCRIPT: &str = "try { \
+    Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetAdapter -ErrorAction Stop | \
+    Where-Object { $_.NdisPhysicalMedium -eq 9 -and $_.HardwareInterface } | \
+    ForEach-Object { 'wifi {0} {1}' -f [int]$_.MediaConnectState, [long]$_.ReceiveLinkSpeed } \
+} catch { }";
+
+/// Runs a PowerShell script and gives what it printed.
+fn powershell(script: &str) -> Option<String> {
+    output(
+        "powershell",
+        &["-NoProfile", "-NonInteractive", "-Command", script],
+    )
+}
+
 /// Runs a command and gives what it printed, or `None` when it would not run, failed or took
 /// longer than [`PATIENCE`].
 fn output(program: &str, args: &[&str]) -> Option<String> {
@@ -175,9 +204,10 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
             }
         }
     }
-    let mut text = String::new();
-    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
-    Some(text)
+    // Windows prints its own words in the code page of its language, not in UTF-8.
+    let mut text = Vec::new();
+    std::io::Read::read_to_end(&mut child.stdout.take()?, &mut text).ok()?;
+    Some(String::from_utf8_lossy(&text).into_owned())
 }
 
 /// Where Phone Link keeps the Start menu's phone card, under `%LOCALAPPDATA%`.
@@ -210,13 +240,16 @@ fn read_phone(path: &Path, age: Option<Duration>) -> Phone {
 
 impl DeviceStatus for WindowsStatus {
     fn read(&self, ssid: bool) -> Reading {
-        let (laptop, energy_saver) = output(
-            "powershell",
-            &["-NoProfile", "-NonInteractive", "-Command", BATTERY_SCRIPT],
-        )
-        .map_or((None, false), |t| parse_windows_power_status(&t));
-        let wifi =
-            output("netsh", &["wlan", "show", "interfaces"]).and_then(|t| parse_netsh(&t, ssid));
+        let said = powershell(&format!("{BATTERY_SCRIPT}; {ADAPTER_SCRIPT}")).unwrap_or_default();
+        let (laptop, energy_saver) = parse_windows_power_status(&said);
+        let adapter = parse_adapter(&said);
+        // Off or out of reach, there is no signal and no name to ask for.
+        let details = if adapter.as_ref().is_some_and(|a| !a.connected) {
+            None
+        } else {
+            output("netsh", &["wlan", "show", "interfaces"]).and_then(|t| parse_netsh(&t, ssid))
+        };
+        let wifi = wifi_of(adapter, details);
         let phone = std::env::var_os("LOCALAPPDATA").map_or(Phone::Unknown, |local| {
             let card = phone_card(Path::new(&local));
             let age = std::fs::metadata(&card)
@@ -230,6 +263,16 @@ impl DeviceStatus for WindowsStatus {
             wifi,
             phone,
             energy_saver,
+        }
+    }
+
+    fn read_power(&self) -> Reading {
+        let said = powershell(BATTERY_SCRIPT).unwrap_or_default();
+        let (laptop, energy_saver) = parse_windows_power_status(&said);
+        Reading {
+            laptop,
+            energy_saver,
+            ..Reading::unknown()
         }
     }
 }
@@ -261,52 +304,17 @@ pub fn parse_windows_power_status(text: &str) -> (Option<Power>, bool) {
     (parse_battery(text), false)
 }
 
-/// Lightweight OS power status snapshot (`laptop` charge + `energy_saver`) without `netsh` or
-/// Phone Link work, refreshed at most once every 20 s on a single background worker thread.
+/// The computer's battery and energy saver as the app's one reader last read them. The Wi-Fi and
+/// the phone are left out, and not read for this.
 #[must_use]
 pub fn latest_power_reading() -> Reading {
-    struct PowerCache {
-        reading: Mutex<Reading>,
-        asked: Mutex<Instant>,
-        running: AtomicBool,
-    }
-    static CACHE: OnceLock<PowerCache> = OnceLock::new();
     if !readable() {
         return Reading::unknown();
     }
-    let c = CACHE.get_or_init(|| PowerCache {
-        reading: Mutex::new(Reading::unknown()),
-        asked: Mutex::new(Instant::now()),
-        running: AtomicBool::new(false),
-    });
-    if let Ok(mut a) = c.asked.lock() {
-        *a = Instant::now();
-    }
-    if !c.running.swap(true, Ordering::SeqCst) {
-        let spawned = std::thread::Builder::new()
-            .name("lumap-power-status".into())
-            .spawn(move || loop {
-                let (laptop, energy_saver) = output(
-                    "powershell",
-                    &["-NoProfile", "-NonInteractive", "-Command", BATTERY_SCRIPT],
-                )
-                .map_or((None, false), |t| parse_windows_power_status(&t));
-                if let Ok(mut r) = c.reading.lock() {
-                    r.laptop = laptop;
-                    r.energy_saver = energy_saver;
-                }
-                std::thread::sleep(EVERY);
-                let idle = c.asked.lock().ok().is_none_or(|a| a.elapsed() > IDLE);
-                if idle {
-                    c.running.store(false, Ordering::SeqCst);
-                    return;
-                }
-            });
-        if spawned.is_err() {
-            c.running.store(false, Ordering::SeqCst);
-        }
-    }
-    c.reading
+    let s = shared();
+    s.asked_ms.store(elapsed_ms(), Ordering::Relaxed);
+    s.run();
+    s.power
         .lock()
         .map_or_else(|_| Reading::unknown(), |r| r.clone())
 }
@@ -342,9 +350,66 @@ pub fn parse_battery(text: &str) -> Option<Power> {
     })
 }
 
+/// The Wi-Fi from the lines of `ADAPTER_SCRIPT`: connected when any adapter is. `None` when there
+/// is no Wi-Fi adapter, or none says.
+fn parse_adapter(text: &str) -> Option<Wifi> {
+    let mut found: Option<Wifi> = None;
+    for line in text.lines() {
+        let mut words = line.split_whitespace();
+        if words.next() != Some("wifi") {
+            continue;
+        }
+        let connected = match words.next() {
+            Some("1") => true,
+            Some("2") => false,
+            _ => continue,
+        };
+        // A speed no Wi-Fi has is how Windows says it does not know.
+        let mbps = words
+            .next()
+            .and_then(|w| w.parse::<f64>().ok())
+            .map(|bits| bits / 1.0e6)
+            .filter(|m| connected && (0.1..=100_000.0).contains(m))
+            .map(|m| m as f32);
+        if connected || found.is_none() {
+            found = Some(Wifi {
+                connected,
+                signal: None,
+                mbps,
+                ssid: None,
+            });
+        }
+        if connected {
+            break;
+        }
+    }
+    found
+}
+
+/// One answer from the two: the adapter knows best whether it is connected, `netsh` adds the
+/// signal and the name.
+fn wifi_of(adapter: Option<Wifi>, details: Option<Wifi>) -> Option<Wifi> {
+    match (adapter, details) {
+        (Some(adapter), Some(details)) if adapter.connected == details.connected => Some(Wifi {
+            mbps: details.mbps.or(adapter.mbps),
+            ..details
+        }),
+        (Some(adapter), _) => Some(adapter),
+        (None, details) => details,
+    }
+}
+
+/// Whether `text` is written like an interface's GUID, which is the same in every language.
+fn is_guid(text: &str) -> bool {
+    text.len() == 36
+        && text.split('-').map(str::len).eq([8, 4, 4, 4, 12])
+        && text.chars().all(|c| c == '-' || c.is_ascii_hexdigit())
+}
+
 /// The Wi-Fi from `netsh wlan show interfaces`: connected or not, the signal, the receive rate,
 /// and the network's name only when `ssid` is true. `None` when there is no wireless interface
-/// (or nothing could be made of it).
+/// (or nothing could be made of it). In a Windows of another language the words differ, but only a
+/// connected interface has a signal, and the signal is the one value in percent.
 #[must_use]
 pub fn parse_netsh(text: &str, ssid: bool) -> Option<Wifi> {
     let field = |name: &str| {
@@ -355,14 +420,20 @@ pub fn parse_netsh(text: &str, ssid: bool) -> Option<Wifi> {
                 .then(|| value.trim().to_string())
         })
     };
-    let state = field("State")?;
-    let connected = state.eq_ignore_ascii_case("connected");
-    let digits = |s: String| s.chars().filter(char::is_ascii_digit).collect::<String>();
-    let signal = field("Signal")
-        .map(digits)
-        .and_then(|d| d.parse::<u32>().ok())
-        .unwrap_or(0)
-        .min(100) as u8;
+    let values = || {
+        text.lines()
+            .filter_map(|line| line.split_once(':'))
+            .map(|(_, value)| value.trim())
+    };
+    let signal = values()
+        .filter_map(|v| v.strip_suffix('%'))
+        .find_map(|v| v.trim().parse::<u32>().ok())
+        .map(|v| v.min(100) as u8);
+    let connected = match field("State") {
+        Some(state) => state.eq_ignore_ascii_case("connected"),
+        None if values().any(is_guid) => signal.is_some(),
+        None => return None,
+    };
     let mbps = field("Receive rate (Mbps)").and_then(|r| r.parse::<f32>().ok());
     let name = if ssid && connected {
         field("SSID").filter(|s| !s.is_empty())
@@ -371,7 +442,7 @@ pub fn parse_netsh(text: &str, ssid: bool) -> Option<Wifi> {
     };
     Some(Wifi {
         connected,
-        signal: if connected { signal } else { 0 },
+        signal: signal.filter(|_| connected),
         mbps: mbps.filter(|_| connected),
         ssid: name,
     })
@@ -408,30 +479,113 @@ pub fn phone_battery(text: &str) -> Option<Power> {
     None
 }
 
-/// The app's one reader: the newest reading, and whether a panel wants the network's name.
+/// The app's one reader: the newest reading, and what is asked for.
 struct Shared {
+    /// The newest whole reading, while something asks for one.
     latest: Mutex<Option<(u64, Reading)>>,
+    /// The newest battery and energy saver.
+    power: Mutex<Reading>,
     generation: AtomicU64,
+    /// When anything was last asked for, and when a whole reading was; 0 for never.
     asked_ms: AtomicU64,
+    whole_ms: AtomicU64,
     ssid: AtomicBool,
     running: AtomicBool,
 }
 
+/// Milliseconds since lumap first asked, never 0.
 fn elapsed_ms() -> u64 {
     static EPOCH: OnceLock<Instant> = OnceLock::new();
     let origin = EPOCH.get_or_init(Instant::now);
-    origin.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
+    (origin.elapsed().as_millis().min(u128::from(u64::MAX)) as u64).max(1)
 }
 
 fn shared() -> &'static Shared {
     static SHARED: OnceLock<Shared> = OnceLock::new();
-    SHARED.get_or_init(|| Shared {
-        latest: Mutex::new(None),
-        generation: AtomicU64::new(0),
-        asked_ms: AtomicU64::new(0),
-        ssid: AtomicBool::new(false),
-        running: AtomicBool::new(false),
-    })
+    SHARED.get_or_init(Shared::new)
+}
+
+/// Whether something asked at `asked_ms` still wants an answer at `now_ms`.
+fn still_wanted(asked_ms: u64, now_ms: u64) -> bool {
+    asked_ms > 0 && u128::from(now_ms.saturating_sub(asked_ms)) <= IDLE.as_millis()
+}
+
+impl Shared {
+    fn new() -> Self {
+        Self {
+            latest: Mutex::new(None),
+            power: Mutex::new(Reading::unknown()),
+            generation: AtomicU64::new(0),
+            asked_ms: AtomicU64::new(0),
+            whole_ms: AtomicU64::new(0),
+            ssid: AtomicBool::new(false),
+            running: AtomicBool::new(false),
+        }
+    }
+
+    /// Whether anything still asks at `now_ms`, and whether for a whole reading.
+    fn asked_for(&self, now_ms: u64) -> (bool, bool) {
+        let whole = still_wanted(self.whole_ms.load(Ordering::Relaxed), now_ms);
+        let any = still_wanted(self.asked_ms.load(Ordering::Relaxed), now_ms);
+        (any || whole, whole)
+    }
+
+    /// One look at the computer: all of it when somebody shows all of it, else the battery.
+    /// Returns whether it was a whole one.
+    fn read_once(&self, device: &dyn DeviceStatus, now_ms: u64) -> bool {
+        let (_, whole) = self.asked_for(now_ms);
+        let reading = if whole {
+            // The name is read only while a panel has asked for it since the last read.
+            device.read(self.ssid.swap(false, Ordering::Relaxed))
+        } else {
+            device.read_power()
+        };
+        if let Ok(mut p) = self.power.lock() {
+            p.laptop = reading.laptop;
+            p.energy_saver = reading.energy_saver;
+        }
+        if let Ok(mut l) = self.latest.lock() {
+            *l = whole.then(|| {
+                let n = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
+                (n, reading)
+            });
+        }
+        whole
+    }
+
+    /// Forgets the last whole reading: by the next time somebody asks it is old.
+    fn forget(&self) {
+        if let Ok(mut l) = self.latest.lock() {
+            *l = None;
+        }
+    }
+
+    /// Starts the reading thread unless it runs.
+    fn run(&'static self) {
+        if self.running.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let device = system();
+        let spawned = std::thread::Builder::new()
+            .name("lumap-device-status".into())
+            .spawn(move || loop {
+                let whole = self.read_once(device.as_ref(), elapsed_ms());
+                let read_at = Instant::now();
+                // A panel that comes while only the battery is read does not wait for its turn.
+                while read_at.elapsed() < EVERY && (whole || !self.asked_for(elapsed_ms()).1) {
+                    std::thread::sleep(NAP);
+                }
+                if !self.asked_for(elapsed_ms()).0 {
+                    self.forget();
+                    self.running.store(false, Ordering::SeqCst);
+                    return;
+                }
+            });
+        if spawned.is_err() {
+            self.running.store(false, Ordering::SeqCst);
+            log::warn!("the device status reader has no thread: the panel shows unknown");
+        }
+    }
 }
 
 /// Where a panel gets its readings.
@@ -458,10 +612,8 @@ impl SystemReadings {
         if ssid {
             s.ssid.store(true, Ordering::Relaxed);
         }
-        s.asked_ms.store(elapsed_ms(), Ordering::Relaxed);
-        if !s.running.swap(true, Ordering::SeqCst) {
-            start(system());
-        }
+        s.whole_ms.store(elapsed_ms(), Ordering::Relaxed);
+        s.run();
         s
     }
 }
@@ -479,36 +631,6 @@ impl Readings for SystemReadings {
             return None;
         }
         s.latest.lock().ok().and_then(|l| l.clone())
-    }
-}
-
-/// Starts the reading thread; it ends a minute after the last panel asked.
-fn start(device: Arc<dyn DeviceStatus>) {
-    let spawned = std::thread::Builder::new()
-        .name("lumap-device-status".into())
-        .spawn(move || {
-            let s = shared();
-            loop {
-                // The name is read only while a panel has asked for it since the last read.
-                let ssid = s.ssid.swap(false, Ordering::Relaxed);
-                let reading = device.read(ssid);
-                if let Ok(mut l) = s.latest.lock() {
-                    let n = s.generation.fetch_add(1, Ordering::AcqRel) + 1;
-                    *l = Some((n, reading));
-                }
-                std::thread::sleep(EVERY);
-                let last_ms = s.asked_ms.load(Ordering::Relaxed);
-                let idle = last_ms == 0
-                    || u128::from(elapsed_ms().saturating_sub(last_ms)) > IDLE.as_millis();
-                if idle {
-                    s.running.store(false, Ordering::SeqCst);
-                    return;
-                }
-            }
-        });
-    if spawned.is_err() {
-        shared().running.store(false, Ordering::SeqCst);
-        log::warn!("the device status reader has no thread: the panel shows unknown");
     }
 }
 
@@ -565,7 +687,7 @@ There is 1 interface on the system:
     fn netsh_gives_the_signal_and_rate_and_the_name_only_when_asked() {
         let w = parse_netsh(NETSH, false).unwrap();
         assert!(w.connected);
-        assert_eq!(w.signal, 87);
+        assert_eq!(w.signal, Some(87));
         assert_eq!(w.mbps, Some(1200.9));
         assert_eq!(w.ssid, None, "the name is the household's own");
         let named = parse_netsh(NETSH, true).unwrap();
@@ -574,12 +696,136 @@ There is 1 interface on the system:
         let off = NETSH.replace(": connected", ": disconnected");
         let w = parse_netsh(&off, true).unwrap();
         assert!(!w.connected);
-        assert_eq!((w.signal, w.mbps, w.ssid), (0, None, None));
+        assert_eq!((w.signal, w.mbps, w.ssid), (None, None, None));
         assert_eq!(
             parse_netsh("There is no wireless interface on the system.", true),
             None
         );
         assert_eq!(parse_netsh("", false), None);
+    }
+
+    /// `netsh` as a German Windows prints it (its umlauts broken, as its code page is not UTF-8).
+    const NETSH_GERMAN: &str = "
+Es ist 1 Schnittstelle auf dem System vorhanden:
+
+    Name                   : WLAN
+    Beschreibung           : Intel(R) Wi-Fi 6E AX211 160MHz
+    GUID                   : 0b6c5a51-0000-4000-8000-1234567890ab
+    Physische Adresse      : a0:b1:c2:d3:e4:f5
+    Status                 : Verbunden
+    SSID                   : Heimnetz
+    BSSID                  : 11:22:33:44:55:66
+    Empfangsrate (MBit/s)  : 866.7
+    \u{fffd}bertragungsrate (MBit/s) : 866.7
+    Signal                 : 64%
+    Profil                 : Heimnetz
+";
+    const NETSH_GERMAN_OFF: &str = "
+Es ist 1 Schnittstelle auf dem System vorhanden:
+
+    Name                   : WLAN
+    GUID                   : 0b6c5a51-0000-4000-8000-1234567890ab
+    Physische Adresse      : a0:b1:c2:d3:e4:f5
+    Status                 : Getrennt
+    Funkstatus             : Hardware Ein
+";
+
+    #[test]
+    fn a_windows_in_another_language_says_when_the_wifi_is_lost() {
+        let on = parse_netsh(NETSH_GERMAN, true).unwrap();
+        assert!(on.connected);
+        assert_eq!(on.signal, Some(64));
+        assert_eq!(on.ssid.as_deref(), Some("Heimnetz"));
+        assert_eq!(parse_netsh(NETSH_GERMAN, false).unwrap().ssid, None);
+        assert!(!parse_netsh(NETSH_GERMAN_OFF, true).unwrap().connected);
+        assert_eq!(parse_netsh("Kein Funknetz: nein", true), None);
+    }
+
+    #[test]
+    fn the_adapter_says_it_when_windows_refuses_the_rest() {
+        // What `netsh` prints without the location permission says nothing about the Wi-Fi.
+        let refused = parse_netsh("Network shell commands need location permission", false);
+        assert_eq!(refused, None);
+        let said = "winrt 80 Charging Off\r\nwifi 1 866700000\r\n";
+        let on = wifi_of(parse_adapter(said), refused.clone()).unwrap();
+        assert!(on.connected);
+        assert_eq!(on.signal, None, "a signal nobody told is not a weak one");
+        assert!(on.mbps.is_some_and(|m| (m - 866.7).abs() < 0.01));
+        let off = wifi_of(parse_adapter("wifi 2 9223372036854775807"), refused).unwrap();
+        assert_eq!((off.connected, off.mbps), (false, None));
+        assert_eq!(
+            parse_adapter("winrt 80 Charging Off"),
+            None,
+            "no Wi-Fi here"
+        );
+        assert_eq!(parse_adapter("wifi 0 0"), None, "it does not say");
+        assert!(parse_adapter("wifi 2 0\nwifi 1 1000000").unwrap().connected);
+        // The battery is read out of the same words.
+        assert_eq!(parse_windows_power_status(said).0.unwrap().percent, 80);
+        assert_eq!(
+            parse_windows_power_status("wifi 1 866700000"),
+            (None, false)
+        );
+        // Both speak: the adapter is believed, the rest comes from netsh.
+        let both = wifi_of(parse_adapter(said), parse_netsh(NETSH_GERMAN, true)).unwrap();
+        assert_eq!((both.signal, both.connected), (Some(64), true));
+        let gone = wifi_of(parse_adapter("wifi 2 0"), parse_netsh(NETSH, true)).unwrap();
+        assert!(!gone.connected && gone.ssid.is_none());
+    }
+
+    /// Counts how often each kind of read was made.
+    #[derive(Default)]
+    struct Counted {
+        whole: AtomicU64,
+        power: AtomicU64,
+    }
+
+    impl DeviceStatus for Counted {
+        fn read(&self, ssid: bool) -> Reading {
+            self.whole.fetch_add(1, Ordering::Relaxed);
+            Reading {
+                wifi: parse_netsh(NETSH, ssid),
+                ..self.read_power()
+            }
+        }
+        fn read_power(&self) -> Reading {
+            self.power.fetch_add(1, Ordering::Relaxed);
+            Reading {
+                laptop: parse_battery("55 1"),
+                energy_saver: true,
+                ..Reading::unknown()
+            }
+        }
+    }
+
+    #[test]
+    fn one_reader_reads_the_battery_once_and_forgets_the_wifi_of_an_hour_ago() {
+        let s = Shared::new();
+        let device = Counted::default();
+        // Only the power settings ask: the Wi-Fi is not looked at.
+        s.asked_ms.store(1000, Ordering::Relaxed);
+        assert!(!s.read_once(&device, 2000));
+        assert_eq!(device.whole.load(Ordering::Relaxed), 0);
+        assert_eq!(s.power.lock().unwrap().laptop.unwrap().percent, 55);
+        assert!(s.power.lock().unwrap().energy_saver);
+        assert!(s.latest.lock().unwrap().is_none());
+        // A panel asks too: one read serves both.
+        s.whole_ms.store(3000, Ordering::Relaxed);
+        assert!(s.read_once(&device, 4000));
+        assert_eq!(device.power.load(Ordering::Relaxed), 2);
+        let (n, r) = s.latest.lock().unwrap().clone().unwrap();
+        assert!(r.wifi.unwrap().connected);
+        // The panel is gone for an hour: its reading goes with it, and the next has a new number.
+        let later = 4000 + 3_600_000;
+        s.asked_ms.store(later, Ordering::Relaxed);
+        assert!(!s.read_once(&device, later));
+        assert!(s.latest.lock().unwrap().is_none());
+        s.whole_ms.store(later, Ordering::Relaxed);
+        assert!(s.read_once(&device, later));
+        assert!(s.latest.lock().unwrap().as_ref().unwrap().0 > n);
+        // After a night asleep nothing asks until the next frame does.
+        assert_eq!(s.asked_for(later + 8 * 3_600_000), (false, false));
+        assert_eq!(Shared::new().asked_for(1), (false, false), "never asked");
     }
 
     #[test]

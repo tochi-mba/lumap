@@ -14,9 +14,11 @@
 //! usual shape or the wide one. Most redraw once a second; the moving ones faster (see
 //! [`redraw_rate`]).
 
+pub mod age;
 pub mod agenda;
 mod draw;
 mod files;
+pub mod forecasts;
 pub mod habit;
 mod kinds;
 pub mod layout;

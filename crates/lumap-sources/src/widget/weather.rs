@@ -4,22 +4,53 @@
 //! Two requests to Open-Meteo (no account, no key): the place's name, as the user typed it, to
 //! `geocoding-api.open-meteo.com`, which answers with its coordinates; then those coordinates,
 //! rounded to three decimals, to `api.open-meteo.com` for the temperature now, the sky and the
-//! next twelve hours. Nothing else about the user or the show is sent. lumap has no HTTP crate: the requests go through a
+//! next twelve hours. The name is sent once: after that lumap remembers where it is. Nothing else
+//! about the user or the show is sent. lumap has no HTTP crate: the requests go through a
 //! [`Fetcher`], which by default runs `curl` (as the updater does); tests give a fake one.
-//! Fetching happens on a thread, never in a frame, at most every [`REFRESH`] (sooner after a
-//! failure, [`RETRY`]); the result is written in the same words a user would type, so the
-//! widget draws it the way it draws typed weather, and a failure is a plain sentence on it.
+//! Fetching happens on a thread, never in a frame, at most every half hour (sooner after a
+//! failure); the result is written in the same words a user would type, so the widget draws it
+//! the way it draws typed weather. When it cannot be had the last one stays with its age, and the
+//! reason is said at the computer ([`says`]), never on the wall ([`super::forecasts`]).
+
+use super::age::LocalTime;
+use super::forecasts::{Forecasts, Shown};
 
 use std::fmt::Write as _;
-use std::process::Command;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 
-/// How long a forecast is kept before it is fetched again.
-pub const REFRESH: Duration = Duration::from_mins(30);
-/// How long after a failure it is tried again.
-pub const RETRY: Duration = Duration::from_mins(5);
+/// Why there is no new forecast.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Trouble {
+    /// The service knows no place of this name.
+    NoPlace(String),
+    /// The service could not be reached, or sent something else.
+    Down(String),
+}
+
+impl Trouble {
+    /// What went wrong without the place's name, for the log.
+    #[must_use]
+    pub fn kind(&self) -> &str {
+        match self {
+            Self::NoPlace(_) => "the weather service knows no place of that name",
+            Self::Down(why) => why,
+        }
+    }
+}
+
+impl std::fmt::Display for Trouble {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoPlace(name) => write!(f, "no place called {name}"),
+            Self::Down(why) => f.write_str(why),
+        }
+    }
+}
+
+fn nonsense() -> String {
+    "the weather service sent nonsense".into()
+}
 
 /// Gets the body of an `https` address.
 pub trait Fetcher: Send + Sync {
@@ -61,14 +92,16 @@ pub struct Curl;
 
 impl Fetcher for Curl {
     fn get(&self, url: &str) -> Result<String, String> {
-        let out = Command::new("curl")
-            .args(["-sSfL", "--proto", "=https", "--max-time", "15", url])
+        let out = crate::live_input::background("curl")
+            .args(["-sSfL", "--proto", "=https", "--max-time", "15"])
+            .args(["--max-filesize", "1000000", url])
+            .stdin(std::process::Stdio::null())
             .output()
             .map_err(|_| "curl is not installed".to_string())?;
         if !out.status.success() {
             return Err("the weather service could not be reached".into());
         }
-        String::from_utf8(out.stdout).map_err(|_| "the weather service sent nonsense".into())
+        String::from_utf8(out.stdout).map_err(|_| nonsense())
     }
 }
 
@@ -123,13 +156,13 @@ pub struct Place {
 ///
 /// # Errors
 /// When the answer names no place, or is not the answer expected.
-pub fn parse_place(body: &str, asked: &str) -> Result<Place, String> {
-    let v: serde_json::Value =
-        serde_json::from_str(body).map_err(|_| "the weather service sent nonsense".to_string())?;
+pub fn parse_place(body: &str, asked: &str) -> Result<Place, Trouble> {
+    let v: serde_json::Value = serde_json::from_str(body).map_err(|_| Trouble::Down(nonsense()))?;
+    let nowhere = || Trouble::NoPlace(asked.trim().to_string());
     let first = v
         .get("results")
         .and_then(|r| r.get(0))
-        .ok_or_else(|| format!("no place called {}", asked.trim()))?;
+        .ok_or_else(nowhere)?;
     let num = |k: &str| first.get(k).and_then(serde_json::Value::as_f64);
     match (num("latitude"), num("longitude")) {
         (Some(lat), Some(lon)) if lat.is_finite() && lon.is_finite() => Ok(Place {
@@ -141,7 +174,7 @@ pub fn parse_place(body: &str, asked: &str) -> Result<Place, String> {
                 .unwrap_or(asked)
                 .to_string(),
         }),
-        _ => Err(format!("no place called {}", asked.trim())),
+        _ => Err(nowhere()),
     }
 }
 
@@ -161,14 +194,13 @@ pub struct Forecast {
 /// # Errors
 /// When the answer is not the answer expected.
 pub fn parse_forecast(body: &str) -> Result<Forecast, String> {
-    let bad = || "the weather service sent nonsense".to_string();
-    let v: serde_json::Value = serde_json::from_str(body).map_err(|_| bad())?;
-    let current = v.get("current").ok_or_else(bad)?;
+    let v: serde_json::Value = serde_json::from_str(body).map_err(|_| nonsense())?;
+    let current = v.get("current").ok_or_else(nonsense)?;
     let temp_c = current
         .get("temperature_2m")
         .and_then(serde_json::Value::as_f64)
         .filter(|t| t.is_finite())
-        .ok_or_else(bad)?;
+        .ok_or_else(nonsense)?;
     let code = current
         .get("weather_code")
         .and_then(serde_json::Value::as_u64)
@@ -215,6 +247,15 @@ pub fn sky(code: u32) -> &'static str {
 }
 
 impl Forecast {
+    /// The forecast without its first `gone` hours, which have passed.
+    #[must_use]
+    pub fn without_hours(&self, gone: usize) -> Self {
+        Self {
+            hourly: self.hourly.iter().skip(gone).copied().collect(),
+            ..self.clone()
+        }
+    }
+
     /// The forecast in the words a user would type for the widget: the temperature and sky on
     /// the first line (with the place), the coming hours on the second.
     #[must_use]
@@ -233,81 +274,70 @@ impl Forecast {
     }
 }
 
-/// Fetches the forecast for `place` and writes it as the widget's text.
-///
-/// # Errors
-/// A plain sentence for the widget to show.
-pub fn fetch(fetcher: &dyn Fetcher, place: &str) -> Result<String, String> {
-    let found = parse_place(&fetcher.get(&place_url(place))?, place)?;
-    let forecast = parse_forecast(&fetcher.get(&forecast_url(found.lat, found.lon))?)?;
-    Ok(forecast.as_text(&found.name))
+/// The forecasts of every widget in the app.
+static KEPT: LazyLock<Arc<Forecasts>> = LazyLock::new(Arc::default);
+
+/// Why the wall has no new weather for `place`, and what it shows meanwhile, for the widget's
+/// settings. `None` when all is well.
+#[must_use]
+pub fn says(place: &str, now: LocalTime) -> Option<String> {
+    KEPT.says(place, now)
 }
 
-#[derive(Default)]
-struct Shared {
-    /// The place, the answer and when it came.
-    last: Option<(String, Result<String, String>, Instant)>,
-    running: bool,
+/// [`says`], when a widget shows the place and what it shows is old or nothing.
+#[must_use]
+pub fn trouble(place: &str, now: LocalTime) -> Option<String> {
+    KEPT.trouble(place, now)
 }
 
-/// Fetches on a thread and keeps the last answer.
+/// Asks for `place` at the next frame a widget shows it, without waiting for its turn.
+pub fn try_now(place: &str) {
+    KEPT.try_now(place);
+}
+
+/// Fetches on a thread and keeps the last answers.
 pub struct WeatherFeed {
     fetcher: Arc<dyn Fetcher>,
-    shared: Arc<Mutex<Shared>>,
+    kept: Arc<Forecasts>,
     worker: Option<JoinHandle<()>>,
 }
 
 impl Default for WeatherFeed {
+    /// The app's: `curl`, and the forecasts all widgets share.
     fn default() -> Self {
-        Self::new(Arc::new(Curl))
+        Self {
+            fetcher: Arc::new(Curl),
+            kept: Arc::clone(&KEPT),
+            worker: None,
+        }
     }
 }
 
 impl WeatherFeed {
-    /// A feed that fetches through `fetcher`.
+    /// A feed that fetches through `fetcher` and keeps its forecasts to itself.
     #[must_use]
     pub fn new(fetcher: Arc<dyn Fetcher>) -> Self {
         Self {
             fetcher,
-            shared: Arc::default(),
+            kept: Arc::default(),
             worker: None,
         }
     }
 
-    /// What the widget shows for `place` now: the last answer for it (`None` before the first
-    /// comes). Starts a fetch on a thread when there is none for `place` or it has gone stale;
-    /// never waits for one.
-    pub fn poll(&mut self, place: &str) -> Option<Result<String, String>> {
-        let place = place.trim();
-        let mut s = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
-        let current = s.last.as_ref().filter(|(p, _, _)| p == place);
-        let stale = current.is_none_or(|(_, answer, at)| {
-            at.elapsed() >= if answer.is_ok() { REFRESH } else { RETRY }
-        });
-        let shown = current.map(|(_, answer, _)| answer.clone());
-        if stale && !s.running && !place.is_empty() {
-            s.running = true;
-            drop(s);
-            let fetcher = stood_in(place).unwrap_or_else(|| Arc::clone(&self.fetcher));
-            let shared = Arc::clone(&self.shared);
+    /// What the widget shows for `place` at `now`. Starts a fetch on a thread when one is due;
+    /// never waits for it.
+    pub fn poll(&mut self, place: &str, now: LocalTime) -> Shown {
+        if self.kept.claim(place, now) {
+            let fetcher = stood_in(place.trim()).unwrap_or_else(|| Arc::clone(&self.fetcher));
+            let kept = Arc::clone(&self.kept);
             let place = place.to_string();
+            // Without a thread the request counts as lost, and is made again in a while.
             self.worker = std::thread::Builder::new()
                 .name("lumap-weather".into())
-                .spawn(move || {
-                    let answer = fetch(fetcher.as_ref(), &place);
-                    let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    s.last = Some((place, answer, Instant::now()));
-                    s.running = false;
-                })
+                .spawn(move || kept.ask(fetcher.as_ref(), &place, now))
                 .ok();
-            if self.worker.is_none() {
-                self.shared
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .running = false;
-            }
         }
-        shown
+        self.kept.shown(place, now)
     }
 
     /// Waits for a fetch under way to finish (for tests and closing).
@@ -315,20 +345,6 @@ impl WeatherFeed {
         if let Some(w) = self.worker.take() {
             let _ = w.join();
         }
-    }
-}
-
-/// The widget's text for its weather: what was fetched, a plain sentence when fetching
-/// failed, or a word that it is on its way.
-#[must_use]
-pub fn shown_text(place: &str, answer: Option<Result<String, String>>) -> String {
-    if place.trim().is_empty() {
-        return "Type the place the weather is for".into();
-    }
-    match answer {
-        Some(Ok(text)) => text,
-        Some(Err(why)) => format!("No weather: {why}"),
-        None => format!("Fetching the weather for {}...", place.trim()),
     }
 }
 
@@ -341,6 +357,12 @@ mod tests {
     const PLACE: &str = r#"{"results":[{"name":"Lagos","latitude":6.455,"longitude":3.394}]}"#;
     const FORECAST: &str = r#"{"current":{"temperature_2m":28.4,"weather_code":61},
         "hourly":{"temperature_2m":[28.4,28.9,29.6,30.1]}}"#;
+
+    /// Monday 7 June 2027, 09:00 in UTC.
+    const NOW: LocalTime = LocalTime {
+        unix: 1_812_358_800,
+        offset: 0,
+    };
 
     /// Answers from a fixed table and counts what it was asked.
     #[derive(Default)]
@@ -385,9 +407,10 @@ mod tests {
         let place = parse_place(PLACE, "lagos").unwrap();
         assert_eq!(place.name, "Lagos");
         assert!((place.lat - 6.455).abs() < 1e-9);
-        assert!(parse_place(r#"{"results":[]}"#, " Nowhere ")
-            .unwrap_err()
-            .contains("Nowhere"));
+        assert_eq!(
+            parse_place(r#"{"results":[]}"#, " Nowhere ").unwrap_err(),
+            Trouble::NoPlace("Nowhere".into())
+        );
         assert!(parse_place(r#"{"generationtime_ms":0.2}"#, "x").is_err());
         assert!(parse_place("<html>", "x").is_err());
         let f = parse_forecast(FORECAST).unwrap();
@@ -409,21 +432,23 @@ mod tests {
     fn the_feed_fetches_on_a_thread_once_and_keeps_the_answer() {
         let fake = Arc::new(Fake::default());
         let mut feed = WeatherFeed::new(fake.clone());
-        assert_eq!(feed.poll("Lagos"), None, "nothing yet, and no waiting");
+        // The fetch may be done before the frame looks: either way there is no waiting.
+        let _ = feed.poll("Lagos", NOW);
         feed.wait();
-        let shown = feed.poll("Lagos").unwrap().unwrap();
+        let shown = feed.poll("Lagos", NOW).text;
         assert!(shown.starts_with("28 C"), "{shown}");
         assert_eq!(fake.calls.load(Ordering::SeqCst), 2, "place, then forecast");
         // Fresh: asked again, nothing is fetched.
         feed.wait();
-        assert!(feed.poll("Lagos").is_some());
+        assert_eq!(feed.poll("Lagos", NOW).text, shown);
         assert_eq!(fake.calls.load(Ordering::SeqCst), 2);
-        // Another place is fetched for; until it comes the old place's answer is not shown.
-        assert_eq!(feed.poll("Accra"), None);
+        // Another place is fetched for, once, and the first is still there.
+        let _ = feed.poll("Accra", NOW);
         feed.wait();
         assert_eq!(fake.calls.load(Ordering::SeqCst), 4);
+        assert_eq!(feed.poll("Lagos", NOW).text, shown);
         // No place, no request.
-        assert_eq!(feed.poll("  "), None);
+        assert!(feed.poll("  ", NOW).text.starts_with("Type the place"));
         feed.wait();
         assert_eq!(fake.calls.load(Ordering::SeqCst), 4);
         let asked = fake.asked.lock().unwrap_or_else(PoisonError::into_inner);
@@ -466,36 +491,50 @@ mod tests {
         let stand_in_for = Arc::new(Fake::default());
         stand_in(" Stand-in Town ", stand_in_for.clone());
         let mut feed = WeatherFeed::new(own.clone());
-        let _ = feed.poll("Stand-in Town");
+        let _ = feed.poll("Stand-in Town", NOW);
         feed.wait();
         assert_eq!(stand_in_for.calls.load(Ordering::SeqCst), 2);
         assert_eq!(own.calls.load(Ordering::SeqCst), 0);
         // Any other place still goes through the feed's own.
-        let _ = feed.poll("Lagos");
+        let _ = feed.poll("Lagos", NOW);
         feed.wait();
         assert_eq!(own.calls.load(Ordering::SeqCst), 2);
         assert_eq!(stand_in_for.calls.load(Ordering::SeqCst), 2);
     }
 
     #[test]
-    fn a_failure_is_a_plain_sentence_on_the_widget() {
+    fn a_failure_is_said_at_the_computer_and_never_on_the_wall() {
         let fake = Arc::new(Fake {
             fail: true,
             ..Fake::default()
         });
         let mut feed = WeatherFeed::new(fake);
-        let _ = feed.poll("Lagos");
+        let _ = feed.poll("Lagos", NOW);
         feed.wait();
-        let answer = feed.poll("Lagos");
+        assert_eq!(feed.poll("Lagos", NOW).text, "-- Weather in Lagos");
+        let says = feed.kept.says("Lagos", NOW).unwrap();
+        assert!(says.contains("the weather service could not be reached"));
+        assert!(says.contains("The wall shows --."), "{says}");
+        // The dashes stand where the temperature does.
+        let drawn = crate::widget::kinds::weather("-- Weather in Lagos");
+        assert_eq!(drawn.temp.as_deref(), Some("--"));
+        assert_eq!(drawn.sky, "Weather in Lagos");
+        let fresh = Forecasts::new();
         assert_eq!(
-            shown_text("Lagos", answer),
-            "No weather: the weather service could not be reached"
-        );
-        assert_eq!(
-            shown_text("Lagos", None),
+            fresh.shown("Lagos", NOW).text,
             "Fetching the weather for Lagos..."
         );
-        assert_eq!(shown_text(" ", None), "Type the place the weather is for");
-        assert_eq!(shown_text("x", Some(Ok("12 C".into()))), "12 C");
+    }
+
+    #[test]
+    fn an_old_forecast_is_drawn_fainter_and_a_new_one_is_not() {
+        use lumap_core::project::{WidgetConfig, WidgetKind};
+        let mut cfg = WidgetConfig::preset(WidgetKind::WeatherLocal);
+        cfg.peak = 0.8;
+        let new = crate::widget::source::with_words(&cfg, "28 C Clear", false);
+        assert_eq!(new.text, "28 C Clear");
+        assert!((new.peak - 0.8).abs() < 1e-6);
+        let old = crate::widget::source::with_words(&cfg, "28 C Clear", true);
+        assert!(old.peak < 0.6, "{}", old.peak);
     }
 }

@@ -45,7 +45,7 @@ fn reading(percent: u8, plugged: bool, wifi: bool) -> Reading {
         laptop: Some(Power { percent, plugged }),
         wifi: Some(Wifi {
             connected: wifi,
-            signal: 80,
+            signal: Some(80),
             mbps: None,
             ssid: None,
         }),
