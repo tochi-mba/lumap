@@ -152,6 +152,12 @@ fn repair_surface(s: &mut super::Surface, said: &mut Said) {
         ));
         s.crop = Crop::default();
     }
+    let what = format!("Surface {id}'s focus across");
+    said.number(&what, &mut s.fit.focus.x, 0.0, 1.0, super::fit::FOCUS.x);
+    let what = format!("Surface {id}'s focus down");
+    said.number(&what, &mut s.fit.focus.y, 0.0, 1.0, super::fit::FOCUS.y);
+    let what = format!("How far surface {id}'s picture was between two fits");
+    said.number(&what, &mut s.fit.toward_next, 0.0, 1.0, 0.0);
     repair_warp(&id, &mut s.warp, said);
     if s.source_quad.is_some_and(|q| !all_places(&q)) {
         said.0.push(format!(

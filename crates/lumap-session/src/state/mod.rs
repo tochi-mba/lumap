@@ -5,7 +5,7 @@ use lumap_control::feedback::OscFeedback;
 use lumap_control::midi::MidiListener;
 use lumap_control::web::RemoteServer;
 use lumap_control::OscServer;
-use lumap_core::project::{Crop, Playback, Project, SourceKind};
+use lumap_core::project::{Crop, Fit, Playback, Project, SourceKind};
 use lumap_core::undo::{Command, History};
 use lumap_core::{
     cues::CueRunner,
@@ -61,6 +61,8 @@ pub enum GeometryKind {
     Masks,
     /// The source crop.
     Crop,
+    /// How the picture sits on the surface.
+    Fit,
 }
 
 /// Payload of a [`SetGeometry`].
@@ -72,6 +74,8 @@ pub enum Geometry {
     Masks(Vec<Mask>),
     /// A crop rectangle.
     Crop(Crop),
+    /// How the picture sits on the surface.
+    Fit(Fit),
 }
 
 impl Command<Project> for SetGeometry {
@@ -81,6 +85,7 @@ impl Command<Project> for SetGeometry {
                 Geometry::Warp(w) => s.warp.clone_from(w),
                 Geometry::Masks(m) => s.masks.clone_from(m),
                 Geometry::Crop(c) => s.crop = *c,
+                Geometry::Fit(f) => s.fit = *f,
             }
         }
     }
@@ -90,6 +95,7 @@ impl Command<Project> for SetGeometry {
                 Geometry::Warp(w) => s.warp.clone_from(w),
                 Geometry::Masks(m) => s.masks.clone_from(m),
                 Geometry::Crop(c) => s.crop = *c,
+                Geometry::Fit(f) => s.fit = *f,
             }
         }
     }
@@ -837,6 +843,7 @@ pub mod lamp_glow;
 pub mod lamps;
 pub mod live_checks;
 pub mod master_fade;
+pub mod media_fit;
 mod music;
 mod new_show;
 pub mod notify;

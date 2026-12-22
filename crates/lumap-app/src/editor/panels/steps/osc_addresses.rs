@@ -332,6 +332,21 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/surface/wall/crop/h 0.5",
     ),
     value(
+        "/surface/<id>/fit",
+        "The picture's shape: 0 is Stretch, 1 is Fill, 2 is Whole picture, and between them it is part way",
+        "/surface/wall/fit 1",
+    ),
+    value(
+        "/surface/<id>/focus/x",
+        "The point Fill keeps in view, across the picture",
+        "/surface/wall/focus/x 0.5",
+    ),
+    value(
+        "/surface/<id>/focus/y",
+        "The same point, down the picture",
+        "/surface/wall/focus/y 0.42",
+    ),
+    value(
         "/output/<id>/enabled",
         "A projector on or off in the show",
         "/output/left/enabled 1",

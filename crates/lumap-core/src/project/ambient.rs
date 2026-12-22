@@ -257,6 +257,10 @@ pub struct Piece {
     /// one surface this way (a clock and a status line on a wall mapped as one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone: Option<crate::ambient::zones::Zone>,
+    /// How a picture that is not its place's shape sits there. Stretched when the file does
+    /// not say.
+    #[serde(default, skip_serializing_if = "super::Fit::is_default")]
+    pub fit: super::Fit,
     /// More hours it is shown in, besides `hours`: a piece for the morning and the evening.
     /// They count only when `hours` is set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -344,6 +348,7 @@ impl Piece {
             style_pack: None,
             layers: Vec::new(),
             zone: None,
+            fit: super::Fit::default(),
             more_hours: Vec::new(),
             audio: crate::piece_audio::PieceAudioConfig::default(),
         }

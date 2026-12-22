@@ -2,7 +2,10 @@
 //!
 //! Everything is computed in `f64` per pixel with no shortcuts: perspective-correct texture
 //! lookup, bilinear sampling, straight-alpha compositing with the four blend modes, then the
-//! same post pass as the GPU. An output that mixes in linear light
+//! same post pass as the GPU. A picture shown whole on a surface of another shape
+//! ([`SurfaceDraw::edge`]) is multiplied by how much picture there is at each point, and
+//! what is left is a bar: black and as see-through as the picture's nearest edge, or
+//! nothing on a surface that is mixed into others. An output that mixes in linear light
 //! ([`ColorAdjust::linear_light`](lumap_core::project::ColorAdjust::linear_light)) has every
 //! source colour decoded to light before it is blended, is added up without a ceiling, and is
 //! encoded again after the sharpening, so the colour controls mean the same either way. It is the oracle: if the GPU disagrees with it, the GPU is wrong.
@@ -244,6 +247,14 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
                 let (u, v) = ((uq / q).clamp(0.0, 1.0), (vq / q).clamp(0.0, 1.0));
                 let mask = draw.mask.sample(u, v);
                 let (su, sv) = source_at(draw, u, v);
+                // How much picture is here, and where it is read: past its edge, at its edge.
+                let (cover, (ru, rv)) = match &draw.edge {
+                    Some(edge) => (
+                        edge.cover(su, sv),
+                        edge.nearest(su, sv, (frame.width, frame.height)),
+                    ),
+                    None => (1.0, (su, sv)),
+                };
                 let src = match &pyramid {
                     Some(pyr) => {
                         let step = |dw0: f64, dw1: f64| {
@@ -262,15 +273,19 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
                         let dy = ((su_y - su) * tex_w).hypot((sv_y - sv) * tex_h);
                         let rho = dx.max(dy);
                         let lod = if rho > 1.0 { rho.log2() } else { 0.0 };
-                        pyr.sample(su, sv, lod)
+                        pyr.sample(ru, rv, lod)
                     }
-                    None => frame.sample_bilinear(su, sv),
+                    None => frame.sample_bilinear(ru, rv),
                 };
-                let alpha = src[3] * draw.opacity * mask;
+                // The light is the picture's alone; a black bar covers as the picture's nearest
+                // edge does, without giving any.
+                let seen = src[3] * cover;
+                let solid = if draw.bars_are_black() { src[3] } else { seen };
+                let alpha = solid * draw.opacity * mask;
                 if alpha <= 0.0 {
                     continue;
                 }
-                let lit = alpha * draw.level;
+                let lit = seen * draw.opacity * mask * draw.level;
                 let src = [0, 1, 2].map(|k| src[k] * draw.tint[k]);
                 let idx = (py * w + px) as usize;
                 buf[idx] = if linear {
@@ -370,6 +385,7 @@ mod tests {
             blend_mode: mode,
             crop: Crop::default(),
             source_map: None,
+            edge: None,
             mask: Arc::new(MaskRaster::full(4)),
         }
     }

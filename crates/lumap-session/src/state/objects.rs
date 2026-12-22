@@ -5,7 +5,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
 use lumap_core::params::ParamValue;
 use lumap_core::project::{
-    Crop, IdKind, Output, Overlay, Source, SourceKind, Surface, TestPattern,
+    Crop, Fit, IdKind, Output, Overlay, Source, SourceKind, Surface, TestPattern,
 };
 use lumap_core::warp::{Quad, WarpKind};
 
@@ -175,6 +175,7 @@ impl Editor {
                 pins: Vec::new(),
                 blend_mode: lumap_core::project::BlendMode::Normal,
                 crop: Crop::default(),
+                fit: Fit::default(),
                 warp,
                 masks: Vec::new(),
                 locked: false,
@@ -284,6 +285,7 @@ impl Editor {
                 pins: Vec::new(),
                 blend_mode: lumap_core::project::BlendMode::Normal,
                 crop: Crop::default(),
+                fit: Fit::default(),
                 warp,
                 masks,
                 locked: false,
@@ -634,8 +636,8 @@ impl Editor {
         let inner = content.clone();
         let target = surface_id.to_string();
         self.edit_named(format!("Convert {target} to Quad"), move |p| {
+            p.put_on(&target, &inner);
             if let Some(s) = p.surface_mut(&target) {
-                s.source = inner;
                 if let WarpKind::Bezier(b) = &s.warp {
                     s.warp = WarpKind::Quad(b.outer_quad());
                 }

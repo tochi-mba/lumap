@@ -141,7 +141,7 @@ pub struct LibraryState {
     pub(super) paused: bool,
     pub(super) missing: bool,
     pressed: Option<Pressed>,
-    prior_sources: HashMap<String, String>,
+    prior_sources: HashMap<String, (String, lumap_core::project::Fit)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -277,9 +277,7 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
             });
             apply_light_extra_for_tile(p, &source_id, tile);
             last.clone_from(&source_id);
-            if let Some(s) = p.surface_mut(&sid) {
-                s.source = source_id;
-            }
+            p.put_on(&sid, &source_id);
         }
     }) {
         editor.yield_stage_for_content("content");
@@ -305,9 +303,7 @@ fn apply_existing_tile(editor: &mut Editor, tile: &Tile, surfaces: &[String]) ->
             let label = scope_label(id, surfaces);
             if editor.edit_named(label.clone(), |p| {
                 for sid in surfaces {
-                    if let Some(s) = p.surface_mut(sid) {
-                        s.source.clone_from(id);
-                    }
+                    p.put_on(sid, id);
                 }
             }) {
                 editor.yield_stage_for_content(id);
@@ -904,7 +900,9 @@ pub(super) fn press_tile(
     }
     for sid in &target_ids {
         if let Some(s) = editor.project.surface(sid) {
-            library.prior_sources.insert(sid.clone(), s.source.clone());
+            library
+                .prior_sources
+                .insert(sid.clone(), (s.source.clone(), s.fit));
         }
     }
     let was = (editor.selection.clone(), editor.extra_selected.clone());

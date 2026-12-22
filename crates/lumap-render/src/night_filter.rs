@@ -137,6 +137,7 @@ impl Scene {
             blend_mode: BlendMode::Normal,
             crop: Crop::default(),
             source_map: None,
+            edge: None,
             mask: MaskRaster::shared_unit_full(),
         });
     }

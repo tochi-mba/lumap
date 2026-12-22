@@ -8,7 +8,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::looks::LOOKS;
 use lumap_core::optics::{BlurField, RoomOptics};
 use lumap_core::project::{
-    BlendMode, ColorAdjust, Crop, GeneratorCategory, GeneratorKind, Output, Project, Source,
+    BlendMode, ColorAdjust, Crop, Fit, GeneratorCategory, GeneratorKind, Output, Project, Source,
     SourceKind, Surface,
 };
 use lumap_core::warp::{Quad, WarpKind};
@@ -69,6 +69,7 @@ fn single_surface_project(source: Source) -> Project {
         source_quad: None,
         blend_mode: BlendMode::Normal,
         crop: Crop::default(),
+        fit: Fit::default(),
         warp: WarpKind::Quad(Quad {
             corners: [
                 Vec2::new(0.08, 0.08),

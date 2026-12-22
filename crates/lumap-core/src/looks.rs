@@ -76,8 +76,8 @@ impl Look {
                 kind,
             }),
         }
+        project.put_on(surface, &id);
         if let Some(s) = project.surface_mut(surface) {
-            s.source = id;
             s.blend_mode = self.blend;
         }
         true

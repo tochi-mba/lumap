@@ -14,7 +14,7 @@ use crate::blend::EdgeBlend;
 use crate::geom::Vec2;
 use crate::mask::Mask;
 use crate::project::{
-    BlendMode, ColorAdjust, Crop, Output, Pin, Placement, Project, ProjectError, Source,
+    BlendMode, ColorAdjust, Crop, Fit, Output, Pin, Placement, Project, ProjectError, Source,
     SourceKind, Surface, TestPattern,
 };
 use crate::warp::WarpKind;
@@ -199,6 +199,7 @@ impl MappedSurface {
             source_quad: self.source_quad,
             blend_mode: self.blend_mode,
             crop: self.crop,
+            fit: Fit::default(),
             warp: self.warp.clone(),
             masks: self.masks.clone(),
             locked: self.locked,
@@ -300,10 +301,11 @@ impl Mapping {
     /// preserving any existing surface-to-source assignments (matched by surface id) and all
     /// show-level sources, cues, soundtrack, and ambient settings.
     pub fn apply_to(&self, project: &mut Project) -> ApplyReport {
-        let existing_sources: HashMap<String, String> = project
+        // The fit belongs to what a surface shows, not to where it is, so it stays with it.
+        let existing_sources: HashMap<String, (String, Fit)> = project
             .surfaces
             .iter()
-            .map(|s| (s.id.clone(), s.source.clone()))
+            .map(|s| (s.id.clone(), (s.source.clone(), s.fit)))
             .collect();
         let valid_sources: HashSet<String> = project.sources.iter().map(|s| s.id.clone()).collect();
 
@@ -341,17 +343,20 @@ impl Mapping {
             .surfaces
             .iter()
             .map(|ms| {
-                let source = match existing_sources.get(&ms.id) {
-                    Some(src) if valid_sources.contains(src) => {
+                let (source, fit) = match existing_sources.get(&ms.id) {
+                    Some((src, fit)) if valid_sources.contains(src) => {
                         preserved_sources += 1;
-                        src.clone()
+                        (src.clone(), *fit)
                     }
                     _ => {
                         assigned_default += 1;
-                        fallback_source.clone()
+                        (fallback_source.clone(), Fit::default())
                     }
                 };
-                ms.to_surface(source)
+                Surface {
+                    fit,
+                    ..ms.to_surface(source)
+                }
             })
             .collect();
 

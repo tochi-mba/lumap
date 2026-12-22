@@ -12,7 +12,7 @@ use super::{source_size, LiveSignals};
 use crate::scan::ScanData;
 use crate::vision::Shared as VisionShared;
 use crate::Editor;
-use lumap_core::project::{BlendMode, Crop, Project, Source, SourceKind, Surface};
+use lumap_core::project::{BlendMode, Crop, Fit, Project, Source, SourceKind, Surface};
 use lumap_core::snow_dome::{read_snow_dome, remove_snow_dome, write_snow_dome, SnowDomeSettings};
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_sources::{Frame, FrameSource};
@@ -107,6 +107,7 @@ pub fn apply_snow_dome(editor: &mut Editor, target_surface: &str) -> Option<Stri
                 pins: Vec::new(),
                 blend_mode: BlendMode::Add,
                 crop: Crop::default(),
+                fit: Fit::default(),
                 warp: full,
                 masks: Vec::new(),
                 locked: false,

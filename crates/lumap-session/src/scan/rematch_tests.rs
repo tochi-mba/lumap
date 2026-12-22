@@ -36,6 +36,7 @@ fn make_surface(id: &str, warp: WarpKind, made_from: Option<MadeFrom>) -> Surfac
         source_quad: None,
         blend_mode: BlendMode::Normal,
         crop: Crop::default(),
+        fit: lumap_core::project::Fit::default(),
         warp,
         masks: Vec::new(),
         locked: false,

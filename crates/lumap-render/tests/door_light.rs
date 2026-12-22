@@ -10,7 +10,7 @@ use lumap_core::behind_door::{behind_id, sides};
 use lumap_core::geom::Vec2;
 use lumap_core::looks::find;
 use lumap_core::project::{
-    BlendMode, ColorAdjust, Crop, Output, Project, Source, SourceKind, Surface,
+    BlendMode, ColorAdjust, Crop, Fit, Output, Project, Source, SourceKind, Surface,
 };
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
@@ -56,6 +56,7 @@ fn door(top: f64, bottom: f64) -> Project {
         source_quad: None,
         blend_mode: BlendMode::Normal,
         crop: Crop::default(),
+        fit: Fit::default(),
         warp: WarpKind::Quad(Quad {
             corners: [
                 Vec2::new(0.42, top),

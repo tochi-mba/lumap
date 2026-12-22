@@ -415,6 +415,20 @@ pub fn crop_outside(outer: egui::Rect, inner: egui::Rect) -> [egui::Rect; 4] {
     ]
 }
 
+/// Dims what of the preview `outer` lies outside `inner`.
+pub(in crate::editor::panels) fn paint_left_out(
+    ui: &egui::Ui,
+    outer: egui::Rect,
+    inner: egui::Rect,
+) {
+    for band in crop_outside(outer, inner) {
+        if band.is_positive() {
+            ui.painter()
+                .rect_filled(band, 0.0, Color32::from_black_alpha(CROP_DIM));
+        }
+    }
+}
+
 /// Draws the crop over the preview `rect`: what it leaves out dimmed, the box and its corner
 /// handles in signal. Returns the box on screen.
 fn paint_crop_box(ui: &egui::Ui, rect: egui::Rect, c: lumap_core::project::Crop) -> egui::Rect {
@@ -425,12 +439,7 @@ fn paint_crop_box(ui: &egui::Ui, rect: egui::Rect, c: lumap_core::project::Crop)
         )
     };
     let box_rect = egui::Rect::from_min_max(to_screen(c.x, c.y), to_screen(c.x + c.w, c.y + c.h));
-    for band in crop_outside(rect, box_rect) {
-        if band.is_positive() {
-            ui.painter()
-                .rect_filled(band, 0.0, Color32::from_black_alpha(CROP_DIM));
-        }
-    }
+    paint_left_out(ui, rect, box_rect);
     ui.painter().rect_stroke(
         box_rect,
         0.0,

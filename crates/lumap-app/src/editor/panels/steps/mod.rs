@@ -54,6 +54,7 @@ pub mod map_actions;
 mod map_inspector;
 pub mod map_views;
 pub mod mask_pin_menu;
+pub mod media_fit;
 pub mod midi;
 pub mod music_menus;
 pub mod now_playing;

@@ -96,6 +96,9 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/surface/<id>/crop/y` | Top edge of that part | 0 to 0.99 | `/surface/wall/crop/y 0.25` | no |
 | `/surface/<id>/crop/w` | Width of that part | 0.01 to 1 | `/surface/wall/crop/w 0.5` | no |
 | `/surface/<id>/crop/h` | Height of that part | 0.01 to 1 | `/surface/wall/crop/h 0.5` | no |
+| `/surface/<id>/fit` | The picture's shape: 0 is Stretch, 1 is Fill, 2 is Whole picture, and between them it is part way | 0 to 2 | `/surface/wall/fit 1` | no |
+| `/surface/<id>/focus/x` | The point Fill keeps in view, across the picture | 0 to 1 | `/surface/wall/focus/x 0.5` | no |
+| `/surface/<id>/focus/y` | The same point, down the picture | 0 to 1 | `/surface/wall/focus/y 0.42` | no |
 
 ## /output
 

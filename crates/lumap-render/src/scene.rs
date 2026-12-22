@@ -7,7 +7,9 @@ pub use crate::mask_raster::{MaskRaster, MASK_RESOLUTION};
 use crate::tile::FinishTile;
 use lumap_core::blend::EdgeBlend;
 use lumap_core::geom::Vec2;
-use lumap_core::project::{BlendMode, ColorAdjust, Crop, Overlay, Project, SourceKind};
+use lumap_core::project::{
+    BlendMode, ColorAdjust, Crop, Overlay, PictureEdge, Project, SourceKind,
+};
 use lumap_core::warp::{Quad, Warp, WarpError, WarpKind, WarpMesh};
 use lumap_sources::{Frame, SourceSet};
 use std::sync::{Arc, OnceLock};
@@ -56,6 +58,9 @@ pub struct SurfaceDraw {
     /// In place of `crop`: the surface's (u, v, 1) to its source's (x w, y w, w), row by row,
     /// so a source quad is drawn in perspective.
     pub source_map: Option<[f64; 9]>,
+    /// Where the picture ends inside `crop`, when it is shown whole with bars beside it
+    /// ([`SurfaceDraw::bars_are_black`]). `None` for a picture that covers the surface.
+    pub edge: Option<PictureEdge>,
     /// Mask coverage.
     pub mask: Arc<MaskRaster>,
 }
@@ -380,6 +385,15 @@ pub(crate) fn same_arc<T>(a: Option<&Arc<T>>, b: Option<&Arc<T>>) -> bool {
 }
 
 impl SurfaceDraw {
+    /// What the bars beside a picture are. On a surface laid over others they are black and as
+    /// see-through as the nearest edge of the picture: solid beside a photo, nothing beside a
+    /// drawing with a clear background. On one that is mixed into them (Add, Screen, Multiply)
+    /// they are clear, and what is behind shows as if the surface ended where the picture does.
+    #[must_use]
+    pub fn bars_are_black(&self) -> bool {
+        self.blend_mode == BlendMode::Normal
+    }
+
     /// True when drawing `self` and `other` gives the same pixels. Frames and masks are
     /// compared by identity: the same `Arc` is the same picture, and a new one is taken to be
     /// new.
@@ -392,6 +406,7 @@ impl SurfaceDraw {
             && self.blend_mode == other.blend_mode
             && self.crop == other.crop
             && self.source_map == other.source_map
+            && self.edge == other.edge
             && (Arc::ptr_eq(&self.mask, &other.mask) || self.mask == other.mask)
             && self.id == other.id
             && self.source_id == other.source_id
@@ -530,6 +545,7 @@ impl Scene {
         }
         let mut draws = Vec::with_capacity(pending.len() + 1);
         for ((s, mesh, frame, source_id, source_map), sz) in pending.into_iter().zip(slot_sizes) {
+            let placed = project.placed(s, (width, height), (frame.width, frame.height));
             draws.push(SurfaceDraw {
                 id: s.id.clone(),
                 mesh,
@@ -539,8 +555,9 @@ impl Scene {
                 level: s.level.clamp(0.0, 1.0),
                 tint: [1.0; 3],
                 blend_mode: s.blend_mode,
-                crop: s.crop,
+                crop: placed.crop,
                 source_map,
+                edge: placed.edge,
                 mask: cache.get_sized(&s.id, &s.masks, sz),
             });
         }
@@ -558,6 +575,7 @@ impl Scene {
                 blend_mode: BlendMode::Normal,
                 crop: Crop::default(),
                 source_map: None,
+                edge: None,
                 mask: MaskRaster::shared_unit_full(),
             });
         }
@@ -613,6 +631,7 @@ impl Scene {
             blend_mode: BlendMode::Normal,
             crop: Crop::default(),
             source_map: None,
+            edge: None,
             mask: MaskRaster::shared_unit_full(),
         });
     }
@@ -661,6 +680,7 @@ impl Scene {
             blend_mode: BlendMode::Add,
             crop: Crop::default(),
             source_map: None,
+            edge: None,
             mask,
         };
         let at = self

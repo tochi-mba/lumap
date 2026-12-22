@@ -40,6 +40,7 @@ mod film_kit_tests {
             source_quad: None,
             blend_mode: BlendMode::Normal,
             crop: lumap_core::project::Crop::default(),
+            fit: lumap_core::project::Fit::default(),
             warp: WarpKind::Quad(Quad {
                 corners: [
                     Vec2::new(0.40, 0.12),

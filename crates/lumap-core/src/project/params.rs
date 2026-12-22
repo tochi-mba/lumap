@@ -49,6 +49,9 @@ impl Project {
                         "h" => s.crop.h,
                         _ => return None,
                     })),
+                    ["fit"] => Some(Number(s.fit.number())),
+                    ["focus", "x"] => Some(Number(s.fit.focus.x)),
+                    ["focus", "y"] => Some(Number(s.fit.focus.y)),
                     ["corner", n, axis] => {
                         let WarpKind::Quad(q) = &s.warp else {
                             return None;
@@ -267,6 +270,18 @@ impl Project {
                             return Err(unknown());
                         }
                     }
+                    ["fit"] => {
+                        let named = super::FitMode::ALL.into_iter().find(|m| {
+                            matches!(&patch.value, ParamValue::Text(t)
+                                if t.trim().eq_ignore_ascii_case(m.name()))
+                        });
+                        match named {
+                            Some(mode) => (s.fit.mode, s.fit.toward_next) = (mode, 0.0),
+                            None => s.fit.set_number(num()?),
+                        }
+                    }
+                    ["focus", "x"] => s.fit.focus.x = num()?.clamp(0.0, 1.0),
+                    ["focus", "y"] => s.fit.focus.y = num()?.clamp(0.0, 1.0),
                     ["corner", n, axis] => {
                         let v = num()?;
                         let WarpKind::Quad(q) = &mut s.warp else {

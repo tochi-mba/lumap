@@ -14,7 +14,7 @@
 
 use crate::geom::{Homography, Vec2};
 use crate::looks::Look;
-use crate::project::{BlendMode, Crop, Project, Source, SourceKind, Surface};
+use crate::project::{BlendMode, Crop, Fit, Project, Source, SourceKind, Surface};
 use crate::warp::{Quad, WarpKind};
 
 /// How far the light's surface reaches past each side of the door, in door widths. The look's
@@ -192,6 +192,7 @@ pub fn place_with(
         source: look.source_id(),
         blend_mode: BlendMode::Screen,
         crop: Crop::default(),
+        fit: Fit::default(),
         source_quad: None,
         warp: WarpKind::Quad(Quad {
             corners: grown(corners, by),
@@ -227,6 +228,7 @@ pub fn place_with(
     }
     if let Some(d) = project.surface_mut(&door_id) {
         d.source = black;
+        d.fit = Fit::default();
         d.blend_mode = BlendMode::Normal;
     }
     true

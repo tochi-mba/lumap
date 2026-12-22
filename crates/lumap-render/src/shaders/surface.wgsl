@@ -10,6 +10,10 @@ struct Uniforms {
     map1: vec4<f32>,
     map2: vec4<f32>,
     tint: vec4<f32>,  // rgb: multiplies the source as it is encoded, before it is decoded
+    part: vec4<f32>,  // x, y, w, h of the picture in its source, when bars show beside it
+    soft: vec2<f32>,  // how far past it the picture fades out
+    bars: f32,        // 0: none; 1: clear; 2: black
+    pad: f32,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -44,6 +48,32 @@ fn to_light(c: vec3<f32>) -> vec3<f32> {
     return select(high, low, c <= vec3<f32>(0.04045));
 }
 
+// A picture shown whole on a surface of another shape: lumap_core::project::PictureEdge and
+// the end of lumap_render::software::draw_surface. The gradients are those of the place before
+// it is held to the picture, so the edge picks no other mip level than the picture beside it.
+fn with_bars(suv: vec2<f32>, mask: f32) -> vec4<f32> {
+    let lo = u.part.xy;
+    let hi = u.part.xy + u.part.zw;
+    let past = max(max(lo - suv, suv - hi), vec2<f32>(0.0));
+    let on = clamp(vec2<f32>(1.0) - past / u.soft, vec2<f32>(0.0), vec2<f32>(1.0));
+    let cover = on.x * on.y;
+    // Half a pixel inside the edge, so that no neighbour from past it is mixed in.
+    let half_px = min(vec2<f32>(0.5) / vec2<f32>(textureDimensions(src_tex, 0)), 0.5 * u.part.zw);
+    let at = clamp(suv, lo + half_px, hi - half_px);
+    let s = textureSampleGrad(src_tex, src_samp, at, dpdx(suv), dpdy(suv));
+    let seen = s.a * cover;
+    var solid = seen;
+    if (u.bars > 1.5) {
+        solid = s.a;  // black, and as see-through as the picture's nearest edge
+    }
+    var rgb = s.rgb * u.tint.rgb;
+    if (u.linear_light > 0.5) {
+        rgb = to_light(rgb);
+    }
+    let over = u.opacity * mask;
+    return vec4<f32>(rgb * (seen * over * u.level), solid * over);
+}
+
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let uv = clamp(in.uvw.xy / in.uvw.z, vec2<f32>(0.0), vec2<f32>(1.0));
@@ -53,6 +83,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let h = vec3<f32>(uv, 1.0);
         let q = vec3<f32>(dot(u.map0.xyz, h), dot(u.map1.xyz, h), dot(u.map2.xyz, h));
         suv = q.xy / q.z;
+    }
+    if (u.bars > 0.5) {
+        return with_bars(suv, mask);
     }
     let s = textureSample(src_tex, src_samp, suv);
     let a = s.a * u.opacity * mask;

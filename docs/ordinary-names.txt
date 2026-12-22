@@ -1389,6 +1389,9 @@ Pick track...
 Picture brightness
 Picture size
 Piece all day
+Fill
+Stretch
+Reset the point
 Piece blend
 Piece fills its surface
 Piece sound

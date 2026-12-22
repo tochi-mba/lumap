@@ -578,6 +578,7 @@ mod tests {
             source_quad: None,
             blend_mode: lumap_core::project::BlendMode::Normal,
             crop: lumap_core::project::Crop::default(),
+            fit: lumap_core::project::Fit::default(),
             warp: lumap_core::warp::WarpKind::Quad(Quad::full_frame()),
             masks: vec![Mask::hole(vec![
                 Vec2::new(0.0, 0.0),
@@ -723,6 +724,7 @@ mod tests {
                 source_quad: None,
                 blend_mode: lumap_core::project::BlendMode::Normal,
                 crop: lumap_core::project::Crop::default(),
+                fit: lumap_core::project::Fit::default(),
                 warp: lumap_core::warp::WarpKind::Quad(Quad::full_frame()),
                 masks: vec![mask.clone()],
                 locked: false,
@@ -745,6 +747,7 @@ mod tests {
                 source_quad: None,
                 blend_mode: lumap_core::project::BlendMode::Normal,
                 crop: lumap_core::project::Crop::default(),
+                fit: lumap_core::project::Fit::default(),
                 warp: lumap_core::warp::WarpKind::Quad(Quad {
                     corners: [
                         Vec2::new(0.0, 0.0),

@@ -8,7 +8,7 @@
 //! spread over the room again ([`show_on`]).
 
 use crate::Editor;
-use lumap_core::project::{BlendMode, Crop, Project, Source, SourceKind, Surface};
+use lumap_core::project::{BlendMode, Crop, Fit, Project, Source, SourceKind, Surface};
 use lumap_core::warp::{Quad, WarpKind};
 use serde::{Deserialize, Serialize};
 
@@ -107,6 +107,7 @@ fn cover(p: &mut Project, projector: &str, kind: &SourceKind) -> String {
     if let Some(i) = filling {
         let surface = &mut p.surfaces[i];
         surface.source = source;
+        surface.fit = Fit::default();
         surface.visible = true;
         surface.opacity = 1.0;
         return surface.id.clone();
@@ -139,6 +140,7 @@ fn cover(p: &mut Project, projector: &str, kind: &SourceKind) -> String {
             BlendMode::Normal
         },
         crop: Crop::default(),
+        fit: Fit::default(),
         warp: full,
         masks: Vec::new(),
         locked: false,
@@ -579,6 +581,7 @@ pub fn apply_hidden_strip(editor: &mut Editor, target_surface: &str) -> Option<S
                 pins: Vec::new(),
                 blend_mode: BlendMode::Add,
                 crop: Crop::default(),
+                fit: Fit::default(),
                 warp: full,
                 masks: Vec::new(),
                 locked: false,

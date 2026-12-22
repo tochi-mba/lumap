@@ -126,6 +126,11 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
                 ["visible"] => (Some("Visible".into()), Some(sid.clone())),
                 ["z"] => (Some("Order (z)".into()), Some("Precise".into())),
                 ["crop", ..] => (Some("Crop preview".into()), Some("Crop".into())),
+                ["fit"] => (Some("Fill".into()), Some("Picture shape".into())),
+                ["focus", ..] => (
+                    Some("Point to keep in view".into()),
+                    Some("Picture shape".into()),
+                ),
                 ["corner", ..] => (None, Some("Design".into())),
                 _ => (Some(sid.clone()), Some("Design".into())),
             };
@@ -679,7 +684,16 @@ mod tests {
             );
         }
         for s in &project.surfaces {
-            for suffix in ["opacity", "level", "visible", "z", "crop/x", "corner/0/x"] {
+            for suffix in [
+                "opacity",
+                "level",
+                "visible",
+                "z",
+                "crop/x",
+                "fit",
+                "focus/x",
+                "corner/0/x",
+            ] {
                 let addr = format!("/surface/{}/{suffix}", s.id);
                 let parsed = ParamAddress::parse(&addr).unwrap();
                 let place = place_for_address(&parsed, &project);

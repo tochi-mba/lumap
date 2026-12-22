@@ -30,7 +30,7 @@ Room Lamp for shade presets (*Warm 2700K*, *Cool Daylight*, *Neon Cyan*), *Sync 
 ## The piece inspector
 
 The picked piece opens under the canvas: *Piece visible*, *Piece
-backdrop*, *Piece blend*, *Bring forward* and *Send back* (its place in the stack), *Whole
+backdrop*, *Piece blend*, *Piece picture shape*, *Bring forward* and *Send back* (its place in the stack), *Whole
 surface* for a piece in a part of one, *Piece sound* (silent, a built-in sound, or its own
 file), a strip of the 24 hours where several parts of the day are picked at once (*All day*
 clears them), and its *Layers*: looks over it, each shown or hidden, with its own strength,

@@ -178,9 +178,7 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
                 return Err(format!("No content {source}."));
             }
             if !e.edit(|p| {
-                if let Some(s) = p.surface_mut(surface) {
-                    s.source.clone_from(source);
-                }
+                p.put_on(surface, source);
             }) {
                 return Err("Leave show mode to change what a surface shows.".into());
             }

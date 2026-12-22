@@ -211,6 +211,9 @@ pub struct VideoInfo {
     pub rotation: i32,
     /// HDR metadata when the video uses PQ or HLG transfer.
     pub hdr: Option<ColorInfo>,
+    /// How wide one of its pixels is over how tall, as `(across, down)`, turned with the
+    /// picture. `(1, 1)` for nearly every film; a widescreen DVD has `(64, 45)`.
+    pub pixel_shape: (u32, u32),
 }
 
 impl VideoInfo {
@@ -227,6 +230,7 @@ impl VideoInfo {
             duration,
             rotation: 0,
             hdr: None,
+            pixel_shape: (1, 1),
         }
     }
 
@@ -264,6 +268,7 @@ impl VideoInfo {
             duration,
             rotation: 0,
             hdr: None,
+            pixel_shape: (1, 1),
         })
     }
 
@@ -307,6 +312,12 @@ impl VideoInfo {
         } else {
             (raw_w, raw_h)
         };
+        let (across, down) = extract_pixel_shape(stream);
+        let pixel_shape = if rotation == 90 || rotation == 270 {
+            (down, across)
+        } else {
+            (across, down)
+        };
         let duration = extract_duration(&root, stream, fps);
         let hdr = extract_hdr(stream);
         Ok(Self {
@@ -318,6 +329,7 @@ impl VideoInfo {
             duration,
             rotation,
             hdr,
+            pixel_shape,
         })
     }
 
@@ -334,11 +346,28 @@ impl VideoInfo {
         Self::parse(&joined)
     }
 
-    /// Decoded size: keeps oriented aspect ratio, caps longest side at [`MAX_WIDTH`] and total
-    /// pixels at [`MAX_PIXELS`], rounded to even dimensions at least `2 x 2`.
+    /// Its size in square pixels, turned the way it is shown: a side is made longer, never
+    /// shorter, so no detail is lost.
+    fn square_size(&self) -> (u32, u32) {
+        let (across, down) = self.pixel_shape;
+        let longer = |side: u32, by: u32, over: u32| {
+            (f64::from(side) * f64::from(by) / f64::from(over)).round() as u32
+        };
+        if across > down {
+            (longer(self.width, across, down.max(1)), self.height)
+        } else if down > across {
+            (self.width, longer(self.height, down, across.max(1)))
+        } else {
+            (self.width, self.height)
+        }
+    }
+
+    /// Decoded size: keeps the shape it is meant to be seen in ([`Self::pixel_shape`]), caps
+    /// longest side at [`MAX_WIDTH`] and total pixels at [`MAX_PIXELS`], rounded to even
+    /// dimensions at least `2 x 2`.
     #[must_use]
     pub fn decoded_size(&self) -> (u32, u32) {
-        let (w, h) = (self.width, self.height);
+        let (w, h) = self.square_size();
         if w == 0 || h == 0 {
             return (2, 2);
         }
@@ -389,6 +418,21 @@ fn extract_rotation(stream: &serde_json::Value) -> i32 {
 fn normalize_rotation(deg: f64) -> i32 {
     let rounded = (deg.round() as i32).rem_euclid(360);
     ((rounded + 45) / 90 * 90) % 360
+}
+
+/// The shape of a pixel, `num:den`. One that is unknown (`0:1`, `N/A`), or further from square
+/// than any film is, counts as square.
+fn extract_pixel_shape(stream: &serde_json::Value) -> (u32, u32) {
+    const MOST: u32 = 4;
+    stream
+        .get("sample_aspect_ratio")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|s| s.trim().split_once(':'))
+        .and_then(|(n, d)| Some((n.parse::<u32>().ok()?, d.parse::<u32>().ok()?)))
+        .filter(|&(n, d)| {
+            n > 0 && d > 0 && n <= d.saturating_mul(MOST) && d <= n.saturating_mul(MOST)
+        })
+        .unwrap_or((1, 1))
 }
 
 fn extract_duration(root: &serde_json::Value, stream: &serde_json::Value, fps: f64) -> Option<f64> {
@@ -595,7 +639,7 @@ pub fn probe_with_timeout(
         "-select_streams",
         "v:0",
         "-show_entries",
-        "stream=width,height,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate:format=duration",
+        "stream=width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate:format=duration",
         "-of",
         "json",
     ])
@@ -648,5 +692,45 @@ mod timeout_tests {
             elapsed < std::time::Duration::from_secs(2),
             "must kill hung child quickly, took {elapsed:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod pixel_shape_tests {
+    use super::*;
+
+    fn film(size: (u32, u32), shape: &str, turned: i32) -> VideoInfo {
+        let json = format!(
+            r#"{{"streams":[{{"width":{},"height":{},"sample_aspect_ratio":"{shape}",
+            "avg_frame_rate":"25/1","side_data_list":[{{"rotation":{turned}}}]}}]}}"#,
+            size.0, size.1
+        );
+        VideoInfo::parse_probe(&json).unwrap()
+    }
+
+    #[test]
+    fn a_widescreen_dvd_is_sixteen_by_nine() {
+        let dvd = film((720, 576), "64:45", 0);
+        assert_eq!(dvd.pixel_shape, (64, 45));
+        assert_eq!(dvd.decoded_size(), (1024, 576));
+        // Pixels taller than they are wide make it taller, not narrower.
+        assert_eq!(film((720, 480), "8:9", 0).decoded_size(), (720, 540));
+        // Turned on its side, its pixels are turned too.
+        assert_eq!(film((720, 576), "64:45", 90).decoded_size(), (576, 1024));
+        // 1440 by 1080 of HDV is full HD, and larger than that is still held to the limit.
+        assert_eq!(film((1440, 1080), "4:3", 0).decoded_size(), (1920, 1080));
+        assert_eq!(film((2880, 2160), "4:3", 0).decoded_size(), (1920, 1080));
+    }
+
+    #[test]
+    fn an_unknown_pixel_shape_is_square() {
+        for shape in ["1:1", "0:1", "1:0", "N/A", "", "64", "9:1", "-4:3", "a:b"] {
+            let info = film((720, 576), shape, 0);
+            assert_eq!(info.pixel_shape, (1, 1), "{shape:?}");
+            assert_eq!(info.decoded_size(), (720, 576), "{shape:?}");
+        }
+        let unsaid = r#"{"streams":[{"width":640,"height":360,"avg_frame_rate":"25/1"}]}"#;
+        assert_eq!(VideoInfo::parse_probe(unsaid).unwrap().pixel_shape, (1, 1));
     }
 }

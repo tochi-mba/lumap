@@ -6,7 +6,7 @@
 
 use super::{Editor, Snapshot};
 use crate::displays::{placed_on_index, MonitorInfo};
-use lumap_core::project::{Project, ScreenShare, ScreenShows, Source, SourceKind};
+use lumap_core::project::{Fit, Project, ScreenShare, ScreenShows, Source, SourceKind};
 use lumap_sources::live_input::screens::{
     CaptureRequest, DisplayEntry, ScreenCatalog, ScreenRuntime, ScreenRuntimeInfo, ScreenTarget,
     WindowEntry, ERR_ONLY_ON_WINDOWS, ERR_PROJECTOR_DISPLAY, ERR_PROJECTOR_MOVED, ERR_WIN10_2004,
@@ -202,8 +202,9 @@ impl ScreenPickerState {
 pub struct ScreensState {
     /// Picker sheet state and throttled preview thumbnails.
     pub picker: ScreenPickerState,
-    /// Previous `surface.source` per surface id so **Take off** restores what was there before.
-    pub previous_sources: HashMap<String, String>,
+    /// Previous `surface.source` and its fit per surface id, so **Take off** restores what was
+    /// there before.
+    pub previous_sources: HashMap<String, (String, Fit)>,
     /// Last Eco-mode flag applied to active captures (`15` fps in Eco, `30` normally).
     pub last_eco: Option<bool>,
     /// Latest OS monitor list recorded by [`Editor::tick_screens`].
@@ -525,7 +526,7 @@ impl Editor {
                 self.screens
                     .previous_sources
                     .entry(sid.clone())
-                    .or_insert_with(|| s.source.clone());
+                    .or_insert_with(|| (s.source.clone(), s.fit));
             }
         }
         let mut new_id = String::new();
@@ -537,9 +538,7 @@ impl Editor {
                 kind: SourceKind::Screen(share),
             });
             for sid in surfaces {
-                if let Some(s) = p.surface_mut(sid) {
-                    s.source.clone_from(&id);
-                }
+                p.put_on(sid, &id);
             }
         });
         if !ok || new_id.is_empty() {
@@ -675,7 +674,7 @@ impl Editor {
     /// before (**Take off**). Works in Show mode too (nothing can be added; taking off works).
     pub fn take_off_screen(&mut self, source_id: &str) -> bool {
         self.sources.screens().detach(source_id);
-        let affected: Vec<(String, Option<String>)> = self
+        let affected: Vec<(String, Option<(String, Fit)>)> = self
             .project
             .surfaces
             .iter()
@@ -685,7 +684,7 @@ impl Editor {
                     .screens
                     .previous_sources
                     .get(&s.id)
-                    .filter(|pid| *pid != source_id && self.project.source(pid).is_some())
+                    .filter(|(pid, _)| pid != source_id && self.project.source(pid).is_some())
                     .cloned()
                     .or_else(|| {
                         self.project
@@ -694,7 +693,7 @@ impl Editor {
                             .find(|src| {
                                 src.id != source_id && !matches!(src.kind, SourceKind::Screen(_))
                             })
-                            .map(|src| src.id.clone())
+                            .map(|src| (src.id.clone(), Fit::for_content(&src.kind)))
                     });
                 (s.id.clone(), prev)
             })
@@ -704,8 +703,8 @@ impl Editor {
         }
         if self.show_mode {
             for (sid, prev) in &affected {
-                if let (Some(surface), Some(prev_src)) = (self.project.surface_mut(sid), prev) {
-                    surface.source.clone_from(prev_src);
+                if let (Some(s), Some(prev)) = (self.project.surface_mut(sid), prev) {
+                    (s.source, s.fit) = prev.clone();
                 }
             }
             self.reload_sources();
@@ -716,10 +715,8 @@ impl Editor {
         let before = Arc::new(self.project.clone());
         let mut after = self.project.clone();
         for (sid, prev) in &affected {
-            if let Some(prev_src) = prev {
-                if let Some(s) = after.surface_mut(sid) {
-                    s.source.clone_from(prev_src);
-                }
+            if let (Some(s), Some(prev)) = (after.surface_mut(sid), prev) {
+                (s.source, s.fit) = prev.clone();
             }
         }
         after

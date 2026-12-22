@@ -493,6 +493,8 @@ pub fn apply_creator_film_import(
             };
             if let Some(surface) = p.surface_mut(surf_id) {
                 surface.source = source_id;
+                // The kit has each film made at its surface's own shape.
+                surface.fit = lumap_core::project::Fit::default();
                 surface.visible = true;
                 surface.opacity = 1.0;
                 surface.blend_mode = *blend;

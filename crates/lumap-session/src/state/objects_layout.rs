@@ -2,7 +2,7 @@
 
 use super::{source_kind_for, Editor, Selection};
 use lumap_core::geom::Vec2;
-use lumap_core::project::{Crop, Output, Source, SourceKind, Surface, TestPattern};
+use lumap_core::project::{Crop, Fit, Output, Source, SourceKind, Surface, TestPattern};
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_core::words::count;
 use std::path::{Path, PathBuf};
@@ -206,6 +206,7 @@ impl Editor {
                     pins: Vec::new(),
                     blend_mode: lumap_core::project::BlendMode::Normal,
                     crop: Crop::default(),
+                    fit: Fit::default(),
                     warp: WarpKind::default(),
                     masks: Vec::new(),
                     locked: false,
@@ -280,6 +281,7 @@ impl Editor {
         let mut last_sid = None;
         let ok = self.edit_named(format!("Add {files}", files = count(added, "file")), |p| {
             for (stem, kind) in prepared {
+                let fit = Fit::for_content(&kind);
                 let id = p.fresh_id(&stem);
                 p.sources.push(Source {
                     id: id.clone(),
@@ -300,6 +302,7 @@ impl Editor {
                         pins: Vec::new(),
                         blend_mode: lumap_core::project::BlendMode::Normal,
                         crop: Crop::default(),
+                        fit,
                         warp: WarpKind::default(),
                         masks: Vec::new(),
                         locked: false,

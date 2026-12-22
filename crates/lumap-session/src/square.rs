@@ -105,6 +105,7 @@ pub fn square_surface_with_mode(
             s.warp = WarpKind::Quad(Quad { corners });
             if checker {
                 s.source = CHECKER.into();
+                s.fit = lumap_core::project::Fit::default();
             }
         }
     });

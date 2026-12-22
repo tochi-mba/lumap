@@ -127,6 +127,7 @@ mod tests {
                 blend_mode: BlendMode::Normal,
                 crop,
                 source_map: None,
+                edge: None,
                 mask: Arc::new(MaskRaster::full(4)),
             }],
             post: Post {

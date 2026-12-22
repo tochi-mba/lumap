@@ -243,7 +243,7 @@ pub(super) fn snow_dome_active(editor: &Editor, targets: &[String]) -> bool {
 pub(super) fn take_off_active_tile(
     editor: &mut Editor,
     target_ids: &[String],
-    prior_sources: &std::collections::HashMap<String, String>,
+    prior_sources: &std::collections::HashMap<String, (String, lumap_core::project::Fit)>,
 ) -> bool {
     if target_ids.is_empty() {
         return false;
@@ -253,15 +253,13 @@ pub(super) fn take_off_active_tile(
     let done = editor.edit_named("Take off content", |p| {
         let mut off_id: Option<String> = None;
         for sid in &ids {
-            let prev = prior.get(sid).filter(|id| p.source(id).is_some()).cloned();
-            let replacement = match prev {
-                Some(id) => id,
-                None => off_id
-                    .get_or_insert_with(|| lumap_core::behind_door::black_source(p))
-                    .clone(),
-            };
+            let prev = prior.get(sid).filter(|(id, _)| p.source(id).is_some());
+            let before = prev.cloned().unwrap_or_else(|| {
+                let off = off_id.get_or_insert_with(|| lumap_core::behind_door::black_source(p));
+                (off.clone(), lumap_core::project::Fit::default())
+            });
             if let Some(surf) = p.surface_mut(sid) {
-                surf.source = replacement;
+                (surf.source, surf.fit) = before;
             }
         }
     });

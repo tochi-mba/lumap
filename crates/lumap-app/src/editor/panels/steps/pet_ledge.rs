@@ -24,7 +24,17 @@ pub struct LedgePath {
 fn surface_showing<'a>(editor: &'a Editor, id: &str) -> Option<(&'a Surface, Crop)> {
     let project = &editor.project;
     if let Some(s) = project.surfaces.iter().find(|s| s.source == id) {
-        return Some((s, s.crop));
+        let output = project.output(&s.output);
+        let frame = editor.sources.frame(id);
+        let crop = match (output, frame) {
+            (Some(o), Some(f)) => {
+                project
+                    .placed(s, (o.width, o.height), (f.width, f.height))
+                    .crop
+            }
+            _ => s.crop,
+        };
+        return Some((s, crop));
     }
     let piece = project.ambient.pieces.iter().find(|p| p.source == id)?;
     Some((project.surface(&piece.surface)?, Crop::default()))

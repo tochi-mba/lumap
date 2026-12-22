@@ -1,5 +1,5 @@
 use super::ambient::{Piece, OWN_SOURCE};
-use super::{is_valid_id, Crop, Issue, Mask, Project, Surface, Vec2, WarpKind};
+use super::{is_valid_id, Crop, Fit, Issue, Mask, Project, Surface, Vec2, WarpKind};
 use crate::ambient::Look;
 use crate::warp::Quad;
 use std::collections::HashSet;
@@ -290,9 +290,14 @@ impl Project {
                     crop: Crop::default(),
                     source_quad: None,
                     pins: Vec::new(),
+                    fit: piece.fit,
                     ..on.clone()
                 },
-                None => on.clone(),
+                // The surface's own fit is for its own picture.
+                None => Surface {
+                    fit: piece.fit,
+                    ..on.clone()
+                },
             };
             let mut masks = on.masks.clone();
             if piece.backdrop {
@@ -326,6 +331,7 @@ impl Project {
                     blend_mode: layer.blend_mode,
                     locked: true,
                     masks: masks.clone(),
+                    fit: Fit::default(),
                     ..on.clone()
                 });
                 next_z = next_z.saturating_add(1);

@@ -231,6 +231,7 @@ fn ensure_a_surface(p: &mut Project) {
         pins: Vec::new(),
         blend_mode: BlendMode::Normal,
         crop: lumap_core::project::Crop::default(),
+        fit: lumap_core::project::Fit::default(),
         warp: lumap_core::warp::WarpKind::default(),
         masks: Vec::new(),
         locked: false,

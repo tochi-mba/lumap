@@ -299,6 +299,8 @@ undo/redo of names and the limit.
 | `/surface/<id>/{opacity,level,visible,z}` | 2 Map, select the surface, then "Opacity", "Level", "Visible" or "Order (z)" |
 | `/surface/<id>/corner/*` | the surface on the canvas |
 | `/surface/<id>/crop/*` **[PR 29]** | "Crop preview" |
+| `/surface/<id>/fit` | "Fill" |
+| `/surface/<id>/focus/*` | "Point to keep in view" |
 | `/output/<id>/{brightness,contrast,gamma,sharpen,enabled}`, `/output/<id>/blend/*` | 1 Setup, select the projector, then the slider |
 | `/source/<id>/*` | 3 Content, select the source, then the field |
 

@@ -170,9 +170,7 @@ fn surface_content_tab(
         editor.yield_stage_for_content("surface source");
         let sid = id.to_string();
         editor.edit(move |p| {
-            if let Some(s) = p.surface_mut(&sid) {
-                s.source = source;
-            }
+            p.put_on(&sid, &source);
         });
     }
     let sharers = editor
@@ -227,6 +225,7 @@ fn surface_transform_tab(
     actions: &mut Actions,
 ) {
     appearance(ui, editor, id, surface);
+    super::media_fit::picture_shape(ui, editor, state, id, surface);
     super::surface_shape::shape_section(ui, editor, state, id, surface);
 
     crate::theme::section_header(ui, "Arrange");

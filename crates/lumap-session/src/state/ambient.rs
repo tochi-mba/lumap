@@ -21,7 +21,7 @@ pub use ambient_follower::FollowerRemoteStatus;
 pub use ambient_night::{NightPhase, NightStatus};
 use lumap_core::ambient::{Look, Moment, Phase};
 use lumap_core::params::{ParamPatch, ParamValue};
-use lumap_core::project::{BlendMode, Hours, Piece, Project, Source, SourceKind, OWN_SOURCE};
+use lumap_core::project::{BlendMode, Fit, Hours, Piece, Project, Source, SourceKind, OWN_SOURCE};
 use lumap_core::words::count;
 pub use spatial_grab::{GrabHapticCue, GrabPreview, GrabSummary};
 
@@ -118,6 +118,18 @@ impl Command<Project> for SetAmbient {
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+}
+
+/// How a piece put with `source` sits: the same content put again keeps how it sat, and new
+/// content comes as suits it. `made` is content that is not in the show yet.
+fn fit_of_put(p: &Project, old: Option<&Piece>, source: &str, made: Option<&SourceKind>) -> Fit {
+    match (old, made) {
+        (Some(o), None) if o.source == source => o.fit,
+        (_, Some(kind)) => Fit::for_content(kind),
+        (_, None) => p
+            .source(source)
+            .map_or_else(Fit::default, |s| Fit::for_content(&s.kind)),
     }
 }
 
@@ -739,6 +751,7 @@ impl Editor {
             style_pack: old.and_then(|o| o.style_pack),
             layers: old.map(|o| o.layers.clone()).unwrap_or_default(),
             zone,
+            fit: fit_of_put(p, old, &source, made.as_ref()),
             ..Piece::new(&id, &put.surface, &source)
         };
         self.check_ambient_piece_travel(
@@ -808,6 +821,7 @@ impl Editor {
             .map(|s| Piece {
                 opacity: s.opacity.clamp(0.0, 1.0),
                 blend_mode: s.blend_mode,
+                fit: s.fit,
                 ..Piece::new(&s.id, &s.id, &s.source)
             })
             .collect();

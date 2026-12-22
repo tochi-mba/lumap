@@ -8,7 +8,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stderr)]
 
-use lumap_core::project::{demo_project, Project};
+use lumap_core::geom::Vec2;
+use lumap_core::project::{demo_project, BlendMode, Fit, FitMode, Project, Surface};
+use lumap_core::warp::{Quad, WarpKind};
 use lumap_render::compare::{diff, diff_image, Thresholds};
 use lumap_render::gpu::{GpuContext, GpuRenderer};
 use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
@@ -245,6 +247,24 @@ fn a_night_on_the_ambient_pieces_is_the_same_on_the_gpu_as_in_the_oracle() {
         for s in &mut project.surfaces {
             s.id = format!("ambient-piece-{}", s.id);
         }
+        // A picture with bars and one that is cut off are darkened by the same shader lines.
+        let logo = project.surfaces[2].clone();
+        for (mode, x) in [(FitMode::Whole, 0.05), (FitMode::Fill, 0.4)] {
+            let corners = [(x, 0.1), (x + 0.3, 0.1), (x + 0.3, 0.3), (x, 0.3)];
+            project.surfaces.push(Surface {
+                id: format!("ambient-piece-{}", mode.name()),
+                source: "bars".into(),
+                z: 50,
+                opacity: 1.0,
+                blend_mode: BlendMode::Normal,
+                fit: Fit::of(mode),
+                warp: WarpKind::Quad(Quad {
+                    corners: corners.map(|(x, y)| Vec2::new(x, y)),
+                }),
+                masks: Vec::new(),
+                ..logo.clone()
+            });
+        }
         for o in &mut project.outputs {
             o.color.linear_light = linear;
         }
@@ -253,6 +273,7 @@ fn a_night_on_the_ambient_pieces_is_the_same_on_the_gpu_as_in_the_oracle() {
         scene.lay_night_on_ambient(0.5, 0.9);
         let oracle = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
         assert_ne!(plain.as_raw(), oracle.as_raw());
+        assert!(scene.draws.iter().any(|d| d.edge.is_some()), "one has bars");
         let Some(gpu) = gpu.as_mut() else { continue };
         let actual = gpu.render_to_image(&scene, GOLDEN_W, GOLDEN_H).unwrap();
         let d = diff(&oracle, &actual, Thresholds::GPU.tolerance).unwrap();
@@ -392,7 +413,7 @@ fn per_output_colour_gain_matches_between_gpu_and_software_oracle() {
 fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
     use lumap_core::geom::Vec2;
     use lumap_core::project::{
-        BlendMode, ClockFace, ColorAdjust, Crop, Output, Piece, Source, SourceKind, Surface,
+        BlendMode, ClockFace, ColorAdjust, Crop, Fit, Output, Piece, Source, SourceKind, Surface,
     };
     use lumap_core::warp::{Quad, WarpKind};
 
@@ -440,6 +461,7 @@ fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
         source_quad: None,
         blend_mode: BlendMode::Normal,
         crop: Crop::default(),
+        fit: Fit::default(),
         warp: WarpKind::Quad(Quad::full_frame()),
         masks: Vec::new(),
         locked: false,
@@ -460,6 +482,7 @@ fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
         source_quad: None,
         blend_mode: BlendMode::Normal,
         crop: Crop::default(),
+        fit: Fit::default(),
         warp: WarpKind::Quad(Quad {
             corners: [
                 Vec2::new(0.3, 0.3),

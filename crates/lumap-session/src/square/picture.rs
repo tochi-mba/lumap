@@ -112,11 +112,11 @@ pub fn lay(
     let laid: Vec<String> = quads.iter().map(|(id, _)| id.clone()).collect();
     editor.edit(move |p| {
         for (id, q) in &quads {
+            if let Some(src) = &source {
+                p.put_on(id, src);
+            }
             if let Some(s) = p.surface_mut(id) {
                 s.source_quad = Some(*q);
-                if let Some(src) = &source {
-                    s.source.clone_from(src);
-                }
             }
         }
     });

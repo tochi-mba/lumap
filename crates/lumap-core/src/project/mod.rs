@@ -77,30 +77,6 @@ pub enum BlendMode {
     Screen,
 }
 
-/// A region of the source to sample, in normalised source coordinates.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Crop {
-    /// Left.
-    pub x: f64,
-    /// Top.
-    pub y: f64,
-    /// Width.
-    pub w: f64,
-    /// Height.
-    pub h: f64,
-}
-
-impl Default for Crop {
-    fn default() -> Self {
-        Self {
-            x: 0.0,
-            y: 0.0,
-            w: 1.0,
-            h: 1.0,
-        }
-    }
-}
-
 /// A source placed on an output through a warp.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Surface {
@@ -136,6 +112,10 @@ pub struct Surface {
     /// Which part of the source to use.
     #[serde(default)]
     pub crop: Crop,
+    /// How a picture that is not this surface's shape sits on it. Stretched when a file does
+    /// not say, as every show was before there was a choice.
+    #[serde(default, skip_serializing_if = "Fit::is_default")]
+    pub fit: Fit,
     /// Geometry.
     #[serde(default)]
     pub warp: WarpKind,
@@ -815,6 +795,7 @@ impl Project {
             source_quad: None,
             blend_mode: BlendMode::Normal,
             crop: Crop::default(),
+            fit: Fit::default(),
             warp: WarpKind::Quad(crate::warp::Quad {
                 corners: [
                     Vec2::new(x0, y0),
@@ -883,6 +864,7 @@ mod clockface;
 mod colour_params;
 mod demo;
 mod device;
+pub mod fit;
 mod forget;
 mod generators;
 mod groups;
@@ -912,6 +894,7 @@ pub use clockface::ClockFace;
 pub use colour_params::{colour_paths, SourceColour, COLOUR_PARTS};
 pub use demo::demo_project;
 pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
+pub use fit::{Crop, Fit, FitMode, PictureEdge};
 pub use groups::SurfaceGroup;
 pub use migrate::migrate;
 pub use notice::{

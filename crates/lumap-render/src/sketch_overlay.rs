@@ -294,6 +294,7 @@ pub fn append_sketch_overlays_with_sizes<S: std::hash::BuildHasher>(
             blend_mode: BlendMode::Normal,
             crop: Crop::default(),
             source_map: None,
+            edge: None,
             mask,
         };
         let at = scene

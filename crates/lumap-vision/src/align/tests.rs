@@ -5,7 +5,7 @@ use super::*;
 use crate::image::{Gray, Rgba};
 use crate::lens::LensDistortion;
 use lumap_core::mask::Mask;
-use lumap_core::project::{BlendMode, Crop, Surface};
+use lumap_core::project::{BlendMode, Crop, Fit, Surface};
 use lumap_core::warp::{BezierMesh, Quad, WarpKind};
 
 /// Grey of the wall and of the object in the plain photo.
@@ -85,6 +85,7 @@ fn surface(warp: WarpKind, masks: Vec<Mask>) -> Surface {
         pins: Vec::new(),
         blend_mode: BlendMode::default(),
         crop: Crop::default(),
+        fit: Fit::default(),
         warp,
         masks,
         locked: false,

@@ -5,7 +5,9 @@
 //! the show itself which are lit. Lighting an edge and taking the light off again leaves the
 //! project exactly as it was.
 
-use super::{BlendMode, Crop, GeneratorKind, MadeFrom, Project, Source, SourceKind, Surface};
+use super::{
+    BlendMode, Crop, Fit, GeneratorKind, MadeFrom, Project, Source, SourceKind, Surface,
+};
 use crate::geom::Vec2;
 use crate::mask::Mask;
 use crate::warp::{Quad, WarpKind};
@@ -321,6 +323,7 @@ impl Project {
             s.source.clone_from(&source);
             s.masks = look.masks();
             s.crop = look.crop();
+            s.fit = Fit::default();
             s.source_quad = None;
         }
         if had_added && source != old {
@@ -344,6 +347,7 @@ fn edge_surface(id: &str, output: &str, source: &str, z: i32, edge: RoomEdge) ->
         pins: Vec::new(),
         blend_mode: BlendMode::Normal,
         crop: edge.look.crop(),
+        fit: Fit::default(),
         warp: WarpKind::Quad(Quad { corners: edge.quad }),
         masks: edge.look.masks(),
         locked: false,

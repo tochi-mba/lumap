@@ -3,10 +3,11 @@
 //! shows in (a 24 hour strip, several at once) and its layers.
 
 use super::super::map::blend_label;
+use super::super::media_fit::label as fit_label;
 use crate::editor::Editor;
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::project::ambient_sound::PieceSound;
-use lumap_core::project::{BlendMode, Piece, PieceLayer, DAY_PARTS};
+use lumap_core::project::{BlendMode, Fit, FitMode, Piece, PieceLayer, DAY_PARTS};
 use lumap_sources::soundscape::Soundscape;
 
 const BLENDS: [BlendMode; 4] = [
@@ -110,6 +111,22 @@ fn look_row(ui: &mut egui::Ui, editor: &mut Editor, piece: &Piece) {
             });
         if blend != piece.blend_mode {
             edit(editor, &piece.id, |p| p.blend_mode = blend);
+        }
+        let mut shape = piece.fit.mode;
+        egui::ComboBox::from_label("Piece picture shape")
+            .selected_text(fit_label(shape))
+            .show_ui(ui, |ui| {
+                for mode in FitMode::ALL {
+                    ui.selectable_value(&mut shape, mode, fit_label(mode));
+                }
+            });
+        if shape != piece.fit.mode {
+            edit(editor, &piece.id, |p| {
+                p.fit = Fit {
+                    focus: p.fit.focus,
+                    ..Fit::of(shape)
+                };
+            });
         }
     });
 }

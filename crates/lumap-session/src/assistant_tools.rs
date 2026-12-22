@@ -464,6 +464,7 @@ pub fn design_from_prompt(editor: &mut Editor, prompt: &str) -> Result<DesignSum
         }
         for (i, surf) in p.surfaces.iter_mut().enumerate() {
             surf.source.clone_from(&src_ids[i % src_ids.len()]);
+            surf.fit = lumap_core::project::Fit::default();
             surf.visible = true;
             surf.opacity = 1.0;
             surf_count += 1;

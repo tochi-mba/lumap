@@ -505,6 +505,18 @@ impl GpuRenderer {
                 draw.tint[2] as f32,
                 1.0,
             ],
+            part: draw.edge.map_or([0.0; 4], |e| {
+                [e.part.x, e.part.y, e.part.w, e.part.h].map(|v| v as f32)
+            }),
+            soft: draw
+                .edge
+                .map_or([1.0; 2], |e| e.soft.map(|v| v.max(1e-9) as f32)),
+            bars: match draw.edge {
+                None => 0.0,
+                Some(_) if draw.bars_are_black() => 2.0,
+                Some(_) => 1.0,
+            },
+            pad: 0.0,
         };
         let (src_view, src_gen) = self.source_view(draw);
         let (mask_view, mask_gen) = self.mask_view(draw);

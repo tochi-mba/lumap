@@ -41,6 +41,10 @@ letter such as `Z:` still works).
 | Clock, Notifications, Notice glow, Device status, Now playing, Widget | Live panels; see [Widgets](widgets.md) |
 | Pet, Illusion | A creature that walks the room and 3D illusions; see [Mote and 3D illusions](creatures-and-illusions.md) |
 
+A photo or a film keeps its shape when you put it on a surface, also a film from a DVD, whose pixels
+are not square. [Picture
+shape](surfaces.md#picture-shape) says how, and which part of it stays in view.
+
 ## Play, loop and speed
 
 Video, sequences and generators share a **transport**: play/pause, loop, speed, restart. They

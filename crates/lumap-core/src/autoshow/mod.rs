@@ -18,7 +18,7 @@ pub use rebuild::rebuild_song;
 
 use crate::cues::{Cue, CueRole};
 use crate::params::ParamValue;
-use crate::project::{BlendMode, Crop, Project, RoomEffect, Source, SourceKind, Surface};
+use crate::project::{BlendMode, Crop, Fit, Project, RoomEffect, Source, SourceKind, Surface};
 use crate::warp::{Quad, WarpKind};
 use looks::{Ink, Scene, AURORA, CALM, FLASH, HIGH, HIT_ACCENT, HIT_MAIN, MID, OPENING};
 use std::collections::BTreeMap;
@@ -555,6 +555,7 @@ impl Stage<'_> {
             opacity: 0.0,
             blend_mode: ink.blend,
             crop: Crop::default(),
+            fit: Fit::default(),
             locked: true,
             ..base.clone()
         };
@@ -588,6 +589,7 @@ impl Stage<'_> {
             pins: Vec::new(),
             blend_mode: BlendMode::Add,
             crop: Crop::default(),
+            fit: Fit::default(),
             warp: WarpKind::Quad(Quad::full_frame()),
             masks: Vec::new(),
             locked: true,

@@ -12,7 +12,8 @@ use eframe::egui;
 use lumap_core::blend::EdgeBlend;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
-use lumap_core::project::{ColorAdjust, Project, RoomTuning, SourceKind};
+use lumap_core::project::fit::FOCUS;
+use lumap_core::project::{ColorAdjust, Fit, Project, RoomTuning, SourceKind};
 use lumap_session::plain_words;
 use std::time::Instant;
 
@@ -147,6 +148,13 @@ pub fn param_default(project: &Project, address: &str) -> Option<ParamValue> {
         }
         ["surface", id, "opacity" | "level"] => {
             project.surface(id).map(|_| ParamValue::Number(1.0))
+        }
+        ["surface", id, "focus", "x"] => project.surface(id).map(|_| ParamValue::Number(FOCUS.x)),
+        ["surface", id, "focus", "y"] => project.surface(id).map(|_| ParamValue::Number(FOCUS.y)),
+        // What the surface would get if its content were put on it now.
+        ["surface", id, "fit"] => {
+            let kind = &project.source(&project.surface(id)?.source)?.kind;
+            Some(ParamValue::Number(Fit::for_content(kind).number()))
         }
         ["surface", id, "visible"] => project.surface(id).map(|_| ParamValue::Bool(true)),
         ["source", id, rest @ ..] => {

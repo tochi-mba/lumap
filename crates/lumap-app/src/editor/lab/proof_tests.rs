@@ -83,6 +83,7 @@ fn make_surface(id: &str, output: &str, source: &str, warp: WarpKind) -> Surface
         source_quad: None,
         blend_mode: lumap_core::project::BlendMode::default(),
         crop: lumap_core::project::Crop::default(),
+        fit: lumap_core::project::Fit::default(),
         warp,
         masks: Vec::new(),
         locked: false,

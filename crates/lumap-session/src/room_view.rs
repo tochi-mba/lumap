@@ -12,7 +12,7 @@ use super::room::whole::{
 };
 use super::scan::ScanData;
 use super::Editor;
-use lumap_core::project::{BlendMode, CameraRole, Crop, Project, Source, SourceKind, Surface};
+use lumap_core::project::{BlendMode, CameraRole, Crop, Fit, Project, Source, SourceKind, Surface};
 use lumap_core::warp::WarpKind;
 use lumap_sources::room_edges::RoomEdgesSource;
 use lumap_sources::{AudioPulse, Frame, FrameSource, StaticSource};
@@ -751,6 +751,7 @@ pub fn lay_over_room(editor: &mut Editor, content: &str) -> Result<String, Strin
                 pins: Vec::new(),
                 blend_mode: BlendMode::Normal,
                 crop: Crop::default(),
+                fit: Fit::default(),
                 warp: WarpKind::default(),
                 masks: Vec::new(),
                 locked: false,

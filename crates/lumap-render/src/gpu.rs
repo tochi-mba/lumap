@@ -43,6 +43,13 @@ pub(super) struct SurfaceUniforms {
     pub(super) map: [[f32; 4]; 3],
     /// What each channel is multiplied by before it is decoded; the fourth is not used.
     pub(super) tint: [f32; 4],
+    /// The part of the source that is picture, when bars show beside it.
+    pub(super) part: [f32; 4],
+    /// How far past it the picture fades out, across and down in the source.
+    pub(super) soft: [f32; 2],
+    /// 0 with no bars, 1 with clear ones, 2 with black ones.
+    pub(super) bars: f32,
+    pub(super) pad: f32,
 }
 
 #[repr(C)]
