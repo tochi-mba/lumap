@@ -418,6 +418,7 @@ impl Editor {
         let prev = std::mem::replace(&mut self.project, draft);
         // A step back would undo into a show that is gone.
         self.history = History::default();
+        self.last_snap = None;
         self.reconcile_after_project_change(&prev);
         if let Some(at) = self.jukebox.position(now) {
             self.fade_in_at(at, now, &leaving);

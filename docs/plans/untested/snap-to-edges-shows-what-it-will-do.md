@@ -49,8 +49,7 @@ now carries the result, so it looks for the new names)
 - How long the answer takes on a full-size scan: not measured. It is kept until the surface or its scan
   changes.
 - That `Node::focus` in the UI test puts the focus on a menu item (`is_pointed` reads `has_focus`).
-- The card's line goes once the count of undo steps or the surface's shape changes. With a full history the
-  count stands still, and then only the shape tells.
+- The card's line goes once an edit is recorded, the undo list is emptied, or the surface's shape changes.
 
 ## Left on the to-do
 
@@ -78,3 +77,55 @@ now carries the result, so it looks for the new names)
 ## Changelog line
 
 *Snap to edges* in a surface's right-click menu says how many sides will move and shows them on the canvas before you press, and the surface's card keeps what it did.
+
+## Second reading
+
+2026-12-22, by a reader who did not write it. Read against the source; not built, not run.
+
+Undo: the edit, its name and its one step are the old lines, unmoved. The checks run in the old order with the
+old words in `foresee_snap(&self)`, which cannot change the show, the history or the unsaved mark. The preview
+holds `&Editor` and keeps its answer in egui's memory for this run only. `last_snap` is private, is on the
+editor and not on the project, so no file holds it. It is set after the edit, by a press alone.
+
+When the card's line goes: undo (the shape differs), any later edit, a scan adopted through an edit, the surface
+deleted, another surface selected (asked by id), and another show (a new `Editor`). Redo of the snap brings it
+back, which is true again.
+
+The projector: the drawing uses the canvas's own `Ui` painter, called from `canvas::show` only, outside show
+mode only. Output windows and the stage take their picture from the project, which the preview does not touch.
+
+The edited test is not weaker: it still finds the plain greyed name before a scan, and now also the two names
+with the result. The name is unique in the menu; a test has to give the whole of it.
+
+Fixed:
+
+- The kept answer held a `Weak` to the scan for the rest of the run. `ScanStore::relocate` needs
+  `Arc::get_mut`, which a `Weak` refuses, so the next save that moves scans would have loaded that scan again.
+  Now it keeps the scan's address, and only while the button is drawn in frame after frame.
+- The card's line compared the count of undo steps alone, which stands still when the history is full. It
+  compares `History::recorded` too.
+- The party's change to the show made from the songs empties the history inside the same editor: the line is
+  dropped there (`state/new_show/party.rs`, one line).
+
+For the lane to watch:
+
+- The first `drawn == 0` in `snap_to_edges_is_drawn_before_the_press...`: the mouse rests where the menu opened.
+  If the long menu is pushed up to fit the window, an item may be under it. If that is *Snap to edges*, hover
+  `COPY` before that check.
+- `by` in `a_press_is_foreseen...`: worked by hand the sides go 10.0, 4.9, 6.5 and 10.6 px, inside 2 to 12 but
+  near the top of it.
+- `cargo xtask docs`: `docs/design/whole-room.md` changed, its page under `site/` did not.
+- Names check: no line to add to or delete from `docs/ordinary-names.txt`.
+
+Not settled:
+
+- Cost. Opening the menu reads every camera pixel once, fits the plane (300 tries on at most 2500 readings) and
+  smooths the part of both photos round the surface, on the window's thread. A press did that before; now every
+  right-click on a four-corner surface with a scan does. Time it on a full-size scan, with projectors open.
+- A surface made to draw the whole room while its menu is open keeps the old forecast until the menu closes. The
+  press checks again and refuses.
+- *Look closer* puts in a better scan without an edit, so the card's line stays, "Already on the edges" too. It
+  tells what the last press found; the forecast in the menu is worked out anew.
+- No test covers the full-history or the party case.
+
+Verdict: ready for the lane, with doubts (the cost of opening the menu on a full-size scan is not measured)

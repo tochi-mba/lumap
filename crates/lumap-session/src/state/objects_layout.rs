@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 /// What the last *Snap to edges* did, for the surface's card.
 pub(super) struct LastSnap {
     surface: String,
-    /// The shape it left and how many undo steps there were: once either changes the words
-    /// are old.
+    /// The shape it left, how many undo steps there were and how many were ever recorded (a
+    /// full history keeps the first count, an emptied one the second): once any of them
+    /// changes the words are old.
     warp: WarpKind,
     steps: usize,
+    recorded: u64,
     words: String,
 }
 
@@ -56,6 +58,7 @@ impl Editor {
     pub fn snapped_words(&self, id: &str) -> Option<&str> {
         let last = self.last_snap.as_ref().filter(|l| l.surface == id)?;
         let still = self.history.undo_len() == last.steps
+            && self.history.recorded() == last.recorded
             && self
                 .project
                 .surface(id)
@@ -92,6 +95,7 @@ impl Editor {
             surface: id.to_string(),
             warp: s.warp.clone(),
             steps: self.history.undo_len(),
+            recorded: self.history.recorded(),
             words: snap.words(),
         });
         self.status = format!("{id}: {}", snap.words());

@@ -7,7 +7,6 @@ use crate::editor::ghost_overlay::{is_pointed, Destination};
 use crate::editor::handles::Mapping;
 use crate::editor::panels::missing;
 use crate::editor::scan::surface::EdgeSnap;
-use crate::editor::scan::ScanData;
 use crate::editor::Editor;
 use crate::theme::{INK, SIGNAL};
 use eframe::egui::{self, Shape, Stroke};
@@ -15,15 +14,20 @@ use lumap_core::geom::Vec2;
 use lumap_core::project::Surface;
 use lumap_core::warp::WarpKind;
 use lumap_vision::side_snap::SideSnap;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
-/// The last answer, kept while its surface and its scan stay as they are: a menu is drawn
-/// every frame and the answer takes a look at the whole photo.
+/// The last answer, kept while the button is drawn frame after frame and its surface and scan
+/// stay as they are: the answer takes a look at the whole photo.
 #[derive(Clone)]
 struct Foreseen {
+    /// The frame it was last drawn in.
+    frame: u64,
     surface: String,
     warp: WarpKind,
-    scan: Weak<ScanData>,
+    /// Where the scan is in memory. A new scan is there before the old one goes, so from one
+    /// frame to the next this tells them apart. No `Weak`: with one about, a save could not
+    /// give the scan its new folder (`ScanStore::relocate`) and would load it again.
+    scan: Option<usize>,
     snap: EdgeSnap,
 }
 
@@ -44,23 +48,24 @@ fn pointed_id() -> egui::Id {
 }
 
 fn foresee(ctx: &egui::Context, editor: &Editor, surface: &Surface) -> Result<EdgeSnap, String> {
-    let Some(scan) = editor.scans.get(&surface.output) else {
-        return editor.foresee_snap(&surface.id, None);
-    };
-    let kept = ctx.data(|d| d.get_temp::<Foreseen>(kept_id()));
-    let same = kept.filter(|k| {
-        k.surface == surface.id
-            && k.warp == surface.warp
-            && std::ptr::eq(k.scan.as_ptr(), Arc::as_ptr(&scan))
+    let frame = ctx.cumulative_frame_nr();
+    let scan = editor
+        .scans
+        .get(&surface.output)
+        .map(|s| Arc::as_ptr(&s) as usize);
+    let kept = ctx.data(|d| d.get_temp::<Foreseen>(kept_id())).filter(|k| {
+        k.frame + 1 >= frame && k.surface == surface.id && k.warp == surface.warp && k.scan == scan
     });
-    if let Some(kept) = same {
-        return Ok(kept.snap);
-    }
-    let snap = editor.foresee_snap(&surface.id, None)?;
+    let snap = if let Some(kept) = kept {
+        kept.snap
+    } else {
+        editor.foresee_snap(&surface.id, None)?
+    };
     let now = Foreseen {
+        frame,
         surface: surface.id.clone(),
         warp: surface.warp.clone(),
-        scan: Arc::downgrade(&scan),
+        scan,
         snap: snap.clone(),
     };
     ctx.data_mut(|d| d.insert_temp(kept_id(), now));
