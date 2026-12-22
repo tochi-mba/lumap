@@ -154,6 +154,11 @@ impl McpGate {
         queue.into_iter().map(|(_, c)| c).collect()
     }
 
+    /// True while a person has the programs paused.
+    pub(super) fn paused(&self) -> bool {
+        self.held().paused
+    }
+
     /// Pauses or resumes every key. Pausing drops what the editor has not run yet.
     fn set_paused(&self, paused: bool) {
         let mut held = self.held();

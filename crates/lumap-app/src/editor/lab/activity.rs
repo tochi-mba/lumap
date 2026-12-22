@@ -70,6 +70,8 @@ pub struct LabUiState {
     pub camera_held: Option<Instant>,
     /// The recording running now is one the lab started.
     pub recording: bool,
+    /// The lab asked for a recording that waits until the one before it is finished.
+    pub recording_next: bool,
     /// The keys outside AIs come in with over MCP, and when each was last used.
     pub mcp: Vec<McpSeen>,
     /// A key the person asked to revoke, taken by the editor.
@@ -230,7 +232,7 @@ pub(super) fn before_handle(
         .unwrap_or("Lab")
         .to_string();
     let mutating = pending.request.is_mutating();
-    if app.panels.lab.paused && mutating {
+    if app.panels.lab.paused && mutating && !pending.by_person {
         let summary = describe_request(&pending.request);
         let msg = app.panels.lab.record(
             &who,

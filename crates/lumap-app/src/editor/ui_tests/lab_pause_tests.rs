@@ -133,6 +133,47 @@ fn pause_ends_a_photo_and_refuses_the_next_and_keeps_a_persons_camera() {
     assert_eq!(h.state().live.camera_hold, theirs);
 }
 
+/// The editor's own buttons (a close-up, a glare check, a proof sheet) go through the lab's code
+/// too. Without the mark on the request Pause dropped them and refused the next.
+#[test]
+fn what_a_person_asked_for_goes_on_and_may_start_while_the_lab_is_paused() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    let list = |list: Value| LabRequest::Act(serde_json::from_value(list).unwrap());
+    let level = |v: f64| json!({"do": "param", "address": "/show/master", "value": v});
+    let theirs = list(json!([{"do": "wait", "ms": 20000}, level(0.3)]));
+    h.state_mut().lab.submit_from_screen(theirs);
+    settle(&mut h);
+    h.state_mut().panels.lab.paused = true;
+    settle(&mut h);
+    much_later(&mut h);
+    assert_eq!(master(&h), 0.3);
+    h.state_mut()
+        .lab
+        .submit_from_screen(list(json!([level(0.6)])));
+    settle(&mut h);
+    assert_eq!(master(&h), 0.6);
+    let programs = acts(&mut h, json!([level(0.9)]));
+    paused_answer(&programs);
+    assert_eq!(master(&h), 0.6);
+}
+
+/// One asked for while the film before it is being finished would begin by itself later.
+#[test]
+fn a_recording_the_lab_has_waiting_is_dropped_and_a_persons_is_not() {
+    use crate::editor::record::By;
+    let mut h = harness(Editor::new(demo_project(), None));
+    let app = h.state_mut();
+    for labs in [true, false] {
+        app.panels.lab.paused = false;
+        app.keep_programs_paused(Instant::now());
+        app.live.record_next = Some(("Film".into(), By::Hand));
+        app.panels.lab.recording_next = labs;
+        app.panels.lab.paused = true;
+        app.keep_programs_paused(Instant::now());
+        assert_eq!(app.live.record_next.is_none(), labs);
+    }
+}
+
 #[test]
 fn a_running_show_has_the_pill_and_pause_works_there() {
     let mut h = harness(Editor::new(demo_project(), None));

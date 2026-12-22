@@ -266,6 +266,16 @@ impl LabCore {
         self.core.submit(request)
     }
 
+    /// Submits what a button in the editor asks for. That is the person's own work, which
+    /// Pause leaves alone, unless it was the lab that pressed the button.
+    pub(crate) fn submit_from_screen(&mut self, request: LabRequest) {
+        let by_person = !self.plugin_state(|s| guard::lab_was_last(s));
+        let _ = self.submit(request);
+        if let Some(pending) = self.core.inbox.last_mut() {
+            pending.by_person = by_person;
+        }
+    }
+
     /// A close-up, projector check or outline check has the wall: its pictures are on a
     /// projector, and another scan, check or pattern would spoil its photos.
     pub(crate) fn checking_the_wall(&self) -> bool {
@@ -364,7 +374,8 @@ impl LabCore {
 
     #[allow(clippy::too_many_lines)]
     fn handle(&mut self, app: &mut LumapApp, ctx: &egui::Context, pending: Pending, now: Instant) {
-        if app.panels.lab.paused && pending.request.refused_while_paused() {
+        let paused = app.panels.lab.paused && !pending.by_person;
+        if paused && pending.request.refused_while_paused() {
             let _ = activity::before_handle(app, &pending, now);
             pending.reply(Reply::Error(423, "Paused at the editor".into()));
             return;

@@ -167,6 +167,10 @@ fn while_paused_an_ai_may_read_and_changes_nothing_then_or_later() {
         listed(addr, "/api/companion/mcp", &key).is_ok(),
         "it may read"
     );
+    assert!(
+        !server.recent_view_request(60),
+        "no new picture is asked for: it could open the camera"
+    );
     server.set_mcp_paused(false);
     assert!(server.drain().is_empty(), "nothing of it came back");
     assert!(!called(addr, &key, SAY).1);

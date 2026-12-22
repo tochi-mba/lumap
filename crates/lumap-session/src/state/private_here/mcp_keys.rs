@@ -7,8 +7,9 @@ use lumap_control::mcp::McpProfile;
 
 /// Said when a new key could not be written: the old one would be back after a restart.
 pub const KEY_NOT_KEPT: &str =
-    "The old key is refused now, but this computer's settings (this-computer.toml) could not be \
-     written: after lumap restarts, look whether it has to be revoked again.";
+    "The old key is refused now, but only until lumap closes: this computer's settings \
+     (this-computer.toml) could not be written. Press Revoke key again before you close lumap, \
+     or the old key opens lumap again after a restart.";
 
 /// Said when a key was revoked.
 pub const REVOKED: &str =
@@ -44,21 +45,21 @@ impl Editor {
     }
 
     /// Makes the key of `profile` new, here and in what this computer keeps. Whoever holds the
-    /// old one is refused from now on, and what it sent that has not run is dropped.
-    pub fn revoke_mcp_key(&mut self, profile: McpProfile) {
-        let Some(remote) = &self.remote else { return };
+    /// old one is refused from now on, and what it sent that has not run is dropped. False when
+    /// that is not on the disk ([`KEY_NOT_KEPT`]): it holds in this window all the same, also
+    /// when the remote is turned off and on, and is written with the next change that can be.
+    pub fn revoke_mcp_key(&mut self, profile: McpProfile) -> bool {
+        let Some(remote) = &self.remote else {
+            return true;
+        };
         remote.revoke_mcp(profile);
         let key = remote.mcp_token(profile);
-        let kept = self.here.change(|book| {
-            book.mcp_keys.insert(profile.as_str().into(), key);
+        self.here.answer(move |book| {
+            book.mcp_keys.insert(profile.as_str().into(), key.clone());
         });
-        self.status = match kept {
-            Ok(()) => REVOKED.into(),
-            Err(why) => {
-                log::warn!("a revoked key is still kept on this computer: {why}");
-                KEY_NOT_KEPT.into()
-            }
-        };
+        let kept = self.answers_kept();
+        self.status = if kept { REVOKED } else { KEY_NOT_KEPT }.into();
+        kept
     }
 }
 

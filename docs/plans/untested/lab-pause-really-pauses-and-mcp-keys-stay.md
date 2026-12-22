@@ -11,8 +11,8 @@ What Pause does to each thing a program can do. "Dropped" means answered `423` (
 | `scan`, `align_check`, `scan_closer`, `across_room`, `realign` | refused | the lab's scan is cancelled, the check or close-up stops, the wall is given back |
 | `show_pattern`, `preview`, `preview_clip`, `schedule_preview`, `projector_check`, `outline_check`, `closeup`, `glare_check`, `proof` | refused | dropped, the pattern leaves the wall |
 | `POST /lab/ui` (clicks, keys, typing) | refused | queued events are thrown away; a held button comes up without a click |
-| `GET /lab/camera.png`, `GET /lab/camera/drift` | refused (new) | dropped, the lab's camera hold ends |
-| `recording` started by the lab | refused | stopped, the film is kept |
+| `GET /lab/camera.png`, `GET /lab/camera/drift`, `GET /lab/vision/camera.png` and `spot.png`, the companion's view when it is the live camera | refused (new) | dropped, the lab's camera hold ends |
+| `recording` started by the lab | refused | stopped, the film is kept; one that waits for the film before it is dropped |
 | `locate_controller` | refused | dropped, its beacon goes off |
 | Screenshots, widget tree, state, scans, logs, rig, activity, frame lint, vision reads | answered | answered |
 | MCP command and companion tools | refused | dropped and answered |
@@ -77,8 +77,8 @@ release is a click (the test's first round shows that it is one).
 
 - A recording the lab started is stopped by Pause, with the film kept. How it starts (D2) is
   untouched.
-- A check a person pressed that runs through the same lab code (close-up, glare, proof) is
-  dropped by Pause too, and refused while paused.
+- A check a person pressed that runs through the same lab code (close-up, glare, proof) goes on
+  and may be started while paused (fixed in the second reading).
 - Not stopped: a program with a phone link's token on the HTTP companion API, and lumap's own
   Co-Pilot. Both count as something else than the lab today.
 - Actions with no wait between them all run in one frame, so Pause cannot come between them.
@@ -87,7 +87,7 @@ release is a click (the test's first round shows that it is one).
   (owner only), never in a show, a log line or an answer, but still in the argv and URL of the
   copied set-up.
 - If the settings file cannot be written, a revoked key is back after a restart; the status line
-  says so. A second lumap window keeps the old key until its remote starts again.
+  and an error card say so and what to do. A second lumap window keeps the old key until its remote starts again.
 - A held button is let up without a click by moving the mouse 12 points away and back, which
   relies on egui's rule of 6 points.
 - The pill is not drawn on the home and first-light screens.
@@ -98,3 +98,91 @@ release is a click (the test's first round shows that it is one).
 
 - **End**, a title that names the assistant, and assistants listed by their own names.
 - The key out of argv and the URL (secrets-leave-the-show-file-and-the-rules-panel).
+
+## Second reading 2026-12-22
+
+By reading only: nothing was compiled or run.
+
+### Fixed
+
+1. **The camera could still be opened while paused.** `GET /lab/vision/camera.png` (and `spot.png`)
+   and the companion's view in *live camera* mode call `CameraHub::latest`, which opens the camera.
+   All answer `423` now. An MCP call no longer asks for a new companion picture while paused
+   (`mcp_route::respond`); `companion_view` gives the last one there was.
+2. **A recording could start after Pause.** One the lab asked for while the film before it was being
+   finished waited in `live.record_next` and began by itself, paused or not. It is dropped
+   (`LabUiState::recording_next`); one that a person or the show has waiting is kept.
+3. **Pause undid a person's work.** The editor's own Close-up, Check glare, Proof sheet and *Apply
+   fix* go through `lab.submit`. They use `submit_from_screen` now, which marks the request
+   `Pending::by_person` unless the lab pressed the button; Pause neither drops nor refuses those.
+4. **A revoked key could come back in the same run.** When the file could not be written, the book in
+   memory kept the old key, and turning the remote off and on put it back. The revocation is an
+   `answer` now: held in memory, written with the next change that can be. The person gets an error
+   card as well, with what to do.
+5. **Resume took any click.** In the pill and the command palette it now refuses the lab and a phone's
+   trackpad or keyboard (`refuse_all_but_a_person`). Pausing is open to all of them.
+
+Tests added: `what_a_person_asked_for_goes_on_and_may_start_while_the_lab_is_paused`,
+`a_recording_the_lab_has_waiting_is_dropped_and_a_persons_is_not`,
+`a_revoked_key_stays_dead_when_it_cannot_be_written_and_is_written_later`; two assertions in
+`activity_route_and_is_mutating_classification` and `while_paused_an_ai_may_read_...`.
+
+### Checked
+
+- **The gates.** Lab: `LabCore::handle`, one place, before anything runs; every `Action` comes in as
+  `LabRequest::Act`, which is refused whole. MCP: `McpGate::take`, reached from the one caller of
+  `mcp_route::respond`; the preview tool passes through it too and runs nothing. An MCP key opens no
+  other route (`resolve_caller_at`). Refusals are answered at once: `423`, or `isError` with "Paused at
+  the editor".
+- **Dropped, not queued.** Lab waits, the preview queue, typed input and the MCP queue are emptied.
+  What `Wait::Busy` hands back to the inbox, and what the server took meanwhile, meets the gate in
+  the next frame. MCP does not use the OSC queue. An action list stops at its next wait.
+- **Who can resume.** `paused` is set false in two places, the pill and the palette. No OSC, MIDI,
+  rule, phone route, lab action or MCP tool reaches it.
+- **The key.** In the clear in `this-computer.toml` in the settings folder, written by
+  `platform::write_owner_only`. A hash will not do: *Copy set-up* shows the key again after a restart.
+  `Debug` of `ThisComputer` leaves it out. No log line, status, error, show file or phone state holds
+  it. Compared with `ct_eq`. It is in argv and `?token=` of the copied set-up (`mcp_config.rs`).
+- **What the unchanged-after-Resume test compares**: the master level, that there are no cues, no
+  recorder ask or film, no pattern and no open window. Not the whole project.
+
+### Not decided by reading
+
+- "Paused" is not kept through a restart, while a key now is. On the to-do, first.
+- With a phone link's token a program can still do all that link's role may, up to cues, levels,
+  Blackout and the companion for the full link. The Co-Pilot can still run every step of a plan a
+  person approved, edits included.
+- A countdown that a program's GO began goes on. `lab_scan` stays true after the lab's scan is done,
+  so Pause can also end a reveal a person then plays again (a few seconds of picture).
+
+### Where it meets secrets-leave-the-show-file-and-the-rules-panel
+
+Both keep their keys in `this-computer.toml` through `Here::change`, which reads the file again under
+its lock and changes only its own part, so neither drops the other's. That change adds `hook_keys` and
+`shortcut_keys` inside each show's entry, this one `mcp_keys` at the top. The lane must check:
+
+- `this_computer.rs`: all three fields are there, each with `skip_serializing_if`, and `Debug` of
+  `ThisComputer` and `ShowHere` prints none of them. The head comment names both.
+- `private_here.rs`: both `mod keys;` and `mod mcp_keys;`, and both `pub use` lines.
+- `control.rs`, `set_remote_port_in`: `keep_uploads_in` before the bind, `bring_mcp_keys_back` after
+  `self.remote = Some(server)`.
+- Its tests that expect an empty or missing file still hold: this change writes the file when a remote
+  starts on a port.
+- As it stands it does not touch `mcp_config.rs`, so the key stays in argv and in the URL after both.
+
+### For the lane
+
+Run first:
+
+```
+cargo check -p lumap-control -p lumap-session -p lumap-app --all-targets
+cargo test -p lumap-control mcp_key_tests
+cargo test -p lumap-control activity_route
+cargo test -p lumap-session mcp_keys
+cargo test -p lumap-app lab_pause_tests
+cargo test -p lumap-app lab_pill_tests
+```
+
+Most likely to fail to compile: `lab/pause.rs` (`stop_everything`'s moves out of `Wait`),
+`private_here/mcp_keys.rs` (`remote` borrowed beside `self.here`), `web/mcp_gate.rs` (who may see
+`McpGate`). `web/mod.rs` is at 999 lines: one more is all it takes.

@@ -446,10 +446,11 @@ fn apply(
             return rig::rotate_camera(app, *degrees, *mirror, now).map(Some);
         }
         Action::Recording { on, name } => {
-            use crate::editor::record::Ask;
+            use crate::editor::record::{Ask, Phase};
             e.record_ask = Some(if *on { Ask::Start } else { Ask::Stop });
             if *on {
                 app.panels.lab.recording |= !app.record.active();
+                app.panels.lab.recording_next |= app.record.phase() == Phase::Finishing;
                 rig::name_recording(app, name.as_deref());
             }
         }

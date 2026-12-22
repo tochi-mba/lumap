@@ -455,10 +455,16 @@ When the person at the editor clicks **Pause the lab**:
   leave the wall, input that waited is thrown away (a button held down comes up without a click),
   the lab's hold on the camera ends, and a recording the lab started is stopped and kept.
 - New requests that change anything, press or type anything, use the wall or use the camera
-  (`GET /lab/camera.png` and `GET /lab/camera/drift` among them) answer `423`. State, the widget
+  (`GET /lab/camera.png`, `GET /lab/camera/drift`, `GET /lab/vision/camera.png` and
+  `spot.png`, and the companion's view when it is the live camera) answer `423`. State, the widget
   tree, screenshots, scans, logs and the other reads still answer.
+- What a person started with a button in the editor (a close-up, a glare check, a proof sheet)
+  goes on, and can be started while the lab is paused.
 - What was already done stays: edits (Undo takes them back), a cue, a game or an ambient scene
   that runs, and projector windows that are open.
+
+Only a person at the computer can press **Resume**: a click from the lab or from a phone's
+trackpad does not count.
 
 After **Resume**, read the state and send what is still wanted.
 

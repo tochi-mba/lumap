@@ -601,7 +601,11 @@ fn execute(
                 actions.fix_scan_with_claude = Some(id);
             }
         }
-        CommandOp::ToggleLabPause => state.lab.paused = !state.lab.paused,
+        CommandOp::ToggleLabPause => {
+            // Anybody may pause; only a person at this computer lets the programs go on.
+            state.lab.paused =
+                !state.lab.paused || crate::editor::web_page_ui::refuse_all_but_a_person(ctx);
+        }
         CommandOp::OpenLabActivity => state.lab.popover_open = true,
         CommandOp::ToggleUiMode => {
             let next = match state.ui_mode {

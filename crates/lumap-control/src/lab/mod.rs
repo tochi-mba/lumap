@@ -401,11 +401,17 @@ impl LabRequest {
     }
 
     /// True for what is refused with `423` while the lab is paused at the editor: whatever
-    /// [`Self::is_mutating`], and the photos and the moved-camera check, which open the camera
-    /// and look at the room.
+    /// [`Self::is_mutating`], and what opens the camera and looks at the room: the photos, the
+    /// moved-camera check and the vision code's camera pictures (those of a scan or of a shadow
+    /// do not).
     #[must_use]
-    pub const fn refused_while_paused(&self) -> bool {
-        self.is_mutating() || matches!(self, Self::Camera { .. } | Self::CameraDrift)
+    pub fn refused_while_paused(&self) -> bool {
+        let looks = match self {
+            Self::Camera { .. } | Self::CameraDrift => true,
+            Self::Vision { name } => !name.starts_with("edges-") && !name.starts_with("shadow-"),
+            _ => false,
+        };
+        looks || self.is_mutating()
     }
 }
 
@@ -684,6 +690,8 @@ pub struct Pending {
     pub request: LabRequest,
     /// Optional client label from `X-Lumap-Lab-Client` (e.g. `"Claude"`).
     pub client: Option<String>,
+    /// A person asked for it with a button in the editor, not a program: Pause leaves it alone.
+    pub by_person: bool,
     reply: Sender<Reply>,
 }
 
@@ -701,6 +709,7 @@ impl Pending {
             Self {
                 request,
                 client,
+                by_person: false,
                 reply,
             },
             answer,

@@ -90,6 +90,14 @@ pub(super) fn respond(
     caller: McpCaller<'_>,
     profile: McpProfile,
 ) -> McpAnswer {
+    // While paused an AI gets the last picture of the wall there is. Asking for a new one could
+    // open the camera.
+    let unasked = AtomicU64::new(0);
+    let view_req = if caller.gate.paused() {
+        &unasked
+    } else {
+        view_req
+    };
     let mut outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view, view_req, profile);
     let commands = std::mem::take(&mut outcome.commands);
     if let Err(why) = caller.gate.take(caller.keyed, caller.stamp, commands) {

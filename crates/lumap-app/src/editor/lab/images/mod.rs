@@ -701,8 +701,12 @@ pub fn companion_view(
     if app.editor.project.companion.allow_ai_vision_override {
         cfg.apply_patch(patch);
     }
-    let cam_frame = (cfg.mode == lumap_core::companion::CompanionViewMode::LiveCamera
-        && app.editor.project.companion.allow_camera_view)
+    let through_camera = cfg.mode == lumap_core::companion::CompanionViewMode::LiveCamera
+        && app.editor.project.companion.allow_camera_view;
+    if through_camera && app.panels.lab.paused {
+        return Reply::Error(423, "Paused at the editor".into());
+    }
+    let cam_frame = through_camera
         .then(|| {
             app.camera_device()
                 .and_then(|d| app.camera.latest(&d, now))

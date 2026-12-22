@@ -2,7 +2,7 @@
 //! computer's settings and nowhere else.
 
 use super::*;
-use crate::this_computer::{ThisComputer, FILE_NAME};
+use crate::this_computer::{ThisComputer, FILE_NAME, LOCK_FILE};
 use lumap_core::project::demo_project;
 use lumap_sources::live_input::camera::{CameraBackend, FakeCamera};
 use std::path::{Path, PathBuf};
@@ -88,12 +88,34 @@ fn a_revoked_key_stays_dead_after_a_restart_and_the_others_live() {
     let pc = Computer::new();
     let mut e = pc.start();
     let first = keys(&e);
-    e.revoke_mcp_key(McpProfile::Studio);
+    assert!(e.revoke_mcp_key(McpProfile::Studio));
     assert_eq!(e.status, REVOKED);
     let now = keys(&e);
     assert_eq!(now[..2], first[..2]);
     assert_ne!(now[2], first[2]);
     assert!(!e.status.contains(&now[2]) && !e.status.contains(&first[2]));
+    drop(e);
+    assert_eq!(keys(&pc.start()), now);
+    assert!(!text(&pc.settings().join(FILE_NAME)).contains(&first[2]));
+}
+
+/// Without the answer being held on to, turning the remote off and on brought the old key back.
+#[test]
+fn a_revoked_key_stays_dead_when_it_cannot_be_written_and_is_written_later() {
+    let pc = Computer::new();
+    let mut e = pc.start();
+    let first = keys(&e);
+    let held = crate::folders::hold_lock(&pc.settings().join(LOCK_FILE)).unwrap();
+    assert!(!e.revoke_mcp_key(McpProfile::Studio));
+    assert_eq!(e.status, KEY_NOT_KEPT);
+    let now = keys(&e);
+    assert_ne!(now[2], first[2]);
+    e.set_remote_port_in(0, None).unwrap();
+    e.set_remote_port_in(free_port(), None).unwrap();
+    assert_eq!(keys(&e), now, "the old key is not back");
+    drop(held);
+    assert!(e.revoke_mcp_key(McpProfile::Companion));
+    let now = keys(&e);
     drop(e);
     assert_eq!(keys(&pc.start()), now);
     assert!(!text(&pc.settings().join(FILE_NAME)).contains(&first[2]));

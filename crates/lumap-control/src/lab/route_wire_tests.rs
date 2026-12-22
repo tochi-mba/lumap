@@ -398,6 +398,10 @@ fn activity_route_and_is_mutating_classification() {
     assert!(!LabRequest::State.is_mutating());
     assert!(!LabRequest::Activity { since: None }.is_mutating());
     assert!(LabRequest::Act(vec![Action::Undo]).is_mutating());
+    // A picture through the camera is refused while paused; one of a scan is not.
+    let vision = |name: &str| LabRequest::Vision { name: name.into() };
+    assert!(vision("camera").refused_while_paused() && vision("spot").refused_while_paused());
+    assert!(!vision("edges-left").refused_while_paused());
     assert!(LabRequest::Preview {
         projector: "wall".into(),
         png: b"\x89PNG\r\n\x1a\n".to_vec(),

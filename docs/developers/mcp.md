@@ -30,6 +30,6 @@ want to let in.
 **Pause.** *Pause the lab* on the Lab pill pauses AI apps over MCP too. The pill is in the top bar,
 and in a running show, once an AI app has called. While paused, a tool that changes anything
 answers `isError` with "Paused at the editor", also one that was waiting; reading and
-`lumap_preview` still work, and nothing that was refused runs on *Resume*. A program that uses the
+`lumap_preview` still work (`companion_view` gives the last picture there was), and nothing that was refused runs on *Resume*. A program that uses the
 phone remote's own token on the HTTP companion API counts as a phone and is not paused: turn the
 remote off to stop it.

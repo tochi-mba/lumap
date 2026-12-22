@@ -2,7 +2,8 @@
 //! over MCP. New requests are refused where they arrive ([`super::LabCore::tick`] and the MCP
 //! gate of `lumap_control::web`); this is what happens to the work that was under way when the
 //! person pressed it. All of it is dropped and answered `423`, the wall and the camera are given
-//! back, and nothing of it runs on Resume.
+//! back, and nothing of it runs on Resume. What a person started with a button in the editor
+//! goes on, and may be started while the programs are paused (`Pending::by_person`).
 //!
 //! What a program finished before stays as it is: its edits (Undo takes them back), the cue it
 //! started, a projector window it opened.
@@ -24,7 +25,10 @@ impl LumapApp {
     /// that shows anything of a program's on the wall.
     pub(crate) fn keep_programs_paused(&mut self, now: Instant) {
         if let Some(profile) = self.panels.lab.revoke.take() {
-            self.editor.revoke_mcp_key(profile);
+            if !self.editor.revoke_mcp_key(profile) {
+                // The old key would open again after a restart: said until it is closed.
+                self.panels.error = Some(self.editor.status.clone());
+            }
         }
         let paused = self.panels.lab.paused;
         self.panels.lab.mcp = self.editor.remote.as_ref().map_or_else(Vec::new, |remote| {
@@ -34,6 +38,10 @@ impl LumapApp {
         // A recording that waits its turn is not the lab's any more.
         if !self.record.active() || self.live.record_next.is_some() {
             self.panels.lab.recording = false;
+        }
+        // The one the lab asked for, and that waited for its turn, has had it.
+        if self.live.record_next.is_none() && std::mem::take(&mut self.panels.lab.recording_next) {
+            self.panels.lab.recording = self.record.active();
         }
         if std::mem::replace(&mut self.panels.lab.stopped, paused) || !paused {
             return;
@@ -65,6 +73,10 @@ impl LabCore {
         let mut on_the_wall = false;
         let mut stopped: Vec<String> = Vec::new();
         for wait in std::mem::take(&mut self.waits) {
+            if by_person(&wait) {
+                self.waits.push(wait);
+                continue;
+            }
             let (pending, at) = match wait {
                 // These only look at the editor, or have done what they do.
                 Wait::Shot { .. } | Wait::Tree { .. } => {
@@ -126,6 +138,29 @@ impl LabCore {
     }
 }
 
+/// Whether a person asked for what `wait` waits for, with a button in the editor.
+fn by_person(wait: &Wait) -> bool {
+    match wait {
+        Wait::Camera { pending, .. }
+        | Wait::Closeup { pending, .. }
+        | Wait::Check { pending, .. }
+        | Wait::PreviewClip { pending, .. }
+        | Wait::Placed { pending, .. }
+        | Wait::Glare { pending, .. }
+        | Wait::Preview { pending, .. }
+        | Wait::Proof { pending, .. }
+        | Wait::Shot { pending, .. }
+        | Wait::Tree { pending, .. }
+        | Wait::Input { pending }
+        | Wait::Scan { pending }
+        | Wait::Beacon { pending }
+        | Wait::Act { pending, .. }
+        | Wait::Busy { pending, .. }
+        | Wait::Record { pending, .. }
+        | Wait::Drift { pending, .. } => pending.by_person,
+    }
+}
+
 /// Gives back what the lab has of the room: the wall (`on_the_wall` when a check of its own had
 /// it), the camera and a recording it started.
 fn give_back(app: &mut LumapApp, on_the_wall: bool, now: Instant) {
@@ -144,6 +179,13 @@ fn give_back(app: &mut LumapApp, on_the_wall: bool, now: Instant) {
     if std::mem::take(&mut app.panels.lab.recording) {
         // What was filmed is kept, like any recording that is stopped.
         app.record_ask(Ask::Stop, By::Hand, now);
+    }
+    if std::mem::take(&mut app.panels.lab.recording_next)
+        && matches!(app.live.record_next, Some((_, By::Hand)))
+    {
+        // It would begin by itself once the film before it is finished.
+        let _ = app.forget_next_recording();
+        app.live.record_name = None;
     }
     app.panels.lab.upcoming = None;
     app.panels.lab.progress = None;

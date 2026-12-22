@@ -4,6 +4,7 @@
 use super::steps::companion_connect::profile_name;
 use super::PanelState;
 use crate::editor::lab::activity::LabUiState;
+use crate::editor::web_page_ui::refuse_all_but_a_person;
 use eframe::egui::{self, RichText, Stroke};
 use std::time::{Duration, Instant};
 
@@ -77,7 +78,10 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
                             state.lab.popover_open = false;
                         }
                         if state.lab.paused {
-                            if crate::theme::primary_button(ui, "Resume").clicked() {
+                            // Only a person at this computer lets the programs go on.
+                            if crate::theme::primary_button(ui, "Resume").clicked()
+                                && !refuse_all_but_a_person(ui.ctx())
+                            {
                                 state.lab.paused = false;
                             }
                         } else if crate::theme::danger_button(ui, "Pause the lab").clicked() {

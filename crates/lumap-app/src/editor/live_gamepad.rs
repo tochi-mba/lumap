@@ -343,7 +343,7 @@ impl LumapApp {
         }
         if let Some((sid, slow)) = &actions.closeup_surface {
             if let Some((proj, area)) = surface_projector_box(&self.editor, sid) {
-                let _ = self.lab.submit(LabRequest::Closeup {
+                self.lab.submit_from_screen(LabRequest::Closeup {
                     projector: proj,
                     area,
                     levels: None,
@@ -353,7 +353,7 @@ impl LumapApp {
             }
         }
         if let Some(proj) = &actions.glare_check {
-            let _ = self.lab.submit(LabRequest::GlareCheck {
+            self.lab.submit_from_screen(LabRequest::GlareCheck {
                 projector: proj.clone(),
                 white_field: false,
             });
@@ -365,13 +365,14 @@ impl LumapApp {
             super::lab::glare::mask_glare_spot(&mut self.editor, proj, sid.as_deref(), *norm_rect);
         }
         if actions.proof_sheet {
-            let _ = self.lab.submit(LabRequest::Proof {
+            self.lab.submit_from_screen(LabRequest::Proof {
                 cues: lumap_control::lab::ProofCues::All,
                 surfaces: Vec::new(),
             });
         }
         if let Some(fix) = &actions.proof_apply_fix {
-            let _ = self.lab.submit(LabRequest::Act(vec![fix.clone()]));
+            self.lab
+                .submit_from_screen(LabRequest::Act(vec![fix.clone()]));
         }
         if actions.proof_dismiss {
             self.live.last_proof = None;
