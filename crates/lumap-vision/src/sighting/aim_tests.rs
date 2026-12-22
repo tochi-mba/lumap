@@ -590,9 +590,7 @@ impl Aiming {
                 continue;
             }
             asked = at;
-            if let Some(guide) = on
-                && let Some(corners) = guide.corners
-            {
+            if let Some((guide, corners)) = on.and_then(|guide| Some((guide, guide.corners?))) {
                 let hid = place::covered(&corners, &drawn_over(guide));
                 for (ever, now) in said.hid.iter_mut().zip(hid) {
                     *ever |= now;
