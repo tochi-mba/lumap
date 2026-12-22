@@ -54,3 +54,42 @@ rises, come first (`beam-over-the-window-dims-by-share`, `beam-light-comes-back-
 ## Changelog line
 
 None: a person cannot notice it yet.
+
+## Second reading
+
+By an agent that did not write it. Read against the source; nothing built. The drawn room, the rule
+and the first five tests were written again in Python from the Rust: every bound holds.
+
+- **Every way to `Nobody`.** It needs the pictures to fit, a camera pixel, less than a margin off
+  either way, two margins of light over black and less than two margins of change. The comparisons
+  are the safe way round at their edges. A `dimmest` over `brightest` errs to somebody. There are
+  no floats in `judge`, so no NaN. A margin of 0 answers somebody everywhere.
+- **Fixed:** the two margins stopped at 255, so with a margin of 128 or more a shadow could be
+  called nobody. Nothing sets such a margin today. Now counted in 16 bits.
+- **Fixed (words):** the module named one case it misses. There are more, and they are listed there
+  now: a body brighter than a wall that is itself near 255; light the rest of the picture throws
+  into a shadow by way of the room; a soft shadow near the lens; whoever came since the picture;
+  one camera pixel for a whole place. With the usual margin the band that passes for a steady wall
+  is 35 levels wide, up to 69 where the show changes a little. None of these is new: today's
+  dimming misses them too.
+- **Tests:** they draw people and shadows. With each rule taken out in the script (view, small, too
+  dark, one margin for two, changing) at least one test fails. None draws a clipped wall or light
+  thrown back by the room.
+- **Claims checked at the lines named:** outputs_paint.rs `beam_boxes` paints 128 and up solid black
+  and nothing below: true. beams.rs:38 only a Second view: true. beams.rs:149 black when nothing is
+  judged: true. beam.rs:39,41,51 and 162-172 (the waits, three places, unseen places lit): true.
+  scene.rs `finish` only multiplies: true.
+- **The to-dos:** `todo.py check` passes, no circle in `depends`, no duplicate found (the nearest,
+  `party-keeps-light-off-people-and-your-volume` and `shadow-body-or-only-dark`, are other work).
+  **One had a fault, now written on it:** `beam-says-when-it-cannot-tell` as described would make an
+  empty wall go up and down between 30 % and full for ever, because its own rise counts as
+  `Changing`. Solve that before wiring.
+- **Nothing calls it:** one `pub mod` line in `lib.rs`, no other use in any `.rs` file.
+
+To watch when it compiles: clippy pedantic only; no type or borrow fault was found by eye.
+
+LIGHT AND PEOPLE: built and tested before it lands.
+
+Verdict: ready for the lane, with doubts (sound to build on as a filter that says less than today
+"nobody is there"; it is not proof that a place is empty, and its first caller must solve the
+rise that undoes itself).

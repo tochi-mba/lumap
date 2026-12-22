@@ -6,8 +6,16 @@
 //! too much, or not in the camera's view. [`judge`] tells these apart, so whoever turns the light
 //! up on a place can first ask that somebody there *would* have been seen.
 //!
-//! One case it does not catch: a body as bright as the lit wall (a white shirt), where it also
-//! hides its own shadow from the camera. Brightness alone calls that the wall.
+//! Cases it does not catch, and calls nobody:
+//!
+//! * A body within a margin of the lit wall's brightness (a white shirt), where it also hides
+//!   its own shadow from the camera; and any brighter one where the wall is within a margin of
+//!   the brightest the camera can tell.
+//! * A shadow on a dim place that the rest of a bright picture lights by way of the room. That
+//!   light and a room brighter than its scan share the one margin allowed for both.
+//! * A soft shadow, of somebody near the lens, that takes less than a margin off a dim place.
+//! * Somebody who came after the picture was taken, or who covers only a part of the place that
+//!   its one camera pixel does not see.
 //!
 //! It decides no light and keeps nothing between pictures.
 
@@ -80,7 +88,7 @@ pub fn judge(
         return vec![Seen::CannotTell(Why::OutOfView); cells.len()];
     }
     let different = shadow::outside(observed, room.dimmest, room.brightest, settings);
-    let two_margins = settings.margin.saturating_mul(2);
+    let two_margins = 2 * u16::from(settings.margin);
     cells
         .iter()
         .map(|cell| {
@@ -97,9 +105,9 @@ pub fn judge(
             );
             if lo.saturating_sub(o).max(o.saturating_sub(hi)) >= settings.margin {
                 Seen::CannotTell(Why::Small)
-            } else if lo.saturating_sub(room.black.get(x, y)) < two_margins {
+            } else if u16::from(lo.saturating_sub(room.black.get(x, y))) < two_margins {
                 Seen::CannotTell(Why::TooDark)
-            } else if hi.saturating_sub(lo) >= two_margins {
+            } else if u16::from(hi.saturating_sub(lo)) >= two_margins {
                 // The change hides at least as many brightnesses of a body as the margins do.
                 Seen::CannotTell(Why::Changing)
             } else {
