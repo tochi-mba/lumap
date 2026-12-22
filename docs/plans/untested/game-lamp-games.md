@@ -30,6 +30,10 @@ Written 2026-12-22, not built and not run. Only `rustfmt`, `todo.py check` and `
 - `no_two_rounds_are_as_long_and_harder_ones_are_shorter`
 - `the_bang_is_a_slow_swell_and_never_a_flash`
 - `it_plays_and_draws_in_every_room_at_every_difficulty`
+- `after_a_bang_the_round_does_not_start_by_itself`
+- `a_press_long_after_the_bang_names_who_was_handed_it`
+- `a_phone_is_not_told_to_steer`
+- `passing_as_fast_as_it_goes_never_flashes`
 
 `cargo nextest run -p lumap-session pass_it_on`:
 
@@ -120,3 +124,51 @@ one controller.
 - `ALL` is `[Self; 8]`: another new game in the same merge makes it 9.
 
 Verdict: ready for the lane, with doubts (the flash test above must exist and pass before it lands; a press after a bang can name the wrong holder)
+
+## Rework after the second reading
+
+Written 2026-12-22, not built or run. Where this differs from the sections above, this is what holds.
+
+**Light.** The count of `generator/flash_tests.rs` (a quarter of the picture) was never passed: at most
+4 of the 64 places change by a tenth of full light. But the second reading left the words out of its
+sum, and they do flash: with Restart and Launch pressed in turn on every picture, two places went up
+and down by 0.15 and flashed 15 times a second, and the controller's light bar went on and off as
+fast. So the game now has one rule for every press: what the wall says stands for 0.6 s (`GRIP`)
+before a press changes it. Restart still works at once, and starts that time again. A new game
+takes the first press at once. The bang goes by its own time.
+
+`passing_as_fast_as_it_goes_never_flashes` is the test the reader named, stricter in one way: it
+allows three flashes a second in *any* place, not only in a quarter of them, so it fails without the
+hold. It draws at 640 by 360, because at 320 by 180 the letters are so thin that no place notices them.
+
+Checked with a throwaway port of the drawing, words included, and of the rules to Python, outside
+the repository (flashes a second: the 17th worst place, which is the rule / the worst place):
+
+| | with the hold | without |
+|---|---|---|
+| A press on every picture, Arcade, 8 people, whole game (2728 pictures) | 0 / 0 | not measured |
+| Restart and Launch in turn, every picture | 0 / 1 | 0 / 15 |
+| every 2nd | 0 / 1 | 0 / 7 |
+| every 5th | 0 / 1 | 0 / 3 |
+| every 10th and 20th | 0 / 1 | 0 / 1 |
+
+That is the room of the tests at 640 by 360. The same numbers came out at 960 by 540, and at 640 by
+360 with no surface (the keyboard's and the controller's words) and with one. Rooms with two and with
+twelve surfaces were only looked at with every pair of pictures at 960 by 540: again no more than 4
+places change by a tenth.
+
+**The rule after a bang.** The next round waits (`Phase::Handed`) until whoever was handed the
+controller presses. The wall says `P2 IS NEXT` and `SPACE TO TAKE IT` (the button of what is held), the
+light bar has their colour, nothing ticks, and that press starts the round without passing it on. A
+press while the bang is shown, or in the first 0.6 s after it, does nothing.
+
+**A phone in a seat** is told only how many play, not `STEER TO CHANGE`. The guide says to set it with the
+controller or the arrow keys.
+
+**Least sure of.** Whether 0.6 s before a press counts feels slow to somebody who presses the moment
+they get the controller. A phone on the plain remote page, whose Left and Right buttons do work, loses the
+hint on the wall too: the game is only told that a phone was used, not which page. The new flash test
+draws about 3300 pictures at 640 by 360 and may take some seconds.
+
+**For the lane.** Nothing in a file somebody else holds. Changed: `pass_it_on.rs`,
+`docs/interactive/each-game.md`, the try-out card and the to-do. `cargo xtask docs` has to run.

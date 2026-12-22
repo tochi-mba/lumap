@@ -1,15 +1,16 @@
 //! **Pass it on**: one controller goes from hand to hand round a ring of people while it ticks,
 //! faster and faster. Whoever holds it at the bang is out, and the last one left wins. No
 //! camera and no light bar is needed: whoever is handed the controller presses to take it, and
-//! that is how the game knows who has it.
+//! that is how the game knows who has it. After a bang nothing ticks until the next one did.
 //!
 //! Nothing flashes. The ticking is heard and felt, never seen; what moves on the wall is a dot
-//! that goes round; and the bang is one slow swell of the holder's colour.
+//! that goes round; the bang is one slow swell of the holder's colour; and no press changes what
+//! the wall says until that has stood for [`GRIP`].
 
 use super::players::{colour, draw_mark, MAX_PLAYERS};
 use super::render::Canvas;
 use super::table::{area, sides, table_game, Table, GOLD, LETTERS};
-use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind};
+use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, GameKind, Held};
 use crate::game::{RumblePulse, StageKit};
 use std::f32::consts::TAU;
 
@@ -19,8 +20,9 @@ const FEWEST: usize = 2;
 const USUAL: usize = 3;
 /// How far a stick is pushed to change how many play.
 const CHOOSES: f32 = 0.6;
-/// How long somebody has it before it can be passed on, in seconds: one press twice does not
-/// skip a player, and the colours on the wall change slower than twice a second.
+/// How long what the wall says stands before a press changes it, in seconds: one press twice
+/// does not skip a player, and however fast Restart and Launch are pressed, the words and the
+/// colours change slower than twice a second.
 const GRIP: f32 = 0.6;
 /// Seconds between two ticks at the start of a round...
 const SLOW_TICK: f32 = 1.0;
@@ -46,6 +48,8 @@ enum Phase {
     Ticking,
     /// It went off; this many seconds of showing it are left.
     Bang(f32),
+    /// Waiting for the press of whoever was handed the controller after a bang.
+    Handed,
     /// One is left.
     Over,
 }
@@ -60,10 +64,10 @@ pub struct PassItOn {
     /// How many it goes round, out or not.
     count: usize,
     still_in: [bool; MAX_PLAYERS],
-    /// Who has the controller, or had it when it went off.
+    /// Who has the controller, had it when it went off, or is to be handed it.
     holder: usize,
-    /// How long they have had it, in seconds.
-    held: f32,
+    /// How long the wall has said what it says, in seconds.
+    stood: f32,
     /// How long this round has run, and when it goes off.
     time: f32,
     length: f32,
@@ -91,7 +95,8 @@ impl PassItOn {
             count: USUAL,
             still_in: [false; MAX_PLAYERS],
             holder: 0,
-            held: 0.0,
+            // Nothing was there before it.
+            stood: GRIP,
             time: 0.0,
             length: 1.0,
             tick_in: 0.0,
@@ -105,6 +110,9 @@ impl PassItOn {
 
     fn begin_again(&mut self) {
         self.table.clear();
+        if self.phase != Phase::Ready {
+            self.stood = 0.0;
+        }
         self.phase = Phase::Ready;
         self.holder = 0;
         self.turn = 0.0;
@@ -139,7 +147,8 @@ impl PassItOn {
     }
 
     fn play(&mut self, dt: f32, input: &ArcadeInput) {
-        let pressed = input.somebody_pressed();
+        self.stood += dt;
+        let pressed = input.somebody_pressed() && self.stood >= GRIP;
         match self.phase {
             Phase::Ready => {
                 self.choose(input);
@@ -152,16 +161,21 @@ impl PassItOn {
             }
             Phase::Ticking => {
                 self.time += dt;
-                self.held += dt;
                 self.tick(dt);
                 if self.time >= self.length {
                     self.go_off();
-                } else if pressed && self.held >= GRIP {
+                } else if pressed {
                     self.pass();
                 }
             }
             Phase::Bang(left) if left > dt => self.phase = Phase::Bang(left - dt),
             Phase::Bang(_) => self.after_bang(),
+            Phase::Handed => {
+                if pressed {
+                    self.taken();
+                    self.begin_round();
+                }
+            }
             Phase::Over => {
                 if pressed {
                     self.begin_again();
@@ -199,7 +213,7 @@ impl PassItOn {
         };
         self.length = least + (most - least) * self.table.random();
         self.time = 0.0;
-        self.held = 0.0;
+        self.stood = 0.0;
         self.tick_in = 0.0;
         self.phase = Phase::Ticking;
     }
@@ -222,7 +236,12 @@ impl PassItOn {
 
     fn pass(&mut self) {
         self.holder = self.next();
-        self.held = 0.0;
+        self.stood = 0.0;
+        self.taken();
+    }
+
+    /// The holder's press is felt and heard.
+    fn taken(&mut self) {
         self.table.buzz(0, RumblePulse::TAP);
         self.table.play_sfx(ArcadeSfx::PaddleBounce.by(self.holder));
     }
@@ -237,11 +256,12 @@ impl PassItOn {
             .play_sfx(ArcadeSfx::LifeLost.by(self.holder).at(at));
     }
 
-    /// The next one round has it for another round, or has won.
+    /// The next one round is to be handed it for another round, or has won.
     fn after_bang(&mut self) {
         self.holder = self.next();
+        self.stood = 0.0;
         if self.left() > 1 {
-            self.begin_round();
+            self.phase = Phase::Handed;
             return;
         }
         self.phase = Phase::Over;
@@ -275,17 +295,23 @@ impl PassItOn {
         let left = (LETTERS, format!("{} LEFT", self.left()));
         let top = match self.phase {
             Phase::Ready => {
-                let many = format!("{} PLAYERS - LEFT RIGHT TO CHANGE", self.count);
-                vec![(LETTERS, many)]
+                // A phone in a seat has nothing to steer with here.
+                let how = match self.table.held {
+                    Held::Phone => "",
+                    Held::Keys | Held::Pad => " - LEFT RIGHT TO CHANGE",
+                };
+                vec![(LETTERS, format!("{} PLAYERS{how}", self.count))]
             }
             Phase::Ticking => vec![whose("HAS IT"), left],
             Phase::Bang(_) => vec![whose("IS OUT"), left],
+            Phase::Handed => vec![whose("IS NEXT"), left],
             Phase::Over => vec![whose("WINS")],
         };
         self.table.draw_parts(canvas, &top);
         let won = format!("P{} WINS - PRESS R", self.holder + 1);
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),
+            Phase::Handed => Some("SPACE TO TAKE IT"),
             Phase::Over => Some(won.as_str()),
             _ => None,
         };
@@ -376,6 +402,12 @@ mod tests {
         }
     }
 
+    /// Whoever was handed it after a bang has seen that it is theirs, and presses.
+    fn take(g: &mut PassItOn) {
+        wait(g, 14);
+        g.step(DT, press());
+    }
+
     /// Nobody passes it on until it has gone off once more, and that has been shown: what was
     /// heard meanwhile.
     fn hold_on(g: &mut PassItOn) -> Vec<GameSound> {
@@ -413,6 +445,12 @@ mod tests {
         let _ = hold_on(&mut g);
         assert_eq!(g.still_in[..3], [false, true, true]);
         assert_eq!((g.hud().lives, g.holder), (2, 1));
+        take(&mut g);
+        assert_eq!(
+            (g.phase, g.holder),
+            (Phase::Ticking, 1),
+            "theirs, not passed on"
+        );
         // Round the ring past the one who is out.
         for next in [2, 1] {
             wait(&mut g, 14);
@@ -427,8 +465,70 @@ mod tests {
             .iter()
             .any(|s| s.sfx == ArcadeSfx::LifeLost && s.player == Some(1)));
         g.step(DT, press());
+        assert!(g.hud().game_over, "who won is not pressed away");
+        wait(&mut g, 14);
+        g.step(DT, press());
         assert!(g.hud().waiting_launch);
         assert_eq!(g.hud().lives, 3, "as many again");
+    }
+
+    #[test]
+    fn after_a_bang_the_round_does_not_start_by_itself() {
+        let mut g = game();
+        g.step(DT, press());
+        while g.hud().wave == 0 {
+            g.step(DT, ArcadeInput::default());
+        }
+        // The one who is out still presses: that takes it for nobody.
+        while matches!(g.phase, Phase::Bang(_)) {
+            g.step(DT, press());
+        }
+        let _ = (g.take_sounds(), g.take_rumble());
+        wait(&mut g, 600);
+        assert_eq!((g.phase, g.hud().wave), (Phase::Handed, 1));
+        assert_eq!(g.take_sounds(), Vec::new(), "nothing ticks");
+        assert_eq!(g.take_rumble(), None);
+        assert!(!g.hud().waiting_launch && !g.hud().game_over);
+    }
+
+    #[test]
+    fn a_press_long_after_the_bang_names_who_was_handed_it() {
+        let mut g = game();
+        g.step(DT, press());
+        let _ = hold_on(&mut g);
+        // Ten seconds to hand it over.
+        wait(&mut g, 200);
+        assert_eq!(g.light(0), Some(colour(1)), "it shows whose turn it is");
+        g.step(DT, press());
+        assert_eq!((g.phase, g.holder), (Phase::Ticking, 1));
+        assert_eq!(g.light(0), Some(colour(1)));
+        wait(&mut g, 1);
+        assert!(g.take_sfx().contains(&ArcadeSfx::Tick), "now it ticks");
+        take(&mut g);
+        assert_eq!(g.light(0), Some(colour(2)), "and it goes on from there");
+    }
+
+    #[test]
+    fn a_phone_is_not_told_to_steer() {
+        let (w, h) = (960_usize, 540_usize);
+        // How wide the line along the top is, in pixels.
+        let wide = |held| {
+            let mut g = game();
+            g.step(
+                DT,
+                ArcadeInput {
+                    held,
+                    ..ArcadeInput::default()
+                },
+            );
+            let mut buf = vec![0u8; w * h * 4];
+            g.render_rgba(w as u32, h as u32, &mut buf);
+            let lit = |x: &usize| (15..55).any(|y| buf[(y * w + x) * 4] > 100);
+            let first = (0..w).find(lit).unwrap();
+            (0..w).rfind(lit).unwrap() - first
+        };
+        let [keys, pad, phone] = [Held::Keys, Held::Pad, Held::Phone].map(wide);
+        assert!(phone * 2 < pad && phone * 2 < keys, "{keys} {pad} {phone}");
     }
 
     #[test]
@@ -507,6 +607,8 @@ mod tests {
             while matches!(g.phase, Phase::Bang(_)) {
                 g.step(DT, ArcadeInput::default());
             }
+            take(&mut g);
+            assert_eq!(g.phase, Phase::Ticking);
             assert_ne!(g.length, first);
         }
     }
@@ -520,6 +622,11 @@ mod tests {
         let mut buf = vec![0u8; w * h * 4];
         let (mut before, mut brightest) = (0, 0);
         while !g.hud().game_over {
+            if g.phase == Phase::Handed {
+                // The words are in the middle now.
+                take(&mut g);
+                continue;
+            }
             g.render_rgba(w as u32, h as u32, &mut buf);
             // The middle of the ring, where the bang is brightest.
             let i = ((h / 2) * w + w / 2) * 4;
@@ -530,6 +637,119 @@ mod tests {
             g.step(DT, ArcadeInput::default());
         }
         assert!((120..=300).contains(&brightest), "{brightest}");
+    }
+
+    /// Pictures a second that are looked at, how big they are, and places across and down one.
+    /// Much smaller, the letters are too thin for a place to notice them.
+    const RATE: usize = 30;
+    const SIZE: [usize; 2] = [640, 360];
+    const PLACES: usize = 8;
+
+    /// How much light each place of the picture of `g` gives, 0 to 1, row by row. This and
+    /// [`worst_second`] are the measure of `generator/flash_tests.rs` in `lumap-sources`, which
+    /// this crate cannot reach: the same light, places, step and count. A place is the mean of
+    /// all its pixels, since thin letters fall between a few points.
+    fn places(g: &PassItOn, buf: &mut [u8]) -> Vec<f64> {
+        let [w, h] = SIZE;
+        g.render_rgba(w as u32, h as u32, buf);
+        let light: Vec<f64> = (0..=255_u8)
+            .map(|c| {
+                let c = f64::from(c) / 255.0;
+                if c <= 0.040_45 {
+                    c / 12.92
+                } else {
+                    ((c + 0.055) / 1.055).powf(2.4)
+                }
+            })
+            .collect();
+        let mut lit = vec![(0.0, 0.0); PLACES * PLACES];
+        for (i, p) in buf.chunks_exact(4).enumerate() {
+            let place = &mut lit[i / w * PLACES / h * PLACES + i % w * PLACES / w];
+            let [r, g, b] = [p[0], p[1], p[2]].map(|c| light[usize::from(c)]);
+            place.0 += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            place.1 += 1.0;
+        }
+        lit.into_iter().map(|(sum, n)| sum / n).collect()
+    }
+
+    /// The most flashes a place has in any one second, its light given picture by picture.
+    fn worst_second(lit: &[f64]) -> usize {
+        let (mut low, mut high) = (lit[0], lit[0]);
+        let mut rising = None;
+        let mut turns = Vec::new();
+        for (i, &v) in lit.iter().enumerate() {
+            (low, high) = (low.min(v), high.max(v));
+            if rising != Some(true) && v - low >= 0.1 && low < 0.8 {
+                (rising, high) = (Some(true), v);
+                turns.push(i);
+            } else if rising != Some(false) && high - v >= 0.1 && v < 0.8 {
+                (rising, low) = (Some(false), v);
+                turns.push(i);
+            }
+            match rising {
+                Some(true) => low = v,
+                Some(false) => high = v,
+                None => {}
+            }
+        }
+        let in_a_second = |i: &usize| turns.iter().filter(|t| (*i..i + RATE).contains(t)).count();
+        turns.iter().map(in_a_second).max().unwrap_or(0) / 2
+    }
+
+    /// No place may flash more than three times a second. The rule allows it while under a
+    /// quarter of the picture does it, and the words alone are less than that; but they can be
+    /// all that somebody close to the wall sees.
+    fn assert_calm(pictures: &[Vec<f64>], when: &str) {
+        for place in 0..PLACES * PLACES {
+            let lit: Vec<f64> = pictures.iter().map(|p| p[place]).collect();
+            let n = worst_second(&lit);
+            assert!(n <= 3, "{when}: place {place} flashes {n} times a second");
+        }
+    }
+
+    #[test]
+    fn passing_as_fast_as_it_goes_never_flashes() {
+        let blinking: Vec<f64> = (0..RATE).map(|i| (i % 2) as f64).collect();
+        assert!(worst_second(&blinking) > 3, "the count sees a flash");
+
+        let dt = 1.0 / RATE as f32;
+        let mut buf = vec![0u8; SIZE[0] * SIZE[1] * 4];
+        let mut g = game();
+        g.set_difficulty(Difficulty::Arcade);
+        g.gather(MAX_PLAYERS);
+        let mut pictures = vec![places(&g, &mut buf)];
+        while !g.hud().game_over {
+            g.step(dt, press());
+            pictures.push(places(&g, &mut buf));
+        }
+        assert_eq!(g.hud().wave, 7, "seven bangs, and one is left");
+        assert_calm(&pictures, "a press on every step");
+
+        let again = ArcadeInput {
+            restart: true,
+            ..ArcadeInput::default()
+        };
+        // Pressed in turn, on every step and with up to a second between them.
+        for every in [1, 2, 5, 10, 20, 30] {
+            let mut starts = 0;
+            pictures.clear();
+            for i in 0..3 * RATE {
+                let input = match (i % every, i / every % 2) {
+                    (0, 0) => again,
+                    (0, _) => press(),
+                    _ => ArcadeInput::default(),
+                };
+                let waited = g.hud().waiting_launch;
+                g.step(dt, input);
+                starts += u32::from(waited && !g.hud().waiting_launch);
+                pictures.push(places(&g, &mut buf));
+            }
+            assert!(starts > 0, "every {every} steps: it does start");
+            assert_calm(
+                &pictures,
+                &format!("Restart and Launch every {every} steps"),
+            );
+        }
     }
 
     #[test]
@@ -543,7 +763,11 @@ mod tests {
                 assert!(buf.chunks_exact(4).any(|p| p[0] > 100));
                 g.step(DT, press());
                 for _ in 0..1500 {
-                    g.step(DT, ArcadeInput::default());
+                    let handed = ArcadeInput {
+                        launch: g.phase == Phase::Handed,
+                        ..ArcadeInput::default()
+                    };
+                    g.step(DT, handed);
                     if g.steps().is_multiple_of(50) {
                         g.render_rgba(320, 180, &mut buf);
                         assert!(buf.chunks_exact(4).any(|p| p[0] > 50));

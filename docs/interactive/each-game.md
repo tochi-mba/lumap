@@ -65,8 +65,15 @@ the next person, who presses to take it: the wall and the controller's light tur
 Whoever has it at the bang is out, and the last one left wins. Nobody can say when the bang comes, and
 it is another time every round. You have to hold it for a little over half a second before it can go on.
 
+After a bang the ticking stops and the wall says who is next. Take your time: nothing starts until that
+person has the controller and presses.
+
 It needs no camera, and any controller plays: one without a light only ticks. Nothing flashes: the
-bang is a sound, a long buzz and one slow glow.
+bang is a sound, a long buzz and one slow glow. A press counts once the words on the wall have been
+there for a little over half a second, so hurried presses cannot make them blink.
+
+A phone that plays can start it and take it, but not set how many you are: do that with the controller
+or the arrow keys.
 
 ## Mote Fetch
 

@@ -60,7 +60,8 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 
 **Written 2026-12-22, part 1: *Pass it on*** (crates/lumap-core/src/arcade/pass_it_on.rs). One
 controller goes round; whoever is handed it presses to take it, which is how lumap knows who holds
-it. It needs no camera, no light bar and no motion sensing.
+it. It needs no camera, no light bar and no motion sensing. After a bang the next round waits for
+that press, and no press changes the wall within 0.6 s of the last change.
 
 **What is left, in this order:**
 1. `BeaconScan` finds one lamp for a running game (`locate_one(id)`), with its test: never while
@@ -96,3 +97,5 @@ it. It needs no camera, no light bar and no motion sensing.
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: Find the controller 'blacks out the wall' in what-this-camera-is-good-for and locate_one(id) runs 'with the wall dimmed' in game-lamp-games; both are scan/beacon.rs. One behaviour: say which.
 
 Note (2026-12-22, crew4-game-lamp-games): Written 2026-12-22, not built or run: see docs/plans/untested/game-lamp-games.md
+
+Note (2026-12-22, crew4-game-lamp-games): Reworked after the second reading 2026-12-22, not built or run: see the last section of docs/plans/untested/game-lamp-games.md

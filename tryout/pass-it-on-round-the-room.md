@@ -26,14 +26,18 @@ that is a fail: stop with `Escape`.
 2. Stand in a ring and press Cross (A). *See:* the first player's colour round every surface and on
    the controller's light. *Hear and feel:* a tick, then quicker ticks.
 3. Hand it on. Whoever gets it presses. *See:* the wall and the controller turn their colour.
-4. Hold it until the bang. *See:* a slow glow, "IS OUT", and that shape shrinks away.
-5. Play until one is left. Play again at *Chill* and *Arcade*.
+4. Hold it until the bang. *See:* a slow glow, "IS OUT", and that shape shrinks away. Then the wall
+   names who is next and asks for a press. Wait ten seconds: *hear* nothing. Hand it over; that person
+   presses, the wall still names them, and it ticks again.
+5. Press **Restart game** and **Start round** in turn as fast as you can. *See:* the words change
+   about once a second, and never flicker.
+6. Play until one is left. Play again at *Chill* and *Arcade*.
 
 ## What good looks like
 
 - Everybody always knows who has it, also with their back to the wall.
 - The bang startles by its sound and its buzz, and the light never does.
-- Two seconds after a bang are enough to hand the controller to the next person.
+- After a bang nobody has to hurry, and the wall names the person who has the controller.
 
 ## What a fail looks like, and what to note
 
