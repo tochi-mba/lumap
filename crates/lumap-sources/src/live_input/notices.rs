@@ -757,10 +757,10 @@ mod tests {
     fn a_picture_comes_with_its_words_after_it_is_read() {
         struct One(PathBuf, Vec<u8>);
         impl Files for One {
-            fn len(&self, p: &std::path::Path) -> Option<u64> {
+            fn len(&self, p: &Path) -> Option<u64> {
                 (p == self.0).then_some(self.1.len() as u64)
             }
-            fn read(&self, p: &std::path::Path) -> Option<Vec<u8>> {
+            fn read(&self, p: &Path) -> Option<Vec<u8>> {
                 (p == self.0).then(|| self.1.clone())
             }
         }
@@ -771,7 +771,7 @@ mod tests {
         wait_then(files.clone(), Some(path), move |p| {
             let _ = tx.send(p.map(|p| p.size()));
         });
-        let wait = std::time::Duration::from_secs(10);
+        let wait = Duration::from_secs(10);
         assert_eq!(rx.recv_timeout(wait).unwrap(), Some((2, 2)));
         wait_then(files.clone(), Some("elsewhere.png".into()), move |p| {
             let _ = tx2.send(p.map(|p| p.size()));

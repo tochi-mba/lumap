@@ -354,8 +354,10 @@ impl Kept {
         };
         String::from_utf8(bytes)
             .ok()
-            .map(|raw| lumap_core::project::widget::repair_widget_sources(&raw))
-            .and_then(|raw| toml::from_str(&raw).ok())
+            .and_then(|raw| {
+                let raw = lumap_core::project::widget::repair_widget_sources(&raw);
+                toml::from_str(&raw).ok()
+            })
             .map_or(Self::Broken, |room| Self::Room(Box::new(room)))
     }
 }
