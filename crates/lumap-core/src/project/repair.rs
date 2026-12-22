@@ -419,7 +419,10 @@ fn repair_song(song: &mut crate::beatmap::SongBeat, said: &mut Said) {
             "The parts of {path} were not in order in the file: they are left out (listen again)."
         ));
         song.parts.clear();
+        song.moved_cuts.clear();
     }
+    song.moved_cuts
+        .retain(|c| c.heard.is_finite() && c.to.is_finite() && c.heard >= 0.0 && c.to >= 0.0);
     song.loudness = song.loudness.filter(|l| l.is_finite());
 }
 

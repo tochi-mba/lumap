@@ -14,6 +14,11 @@ use crate::song_parts::{placed, SongPart};
 use crate::soundtrack::Soundtrack;
 use serde::{Deserialize, Serialize};
 
+mod cuts;
+mod taps;
+
+pub use cuts::MovedCut;
+
 /// The slowest tempo kept, in beats per minute.
 pub const MIN_BPM: f64 = 30.0;
 /// The fastest tempo kept, in beats per minute.
@@ -59,6 +64,11 @@ pub struct SongBeat {
     /// before lumap kept them; the show maker then goes by how loud the bars are.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<SongPart>,
+    /// The cuts between parts that a person moved, in order, with where they were heard:
+    /// listening again puts them back ([`SongBeat::keeping_cuts_of`]). `parts` has them moved
+    /// already.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved_cuts: Vec<MovedCut>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
@@ -344,7 +354,7 @@ impl SongBeat {
     }
 
     /// Aligns the nearest bar boundary to `at_seconds` (e.g. where the playhead sits when the
-    /// operator clicks "Bar starts here"). With beats kept, a heard beat within a quarter of a
+    /// operator says "This is one"). With beats kept, a heard beat within a quarter of a
     /// beat of `at_seconds` becomes the "one" instead.
     #[must_use]
     pub fn bar_starts_at(&self, at_seconds: f64) -> Self {
@@ -459,6 +469,7 @@ impl SongBeat {
             sure: None,
             loudness: self.loudness,
             parts: self.parts.clone(),
+            moved_cuts: self.moved_cuts.clone(),
         }
     }
 }
