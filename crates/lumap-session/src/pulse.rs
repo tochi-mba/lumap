@@ -17,8 +17,23 @@ use std::time::Instant;
 /// The fewest seconds between two beats the looks answer: at most three a second, the most
 /// whole-picture flashes a second that is safe to show (see
 /// [`lumap_core::project::PHOTOSAFE_FLASHES_PER_SECOND`]). A faster beat is answered every
-/// other time.
+/// other time. A second is counted from one beat up to, not including, the same moment a
+/// second later, so beats exactly this far apart are three in every second.
 pub const BEAT_GAP_LEAST: f64 = 1.0 / 3.0;
+/// How far under [`BEAT_GAP_LEAST`] still counts as it, in seconds: only what adding up times
+/// in fractions of a second can lose, so a song at exactly 180 beats a minute keeps its beats.
+const ROUNDING: f64 = 1e-6;
+/// How late a beat that came a hair too soon may still be answered, in seconds: a frame at 30 a
+/// second. Without it, frames that come unevenly would drop beats of a song just under 180
+/// beats a minute; any longer and the light would trail the music.
+const BEAT_LATE_MOST: f64 = 0.034;
+/// How slowly the bass follows what is heard, in seconds. Going up a tenth of full and down
+/// again takes at least `2 * BASS_TAU * ln(0.55 / 0.45)`, 0.341 s, whatever is heard (the
+/// quickest is about the middle), so the bass cannot rise by a tenth more than three times a
+/// second. From 0.8306 s up that holds.
+const BASS_TAU: f64 = 0.85;
+/// A bass dying away in silence is none at all under this: too little to see.
+const BASS_GONE: f64 = 1.0 / 256.0;
 /// How long the pulse of a beat takes to fall to a third of itself, in seconds: as the room's.
 const BEAT_TAU: f64 = 0.15;
 /// A level under this is silence, as it is for the room's ear.
@@ -66,6 +81,91 @@ pub fn bands_heard(
         .reduce(|a, b| std::array::from_fn(|i| a[i].max(b[i])))
 }
 
+/// The one gate every beat goes through before a look sees it, wherever it was heard. It counts
+/// from the frame a beat was shown on, not from when the beat fell: the light is what must not
+/// come too often.
+#[derive(Debug, Clone, Copy, Default)]
+struct BeatGate {
+    /// When the last beat that was let through was shown, in seconds of the follower's clock.
+    shown: Option<f64>,
+    /// When that beat fell: the same frame, or a little before it.
+    fell: Option<f64>,
+    /// True while that beat's light is still dying away: silence puts it out for good.
+    lit: bool,
+    /// When a beat fell that came too soon and may still be answered.
+    waiting: Option<f64>,
+}
+
+impl BeatGate {
+    /// One frame, shown at `now`: lets the beat that was just heard through (`fell`, when it
+    /// fell), or one that waits, if the last one was shown long enough ago.
+    fn pass(&mut self, fell: Option<f64>, now: f64) {
+        let waiting = self.waiting.take().filter(|w| now - w <= BEAT_LATE_MOST);
+        let Some(beat) = fell.or(waiting) else {
+            return;
+        };
+        if self
+            .shown
+            .is_none_or(|at| now - at >= BEAT_GAP_LEAST - ROUNDING)
+        {
+            *self = Self {
+                shown: Some(now),
+                fell: Some(beat),
+                lit: true,
+                waiting: None,
+            };
+        } else {
+            self.waiting = Some(beat);
+        }
+    }
+
+    /// Silence: the last beat's light is out, and does not come back with the sound. When it was
+    /// shown is kept, so the next beat still comes no sooner than it may.
+    fn silence(&mut self) {
+        self.lit = false;
+        self.waiting = None;
+    }
+
+    /// Seconds since the last beat that was let through fell.
+    fn since(&self, now: f64) -> Option<f64> {
+        self.fell.map(|at| (now - at).max(0.0))
+    }
+
+    /// The light of the last beat that was let through: 1 on it, dying away after.
+    fn hit(&self, now: f64) -> f32 {
+        self.since(now)
+            .filter(|_| self.lit)
+            .map_or(0.0, |s| (-s / BEAT_TAU).exp() as f32)
+    }
+}
+
+/// The bass as the looks are given it: what is heard steps (at a listened song's bar lines, and
+/// as sound cuts in and out), this never does.
+#[derive(Debug, Clone, Copy, Default)]
+struct EasedBass {
+    level: f64,
+    /// When it last moved, in seconds of the follower's clock.
+    at: Option<f64>,
+}
+
+impl EasedBass {
+    /// Moves towards `heard` and says where it is at `now`.
+    fn follow(&mut self, heard: f32, now: f64) -> f32 {
+        let heard = if heard.is_finite() {
+            f64::from(heard.clamp(0.0, 1.0))
+        } else {
+            0.0
+        };
+        let dt = self.at.map_or(0.0, |at| (now - at).max(0.0));
+        self.at = Some(now);
+        self.level += (heard - self.level) * (1.0 - (-dt / BASS_TAU).exp());
+        if heard <= 0.0 && self.level < BASS_GONE {
+            self.level = 0.0;
+        }
+        self.level as f32
+    }
+}
+
 /// Follows the sound frame by frame and says what it is doing as an [`AudioPulse`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PulseFollower {
@@ -74,10 +174,12 @@ pub struct PulseFollower {
     born: Option<Instant>,
     /// The ear's beat pulse at the last hearing: a rise is a new beat.
     last_pulse: f32,
-    /// Last `LiveEar` beat hit seen, to gate fast beats under the photosafe flash rate.
+    /// The last `LiveEar` beat hit seen: a rise is a new beat.
     last_live_hit: f32,
-    /// When the last beat the looks answer came, in seconds of the follower's clock.
-    beat_at: Option<f64>,
+    /// What every beat goes through on its way to the looks.
+    gate: BeatGate,
+    /// The bass on its way to the looks.
+    bass: EasedBass,
 }
 
 impl PulseFollower {
@@ -98,33 +200,41 @@ impl PulseFollower {
         known: Option<KnownBeat>,
         now: Instant,
     ) -> AudioPulse {
-        if own_sounding(levels) || outside.live_ear.is_none() {
+        let Some(snap) = outside.live_ear.filter(|_| !own_sounding(levels)) else {
             return self.follow(levels, outside.level, known, now);
-        }
-        let Some(snap) = outside.live_ear else {
-            return AudioPulse::QUIET;
         };
         let secs = self.clock(now);
         self.ear.hear(snap.peak, secs);
         let rose = snap.beat_hit > self.last_live_hit + 1e-4;
         self.last_live_hit = snap.beat_hit;
-        if rose && self.beat_at.is_none_or(|at| secs - at >= BEAT_GAP_LEAST) {
-            self.beat_at = Some(secs);
-        }
+        // How far its hit has died away says how long ago the beat fell.
+        let fell = secs + BEAT_TAU * f64::from(snap.beat_hit.min(1.0)).ln();
+        self.gate.pass(rose.then_some(fell), secs);
         if snap.peak < SILENT && snap.bar_energy < SILENT {
-            return AudioPulse::QUIET;
+            return self.silence(secs);
         }
-        let hit = if snap.place.bpm <= 180.0 {
-            snap.beat_hit
-        } else {
-            self.beat_at
-                .map_or(0.0, |at| (-(secs - at).max(0.0) / BEAT_TAU).exp() as f32)
-        };
+        self.answer(snap.peak, snap.bar_energy, snap.beat_phase, secs)
+    }
+
+    /// What the looks are given while nothing is heard: [`AudioPulse::QUIET`], but for a bass
+    /// that dies away rather than stopping dead.
+    fn silence(&mut self, now: f64) -> AudioPulse {
+        self.gate.silence();
         AudioPulse {
-            env: snap.peak,
-            bass: snap.bar_energy,
-            beat_phase: snap.beat_phase,
-            beat_hit: hit,
+            bass: self.bass.follow(0.0, now),
+            ..AudioPulse::QUIET
+        }
+    }
+
+    /// What the looks are given at `now` for a sound this loud (`env`), with this much `bass`
+    /// and this far through its beat: the one way out, so the beat is always the gate's and the
+    /// bass always eased.
+    fn answer(&mut self, env: f32, bass: f32, beat_phase: f32, now: f64) -> AudioPulse {
+        AudioPulse {
+            env,
+            bass: self.bass.follow(bass, now),
+            beat_phase,
+            beat_hit: self.gate.hit(now),
         }
         .clamped()
     }
@@ -137,7 +247,7 @@ impl PulseFollower {
     /// another app moves the looks and lumap's own sound (which that meter hears too) still
     /// wins. `known` is the beat of the listened song that is heard, on the follower's clock
     /// ([`PulseFollower::clock`]), `None` while none is: the beats then come from the level.
-    /// [`AudioPulse::QUIET`] while nothing plays.
+    /// [`AudioPulse::QUIET`] while nothing plays, once the bass has died away.
     pub fn follow(
         &mut self,
         levels: [Option<[f32; 2]>; 2],
@@ -151,10 +261,10 @@ impl PulseFollower {
 
     /// What the sound is doing at clock time `now` (seconds, rising) when it is as loud as
     /// `level` (`0..1`), or `None` when nothing plays. While nothing plays, or the sound is
-    /// too quiet to hear, the pulse is [`AudioPulse::QUIET`]; the ear still hears the silence,
-    /// so the tempo is forgotten after a while as it is for the room. `known` is the listened
-    /// song's beat at `now`, as for [`PulseFollower::follow`]: told it, the ear puts its beats
-    /// on the song's own.
+    /// too quiet to hear, the pulse is [`AudioPulse::QUIET`] but for a bass that dies away over
+    /// a few seconds; the ear still hears the silence, so the tempo is forgotten after a while
+    /// as it is for the room. `known` is the listened song's beat at `now`, as for
+    /// [`PulseFollower::follow`]: told it, the ear puts its beats on the song's own.
     pub fn hear(&mut self, level: Option<f32>, known: Option<KnownBeat>, now: f64) -> AudioPulse {
         self.ear.hear(level.unwrap_or(0.0), now);
         self.ear.know(known);
@@ -164,27 +274,22 @@ impl PulseFollower {
         let rose = pulse > self.last_pulse + 1e-4;
         self.last_pulse = pulse;
         let beat = known.map_or(now, |k| k.beat_at.clamp(now - 1.0, now));
-        if rose && self.beat_at.is_none_or(|at| beat - at >= BEAT_GAP_LEAST) {
-            self.beat_at = Some(beat);
-        }
+        self.gate.pass(rose.then_some(beat), now);
         if level.is_none_or(|l| l.is_nan() || l < SILENT) {
-            return AudioPulse::QUIET;
+            return self.silence(now);
         }
-        let since = self.beat_at.map(|at| (now - at).max(0.0));
-        let hit = since.map_or(0.0, |s| (-s / BEAT_TAU).exp() as f32);
-        let phase = match (since, self.ear.bpm()) {
+        let phase = match (self.gate.since(now), self.ear.bpm()) {
             (Some(s), Some(bpm)) => (s * f64::from(bpm) / 60.0).fract() as f32,
             _ => 0.0,
         };
-        AudioPulse {
-            env: self.ear.peak(),
-            bass: self.ear.bar_energy(),
-            beat_phase: phase,
-            beat_hit: hit,
-        }
-        .clamped()
+        self.answer(self.ear.peak(), self.ear.bar_energy(), phase, now)
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::float_cmp)]
+#[path = "pulse_gate_tests.rs"]
+mod gate_tests;
 
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
@@ -352,9 +457,13 @@ mod tests {
             "{:?}",
             pulses[615]
         );
-        // The song's bars give the bass: quiet in its first quarter, loud after.
-        assert!((pulses[300].bass - 0.25).abs() < 1e-6, "{:?}", pulses[300]);
-        assert!((pulses[1080].bass - 1.0).abs() < 1e-6, "{:?}", pulses[1080]);
+        // The song's bars give the bass: quiet in its first quarter (16 s), loud after. It
+        // eases there: the bar line itself is no step, which this once asked for and which is a
+        // flash of the whole wall.
+        assert!((pulses[300].bass - 0.25).abs() < 1e-3, "{:?}", pulses[300]);
+        assert!((pulses[959].bass - 0.25).abs() < 1e-3, "{:?}", pulses[959]);
+        assert!(pulses[961].bass < 0.3, "{:?}", pulses[961]);
+        assert!(pulses[1199].bass > 0.98, "{:?}", pulses[1199]);
     }
 
     #[test]
