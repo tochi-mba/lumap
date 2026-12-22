@@ -7,8 +7,8 @@ related: [music.md, self-running-list.md, ../design/looks.md]
 Let lumap build a whole show from your surfaces and your songs.
 
 **Make the show** on the Show maker card builds a whole show from what is mapped. Every surface
-gets a stack of looks, a scanned projector gets effects that follow its real room (the room's
-edges traced in light, snow that settles on them, marbles that roll down them), and a cue list
+but those best kept dark gets a stack of looks, a scanned projector gets effects that follow its
+real room (the room's edges traced in light, snow that settles on them, marbles that roll down them), and a cue list
 that runs itself brings them in and out, ending in the dark.
 
 A surface the scan found out of the projector's focus (a box close to the lens, say) gets
@@ -16,6 +16,32 @@ broad looks only: chases, outlines, wireframes, windows and stars blur away ther
 maker puts aurora on it instead. The surface's inspector and Design's **Library** say so
 in red ("box is out of focus: no text or thin lines"), and also name a surface the scan read
 badly over (clipped, washed out by daylight, or soft); hover for the whole story.
+
+Every surface has a **part**, and its inspector says which: *Part in a made show: Star*.
+
+| Part | What gets it | What a made show does with it |
+|---|---|---|
+| Stage | The wall, or a big surface with none like it | Carries the big looks |
+| Star | A door, or else the biggest thing with a name of its own (*guitar*, *logo*) | Gets no looks of its own until the first big part, then comes in; with no big part, or alone on its projector, it is lit from the start |
+| Chorus | Two or more of like size and shape | Smaller looks |
+| Line | Something long and thin: a shelf, an edge | Smaller looks |
+| Reading place | Something wide, and high enough for words | Smaller looks |
+| Spark | Any other small thing | Smaller looks |
+| Keep dark | A hidden surface, or one called *cables*, *switch*, *socket* or *mirror* | No looks of its own |
+
+A door that is the biggest thing gets the hits of light as softly as a wall does.
+
+A look on a wall behind a surface kept dark, and the effects that follow a scanned room, still cross it.
+
+lumap guesses the part from the surface's name, what you typed in **Also called**, its size and
+its shape. It knows English words only, and the sizes it goes by are first guesses. The last word of
+a name counts: a *light switch* is kept dark, a *cable car* is not. A name with *mirror*, *cot*, *crib* or
+*exit* as a word anywhere in it (but not *panel by the mirror*) is kept dark, as light there can dazzle somebody or hide the way out. This is a
+guess from a name, not a safety check: look at what the light falls on before people come in. A *clock* or a
+*radiator* is lit like any small thing and is never the Star. If every surface is one lumap keeps
+dark, it makes no show and names them. You cannot choose a part yet. To change a
+part, change the name: call a box *the door* and it is the Star. A show you made before keeps what it has until
+you make it again.
 
 With songs in the Music card the show is a choreography. lumap listens to each song for its
 **tempo** (how fast it is, in beats per minute or **BPM**), its beats, its **bars** (groups of

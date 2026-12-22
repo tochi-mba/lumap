@@ -606,3 +606,21 @@ fn a_widgets_settings_offer_the_places_its_text_reads_well() {
     let back = h.state().editor.project.surface("wall-left").cloned();
     assert_eq!(back, Some(before));
 }
+
+#[test]
+fn the_inspector_says_the_part_a_surface_plays_and_a_name_changes_it() {
+    let mut h = on_map();
+    click(&mut h, "wall-left");
+    assert!(h.query_by_label("Part in a made show: Stage").is_some());
+    // The logo is on the right projector.
+    click(&mut h, "right");
+    click(&mut h, "logo");
+    assert!(h.query_by_label("Part in a made show: Star").is_some());
+    let field = h.get_by_role_and_label(Role::TextInput, "Also called");
+    field.focus();
+    field.type_text("the cables");
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert!(h.query_by_label("Part in a made show: Keep dark").is_some());
+}

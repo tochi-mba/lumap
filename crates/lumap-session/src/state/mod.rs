@@ -867,6 +867,7 @@ mod steps;
 use steps::SetSourceKind;
 pub use steps::Snapshot;
 pub mod stick_rest;
+mod surface_parts;
 pub mod text_places;
 pub mod tool_stage;
 pub mod try_out;
