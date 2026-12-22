@@ -21,17 +21,17 @@ pub(crate) fn unopened_format(path: &Path) -> Option<&'static str> {
 }
 
 fn format_of_bytes(head: &[u8]) -> Option<&'static str> {
-    if head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WEBP") {
+    if head.starts_with(b"RIFF") && head.get(8..12).is_some_and(|b| b == b"WEBP") {
         return Some("WebP");
     }
     if head.starts_with(b"II*\0") || head.starts_with(b"MM\0*") {
         return Some("TIFF");
     }
     // Two letters are little to go by; the four empty bytes after the size settle it.
-    if head.starts_with(b"BM") && head.get(6..10) == Some(&[0; 4]) {
+    if head.starts_with(b"BM") && head.get(6..10).is_some_and(|b| b == [0; 4]) {
         return Some("BMP");
     }
-    if head.get(4..8) != Some(b"ftyp") {
+    if head.get(4..8).is_none_or(|b| b != b"ftyp") {
         return None;
     }
     // The main brand, then (after a version) the others the file also is.
