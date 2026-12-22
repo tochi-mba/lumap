@@ -204,7 +204,7 @@ impl LumapApp {
     }
 
     /// The card that says what the films that just went up lose, until it is put away.
-    pub(super) fn film_card(&mut self, ctx: &eframe::egui::Context) {
+    pub(super) fn film_card(&mut self, ctx: &egui::Context) {
         if self.files.losing.is_empty() || self.files.ask.is_some() {
             // While lumap asks about several files, the question says it.
             return;

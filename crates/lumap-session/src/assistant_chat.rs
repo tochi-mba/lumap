@@ -26,7 +26,7 @@ pub const QUEUE_FULL: &str =
 const DAY_LIMIT_START: &str = "The Co-Pilot has reached its limit for today";
 
 /// The question the drawer shows now.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 struct Question {
     prompt: String,
     fix_scan: bool,

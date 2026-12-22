@@ -381,13 +381,15 @@ fn only_the_chosen_point_of_a_curve_shows_its_bend_handles_and_tab_walks_them_al
     let _settings = settings_guard();
     let (mut h, map) = fitting(curve(), false);
     assert_eq!(bend_handles(&h), 0, "no point is chosen");
-    click_at(&mut h, map.to_screen(points(&h)[24]));
+    let at = map.to_screen(points(&h)[24]);
+    click_at(&mut h, at);
     assert_eq!(h.state().canvas.handles.active, Some(Handle::Warp(24)));
     assert_eq!(bend_handles(&h), 8);
     let right = "Bend handle, point 26 of wall-left";
     assert!(h.query_by_label(right).is_some());
 
-    click_at(&mut h, map.to_screen(points(&h)[0]));
+    let at = map.to_screen(points(&h)[0]);
+    click_at(&mut h, at);
     assert_eq!(h.state().canvas.handles.active, Some(Handle::Warp(0)));
     assert_eq!(bend_handles(&h), 3, "a corner has three");
     assert!(h.query_by_label(right).is_none());

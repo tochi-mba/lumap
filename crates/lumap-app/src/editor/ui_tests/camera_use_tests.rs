@@ -87,7 +87,7 @@ fn every_feature_that_uses_the_camera_is_named_by_the_mark() {
         }),
         (User::Corners, |app| app.canvas.hands_map = true),
         (User::Kept, |app| {
-            let now = std::time::Instant::now();
+            let now = Instant::now();
             app.live.camera_hold = Some(now + std::time::Duration::from_mins(10));
         }),
         (User::Preview, |app| {
