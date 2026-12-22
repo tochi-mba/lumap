@@ -47,6 +47,14 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "the hand-following bench: the numbers it prints are its output",
     ),
     (
+        "crates/lumap-session/examples/surface_score/main.rs",
+        "the surface score: the tables it prints are its output",
+    ),
+    (
+        "crates/lumap-session/examples/surface_score/bench.rs",
+        "the surface score over the drawn rooms: the table it prints is its output",
+    ),
+    (
         "crates/lumap-vision/examples/scan_bench.rs",
         "the scan bench: the table it prints is its output",
     ),
