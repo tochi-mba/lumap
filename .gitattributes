@@ -6,3 +6,5 @@
 # Made by `cargo xtask docs`; after a merge conflict in one, run it again.
 site/docs/** linguist-generated
 site/docs.html linguist-generated
+# Made by `cargo xtask shelf`; after a merge conflict in one, run it again.
+site/shelf/** linguist-generated

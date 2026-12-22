@@ -19,6 +19,7 @@ mod licences;
 mod prints;
 mod scripts;
 mod secrets;
+mod shelf;
 mod shelf_film;
 mod site_docs;
 
@@ -130,6 +131,7 @@ fn ci() -> anyhow::Result<()> {
     platforms(false)?;
     docs::run(&root())?;
     site_docs::run(&root(), false)?;
+    shelf::run(&root(), false)?;
     run_platforms_isolation()?;
     prints::run(&root())?;
     secrets::run(&root())?;
@@ -623,6 +625,8 @@ fn main() -> anyhow::Result<()> {
         ),
         "docs" => site_docs::run(&root(), true),
         "check-site-docs" => site_docs::run(&root(), false),
+        "shelf" => shelf::run(&root(), true),
+        "check-shelf" => shelf::run(&root(), false),
         "check-em-dashes" => em_dashes::run(&root()),
         "check-platforms-isolation" => run_platforms_isolation(),
         "check-prints" => prints::run(&root()),
@@ -680,7 +684,7 @@ fn main() -> anyhow::Result<()> {
             };
             licences::run(&root(), out.as_deref())
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|icon|licences|scan-bench|shelf-film ID|check-shelf-films|coverage|check-coverage FILE>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|shelf|check-shelf|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|icon|licences|scan-bench|coverage|check-coverage FILE|shelf-film ID|check-shelf-films>"),
     }
 }
 
