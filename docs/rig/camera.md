@@ -146,8 +146,8 @@ further, and each is off until you turn it on:
 
 ### Agreed to on this computer, for this show
 
-The companion's camera view, *Listen through microphone* and a widget's *Allow internet fetch
-(opt-in)* are agreed to on a computer, for one show. A show file someone sent you can say yes
+The companion's camera view, *Listen through microphone*, *Listen for singing* and a widget's
+*Allow internet fetch (opt-in)* are agreed to on a computer, for one show. A show file someone sent you can say yes
 to them, but on your computer they stay off until you tick them there: opening the show says
 which are off and where to turn them on. What you tick is kept in `consents.toml` in the
 settings folder, by the show file's full path, so the same show opened on another computer, or

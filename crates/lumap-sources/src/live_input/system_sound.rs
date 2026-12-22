@@ -212,6 +212,12 @@ pub fn open() -> Box<dyn SystemSound> {
     }
 }
 
+/// Whether [`open_microphone`] can open one on this system yet.
+#[must_use]
+pub const fn microphone_works_here() -> bool {
+    cfg!(target_os = "windows")
+}
+
 /// Opens this computer's microphone, as the same kind of stream. Only ever called for somebody
 /// who has said yes to it ([`crate::room_note::listen`]).
 #[must_use]

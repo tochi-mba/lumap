@@ -38,9 +38,12 @@ fn the_box_is_the_yes_to_the_microphone_and_says_where_the_sound_goes() {
     assert!(h.state().editor.status.contains("stays on this computer"));
     // Nothing shows the look, so the microphone stays closed, and it says so.
     assert!(!h.state().editor.wants_room_ear());
-    assert!(h
-        .query_by_label_contains("opens when a surface shows this look")
-        .is_some());
+    let says = if lumap_sources::live_input::system_sound::microphone_works_here() {
+        "opens when a surface shows this look"
+    } else {
+        "works on Windows only so far"
+    };
+    assert!(h.query_by_label_contains(says).is_some());
     click(&mut h, LISTEN);
     assert!(!h.state().editor.project.room_ear);
 }

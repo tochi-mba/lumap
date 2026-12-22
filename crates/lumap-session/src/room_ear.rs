@@ -10,10 +10,16 @@
 use crate::state::Editor;
 use lumap_core::project::{GeneratorKind, Project, SourceKind};
 use lumap_core::Vec2;
+use lumap_sources::live_input::system_sound::microphone_works_here;
 use lumap_sources::room_note::{self, Ear, Note, Pointer};
 
 /// The tick box that lets the look hear the room.
 pub const LISTEN: &str = "Listen for singing";
+
+/// Said on a system whose microphone lumap cannot open yet.
+const NOT_HERE: &str =
+    "Hearing the room works on Windows only so far. The door plays to the music, or to a \
+                        quiet melody of its own.";
 
 /// Whether `kind` is a look that is sung to.
 #[must_use]
@@ -149,6 +155,13 @@ impl Editor {
     /// What the settings of a look that is sung to say about the microphone.
     #[must_use]
     pub fn room_ear_says(&self) -> Hears {
+        if self.project.room_ear && !microphone_works_here() {
+            return Hears {
+                says: NOT_HERE.into(),
+                trouble: true,
+                open: false,
+            };
+        }
         let (ear, note) = room_note::heard();
         says(self.project.room_ear, self.sings_on_a_wall(), ear, note)
     }

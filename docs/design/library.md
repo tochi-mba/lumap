@@ -41,6 +41,8 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
   black and warm light leaks out all round it onto the wall, with feet going past under it and a
   party when music plays. It adds a surface behind the door for the light
   ([Light round a closed door](somebodys-in-there.md)).
+  The look *Sing to the door* (in *Looks*, *Party*) draws the pattern of the note somebody sings in
+  the room ([Sing to the door](sing-to-the-door.md)).
 - **Set up:** *Grid*, *Colour bars*, *Checker*, and *Grey ramp* go up on one projector, pixel for
   pixel, over your show (the **Tool stage**). Nothing in the show changes and there is nothing to
   undo. If the projector's window was closed it opens for the pattern and closes again after.

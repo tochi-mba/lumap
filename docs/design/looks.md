@@ -22,7 +22,7 @@ and *Classic* (2).
 
 A look becomes a generator source in the show, so its tint and speed change in the inspector like
 any source. *+ Add* > *Generator* adds a new one of its own by category, under the same names and
-with the look's own colour and speed: 63 patterns in 9 groups.
+with the look's own colour and speed: 64 patterns in 9 groups.
 
 ## Use a look
 
@@ -34,7 +34,7 @@ on the selected surfaces (one undo step either way); `lumap new FILE --look NAME
 **What you set is kept.** The first time you choose a look it comes with its own colour, speed and
 answer to the music. After that it is yours: choose it again, or put it on a second surface, and
 it keeps what you set. Every surface that shows the look shows the same one, so a new tint
-changes on all of them. For a second copy with its own settings, press *Make unique*.
+changes on all of them (*Sing to the door* is the exception: each surface gets its own). For a second copy with its own settings, press *Make unique*.
 
 **Reset this look**, in the look's settings, gives it its own colour, speed and answer to the
 music back. It is grey while there is nothing to reset, and one undo brings your settings back.
@@ -51,7 +51,7 @@ offers words that work; press one to search for it. The assistant understands th
 
 These looks move with the music from the start, and keep the song's beat where they have one:
 *Edge chase*, *Neon outline*, *Scanner*, *Tetris*, *Wire cube*, *Bauhaus grid*, *CRT phosphor*,
-*Kaleido*, *Disco floor*, *Laser lissajous*, *Plasma* and *Somebody's in there*. With no music
+*Kaleido*, *Disco floor*, *Laser lissajous*, *Sing to the door*, *Plasma* and *Somebody's in there*. With no music
 playing they run at their own speed. Untick *Move with the music* to hold one still to it. A show
 saved before this keeps what it had.
 
@@ -84,7 +84,7 @@ covers each look by itself. A film, or several looks laid over each other, can s
 *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*,
 *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, *Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
 *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
-bringing fifty-nine ready-to-use looks out of the box alongside click-or-drag *Widgets*.
+bringing sixty ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 
 ## Edges, walls, nature and the rest
 
@@ -114,6 +114,7 @@ bringing fifty-nine ready-to-use looks out of the box alongside click-or-drag *W
 | Disco floor | Coloured tiles that change twice a second, or on the beat of the song | A floor |
 | Kaleido | A turning kaleidoscope | A round surface, centred on it |
 | Laser lissajous | Laser ribbons over a fan of rays | A party wall, with the music |
+| Sing to the door | Grains of light that gather into the pattern of the note you sing ([Sing to the door](sing-to-the-door.md)); each surface has its own | A door, a round table, a poster |
 | Anniversary | Soft hearts that drift up | A first dance |
 | Candlelight | One candle flame in a soft glow | A dinner table, an alcove |
 | Cherry blossoms | Petals that fall | A garden party |

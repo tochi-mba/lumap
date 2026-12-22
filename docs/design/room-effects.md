@@ -163,7 +163,8 @@ About every twenty seconds a ring of light runs out through all of them, on the 
 You do not have to wait for the big moment. Choose a room effect that is on the wall and press **Big
 moment now** in its controls. The line under the button says what will happen, and the wall does it
 within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* have the button; an effect with no such moment has none.
+*Room wave tank* and *Perching fireflies* have the button, and so has the look
+[Sing to the door](sing-to-the-door.md); an effect with no such moment has none.
 
 | From | How |
 |---|---|

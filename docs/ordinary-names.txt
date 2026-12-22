@@ -2713,3 +2713,6 @@ Show what it found
 Switch to Ask first
 Turn on Speak aloud
 Unmute the microphone
+
+# Sing to the door: the heading over what the microphone hears, in a live show
+Singing

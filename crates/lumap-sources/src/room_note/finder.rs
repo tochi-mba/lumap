@@ -278,7 +278,8 @@ impl NoteFinder {
             let far = (near - h.middle).abs();
             [12.0, 19.0, 24.0].iter().any(|l| (far - l).abs() < 0.6)
         });
-        if times >= if leap { AGREE_LEAP } else { AGREE } && clear > CLEAR {
+        let enough = if leap { AGREE_LEAP } else { AGREE };
+        if times >= enough && clear > CLEAR {
             self.held = Some(Held {
                 key: near.round() as i32,
                 middle: near,

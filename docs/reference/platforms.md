@@ -48,6 +48,7 @@ Totals: windows: 40 supported, macos: 27 supported, linux: 27 supported.
 | Device status panel: the computer's battery and Wi-Fi and the linked phone's battery, read live | supported | planned | planned | `only_windows_reads_device_status_and_elsewhere_it_is_unknown` |
 | Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live | supported | planned | planned | `windows_media_reader_matches_os_capabilities` |
 | React to any music this computer plays: live system audio in bands with its beat (WASAPI loopback on Windows) | supported | planned | planned | `tracks_beats_within_35ms_across_90_128_174_bpm_and_stop_start` |
+| Sing to the door: the note sung in the room, heard through the microphone (WASAPI on Windows) | supported | planned | planned | `every_voice_is_heard_as_its_own_note_soon_and_without_flicker` |
 | Notifications banner: the computer's own notifications scroll across the wall as they arrive | supported | planned | planned | `only_windows_has_a_reader_and_it_ends_with_lumap` |
 | Paste a picture or files copied in another program onto a surface | supported | planned | planned | `what_the_reader_prints_is_files_a_picture_or_nothing` |
 | System HUD widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput) | supported | supported | supported | `crates/lumap-sources/src/live_input/telemetry.rs` |
