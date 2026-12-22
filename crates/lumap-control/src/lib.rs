@@ -63,10 +63,28 @@ pub fn value_from_osc(arg: &OscType) -> Option<ParamValue> {
 /// `/show/blackout` from a button works. Messages whose address is not a valid parameter path
 /// or whose first argument is unusable are skipped.
 pub fn translate(packet: &OscPacket) -> Vec<ParamPatch> {
-    let mut out = Vec::new();
-    collect(packet, 0, &mut out);
-    out
+    translate_noting(packet).0
 }
+
+/// An OSC message lumap could not use, said in a sentence for whoever sent it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OscRefusal {
+    /// The address the message named; empty when the packet could not be read at all.
+    pub address: String,
+    /// Why, as a whole sentence that starts with the address.
+    pub why: String,
+}
+
+/// [`translate`], and with it every message that was skipped and why.
+pub fn translate_noting(packet: &OscPacket) -> (Vec<ParamPatch>, Vec<OscRefusal>) {
+    let mut out = Vec::new();
+    let mut refused = Vec::new();
+    collect(packet, 0, &mut out, &mut refused);
+    (out, refused)
+}
+
+/// The most refusals kept for the app between two frames; past this they are only logged.
+pub const REFUSALS_KEPT: usize = 256;
 
 const MAX_BUNDLE_DEPTH: usize = 8;
 
@@ -90,13 +108,22 @@ const BUNDLE_TAG: &[u8; 8] = b"#bundle\0";
 ///
 /// The datagram nests too deep, or is not OSC.
 pub fn patches_from_datagram(bytes: &[u8]) -> Result<Vec<ParamPatch>, rosc::OscError> {
+    read_datagram(bytes).map(|(patches, _)| patches)
+}
+
+/// [`patches_from_datagram`], and with the patches every message in it that was skipped.
+///
+/// # Errors
+///
+/// The datagram nests too deep, or is not OSC.
+pub fn read_datagram(bytes: &[u8]) -> Result<(Vec<ParamPatch>, Vec<OscRefusal>), rosc::OscError> {
     if !bundles_nest_within(bytes, 1) {
         return Err(rosc::OscError::BadBundle(format!(
             "bundles nested deeper than {MAX_DATAGRAM_BUNDLE_DEPTH}"
         )));
     }
     let (_, packet) = rosc::decoder::decode_udp(bytes)?;
-    Ok(translate(&packet))
+    Ok(translate_noting(&packet))
 }
 
 /// Walks the bundle framing exactly as `rosc` reads it (tag, 8-byte time tag, then elements of a
@@ -125,15 +152,27 @@ fn bundles_nest_within(packet: &[u8], level: usize) -> bool {
     true
 }
 
-fn collect(packet: &OscPacket, depth: usize, out: &mut Vec<ParamPatch>) {
+fn collect(
+    packet: &OscPacket,
+    depth: usize,
+    out: &mut Vec<ParamPatch>,
+    refused: &mut Vec<OscRefusal>,
+) {
     if depth > MAX_BUNDLE_DEPTH {
         return;
     }
     match packet {
-        OscPacket::Bundle(b) => b.content.iter().for_each(|p| collect(p, depth + 1, out)),
+        OscPacket::Bundle(b) => b
+            .content
+            .iter()
+            .for_each(|p| collect(p, depth + 1, out, refused)),
         OscPacket::Message(m) => {
             let Ok(address) = ParamAddress::parse(&m.addr) else {
                 log::debug!("ignoring OSC message with unusable address {:?}", m.addr);
+                refused.push(OscRefusal {
+                    address: m.addr.clone(),
+                    why: format!("{:?} is not an address lumap can read", m.addr),
+                });
                 return;
             };
             let value = match m.args.first() {
@@ -147,6 +186,14 @@ fn collect(packet: &OscPacket, depth: usize, out: &mut Vec<ParamPatch>) {
                             "ignoring OSC message {:?} with unsupported argument",
                             m.addr
                         );
+                        refused.push(OscRefusal {
+                            address: m.addr.clone(),
+                            why: format!(
+                                "{} was sent a value lumap cannot use: send a number, text, or \
+                                 on or off",
+                                m.addr
+                            ),
+                        });
                         return;
                     };
                     v
@@ -195,6 +242,7 @@ pub struct OscServer {
     pub wake: InputWake,
     local_addr: SocketAddr,
     rx: Receiver<ParamPatch>,
+    refused: Receiver<OscRefusal>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -211,6 +259,7 @@ impl OscServer {
             .local_addr()
             .map_err(|e| ControlError::Bind(shown, e))?;
         let (tx, rx) = mpsc::channel();
+        let (said_no, refused) = mpsc::sync_channel(REFUSALS_KEPT);
         let stop = Arc::new(AtomicBool::new(false));
         let wake = InputWake::default();
         let signal = wake.clone();
@@ -221,8 +270,13 @@ impl OscServer {
                 let mut buf = vec![0u8; 65_536];
                 while !stop_flag.load(Ordering::Relaxed) {
                     match socket.recv_from(&mut buf) {
-                        Ok((len, from)) => match patches_from_datagram(&buf[..len]) {
-                            Ok(patches) => {
+                        Ok((len, from)) => match read_datagram(&buf[..len]) {
+                            Ok((patches, skipped)) => {
+                                // Full means nobody is taking them: the log has them already.
+                                for refusal in skipped {
+                                    let _ = said_no.try_send(refusal);
+                                    signal.notify();
+                                }
                                 for patch in patches {
                                     if tx.send(patch).is_err() {
                                         return;
@@ -230,7 +284,14 @@ impl OscServer {
                                     signal.notify();
                                 }
                             }
-                            Err(e) => log::debug!("bad OSC packet from {from}: {e}"),
+                            Err(e) => {
+                                log::debug!("bad OSC packet from {from}: {e}");
+                                let _ = said_no.try_send(OscRefusal {
+                                    address: String::new(),
+                                    why: "A packet that is not OSC was thrown away".into(),
+                                });
+                                signal.notify();
+                            }
                         },
                         Err(e)
                             if matches!(
@@ -250,6 +311,7 @@ impl OscServer {
             wake,
             local_addr,
             rx,
+            refused,
             stop,
             thread: Some(thread),
         })
@@ -269,6 +331,12 @@ impl OscServer {
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => return out,
             }
         }
+    }
+
+    /// Takes every message refused since the last call: an address that cannot be read, a
+    /// value that is not a number, text or on/off, a packet that is not OSC.
+    pub fn drain_refused(&self) -> Vec<OscRefusal> {
+        self.refused.try_iter().collect()
     }
 
     /// Blocks up to `timeout` for the next patch.
@@ -506,6 +574,38 @@ mod tests {
         assert_eq!(server.drain().len(), 2);
         assert!(server.recv_timeout(Duration::from_millis(10)).is_none());
         drop(server);
+    }
+
+    #[test]
+    fn what_the_server_cannot_use_is_handed_over_with_a_sentence() {
+        let server = OscServer::bind("127.0.0.1:0").unwrap();
+        let client = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let send = |packet: &OscPacket| {
+            client
+                .send_to(&rosc::encoder::encode(packet).unwrap(), server.local_addr())
+                .unwrap();
+        };
+        send(&msg("/show/master", vec![OscType::Blob(vec![1, 2])]));
+        send(&msg("/show//master", vec![OscType::Float(0.5)]));
+        send(&msg("/show/master", vec![OscType::Float(f32::NAN)]));
+        client
+            .send_to(b"\x00\x01garbage", server.local_addr())
+            .unwrap();
+        // The good one sent last says the four before it were read.
+        send(&msg("/show/master", vec![OscType::Float(0.5)]));
+        assert!(server.recv_timeout(Duration::from_secs(5)).is_some());
+        let refused = server.drain_refused();
+        assert_eq!(refused.len(), 4, "{refused:?}");
+        assert_eq!(refused[0].address, "/show/master");
+        assert!(refused[0].why.starts_with("/show/master was sent a value"));
+        assert!(refused[1].why.contains("is not an address lumap can read"));
+        assert!(refused[2].why.starts_with("/show/master was sent a value"));
+        assert_eq!(refused[3].address, "");
+        assert!(refused[3].why.contains("not OSC"));
+        assert!(
+            server.drain_refused().is_empty(),
+            "each is handed over once"
+        );
     }
 
     #[test]

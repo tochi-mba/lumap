@@ -45,6 +45,14 @@ changes back*.
 Every change (from the UI, cues, MIDI or the remote) is sent back as the same address and
 value, so a TouchOSC or Lemur layout follows the app.
 
+**A message lumap refuses** is not silent. The status line says how many and why, for example
+*1 OSC message refused. Last: /surfce/wall/opacity is not an address lumap knows*, and the same
+sentence goes to the *Send changes to* address as `/lumap/error`, at most once a second.
+
+**Blackout comes first.** `/show/blackout` runs before anything else that is waiting and is
+never thrown away, however many fader values a controller is sending. GO, Back, stop, pause and
+resume do not wait behind them either.
+
 ## MIDI learn
 
 1. The MIDI card in Perform, *Control*. The ports list themselves every few seconds
