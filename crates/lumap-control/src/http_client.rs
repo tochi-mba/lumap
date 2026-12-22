@@ -1,7 +1,7 @@
 //! A small, strict HTTP/1.1 client for talking to lumap's own local servers (the MCP bridge):
 //! connect and I/O time limits, a parsed status line and headers, `Content-Length` and
 //! `chunked` bodies. lumap carries no HTTP client crate; this covers loopback JSON calls only.
-//! An answer is read whole within one deadline and never past [`MAX_BODY_BYTES`], so whatever
+//! An answer is read whole within one deadline and never past the limit its caller gives, so whatever
 //! answers at the address cannot make lumap wait for ever or reserve memory it names.
 
 use std::io::{BufRead, BufReader, Read, Write};

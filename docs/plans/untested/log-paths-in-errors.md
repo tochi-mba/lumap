@@ -66,3 +66,39 @@ The to-do's "1 errors" is not true any more: `why.rs` has `counted`, and `why_te
 ## Left on the to-do
 
 Nothing but the proving.
+
+## Second reading 2026-12-22
+
+Read against the source; nothing built or run (rustfmt only). The rule was rewritten in Python and
+run over 60 made-up lines (40 with paths, 20 without): 11 leaked and 8 were damaged. After the
+fixes below, 5 and 6.
+
+Fixed in `report.rs` (so in the saved report too), each with a case in its test:
+
+- `\\?\D:\Clients\Jane\x.png`, as Windows gives a path made whole (scan folders are): was kept whole.
+- `D:\Clients/Jane/x.png`, slashes both ways: kept `Clients/Jane/x.png`.
+- `/run/media/<name>/` and `/var/home/<name>/`: were kept whole.
+- a second profile folder `C:\Users\ada.OFFICE`: became `~.OFFICE\...`.
+- a second path in single quotes or brackets, or right after a comma, swallowed the first one's name.
+
+Still gets through: `file:///D:/Clients/Jane/x.png`, `file:///home/adam/x.png`,
+`file:D:\Clients\Jane\film.mp4` (glued to a word), `/srv/clients/jane/x.mp4`, `/data/jane/x.mp4`.
+The person's own home folder is always `~`, on Linux and macOS too.
+Still damaged: a Unix path followed by a word with a slash and no `: ` between (`take.mp4 at
+1920/1080` keeps `1080`, the file's name is lost), and an address from outside that begins with
+`/home/`, `/media/`, `/mnt/`, `/users/` or `/volumes/` (`/media/play` becomes `play`).
+
+- Two files of one name: a content's failure carries the content's id in the log, and the status
+  line and dialogs show the whole path. Some failures are only in the log
+  (`waiting unticks in ...`, `cannot keep the cameras' delays in ...`, a scan's list in `tape.rs`):
+  there the folder is not said anywhere. In `tape.rs` the person is told the scan is damaged, not
+  which file.
+- Cost: no regular expression. A line without a slash costs what it did (the camera names'
+  copy). A line with one makes about ten short copies on the thread that logs, the frame's included.
+- Nothing in the repository reads paths back from log lines (`logs why`, the report, `lq.py`).
+- `run.hang`, `run.panic` and `run.ended` go through `Logger::log`. The panic's copy that Rust
+  itself prints on the terminal does not.
+
+For the lane, first: `cargo nextest run -p lumap-app --all-features -E 'test(/logging::/)'`. Most
+likely to fail: `path_end` in `report.rs`; the imports of `paths::tests`; the closure `begins` in
+`file_names_in_line`.

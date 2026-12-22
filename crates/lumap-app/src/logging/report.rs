@@ -4,9 +4,9 @@
 //!
 //! Taken out: every folder of an absolute path, which is cut to its file name (a show at
 //! `D:\Clients\<person>\x.lumap.toml` is `x.lumap.toml`; drive paths, UNC paths, the home
-//! folder and `/home`, `/Users`, `/Volumes`, `/media`, `/mnt` paths, in text and as JSON writes
-//! them), the home folder and any user folder wherever else it appears (`\Users\<name>`
-//! becomes `\Users\(user)`, in any case), what follows `token=`, `key=`, `password=` and
+//! folder and `/home`, `/Users`, `/Volumes`, `/media`, `/mnt`, `/run/media`, `/var/home` paths,
+//! in text and as JSON writes them), the home folder and any user folder wherever else it
+//! appears (`\Users\<name>` becomes `\Users\(user)`, in any case), what follows `token=`, `key=`, `password=` and
 //! `secret=` and the value of a JSON field whose name ends in one of those words, and the
 //! names of sound and film files (a song's title is nobody's business). From the settings: every key that
 //! holds a token, a key, a secret or a password, the lists of recent shows and cameras, and
@@ -40,7 +40,16 @@ const SECRETS: [&str; 5] = ["token=", "key=", "password=", "secret=", "token: "]
 /// `"api_key": "..."`.
 const SECRET_FIELDS: [&str; 4] = ["token", "key", "password", "secret"];
 /// Folders under which an absolute path on a Mac or Linux begins (any case).
-const UNIX_ROOTS: [&str; 5] = ["/home/", "/users/", "/volumes/", "/media/", "/mnt/"];
+const UNIX_ROOTS: [&str; 7] = [
+    "/home/",
+    "/users/",
+    "/volumes/",
+    "/media/",
+    "/mnt/",
+    // Where some Linuxes put a person's sticks and their home.
+    "/run/media/",
+    "/var/home/",
+];
 /// What stands where a path that ends in a folder was.
 const FOLDER: &str = "(folder)";
 /// File endings of sound and film.
@@ -89,14 +98,16 @@ fn places_any_case(text: &str, needle: &str) -> Vec<usize> {
 }
 
 /// Replaces every `folder` (any ASCII case) with `to`, but not where its name goes on: the
-/// folder `/home/ada` is not the start of `/home/adam`.
+/// folder `/home/ada` is not the start of `/home/adam`, nor `C:\Users\ada` of
+/// `C:\Users\ada.OFFICE`.
 fn replace_folder(text: &str, folder: &str, to: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     for place in places_any_case(text, folder) {
         let end = place + folder.len();
-        let next = text[end..].chars().next();
-        if next.is_some_and(|c| c.is_alphanumeric() || c == '-' || c == '_') {
+        let after = &text[end..];
+        let after = after.strip_prefix('.').unwrap_or(after);
+        if after.starts_with(|c: char| c.is_alphanumeric() || c == '-' || c == '_') {
             continue;
         }
         out.push_str(&text[at..place]);
@@ -242,10 +253,11 @@ fn path_at(text: &str, at: usize) -> Option<char> {
     match b {
         // `D:\`, `D:/`, and `D:\\` as JSON writes it.
         [d, b':', s @ (b'\\' | b'/'), ..] if d.is_ascii_alphabetic() => Some(char::from(*s)),
-        // `\\server\share`, in text and as JSON writes it.
+        // `\\server\share`, in text and as JSON writes it, and `\\?\C:\` as Windows gives a
+        // path it was asked to make whole.
         [b'\\', b'\\', ..] => {
             let name = rest.trim_start_matches('\\');
-            name.starts_with(|c: char| c.is_alphanumeric())
+            name.starts_with(|c: char| c.is_alphanumeric() || c == '?')
                 .then_some('\\')
         }
         // The home folder, once it is `~`.
@@ -259,8 +271,9 @@ fn path_at(text: &str, at: usize) -> Option<char> {
 }
 
 /// Where the path that begins at `start` in `line` can end at the latest: the end of the line,
-/// a quote, a colon with a space after it (`x.toml: not found`), the next path, or (in a JSON
-/// line, where a backslash is written twice) an escape such as `\n` or `\"`.
+/// a quote, a colon with a space after it (`x.toml: not found`), the next path (also one in
+/// brackets or single quotes), or (in a JSON line, where a backslash is written twice) an escape
+/// such as `\n` or `\"`.
 fn path_end(line: &str, start: usize, json: bool) -> usize {
     let b = line.as_bytes();
     // Past the path's own beginning: `D:\`, `~/`, `/`, or the backslashes of `\\server`.
@@ -269,6 +282,9 @@ fn path_end(line: &str, start: usize, json: bool) -> usize {
         p += 1;
     }
     while p < b.len() {
+        if line.is_char_boundary(p) && path_at(line, p).is_some() {
+            return p;
+        }
         match b[p] {
             b'\\' if json => {
                 let run = b[p..].iter().take_while(|&&c| c == b'\\').count();
@@ -279,7 +295,6 @@ fn path_end(line: &str, start: usize, json: bool) -> usize {
             }
             b'"' | b'\t' | b'\r' | b'<' | b'>' | b'|' => return p,
             b':' if b.get(p + 1).is_none_or(|c| c.is_ascii_whitespace()) => return p,
-            c if c.is_ascii_whitespace() && path_at(line, p + 1).is_some() => return p,
             _ => p += 1,
         }
     }
@@ -316,7 +331,8 @@ pub(super) fn file_names_in_line(line: &str, json: bool, inside: &[String]) -> S
             .find(char::is_whitespace)
             .map_or(end, |n| last + 1 + n);
         out.push_str(&line[at..scan]);
-        let name = &line[last + 1..name_end];
+        // A path whose slashes lean both ways (`D:\Clients/Jane/x.png`).
+        let name = super::file_name_of(&line[last + 1..name_end]);
         out.push_str(if name.is_empty() { FOLDER } else { name });
         at = name_end;
         scan = name_end.max(scan + 1);
@@ -554,6 +570,16 @@ mod tests {
             (r"open /Users/jane/Shows/x.toml now", r"open x.toml now"),
             (r"/Volumes/Jane SSD/clip.mp4", r"(media).mp4"),
             (r"file=/mnt/jane/a.png", r"file=a.png"),
+            (r"/run/media/jane/STICK/a.png", r"a.png"),
+            (r"\\?\D:\Clients\Jane\a.png: denied", r"a.png: denied"),
+            (r"\\?\UNC\nas\Jane\a.png", r"a.png"),
+            (r"D:\Clients/Jane/a.png", r"a.png"),
+            // Both names stay when the second path is in quotes or brackets.
+            (
+                r"copied 'D:\a\x.png' to 'E:\b\y.png'",
+                r"copied 'x.png' to 'y.png'",
+            ),
+            (r"é D:\é\x.png (E:\b\y.png)", r"é x.png (y.png)"),
             (r"copied D:\a\x.png to E:/b/y.png", r"copied x.png to y.png"),
             (r"in D:\Clients\Jane\ now", r"in (folder) now"),
             // What an error says after the path stays, whatever slashes it holds.

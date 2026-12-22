@@ -55,3 +55,25 @@ the dangerous kinds. Nothing about when an update installs was changed.
 - 3 (a replaced sound keeps playing the old one): true, in a file the sound crew holds.
 - 4 (repairs written during a live show; one long status line): needs a decision, and a place for
   the sentences that do not fit. The to-do says what was found.
+
+## Second reading 2026-12-22
+
+Read against the source; nothing built or run.
+
+- The updater's rules hold: only `banner` changed, and it returns words. `install_refusal`,
+  `should_check` and the download are untouched. The line is drawn in the editor's own window (the
+  status bar and the start page's *App update* card); a projector window paints only its picture.
+- It cannot appear in show mode, while recording or during a party (`update_moment`). It can while
+  somebody plays cues with a projector open and show mode off: words on the laptop, no button.
+- The changed assertion is right: it is the behaviour the to-do asks for, and the show, idle show
+  and "Later" cases beside it pin what must stay silent.
+- 12 MiB: only `lumap mcp-companion`, a process of its own, reads that much, one answer at a time,
+  from the address its owner gave it. Nobody on the network can make the running app read it;
+  webhooks keep 1 MiB.
+- Not changed, for the lead: lumap's server sends an MCP answer on its one request thread
+  (`dispatch_companion_mcp`), so a large view read slowly (Wi-Fi) holds up the phones meanwhile.
+  `GET` of the same view already has threads of its own.
+- Fixed: the module's first lines in `http_client.rs` still named the old limit.
+
+For the lane, first: the three commands above. Most likely to fail: the closure `read_response` in
+`parses_length_chunked_and_close_delimited_bodies`; the 10 seconds of the 8 MB bridge test.

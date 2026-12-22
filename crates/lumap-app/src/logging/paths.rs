@@ -143,6 +143,7 @@ mod tests {
             ("read /srv/people/ada/a.toml: denied", "read a.toml: denied"),
             ("file:///srv/people/ada/a.toml", "file://~/a.toml"),
             ("/srv/people/adam", "/srv/people/adam"),
+            ("/srv/people/ada.old", "/srv/people/ada.old"),
             ("two\n{ /home/x/b.rs:9:5\nlines", "two\n{ b.rs:9:5\nlines"),
             // As `{:?}` writes it, and a line that only looks like JSON.
             (r#"open "C:\\Users\\x\\c.png" now"#, r#"open "c.png" now"#),
