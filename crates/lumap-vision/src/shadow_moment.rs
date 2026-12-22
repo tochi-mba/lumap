@@ -7,7 +7,8 @@
 //! the player a wait, never the round. [`fit`] then says how much of the shape that shadow
 //! filled and how much of it spilled over.
 //!
-//! The masks live in memory only, for as long as [`KEEP_SECS`] says.
+//! The masks live in memory only. They are forgotten as newer pictures come in ([`KEEP_SECS`]);
+//! when no more come, the caller has to say [`ShadowMemory::clear`].
 
 use crate::Gray;
 use std::collections::VecDeque;

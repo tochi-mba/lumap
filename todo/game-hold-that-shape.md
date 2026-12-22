@@ -68,12 +68,19 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
      room effects, so the camera looks for no shadows while a game runs: the game has to ask.
    - `shadows::from_camera` (room/shadows.rs) already carries a mask to the wall. Push each new one
      with `Seen::taken_secs`, the worker's clock; the count's moment is an `Instant`, so set the two
-     against each other with `Seen::taken`. `clear()` the memory on stop and when the camera stops.
+     against each other with `Seen::taken`. `clear()` the memory on stop and when the camera stops,
+     and stop waiting then too: with no new picture `at` says not yet for ever.
+   - `taken_secs` is the arrival time less the delay only when `Seen::delay_known`. With an unknown
+     delay it is the arrival time, so a late camera would be judged on the wrong moment: do not
+     score, say that the camera's delay has to be measured first.
+   - `taken_secs` steps back when the delay is estimated anew and grows by more than the time
+     between two pictures (`vision_clock.rs`). `push` then forgets everything and that round is
+     missed. Hold one delay for a round, or let `push` drop only the pictures dated later.
 3. The game (`arcade/pose.rs`), its tile, its words (`arcade/words.rs`; `widget/words.rs` is the
    text widget and has no part in this) and five outlines, for one player. `ArcadeInput` carries no
    picture, so `RoomGame` needs a way to ask for a moment and be given the answer. The outlines go
    through `Distance::polygon_mask`. A new `GameKind` also goes into `GameKind::ALL`, which the
-   phone, the palette and the lab list, so add it only when step 2 is in: before that the tile
+   Game card, the palette and the lab list, so add it only when step 2 is in: before that the tile
    would start a game that cannot be played.
 4. Two players, the group shape, and the other fifteen outlines.
 
