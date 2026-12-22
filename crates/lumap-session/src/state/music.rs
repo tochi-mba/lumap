@@ -296,11 +296,13 @@ impl Editor {
     }
 
     /// Stops the show where it is: the fade, the cues that would follow on and the music. The
-    /// look stays as it is; GO carries on with the next cue.
+    /// look stays as it is, but for your own surfaces, which a made show gives back
+    /// (`show_gives_back.rs`); GO carries on with the next cue.
     pub fn cue_stop(&mut self) {
         self.countdown = None;
         self.av_sync.clear_hold();
         self.cues.stop();
+        self.give_back_surfaces();
         self.moments.come_with_none();
         self.jukebox.stop();
         let now = self.sources.time();
@@ -450,12 +452,13 @@ impl Editor {
         let part = before.and_then(|i| part_of(&self.project.cues, i));
         let look: Vec<_> = self.project.cues[part.or(before).unwrap_or(index)..index]
             .iter()
-            .flat_map(|cue| cue.values.clone())
+            .map(|cue| (autoshow::is_made(&cue.id), cue.values.clone()))
+            .flat_map(|(made, values)| values.into_iter().map(move |(a, v)| (made, a, v)))
             .collect();
-        for (address, value) in look {
+        for (made, address, value) in look {
             if let Ok(address) = ParamAddress::parse(&address) {
                 let patch = ParamPatch { address, value };
-                if self.project.apply_patch(&patch).is_ok() {
+                if self.apply_cue_value(&patch, made) {
                     self.note_live_values(std::iter::once(&patch));
                 }
             }
@@ -514,10 +517,11 @@ impl Editor {
     /// Applies the running fade at `at`. Returns how many parameters moved.
     fn apply_fade(&mut self, at: f64) -> usize {
         let patches = self.cues.tick(at);
+        let made = self.made_cue_is_on();
         self.note_live_values(&patches);
         let mut n = 0;
         for patch in &patches {
-            if self.project.apply_patch(patch).is_ok() {
+            if self.apply_cue_value(patch, made) {
                 n += 1;
                 if let Some(fb) = &self.feedback {
                     fb.send(patch);
@@ -640,7 +644,9 @@ impl Editor {
                 self.start_music(0, at);
             }
         }
-        moved + self.apply_fade(now)
+        moved += self.apply_fade(now);
+        self.give_back_when_over(now);
+        moved
     }
 
     /// True while the list runs itself or the music plays.
@@ -840,6 +846,8 @@ impl Editor {
     /// Builds the show into the project as one undo step. The caller has seen to it that none is
     /// on ([`Editor::put_in_show`]); music that plays by itself stops.
     pub(super) fn finish_show(&mut self, seconds: f64, score: Option<&Score>) -> bool {
+        // One that was only just over may still hold them: the new one starts from your levels.
+        self.give_back_surfaces();
         let mut draft = self.project.clone();
         draft.soundtrack.length = None;
         let soft = self.soft_surfaces();

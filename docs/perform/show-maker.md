@@ -50,7 +50,14 @@ same shape: it starts quietly, builds in waves and comes down again.
 
 Everything the show maker adds is named `show-...`. Making the show again replaces the last one
 and leaves the surfaces, content and cues you made yourself alone (your cues stay after the
-made ones), and it is one undo step. *Remove made show* takes it out again. The hits are
+made ones), and it is one undo step. *Remove made show* takes it out again.
+
+While it plays, the made show fades your own surfaces out. They come back as bright as they were
+when you press **Stop all** or *Remove made show*, and over two seconds when the show has played to
+its end. A show saved while it plays keeps your own brightness in its file. If you change a surface's
+brightness while the show plays, that is what it comes back to.
+
+The hits are
 folded under their scene in the running order: the **+** on a scene lists its own, and *List
 hits too* lists them all. Folded or not, they run. The made layers and looks are driven by
 the made cues, so Design's layers and library, the command palette and the phone remote's

@@ -149,7 +149,7 @@ impl Editor {
 
 /// `address` under the name its surface, projector or content has in `to`, when all that
 /// happened to it between `from` and `to` is another name: the same place in a list as long.
-fn other_name(address: &ParamAddress, from: &Project, to: &Project) -> Option<ParamAddress> {
+pub(super) fn other_name(address: &ParamAddress, from: &Project, to: &Project) -> Option<ParamAddress> {
     let id = address.seg(1)?;
     let ids = |p: &Project| -> Vec<String> {
         match address.seg(0) {
