@@ -182,3 +182,29 @@ fn the_canvas_has_a_name_and_tab_goes_from_it_to_the_handles() {
     );
     assert_eq!(after[0], before[0]);
 }
+
+#[test]
+fn tab_stops_at_the_canvas_before_it_chooses_a_corner() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    h.state_mut().editor.select_surface("wall-left", false);
+    settle(&mut h);
+    for _ in 0..300 {
+        if focus_and_ring(&h, canvas::NAME).0 {
+            break;
+        }
+        h.key_press(Key::Tab);
+        settle(&mut h);
+    }
+    assert_eq!(focus_and_ring(&h, canvas::NAME), (true, true));
+    assert_eq!(h.state().canvas.handles.active, None);
+    h.key_press(Key::Tab);
+    settle(&mut h);
+    assert_eq!(h.state().canvas.handles.active, Some(Handle::Warp(0)));
+
+    // The keyboard is nobody's now, so Blackout's key works.
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(h.state().editor.project.blackout);
+}

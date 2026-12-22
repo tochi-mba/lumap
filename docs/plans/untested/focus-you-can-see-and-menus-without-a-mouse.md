@@ -26,7 +26,8 @@ Written 2026-12-22. Not compiled, not run.
   `tab_to_delete_for_good_shows_that_it_has_the_keyboard`,
   `alt_down_and_alt_up_move_the_cue_that_has_the_keyboard_in_both_views`,
   `a_cues_menu_opens_from_its_more_button_and_with_the_menu_key`,
-  `the_canvas_has_a_name_and_tab_goes_from_it_to_the_handles`
+  `the_canvas_has_a_name_and_tab_goes_from_it_to_the_handles`,
+  `tab_stops_at_the_canvas_before_it_chooses_a_corner` (second reading)
 - Three rows added to the live keys (they change nothing in a show):
   `cargo nextest run -p lumap-app --all-features -E 'test(/live_keys/)'`
 - Neighbours to run with them:
@@ -67,3 +68,58 @@ The ring is looked for in the shapes the frame drew, not in a rendered picture.
 More buttons on the other menus, Shift+F10 (needs `shortcuts.rs`), the menu key on a chosen
 handle, border contrast and the 12 pt floor with their pictures, and the Storyboard's arrow keys,
 which do nothing today.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. Read against egui 0.37.0, egui_kittest 0.37.0 and
+the callers. Nothing was compiled or run; `rustfmt --check` on the changed Rust files is clean.
+
+**Verdict: ready to build.**
+
+Fixed:
+
+- `editor/canvas.rs`: a Tab coming from the button before the canvas gave it the keyboard and, in
+  the same frame, was taken again by `tab_to_next`, which chose the first corner. The ring never
+  stood round the canvas, against what `docs/design/canvas.md` says. The frame in which the canvas
+  gains the keyboard no longer counts as `Here`. The writer's test gave the focus directly and
+  could not see it; `tab_stops_at_the_canvas_before_it_chooses_a_corner` presses the real key, and
+  then `B`, to show that Blackout's key works once a corner is chosen.
+
+Checked:
+
+- **Output windows.** `handles::interact` has two callers, `canvas.rs` and `outputs.rs`, and
+  `Keyboard::Here` is set in `canvas.rs` only; each window has a `HandleState` of its own, never
+  copied. Without `Here`, `Free` is the old `keys_free == true` and `Elsewhere` the old `false`
+  (the default too), so every branch of `tab_to_next` is as before.
+- **No ring on a projector.** Output windows are viewports of their own (`from_hash_of`), and both
+  hooks of the plugin give up unless the viewport is `ROOT`. Only where egui embeds a window in
+  the editor's (no native child windows) is there one viewport, and then it is on the laptop.
+- **Menu key.** egui works through the pointer events of a frame in order: the press takes the
+  widget hit at the new position (last frame's rectangles), the release finds the button down, not
+  moved and 0 s old, so it is a click; `secondary_clicked` and `Popup::context_menu` follow. The
+  hook runs before the input is read. winit's `ContextMenu` key arrives as `Key::Menu`.
+- **Keys.** `shortcuts.rs` has no `Key::Menu` and no Alt+arrow. `move_keys` is not called on a
+  locked card, which is every card in a show. egui moves the focus with plain arrows only, so
+  Alt+arrows leave it on the cue. The canvas's Tab filter lets Escape through, is set only while a
+  corner can be chosen, and not in a show. Choosing a corner gives the keyboard up.
+- **Undo.** The move is `Editor::move_cue`, one `edit_named("Reorder cue")`, as from the menu.
+- **Colour.** The ring is `TEXT`; no colour was added.
+- **`storyboard.rs`.** Three places, each a line or two; the import is split over lines, which may
+  meet the other crew's import in a merge.
+- **`docs/reference/shortcuts.md`.** The generator is `editor/docs_reference.rs`, not xtask. Its
+  rules, repeated in a script over `SHORTCUTS`, give the tables of the page byte for byte.
+
+Doubts, none of which stops a build:
+
+- Any focused control, the canvas included, keeps `B` and the other plain keys from acting
+  (`shortcuts.rs`, `typing`). That is older than this change, but the ring and the menu key invite
+  people to leave a button focused in a show. Worth a to-do of its own.
+- The menu key's row in the live keys test is pressed with nothing focused, so it does not show
+  that a menu opened in a show offers no edit. By reading, it opens what a right-click there does.
+- `theme/focus.rs`, `focused`: before a pass egui answers with the rectangle of the pass before
+  the last, so a menu key pressed while a list scrolls can land beside the widget.
+- Widgets with a focus line of their own (`panels/mod.rs:928`, `output_pill.rs:497`,
+  `first_light/pick.rs:256` and others) now have two. Look at them when the pictures are redone.
+
+Not of the never-written-first kind: it touches the canvas's keys, not Blackout, the live keys or
+what an output window draws. The lane should still run `live_keys` and `handle_drag` with it.

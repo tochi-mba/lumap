@@ -433,7 +433,11 @@ pub fn show(
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, NAME));
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_description(HOW_BY_KEYBOARD));
-    if response.has_focus() {
+    if response.gained_focus() {
+        // The Tab that brought the keyboard here has done its work: the ring stands round the
+        // canvas for a frame before the next one can choose a handle.
+        ui.ctx().request_repaint();
+    } else if response.has_focus() {
         state.handles.keyboard = handles::Keyboard::Here;
         // Tab goes on to the next button, unless `handles` finds handles for it.
         ui.memory_mut(|m| m.set_focus_lock_filter(response.id, egui::EventFilter::default()));
