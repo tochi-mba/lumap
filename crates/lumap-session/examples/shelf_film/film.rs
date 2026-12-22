@@ -4,7 +4,7 @@
 //! film shows:
 //!
 //! ```toml
-//! version = "1.0"
+//! version = 1
 //!
 //! [film]
 //! effect = "fireflies"      # a room effect by the name a show file gives it, or

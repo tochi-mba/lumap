@@ -53,7 +53,7 @@ fn a_two_second_film_of_a_room_effect_is_the_size_length_and_weight_it_should_be
     std::fs::create_dir_all(&home).unwrap();
     std::fs::write(
         home.join("thing.toml"),
-        "name = \"My lights\"\nversion = \"1.2\"\n\n[film]\neffect = \"fireflies\"\nfrom = 1\n",
+        "name = \"My lights\"\nversion = 3\n\n[film]\neffect = \"fireflies\"\nfrom = 1\n",
     )
     .unwrap();
     let shelf = dir.path().to_str().unwrap();
@@ -82,7 +82,7 @@ fn a_two_second_film_of_a_room_effect_is_the_size_length_and_weight_it_should_be
 
     let note = std::fs::read_to_string(home.join("film.json")).unwrap();
     let note: serde_json::Value = serde_json::from_str(&note).unwrap();
-    assert_eq!(note["version"], "1.2");
+    assert_eq!(note["version"], "3");
     assert_eq!(note["frames"], 60);
     assert_eq!(note["flashes"], false, "{note}");
 }
@@ -96,18 +96,18 @@ fn what_cannot_be_filmed_is_refused_by_name_and_leaves_no_film() {
     for (words, why) in [
         ("[film]\neffect = \"fireflies\"\n", "no version"),
         (
-            "version = \"1\"\n[film]\neffect = \"nothing_like_it\"\n",
+            "version = 1\n[film]\neffect = \"nothing_like_it\"\n",
             "nothing_like_it",
         ),
         (
-            "version = \"1\"\n[film]\neffect = \"fireflies\"\nlook = \"Plasma\"\n",
+            "version = 1\n[film]\neffect = \"fireflies\"\nlook = \"Plasma\"\n",
             "keep one",
         ),
         (
-            "version = \"1\"\n[film]\nlook = \"Plasma\"\nseconds = 60\n",
+            "version = 1\n[film]\nlook = \"Plasma\"\nseconds = 60\n",
             "6 to 12",
         ),
-        ("version = \"1\"\n", "nothing built in"),
+        ("version = 1\n", "nothing built in"),
     ] {
         std::fs::write(home.join("thing.toml"), words).unwrap();
         let said = run(&["--all", "--shelf", shelf]).unwrap_err().to_string();

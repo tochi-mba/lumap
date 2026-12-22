@@ -5,6 +5,7 @@ use super::sha256;
 use crate::site_docs::{is_date, picture};
 use anyhow::Context as _;
 use lumap_core::project::Project;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The kinds: as `thing.toml` has them, one of them, and several. The Library's words.
@@ -28,6 +29,14 @@ pub const NEEDS: &[(&str, &str)] = &[
     ("scan", "a scan of the room"),
     ("lamps", "lamps"),
     ("music", "music"),
+];
+
+/// What a thing may use while it runs: as `thing.toml` has it, and in words. The network is not
+/// here: a thing that asks for it is refused for now (todo/shelf-what-keeps-it-safe-and-honest.md).
+pub const USES: &[(&str, &str)] = &[
+    ("camera", "The camera"),
+    ("microphone", "The microphone"),
+    ("time", "The time"),
 ];
 
 /// The licences a thing may have: as `thing.toml` has it, in plain words, and where its text is.
@@ -63,6 +72,8 @@ const MAX_CLIP: usize = 1536 * 1024;
 /// The longest name and line, so that a card stays a card: about one and three lines on a phone.
 const MAX_NAME: usize = 40;
 const MAX_LINE: usize = 120;
+/// The longest `about`: three plain sentences.
+const MAX_ABOUT: usize = 400;
 
 /// `thing.toml`. What a visitor has to be told (what it needs, that it is heavy, that it flashes)
 /// has no default: leaving it out is a mistake, not a "no".
@@ -76,10 +87,23 @@ pub struct Thing {
     pub kind: String,
     /// What it is, in one plain line.
     pub line: String,
+    /// What it is, in two or three plain sentences.
+    pub about: String,
     /// What the still picture shows, for somebody who cannot see it.
     pub alt: String,
     /// Some of [`NEEDS`]; empty when a projector is enough.
     pub needs: Vec<String>,
+    /// For each of [`Self::needs`], what happens without it.
+    #[serde(default)]
+    pub without: BTreeMap<String, String>,
+    /// Some of [`USES`]; empty when it uses none of them.
+    pub uses: Vec<String>,
+    /// What it does with what it needs and uses, a line each.
+    #[serde(default)]
+    pub does: Vec<String>,
+    /// The settings a person can change after adding it.
+    #[serde(default)]
+    pub settings: Vec<String>,
     /// Whether a slow computer has to run it smaller.
     pub heavy: bool,
     /// Whether it flashes.
@@ -90,6 +114,9 @@ pub struct Thing {
     pub licence: String,
     /// 1, and one more each time the thing changes.
     pub version: u32,
+    /// What is new in this version. Has to be there from version 2 on.
+    #[serde(default)]
+    pub changed: String,
     /// The oldest lumap it works in, `0.17.0`.
     pub needs_lumap: String,
     /// The day it was first listed, `2026-12-22`.
@@ -107,6 +134,10 @@ pub struct Thing {
     /// Whether others may open and remix it.
     #[serde(default)]
     pub remix: bool,
+    /// Whether it does not move, so that a still says it all and there is no film. Said, never
+    /// guessed: a film that is only missing is a mistake.
+    #[serde(default)]
+    pub still: bool,
     /// How its still and film are made. The command that makes them reads and checks this; here
     /// it is only let through.
     #[serde(default)]
@@ -125,8 +156,41 @@ pub struct Listed {
     pub size: usize,
     /// The still picture.
     pub poster: Vec<u8>,
-    /// The film.
+    /// The film; empty when the thing is [`Thing::still`].
     pub clip: Vec<u8>,
+}
+
+/// All that `thing.toml` keeps of a thing that was taken down.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RemovedToml {
+    name: String,
+    removed: String,
+    why: String,
+}
+
+/// A thing that was taken down. Its page stays, and says so.
+#[derive(Debug)]
+pub struct Removed {
+    /// The name of its folder.
+    pub id: String,
+    /// The name it had.
+    pub name: String,
+    /// The day it was taken down, `2026-12-22`.
+    pub on: String,
+    /// Why, in one plain line.
+    pub why: String,
+}
+
+/// What `shelf/` holds.
+#[derive(Debug)]
+pub struct Shelf {
+    /// The things that passed, newest first.
+    pub things: Vec<Listed>,
+    /// The things that were taken down.
+    pub removed: Vec<Removed>,
+    /// What is wrong with the rest.
+    pub problems: Vec<String>,
 }
 
 impl Listed {
@@ -165,6 +229,53 @@ fn is_file_name(name: &str) -> bool {
     plain && ending && !["thing.toml", POSTER, CLIP].contains(&name)
 }
 
+/// What is wrong with `text`, which has to be one line of at most `most` letters.
+fn wrong_line(key: &str, text: &str, most: usize) -> Option<String> {
+    if text.trim().is_empty() || text.chars().any(char::is_control) {
+        return Some(format!("{key} is not one line of words"));
+    }
+    (text.chars().count() > most).then(|| format!("{key} is longer than {most} letters"))
+}
+
+/// Everything wrong with what only the thing's own page says.
+fn wrong_page_words(thing: &Thing) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    out.extend(wrong_line("about", &thing.about, MAX_ABOUT));
+    for line in &thing.does {
+        out.extend(wrong_line("does", line, MAX_LINE));
+    }
+    for name in &thing.settings {
+        out.extend(wrong_line("settings", name, MAX_NAME));
+    }
+    for used in &thing.uses {
+        if !USES.iter().any(|(key, _)| key == used) {
+            let known: Vec<&str> = USES.iter().map(|(key, _)| *key).collect();
+            out.push(format!("uses {used:?} is not one of {}", known.join(", ")));
+        }
+    }
+    let says = |list: &[String]| list.iter().any(|key| key == "camera");
+    if says(&thing.needs) && !says(&thing.uses) {
+        out.push("needs the camera, and uses does not say so".to_string());
+    }
+    for need in &thing.needs {
+        match thing.without.get(need) {
+            Some(text) => out.extend(wrong_line(&format!("without.{need}"), text, MAX_LINE)),
+            None => out.push(format!("without does not say what happens without {need}")),
+        }
+    }
+    for key in thing
+        .without
+        .keys()
+        .filter(|key| !thing.needs.contains(*key))
+    {
+        out.push(format!("without {key:?} is not in needs"));
+    }
+    if thing.version > 1 || !thing.changed.is_empty() {
+        out.extend(wrong_line("changed", &thing.changed, MAX_LINE));
+    }
+    out
+}
+
 /// Everything wrong with the words of `thing.toml`. `lumap` is the version of this lumap.
 fn wrong_words(id: &str, thing: &Thing, lumap: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -177,14 +288,10 @@ fn wrong_words(id: &str, thing: &Thing, lumap: &str) -> Vec<String> {
         ("alt", &thing.alt, MAX_LINE),
         ("made_by", &thing.made_by, MAX_NAME),
     ] {
-        if text.trim().is_empty() || text.contains('\n') {
-            out.push(format!("{key} is not one line of words"));
-        } else if text.chars().count() > most {
-            out.push(format!("{key} is longer than {most} letters"));
-        }
+        out.extend(wrong_line(key, text, most));
     }
     for word in &thing.words {
-        if word.trim().is_empty() || word.contains('\n') || word.chars().count() > MAX_NAME {
+        if wrong_line("words", word, MAX_NAME).is_some() {
             out.push(format!(
                 "words {word:?} is not one line of at most {MAX_NAME} letters"
             ));
@@ -299,6 +406,7 @@ fn read(folder: &Path, id: &str, lumap: &str, problems: &mut Vec<String>) -> Opt
         }
         Ok(thing) => {
             wrong.extend(wrong_words(id, &thing, lumap));
+            wrong.extend(wrong_page_words(&thing));
             let mut get = |name: &str| {
                 let bytes = std::fs::read(folder.join(name))
                     .ok()
@@ -309,13 +417,16 @@ fn read(folder: &Path, id: &str, lumap: &str, problems: &mut Vec<String>) -> Opt
                 bytes.unwrap_or_default()
             };
             let poster = get(POSTER);
-            let clip = get(CLIP);
+            let clip = if thing.still { Vec::new() } else { get(CLIP) };
             // A name that is a way out of the folder is never opened; it is reported above.
             let file = if is_file_name(&thing.file) {
                 get(&thing.file)
             } else {
                 Vec::new()
             };
+            if thing.still && folder.join(CLIP).exists() {
+                wrong.push(format!("still says there is no film, and {CLIP} is there"));
+            }
             if !poster.is_empty() {
                 wrong.extend(wrong_poster(&poster));
             }
@@ -343,13 +454,50 @@ fn read(folder: &Path, id: &str, lumap: &str, problems: &mut Vec<String>) -> Opt
     listed.filter(|_| passed)
 }
 
-/// Every thing under `root/shelf`, newest first, and what is wrong with those that did not pass.
-/// No folder is an empty Shelf.
+/// Reads the `thing.toml` of a thing that was taken down. None when something is wrong, which is
+/// then in `problems`.
+fn read_removed(text: &str, id: &str, problems: &mut Vec<String>) -> Option<Removed> {
+    let mut wrong: Vec<String> = Vec::new();
+    if !is_id(id) {
+        wrong.push("the folder's name is not lower-case words joined by -".to_string());
+    }
+    let gone = match toml::from_str::<RemovedToml>(text) {
+        Err(why) => {
+            wrong.push(why.to_string().trim().to_string());
+            None
+        }
+        Ok(said) => {
+            wrong.extend(wrong_line("name", &said.name, MAX_NAME));
+            wrong.extend(wrong_line("why", &said.why, MAX_LINE));
+            if !is_date(&said.removed) {
+                wrong.push(format!(
+                    "removed {:?} is not a date like 2026-12-22",
+                    said.removed
+                ));
+            }
+            Some(Removed {
+                id: id.to_string(),
+                name: said.name,
+                on: said.removed,
+                why: said.why,
+            })
+        }
+    };
+    let passed = wrong.is_empty();
+    problems.extend(
+        wrong
+            .into_iter()
+            .map(|why| format!("shelf/{id}/thing.toml: {why}")),
+    );
+    gone.filter(|_| passed)
+}
+
+/// Everything under `root/shelf`. No folder is an empty Shelf.
 ///
 /// # Errors
 ///
 /// When the folder is there and cannot be listed.
-pub fn all(root: &Path, lumap: &str) -> anyhow::Result<(Vec<Listed>, Vec<String>)> {
+pub fn all(root: &Path, lumap: &str) -> anyhow::Result<Shelf> {
     let shelf = root.join("shelf");
     let mut ids = Vec::new();
     if shelf.is_dir() {
@@ -359,11 +507,51 @@ pub fn all(root: &Path, lumap: &str) -> anyhow::Result<(Vec<Listed>, Vec<String>
     }
     ids.sort();
     let mut problems = Vec::new();
-    let mut things: Vec<Listed> = ids
-        .iter()
-        .filter_map(|id| read(&shelf.join(id), id, lumap, &mut problems))
-        .collect();
+    let mut things: Vec<Listed> = Vec::new();
+    let mut removed = Vec::new();
+    for id in &ids {
+        let folder = shelf.join(id);
+        let text = std::fs::read_to_string(folder.join("thing.toml")).unwrap_or_default();
+        if toml::from_str::<toml::Table>(&text).is_ok_and(|t| t.contains_key("removed")) {
+            removed.extend(read_removed(&text, id, &mut problems));
+        } else {
+            things.extend(read(&folder, id, lumap, &mut problems));
+        }
+    }
     // Stable, so things of one day stay in the order of their ids.
     things.sort_by(|a, b| b.thing.added.cmp(&a.thing.added));
-    Ok((things, problems))
+    Ok(Shelf {
+        things,
+        removed,
+        problems,
+    })
+}
+
+/// A thing's id is a folder of the site, so it can never be a way out of `site/shelf/`.
+#[cfg(test)]
+#[test]
+fn an_id_is_never_a_path() {
+    for id in ["lanterns", "paper-lanterns-2", "3d"] {
+        assert!(is_id(id), "{id}");
+    }
+    for id in [
+        "",
+        ".",
+        "..",
+        "../up",
+        "a/b",
+        "/etc",
+        "a\\b",
+        "c:",
+        "a..b",
+        "a--b",
+        "-a",
+        "a-",
+        "A",
+        "a b",
+        "index.html",
+        "\u{e9}",
+    ] {
+        assert!(!is_id(id), "{id}");
+    }
 }

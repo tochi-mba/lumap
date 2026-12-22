@@ -70,6 +70,7 @@ export function makePlayer(doc) {
  */
 export function wireFilm(card, player, lessMotion) {
   const button = card.querySelector('.shelf-play');
+  if (!button) return; // A thing that does not move has a still and no film.
   button.hidden = false;
   button.addEventListener('click', () => (player.isPlaying(button) ? player.stop() : player.play(button)));
   if (card.dataset.flashes) return;

@@ -170,6 +170,27 @@ test('with less motion, and for a thing that flashes, only the button plays', as
   assert.deepEqual(flashing.playing(), ['Lanterns/clip.mp4']);
 });
 
+test('a card with no film is left as it is, and the others still play', async () => {
+  const page = shelf();
+  page.cards[0].querySelector = () => null;
+  start(page.doc, page.win);
+  await page.cards[0].fire('pointerenter', mouse);
+  assert.deepEqual(page.playing(), []);
+  await press(page.cards[2].button);
+  assert.deepEqual(page.playing(), ['Quiz/clip.mp4']);
+});
+
+test('the page of a thing leaves its film to the browser: a press starts it, and nothing else', () => {
+  const made = readFileSync(new URL('../../xtask/src/shelf/thing_page.rs', import.meta.url), 'utf8');
+  const [film] = made.match(/<video [^>]*>/);
+  for (const word of ['controls', 'muted', 'loop', 'playsinline', 'preload="none"', 'poster=', 'aria-label="Film']) {
+    assert.ok(film.includes(word), word);
+  }
+  assert.doesNotMatch(made, /autoplay|<script/);
+  assert.ok(made.indexOf('thing-flash') < made.indexOf('<video '));
+  assert.match(made, />Download the file, \{\}<\/a>/);
+});
+
 test('a film that cannot be played leaves the still picture', async () => {
   const page = shelf({ playable: false });
   start(page.doc, page.win);
@@ -207,7 +228,7 @@ test('what needs the script is hidden without it, and the script finds what the 
   for (const hidden of [/id="shelf-tools"[^>]* hidden>/, /id="shelf-none"[^>]* hidden>/, /class="shelf-play"[^>]* hidden>/]) {
     assert.match(made, hidden);
   }
-  assert.match(made, /<h2><a href="\{file\}">/); // The way to the thing needs no script.
+  assert.match(made, /<h2><a href="\{\}\/">/); // The way to the thing's page needs no script.
   const script = readFileSync(new URL('../../site/shelf.js', import.meta.url), 'utf8');
   for (const [, id] of script.matchAll(/'(shelf-[a-z-]+)'/g)) assert.ok(made.includes(`id="${id}"`), id);
 });

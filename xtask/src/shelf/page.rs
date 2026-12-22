@@ -1,14 +1,83 @@
-//! The Shelf's page: `page.html` with a card for each thing. Every card is there without
-//! scripts; `site/shelf.js` adds the filters, the search and the films.
+//! The Shelf's page: a card for each thing. Every card is there without scripts;
+//! `site/shelf.js` adds the filters, the search and the films. `page.html` is the frame round
+//! it, which every page of the Shelf has.
 
 use super::thing::{Listed, CLIP, KINDS, LICENCES, NEEDS, POSTER};
 use crate::site_docs::markdown::escape;
 use crate::site_docs::{ADDRESS, REPOSITORY};
 use std::fmt::Write as _;
 
+/// The triangle beside the words of every flash warning, in the colour of the text it stands in: a
+/// warning is never said by colour (D8 in todo/owner-decisions-2026-12-22.md).
+pub const FLASH_ICON: &str = r#"<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3 2 21h20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9v6M12 17v2" stroke="currentColor" stroke-width="2"/></svg>"#;
+
 /// Where the files are: one release that holds every thing's file.
 fn download(thing: &Listed) -> String {
     format!("{REPOSITORY}/releases/download/shelf/{}", thing.asset())
+}
+
+/// What a page of the Shelf has of its own. All of it is HTML already: a thing's own words are
+/// escaped by who puts them here.
+pub struct Frame<'a> {
+    /// Its name in the browser's tab, before "lumap".
+    pub title: &'a str,
+    /// What a search engine shows of it.
+    pub description: &'a str,
+    /// The name, the line and the picture a link to it shows in a chat.
+    pub share: [&'a str; 3],
+    /// Its whole address.
+    pub address: &'a str,
+    /// The way from it to the site's own folder.
+    pub up: &'a str,
+    /// The attributes of the menu's link to the Shelf.
+    pub shelf: &'a str,
+    /// The script it needs beside the site's own.
+    pub script: &'a str,
+    /// What is on it.
+    pub main: &'a str,
+}
+
+impl Frame<'_> {
+    /// The whole page.
+    pub fn page(&self) -> String {
+        let [share_title, share_line, picture] = self.share;
+        fill(
+            include_str!("page.html"),
+            &[
+                ("title", self.title),
+                ("description", self.description),
+                ("share_title", share_title),
+                ("share_line", share_line),
+                ("picture", picture),
+                ("address", self.address),
+                ("up", self.up),
+                ("shelf", self.shelf),
+                ("script", self.script),
+                ("repository", REPOSITORY),
+                ("main", self.main),
+            ],
+        )
+    }
+}
+
+/// `template` with each `{{key}}` as `words` have it. What is put in is never looked through
+/// again, so nothing in a thing's own words is taken for a place to fill in.
+fn fill(template: &str, words: &[(&str, &str)]) -> String {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some((before, after)) = rest.split_once("{{") {
+        out.push_str(before);
+        let (key, tail) = after.split_once("}}").unwrap_or((after, ""));
+        match words.iter().find(|(k, _)| *k == key) {
+            Some((_, word)) => out.push_str(word),
+            // Left to be seen: a test looks for it.
+            None => {
+                let _ = write!(out, "{{{{{key}}}}}");
+            }
+        }
+        rest = tail;
+    }
+    out + rest
 }
 
 /// The addresses of a thing's file, still and film. The last two are from the Shelf's page.
@@ -27,11 +96,30 @@ pub fn page(things: &[Listed]) -> String {
     } else {
         tools(things) + &grid(things)
     };
-    include_str!("page.html")
-        .replace("{{address}}", ADDRESS)
-        .replace("{{repository}}", REPOSITORY)
-        // Last, so nothing in a thing's own words is taken for a place to fill in.
-        .replace("{{things}}", &main)
+    let hero = fill(include_str!("list.html"), &[("repository", REPOSITORY)]);
+    Frame {
+        title: "The Shelf",
+        description: "More for your wall, free: things people can add to lumap, the projection mapping app for Windows.",
+        share: [
+            "The Shelf: more for your wall",
+            "Things to add to your lumap. Free, and no account.",
+            &format!("{ADDRESS}images/editor.png"),
+        ],
+        address: &format!("{ADDRESS}shelf/"),
+        up: "../",
+        shelf: "href=\"index.html\" aria-current=\"page\"",
+        script: "  <script type=\"module\" src=\"../shelf.js\"></script>\n",
+        main: &(hero + &main),
+    }
+    .page()
+}
+
+/// What one of its kind is called.
+pub fn kind(listed: &Listed) -> &'static str {
+    KINDS
+        .iter()
+        .find(|(key, ..)| *key == listed.thing.kind)
+        .map_or("", |(_, one, _)| *one)
 }
 
 /// The search, the chips and the order. Hidden until the script that works them is there.
@@ -107,12 +195,9 @@ fn grid(things: &[Listed]) -> String {
 /// change to one of them.
 fn card(listed: &Listed) -> String {
     let thing = &listed.thing;
-    let [file, poster, clip] = addresses(listed);
+    let [_, poster, clip] = addresses(listed);
     let name = escape(&thing.name);
-    let kind = KINDS
-        .iter()
-        .find(|(key, ..)| *key == thing.kind)
-        .map_or("", |(_, one, _)| *one);
+    let kind = kind(listed);
     let mut out = format!(
         "      <li class=\"shelf-card\" data-kind=\"{}\" data-needs=\"{}\" data-words=\"{}\"",
         thing.kind,
@@ -127,16 +212,29 @@ fn card(listed: &Listed) -> String {
     }
     let _ = write!(
         out,
-        "><div class=\"shelf-picture\"><img src=\"{poster}\" width=\"1280\" height=\"720\" alt=\"{}\" loading=\"lazy\"><button class=\"shelf-play\" type=\"button\" data-clip=\"{clip}\" aria-label=\"Play the film of {name}\" hidden>Play</button></div>\
-         <div class=\"shelf-words\"><p class=\"shelf-kind\">{kind}</p><h2><a href=\"{file}\">{name}</a></h2><p>{}</p><ul class=\"shelf-marks\">",
+        "><div class=\"shelf-picture\"><img src=\"{poster}\" width=\"1280\" height=\"720\" alt=\"{}\" loading=\"lazy\">",
         escape(&thing.alt),
+    );
+    if !thing.still {
+        let _ = write!(
+            out,
+            "<button class=\"shelf-play\" type=\"button\" data-clip=\"{clip}\" aria-label=\"Play the film of {name}\" hidden>Play</button>"
+        );
+    }
+    let _ = write!(
+        out,
+        "</div><div class=\"shelf-words\"><p class=\"shelf-kind\">{kind}</p><h2><a href=\"{}/\">{name}</a></h2><p>{}</p><ul class=\"shelf-marks\">",
+        listed.id,
         escape(&thing.line),
     );
     for mark in marks(listed) {
         let _ = write!(out, "<li>{mark}</li>");
     }
     if thing.flashes {
-        out.push_str("<li class=\"shelf-flashes\">This one flashes</li>");
+        let _ = write!(
+            out,
+            "<li class=\"shelf-flashes\">{FLASH_ICON}This one flashes</li>"
+        );
     }
     let _ = write!(
         out,
@@ -172,7 +270,7 @@ fn marks(listed: &Listed) -> Vec<String> {
     if thing.heavy {
         out.push("Heavy: a slow computer runs it smaller".to_string());
     }
-    out.push(format!("Downloads a file, {}", file_size(listed.size)));
+    out.push(format!("{} to download", file_size(listed.size)));
     out
 }
 
@@ -191,7 +289,7 @@ fn search_words(listed: &Listed, kind: &str) -> String {
 }
 
 /// `41 KB` or `2.5 MB`, never less than it is.
-fn file_size(bytes: usize) -> String {
+pub fn file_size(bytes: usize) -> String {
     const MB: usize = 1024 * 1024;
     if bytes < MB {
         return format!("{} KB", bytes.div_ceil(1024));
@@ -206,4 +304,14 @@ fn a_size_is_never_less_than_it_is() {
     assert_eq!(file_size(1), "1 KB");
     assert_eq!(file_size(41 * 1024), "41 KB");
     assert_eq!(file_size(2 * 1024 * 1024 + 1), "2.1 MB");
+}
+
+#[cfg(test)]
+#[test]
+fn what_is_put_in_a_page_is_not_filled_in_itself() {
+    let words = [("a", "{{b}} {{"), ("b", "no")];
+    assert_eq!(
+        fill("1 {{a}} 2 {{b}} {{c}}", &words),
+        "1 {{b}} {{ 2 no {{c}}"
+    );
 }

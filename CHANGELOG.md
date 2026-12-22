@@ -17,6 +17,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - For developers: during a show the log's heartbeat and slow-frame lines also say how long the graphics card took, and by which clock.
 - For developers: `cargo xtask shelf-film` films a room effect or a look on lumap's drawn practice room, always the same way: a poster and a short silent clip that loops.
 - The website has a page called the Shelf, the place where things to add to lumap will be listed. It is empty for now, and says so.
+- Each thing on the Shelf will have its own page: a film that waits for you to press play, a warning before one that flashes, what it needs, and one button for the file. No thing is listed yet.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.

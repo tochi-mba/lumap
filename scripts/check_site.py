@@ -7,9 +7,9 @@ the Pages workflow runs it on every push, and so does `cargo xtask ci`.
 
 It is the REX family checker (title, company name, assets, anchors, alt text, draft words, GitHub
 owner) with the stricter rules other REX sites added: a language, one h1, a description, https
-only, unique ids, safe new-tab links, no inline handlers, pictures with a size, tables that scroll in
-their own box, named navigations, heading levels that do not skip, a 404 page that works below the site
-root, links between pages that resolve, and a sitemap that lists every page. Pages in folders
+only, unique ids, safe new-tab links, no inline handlers, pictures with a size, films that wait for
+a press, tables that scroll in their own box, named navigations, heading levels that do not skip, a
+404 page that works below the site root, links between pages that resolve, and a sitemap that lists every page. Pages in folders
 (`site/docs/`, made by `cargo xtask docs`, and `site/shelf/`, by `cargo xtask shelf`) are held to the
 same rules as those at the top.
 
@@ -68,6 +68,7 @@ class PageParser(HTMLParser):
         self.unsafe_blank: list[str] = []
         self.inline_handlers: list[str] = []
         self.images_without_size: list[str] = []
+        self.films_that_start = 0
         self.loose_tables = 0
         self.navs: list[str] = []
         self.headings: list[int] = []
@@ -108,6 +109,9 @@ class PageParser(HTMLParser):
             # An explicitly empty alt marks an image decorative; a missing one does not.
             if "alt" not in values:
                 self.images_without_alt.append(values.get("src") or "(no src)")
+        if tag in ("video", "audio", "source"):
+            self.assets.extend(values[key] for key in ("src", "poster") if key in values)
+            self.films_that_start += "autoplay" in values
         if tag == "link" and "href" in values and values.get("rel") not in ("canonical", "preconnect"):
             self.assets.append(values["href"])
         if tag == "script" and values.get("src"):
@@ -188,6 +192,8 @@ def _check_page(site: Path, name: str, parsed: dict[str, PageParser], product: s
     problems.extend(
         f"image '{image}' has no width and height, so the page jumps as it loads." for image in parser.images_without_size
     )
+    if parser.films_that_start:
+        problems.append(f"{parser.films_that_start} film(s) start by themselves; the visitor has to press play.")
     if parser.loose_tables:
         problems.append(f"{parser.loose_tables} table(s) not in a .table-wrap: on a phone the whole page would scroll sideways.")
     if "" in parser.navs:
