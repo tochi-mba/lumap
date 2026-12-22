@@ -67,6 +67,27 @@ fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
 }
 
 #[test]
+fn the_wheels_that_turn_go_on_the_chosen_surface_and_one_undo_takes_them_off() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.clone();
+    design_library(&mut h);
+    click(&mut h, "Wheels that turn");
+    let p = &h.state().editor.project;
+    assert_eq!(
+        p.surface("wall-left").unwrap().source,
+        "look-wheels-that-turn"
+    );
+    assert_eq!(
+        p.source("look-wheels-that-turn").unwrap().kind,
+        find("Wheels that turn").unwrap().source_kind()
+    );
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before.surfaces);
+}
+
+#[test]
 fn the_source_menu_groups_generators_by_category() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);
