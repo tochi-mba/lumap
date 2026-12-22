@@ -21,4 +21,6 @@ Note (2026-12-22, every-recording-start-says-who-asked): Written 2026-12-22, not
 
 Note (2026-12-22, worktree-agent-a50d67e53d311bdd2): The notice that a show is not being filmed says Error on its pill, which it is not: PanelState.error, the one notice that stays, has no other kind (error_toast in panels/shell_chrome.rs). Give it a note's kind, with an icon and no third colour.
 
-Note (2026-12-22, worktree-agent-a50d67e53d311bdd2): In a live show, R pressed while a recording is being finished says 'press R again to stop recording' and does nothing (record_key in editor/record/app.rs). It should say that the last recording is still being finished.
+Note (2026-12-22, worktree-agent-a50d67e53d311bdd2): In a live show, R pressed while a recording is being finished says 'press R again to stop recording' (record_key in editor/record/app.rs). With nothing queued it does nothing more; with a recording queued behind that one, the second press drops the queued one (record_ask, Stop while Finishing). It should say that the last recording is still being finished, and keep the queued one.
+
+Note (2026-12-22, last reading of the mend): A recording queued with Start while the last one is being finished keeps back the notice that a show is not filmed (films_or_will in editor/record/show.rs). If that queued one is then refused because the camera or ffmpeg has gone (start_next_recording), only the status line says 'Cannot record', and the show goes on unfilmed with no lasting notice.

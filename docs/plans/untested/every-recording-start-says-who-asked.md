@@ -359,3 +359,60 @@ For the last reader: `follow_show` (`record/show.rs:40-77`), `films_or_will` (`:
 `take_back_not_filmed` (`:105`), `play_next_show` (`playlist.rs:461-467`), `SHOW_NOT_FILMED_WHILE_FINISHING`
 (`lumap-core/src/recording.rs:120-124`), and the tests from `says_not_filmed` (`recording_askers_tests.rs:524`) to
 `a_waiting_film_dropped_...` (`:669`).
+
+## Last reading of the mend 2026-12-22
+
+By an agent who wrote none of it, of 90415344. Nothing compiled, no Rust test run. rustfmt and `todo.py check`
+are clean. No code changed; one to-do note corrected and one added. **READY for the lane.**
+
+**1. The condition** (`record/show.rs:47`, `films_or_will` `:81`), when a program takes a show live:
+
+| Recorder | Nothing queued | A film queued behind the last one | A film waiting for a camera |
+|---|---|---|---|
+| Off | notice, "Press R to film it": true, `R` starts one | not met: `start_next_recording` starts or refuses it in the tick that ends the last (`app.rs`, `tick_record`) | no notice; the pill says "REC waiting: no camera". True |
+| Waiting | no notice; the pill says it waits. True | cannot be: a film is queued only while *Finishing* | cannot be |
+| Recording | no notice. True | cannot be | cannot be |
+| Finishing | "When the last recording is finished, press R": true | no notice; it starts by itself. **One hole, below** | the same: the camera's absence is found when its turn comes |
+
+- The hole: a film queued with Start by a person or the lab, whose camera or ffmpeg is gone when its turn comes, is
+  refused (`show.rs:165`, `app.rs` `record_blocked`). Only the status line says "Cannot record: ...", with no lasting
+  notice, and the show runs unfilmed. Not silent, and rare. Can wait; on the to-do. A setlist's or a live show's film
+  waits on for a camera instead, and the pill says so.
+- A film that ends by itself (a full disk) in the very frame of the go-live is still seen as running, as `follow_show`
+  runs before `poll_with`. The status line says how it ended. Can wait.
+- No notice tells anybody to press a key that ends or drops a film. `record_ask` takes the notice back at every start,
+  so "Press R" is never up over a running film.
+- A film of a live show left behind cannot keep the notice back: leaving puts it in *Finishing*, or drops it.
+
+**2. Nothing new is ended or dropped.** The one drop (`show.rs:68`) has the condition it had on ff1375cc (`a_persons` is
+`leave.is_ok()`); what is new comes after it and only speaks. `films_or_will`, `say_not_filmed`,
+`take_back_not_filmed` and the change in `playlist.rs` stop nothing.
+
+**3. Repeats.** The notice goes up once per go-live that frames see. A program that leaves and goes live over and over
+puts it up again each time, also after **Dismiss**: a new show each time, one notice that replaces itself and never
+grows, as before this commit. The mend makes that rarer. The new notice after a drop needs a film that a person's show
+left waiting, so it comes once for each of those. It is drawn only in the editor's window (`live_error`), at the bottom
+in the middle; Blackout is in the top bar, and the key `B` works in show mode.
+
+**4. The words.** `R` in a live show while a film is being finished: the first press says "press R again to stop
+recording" (`record_key`), the second asks for a stop already under way and changes nothing. The section above and the
+to-do left out one case: **with a film queued behind it, the second press drops the queued one**
+(`record_ask`, Stop while *Finishing*). No notice sends anybody there, a person has to press twice, and it is older than
+this commit. The to-do says it now. No em dash was added: "Waiting for the camera - wake the phone" (`WAKE_PHONE`,
+`lab/warm.rs:21`) has a plain hyphen, which CONTRIBUTING.md asks for.
+
+**5. The tests.** Without the mend these fail: the film that runs, the film that waits for its camera, the film being
+finished, the waiting film dropped, and the changed setlist test. `the_notice_goes_when_the_lab_or_a_setlist_starts_a_film`
+only guards, as its writer says. For the lane to watch:
+
+- `..._while_a_film_is_finished_says_when_r_films_it`: from `R` to `stall(false)` must take under 16 s (the 1 s tail and
+  `HANG`), about seven frames.
+- `..._while_a_film_waits_for_its_camera_...`: the hub starts a stream with no picture again after 8 s (`Dark`, `FIRST`).
+  The film still waits then, so a slow machine should not fail it, but the 10 s limits of `wait` and `until` hold.
+- `the_notice_goes_...` with a setlist: the next show may wait up to 5 s for its sources (`NEXT_SHOW_WAIT`) of a 10 s limit.
+
+**6. As the compiler** nothing wrong found: `leave` is borrowed by `is_ok()` and moved after; `live_show_asker` gives a
+`Copy` value, so the guard's `&self` is free; every name and import exists; `no_camera` is visible to its sibling. Files
+are far under 1000 lines and `follow_show` under 100. Most likely to complain: clippy on `take_back_not_filmed`.
+
+**7. The change log and the guides** say what the code does. `cargo xtask docs` is still to run.
