@@ -6,7 +6,7 @@ priority: 3
 area: remote
 gear: [phone, nfc-tag]
 session: phone-remote-sofa
-todos: []
+todos: [game-a-card-only-you-can-see]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -75,7 +75,8 @@ shortcut did.
 ## Where this stands
 
 - Not built yet: a card or prompt shown on one player's phone only (a secret hand). The guide
-  says so (*planned: no game deals one yet*). No to-do asks for it.
+  says so (*planned: no game deals one yet*). To-do:
+  `game-a-card-only-you-can-see`.
 - This sheet used to give the link as `/go/<slug>?t=<secret>`. It is `/go/<id>?k=<secret>`.
 - The to-dos this sheet named when it was written
   (`phone-pull-from-wall-and-private-second-screen`, `nfc-stickers-and-home-screen-shortcuts`)

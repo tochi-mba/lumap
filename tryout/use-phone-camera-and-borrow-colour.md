@@ -6,7 +6,7 @@ priority: 1
 area: camera
 gear: [webcam, phone, projector]
 session: camera-and-scan
-todos: [wire-or-remove-what-nothing-reads]
+todos: [camera-a-second-camera-takes-over-softly]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -79,7 +79,7 @@ something in it: keep your back to the projector and do not look into its lens.
   to a second one. The roles are *Main*, *Second view*, *Audience view*, *Drawing* and *Film
   only*. The guide says a scanned second camera can take over hand tracking when the main one
   is nudged in a live show; nothing in the app shows that it did. To-do:
-  `wire-or-remove-what-nothing-reads` (the cameras' trust table has no caller). No to-do asks
-  for the handover itself.
+  `camera-a-second-camera-takes-over-softly` (the handover, and the cameras' trust table that
+  has no caller today).
 - The to-dos this sheet named when it was written (`use-my-phone-as-a-camera`,
   `light-borrow-a-colour`, `every-camera-earns-its-say`) are not in `todo/` now.
