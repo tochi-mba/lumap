@@ -1,6 +1,7 @@
 //! Controllers: OSC, cues, MIDI and the phone remote, routed through [`Editor`].
 
 use super::Editor;
+use crate::record::Ask;
 use lumap_control::feedback::OscFeedback;
 use lumap_control::web::{
     RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState, RemoteTransport,
@@ -31,6 +32,40 @@ pub(super) fn is_never_an_edit(address: &str) -> bool {
         "/paint/",
     ];
     STARTS.iter().any(|start| address.starts_with(start)) || super::big_moment::is_moment(address)
+}
+
+/// What `/record/<verb>` with `value` asks of the recorder; `None` when it asks for nothing. A
+/// button that sends 1 when pressed and 0 when let go would start and at once stop a recording,
+/// so the three commands ignore a zero.
+fn recording_asked(verb: &str, value: &ParamValue) -> Option<Ask> {
+    let on = value.as_bool().unwrap_or(true);
+    match verb {
+        "active" => Some(if on { Ask::Start } else { Ask::Stop }),
+        "start" if on => Some(Ask::Start),
+        "stop" if on => Some(Ask::Stop),
+        "toggle" if on => Some(Ask::Toggle),
+        _ => None,
+    }
+}
+
+/// What `patch` asks of the recorder, when it is for the recorder.
+fn asked_of_the_recorder(patch: &ParamPatch) -> Option<Ask> {
+    match patch.address.segments() {
+        [first, verb] if first == "record" => recording_asked(verb, &patch.value),
+        _ => None,
+    }
+}
+
+/// Whether `patch` could start a recording through the camera: it asks the recorder for
+/// anything but a stop. A toggle counts whether or not one is running, so nothing here depends
+/// on what the recorder is doing at that moment.
+pub(super) fn starts_a_recording(patch: &ParamPatch) -> bool {
+    asked_of_the_recorder(patch).is_some_and(|ask| ask != Ask::Stop)
+}
+
+/// Whether `patch` stops a recording and can do nothing else.
+pub(super) fn ends_a_recording(patch: &ParamPatch) -> bool {
+    asked_of_the_recorder(patch) == Some(Ask::Stop)
 }
 
 impl Editor {
@@ -253,24 +288,18 @@ impl Editor {
         })
     }
 
-    /// `/record/start`, `/record/stop`, `/record/toggle`, and `/record/active` with a value. A
-    /// button that sends 1 when pressed and 0 when let go would start and at once stop a
-    /// recording, so the three commands ignore a zero.
+    /// `/record/start`, `/record/stop`, `/record/toggle`, and `/record/active` with a value (see
+    /// [`recording_asked`]). From OSC only a stop gets this far: `run_osc` refuses the rest.
     fn record_control(&mut self, verb: &str, value: &ParamValue) -> bool {
-        use super::super::record::Ask;
-        let on = value.as_bool().unwrap_or(true);
-        let ask = match verb {
-            "active" => Some(if on { Ask::Start } else { Ask::Stop }),
-            "start" if on => Some(Ask::Start),
-            "stop" if on => Some(Ask::Stop),
-            "toggle" if on => Some(Ask::Toggle),
-            "start" | "stop" | "toggle" => None,
-            _ => return false,
-        };
-        if ask.is_some() {
-            self.record_ask = ask;
+        match verb {
+            "active" | "start" | "stop" | "toggle" => {
+                if let Some(ask) = recording_asked(verb, value) {
+                    self.record_ask = Some(ask);
+                }
+                true
+            }
+            _ => false,
         }
-        true
     }
 
     /// Takes over the running controllers and session preferences of the editor this one

@@ -40,16 +40,10 @@ Still to do, each a change of its own (split when taken):
    (`crates/lumap-control/src/midi.rs`). A controller unplugged and plugged in again works
    without restarting lumap; the controllers card says "Controller unplugged" and then
    "Controller back". A fake MIDI device removed and returned.
-6. Remote and MCP keys are made fresh at every start (`fresh_token` in
-   `crates/lumap-control/src/web/auth.rs`, and `web/mod.rs`), so scripts and AI client
-   set-ups break on each restart. Keys stay the same after a restart, kept in this
-   computer's settings, never in the show file or the repository; "New key" (which cuts off
-   every device using the old one) asks first and says so. The remote's key the same across
-   two starts and new after "New key". This one needs a reviewer who did not write it.
-   Done in `secrets-leave-the-show-file-and-the-rules-panel` (it owns where keys live), not here.
+6. Keys kept across restarts, with "New key", are not done here: they belong to
+   `secrets-leave-the-show-file-and-the-rules-panel`, which owns where keys live.
 
 Words to update with each: `docs/perform/control.md`, `docs/rig/controllers.md`,
-`docs/interactive/phone-remote.md` and `docs/developers/mcp.md` for the keys,
 `docs/reference/troubleshooting.md`, `CHANGELOG.md`.
 
 ## Docs & ADRs to update
@@ -62,4 +56,4 @@ Words to update with each: `docs/perform/control.md`, `docs/rig/controllers.md`,
 - Architecture Decision Record (ADR / Plans): none expected, unless where the keys are kept is a decision of its own.
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
-Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U2: 'keys kept across restarts' belongs to secrets-leave-the-show-file-and-the-rules-panel; item 5 points there. (Item 6 in the list above, since the list was rewritten.)
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U2: 'keys kept across restarts' belongs to secrets-leave-the-show-file-and-the-rules-panel; item 6 points there.

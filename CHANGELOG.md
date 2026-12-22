@@ -10,8 +10,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - The website and the guide show what to click when Windows stops the installer with its blue box, say why the box comes, and how to check that a download arrived whole.
 - On the phone remote, scanning the guest code no longer turns the owner's phone into a guest, a one-tap link shows a button instead of acting when the page loads or reloads, a full room says *The room is full* instead of *Reconnecting...* for ever, and Master and the show's position move on a drag, not a tap.
-- An OSC blackout runs first and is never lost behind a flood of fader values; GO, Back and stop do not wait either. A message lumap refuses is said on the status line and answered on `/lumap/error`, and the OSC page lists 33 addresses it had left out.
 - A made show gives your own surfaces back as bright as they were when it stops, ends or is removed, and saving while it plays no longer writes them dark.
+- OSC messages can no longer start a recording through the camera: start one on this computer, with a MIDI button or on the phone remote. `/record/stop` still works.
+- An OSC blackout runs first and is never lost behind a flood of fader values; GO, Back and stop do not wait either, and a stop or pause drops every GO still waiting. A message lumap refuses is said on the status line and answered on `/lumap/error`, and the OSC page lists 33 addresses it had left out.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.

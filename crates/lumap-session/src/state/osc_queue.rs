@@ -1,7 +1,7 @@
 //! What a frame does with the OSC that came in: a blackout first, the cue transport never held
 //! up behind a flood of fader values, and a sentence back for every message lumap refuses.
 
-use super::editor_ops::{OSC_PER_FRAME, OSC_WAITING_MAX};
+use super::editor_ops::{OSC_PER_FRAME, OSC_TRANSPORT_PER_FRAME, OSC_WAITING_MAX};
 use super::Editor;
 use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::project::SourceKind;
@@ -25,6 +25,12 @@ pub const SAME_REFUSAL_SHOWN_EVERY: Duration = Duration::from_secs(30);
 /// sentence goes on the status line and out in one packet.
 const REFUSAL_LETTERS: usize = 200;
 
+/// Why OSC may not start a recording, after the address. A message says nothing of who sent it,
+/// and a recording films the room, so only a person starts one.
+const RECORDING_NEEDS_A_PERSON: &str = "is refused: only a person can start a recording, on this \
+                                        computer or on the phone remote. Send /record/stop to \
+                                        stop one";
+
 /// How soon a waiting message has to run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Urgency {
@@ -32,9 +38,16 @@ enum Urgency {
     /// arrives. One with a value it cannot take is [`Self::Plain`], so it never stands in for
     /// a good one.
     Blackout,
-    /// GO, Back, stop, pause, resume and GO of one cue: in the frame it arrives, in its place
-    /// among what that frame runs.
-    Transport,
+    /// What ends a recording: right after a blackout, in the frame it arrives, and never let go.
+    EndRecording,
+    /// `/cue/stop`: in the frame it arrives, however many others that frame runs. What would set
+    /// the show going, was sent before it and has not run yet is dropped: a stop means stop.
+    Stop,
+    /// `/cue/pause`: as [`Self::Stop`].
+    Pause,
+    /// GO, Back, resume and GO of one cue: ahead of any fader values that wait, in the order
+    /// sent, [`OSC_TRANSPORT_PER_FRAME`] a frame. So a Back sent after a GO undoes that GO.
+    Go,
     /// `/cue/seek` to a number: in line with the transport, so a GO sent after a jump never runs
     /// before it. A slider sends many, so of several with no other transport message between
     /// them only the newest runs, and a STOP never waits behind a scrub.
@@ -44,14 +57,22 @@ enum Urgency {
 }
 
 fn urgency(patch: &ParamPatch) -> Urgency {
+    if super::control::ends_a_recording(patch) {
+        return Urgency::EndRecording;
+    }
+    // The letting go of a button (0) does nothing, so it drops nothing either. `/cue/stop`
+    // stops whatever its value.
+    let pressed = patch.value.as_bool() != Some(false);
     let segs = patch.address.segments();
     let seg = |i: usize| segs.get(i).map(String::as_str);
     match (seg(0), seg(1), seg(2), segs.len()) {
         (Some("show"), Some("blackout"), None, _) if patch.value.as_bool().is_some() => {
             Urgency::Blackout
         }
-        (Some("cue"), Some("go" | "back" | "stop" | "pause" | "resume"), None, _)
-        | (Some("cue"), Some(_), Some("go"), 3) => Urgency::Transport,
+        (Some("cue"), Some("stop"), None, _) => Urgency::Stop,
+        (Some("cue"), Some("pause"), None, _) if pressed => Urgency::Pause,
+        (Some("cue"), Some("go" | "back" | "pause" | "resume"), None, _)
+        | (Some("cue"), Some(_), Some("go"), 3) => Urgency::Go,
         (Some("cue"), Some("seek"), None, _) if matches!(patch.value, ParamValue::Number(_)) => {
             Urgency::Seek
         }
@@ -62,30 +83,48 @@ fn urgency(patch: &ParamPatch) -> Urgency {
 /// Takes what this frame runs out of `waiting`, in the order it runs: the newest blackout
 /// message first (an older one in the same frame is superseded by it), then the rest in the
 /// order they came, the transport's (seeks with it, in one line that is never reordered) all the
-/// way to the back of the queue and at most [`OSC_PER_FRAME`] of each kind. So the last blackout
-/// message of a frame decides whether it ends black: on, then off, ends lit. What stays is
-/// trimmed to [`OSC_WAITING_MAX`], the oldest fader values first; the number let go is returned
-/// with the frame's messages.
+/// way to the back of the queue, at most [`OSC_TRANSPORT_PER_FRAME`] of the transport's and
+/// [`OSC_PER_FRAME`] of the others. So the last blackout message of a frame decides whether it
+/// ends black: on, then off, ends lit. What stays is trimmed to [`OSC_WAITING_MAX`], the oldest
+/// fader values first; the number let go is returned with the frame's messages.
+///
+/// A stop or pause always runs in this frame, and drops every GO, Back and resume sent before it
+/// that has not run yet. A Back goes with them: without its GO it would go back too far. Of
+/// several stops the newest runs, and of several pauses.
 fn take_for_frame(waiting: &mut VecDeque<ParamPatch>) -> (Vec<ParamPatch>, usize) {
     let all = std::mem::take(waiting);
-    let newest_blackout = all.iter().rposition(|p| urgency(p) == Urgency::Blackout);
+    let newest = |kind: Urgency| all.iter().rposition(|p| urgency(p) == kind);
+    let newest_blackout = newest(Urgency::Blackout);
+    let (stop, pause) = (newest(Urgency::Stop), newest(Urgency::Pause));
+    // `None` is before every place in the queue.
+    let held = stop.max(pause);
     let mut run = Vec::new();
-    let mut blackout = None;
-    let (mut plain, mut transport) = (0, 0);
+    let (mut blackout, mut end_recording) = (None, None);
+    let (mut plain, mut transport, mut dropped) = (0, 0, 0_usize);
     // Where in `run` the newest transport message is, while it is a seek.
     let mut seek_at: Option<usize> = None;
     for (i, patch) in all.into_iter().enumerate() {
+        let at = Some(i);
         match urgency(&patch) {
             Urgency::Blackout => {
-                if Some(i) == newest_blackout {
+                if at == newest_blackout {
                     blackout = Some(patch);
                 }
             }
-            kind @ (Urgency::Transport | Urgency::Seek) => {
+            Urgency::EndRecording => end_recording = Some(patch),
+            Urgency::Stop | Urgency::Pause => {
+                if at == stop || at == pause {
+                    transport += 1;
+                    seek_at = None;
+                    run.push(patch);
+                }
+            }
+            Urgency::Go if at < held => dropped += 1,
+            kind @ (Urgency::Go | Urgency::Seek) => {
                 let seek = kind == Urgency::Seek;
-                if let Some(at) = seek_at.filter(|_| seek) {
-                    run[at] = patch;
-                } else if transport < OSC_PER_FRAME {
+                if let Some(place) = seek_at.filter(|_| seek) {
+                    run[place] = patch;
+                } else if transport < OSC_TRANSPORT_PER_FRAME {
                     transport += 1;
                     seek_at = seek.then_some(run.len());
                     run.push(patch);
@@ -101,8 +140,11 @@ fn take_for_frame(waiting: &mut VecDeque<ParamPatch>) -> (Vec<ParamPatch>, usize
             Urgency::Plain => waiting.push_back(patch),
         }
     }
-    if let Some(patch) = blackout {
-        run.insert(0, patch);
+    for first in [end_recording, blackout].into_iter().flatten() {
+        run.insert(0, first);
+    }
+    if dropped > 0 {
+        log::info!("OSC: {dropped} GO, Back or resume messages were stopped before they ran");
     }
     let mut extra = waiting.len().saturating_sub(OSC_WAITING_MAX);
     let let_go = extra;
@@ -233,13 +275,16 @@ impl Editor {
     /// Applies pending OSC patches directly (no undo: live control is not an edit).
     ///
     /// A blackout message runs first, in the frame it arrives, whatever else is waiting, and is
-    /// never let go. GO, Back, stop, pause, resume and seek run in the frame they arrive too, in
-    /// the order they were sent, at most `OSC_PER_FRAME`. Of the rest a frame runs as many; the
-    /// others wait, in order, for the next frames (see
+    /// never let go; so does what ends a recording. A stop or pause runs in the frame it arrives
+    /// too, and a GO or Back sent before it that has not run yet never does (see `take_for_frame`). GO,
+    /// Back, stop, pause, resume and seek do not wait behind the rest: a frame
+    /// runs `OSC_TRANSPORT_PER_FRAME` of them, in the order they were sent, and `OSC_PER_FRAME` of
+    /// the rest. The others wait, in order, for the next frames (see
     /// [`super::command_bus::CommandBus::osc_waiting`]). That bounds how many a frame runs, not
     /// how long they take. Past `OSC_WAITING_MAX` waiting, the oldest of those are let go.
     ///
-    /// A message lumap refuses is counted and answered (see `say_osc_refusals`).
+    /// A message lumap refuses is counted and answered (see `say_osc_refusals`). One that would
+    /// start a recording always is.
     pub fn poll_osc(&mut self) -> usize {
         let Some(osc) = &self.osc else { return 0 };
         let unread = osc.drain_refused();
@@ -272,6 +317,13 @@ impl Editor {
             &address,
             super::game_dev::value_text(&patch.value),
         );
+        // Here, where every OSC message passes, and not in `handle_control`: a MIDI button and
+        // the phone remote's Record button go through that too, and a person presses those.
+        if super::control::starts_a_recording(patch) {
+            let why = format!("{address} {RECORDING_NEEDS_A_PERSON}");
+            self.bus.osc_refused.note(&why);
+            return false;
+        }
         if address == "/screens/cover" {
             return match self.handle_osc_screens_cover(&patch.value, now) {
                 Ok(changed) => changed,
