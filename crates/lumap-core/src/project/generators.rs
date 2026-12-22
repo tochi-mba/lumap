@@ -117,6 +117,12 @@ impl GeneratorKind {
     #[must_use]
     pub fn dial(self) -> Option<Dial> {
         match self {
+            Self::ColoursYouMadeUp => Some(Dial {
+                label: "Staring time (12 to 30 s)",
+                range: (12.0, 30.0),
+                default: 8.0 / 18.0,
+                whole: true,
+            }),
             Self::Stars => Some(Dial {
                 label: "How many stars",
                 range: (0.0, 240.0),
@@ -169,7 +175,10 @@ impl GeneratorKind {
     /// from its beginning instead. A look named here must begin calmly.
     #[must_use]
     pub fn dial_sets_its_length(self) -> bool {
-        matches!(self, Self::WrittenInTheSteam | Self::TwoBirds)
+        matches!(
+            self,
+            Self::WrittenInTheSteam | Self::TwoBirds | Self::ColoursYouMadeUp
+        )
     }
 
     /// Whether the look has a beginning worth seeing again: Start again
@@ -179,7 +188,7 @@ impl GeneratorKind {
     pub fn has_beginning(self) -> bool {
         matches!(
             self,
-            Self::Blocks | Self::WebInTheCorner | Self::TwoBirds
+            Self::Blocks | Self::WebInTheCorner | Self::TwoBirds | Self::ColoursYouMadeUp
         )
     }
 
@@ -194,7 +203,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 70] = [
+    pub const ALL: [Self; 71] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -224,6 +233,7 @@ impl GeneratorKind {
         Self::LilacChaser,
         Self::Waterfall,
         Self::WheelsThatTurn,
+        Self::ColoursYouMadeUp,
         Self::Plasma,
         Self::Noise,
         Self::ColorCycle,
@@ -298,7 +308,8 @@ impl GeneratorKind {
             | Self::SteppingFeet
             | Self::LilacChaser
             | Self::Waterfall
-            | Self::WheelsThatTurn => GeneratorCategory::Illusions,
+            | Self::WheelsThatTurn
+            | Self::ColoursYouMadeUp => GeneratorCategory::Illusions,
             Self::Plasma
             | Self::Noise
             | Self::ColorCycle
@@ -373,6 +384,7 @@ impl GeneratorKind {
             Self::LilacChaser => "Lilac chaser",
             Self::Waterfall => "Waterfall drift",
             Self::WheelsThatTurn => "Wheels that turn",
+            Self::ColoursYouMadeUp => "Colours you made up",
             Self::Plasma => "Plasma",
             Self::Noise => "Noise",
             Self::ColorCycle => "Colour cycle",

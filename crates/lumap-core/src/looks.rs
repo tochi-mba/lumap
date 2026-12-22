@@ -432,6 +432,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Still wheels that seem to turn until you look straight at them. Film it: the film stands still.",
     },
     Look {
+        name: "Colours you made up",
+        kind: GeneratorKind::ColoursYouMadeUp,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: false,
+        blurb: "Stare at the dot. Then a grey picture turns to colour that is not there. For a plain pale wall.",
+    },
+    Look {
         name: "Edge chase",
         kind: GeneratorKind::EdgeChase,
         color: SIGNAL,

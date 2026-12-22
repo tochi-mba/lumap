@@ -450,3 +450,39 @@ fn a_door_with_no_wall_in_the_picture_is_refused_in_plain_words() {
     assert_eq!(state.editor.project.surfaces, before.surfaces);
     assert_eq!(state.editor.status, lumap_core::behind_door::sides::NOWHERE);
 }
+
+#[test]
+fn colours_you_made_up_goes_on_a_surface_and_can_be_started_again() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Colours you made up");
+    let id = "look-colours-you-made-up";
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    let own = find("Colours you made up").unwrap().source_kind();
+    assert_eq!(p.source(id).unwrap().kind, own);
+    // One undo takes it off the wall, and one redo puts it back.
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+    click(&mut h, "Redo");
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    // Its settings have its staring time and run it from its beginning.
+    h.state_mut().editor.selection = Selection::Source(id.into());
+    settle(&mut h);
+    assert!(h
+        .query_all_by_label("Staring time (12 to 30 s)")
+        .next()
+        .is_some());
+    click(&mut h, "Start again");
+    assert!(matches!(
+        h.state().editor.project.source(id).unwrap().kind,
+        SourceKind::Generator {
+            restart_token: 1,
+            ..
+        }
+    ));
+}

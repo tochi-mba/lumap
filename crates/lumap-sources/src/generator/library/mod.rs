@@ -2,6 +2,7 @@
 //! music's [`AudioPulse`] on a canvas of any shape. A new look adds its file, its `mod` line
 //! and its arm in [`render`] here, and nothing else in this folder's parent.
 
+mod colours_you_made_up;
 mod loudspeaker_door;
 mod mirror_ball_spots;
 mod the_lift;
@@ -31,6 +32,7 @@ pub(super) fn render(
         GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, None, None),
         GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, None),
         GeneratorKind::TwoBirds => two_birds::draw(t, c, color, pulse, None),
+        GeneratorKind::ColoursYouMadeUp => colours_you_made_up::draw(t, c, color, pulse, None),
         _ => return None,
     })
 }
@@ -51,6 +53,7 @@ pub(super) fn render_dialled(
         GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, dial, None),
         GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, dial),
         GeneratorKind::TwoBirds => two_birds::draw(t, c, color, pulse, dial),
+        GeneratorKind::ColoursYouMadeUp => colours_you_made_up::draw(t, c, color, pulse, dial),
         _ => return None,
     })
 }
