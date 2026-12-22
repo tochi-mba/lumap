@@ -6,7 +6,7 @@ as meant, and the count of brightenings below came from it. That says something 
 and nothing about this code.
 
 The second reading changed how more than twelve weights swing and how music is heard: where the text
-above *Second reading* and that section differ, that section holds.
+above *Second reading* and that section differ, that section holds, and *Third reading* over both.
 
 ## Files changed
 
@@ -39,7 +39,7 @@ No other `match` over `GeneratorKind` lacks a `_` arm.
 - `the_same_moment_and_music_draw_the_same_picture`
 - `a_weight_rings_as_it_passes_the_middle_and_a_beat_alone_does_nothing`
 - `no_place_brightens_more_than_three_times_a_second_at_any_speed`
-- `one_weight_more_leaves_every_other_where_it_swings`
+- `one_weight_more_leaves_every_other_as_it_is`
 - `music_that_comes_or_goes_at_once_is_no_flash_by_itself`
 - `dragging_the_dial_from_end_to_end_adds_no_flash`
 
@@ -235,3 +235,52 @@ and the bright weights are the look. **This change touches the shared flash tabl
 - How eighteen look in this new way has been seen by nobody.
 
 Verdict: ready for the proving lane, after the third reading of `set`, `swing` and the three new tests.
+
+## Third reading
+
+Read by a third agent. Nothing was built or run. The numbers come from a C stand-in written from the
+Rust line by line (bytes and dither included), not in the repository: every pixel, a rise being a
+tenth of full light, "crowded" a fourth rise of one pixel within a second.
+
+### Found and fixed (new logic, about 25 lines, in `set`)
+
+- **A dial drag still made fourth rises.** The second reading found none, but had not tried enough
+  moments. One sweep from 6 to 18 or back in a second, at the held speed, from 24 moments of the round,
+  192x192: 6 to 8 of the 24 had some, 7 pixels of 36864 at worst (22 of 65536 at 256x256). Far from
+  a flash of the picture, but against the rule for one place. The cause was a weight's *size*, which
+  still depended on its neighbours: it shrank when a new one came beside it and grew when that left.
+- Now a size does not depend on the count. The twelve keep the size they had, so the look as it comes
+  draws the same picture. A weight past the twelfth fills at most `ROOM` (0.8) of what the
+  twelve leave free. **What it changes to look at:** the extra ones are smaller the shorter they
+  hang, from 0.025 to 0.004 of the short side (the last is about a pixel from middle to edge at
+  256x256); it was 0.025 to 0.010. Under twelve, the shortest is a little smaller than before.
+- The same sweeps again: none, at speed 1.304, 1 and 0.3, up, down, and there and back. None either
+  at twenty steps a second back and forth without a rest, or with music stepping at random on every picture.
+- Tests: the one for one weight more now compares sizes too (it fails on the old `set`). The drag
+  test had started at a moment and size where the old drawing passed; it now starts at 90.5 s on
+  192x192, where the stand-in counted 6 with the old sizes and 0 now.
+
+### Checked and left
+
+- **The hold.** The fastest weight makes 23 swings in 30 s at every count from twelve; the extras stop
+  at 17.5. 3 / (3 x 23/30) = 1.304, so one swing a second. No crowded pixel over 62 s of the round
+  (the meeting at 60 included) with 6, 7, 11, 12, 13, 15 and 18 weights and loud music; at 30, 60 and 144
+  pictures a second; from 32x32 to 724x90, 512x128 and 128x512; with music stepping 4 and 8 times a
+  second and at random on every picture, at speeds 0.1, 0.3, 1 and 1.304.
+- **Why an arm and not a safe drawing.** How often a place is passed is the speed itself. Only weights
+  under a tenth of full light could go faster, and the bright weights are the look. `flashing.rs` says so.
+- **The seam.** `cycle` is `None` for this look, so nothing wraps it at 30 s and no beat lock moves it.
+  `swing` wraps at 60 s, where 12.5 to 17.5 swings in 30 s are whole numbers: 25 to 35.
+- **As a compiler.** The closure the second reading doubted is gone; no index or borrow of the list
+  is left in it. The rest agrees with `Canvas`, `Dial::value`, `apply_patch`, `source`, `configure` and
+  `frame` as declared. The pinned counts (64 kinds, 60 looks, the list of dials) agree.
+- **Tests.** The speed test can tell: 2125 crowded at 2.5 times the speed in the stand-in, over 10000
+  rises where it asks for 1000.
+
+### Still open
+
+- Nobody has seen thirteen to eighteen weights, and the smallest extras may be hard to see on a wall.
+- *Start again* by hand several times a second is held by nothing, as the second reading says.
+- `set` was changed again here, so its last lines have been read by nobody but their author.
+
+Verdict: ready for the proving lane by reading and by count, once someone has read the new lines of `set`.

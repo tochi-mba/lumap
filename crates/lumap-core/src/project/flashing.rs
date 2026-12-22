@@ -65,7 +65,9 @@ impl GeneratorKind {
             // bright and pass the same places over and over. Counted for one place. Each weight
             // has a path of its own and passes a place twice a swing; the fastest makes 23 swings
             // in 30 s, however many weights there are. At one swing a second a place may be lit
-            // up a third time within a second, and never a fourth.
+            // up a third time within a second, and never a fourth. Drawing it otherwise cannot do
+            // that: how often a place is passed is the speed itself, and only weights too dim to
+            // be a flash (a tenth of the light) could go faster.
             Self::PendulumWave => 3.0 * 23.0 / 30.0,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,

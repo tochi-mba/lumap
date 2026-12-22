@@ -25,9 +25,11 @@ const ROUND: f64 = 30.0;
 const FIRST: f64 = 12.0;
 /// How big a weight is, from its middle to its edge, in the square measure.
 const SIZE: f64 = 0.025;
-/// The most of the gap to the nearest other weight's arc one may fill on its side: under a half,
-/// so the arcs stay apart where the short ones hang close together.
+/// The most of the gap to the nearest other arc of the twelve one of them may fill on its side:
+/// under a half, so the arcs stay apart where the short ones hang close together.
 const FILL: f64 = 0.42;
+/// How much of the room the twelve leave between them a weight past the twelfth may fill.
+const ROOM: f64 = 0.8;
 /// How much is left dark between the furthest a weight goes and the picture's edge.
 const MARGIN: f64 = 0.03;
 /// The furthest a string leans, in radians.
@@ -75,10 +77,12 @@ fn tone(up: f64) -> [f64; 3] {
 
 /// The `count` weights of a set whose longest string is `longest`, longest first.
 ///
-/// How long a weight's string is and how it swings never depend on how many there are, so one
-/// more or one less leaves every other where it is. The twelve make 12 to 23 swings in a round;
-/// each past the twelfth hangs in the wide gaps between the long ones and makes half a swing
-/// more than the one above it.
+/// How long a weight's string is, how big it is and how it swings never depend on how many
+/// there are, so one more or one less lights no place but its own. (A size that made room for a
+/// new neighbour lit places at its edge a fourth time in a second.) Only the tints of the first
+/// twelve shift a little while there are fewer, to run from blue to amber whatever the count. The
+/// twelve make 12 to 23 swings in a round; each past the twelfth hangs in the wide gaps between
+/// the long ones, as big as they leave room for, and makes half a swing more than the one above.
 fn set(longest: f64, count: usize) -> Vec<Weight> {
     let mut swings: Vec<f64> = (0..count)
         .map(|i| {
@@ -93,21 +97,32 @@ fn set(longest: f64, count: usize) -> Vec<Weight> {
     // As the square of the time a swing takes, which is what a real one needs.
     let long = |swings: f64| longest * (FIRST / swings).powi(2);
     let most = (count.min(WEIGHTS) - 1) as f64;
-    let weight = |(i, &own): (usize, &f64)| {
-        // How far the arc of the weight at `j` is from this one's, if there is one.
-        let from = |j: usize| {
-            swings
-                .get(j)
-                .map_or(f64::INFINITY, |s| (long(*s) - long(own)).abs())
+    let shortest = FIRST + (WEIGHTS - 1) as f64;
+    // How big one of the twelve is: by the gap to the next shorter, which is its smaller one.
+    let whole = |swings: f64| {
+        let next = if swings < shortest {
+            swings + 1.0
+        } else {
+            swings - 1.0
         };
+        SIZE.min(FILL * (long(swings) - long(next)).abs())
+    };
+    let weight = |own: f64| {
+        // The room between the arc of this one and the edge of the one of the twelve at `other`.
+        let room = |other: f64| (long(own) - long(other)).abs() - whole(other);
+        let between = own.fract() > 0.0;
         Weight {
             long: long(own),
-            size: SIZE.min(FILL * from(i.wrapping_sub(1)).min(from(i + 1))),
+            size: if between {
+                SIZE.min(ROOM * room(own - 0.5).min(room(own + 0.5)))
+            } else {
+                whole(own)
+            },
             swings: own,
             color: tone((own - FIRST) / most),
         }
     };
-    swings.iter().enumerate().map(weight).collect()
+    swings.into_iter().map(weight).collect()
 }
 
 /// How far a weight making `swings` in a round is out at time `t`, from 1 (where it was let go)

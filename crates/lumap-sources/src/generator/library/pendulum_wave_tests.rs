@@ -177,14 +177,14 @@ fn the_dial_hangs_six_to_eighteen_weights_and_every_number_meets_again() {
 }
 
 #[test]
-fn one_weight_more_leaves_every_other_where_it_swings() {
-    let own = |count| -> Vec<(f64, f64)> {
+fn one_weight_more_leaves_every_other_as_it_is() {
+    let own = |count| -> Vec<(f64, f64, f64)> {
         let all = set(1.0, count);
         // No arc touches the next one's.
         for (a, b) in all.iter().zip(&all[1..]) {
             assert!(a.long - b.long > a.size + b.size, "{count} weights");
         }
-        all.iter().map(|w| (w.long, w.swings)).collect()
+        all.iter().map(|w| (w.long, w.size, w.swings)).collect()
     };
     for count in 7..=18 {
         let (fewer, more) = (own(count - 1), own(count));
@@ -353,8 +353,11 @@ fn no_place_brightens_more_than_three_times_a_second_at_any_speed() {
 fn dragging_the_dial_from_end_to_end_adds_no_flash() {
     // Minutes into a show, as fast as it goes: six weights to eighteen in a second, a second of
     // rest, and back in a second, a whole weight at a time as the slider moves.
-    let start = 107.0;
+    // This moment and size are ones where weights that shrink to make room for a new one were
+    // counted lighting a place a fourth time.
+    let start = 90.5;
     let mut g = running(start);
+    g.size = (192, 192);
     let mut seen = Vec::new();
     let (all, crowded) = rises(|t| {
         let along = if t < 2.0 { t } else { 3.0 - t };
