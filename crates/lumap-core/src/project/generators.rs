@@ -135,6 +135,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::UnderTheWallpaper => Some(Dial {
+                label: "Lump size, in cm on a door 80 cm wide",
+                range: (3.0, 12.0),
+                default: 1.0 / 3.0,
+                whole: false,
+            }),
             _ => None,
         }
     }
@@ -160,11 +166,14 @@ impl GeneratorKind {
     /// sunrise and sunset) when it is told one. Without it, it draws as it always did.
     #[must_use]
     pub fn knows_the_hour(self) -> bool {
-        matches!(self, Self::SunShafts | Self::WindowLight)
+        matches!(
+            self,
+            Self::SunShafts | Self::WindowLight | Self::UnderTheWallpaper
+        )
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -193,6 +202,7 @@ impl GeneratorKind {
         Self::SteppingFeet,
         Self::LilacChaser,
         Self::Waterfall,
+        Self::UnderTheWallpaper,
         Self::Plasma,
         Self::Noise,
         Self::ColorCycle,
@@ -260,7 +270,8 @@ impl GeneratorKind {
             | Self::KineticColumn
             | Self::SteppingFeet
             | Self::LilacChaser
-            | Self::Waterfall => GeneratorCategory::Illusions,
+            | Self::Waterfall
+            | Self::UnderTheWallpaper => GeneratorCategory::Illusions,
             Self::Plasma
             | Self::Noise
             | Self::ColorCycle
@@ -327,6 +338,7 @@ impl GeneratorKind {
             Self::SteppingFeet => "Stepping feet",
             Self::LilacChaser => "Lilac chaser",
             Self::Waterfall => "Waterfall drift",
+            Self::UnderTheWallpaper => "Under the wallpaper",
             Self::Plasma => "Plasma",
             Self::Noise => "Noise",
             Self::ColorCycle => "Colour cycle",

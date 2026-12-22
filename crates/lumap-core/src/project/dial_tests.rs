@@ -77,6 +77,7 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
     assert_eq!(
         dials,
         [
+            GeneratorKind::UnderTheWallpaper,
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
             GeneratorKind::WindowLight
@@ -122,6 +123,33 @@ fn the_window_light_holds_an_hour_or_follows_the_clock() {
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.0)));
     set(&mut p, "/source/look/dial", ParamValue::Number(0.75)).unwrap();
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.75)));
+}
+
+#[test]
+fn the_lump_under_the_wallpaper_is_3_to_12_cm_on_a_door() {
+    let kind_of = GeneratorKind::UnderTheWallpaper;
+    let d = kind_of.dial().unwrap();
+    assert_eq!(d.label, "Lump size, in cm on a door 80 cm wide");
+    // Unset it is the size of a mouse.
+    assert!((d.value(None) - 6.0).abs() < 1e-6, "{}", d.value(None));
+    assert_eq!(d.value(Some(0.0)), 3.0);
+    assert_eq!(d.value(Some(1.0)), 12.0);
+    assert!(kind_of.knows_the_hour() && !kind_of.has_beginning());
+    // Its size is no length of time, and no song sets its clock: neither may hurry it.
+    assert!(!kind_of.dial_sets_its_length());
+    assert_eq!(kind_of.cycle(), None);
+    // A file names it in snake case, and its dial is a live number.
+    let mut p = with_look("under_the_wallpaper");
+    assert!(matches!(
+        kind(&p),
+        SourceKind::Generator {
+            pattern: GeneratorKind::UnderTheWallpaper,
+            dial: None,
+            ..
+        }
+    ));
+    set(&mut p, "/source/look/dial", ParamValue::Number(1.0)).unwrap();
+    assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(1.0)));
 }
 
 #[test]

@@ -424,6 +424,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Flowing indigo ripples that pause beside an amber dot to trigger an upward motion aftereffect.",
     },
     Look {
+        name: "Under the wallpaper",
+        kind: GeneratorKind::UnderTheWallpaper,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: true,
+        blurb: "Something is running about under the paper. Best on a door, a panel or a wardrobe side; on an open wall it is a torn patch.",
+    },
+    Look {
         name: "Edge chase",
         kind: GeneratorKind::EdgeChase,
         color: SIGNAL,

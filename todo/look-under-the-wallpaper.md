@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/room_fields/mod.rs, crates/lumap-vision/src/room
 depends: []
 added: 2026-12-15
 ---
-
 Three brainstormers had this idea. Build it on one surface first; the room-wide one, which
 squeezes past the real door frame, is a setting of the same thing.
 
@@ -151,3 +150,7 @@ Split when taken.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, crew5): Written 2026-12-22, not built or run: see docs/plans/untested/look-under-the-wallpaper.md
+
+Note (2026-12-22, crew5): What is left here is part 2 of 'Split when taken' (the path keeps out of holes in the masks), dashing on the beat and stopping when the song stops, and the words. Part 3 is now its own task, room-lump-under-the-wallpaper.
