@@ -255,7 +255,7 @@ fn picture(ui: &mut egui::Ui, number: u64, seen: &ShotSeen) {
     let Some(image) = &seen.picture else {
         return;
     };
-    let id = egui::Id::new("lumap-test-shot");
+    let id = egui::Id::unique("lumap-test-shot");
     let kept = ui
         .ctx()
         .data(|d| d.get_temp::<(u64, egui::TextureHandle)>(id))

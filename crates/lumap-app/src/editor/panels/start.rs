@@ -143,7 +143,7 @@ pub fn start_page(
                             ui.add_space(16.0);
                         }
                         card(ui, |ui| {
-                            crate::editor::party::offer(ui, party_refused, actions)
+                            crate::editor::party::offer(ui, party_refused, actions);
                         });
                         ui.add_space(16.0);
                         let displays = displays_found(monitors, editor_monitor);

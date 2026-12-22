@@ -29,7 +29,7 @@ enum Asked {
 }
 
 fn asked_id() -> egui::Id {
-    egui::Id::new("notices-list-asked")
+    egui::Id::unique("notices-list-asked")
 }
 
 fn asked(ctx: &egui::Context) -> Option<Asked> {

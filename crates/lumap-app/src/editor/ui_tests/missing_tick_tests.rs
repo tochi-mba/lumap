@@ -198,7 +198,7 @@ fn the_selected_surface_is_copied_from_the_empty_canvas_and_pasted_there() {
     right_click_at(&mut h, at);
     assert!(greyed(&h, PASTE_HERE));
     assert!(!has(&h, "Copy the selected surface, to paste it here"));
-    h.key_press(egui::Key::Escape);
+    h.key_press(Key::Escape);
     settle(&mut h);
 
     h.state_mut().editor.select_surface("wall-left", false);

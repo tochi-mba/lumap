@@ -13,7 +13,7 @@ use lumap_core::soundtrack::{clock, Segment};
 use std::fmt::Write as _;
 
 /// How tall the row of blocks is: as tall as anything that is pressed.
-pub(super) const HEIGHT: f32 = TARGET;
+pub(in crate::editor) const HEIGHT: f32 = TARGET;
 /// Lists longer than this scroll in a box of their own.
 const LONG: usize = 16;
 

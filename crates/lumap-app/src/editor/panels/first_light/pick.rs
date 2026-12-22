@@ -119,7 +119,7 @@ fn chips(ui: &mut Ui, editor: &Editor, run: &Run, asked: &mut Vec<Asked>) {
     }
     ui.add_space(10.0);
     // A row is as wide as it was the frame before, so it can stand in the middle.
-    let id = ui.id().with("first-light-where");
+    let id = ui.scope_id().with("first-light-where");
     let was: f32 = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let lead = ((ui.available_width() - was) * 0.5).max(0.0);
     let gap = ui.spacing().item_spacing.x;
@@ -223,7 +223,7 @@ fn tile_button(
     on: bool,
     picture: Option<&egui::TextureHandle>,
 ) -> egui::Response {
-    let id = ui.id().with(("first-light-piece", piece.name()));
+    let id = ui.scope_id().with(("first-light-piece", piece.name()));
     let r = ui.interact(rect, id, egui::Sense::click());
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, piece.name()));
     let painter = ui.painter_at(rect);

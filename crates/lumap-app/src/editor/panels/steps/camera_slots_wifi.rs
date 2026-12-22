@@ -469,6 +469,7 @@ pub(super) fn edit_retest_row(
     }
 }
 
+#[allow(clippy::needless_pass_by_value)]
 fn apply_wifi_edit(
     ctx: &egui::Context,
     editor: &mut Editor,

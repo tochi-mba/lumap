@@ -114,7 +114,7 @@ fn the_check_does_not_call_a_stuck_camera_ready() {
 #[test]
 fn a_film_is_cut_only_by_what_its_own_camera_saw() {
     let (mut h, _fake, _dir) = show_step("camera beside the scan's (ui test)");
-    let at = |x: f64, y: f64| lumap_core::geom::Vec2::new(x, y);
+    let at = |x: f64, y: f64| Vec2::new(x, y);
     let editor = &mut h.state_mut().editor;
     let surface = &mut editor.project.surfaces[0];
     surface.output = "left".into();

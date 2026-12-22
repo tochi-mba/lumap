@@ -1,5 +1,6 @@
 use crate::editor::ui_tests::{click, harness, settle};
 use crate::editor::{Editor, MonitorInfo};
+use egui_kittest::kittest::Queryable;
 use lumap_core::project::{demo_project, DisplayIdentity, Placement};
 use lumap_sources::live_input::display_id::{Kind, Seen};
 

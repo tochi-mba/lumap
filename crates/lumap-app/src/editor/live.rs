@@ -702,6 +702,7 @@ impl LumapApp {
 
     /// The camera features' part of a frame: the lab, scans, the vision worker, live room
     /// content, and the camera picture panels asked for.
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
         // Before anything opens a camera: one lent to another app stays closed.
         self.lend_and_put_back();

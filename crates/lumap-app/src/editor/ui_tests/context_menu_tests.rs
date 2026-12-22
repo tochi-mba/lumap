@@ -199,7 +199,7 @@ fn a_surface_is_snapped_to_edges_from_its_menu_which_waits_for_a_scan() {
     right_click_at(&mut h, centre);
     let greyed = h.get_all_by_label(SNAP).last().unwrap();
     assert!(greyed.accesskit_node().is_disabled(), "nothing is scanned");
-    h.key_press(egui::Key::Escape);
+    h.key_press(Key::Escape);
     settle(&mut h);
 
     let rough = scan_with_rectangle(&mut h, 3);
