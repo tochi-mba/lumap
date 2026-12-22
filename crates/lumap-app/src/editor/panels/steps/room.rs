@@ -510,7 +510,7 @@ fn controller_paint_controls(ui: &mut egui::Ui, editor: &mut Editor) {
 /// thread of its own, so the content is black (or holds its last picture) meanwhile.
 fn camera_standby(ui: &mut egui::Ui, editor: &mut Editor, id: &str, device: &str) {
     let key = if device.is_empty() {
-        editor.project.camera.device.clone()
+        editor.project.camera.main_camera()
     } else {
         device.to_string()
     };

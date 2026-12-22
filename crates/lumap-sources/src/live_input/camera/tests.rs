@@ -555,6 +555,40 @@ fn camera_content_that_names_no_camera_shows_the_shows_camera_and_follows_it() {
 }
 
 #[test]
+fn camera_content_that_names_no_camera_shows_the_one_with_the_main_role() {
+    let (chosen, main) = (
+        "chosen before the roles (sources test)",
+        "with the main role (sources test)",
+    );
+    let seen_by_main = [0, 0, 30, 255];
+    let rig = Arc::new(FakeRig::new(vec![
+        FakeCamera::solid(chosen, 4, 2, [40, 0, 0, 255]),
+        FakeCamera::solid(main, 4, 2, seen_by_main),
+    ]));
+    let backend: Arc<dyn CameraBackend> = Arc::clone(&rig) as Arc<_>;
+    let mut show = show_with_camera("");
+    show.camera.device = chosen.into();
+    show.camera.views.push(lumap_core::project::CameraSlot {
+        id: "main".into(),
+        name: "Sofa".into(),
+        kind: lumap_core::project::CameraKind::Device {
+            device: main.into(),
+        },
+        role: lumap_core::project::CameraRole::Main,
+        view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
+        looks_at: None,
+    });
+    let (mut set, _) = SourceSet::open_with(&show, Path::new("."), &backend);
+    assert!(eventually(|| {
+        set.poll();
+        set.frame("cam")
+            .is_some_and(|f| f.pixel(0, 0) == seen_by_main)
+    }));
+    assert_eq!(rig.camera(0).opens(), 0, "a second answer was opened");
+}
+
+#[test]
 fn a_camera_that_ran_steadily_is_opened_again_at_once_and_one_that_keeps_dropping_waits() {
     use super::{Reopener, STEADY};
     let name = "camera that drops after a steady run (sources test)";

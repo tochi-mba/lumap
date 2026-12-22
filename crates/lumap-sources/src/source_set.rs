@@ -52,11 +52,11 @@ pub struct SourceSet {
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
 /// (the camera chosen in Setup). Still empty when the show has chosen none either, which opens
 /// the first camera the system lists.
-pub(crate) fn camera_shown<'a>(project: &'a Project, device: &'a str) -> &'a str {
+pub(crate) fn camera_shown(project: &Project, device: &str) -> String {
     if device.is_empty() {
-        &project.camera.device
+        project.camera.main_camera()
     } else {
-        device
+        device.to_string()
     }
 }
 
@@ -167,7 +167,7 @@ impl SourceCore {
             let same_cam = match &s.kind {
                 SourceKind::Camera { device } => {
                     self.cameras.get(&s.id).map(String::as_str)
-                        == Some(camera_shown(project, device))
+                        == Some(camera_shown(project, device).as_str())
                 }
                 _ => true,
             };
@@ -181,7 +181,7 @@ impl SourceCore {
                 cache.remove(&s.id);
             }
             if let SourceKind::Camera { device } = &s.kind {
-                let dev = camera_shown(project, device);
+                let dev: &str = &camera_shown(project, device);
                 self.cameras.insert(s.id.clone(), dev.to_string());
                 let src = live_input::camera::open_source_with(Arc::clone(cameras), dev);
                 self.sources.insert(s.id.clone(), src);
@@ -291,7 +291,7 @@ impl SourceCore {
     pub(crate) fn sync(&mut self, project: &Project, cache: &mut HashMap<String, Arc<Frame>>) {
         for s in &project.sources {
             if let SourceKind::Camera { device } = &s.kind {
-                let device = camera_shown(project, device);
+                let device: &str = &camera_shown(project, device);
                 if self.cameras.get(&s.id).is_some_and(|shown| shown != device) {
                     self.cameras.insert(s.id.clone(), device.to_string());
                     self.sources.insert(
