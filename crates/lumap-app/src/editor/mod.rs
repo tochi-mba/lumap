@@ -659,7 +659,12 @@ impl LumapApp {
     /// Carries out an action the user confirmed (or that needed no confirmation). False when it
     /// could not be done and the open show is still there.
     pub fn perform(&mut self, action: Pending) -> bool {
-        self.end_the_party();
+        if self.editor.party_on() {
+            // Whatever was decided was about the party's show. The one that waits behind it has
+            // edits of its own, which are asked about.
+            self.request(action);
+            return self.editor.pending.is_none() && !self.party.asks();
+        }
         match action {
             Pending::Close => {
                 self.leave_lights_on();

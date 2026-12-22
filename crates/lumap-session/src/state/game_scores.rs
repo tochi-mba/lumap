@@ -156,6 +156,11 @@ impl Editor {
         game.only_surfaces = kept.only_surfaces;
     }
 
+    /// Takes over what `old`, the editor this one replaces, has of them.
+    pub(super) fn adopt_game_settings(&mut self, old: &Self) {
+        self.restore_game_settings(&RoomGameSettings::of(&old.game));
+    }
+
     /// What is to be written down now, when it is not `kept` any more and has settled.
     pub fn game_settings_to_keep(
         &mut self,

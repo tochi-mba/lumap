@@ -420,3 +420,103 @@ fn another_show_ends_the_party_and_asks_about_my_own_unsaved_one() {
         "nothing of mine is dropped unasked"
     );
 }
+
+/// A party over my unsaved room, unlocked, with nothing changed in its show.
+fn unlocked_party() -> Harness<'static, LumapApp> {
+    let mut h = welcome(my_room());
+    click(&mut h, PARTY_NOW);
+    click(&mut h, PLAYING);
+    h.state_mut().editor.exit_show_mode();
+    assert!(h.state().editor.party_on() && !h.state().editor.dirty);
+    h
+}
+
+/// The party is over and my unsaved show is still there, asked about before `action`.
+fn asks_about_mine(app: &LumapApp, action: Pending) {
+    let e = &app.editor;
+    assert!(!e.party_on());
+    assert_eq!(e.project.name, MINE, "nothing of mine is dropped unasked");
+    assert!(e.dirty && e.history.can_undo());
+    assert_eq!(e.pending, Some(action));
+}
+
+#[test]
+fn a_playlist_started_in_a_party_ends_it_and_asks_about_my_own_show() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("a.lumap.toml");
+    demo_project().save(&show).unwrap();
+    for live in [false, true] {
+        let mut h = unlocked_party();
+        let app = h.state_mut();
+        if live {
+            app.editor.enter_show_mode();
+        }
+        let entry = lumap_core::playlist::PlaylistEntry::new(show.display().to_string());
+        app.panels.playlist.playlist.add_entry(entry);
+        let play = crate::editor::playlist::PlaylistAction::PlayFrom(0);
+        app.run_playlist_action(play, Instant::now());
+        asks_about_mine(app, Pending::Playlist(0));
+        assert!(!app.panels.playlist.phase.is_active());
+    }
+}
+
+#[test]
+fn a_blank_show_from_the_home_page_in_a_party_asks_about_my_own_show() {
+    let _settings = settings_guard();
+    let mut h = unlocked_party();
+    let ctx = h.ctx.clone();
+    let actions = crate::editor::panels::Actions {
+        new_blank: true,
+        ..Default::default()
+    };
+    h.state_mut().run_actions(actions, &ctx);
+    asks_about_mine(h.state(), Pending::New);
+
+    // Nor does an action that was decided about the party's show skip the question.
+    let mut h = unlocked_party();
+    assert!(!h.state_mut().perform(Pending::New));
+    asks_about_mine(h.state(), Pending::New);
+}
+
+#[test]
+fn nothing_installs_during_a_party_also_with_the_editor_unlocked() {
+    let _settings = settings_guard();
+    let mut h = unlocked_party();
+    let app = h.state_mut();
+    app.editor.open_outputs.clear();
+    let refused =
+        |app: &LumapApp| crate::update::flow::install_refusal(app.update_moment(Instant::now()));
+    assert!(refused(app).is_some());
+    app.end_the_party();
+    app.editor.open_outputs.clear();
+    assert!(refused(app).is_none());
+}
+
+#[test]
+fn the_co_pilots_undo_stays_with_the_show_it_changed() {
+    let _settings = settings_guard();
+    let mut h = welcome(my_room());
+    let edit = |label: &str| lumap_session::assistant_bus::AssistantEdit {
+        label: label.into(),
+        before: Arc::new(demo_project()),
+        after: Arc::new(demo_project()),
+    };
+    h.state_mut().live.assistant.ledger = vec![edit("mine")];
+    click(&mut h, PARTY_NOW);
+    click(&mut h, PLAYING);
+    let app = h.state_mut();
+    assert!(app.live.assistant.ledger.is_empty());
+    app.live.assistant.ledger.push(edit("the party's"));
+    app.live.assistant.running = true;
+    app.end_the_party();
+    assert!(!app.live.assistant.running, "it was at work on the party");
+    let left: Vec<&str> = app
+        .live
+        .assistant
+        .ledger
+        .iter()
+        .map(|e| e.label.as_str())
+        .collect();
+    assert_eq!(left, ["mine"]);
+}

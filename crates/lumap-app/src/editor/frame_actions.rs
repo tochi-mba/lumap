@@ -630,7 +630,9 @@ impl LumapApp {
             self.run_playlist_action(playlist_action, Instant::now());
         }
         if actions.new_blank {
-            if self.editor.dirty {
+            // The show that waits behind a party is the one that goes.
+            self.end_the_party();
+            if self.editor.dirty || self.party.asks() {
                 self.panels.leave_home_after_pending = true;
                 self.request(Pending::New);
             } else {

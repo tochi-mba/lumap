@@ -115,6 +115,11 @@ impl LumapApp {
             PlaylistAction::Remove(i) => self.take_off_playlist(i, now),
             PlaylistAction::MoveUp(i) => self.move_in_playlist(i, false),
             PlaylistAction::MoveDown(i) => self.move_in_playlist(i, true),
+            // The party ends first, as for any other show, and the show that waits behind it is
+            // the one that is asked about.
+            PlaylistAction::PlayFrom(i) if self.editor.party_on() => {
+                self.request(Pending::Playlist(i));
+            }
             PlaylistAction::PlayFrom(i) => {
                 // Asked once, when a person starts it: between its shows nobody may be there.
                 let first = !self.panels.playlist.phase.is_active() && !self.editor.show_mode;

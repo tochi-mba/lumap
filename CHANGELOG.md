@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.
 - Camera content follows the show's main camera; the button that stops a phone, the choices after a web page fails and the whole Menu stay in reach; the candle-coloured light is now called Candle glow.
 - Wire cube can no longer flash more than three times a second, and moving the camera right after a scan no longer loses the move.
 - Open lumap for the first time and press **Light up my wall**: it lights your projector, looks at the wall through your camera and saves a show, one question a page.
