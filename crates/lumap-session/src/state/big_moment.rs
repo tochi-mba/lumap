@@ -195,20 +195,29 @@ impl Editor {
         Ok(!moment.busy)
     }
 
+    /// Why nothing on the wall can be asked for its big moment at `now`; `None` when something
+    /// can, also while it still does its last one.
+    #[must_use]
+    pub fn every_moment_refused(&self, now: Instant) -> Option<&'static str> {
+        if !self.moments_on_the_wall(now).is_empty() {
+            None
+        } else if self.project.blackout {
+            Some("The wall is blacked out. End the blackout first.")
+        } else {
+            Some("No room effect on the wall has a big moment to ask for.")
+        }
+    }
+
     /// Asks every room effect on the wall for its big moment, all at the same instant. True
     /// when one is on its way, false when all of them still do their last. Fails with a
     /// sentence when no effect on the wall has one.
     pub fn call_every_moment(&mut self, now: Instant) -> Result<bool, String> {
-        let on_the_wall = self.moments_on_the_wall(now);
-        if on_the_wall.is_empty() {
-            return Err(if self.project.blackout {
-                "The wall is blacked out. End the blackout first.".into()
-            } else {
-                "No room effect on the wall has a big moment to ask for.".into()
-            });
+        if let Some(why) = self.every_moment_refused(now) {
+            return Err(why.into());
         }
         let at = self.moments.turn(now);
-        let ready: Vec<String> = on_the_wall
+        let ready: Vec<String> = self
+            .moments_on_the_wall(now)
             .into_iter()
             .filter(|m| !m.busy)
             .map(|m| m.id)

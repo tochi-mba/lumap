@@ -141,6 +141,7 @@ fn a_press_nobody_would_see_says_why() {
     });
     assert!(e.call_moment("arcs", now).unwrap_err().contains("blacked"));
     assert!(e.call_every_moment(now).unwrap_err().contains("blacked"));
+    assert!(e.every_moment_refused(now).unwrap().contains("blacked"));
     e.edit(|p| {
         p.blackout = false;
         let s = p.sources.iter_mut().find(|s| s.id == "arcs").unwrap();
@@ -149,6 +150,9 @@ fn a_press_nobody_would_see_says_why() {
         }
     });
     assert!(e.call_moment("arcs", now).unwrap_err().contains("speed 0"));
+    let nothing = "No room effect on the wall has a big moment to ask for.";
+    assert_eq!(e.every_moment_refused(now), Some(nothing));
+    assert_eq!(e.call_every_moment(now), Err(nothing.into()));
     assert_eq!(
         e.moments.asked_at("arcs"),
         None,

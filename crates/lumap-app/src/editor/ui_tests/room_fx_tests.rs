@@ -312,3 +312,63 @@ fn a_live_show_has_the_big_moments_and_the_key() {
     assert!(h.state().editor.moments.asked_at(&arcs).is_some());
     assert!(h.state().editor.show_mode);
 }
+
+/// Opens `Ctrl+K`, types "moment" and presses Enter on the first line.
+fn moment_from_the_palette(h: &mut Harness<'static, LumapApp>) {
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    settle(h);
+    assert!(h.state().panels.palette.open);
+    h.event(egui::Event::Text("moment".into()));
+    settle(h);
+    assert_eq!(h.state().panels.palette.query, "moment");
+    h.key_press(Key::Enter);
+    settle(h);
+}
+
+/// The palette still stands there and says `why`; `Escape` closes it.
+fn the_palette_says(h: &mut Harness<'static, LumapApp>, why: &str) {
+    assert!(h.state().panels.palette.open, "nothing was fired");
+    assert!(h.query_by_label(why).is_some(), "{why}");
+    h.key_press(Key::Escape);
+    settle(h);
+    assert!(!h.state().panels.palette.open);
+}
+
+#[test]
+fn ctrl_k_finds_the_big_moment_and_fires_it_or_says_why_not() {
+    use lumap_session::state::big_moment::Asked;
+    use std::time::{Duration, Instant};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let arcs = h.state_mut().editor.add_source(room(RoomEffect::RoomArcs));
+    h.state_mut().editor.selection = Selection::None;
+    settle(&mut h);
+    moment_from_the_palette(&mut h);
+    let nothing = "No room effect on the wall has a big moment to ask for.";
+    the_palette_says(&mut h, nothing);
+
+    on_a_wall(&mut h, &arcs);
+    assert!(h.state_mut().editor.edit(|p| p.blackout = true));
+    moment_from_the_palette(&mut h);
+    the_palette_says(&mut h, "The wall is blacked out. End the blackout first.");
+    assert_eq!(h.state().editor.moments.asked_at(&arcs), None);
+
+    assert!(h.state_mut().editor.edit(|p| p.blackout = false));
+    let steps = h.state().editor.history.undo_len();
+    moment_from_the_palette(&mut h);
+    let editor = &h.state().editor;
+    assert!(!h.state().panels.palette.open);
+    assert!(editor.moments.asked_at(&arcs).is_some());
+    assert_eq!(editor.history.undo_len(), steps, "nothing to undo");
+    assert_eq!(editor.status, "The big moment is on its way.");
+
+    // While the wall does it, it is not asked again. The moment is put a minute ahead, so that
+    // a slow machine cannot outlast it.
+    let editor = &mut h.state_mut().editor;
+    editor.moments = Asked::default();
+    editor.press_moment(None, Instant::now() + Duration::from_secs(60));
+    let asked = editor.moments.asked_at(&arcs);
+    moment_from_the_palette(&mut h);
+    the_palette_says(&mut h, "It is happening now. Press again when it is over.");
+    assert_eq!(h.state().editor.moments.asked_at(&arcs), asked);
+}

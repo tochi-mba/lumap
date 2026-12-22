@@ -73,6 +73,7 @@ enum CommandOp {
     OpenSaveSpot,
     GoLive,
     PartyNow,
+    BigMoment,
     ToggleProjectors,
     ToggleWallSim,
     WallSimToggleHost,
@@ -379,6 +380,7 @@ fn collect_items(
     let no_redo = (!editor.history.can_redo()).then(|| super::shell::NOTHING_TO_REDO.into());
     let not_held = (!editor.stage.wall_held).then(|| "Press Hold the wall first".into());
     let no_party = editor.party_refused().map(Into::into);
+    let no_moment = super::steps::room::moment::every_refused(ctx, editor).map(Into::into);
     let no_game = (!editor.builtin_game_active()).then(|| "No room game is running".into());
     macro_rules! actions {
         ($($lbl:expr, $kw:expr, $sc:expr, $off:expr => $op:expr;)*) => {
@@ -400,6 +402,7 @@ fn collect_items(
         super::first_light::words::START, "first light guided first run new show projector", None, None => CommandOp::FirstLight;
         "Go live (Show Mode)", "go live show mode", Some("F10"), no_out.clone() => GoLive;
         crate::editor::party::PARTY_NOW, "party now dance music guests", None, no_party => CommandOp::PartyNow;
+        super::steps::room::moment::NOW, "every room effect on the wall", Some("E"), no_moment => CommandOp::BigMoment;
         "Flash the names", "identify projectors flash names", Some("I"), no_out => Bus(C::Identify);
         "Send to the wall", "send to the wall push canvas edits held", None, not_held => Bus(C::PushToWall);
         "Practice wall: Pop out / dock", "wall sim pop out dock mini window", None, None => WallSimToggleHost;
@@ -693,6 +696,7 @@ fn execute_action(
         CommandOp::ApplyRoomEffect(effect) => actions.quick_room_effect = Some(*effect),
         CommandOp::RescanDisplays => actions.rescan_displays = true,
         CommandOp::PartyNow => actions.party = true,
+        CommandOp::BigMoment => editor.press_moment(None, std::time::Instant::now()),
         CommandOp::OrderSelected { forward, extreme } => {
             apply_order_selected(editor, *forward, *extreme);
         }
@@ -832,11 +836,11 @@ pub fn palette_modal(
                                                         ui, editor, step, aim, wants,
                                                     );
                                                 } else if let Some(reason) = disabled {
-                                                    ui.label(
-                                                        RichText::new(reason)
-                                                            .small()
-                                                            .color(crate::theme::MUTED),
-                                                    );
+                                                    // A long one takes a second line.
+                                                    let reason = RichText::new(reason)
+                                                        .small()
+                                                        .color(crate::theme::MUTED);
+                                                    ui.add(egui::Label::new(reason).wrap());
                                                 } else if let Some(hint) = item.action_hint {
                                                     ui.label(
                                                         RichText::new(hint)

@@ -168,6 +168,7 @@ within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent ov
 | From | How |
 |---|---|
 | The keyboard | `E` asks every room effect on the wall, also while the show is live |
+| The command list | `Ctrl+K`, type "moment", `Enter`: the same as `E`, or the reason it cannot do it now. Not while the show is live |
 | A live show | **Big moments** in the console on the right |
 | The phone | *Big moment now* on the Room tab, or on the Show tab of a *Show operator* link. A guest's link does not have it |
 | MIDI | *MIDI* beside the button, then press the control you want |

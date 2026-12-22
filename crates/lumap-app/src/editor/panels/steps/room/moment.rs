@@ -1,7 +1,7 @@
 //! *Big moment now*: the button that makes a room effect do the thing that makes people look
-//! up, in the effect's own controls and in the console of a live show. What it does, and when
-//! it may not, is [`crate::editor::state::big_moment`]'s; an effect with no such moment has no
-//! button.
+//! up, in the effect's own controls and in the console of a live show; `Ctrl+K` lists it too.
+//! What it does, and when it may not, is [`crate::editor::state::big_moment`]'s; an effect with
+//! no such moment has no button.
 
 use crate::editor::panels::midi_learn_button;
 use crate::editor::state::big_moment::{address, Moment};
@@ -25,10 +25,23 @@ fn why_not(moment: &Moment) -> Option<&'static str> {
 }
 
 /// Draws again soon while something happens, so that the button comes back by itself.
-fn watch(ui: &egui::Ui, busy: bool) {
+fn watch(ctx: &egui::Context, busy: bool) {
     if busy {
-        ui.ctx().request_repaint_after(Duration::from_millis(100));
+        ctx.request_repaint_after(Duration::from_millis(100));
     }
+}
+
+/// Why every effect on the wall cannot be asked now, for the line in `Ctrl+K`: what the `E` key
+/// would say, or that the wall does it already.
+#[must_use]
+pub fn every_refused(ctx: &egui::Context, editor: &Editor) -> Option<&'static str> {
+    let now = Instant::now();
+    if let Some(why) = editor.every_moment_refused(now) {
+        return Some(why);
+    }
+    let busy = editor.moments_on_the_wall(now).iter().all(|m| m.busy);
+    watch(ctx, busy);
+    busy.then_some(WAITS)
 }
 
 /// The button of source `id`, with what will happen on the wall. Nothing for an effect that has
@@ -38,7 +51,7 @@ pub(super) fn button(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
     let Some(moment) = editor.moment(id, now) else {
         return;
     };
-    watch(ui, moment.busy);
+    watch(ui.ctx(), moment.busy);
     let why = why_not(&moment);
     let to = address(id);
     ui.horizontal(|ui| {
@@ -69,7 +82,7 @@ pub fn live(ui: &mut egui::Ui, editor: &mut Editor) {
     if moments.is_empty() {
         return;
     }
-    watch(ui, moments.iter().any(|m| m.busy));
+    watch(ui.ctx(), moments.iter().any(|m| m.busy));
     crate::theme::section_header(ui, "Big moments");
     for moment in &moments {
         let r = ui
