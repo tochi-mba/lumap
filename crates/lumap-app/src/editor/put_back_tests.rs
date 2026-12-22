@@ -206,10 +206,11 @@ impl Rig {
     }
 
     /// Ticks until the put-back asked for has ended (the solve runs on a thread: real time
-    /// is given to it).
+    /// is given to it). The limit only ends a put-back that hangs: unoptimised and measured for
+    /// coverage, on a machine shared with three other heavy tests, one solve has passed a minute.
     fn run(&mut self) {
         let t0 = Instant::now();
-        let deadline = t0 + Duration::from_mins(1);
+        let deadline = t0 + Duration::from_mins(5);
         let mut step = 0u64;
         while Instant::now() < deadline {
             self.look();
