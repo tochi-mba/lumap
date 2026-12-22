@@ -871,8 +871,9 @@ impl Editor {
     }
 
     /// Live room audio features (`beat`, `energy`, `bands`) for Vision OSC streaming: lumap's
-    /// own sound while it plays, else, with the show's `outside_music` switch on, the music of
-    /// another program as [`Editor::hear_music`] last heard it.
+    /// own sound while it plays, else, once a person here has said yes to it
+    /// ([`Editor::send_heard_music`]), the music of another program as [`Editor::hear_music`]
+    /// last heard it.
     #[must_use]
     pub fn live_audio_features(&self) -> LiveAudioFeatures {
         if let Some(heard) = self.outside_audio_features() {
@@ -885,14 +886,14 @@ impl Editor {
     }
 
     /// What another program plays, for a game; `None` while lumap's own sound has the room or
-    /// the show does not listen to other programs. An app that blocks being heard gives no
+    /// nobody here has let it go to the game. An app that blocks being heard gives no
     /// beat, since one guessed from its level alone could be wrong.
     fn outside_audio_features(&self) -> Option<LiveAudioFeatures> {
         let j = &self.jukebox;
         // A song in a quiet passage still has the room; one that is held does not.
         let own = (j.playing() && !j.paused())
             || crate::pulse::own_sounding([j.levels(), self.ambient_sound.levels()]);
-        if own || !self.project.outside_music {
+        if own || !self.sends_heard_music() {
             return None;
         }
         let pulse = self.sources.audio_pulse().clamped();

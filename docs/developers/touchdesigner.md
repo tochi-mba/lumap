@@ -75,8 +75,8 @@ Places run from 0 to 1, from the left and from the bottom, as TouchDesigner coun
 
 | Channels | What they say | What lumap needs |
 |---|---|---|
-| `beat` | 1 on the beat, then down to 0 in a quarter of a second | A song of the show plays, and lumap [has listened to it](../perform/show-maker.md). Or another program plays music, and *React to any music this computer plays* is on |
-| `energy`, `low`, `mid`, `high` | How loud it is: all of it, then the low, middle and high notes | A song of the show or the ambient sound plays, or another program's music with that switch on |
+| `beat` | 1 on the beat, then down to 0 in a quarter of a second | A song of the show plays, and lumap [has listened to it](../perform/show-maker.md). Or another program plays music, and you pressed *Listen to other programs* under *For game developers* since you opened the show |
+| `energy`, `low`, `mid`, `high` | How loud it is: all of it, then the low, middle and high notes | A song of the show or the ambient sound plays, or another program's music after that press |
 | `heard` | 1 while that sound is another program's, whose beats are less sure; 0 for lumap's own | The same |
 | `player1_here`, `player1_stick_x`, `player1_stick_y`, `player1_press`, `player1_r`, `player1_g`, `player1_b` | The controller in seat 1: its left stick from -1 to 1, its Cross (A) and its colour | A controller with a [player's seat](../interactive/players.md) |
 | `pointer0_x`, `pointer0_y`, `pointer0_aiming`, `pointer0_trigger` | Where the first controller points | A controller that can feel how it is turned |

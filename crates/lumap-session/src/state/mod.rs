@@ -812,6 +812,7 @@ pub mod game_players;
 pub mod game_scores;
 pub mod groups;
 pub mod hands;
+mod heard_for_games;
 pub mod keep;
 pub mod lamp_glow;
 pub mod lamp_placing;

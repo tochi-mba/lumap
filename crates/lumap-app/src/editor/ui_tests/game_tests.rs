@@ -4,7 +4,7 @@ use crate::editor::panels::steps::game::{
     CONNECT_OWN_GAME, DEV_SECTION, SPOUT_TOGGLE, STREAM_VISION,
 };
 use crate::editor::panels::steps::game_dev_ui::{
-    AUTO_SYNC, CLEAR_MONITOR, HEAR_OTHERS, OSC_MONITOR,
+    AUTO_SYNC, CLEAR_MONITOR, HEAR_OTHERS, OSC_MONITOR, STOP_HEAR_OTHERS,
 };
 use crate::editor::panels::steps::game_kit::{
     role_label, GAME_KIT, KIT_CLOSE, KIT_DEPTH, KIT_EXPORT, KIT_HDRP, KIT_PHOTO, KIT_PHOTO_ASK,
@@ -129,8 +129,15 @@ fn the_developers_fold_turns_on_the_beat_of_other_programs_and_says_when_one_blo
         click(&mut h, DEV_SECTION);
     }
     assert!(h.query_by_label_contains(SONGS_ONLY).is_some());
+    assert!(
+        h.query_by_label_contains("gets the beat and loudness of what this computer plays")
+            .is_some(),
+        "it says what a press does"
+    );
+    assert!(!h.state().editor.sends_heard_music());
     click(&mut h, HEAR_OTHERS);
     assert!(h.state().editor.project.outside_music);
+    assert!(h.state().editor.sends_heard_music());
     // From here a fake stands in for the computer's sound. (Put in before the press, the frames
     // with the switch off would close it.)
     let sound = FakeSystemSound::new(48_000);
@@ -147,6 +154,17 @@ fn the_developers_fold_turns_on_the_beat_of_other_programs_and_says_when_one_blo
     h.state_mut().editor.hear_music(std::time::Instant::now());
     settle(&mut h);
     assert!(h.query_by_label_contains(BLOCKED).is_some());
+
+    // It can be stopped here, and says where it would go when the game is somewhere else.
+    click(&mut h, STOP_HEAR_OTHERS);
+    assert!(!h.state().editor.sends_heard_music());
+    assert!(h.state().editor.project.outside_music, "the looks go on");
+    assert!(h.query_by_label(STOP_HEAR_OTHERS).is_none());
+    h.state_mut().editor.project.game.osc_host = "192.0.2.7".into();
+    settle(&mut h);
+    assert!(h
+        .query_by_label_contains("on another computer, so they go there: 192.0.2.7")
+        .is_some());
 }
 
 #[test]

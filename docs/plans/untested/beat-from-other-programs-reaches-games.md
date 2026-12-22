@@ -66,7 +66,7 @@ Written 2026-12-22. Not built, not run.
 
 ## Changelog line
 
-- A game now gets the beat and loudness of music another program plays, such as Spotify, when lumap listens to it, and is told that the beat is a heard one.
+- A game now gets the beat and loudness of music another program plays, such as Spotify, once you press *Listen to other programs* for it, and is told that the beat is a heard one. lumap asks for that press again every time you open a show.
 
 ## Second reading
 
@@ -132,3 +132,67 @@ list; the words belong with the reworked change, so they were not edited here.
 - The new UI test opens the real system listener for a moment before the fake takes its place.
 
 Verdict: send back (a show file, OSC, the full phone remote or MCP can make the beat and loudness of other programs leave lumap with nobody at the computer having switched it on)
+
+## Rework after the second reading
+
+Written 2026-12-22. Not built, not run. Where this section and the ones above differ, this one is
+what the code does.
+
+What is heard from other programs goes to a game only after a person here pressed **Listen to other
+programs** in this run of lumap.
+
+- `crates/lumap-session/src/state/heard_for_games.rs` (new): `sends_heard_music`,
+  `send_heard_music`, `stop_sending_heard_music`, `game_on_another_computer`. The yes is
+  `GameDev::heard_yes` (`state/game_dev.rs`): in no file, with no parameter address.
+- `state/game.rs`: `outside_audio_features` asks for that yes, not for `outside_music` alone.
+  Without it `live_audio_features` answers as it did before the first commit.
+- The yes is over when an editor takes another's place (`adopt_services` in `state/control.rs`: open,
+  new, demo, playlist, first light, the party both ways), when a draft is brought back
+  (`consents_from_draft` in `state/consent_keep.rs`) and when lumap stops listening (`hear_music` in
+  `state/editor_ops.rs`). It is for one address and port: a show that then names another place needs
+  another yes. A game on another computer needs `game_messages_may_go` as well, as before.
+- `panels/steps/game_dev_ui.rs`: the words above the button say what a press sends, and name the
+  other computer when there is one. While it is on, the fold says so and has **Stop sending what
+  other programs play**, which works while the show is live too. The press goes through
+  `refuse_all_but_a_person`, the check the show's own questions use, so the lab is told no and a phone
+  that has the pointer is too.
+- `panels/steps/soundtrack.rs` and `docs/perform/music.md`: the lead's words, with "only after you
+  press" added, because the music card's switch alone sends nothing.
+- `docs/developers/game-kit.md`, `unity.md`, `touchdesigner.md`.
+
+Tests:
+
+- `a_show_that_listens_gives_a_game_nothing_heard_until_a_person_says_yes`
+- `a_draft_brought_back_needs_a_yes_of_its_own`
+- `no_controller_rule_or_assistant_can_send_what_is_heard`
+- `the_yes_ends_with_listening_and_counts_for_one_place_only`
+  - `cargo nextest run -p lumap-session heard_for_games`
+- `a_sent_show_sends_a_game_nothing_of_other_programs_before_a_yes`
+  - `cargo nextest run -p lumap-app a_sent_show_sends_a_game_nothing`
+- `the_lab_cannot_let_a_game_have_what_other_programs_play`
+  - `cargo nextest run -p lumap-app the_lab_cannot_let_a_game_have`
+- Changed to give the yes first: the four of the first commit, by the same names.
+
+To check by hand:
+
+- The fold with Game Mode on and music in a browser: nothing under `/lumap/stage/audio/` in the OSC
+  monitor until the button is pressed, then `heard 1`; zeros once after *Stop*.
+- Ticking only the music card's switch sends nothing.
+- Opening the same show again: the button is back.
+
+Least sure of:
+
+- The lab test finds the button in the lab's tree after it scrolled into view, and nothing else holds
+  the lab's click up (the person's last press is set to a minute ago for that).
+- An assistant that works the computer through the system's own mouse is not told from a person by
+  any control in lumap.
+
+Needed in held files:
+
+- `state/private_here/addresses.rs`: the question about another computer says "where the camera sees
+  people and hands, and what the controllers do". It should name the sound too, for example "and,
+  if you press Listen to other programs, the beat and loudness of what this computer plays". Nothing
+  is sent on that yes alone, so this is only about words.
+- `docs/ordinary-names.txt` may need `Stop sending what other programs play` too.
+- `lab/plugin.rs` (not held): `ONLY_A_PERSON` tells the lab to press *Ask me later*, which is not
+  there for this button. It was left, since other controls share it.

@@ -169,6 +169,9 @@ pub struct GameDev {
     pub synced: Option<String>,
     /// When auto-sync may look again.
     pub next_sync: Option<Instant>,
+    /// Where a person here let the beat and loudness of other programs go, in this run only
+    /// (see `heard_for_games.rs`). Never saved.
+    pub(super) heard_yes: Option<(String, u16)>,
     /// The game message last refused and why, until the command bus answers with it.
     pub(crate) said_no: Option<(String, String)>,
 }

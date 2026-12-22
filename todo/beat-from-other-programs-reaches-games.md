@@ -56,3 +56,5 @@ Size: one change.
 - CHANGELOG.md if a person would notice; the page that describes it.
 
 Note (2026-12-22, w4/game-kit-carries-depth-and-photo): Written 2026-12-22, not built or run: see docs/plans/untested/beat-from-other-programs-reaches-games.md. Two things above are not so: room_stage.rs sends nothing to engines (it is a drawn room for tests), and stage_kit/mod.rs holds no beat; the sender is live_audio_features in state/game.rs and emit_stage_audio in the app's live_camera_osc.rs. Left: the delay of heard beats is not measured.
+
+Note (2026-12-22, crew4-beat-from-other-programs-reaches-games): Reworked 2026-12-22 after the second reading, not built or run: what is heard goes to a game only after a press on Listen to other programs in this run of lumap. See docs/plans/untested/beat-from-other-programs-reaches-games.md.

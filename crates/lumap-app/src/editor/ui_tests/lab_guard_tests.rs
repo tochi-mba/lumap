@@ -426,6 +426,53 @@ fn the_lab_cannot_answer_what_a_show_asks_the_person() {
     assert_eq!(calls[0].say, lumap_session::state::private_here::Say::Yes);
 }
 
+/// Presses `label` as the lab does; the answer must be that only a person may.
+fn only_a_person_may(h: &mut Ui, label: &str) {
+    let press = UiEvent::Click {
+        label: label.into(),
+        nth: None,
+    };
+    match ask_patiently(h, LabRequest::UiInput(press)) {
+        Reply::Error(403, why) => assert_eq!(why, plugin::ONLY_A_PERSON),
+        other => panic!("{label} answered {other:?}"),
+    }
+}
+
+#[test]
+fn the_lab_cannot_let_a_game_have_what_other_programs_play() {
+    use crate::editor::panels::steps::game::DEV_SECTION;
+    use crate::editor::panels::steps::game_dev_ui::HEAR_OTHERS;
+    use lumap_sources::live_input::now_playing::{Direct, FakeMedia, MediaReading};
+    let _settings = super::settings_guard();
+    let mut h = lab(Editor::new(demo_project(), None));
+    assert!(h.state_mut().editor.set_outside_music(true));
+    let quiet = std::sync::Arc::new(FakeMedia::new(MediaReading::default()));
+    let editor = &mut h.state_mut().editor;
+    editor
+        .sources
+        .listen_outside_with(Box::new(Direct::new(quiet)));
+    super::workspace(&mut h, "Interactive");
+    if h.query_by_label(HEAR_OTHERS).is_none() {
+        super::click(&mut h, DEV_SECTION);
+    }
+    h.get_by_label(HEAR_OTHERS).scroll_to_me();
+    h.run_steps(30);
+    person(&h, |p| {
+        p.person_at = ago(60);
+        p.pressed_at = ago(60);
+    });
+    assert!(matches!(
+        ask_patiently(&mut h, LabRequest::UiTree),
+        Reply::Json(_)
+    ));
+    only_a_person_may(&mut h, HEAR_OTHERS);
+    assert!(!h.state().editor.sends_heard_music());
+
+    // A person's own press on the same button is a yes.
+    super::click(&mut h, HEAR_OTHERS);
+    assert!(h.state().editor.sends_heard_music());
+}
+
 #[test]
 fn a_start_straight_into_the_show_leaves_a_notice_of_what_waits() {
     let dir = tempfile::tempdir().unwrap();

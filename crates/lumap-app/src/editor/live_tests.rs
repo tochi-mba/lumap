@@ -14,6 +14,7 @@ use lumap_core::project::{
 };
 use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
 use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
+use lumap_sources::live_input::now_playing::{Direct, FakeMedia, MediaReading};
 use lumap_sources::Frame;
 use lumap_vision::gestures::GestureReading;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -288,42 +289,98 @@ fn a_sent_show_s_game_sends_nothing_to_another_computer_before_a_yes() {
     assert!(buf[..n].starts_with(b"/lumap/stage/hand"));
 }
 
+/// One frame at `at` with the meter of other programs at `peak`: what of the sound went out to
+/// the game, by the OSC monitor.
+fn heard_sent(
+    app: &mut LumapApp,
+    meter: &FakeMedia,
+    at: Instant,
+    peak: f32,
+) -> Vec<(String, String)> {
+    meter.set(MediaReading {
+        peak,
+        ..MediaReading::default()
+    });
+    app.editor.hear_music(at);
+    app.editor.game.dev.monitor.clear();
+    app.stream_game_vision(&Seen {
+        at: Some(at),
+        ..Seen::default()
+    });
+    let lines = app.editor.game.dev.monitor.lines();
+    lines
+        .filter_map(|l| {
+            let what = l.address.strip_prefix("/lumap/stage/audio/")?;
+            Some((what.to_string(), l.args.clone()))
+        })
+        .collect()
+}
+
+#[test]
+fn a_sent_show_sends_a_game_nothing_of_other_programs_before_a_yes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sent.lumap.toml");
+    let game = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+    let mut sent = demo_project();
+    sent.outside_music = true;
+    sent.game.enabled = true;
+    sent.game.osc_port = game.local_addr().unwrap().port();
+    sent.save(&path).unwrap();
+    let cameras = lumap_sources::live_input::camera::backend();
+    let computer = Some(dir.path().join("computer"));
+    let mut app = crate::editor::ui_tests::app(Editor::open_in(&path, cameras, computer).unwrap());
+    let meter = Arc::new(FakeMedia::new(MediaReading::default()));
+    app.editor
+        .sources
+        .listen_outside_with(Box::new(Direct::new(meter.clone())));
+    let t0 = Instant::now();
+    let at = |k: u32| t0 + Duration::from_millis(50 * u64::from(k));
+    for k in 0..5 {
+        assert!(heard_sent(&mut app, &meter, at(k), 0.6).is_empty());
+    }
+    assert_eq!(app.editor.last_outside.level, Some(0.6), "lumap hears it");
+    // Nor when a controller asks for it.
+    let on = lumap_core::params::ParamPatch {
+        address: lumap_core::params::ParamAddress::parse("/music/outside").unwrap(),
+        value: lumap_core::params::ParamValue::Bool(true),
+    };
+    app.editor.handle_control(&on, 0.0);
+    for k in 5..10 {
+        assert!(heard_sent(&mut app, &meter, at(k), 0.6).is_empty());
+    }
+
+    assert!(app.editor.send_heard_music());
+    let sent = heard_sent(&mut app, &meter, at(10), 0.6);
+    assert!(sent.contains(&("heard".into(), "1.000".into())), "{sent:?}");
+    // Taken back, the game is told once that it is silent, and then nothing.
+    app.editor.stop_sending_heard_music();
+    let zeros = heard_sent(&mut app, &meter, at(11), 0.6);
+    assert!(
+        zeros.contains(&("energy".into(), "0.000".into())),
+        "{zeros:?}"
+    );
+    assert!(heard_sent(&mut app, &meter, at(12), 0.6).is_empty());
+}
+
 #[test]
 fn a_game_gets_the_beat_of_another_program_s_music_and_is_told_when_it_stops() {
-    use lumap_sources::live_input::now_playing::{Direct, FakeMedia, MediaReading};
     let mut app = app();
     let game = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
     let port = game.local_addr().unwrap().port();
     app.editor.edit(move |p| {
         p.game.enabled = true;
         p.game.osc_port = port;
-        p.outside_music = true;
     });
+    assert!(app.editor.send_heard_music());
     let reader = Arc::new(FakeMedia::new(MediaReading::default()));
     app.editor
         .sources
         .listen_outside_with(Box::new(Direct::new(reader.clone())));
     let t0 = Instant::now();
-    // One frame at 60 a second with the outside meter at `peak`: what went to the game's port.
-    let mut frame = |k: u32, peak: f32| -> Vec<(String, String)> {
+    // 60 frames a second.
+    let mut frame = |k: u32, peak: f32| {
         let at = t0 + Duration::from_secs_f64(f64::from(k) / 60.0);
-        reader.set(MediaReading {
-            peak,
-            ..MediaReading::default()
-        });
-        app.editor.hear_music(at);
-        app.editor.game.dev.monitor.clear();
-        app.stream_game_vision(&Seen {
-            at: Some(at),
-            ..Seen::default()
-        });
-        let lines = app.editor.game.dev.monitor.lines();
-        lines
-            .filter_map(|l| {
-                let what = l.address.strip_prefix("/lumap/stage/audio/")?;
-                Some((what.to_string(), l.args.clone()))
-            })
-            .collect()
+        heard_sent(&mut app, &reader, at, peak)
     };
 
     // A beat every half second for four seconds, and no song in lumap.

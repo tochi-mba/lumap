@@ -134,10 +134,15 @@ walls, or multi-projector wrap-around rooms without hardcoding surface IDs:
     Spotify or a browser: lumap guesses those beats as it hears them, so they are less sure and
     come a little late. How late has not been measured.
 
-  Other programs count only while *React to any music this computer plays* is on (the music card in
-  Perform, or **Listen to other programs** under *For game developers*). The game gets the beat and
-  the loudness, never the sound. lumap's own song wins while it plays. An app that does not let its
-  sound be heard gives no beat; the card says so.
+  Other programs count only after you press **Listen to other programs** under *For game
+  developers*. That also turns on *React to any music this computer plays* on the music card in
+  Perform. The game gets the beat and the loudness, never the sound. When the game is on another
+  computer, the words above the button name it. Only a press at this computer counts: a show file,
+  OSC, MIDI, a phone, a rule, an assistant or the lab can turn listening on for the show's looks, but
+  none of them can send it to a game. lumap does not remember your press. It ends when you press
+  **Stop sending what other programs play**, turn listening off, change where the game's messages
+  go, open another show or close lumap. lumap's own song wins while it plays. An app that does not
+  let its sound be heard gives no beat; the card says so.
   - `/lumap/stage/audio/pointer/<n>`: controller gyro pointer ray audio feedback (`[pan, gain, freq_hz, angle_deg, trigger]`).
   - `/lumap/stage/audio/mix`: spatial mix guidance `[pan, gain, lowpass_hz, fl, fr, rl, rr, center, lfe]`.
 - **Room-speaker SFX trigger (`/game/sound/place`):** sends `<cue> <x> <y> <gain>` (or comma-separated)

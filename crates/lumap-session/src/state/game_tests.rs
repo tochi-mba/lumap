@@ -318,7 +318,7 @@ fn a_game_hears_another_program_only_when_asked_and_while_lumap_is_silent() {
 
     e.sources
         .listen_outside_with(Box::new(Direct::new(outside.clone())));
-    e.set_outside_music(true);
+    assert!(e.send_heard_music());
     e.hear_music(ms(20));
     let heard = e.live_audio_features();
     assert!(heard.active && heard.heard, "{heard:?}");
@@ -356,7 +356,7 @@ fn a_game_hears_another_program_only_when_asked_and_while_lumap_is_silent() {
 #[test]
 fn a_program_that_blocks_being_heard_gives_a_game_no_beat() {
     let mut e = Editor::new(demo_project(), None);
-    e.project.outside_music = true;
+    assert!(e.send_heard_music());
     e.last_outside = lumap_sources::now_playing::OutsideHearing {
         level: Some(0.7),
         protected_stream: true,

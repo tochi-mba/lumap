@@ -183,6 +183,10 @@ impl Editor {
     pub fn hear_music(&mut self, now: std::time::Instant) {
         let levels = [self.jukebox.levels(), self.ambient_sound.levels()];
         self.sources.listen_outside(self.project.outside_music);
+        if !self.project.outside_music {
+            // The yes was to what is listened to now, not to whatever turns it on again.
+            self.stop_sending_heard_music();
+        }
         let outside = self.sources.hear_outside_detail();
         self.last_outside = outside;
         let secs = self.pulse.clock(now);
