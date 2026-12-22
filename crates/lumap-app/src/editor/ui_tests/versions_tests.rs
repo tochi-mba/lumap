@@ -144,6 +144,39 @@ fn the_rows_stay_while_the_list_is_read_again_and_undo_does_not_move() {
     still_at(&h, CLOSE, close);
 }
 
+/// The new list puts a row on top, so another version is under the pointer than a moment before.
+#[test]
+fn a_press_just_after_the_rows_moved_puts_nothing_back() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = saved_three_times(dir.path());
+    menu(&mut h, "Menu", MENU_ITEM);
+    until(&mut h, |h| buttons(h).len() == 2);
+    let names = buttons(&h);
+    h.state_mut().panels.versions.as_mut().unwrap().hold_news();
+    click(&mut h, &names[1]);
+    until(&mut h, |h| {
+        let window = h.state().panels.versions.as_ref();
+        window.is_some_and(Open::holds_a_list)
+    });
+    let ctx = h.ctx.clone();
+    let window = h.state_mut().panels.versions.as_mut().unwrap();
+    window.let_news_in(&ctx);
+    h.run_steps(1);
+    let top = buttons(&h)[0].clone();
+    assert_ne!(top, names[0], "what was open is on top now");
+    let there = h.get_by_label(&top).rect().center();
+    h.drag_at(there);
+    h.drop_at(there);
+    h.run_steps(1);
+    assert_eq!(h.state().editor.project.name, "one");
+
+    // Once the rows have rested, the same button works.
+    settle(&mut h);
+    click(&mut h, &top);
+    assert_eq!(h.state().editor.project.name, "three");
+}
+
 #[test]
 fn the_list_says_so_when_there_is_nothing_to_show() {
     let _settings = settings_guard();

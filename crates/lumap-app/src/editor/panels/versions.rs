@@ -38,6 +38,9 @@ pub const UNDONE: &str = "Undone: the show is as it was before.";
 const SCANNING: &str = "A scan is running. Wait for it to finish, or stop it.";
 /// Why a version cannot be put back while the list is read again.
 const READING: &str = "lumap is reading the list again. This takes a moment.";
+/// How long the buttons stay grey after a new list has moved the rows, in seconds: a press aimed at
+/// where a version was would put back the one that is there now.
+const MOVED_FOR: f64 = 0.5;
 /// Why the version that is the show as it is now has nothing to put back.
 const IS_OPEN: &str = "This is the show as it is now.";
 /// The heading over the versions of the show the file held before.
@@ -53,6 +56,8 @@ pub struct Open {
     rows: Option<Result<Vec<Row>, String>>,
     /// They are being read again: `rows` is how it was, and nothing in it is put back.
     reading: bool,
+    /// When a new list moved the rows, on egui's clock, until [`MOVED_FOR`] after it.
+    moved_at: Option<f64>,
     /// The pictures drawn so far. `None` for one that cannot be.
     pictures: BTreeMap<PathBuf, Option<egui::TextureHandle>>,
     /// What the last button did, or why it did nothing.
@@ -101,6 +106,7 @@ pub fn sheet(ctx: &egui::Context, editor: &Editor, open: &mut Option<Open>, acti
         return;
     };
     window.take_news(ctx);
+    window.let_the_rows_rest(ctx);
     let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 660.0);
     let max_h = (ctx.content_rect().height() - 260.0).clamp(120.0, 560.0);
     let undoable = editor
@@ -157,6 +163,7 @@ impl Open {
             folder: PathBuf::new(),
             rows: None,
             reading: false,
+            moved_at: None,
             pictures: BTreeMap::new(),
             said: None,
             scanning,
@@ -201,6 +208,9 @@ impl Open {
         for news in news {
             match news {
                 News::Rows(rows) => {
+                    if self.has_rows() && !same_places(self.rows.as_ref(), &rows) {
+                        self.moved_at = Some(ctx.input(|i| i.time));
+                    }
                     self.rows = Some(rows);
                     self.reading = false;
                 }
@@ -213,6 +223,19 @@ impl Open {
                     self.pictures.insert(file, texture);
                 }
             }
+        }
+    }
+
+    /// Ends the wait after the rows have moved, or draws again when it is over.
+    fn let_the_rows_rest(&mut self, ctx: &egui::Context) {
+        let Some(at) = self.moved_at else {
+            return;
+        };
+        let left = MOVED_FOR - (ctx.input(|i| i.time) - at);
+        if left > 0.0 {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+        } else {
+            self.moved_at = None;
         }
     }
 
@@ -311,7 +334,7 @@ impl Open {
         if self.scanning {
             Some(SCANNING)
         } else {
-            self.reading.then_some(READING)
+            (self.reading || self.moved_at.is_some()).then_some(READING)
         }
     }
 
@@ -337,6 +360,14 @@ impl Open {
             theme::MUTED,
         );
     }
+}
+
+/// True when `new` has the versions of `old` in the same places.
+fn same_places(old: Option<&Result<Vec<Row>, String>>, new: &Result<Vec<Row>, String>) -> bool {
+    let (Some(Ok(old)), Ok(new)) = (old, new) else {
+        return false;
+    };
+    old.iter().map(|r| &r.file).eq(new.iter().map(|r| &r.file))
 }
 
 /// When a version is from, what it is and what it changes, and its button, greyed out for the

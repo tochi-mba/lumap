@@ -59,3 +59,40 @@ Nothing: this never reaches the projector.
 ## Left on the to-do
 
 Nothing but the proving.
+
+## Second reading 2026-12-22
+
+Read only: not built, not run.
+
+**A press that straddles the shift is safe.** egui 0.37 (`interaction.rs`, `interact`) keeps the id
+that was pressed and clicks that id on release, wherever it is drawn by then; the press is tested
+against the picture of the frame before, the one the person saw (`hit_test.rs`). The ids are by file
+(`UiBuilder::scope_id` sets the child's `unique_id`, and its widgets count on from there), so the
+version pressed is the version put back. A button that was grey at the press never clicks.
+
+**A press just after the shift was not safe.** Aimed at a row while the buttons were grey, made after
+the new row came in on top: another version was under the pointer, and pressable at once. Fixed: the
+buttons stay grey for 0.5 s after a new list has moved the rows (`MOVED_FOR`). One frame would not
+do: a hand already on its way needs a few tenths of a second. A press later than that is on a row the
+person has had time to see.
+
+**A wrong version can be undone.** `put_back_version` keeps what is open now, unsaved edits included,
+as a version first and puts nothing back if that fails; then the change is one undo step, and Undo
+brings back the project from memory. As any Undo, it leaves values set live, where the walk's photos
+are, and a film's place alone.
+
+**The test hook** (`held`, `hold_news`, `let_news_in`, `holds_a_list`) is all `#[cfg(test)]`: a real
+build has no field to stay held. If the reading thread died, the buttons would stay grey (before,
+the spinner stayed); Close and Undo still work.
+
+**Names and ids.** The id is the whole path, so the same file name in two folders is two ids. The
+accessible names are the times, which `reader.rs` keeps apart (seconds, then a number).
+
+Added: `a_press_just_after_the_rows_moved_puts_nothing_back`. Without `moved_at` the press puts
+"three" back. It counts on 0.25 s a harness frame: drawn at 0.25 s, pressed on what that frame drew.
+
+For the lane, first:
+`WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features -E 'test(/versions_tests/)'`.
+Most likely not to compile: `#[cfg(test)] { ... return; }` before `self.take(news, ctx)` in
+`take_news` (a lint more than an error); `accesskit_node().id()` in the test; `same_places` with
+`self.rows.as_ref()`. Most likely to fail: `still_at` for Close, by the list's fixed height.
