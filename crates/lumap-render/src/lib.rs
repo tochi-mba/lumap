@@ -18,6 +18,7 @@ mod gpu_context;
 mod gpu_draw;
 pub mod gpu_read;
 pub mod gpu_time;
+pub mod made_shader;
 pub mod mask_raster;
 pub mod room;
 pub mod scene;
