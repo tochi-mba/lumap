@@ -537,7 +537,8 @@ fn render_room_effect(
         | RoomEffect::Waterfall
         | RoomEffect::ShadowVines
         | RoomEffect::AcousticRipples
-        | RoomEffect::Fireflies => {}
+        | RoomEffect::Fireflies
+        | RoomEffect::SecondAgo => {}
     }
 }
 
@@ -674,6 +675,7 @@ const BACKDROP_KEEPS: Duration = Duration::from_secs(1);
 /// leaves dark has light for a shadow to stand in.
 fn backlit(effect: RoomEffect) -> bool {
     matches!(effect, RoomEffect::ShadowFill | RoomEffect::ShadowMonsters)
+        || effect == RoomEffect::SecondAgo
 }
 
 /// The live room and paint sources the app has attached, by source id.

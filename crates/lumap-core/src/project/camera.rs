@@ -242,11 +242,15 @@ pub enum RoomEffect {
     AcousticRipples,
     /// Fireflies perch on the ledges and come to flash together.
     Fireflies,
+
+    // Time
+    /// People are drawn in light again and again across the room, each a little longer ago.
+    SecondAgo,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -263,6 +267,8 @@ impl RoomEffect {
         Self::ShadowVines,
         Self::AcousticRipples,
         Self::Fireflies,
+        // Time
+        Self::SecondAgo,
     ];
 
     /// What the library calls it.
@@ -284,6 +290,7 @@ impl RoomEffect {
             Self::ShadowVines => "Bioluminescent overgrowth",
             Self::AcousticRipples => "Room wave tank",
             Self::Fireflies => "Perching fireflies",
+            Self::SecondAgo => "A second ago",
         }
     }
 
@@ -308,6 +315,7 @@ impl RoomEffect {
             Self::Waterfall | Self::AcousticRipples => [0.2, 0.65, 1.0, 1.0],
             Self::ShadowVines => [0.1, 1.0, 0.65, 1.0],
             Self::Fireflies => [1.0, 0.78, 0.25, 1.0],
+            Self::SecondAgo => [1.0, 0.4, 0.15, 1.0],
         }
     }
 
@@ -330,6 +338,9 @@ impl RoomEffect {
             Self::ShadowVines => "Glowing vines creep out of the room's shadows and bloom.",
             Self::AcousticRipples => "Waves ripple across the wall and bounce off its edges.",
             Self::Fireflies => "Fireflies settle on ledges and learn to flash together.",
+            Self::SecondAgo => {
+                "Your wave runs across the room a second late. Needs a camera or a phone."
+            }
         }
     }
 
@@ -345,6 +356,7 @@ impl RoomEffect {
                 | Self::Snow
                 | Self::Bounce
                 | Self::MarbleRun
+                | Self::SecondAgo
         )
     }
 
@@ -361,7 +373,8 @@ impl RoomEffect {
             | Self::ShadowMonsters
             | Self::Snow
             | Self::Bounce
-            | Self::MarbleRun => false,
+            | Self::MarbleRun
+            | Self::SecondAgo => false,
             // Light and relief, physics and nature: they work without the camera.
             Self::Topography
             | Self::RoomArcs
@@ -401,7 +414,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::SecondAgo => true,
         }
     }
 
@@ -425,7 +439,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::SecondAgo => true,
         }
     }
 
@@ -483,6 +498,12 @@ impl RoomEffect {
                 ScanLayer::Features,
                 ScanLayer::Clutter,
                 ScanLayer::Albedo,
+            ],
+            Self::SecondAgo => &[
+                ScanLayer::Edges,
+                ScanLayer::Relief,
+                ScanLayer::Steps,
+                ScanLayer::Clutter,
             ],
         }
     }
@@ -699,7 +720,7 @@ mod tests {
             RoomEffect::AcousticRipples,
             RoomEffect::Fireflies,
         ];
-        assert_eq!(&RoomEffect::ALL[11..], &nature);
+        assert_eq!(&RoomEffect::ALL[11..15], &nature);
         for e in nature {
             // They work with no camera at all; the camera only joins in when asked.
             assert!(!e.needs_camera() && e.uses_live_camera_bonus(), "{e:?}");

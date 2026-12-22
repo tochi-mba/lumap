@@ -1,5 +1,5 @@
-//! The light and relief room effects (Relief contours, Tesla arcs, Kintsugi, Shadow portals):
-//! what a room source keeps of them between frames, and one frame of each.
+//! The light and relief room effects (Relief contours, Tesla arcs, Kintsugi, Shadow portals)
+//! and A second ago: what a room source keeps of them between frames, and one frame of each.
 //!
 //! Each reads its scan's [`RoomFields`] (worked out once per scan by [`fields_for`] and held
 //! here; the render thread's state is rebuilt when the scan changes, so they are too), the
@@ -8,15 +8,18 @@
 //! nothing for the effects that need the scan's seams or shadows.
 
 use super::fields::fields_for;
-use super::Inputs;
+use super::{Inputs, VisionShared};
 use lumap_core::haptics::RumblePulse;
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::fx_kit::sure_only;
-use lumap_vision::room_fx::{Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography};
+use lumap_vision::room_fx::{
+    Kintsugi, LightDrive as Drive, RoomArcs, SecondAgo, ShadowPortals, Topography,
+};
 use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
+use std::time::Instant;
 
 /// The lamps bolts struck since the app last asked, a bit each: what their rumble answers to.
 static STRIKES: AtomicU32 = AtomicU32::new(0);
@@ -43,6 +46,7 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
             | RoomEffect::RoomArcs
             | RoomEffect::Kintsugi
             | RoomEffect::ShadowPortals
+            | RoomEffect::SecondAgo
     )
 }
 
@@ -56,6 +60,7 @@ pub(super) struct LightFx {
     arcs: Option<RoomArcs>,
     kintsugi: Option<Kintsugi>,
     portals: Option<ShadowPortals>,
+    ago: Option<SecondAgo>,
 }
 
 /// Fields with nothing in them, for a source with no scan yet.
@@ -116,7 +121,7 @@ pub(super) fn render(
         respect_clutter: tuning.respect_clutter,
         lamps: signals.lamps_px(size),
         trigger: signals.trigger_pulse,
-        people: tuning.camera_react.then_some(frame.shadow),
+        people: people(frame, &tuning, inputs),
         t: fx.clock,
         dt,
     };
@@ -138,8 +143,28 @@ pub(super) fn render(
             .portals
             .get_or_insert_with(|| ShadowPortals::new(&fields, 29))
             .render(out, &fields, &drive),
+        RoomEffect::SecondAgo => fx
+            .ago
+            .get_or_insert_with(|| SecondAgo::new(&fields, 31))
+            .render(out, &fields, &drive, inputs.backdrop.as_deref()),
         _ => {}
     }
+}
+
+/// The shadows an effect may draw with: only where the show lets the camera join in, and
+/// always for the one that is made of them, for as long as the camera's picture is new. What
+/// a frozen camera saw last would stand on the wall for ever.
+fn people<'a>(frame: &Frame<'a>, tuning: &RoomTuning, inputs: &Inputs) -> Option<&'a Gray> {
+    let wanted = if frame.effect.needs_camera() {
+        let new = |vision: &Arc<VisionShared>| {
+            let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
+            !seen.stale(Instant::now(), vision.delay())
+        };
+        inputs.sim_pointer.is_some() || inputs.vision.as_ref().is_some_and(new)
+    } else {
+        tuning.camera_react
+    };
+    wanted.then_some(frame.shadow)
 }
 
 #[cfg(test)]
