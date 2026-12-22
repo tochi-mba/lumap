@@ -238,6 +238,10 @@ pub fn check_prompt_sync(skill_md: &str, prompt: &str) -> Result<(), Vec<String>
 }
 
 /// USD per million (input, output) tokens for a Claude model id (first-party API rates).
+///
+/// These are an estimate for the "about $..." lines, never a bill. Checked 2026-12-22 against
+/// <https://platform.claude.com/docs/en/about-claude/pricing>. Haiku 5.5 costs more for prompts
+/// over 100,000 tokens, which this does not know.
 #[must_use]
 pub fn price_per_million(model: &str) -> (f64, f64) {
     let m = model.to_ascii_lowercase();
@@ -245,7 +249,7 @@ pub fn price_per_million(model: &str) -> (f64, f64) {
         (8.0, 40.0)
     } else if m.contains("fable") || m.contains("mythos") {
         (10.0, 50.0)
-    } else if m.contains("opus-5-5") {
+    } else if m.contains("opus-5-6") || m.contains("opus-5-5") {
         (4.0, 20.0)
     } else if m.contains("opus-4-1") || m.contains("opus-4-0") || m.ends_with("opus-4") {
         (15.0, 75.0)

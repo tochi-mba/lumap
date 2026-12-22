@@ -360,6 +360,11 @@ pub struct AssistantSettings {
     pub enabled: bool,
     /// Preferred Claude model identifier.
     pub model: String,
+    /// True once [`Self::move_old_default_model`] has looked at [`Self::model`]. Settings saved
+    /// before the default changed lack it, which is how an untouched old default is told from
+    /// the same model chosen by hand afterwards.
+    #[serde(default)]
+    pub model_default_moved: bool,
     /// Soft session spend limit in USD before prompting/halting.
     pub max_budget_usd: f64,
     /// Explicit user consent to send captured room photos or views to Claude.
@@ -385,6 +390,7 @@ impl Default for AssistantSettings {
         Self {
             enabled: true,
             model: crate::assistant_anthropic::DEFAULT_MODEL.into(),
+            model_default_moved: true,
             max_budget_usd: 1.00,
             allow_photos: false,
             auto_approve_read_only: true,
@@ -393,6 +399,24 @@ impl Default for AssistantSettings {
             today_day: 0,
             today_cost_usd: 0.0,
         }
+    }
+}
+
+impl AssistantSettings {
+    /// Moves settings that still hold the old default model to the current one, once, and
+    /// returns the sentence that tells the person. Any other model is one they chose and is
+    /// kept; so is the old default when it is set again after this has run.
+    pub fn move_old_default_model(&mut self) -> Option<String> {
+        use crate::assistant_anthropic::{DEFAULT_MODEL, OLD_DEFAULT_MODEL};
+        if std::mem::replace(&mut self.model_default_moved, true) || self.model != OLD_DEFAULT_MODEL
+        {
+            return None;
+        }
+        self.model = DEFAULT_MODEL.into();
+        Some(format!(
+            "The Co-Pilot now uses the newer Claude model {DEFAULT_MODEL} instead of \
+             {OLD_DEFAULT_MODEL}. Nothing else in your settings changed."
+        ))
     }
 }
 
@@ -752,7 +776,7 @@ impl Settings {
             }
         };
         match toml::from_str(&text) {
-            Ok(settings) => (settings, None),
+            Ok(settings) => Self::with_current_model(settings, path),
             Err(e) => {
                 let aside = path.with_file_name("settings.bad.toml");
                 let moved = std::fs::rename(path, &aside);
@@ -767,7 +791,20 @@ impl Settings {
         }
     }
 
-    /// Loads from a specific file.
+    /// Settings just read from `path`, with an untouched old default model moved on. The move
+    /// is saved at once so it happens, and is said, only one time.
+    fn with_current_model(mut settings: Self, path: &Path) -> (Self, Option<String>) {
+        let was_looked_at = settings.assistant.model_default_moved;
+        let said = settings.assistant.move_old_default_model();
+        if !was_looked_at {
+            if let Err(e) = settings.save_to(path) {
+                log::warn!("cannot save settings to {}: {e}", path.display());
+            }
+        }
+        (settings, said)
+    }
+
+    /// Loads from a specific file, as it is (nothing is moved on or written).
     pub fn load_from(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         toml::from_str(&text).map_err(|e| e.to_string())

@@ -247,3 +247,54 @@ fn allow_close_during_show_defaults_false_and_round_trips() {
     s.save_to(&path).unwrap();
     assert!(Settings::load_from(&path).unwrap().allow_close_during_show);
 }
+
+#[test]
+fn an_untouched_old_default_model_moves_to_the_new_one_once_and_says_so() {
+    use crate::assistant_anthropic::{DEFAULT_MODEL, OLD_DEFAULT_MODEL};
+    assert_eq!(DEFAULT_MODEL, "claude-opus-5-6");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+
+    // Saved by a version whose default was the old model: no marker in the file.
+    std::fs::write(&path, "[assistant]\nmodel = \"claude-opus-5-5\"\n").unwrap();
+    let (settings, said) = Settings::load_or_set_aside(&path);
+    assert_eq!(settings.assistant.model, DEFAULT_MODEL);
+    let said = said.expect("the person is told");
+    assert!(said.contains(DEFAULT_MODEL) && said.contains(OLD_DEFAULT_MODEL));
+
+    // It was saved, so the next start is quiet.
+    let (again, said) = Settings::load_or_set_aside(&path);
+    assert_eq!(again.assistant.model, DEFAULT_MODEL);
+    assert_eq!(said, None);
+
+    // Choosing the old model by hand afterwards is a choice and is kept.
+    let mut chosen = again;
+    chosen.assistant.model = OLD_DEFAULT_MODEL.into();
+    chosen.save_to(&path).unwrap();
+    let (kept, said) = Settings::load_or_set_aside(&path);
+    assert_eq!(kept.assistant.model, OLD_DEFAULT_MODEL);
+    assert_eq!(said, None);
+}
+
+#[test]
+fn a_model_chosen_by_hand_is_kept_when_the_default_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    for chosen in ["claude-haiku-5-5", "claude-fable-5-2", "claude-sonnet-5-5"] {
+        std::fs::write(&path, format!("[assistant]\nmodel = \"{chosen}\"\n")).unwrap();
+        let (settings, said) = Settings::load_or_set_aside(&path);
+        assert_eq!(settings.assistant.model, chosen);
+        assert_eq!(said, None);
+        assert!(settings.assistant.model_default_moved);
+    }
+    // Old settings that never named a model get the current default without a word.
+    std::fs::write(&path, "[assistant]\nenabled = false\n").unwrap();
+    let (settings, said) = Settings::load_or_set_aside(&path);
+    assert_eq!(
+        settings.assistant.model,
+        crate::assistant_anthropic::DEFAULT_MODEL
+    );
+    assert_eq!(said, None);
+    // A first start has nothing to move.
+    assert!(Settings::default().assistant.model_default_moved);
+}

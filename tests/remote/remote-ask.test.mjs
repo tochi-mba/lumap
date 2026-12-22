@@ -24,7 +24,7 @@ test('the Ask tab says why it cannot be used, and what has been spent', async ()
   assert.equal(h.$('ask-readonly').hidden, true);
   assert.equal(h.$('ask-input').disabled, false);
   assert.equal(h.$('ask-send').disabled, false);
-  assert.equal(h.$('ask-cost').textContent, '$0.25 of $1.00');
+  assert.equal(h.$('ask-cost').textContent, 'about $0.25 of $1.00');
   assert.equal(h.$('ask-budget').hidden, false);
   assert.equal(h.$('ask-budget').className, 'meter');
   assert.equal(h.$('ask-budget').attrs['aria-valuenow'], '25');
@@ -37,11 +37,11 @@ test('the Ask tab says why it cannot be used, and what has been spent', async ()
   assert.equal(h.$('ask-budget').className, 'meter warn');
   await now({ cost_usd: 1.2 });
   assert.equal(h.$('ask-budget').className, 'meter over');
-  assert.equal(h.$('ask-cost').textContent, '$1.20 of $1.00');
+  assert.equal(h.$('ask-cost').textContent, 'about $1.20 of $1.00');
   assert.equal(h.$('ask-budget-fill').style.width, '100%');
   await now({ max_budget_usd: 0 });
   assert.equal(h.$('ask-budget').hidden, true);
-  assert.equal(h.$('ask-cost').textContent, '$0.25');
+  assert.equal(h.$('ask-cost').textContent, 'about $0.25');
 
   assert.equal(h.$('ask-error').hidden, true);
   await now({ last_error: 'The budget is spent.' });

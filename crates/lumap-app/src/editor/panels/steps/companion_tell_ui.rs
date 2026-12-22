@@ -107,7 +107,7 @@ pub fn talk_section(ui: &mut egui::Ui, editor: &mut Editor) {
         );
         ui.label(
             RichText::new(format!(
-                "Today's Claude cost: {today} / ${:.2}",
+                "Today's Claude cost: about {today} / ${:.2}",
                 editor.companion.tell.claude_day_limit_usd
             ))
             .weak()

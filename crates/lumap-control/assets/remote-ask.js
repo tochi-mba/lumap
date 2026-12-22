@@ -60,7 +60,7 @@ function renderAskBudget(a) {
   const cap = Number(a && a.max_budget_usd) || 0;
   const used = cap > 0 ? Math.min(1, cost / cap) : 0;
   const percent = Math.round(used * 100);
-  $('ask-cost').textContent = cap > 0 ? `$${cost.toFixed(2)} of $${cap.toFixed(2)}` : `$${cost.toFixed(2)}`;
+  $('ask-cost').textContent = cap > 0 ? `about $${cost.toFixed(2)} of $${cap.toFixed(2)}` : `about $${cost.toFixed(2)}`;
   const meter = $('ask-budget');
   meter.hidden = cap <= 0;
   meter.classList.toggle('warn', used >= 0.8 && used < 1);

@@ -6,6 +6,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Changed
+
+- The Co-Pilot's default model is `claude-opus-5-6`. Settings that still held the earlier default `claude-opus-5-5` move to it once and say so; a model you chose yourself is kept. Refusal fallbacks and the cost estimate know `claude-opus-5-6` and `claude-sonnet-5-6`, and the cost lines now say *about*, since they are lumap's estimate and not a bill.
+
 ## [0.16.0] - 2026-12-17
 
 ### Added
