@@ -68,16 +68,23 @@ or many projectors. It is a native Rust application (`egui` editor,
 1. Download and run [`lumap-Setup.exe`](https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe)
    (installs for you only, no administrator prompt, `ffmpeg` included). Prefer no installer? Each
    release also has `lumap-<version>-windows-x64.zip`: unzip and run `lumap.exe`. Or build:
-   `cargo build --release -p lumap-app --features spout,hands`.
-2. **Rig.** The welcome screen lists your displays. Click **One projector per display** (every
+   `cargo build --release -p lumap-app --features spout,hands`. The installer is not signed, so
+   Windows shows "Windows protected your PC" with only "Don't run": click "More info", then
+   "Run anyway".
+2. **First light.** New here? Press **Light up my wall** on the welcome screen: it lights your
+   projector, looks at the wall through your camera and saves a show, one question a page
+   ([Light up your wall](docs/get-started/first-light.md)). No projector? Press **I have no
+   projector here** on its first page, or **Start from the demo**. The steps below are the same
+   by hand.
+3. **Rig.** The welcome screen lists your displays. Click **One projector per display** (every
    secondary display gets a borderless grid) and, with a webcam, **Scan the room** on the
    *Camera* card. Press **I** to flash each projector's name on the wall.
-3. **Design.** Drag corner handles on the canvas (or on the wall itself), or make a surface
+4. **Design.** Drag corner handles on the canvas (or on the wall itself), or make a surface
    curved (**Bezier mesh**). Use **Stage view** (`T`), the *View* switcher's **Whole room**,
    **G** for grid, **S** for snapping, and **Suggest blends** in Rig. Put content on surfaces
    from the **Library** (*Looks*, *Widgets*, *Room FX*, *Creatures & 3D*, *Project Media*,
    *Patterns & Solids*), or drag a photo or a film from a folder onto a surface.
-4. **Ambient** and **Interactive** hold what the room does between shows and the room games,
+5. **Ambient** and **Interactive** hold what the room does between shows and the room games,
    creatures and the AI Companion. **Perform** stores cues (*Store this look*), plays the music,
    and holds the *Control* cards (keyboard, phone remote, OSC, camera, MIDI). **GO** is
    `Space`; **Go live** (`F10`) locks the show. `Ctrl+S` saves everything to one plain-text

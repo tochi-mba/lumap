@@ -6,7 +6,7 @@ priority: 2
 area: audio
 gear: [stereo-or-surround, phone, projector]
 session: audio-rig
-todos: [wire-or-remove-what-nothing-reads, sound-placed-by-hand]
+todos: [sound-the-dead-custom-loop-goes, sound-the-dead-pin-chime-box-goes, menu-the-dead-gyro-slider-goes, sound-placed-by-hand]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -68,9 +68,11 @@ hours sounds are off (the line under the room's switch in **Ambient** says so).
 
 ## Where this stands
 
-- `wire-or-remove-what-nothing-reads` says nothing reads the pointer sound's *Custom loop*
-  file, *Gyro sensitivity* or the memory-pin chime tick. Do not test *Custom loop* as if it
-  worked; if you try it and hear nothing, that is why.
+- Three controls here do nothing and are being removed. The pointer sound's *Custom loop* never
+  plays your file, only a plain tone (`sound-the-dead-custom-loop-goes`). *Memory-pin countdown
+  chime* changes nothing: a pin that is due rings either way
+  (`sound-the-dead-pin-chime-box-goes`). *Gyro sensitivity* of the menu on the wall changes
+  nothing (`menu-the-dead-gyro-slider-goes`). Do not test them.
 - The to-dos this sheet named when it was written (`sound-comes-from-where-it-is`,
   `phone-spatial-soundboard-minimap`) are not in `todo/` now. Open to-do near it:
   `sound-placed-by-hand`.

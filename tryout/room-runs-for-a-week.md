@@ -6,7 +6,7 @@ priority: 2
 area: ambient
 gear: [projector]
 session: overnight-ambient
-todos: [wire-or-remove-what-nothing-reads]
+todos: [automations-the-dead-wifi-card-goes]
 added: 2026-12-22
 last_tested: ""
 ---
@@ -32,8 +32,8 @@ end only the PowerShell ones lumap started (they are listed under lumap), nothin
 4. Leave the room on overnight. Let the computer sleep for part of the night and switch the
    projector off. In the morning wake both. *See:* the room as it was, on the projector, with
    today's weather.
-5. On the right rail open **Automations** and add the ready-made rule *Wi-Fi lost -> Wall
-   notice*. Switch the Wi-Fi off. *See:* the notice within half a minute.
+5. On the right rail open **Automations**, *More ideas*, press **+ Blank rule** and build it:
+   when *Wi-Fi lost*, a notice on the wall. Switch the Wi-Fi off. *See:* the notice within half a minute.
 
 ## What good looks like
 
@@ -63,7 +63,8 @@ end only the PowerShell ones lumap started (they are listed under lumap), nothin
 
 ## Where this stands
 
-- `wire-or-remove-what-nothing-reads` says the Wi-Fi automation card does nothing when filled
-  in. If step 5 shows nothing, write that on that to-do: it is known, not new.
+- The ready-made idea *When Wi-Fi drops* always says *Needs Wi-Fi status* and cannot be used; it
+  is being removed (to-do `automations-the-dead-wifi-card-goes`). The rule of step 5 is made by
+  hand and should work: if it shows nothing, that is new.
 - The to-do this sheet named when it was written, `room-runs-for-a-week`, is not in `todo/`
   now; the feature is in the app.

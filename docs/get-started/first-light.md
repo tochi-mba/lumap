@@ -11,6 +11,14 @@ Press **Light up my wall** on the welcome screen. It is the guided way to a firs
 about five minutes. **Not now** is in the same corner on every page until the show is kept, **Back**
 goes one page back, and **I need help** opens a few tips for the page you are on.
 
+## Install lumap
+
+Download [the Windows installer](https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe)
+and run it. It installs for you only and does not ask for an administrator.
+
+The installer is not signed, so Windows stops it with a blue box that says "Windows protected your
+PC" and has only a "Don't run" button. Click "More info" in that box, then "Run anyway".
+
 ## Before you start
 
 - A projector, joined to the computer and switched on. You can also go through every page without
