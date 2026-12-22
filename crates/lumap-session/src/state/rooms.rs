@@ -10,6 +10,8 @@
 
 use super::Editor;
 use crate::scan::folders::is_plain_name;
+use crate::settings::write_whole_bytes;
+use lumap_core::project::Project;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -18,6 +20,8 @@ pub const FIRST_ROOM: &str = "My room";
 /// Said when a room is to be made with no name.
 pub const NO_NAME: &str = "Give the room a name, for example Living room";
 const INDEX: &str = "rooms.toml";
+/// Where a list of rooms that makes no sense is put before a new one is written.
+const UNREADABLE_INDEX: &str = "rooms.unreadable.toml";
 const SCENE: &str = "ambient-room.toml";
 /// What the single room file of an older lumap is called once it has become the first room.
 const BEFORE_ROOMS: &str = "ambient-room.before-rooms.toml";
@@ -40,6 +44,11 @@ pub struct RoomsHere {
     pub dir: Option<PathBuf>,
     /// The room the open show is in.
     pub room: Option<Room>,
+    /// The open show is a file that names no room while there are several: it may be another
+    /// room's, so its ambient scene goes to no room's file until it is saved here.
+    pub waits: bool,
+    /// The new room that could not be made (its name, and why), for the sheet that asked.
+    pub refused: Option<(String, String)>,
 }
 
 /// `rooms.toml`.
@@ -50,6 +59,12 @@ struct Index {
     here: Option<String>,
     #[serde(rename = "room")]
     rooms: Vec<Room>,
+    /// Why the list that is there could not be read: it is not written over.
+    #[serde(skip)]
+    refused: Option<String>,
+    /// The list that is there makes no sense: it is set aside before one is written.
+    #[serde(skip)]
+    broken: bool,
 }
 
 /// Where the rooms are kept: `rooms` beside `settings.toml`.
@@ -106,10 +121,20 @@ impl Index {
     /// The list in `dir`, with every room folder that it does not name: a list that was lost
     /// or damaged loses names, never rooms.
     fn load(dir: &Path) -> Self {
-        let mut index: Self = std::fs::read_to_string(dir.join(INDEX))
-            .ok()
-            .and_then(|raw| toml::from_str(&raw).ok())
-            .unwrap_or_default();
+        let mut index = match std::fs::read(dir.join(INDEX)) {
+            Ok(bytes) => String::from_utf8(bytes)
+                .ok()
+                .and_then(|raw| toml::from_str::<Self>(&raw).ok())
+                .unwrap_or_else(|| Self {
+                    broken: true,
+                    ..Self::default()
+                }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(e) => Self {
+                refused: Some(e.to_string()),
+                ..Self::default()
+            },
+        };
         index.rooms.retain(|r| valid_id(&r.id));
         let mut found: Vec<String> = std::fs::read_dir(dir)
             .into_iter()
@@ -134,7 +159,14 @@ impl Index {
     }
 
     fn save(&self, dir: &Path) -> Result<(), String> {
+        if let Some(why) = &self.refused {
+            return Err(why.clone());
+        }
         let raw = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
+        if self.broken {
+            std::fs::rename(dir.join(INDEX), dir.join(UNREADABLE_INDEX))
+                .map_err(|e| e.to_string())?;
+        }
         crate::settings::write_whole(&dir.join(INDEX), &raw)
     }
 
@@ -188,52 +220,98 @@ impl Index {
     }
 }
 
-/// Copies `from` to `to` whole or not at all.
-fn copy_whole(from: &Path, to: &Path) -> Result<(), String> {
-    let part = to.with_extension("part");
-    std::fs::copy(from, &part)
-        .and_then(|_| std::fs::rename(&part, to))
-        .map_err(|e| format!("{}: {e}", to.display()))
+/// True when `home` holds a room's scene, or the last good copy of one. A folder without them
+/// (made, and then the power went) holds nothing.
+fn holds_scene(home: &Path) -> Result<bool, String> {
+    for name in [SCENE, BESIDE[0]] {
+        let file = home.join(name);
+        if file
+            .try_exists()
+            .map_err(|e| format!("{}: {e}", file.display()))?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// A name no file has yet for an old room file in `beside`: one set aside is never written over.
+fn free_name(beside: &Path) -> PathBuf {
+    let mut path = beside.join(BEFORE_ROOMS);
+    let mut n = 2;
+    while path.symlink_metadata().is_ok() {
+        path = beside.join(format!("ambient-room.before-rooms-{n}.toml"));
+        n += 1;
+    }
+    path
 }
 
 /// The one-time move: the single room file an older lumap kept beside the settings becomes the
-/// first room. It is copied into the room's folder, and only then renamed where it lies, so it
-/// is never deleted. Nothing happens once any room exists. `Ok(true)` when it was moved now.
-fn bring_old_file(dir: &Path) -> Result<bool, String> {
+/// first room. Each step leaves something whole to start from, and a start that finds the move
+/// half done finishes it:
+///
+/// 1. nothing is copied over a scene any room already has;
+/// 2. the old file is copied into the first room's folder, whole or not at all;
+/// 3. what lies beside it is copied where the room has none;
+/// 4. only then is the old file renamed where it lies, to a name nothing has. It is never
+///    deleted, and nothing in the rooms folder is.
+///
+/// An old file whose scene is not the first room's (an older lumap ran after the move) is not
+/// used: the rooms stay as they are, and the name it was set aside under comes back to be said.
+fn bring_old_file(dir: &Path) -> Result<Option<PathBuf>, String> {
     let Some(beside) = dir.parent() else {
-        return Ok(false);
+        return Ok(None);
     };
     let old = beside.join(SCENE);
-    if !old.is_file() || !Index::load(dir).rooms.is_empty() {
-        return Ok(false);
+    if !old.exists() {
+        return Ok(None);
     }
-    let mut index = Index::default();
-    let room = index.add(FIRST_ROOM);
-    let home = dir.join(&room.id);
-    index.here = Some(room.id);
-    let copied = std::fs::create_dir_all(&home)
-        .map_err(|e| format!("{}: {e}", home.display()))
-        .and_then(|()| copy_whole(&old, &home.join(SCENE)))
-        .and_then(|()| index.save(dir));
-    if let Err(e) = copied {
-        // The folder was made here and holds copies only: without it the next start tries
-        // again, and the old file is where it always was.
-        let _ = std::fs::remove_dir_all(&home);
-        return Err(e);
+    // Rooms that cannot be looked at are not taken for no rooms.
+    match std::fs::read_dir(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("{}: {e}", dir.display()));
+        }
+        _ => {}
     }
-    for name in BESIDE {
-        let from = beside.join(name);
-        if from.is_file() {
-            if let Err(e) = copy_whole(&from, &home.join(name)) {
-                log::warn!("rooms: {e}");
+    let mut kept = false;
+    for room in &Index::load(dir).rooms {
+        kept |= holds_scene(&dir.join(&room.id))?;
+    }
+    let bytes = match std::fs::read(&old) {
+        Ok(bytes) => bytes,
+        Err(e) if kept => {
+            log::warn!("rooms: {}: {e}", old.display());
+            return Ok(None);
+        }
+        Err(e) => return Err(format!("{}: {e}", old.display())),
+    };
+    let home = dir.join(slug(FIRST_ROOM));
+    let scene = home.join(SCENE);
+    if !kept {
+        write_whole_bytes(&scene, &bytes)?;
+    }
+    let is_first_room = std::fs::read(&scene).is_ok_and(|there| there == bytes);
+    if is_first_room {
+        for name in BESIDE {
+            let (from, to) = (beside.join(name), home.join(name));
+            if !from.is_file() || to.exists() {
+                continue;
+            }
+            let copied = std::fs::read(&from)
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| write_whole_bytes(&to, &bytes));
+            if let Err(e) = copied {
+                log::warn!("rooms: {}: {e}", from.display());
             }
         }
     }
-    // The copy is in place: the old file stays, under a name no lumap reads as the room.
-    if let Err(e) = std::fs::rename(&old, beside.join(BEFORE_ROOMS)) {
+    let aside = free_name(beside);
+    if let Err(e) = std::fs::rename(&old, &aside) {
+        // Tried again at the next start; the room is safe either way.
         log::warn!("rooms: the old room file stays as it is: {e}");
+        return Ok(None);
     }
-    Ok(true)
+    Ok((!is_first_room).then_some(aside))
 }
 
 impl Editor {
@@ -242,15 +320,20 @@ impl Editor {
     /// [`Self::use_room_file`]). The app calls it once at start. The first time, the single room
     /// file of an older lumap (beside `dir`) becomes the first room.
     pub fn use_rooms(&mut self, dir: PathBuf) -> bool {
-        if let Err(e) = bring_old_file(&dir) {
-            // Nothing is lost and nothing is half done: the room stays in its old file, as
-            // before rooms, and the move is tried again at the next start.
-            log::warn!("rooms: {e}");
-            let old = dir.with_file_name(SCENE);
-            let taken = self.use_room_file(old);
-            self.status = format!("The room's ambient scene could not be moved to its room: {e}");
-            return taken;
-        }
+        let set_aside = match bring_old_file(&dir) {
+            Ok(set_aside) => set_aside,
+            Err(e) => {
+                // Nothing is lost: the room stays in its old file, as before rooms, and the
+                // move is tried again at the next start.
+                log::warn!("rooms: {e}");
+                let old = dir.with_file_name(SCENE);
+                let taken = self.use_room_file(old);
+                self.say_as_well(&format!(
+                    "The room's ambient scene could not be moved to its room: {e}"
+                ));
+                return taken;
+            }
+        };
         let mut index = Index::load(&dir);
         let room = index.room_of_show(self.project.room.as_deref());
         index.here = Some(room.id.clone());
@@ -259,14 +342,97 @@ impl Editor {
         self.rooms = RoomsHere {
             dir: Some(dir),
             room: Some(room),
+            ..RoomsHere::default()
         };
-        self.use_room_file(file)
+        let taken = self.use_room_file(file);
+        self.wait_for_a_room();
+        self.say_it_waits();
+        if let Some(aside) = set_aside {
+            self.say_as_well(&format!(
+                "An older lumap left a room's scene beside the settings. Your rooms stay as they \
+                 are, and that scene is kept as {}.",
+                aside.display()
+            ));
+        }
+        taken
+    }
+
+    /// Holds a show that may be another room's away from every room's file: one that has a file
+    /// and names no room, when more than one room is known.
+    fn wait_for_a_room(&mut self) {
+        let named = self.project.room.as_deref().is_some_and(valid_id);
+        let Some(dir) = self.rooms.dir.as_deref().filter(|_| !named) else {
+            return;
+        };
+        if self.path.is_some() && Index::load(dir).rooms.len() > 1 {
+            self.rooms.waits = true;
+            self.room_file = None;
+        }
+    }
+
+    /// Tells the person that this show waits for a room, and what ends it.
+    pub(super) fn say_it_waits(&mut self) {
+        if !self.rooms.waits {
+            return;
+        }
+        let name = self.room().map(|r| r.name.clone()).unwrap_or_default();
+        self.say_as_well(&format!(
+            "This show names no room yet: changes to its ambient scene are not kept for {name} \
+             until you save it here."
+        ));
+    }
+
+    /// The scene file of the room this show is in.
+    pub(super) fn scene_here(&self) -> Option<PathBuf> {
+        Some(scene_file(self.rooms.dir.as_deref()?, &self.room()?.id))
+    }
+
+    /// Goes to the room the show names, when it names one: its file is the one written from
+    /// now on. Nothing is read.
+    pub(super) fn go_to_the_shows_room(&mut self) {
+        let Some(dir) = self.rooms.dir.clone() else {
+            return;
+        };
+        let Some(id) = self.project.room.clone().filter(|id| valid_id(id)) else {
+            return;
+        };
+        if self.room().is_some_and(|r| r.id == id) {
+            if std::mem::take(&mut self.rooms.waits) {
+                self.room_file = self.scene_here();
+            }
+            return;
+        }
+        let mut index = Index::load(&dir);
+        let room = index.room_of_show(Some(&id));
+        index.here = Some(room.id.clone());
+        self.keep_rooms_list(&index, &dir);
+        self.room_file = Some(scene_file(&dir, &room.id));
+        self.rooms.room = Some(room);
+        self.rooms.waits = false;
+    }
+
+    /// A draft brought back, an earlier version put back or an undo may be another room's than
+    /// `prev` was: its changes then go to that room's file, never to the one that was open.
+    pub(super) fn follow_the_shows_room(&mut self, prev: &Project) {
+        if prev.room == self.project.room {
+            return;
+        }
+        let was = self.rooms.room.clone();
+        self.go_to_the_shows_room();
+        if self.rooms.room == was {
+            return;
+        }
+        if let Some(file) = self.room_file.clone() {
+            // Read for its trouble only: a damaged one is set aside before it is written.
+            let (_, free) = self.read_room_file(&file);
+            self.room_file = free.then_some(file);
+        }
     }
 
     fn keep_rooms_list(&mut self, index: &Index, dir: &Path) {
         if let Err(e) = index.save(dir) {
             log::warn!("rooms: {e}");
-            self.status = format!("The list of rooms could not be kept: {e}");
+            self.say_as_well(&format!("The list of rooms could not be kept: {e}"));
         }
     }
 
@@ -290,7 +456,8 @@ impl Editor {
 
     /// This editor replaces `old` (New, Open): it knows the same rooms. A show that names
     /// another room than `old` was in is in that room, with that room's file; any other show
-    /// is in the room that was open. Nothing is read or merged here.
+    /// is in the room that was open (and waits there, see [`RoomsHere::waits`], when it may be
+    /// another room's). Nothing is read or merged here.
     pub(super) fn join_rooms_of(&mut self, old: &Self) {
         if self.rooms.dir.is_some() {
             return;
@@ -298,23 +465,16 @@ impl Editor {
         let Some(dir) = old.rooms.dir.clone() else {
             return;
         };
-        let was = old.room().map(|r| r.id.as_str());
-        let named = self.project.room.clone().filter(|id| valid_id(id));
-        let room = match named {
-            Some(id) if Some(id.as_str()) != was => {
-                let mut index = Index::load(&dir);
-                let room = index.room_of_show(Some(&id));
-                index.here = Some(room.id.clone());
-                self.keep_rooms_list(&index, &dir);
-                self.room_file = Some(scene_file(&dir, &room.id));
-                Some(room)
-            }
-            _ => old.rooms.room.clone(),
-        };
         self.rooms = RoomsHere {
             dir: Some(dir),
-            room,
+            room: old.rooms.room.clone(),
+            ..RoomsHere::default()
         };
+        if old.rooms.waits {
+            self.room_file = self.scene_here();
+        }
+        self.go_to_the_shows_room();
+        self.wait_for_a_room();
     }
 
     /// True when this show is in another room than `previous` was.
@@ -359,13 +519,10 @@ impl Editor {
             .map(|room| format!("There is already a room called {}.", room.name))
     }
 
-    /// *This is a new room*: makes a room called `name` and puts this show in it. The room
-    /// that was open keeps its scene and its file as they are; the new one's file is written
-    /// at the first change to the ambient scene. Call it on a show made for the new room (the
-    /// app starts an empty one first): what is in this show's ambient scene becomes the new
-    /// room's. Not during a live show.
-    pub fn begin_new_room(&mut self, name: &str) -> Result<Room, String> {
-        let Some(dir) = self.rooms.dir.clone() else {
+    /// Makes a room called `name` with nothing in it. This show stays in the room it is in:
+    /// when the room cannot be made, nothing has changed. Not during a live show.
+    pub fn make_room(&self, name: &str) -> Result<Room, String> {
+        let Some(dir) = self.rooms.dir.as_deref() else {
             return Err("This lumap keeps no rooms.".into());
         };
         if self.show_mode {
@@ -374,27 +531,41 @@ impl Editor {
         if let Some(problem) = self.room_name_problem(name) {
             return Err(problem);
         }
-        let mut index = Index::load(&dir);
+        let mut index = Index::load(dir);
         let room = index.add(name);
-        index.here = Some(room.id.clone());
-        index
-            .save(&dir)
-            .map_err(|e| format!("The new room could not be kept: {e}"))?;
-        let before = self.rooms.room.replace(room.clone());
-        self.room_file = Some(scene_file(&dir, &room.id));
+        let home = dir.join(&room.id);
+        let made = std::fs::create_dir_all(&home)
+            .map_err(|e| e.to_string())
+            .and_then(|()| {
+                index.save(dir).inspect_err(|_| {
+                    // Only ever the empty folder made just now.
+                    let _ = std::fs::remove_dir(&home);
+                })
+            });
+        made.map_err(|e| format!("The new room could not be kept: {e}"))?;
+        Ok(room)
+    }
+
+    /// Puts this show in `room`, which [`Self::make_room`] has just made. The room that was
+    /// open keeps its scene and its file as they are; the new one's file is written at the
+    /// first change to the ambient scene.
+    pub fn enter_new_room(&mut self, room: &Room) {
+        let before = self.rooms.room.clone();
         // What was wrong with the other room's file is not this room's trouble.
         self.rules.watch.room_note = None;
         self.project.room = Some(room.id.clone());
+        self.status.clear();
+        self.go_to_the_shows_room();
         if self.path.is_some() {
             self.dirty = true;
         }
-        self.status = match before {
+        let says = match before {
             Some(before) => format!(
                 "{} starts empty. {} keeps its scene.",
                 room.name, before.name
             ),
             None => format!("{} starts empty.", room.name),
         };
-        Ok(room)
+        self.say_as_well(&says);
     }
 }

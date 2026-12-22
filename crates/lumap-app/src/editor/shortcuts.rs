@@ -18,6 +18,7 @@ pub(crate) enum ActiveModal {
     Party,
     GameKit,
     DeleteRoom,
+    NewRoom,
     Files,
     ScanSheet,
     MovedWizard,
@@ -177,7 +178,9 @@ impl LumapApp {
         let live = self.editor.show_mode;
         let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
         let prev_modal_key = egui::Id::unique("lumap-was-modal-open");
-        let active_modal = self.active_modal();
+        let active_modal = self.active_modal().or_else(|| {
+            panels::shell::room_ask::is_open(ctx, &self.editor).then_some(ActiveModal::NewRoom)
+        });
         let was_modal = ctx.data(|d| d.get_temp::<bool>(prev_modal_key).unwrap_or(false));
         if active_modal.is_none() {
             if was_modal {
@@ -257,6 +260,11 @@ impl LumapApp {
                 Some(ActiveModal::DeleteRoom) => {
                     self.panels.ask_delete_room = None;
                     restore_focus(ctx);
+                    return;
+                }
+                Some(ActiveModal::NewRoom) => {
+                    // The next frame gives the keyboard back, as it does after any sheet.
+                    panels::shell::room_ask::close(ctx);
                     return;
                 }
                 Some(ActiveModal::Files) => {

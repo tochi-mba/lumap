@@ -286,7 +286,7 @@ impl Editor {
         self.midi = old.midi.take();
         self.feedback = old.feedback.take();
         self.edit_on_wall = old.edit_on_wall;
-        if self.room_file.is_none() {
+        if self.room_file.is_none() && !self.rooms.waits {
             self.room_file.clone_from(&old.room_file);
         }
         self.join_rooms_of(old);

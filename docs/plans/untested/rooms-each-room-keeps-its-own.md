@@ -64,3 +64,71 @@ Summary lines of tests really run: none.
 
 See `todo/rooms-each-room-keeps-its-own.md`: ask before a scene goes into a show, the room's name on
 screen and renaming, a damaged file naming its room, the other ways to open a show, kept casts, terms.
+
+## Second reading 2026-12-22
+
+By an agent that did not write it. Read only: nothing was compiled or run, but rustfmt and `todo.py check`.
+
+**Faults found in the first version, and fixed here**
+
+- **The move could end with an empty room.** A crash after the first room's folder was made and
+  before the copy was in it left a folder, which the next start took for "rooms exist": the scene
+  was never moved. The move now asks whether any room *holds a scene* and finishes what is half done.
+- **A failed move removed the whole `rooms/my-room` folder**, which a second lumap could have just
+  filled. Nothing in the rooms folder is removed any more.
+- **Two lumaps shared one temporary name**, so a half-written copy could be renamed into place. The
+  copy now goes through `settings::write_whole_bytes` (a name for each process, flushed, renamed).
+- **`ambient-room.before-rooms.toml` could be written over** by a second rename. A free name is taken.
+- **An old and a new file together** (an older lumap run afterwards) was silent. The rooms stay, the
+  old file goes to `ambient-room.before-rooms-2.toml`, and the status line says so.
+- **A show that names no room** wrote the room that happened to be open. With several rooms known
+  it now writes none until it is saved (`RoomsHere::waits`), and says so.
+- **A recovered draft, or an earlier version put back, of another room** wrote the open room's file.
+  `follow_the_shows_room` (in `reconcile_after_project_change`) goes to the show's room first.
+- **A new room that could not be made** left an empty show writing to the old room. The room is made
+  before anything is started; on failure the open show stays and the sheet returns with the reason.
+- **Escape did not close the sheet** (`handle_shortcuts` consumes it before the sheet is drawn, and
+  passed it to the editor), and **Enter did nothing** (the field took the focus back before
+  `lost_focus` was asked). The sheet is now an `ActiveModal`.
+- `egui::Id::new` is deprecated in egui 0.37 and fails `-D warnings`: `Id::unique`.
+- A list of rooms that cannot be read is not written over; a damaged one is kept as `rooms.unreadable.toml`.
+
+**The move, and what a start finds after a crash following each step**
+
+| Done so far | On the disk | The next start |
+|---|---|---|
+| nothing, or the folder | the old file | moves it |
+| part of the copy | the old file, and a stray `.ambient-room.toml.<pid>.tmp` | moves it; the stray stays |
+| the copy renamed into place | the old file and a whole copy | copies what is beside it, renames the old file |
+| the files beside it | the same | renames the old file |
+| the old file renamed | the room, and the original as `before-rooms` | nothing left to do |
+
+A read-only folder or a full disk leaves the old file in use, says so, and tries again at the next
+start. Rooms with scenes already there are never copied over. Two lumaps started together each place
+a whole file; if one is edited in the moment before the other's rename, that edit is lost.
+
+**Not decided by reading**
+
+- Every computer's first room is `my-room`, so a friend's show from their *My room* is this one's
+  here, and an edit writes this computer's file. In the to-do as point 7: it needs a decision.
+- The folder itself is not flushed after a rename (as everywhere in lumap): after a power cut the
+  order of the two renames is the file system's promise.
+- If the list of rooms is lost or locked, which room was last here is lost with it: an untitled
+  start is then in the first room by name.
+- `lab/rig.rs`: only the seven lines in `open` that captured and applied the scene are gone;
+  `Pending::Open` does both through `preserve_room_ambient_from`. Playlist, demo, spot and First light
+  still do not read the room's scene (to-do point 4).
+
+**For the lane, first**
+
+1. `cargo check -p lumap-session --all-features --tests`, then `cargo check -p lumap-app --all-features --tests`
+2. `cargo nextest run -p lumap-session --all-features -E 'test(/rooms_tests|ambient_room|settings_spend|recover|versions|party|private_here|ambient/)'`
+3. `cargo nextest run -p lumap-app --all-features -E 'test(/rooms_tests|shortcut|playlist|last_night/)'`
+
+New tests: `a_move_the_power_cut_short_is_finished_at_the_next_start`,
+`a_show_that_names_no_room_writes_no_rooms_file_until_it_is_saved_here`,
+`what_brings_another_rooms_show_back_goes_to_that_rooms_file`, `a_room_that_cannot_be_made_changes_nothing`,
+and in lumap-app `a_room_that_cannot_be_made_starts_nothing_and_asks_again_with_the_reason`.
+
+Most likely not to compile: the `inspect_err` closure in `Editor::make_room`; `Index::load`'s
+`..Self::default()` with the two `#[serde(skip)]` fields; the borrow of `dir` in `wait_for_a_room`.

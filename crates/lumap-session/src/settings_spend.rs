@@ -85,8 +85,8 @@ pub enum NotKept {
     Failed(String),
 }
 
-/// Writes `text` to the temporary file for `path`, flushed to the disk. Its path.
-pub(super) fn write_temp(path: &Path, text: &str) -> Result<PathBuf, String> {
+/// Writes `bytes` to the temporary file for `path`, flushed to the disk. Its path.
+pub(super) fn write_temp(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     use std::io::Write;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -102,7 +102,7 @@ pub(super) fn write_temp(path: &Path, text: &str) -> Result<PathBuf, String> {
         .truncate(true)
         .open(&tmp)
         .map_err(|e| e.to_string())?;
-    if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
+    if let Err(e) = f.write_all(bytes).and_then(|()| f.sync_all()) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.to_string());
     }
@@ -171,7 +171,7 @@ pub fn merge_into(path: &Path, spend: Spend, fallback: &Settings) -> Result<Kept
         settings.assistant.today_day = spend.day;
         settings.assistant.today_cost_usd = spend.usd;
         let text = toml::to_string_pretty(&settings).map_err(|e| NotKept::Failed(e.to_string()))?;
-        let tmp = write_temp(&aside, &text).map_err(NotKept::Failed)?;
+        let tmp = write_temp(&aside, text.as_bytes()).map_err(NotKept::Failed)?;
         let gate = gate();
         if salvage::held(path) {
             drop(gate);

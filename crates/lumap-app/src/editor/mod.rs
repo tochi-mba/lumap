@@ -702,6 +702,15 @@ impl LumapApp {
                 true
             }
             Pending::NewRoom(name) => {
+                // The room first: when it cannot be made the open show stays, nothing is
+                // started, and the sheet comes back with the reason.
+                let room = match self.editor.make_room(&name) {
+                    Ok(room) => room,
+                    Err(why) => {
+                        self.editor.rooms.refused = Some((name, why));
+                        return false;
+                    }
+                };
                 self.record_ends_with_its_show();
                 self.reset_placed_check();
                 let cameras = self.editor.cameras.clone();
@@ -709,10 +718,7 @@ impl LumapApp {
                 let mut old = std::mem::replace(&mut self.editor, fresh);
                 self.editor.adopt_services(&mut old);
                 // Nothing of the room that was open comes along: the new room starts empty.
-                if let Err(why) = self.editor.begin_new_room(&name) {
-                    self.editor.preserve_room_ambient_from(&old);
-                    self.editor.status = why;
-                }
+                self.editor.enter_new_room(&room);
                 self.canvas.reset_view();
                 self.panels.home = false;
                 self.panels.workspace = panels::shell::Workspace::Rig;

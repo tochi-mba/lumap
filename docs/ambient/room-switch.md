@@ -136,13 +136,18 @@ in, and the scene only carries between shows of the same room.
   takes its room's scene in, lumap marks the show as unsaved and the status line says so:
   *My room's ambient scene was added to this show, which now has unsaved changes.* The file is
   not touched until you save.
-- **A show from before rooms** names no room: it joins the room you are in, and names it the
-  next time you save it. Before you carry lumap to another room, open and save the older shows
-  of the first room there, so they keep to it.
+- **A show from before rooms** names no room. With only one room it joins that one. Once there
+  are several it may be another room's, so lumap says *This show names no room yet* and keeps
+  the changes to its ambient scene out of every room's file until you save it. Saving puts it in
+  the room you are in. Before you carry lumap to another room, open and save the older shows of
+  the first room there, so they keep to it.
 
 The first room is called *My room*. If you used lumap before rooms, the scene it kept
 (`ambient-room.toml` beside the settings) became that room the first time the new lumap started;
 the old file is kept beside the settings as `ambient-room.before-rooms.toml` and never deleted.
+An older lumap started after that finds no room file, so it begins with an empty room. If it
+writes one, the next start of the new lumap leaves your rooms as they are, puts that file aside as
+`ambient-room.before-rooms-2.toml` and says so.
 
 ## Room behaviors
 

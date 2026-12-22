@@ -184,6 +184,8 @@ impl Editor {
         // First: a permission the restored project turns on without the person's tick is put
         // back off before anything below can act on it.
         self.keep_consents();
+        // And the room before its file is written with what was brought back.
+        self.follow_the_shows_room(prev);
         self.prune_selection();
         self.keep_cue_places(prev);
         self.prune_cue_state();

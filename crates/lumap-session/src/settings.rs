@@ -718,7 +718,12 @@ pub fn settings_path_in(override_dir: Option<std::ffi::OsString>) -> Option<Path
 /// Writes `text` to `path` whole or not at all (`temp -> sync_all -> rename`), creating its
 /// folder.
 pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
-    let tmp = spend::write_temp(path, text)?;
+    write_whole_bytes(path, text.as_bytes())
+}
+
+/// [`write_whole`] for bytes that may not be text (a copy of a file as it is).
+pub fn write_whole_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let tmp = spend::write_temp(path, bytes)?;
     spend::place(&tmp, path)
 }
 
@@ -928,7 +933,7 @@ impl Settings {
         let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
         // Written outside the gate; only looking again and the rename wait for the spend
         // writer (see [`spend`]).
-        let tmp = spend::write_temp(path, &text)?;
+        let tmp = spend::write_temp(path, text.as_bytes())?;
         let _gate = spend::gate();
         if salvage::held(path) {
             let _ = std::fs::remove_file(&tmp);

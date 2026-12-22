@@ -136,7 +136,7 @@ fn save_to_still_refuses_a_held_file() {
 fn a_rename_that_fails_leaves_the_settings_file_as_it_was() {
     let (_dir, path) = settings_file();
     std::fs::write(&path, "show_grid = true\n").unwrap();
-    let tmp = write_temp(&path, "show_grid = false\n").unwrap();
+    let tmp = write_temp(&path, b"show_grid = false\n").unwrap();
     // As a file another program holds open on Windows: the rename is refused.
     let refused = place_with(&tmp, &path, |_, _| {
         Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))

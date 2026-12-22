@@ -369,7 +369,7 @@ fn unreadable(path: &Path) -> PathBuf {
 impl Editor {
     /// The room kept in `path`. One that cannot be read is set aside and the last good one
     /// taken, with a word to the person; `true` when the file may be written from now on.
-    fn read_room_file(&mut self, path: &Path) -> (Option<RoomAmbient>, bool) {
+    pub(super) fn read_room_file(&mut self, path: &Path) -> (Option<RoomAmbient>, bool) {
         let what = match Kept::read(path) {
             Kept::Nothing => return (None, true),
             Kept::Room(room) => {
@@ -415,11 +415,13 @@ impl Editor {
     /// A show that names another room gets that room's scene from that room's file instead, and
     /// nothing of the show that was open.
     pub fn preserve_room_ambient_from(&mut self, previous: &Self) {
-        if self.room_file.is_none() {
+        if self.room_file.is_none() && !self.rooms.waits {
             self.room_file.clone_from(&previous.room_file);
         }
         self.join_rooms_of(previous);
-        if self.in_another_room_than(previous) {
+        // What was open and named no room may have been another room's: its scene is not taken
+        // for this one's.
+        if self.in_another_room_than(previous) || previous.rooms.waits {
             self.come_into_room();
         } else {
             if self.rules.watch.room_note.is_none() {
@@ -430,6 +432,7 @@ impl Editor {
                 self.take_room_ambient(&room);
             }
         }
+        self.say_it_waits();
         // The last show's loops ended with it: the ones this show has (its own, or the room's
         // it has just taken in) play now.
         self.sync_soundboard_audio();
@@ -438,14 +441,21 @@ impl Editor {
     /// The show just opened is in another room than the one before it: its room's file is
     /// read, and the status line says which room this is.
     fn come_into_room(&mut self) {
-        let Some(file) = self.room_file.clone() else {
+        let Some(file) = self.room_file.clone().or_else(|| self.scene_here()) else {
             return;
         };
+        let waits = self.rooms.waits;
         let name = self.room().map(|r| r.name.clone()).unwrap_or_default();
         let before = std::mem::take(&mut self.status);
         let merged = self.use_room_file(file);
         let said = std::mem::replace(&mut self.status, before);
-        let says = if merged || !said.is_empty() {
+        if waits {
+            self.room_file = None;
+        }
+        let says = if waits {
+            // Which room it is in is not known yet, and is said so after this.
+            said
+        } else if merged || !said.is_empty() {
             // The scene went into the show, or the room's file is in trouble: both are said.
             format!("This show is in {name}. {said}")
         } else if RoomAmbient::capture(&self.project).is_some() {
@@ -453,7 +463,9 @@ impl Editor {
         } else {
             format!("This show is in {name}.")
         };
-        self.say_as_well(&says);
+        if !says.is_empty() {
+            self.say_as_well(says.trim_end());
+        }
     }
 
     /// Synchronises in-memory Focus, contextual wall menu, and wall buttons from `self.project`.

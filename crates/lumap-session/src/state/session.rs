@@ -129,6 +129,8 @@ impl Editor {
         // The file keeps the consents its author gave; only this computer's book decides
         // what is on here. What it held before is kept as an earlier version.
         self.write_show(path, &project)?;
+        // Saved here, it names its room: its scene goes to that room's file from now on.
+        self.go_to_the_shows_room();
         // Copies of this editor's work set aside beside the file it had are saved here now.
         if let Some(old) = self.path.as_deref().filter(|old| *old != path) {
             self.drop_own_asides(old);

@@ -24,7 +24,7 @@ struct Ask {
 }
 
 fn id() -> egui::Id {
-    egui::Id::new("lumap-new-room-ask")
+    egui::Id::unique("lumap-new-room-ask")
 }
 
 /// The File menu's lines: the room this show is in, and the way to say it is a new one.
@@ -47,9 +47,28 @@ pub fn menu(ui: &mut egui::Ui, editor: &Editor) {
     }
 }
 
+fn asked(ctx: &egui::Context) -> Option<Ask> {
+    ctx.data(|d| d.get_temp::<Option<Ask>>(id())).flatten()
+}
+
+/// True while the sheet is up. During a show it waits, and takes no key from the show.
+pub fn is_open(ctx: &egui::Context, editor: &Editor) -> bool {
+    !editor.show_mode && asked(ctx).is_some()
+}
+
+/// Leaves everything as it is: what Escape does.
+pub fn close(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(id(), None::<Ask>));
+}
+
 /// The sheet that asks the new room's name. Never on a projector: it is a modal of the editor.
-pub fn sheet(ctx: &egui::Context, editor: &Editor, actions: &mut Actions) {
-    let Some(mut ask) = ctx.data(|d| d.get_temp::<Option<Ask>>(id())).flatten() else {
+pub fn sheet(ctx: &egui::Context, editor: &mut Editor, actions: &mut Actions) {
+    // A room that could not be made: the same question again, with the reason.
+    if let Some((name, why)) = editor.rooms.refused.take() {
+        let problem = Some(why);
+        ctx.data_mut(|d| d.insert_temp(id(), Some(Ask { name, problem })));
+    }
+    let Some(mut ask) = asked(ctx) else {
         return;
     };
     // A show that went live while it was asked (from a phone, say): the question waits for it.
@@ -59,7 +78,7 @@ pub fn sheet(ctx: &egui::Context, editor: &Editor, actions: &mut Actions) {
     let here = editor.room().map(|r| r.name.clone()).unwrap_or_default();
     let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
     let mut answer = None;
-    let modal = egui::Modal::new(egui::Id::new("lumap-new-room"))
+    let modal = egui::Modal::new(egui::Id::unique("lumap-new-room"))
         .frame(crate::theme::modal_frame())
         .show(ctx, |ui| {
             ui.set_max_width(max_w);
@@ -77,10 +96,11 @@ pub fn sheet(ctx: &egui::Context, editor: &Editor, actions: &mut Actions) {
                     .desired_width(f32::INFINITY),
             );
             let field = field.labelled_by(label.id);
+            // Before the field takes the keyboard back: with it, it has lost nothing.
+            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if ui.memory(|m| m.focused().is_none()) {
                 field.request_focus();
             }
-            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if let Some(problem) = &ask.problem {
                 ui.colored_label(crate::theme::LIVE, problem);
             }
