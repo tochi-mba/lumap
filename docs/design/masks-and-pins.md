@@ -1,22 +1,59 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [surfaces.md, picking-surfaces.md]
 ---
 # Masks and pins
 
 Keep light off a part of a surface, and mark real spots by name.
 
-Cut-outs and windows rasterize at your projector's own surface resolution (up to 2048 px per side,
-previewing at 512 px while you drag a point and finishing sharply the moment you release) so diagonal
-and rounded edges stay as crisp as the projector itself.
+A **mask** is a shape on a surface. There are two kinds: a *Cut-out* hides what is inside it, and a
+*Window* shows only what is inside it.
 
-**Masks** (the *Masks & Pins* tab): *+ cut-out* adds a feathered polygon. Switch it between
-*Cut-out* (hides what is inside) and *Window* (shows only what is inside), set *Feather* in
-percent, drag its points on the canvas, and double-click an edge to add a point. The tab
-also lists the surface's named *Pins*, and says how to add the first one. Right-click a
-shape's row to turn it into the other kind (*Turn into a window*, *Turn into a cut-out*), *Duplicate shape*, *Reset feather to 3%* or
-*Delete this shape*; right-click a pin's name for *Jump to pin* (the canvas centres on it),
-*Rename pin* and *Unpin*.
+## Keep light off something
 
-On the canvas, right-click a point of a shape for the same choice in other words: *Show only inside
-this cut-out* or *Hide inside this cut-out*.
+**Before you start:** a [surface](surfaces.md) that fits the wall.
+
+1. Select the surface and open the inspector's *Masks & Pins* tab.
+2. Press *+ cut-out*. The shape shows on the canvas.
+3. Drag its points round the thing that must stay dark.
+4. Double-click an edge of the shape where you need one more point.
+5. Set *Feather*, in percent, for a softer edge.
+
+**You should see:** the thing stay dark on the wall, with the picture all round it.
+
+**If it goes wrong:**
+
+- The light is only on the thing, and the rest is dark: the shape is a window. Switch it to *Cut-out*.
+- A point is in the way: click it and press `Delete`. A shape keeps at least three points.
+- You cannot see the points: click the shape's row in the tab, or its edge on the canvas.
+
+With a scan, lumap can draw the shape for you: see
+[Pick surfaces from the scan](picking-surfaces.md).
+
+## Mark a real spot
+
+A **pin** marks a spot on the real wall, such as a light switch, and gives it a name. It stays with
+its surface.
+
+**Before you start:** a [scan](../rig/scan.md) of this projector, and a selected surface.
+
+1. Open *Tools* above the canvas and choose *Pin a point*.
+2. Click the spot on the canvas.
+3. Type its name in the *Masks & Pins* tab.
+
+A corner can be a pin too: right-click it and choose *Pin this corner*.
+
+## What the right-click menus offer
+
+| What you right-click | What the menu offers |
+|---|---|
+| The row of a shape, in the tab | *Turn into a window* or *Turn into a cut-out*, *Duplicate shape*, *Reset feather to 3%*, *Delete this shape* |
+| A point of a shape, on the canvas | *Delete this cut-out point*, *Show only inside this cut-out* or *Hide inside this cut-out* |
+| A pin's name, in the tab | *Jump to pin* (the canvas centres on it), *New pin name* with *Rename pin*, *Unpin* |
+| A pin, on the canvas | *Remove this pin* |
+
+## How it works
+
+A mask is drawn as finely as its surface is on the projector, up to 2048 pixels a side, so slanted and
+round edges stay crisp. While you drag a point it is drawn more coarsely, and it is sharp again when
+you let go.

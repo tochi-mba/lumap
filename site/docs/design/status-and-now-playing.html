@@ -109,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,72 +193,99 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#put-one-on-a-surface">Put one on a surface</a></li>
           <li class="level-2"><a href="#more-on-now-playing">More on now playing</a></li>
           <li class="level-2"><a href="#more-on-device-status">More on device status</a></li>
+          <li class="level-2"><a href="#how-it-works">How it works</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Device status and now playing</li></ol></nav>
 <h1 id="device-status-and-now-playing">Device status and now playing</h1>
 <p>Show batteries, the Wi-Fi and the song that is playing.</p>
+<p>Both panels read what Windows reports. On other systems device status shows each item as unknown, and now
+playing has no reader yet. Nothing they read is sent anywhere.</p>
+<h2 id="put-one-on-a-surface">Put one on a surface <a class="heading-link" href="#put-one-on-a-surface" aria-label="Link to: Put one on a surface"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Before you start:</strong> a <a href="surfaces.html">surface</a> in Design.</p>
+<ol>
+<li>Select the surface.</li>
+<li>In the <strong>Library</strong>, press <em>Widgets</em> above the tiles.</li>
+<li>Click <em>Now playing</em> or <em>Device status</em>.</li>
+</ol>
+<p><strong>You should see:</strong> the panel on the surface, with your own song or battery on it.</p>
+<p><strong>If it goes wrong:</strong></p>
 <ul>
-<li><strong>Device status</strong> shows the laptop's battery, its Wi-Fi and the linked phone's battery.
-Settings: <em>Status style</em> (<em>Orb</em>, <em>Minimal</em>, <em>Neon</em>, <em>Retro</em>), <em>Status layout</em> (<em>By shape</em>, <em>In a
-row</em>, <em>In a stack</em>), <em>Show the laptop battery</em>, <em>Show the Wi-Fi</em>, <em>Show the phone battery</em>,
-<em>Show status labels</em>, <em>Show the network name</em> (off: the network's name stays off the wall),
-<em>Status colour of its own</em> with <em>Status colour</em>, and <em>Status brightness</em>. Addresses:
-<code>/source/&lt;id&gt;/style</code>, <code>layout</code>, <code>show_laptop</code>, <code>show_wifi</code>, <code>show_phone</code>, <code>show_labels</code>,
-<code>show_ssid</code>, <code>color</code> (<code>#rrggbb</code> or <code>auto</code>), <code>peak</code>, <code>wide</code>. Read on Windows only, every 20
-seconds while a panel is shown; nothing is sent anywhere. Other systems show each item as
-unknown.</li>
-<li><strong>Now playing</strong> shows the track the computer is playing, a spectrum, the speaker volume and
-the track's progress. Settings: <em>Now playing style</em> (<em>Atelier</em>, <em>Minimal</em>, <em>Neon</em>, <em>Retro</em>),
-<em>Show album art</em>, <em>Show visualizer</em>, <em>Show volume bar</em>, <em>Show track progress</em>, <em>Now playing
-colour of its own</em> with <em>Now playing colour</em>, and <em>Now playing brightness</em>. Addresses:
-<code>/source/&lt;id&gt;/style</code>, <code>show_art</code>, <code>show_visualizer</code>, <code>show_volume</code>, <code>show_progress</code>, <code>color</code>,
-<code>peak</code>, <code>wide</code>. The track is read from Windows' media session; other systems have no reader yet.</li>
-<li><strong><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a></strong> and <strong>Notifications glow</strong> put the computer's notifications on the
-wall (Windows). <em>Send test notification</em> in either inspector shows a sample. Every setting is
-described in <a href="../ambient/notifications.html">Notifications on the wall</a>.</li>
+<li>An item says it is unknown: Windows does not report it, or the phone is not linked.</li>
+<li>The Wi-Fi says only <em>on</em>: Windows keeps the strength to itself until you let programs use the
+location. The Wi-Fi is connected all the same.</li>
+<li>The panel is hard to read: choose <em>Minimal</em>, or a place that is
+<a href="focus-map.html#put-text-where-it-can-be-read">in focus</a>.</li>
 </ul>
+<p>In the <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> workspace both are in the <em>Ambient content</em> list, by style, such as <em>Now playing, atelier</em>
+or <em>Device status, orb</em>.</p>
+<p>The <strong><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a></strong> and the <strong>Notifications glow</strong> put the computer's notifications on the wall
+(Windows). They have a page of their own: <a href="../ambient/notifications.html">Notifications on the wall</a>.</p>
 <h2 id="more-on-now-playing">More on now playing <a class="heading-link" href="#more-on-now-playing" aria-label="Link to: More on now playing"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Now playing.</strong> The <em>Now playing</em> tile in Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> (<em><a class="term" data-term="widget" href="widgets.html">Widgets</a></em>), or <em>Now playing,
-atelier</em> (or <em>minimal</em>, <em>neon</em>, <em>retro</em>) in the <strong><a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient content</a></strong> list of the <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a>
-workspace (<code>&quot;content&quot;: {&quot;kind&quot;: &quot;now_playing&quot;, &quot;style&quot;: &quot;atelier&quot;}</code>),
-displays the active track playing on the computer (title, artist, app, album art thumbnail, and
-how far it is), as Windows reports them, with a spectrum that moves with the sound and the
-computer's speaker volume, under a safe
-<code>peak</code> brightness cap (0.75 by default). Every setting (<code>style</code>, <code>show_art</code>, <code>show_visualizer</code>,
-<code>show_volume</code>, <code>show_progress</code>, <code>color</code>, <code>peak</code>, <code>wide</code>) works live through <code>/source/&lt;id&gt;/*</code>
-or the <em>Settings</em> button on any ambient piece row.</p>
+<p><strong>Now playing</strong> shows the title, the artist, the app, the album art and how far the track is. A spectrum
+moves with the sound, and a bar shows the speaker volume.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: More on now playing"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What it does</th><th scope="col">Address</th></tr></thead>
+<tbody>
+<tr><td><em>Now playing style</em></td><td><em>Atelier</em>, <em>Minimal</em>, <em>Neon</em> or <em>Retro</em></td><td><code>/source/&lt;id&gt;/style</code></td></tr>
+<tr><td><em>Show album art</em></td><td>The cover</td><td><code>/source/&lt;id&gt;/show_art</code></td></tr>
+<tr><td><em>Show visualizer</em></td><td>The spectrum</td><td><code>/source/&lt;id&gt;/show_visualizer</code></td></tr>
+<tr><td><em>Show volume bar</em></td><td>The speaker volume</td><td><code>/source/&lt;id&gt;/show_volume</code></td></tr>
+<tr><td><em>Show track progress</em></td><td>How far the track is</td><td><code>/source/&lt;id&gt;/show_progress</code></td></tr>
+<tr><td><em>Now playing colour of its own</em></td><td>Lets you set <em>Now playing colour</em></td><td><code>/source/&lt;id&gt;/color</code></td></tr>
+<tr><td><em>Now playing brightness</em></td><td>The most light it gives, 0.75 when not set</td><td><code>/source/&lt;id&gt;/peak</code></td></tr>
+</tbody></table></div>
+<p><code>/source/&lt;id&gt;/wide</code> is the place's width over its height. On an <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> piece's row, <em>Settings</em> opens the
+same settings.</p>
+<p>The bars show the bass at one end and the hats at the other while <strong><a class="term" data-term="react-to-any-music-this-computer-plays" href="../perform/music.html">React to any music this
+computer plays</a></strong> is on (<strong>Perform</strong>, <em>Music</em>: see <a href="../perform/music.html">Music</a>) or lumap's own
+songs play. With it off lumap does not listen to the sound: the bars follow only how loud
+Windows says it is.</p>
 <h2 id="more-on-device-status">More on device status <a class="heading-link" href="#more-on-device-status" aria-label="Link to: More on device status"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Device status.</strong> <em>Device status, orb</em> (or <em>minimal</em>, <em>neon</em>, <em>retro</em>) in a piece's content
-menu, or <code>&quot;content&quot;: {&quot;kind&quot;: &quot;device_status&quot;, &quot;style&quot;: &quot;neon&quot;}</code>, is a live panel of the
-computer's battery, its Wi-Fi and the phone's battery, each with a big number and a small
-label under it. The four styles: <em>Orb</em>, a glass orb of liquid at the charge, a beacon whose
-rings light with the signal, and a phone filling up; <em>Minimal</em>, clean line icons inside a
-thick ring gauge; <em>Neon</em>, glowing tube outlines that flicker as they change; <em>Retro</em>,
-pixel-art segments and LCD digits. Each state shows itself: charging flows and pulses up,
-full glows calmly, low (under 20 %) breathes amber, critical (under 8 %) pulses red once a
-second without ever flashing the whole panel, a battery just taken off the charger says
-<em>unplugged</em> for a few seconds, strong, fine and weak Wi-Fi light three, two or one ring (weak
-ones stutter), and offline Wi-Fi or a phone that is not linked is dim, crossed through and
-slowly fading in and out. Plugging in sends a spark up into the icon; every other change has
-a short ring of its own. In the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>: <em>Status style</em>, <em>Status layout</em> (by the place's
-shape, in a row or in a stack), a tick for each item, <em>Show status labels</em>, <em>Show the network
-name</em> (off by default: the network's name stays off the wall), a colour of its own (amber and
-red stay for warnings) and <em>Status brightness</em> (<code>peak</code>, 0.75 when not given). Every one is a
-live address: <code>/source/&lt;id&gt;/style</code> (<code>orb</code>, <code>minimal</code>, <code>neon</code>, <code>retro</code>, or 0 to 3),
-<code>show_laptop</code>, <code>show_wifi</code>, <code>show_phone</code>, <code>show_labels</code>, <code>show_ssid</code>, <code>color</code> (<code>#rrggbb</code>, or
-<code>auto</code> for the style's own), <code>peak</code>, <code>layout</code> (<code>auto</code>, <code>row</code>, <code>stack</code>) and <code>wide</code> (the
-place's width over its height, measured when the panel is put on a surface). On Windows the
-battery and the Wi-Fi are what Windows reports, and the phone's battery comes from the card
-Phone Link writes for the Start menu, of which only the battery line is ever read; nothing is
-logged. It is read every 20 seconds on a thread of its own while a panel is shown. Whether the Wi-Fi is
-connected is known in every language of Windows. When Windows keeps the signal's strength to
-itself (it can ask for the location permission first), a connected Wi-Fi says <em>on</em>. A song or a
-gauge whose reader stopped is taken down after a few seconds rather than left standing. Other
-systems show every item as unknown for now.</p>
+<p><strong>Device status</strong> shows the battery of the computer, its Wi-Fi and the battery of the linked phone, each
+with a large number and a small label.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: More on device status"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What it does</th><th scope="col">Address</th></tr></thead>
+<tbody>
+<tr><td><em>Status style</em></td><td><em>Orb</em>, <em>Minimal</em>, <em>Neon</em> or <em>Retro</em></td><td><code>/source/&lt;id&gt;/style</code></td></tr>
+<tr><td><em>Status layout</em></td><td><em>By shape</em>, <em>In a row</em> or <em>In a stack</em></td><td><code>/source/&lt;id&gt;/layout</code> (<code>auto</code>, <code>row</code>, <code>stack</code>)</td></tr>
+<tr><td><em>Show the laptop battery</em></td><td>The computer's battery</td><td><code>/source/&lt;id&gt;/show_laptop</code></td></tr>
+<tr><td><em>Show the Wi-Fi</em></td><td>The Wi-Fi and its strength</td><td><code>/source/&lt;id&gt;/show_wifi</code></td></tr>
+<tr><td><em>Show the phone battery</em></td><td>The linked phone's battery</td><td><code>/source/&lt;id&gt;/show_phone</code></td></tr>
+<tr><td><em>Show status labels</em></td><td>The small words</td><td><code>/source/&lt;id&gt;/show_labels</code></td></tr>
+<tr><td><em>Show the network name</em></td><td>Off at the start, so the name stays off the wall</td><td><code>/source/&lt;id&gt;/show_ssid</code></td></tr>
+<tr><td><em>Status colour of its own</em></td><td>Lets you set <em>Status colour</em>. Amber and red stay for warnings.</td><td><code>/source/&lt;id&gt;/color</code> (<code>#rrggbb</code> or <code>auto</code>)</td></tr>
+<tr><td><em>Status brightness</em></td><td>The most light it gives, 0.75 when not set</td><td><code>/source/&lt;id&gt;/peak</code></td></tr>
+</tbody></table></div>
+<p>The four styles:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: More on device status"><table class="api-table">
+<thead><tr><th scope="col">Style</th><th scope="col">What it looks like</th></tr></thead>
+<tbody>
+<tr><td><em>Orb</em></td><td>A glass orb that fills like a liquid, a beacon with rings, a phone that fills up</td></tr>
+<tr><td><em>Minimal</em></td><td>Thin icons inside a thick ring</td></tr>
+<tr><td><em>Neon</em></td><td>Glowing tubes that flicker when something changes</td></tr>
+<tr><td><em>Retro</em></td><td>Blocks and figures like an old LCD</td></tr>
+</tbody></table></div>
+<p>What it tells you:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: More on device status"><table class="api-table">
+<thead><tr><th scope="col">You see</th><th scope="col">It means</th></tr></thead>
+<tbody>
+<tr><td>Light flows upward</td><td>Charging</td></tr>
+<tr><td>A calm glow</td><td>Full</td></tr>
+<tr><td>Amber that breathes</td><td>Low, under 20 %</td></tr>
+<tr><td>Red that pulses once a second</td><td>Very low, under 8 %. The whole panel never flashes.</td></tr>
+<tr><td><em>unplugged</em>, for a few seconds</td><td>The charger was just taken off</td></tr>
+<tr><td>Three, two or one ring</td><td>Strong, fine or weak Wi-Fi</td></tr>
+<tr><td>Dim and crossed through</td><td>No Wi-Fi, or no linked phone</td></tr>
+</tbody></table></div>
+<h2 id="how-it-works">How it works <a class="heading-link" href="#how-it-works" aria-label="Link to: How it works"><span aria-hidden="true">#</span></a></h2>
+<p>The status is read every 20 seconds while a panel is shown. The phone's battery comes from the card that
+<a class="term" data-term="phone-link" href="#more-on-device-status">Phone Link</a> writes for the Start menu. Only its battery line is read, and nothing is logged. When the
+program that reads the song stops and does not come back at once, the song is taken off the wall.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

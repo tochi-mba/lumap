@@ -14,7 +14,7 @@ media can be moved.
 The smallest useful show is one thing to see, one projector, and one surface that shows it:
 
 ```toml
-schema_version = 1
+schema_version = 2
 name = "Lobby show"
 
 [[sources]]

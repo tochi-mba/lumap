@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,26 +193,52 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Edge blending</li></ol></nav>
 <h1 id="edge-blending">Edge blending</h1>
 <p>Hide the seam where two projectors overlap.</p>
-<p>Where two projectors overlap, each must fade out across the overlap so the light adds up to
-one projector's worth.</p>
+<p>Where two projectors overlap the wall gets their light twice. Each one has to fade out across the overlap,
+so that together they give one projector's worth.</p>
+<p><strong>Before you start:</strong></p>
+<ul>
+<li>Two projectors in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, each on its display (<a href="projectors.html">Projectors and displays</a>).</li>
+<li>Their pictures overlap on the wall. As a rule of thumb, a tenth of the picture or
+more is easiest.</li>
+</ul>
+<h2 id="blend-two-projectors">Blend two projectors <a class="heading-link" href="#blend-two-projectors" aria-label="Link to: Blend two projectors"><span aria-hidden="true">#</span></a></h2>
 <ol>
-<li>Place both projectors (<a href="projectors.html">Projectors and displays</a>) so their rectangles overlap on the desktop by the amount
-the projectors actually overlap on the wall.</li>
-<li>Press <strong>Suggest blends</strong> in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s right panel (with no projector selected). lumap sets
-left/right (or top/bottom) blend widths from the overlap. Until two projectors are placed the
-button is greyed out, and hovering it says why: &quot;Blends need two projectors that
-overlap. Add the second one, then choose the display of each here in Rig.&quot;
-With one projector the projector's <em>Edge blending</em> starts folded away.</li>
-<li>In each projector's <em>Calibration</em>, set <strong>Test pattern</strong> to <em>Blend check (white)</em>: flat
-white, so any band or seam is the blend's fault. Adjust the widths and curves until the seam
-is invisible. The graph under the sliders has two lines across the overlap: <em>This projector, fading out</em> and
-<em>Its neighbour, fading in</em>. The line along the top is full brightness.</li>
-<li><strong>Match the greys</strong>: press <em>Match the greys</em> on both projectors (the grey steps pattern), then press
-<kbd>Alt+[</kbd> or <kbd>Alt+]</kbd> on the output shown in the canvas until the steps match across the seam.
-Press <em>Match the greys</em> again to take the steps away. The blend gamma is the projector's <a class="term" data-term="gamma" href="colour.html">gamma</a>; 2.2 is typical.</li>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, click an empty place so that no projector is selected.</li>
+<li>Press <strong>Suggest blends</strong> in the right rail. lumap sets how wide each projector fades. If both are scanned,
+press <strong>Use measured blends</strong> instead: lumap then knows where both land on the wall.</li>
+<li>Click the first projector. Under <strong>Calibration</strong>, set <strong>Test pattern</strong> to <strong>Blend check (white)</strong>. Do
+the same for the second.</li>
+<li>Open <strong>Edge blending</strong>, and change the width of the edge that overlaps until the bright band is gone. If a
+band stays, try another curve beside the width: &quot;Smooth&quot;, &quot;Straight&quot; or
+&quot;Soft&quot;.</li>
+<li>Press <strong>Match the greys</strong> on both projectors. Grey steps go up.</li>
+<li>Press <kbd>Alt+[</kbd> or <kbd>Alt+]</kbd> until the steps match across the seam. The keys change the projector shown in
+the canvas.</li>
+<li>Press <strong>Take it away</strong> on both projectors.</li>
 </ol>
-<p><strong>From the scans.</strong> Once two projectors are scanned, <em>Use measured blends</em> sets the widths for you: lumap
-knows from the scans where the light of both lands on the wall.</p>
+<p><strong>You should see:</strong> flat white across both projectors, with no band and no dark line.</p>
+<p>The graph under the widths has two lines across the overlap: <strong>This projector, fading out</strong> and
+<strong>Its neighbour, fading in</strong>. The line along the top is full brightness.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Blend two projectors"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">Range</th><th scope="col">Start with</th></tr></thead>
+<tbody>
+<tr><td>Width of an edge</td><td>0 to 0.5 of the picture</td><td>What <strong>Suggest blends</strong> gives</td></tr>
+<tr><td><strong>Blend gamma</strong></td><td>1 to 3</td><td>2.2</td></tr>
+</tbody></table></div>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li><strong>Suggest blends</strong> is greyed out: it needs two projectors, each on a display. Hover over it to read why.</li>
+<li>The <strong>Edge blending</strong> section is folded: with one projector it starts that way. Click its heading.</li>
+<li><a href="../reference/troubleshooting.html#a-seam-shows-where-two-projectors-overlap">A seam shows where two projectors overlap</a></li>
+</ul>
+<details>
+<summary>How it works</summary>
+<p><strong>Suggest blends</strong> goes by how the projectors lie in <a class="term" data-term="stage-view" href="stage-view.html">Stage view</a>. Where their pictures
+overlap there, the width is that overlap. Where two displays stand edge to edge, each gets a soft edge of
+12 % on the side that faces the other. <strong>Use measured blends</strong> goes by the scans, and so by where the light
+really lands.</p>
+<p>The blend gamma is the projector's own <a class="term" data-term="gamma" href="colour.html">gamma</a>, the way it turns a number into light.</p>
+</details>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -213,7 +250,7 @@ knows from the scans where the light of both lands on the wall.</p>
             <a class="prev" rel="prev" href="colour.html"><span>Previous</span>Projector colour</a>
             <a class="next" rel="next" href="test-patterns.html"><span>Next</span>Test patterns</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/edge-blending.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Edge%20blending&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fedge-blending.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/edge-blending.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Edge%20blending&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fedge-blending.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

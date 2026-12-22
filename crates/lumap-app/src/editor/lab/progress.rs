@@ -1,7 +1,7 @@
 //! Progress reporting and editor `"Stop"` cancellation for long-running lab tasks
 //! (`closeup`, `projector_check`, `outline_check`, `preview`, `/lab/record`).
 
-use super::{activity, Wait};
+use super::Wait;
 use crate::editor::LumapApp;
 use lumap_control::lab::{Pending, Reply};
 use std::path::PathBuf;
@@ -131,13 +131,6 @@ pub(super) fn step_record(
         "frames": count,
     })));
     None
-}
-
-/// Formats an activity record sentence when a paced or immediate action runs cleanly.
-#[allow(dead_code)]
-pub(super) fn record_stopped(ui: &mut activity::LabUiState, now: Instant) {
-    let who = ui.display_name().to_string();
-    ui.record(&who, "stop".into(), true, None, now);
 }
 
 /// Starts `POST /lab/locate_controller` cleanly: every lamp, or the one called `pad`.

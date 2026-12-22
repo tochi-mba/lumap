@@ -301,13 +301,6 @@ pub(in crate::editor) fn term_description(term: &str) -> Option<&'static str> {
     super::dialogs::help_topics::summary(term)
 }
 
-/// Returns the canonical docs target (`goes_to`) for `term` from `docs/terms.json`, if known.
-#[must_use]
-#[allow(dead_code)]
-pub(in crate::editor) fn term_goes_to(term: &str) -> Option<&'static str> {
-    super::dialogs::help_topics::goes_to(term)
-}
-
 fn with_description_text(response: egui::Response, desc: &str) -> egui::Response {
     let r = response.on_hover_text(desc);
     r.ctx
@@ -345,7 +338,6 @@ pub(in crate::editor) fn with_term_extra(
 
 /// Draws `term` as a label with its canonical `docs/terms.json` sentence as hover text and
 /// accessible description. If `term` is unknown, draws the plain label.
-#[allow(dead_code)]
 pub(in crate::editor) fn term_label(ui: &mut egui::Ui, term: &str) -> egui::Response {
     with_term_description(ui.label(term), term)
 }
@@ -363,6 +355,7 @@ pub(in crate::editor) fn term_rich_label(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use super::super::dialogs::help_topics::goes_to;
     use super::*;
     use egui_kittest::kittest::{NodeT, Queryable};
 
@@ -398,10 +391,10 @@ mod tests {
             known.accesskit_node().description().as_deref(),
             Some(expected)
         );
-        assert!(term_goes_to("Light Bridge").is_some());
+        assert!(goes_to("Light Bridge").is_some());
 
         let unknown = h.get_by_label("Unknown widget term");
         assert_eq!(unknown.accesskit_node().description().as_deref(), None);
-        assert!(term_goes_to("Unknown widget term").is_none());
+        assert!(goes_to("Unknown widget term").is_none());
     }
 }

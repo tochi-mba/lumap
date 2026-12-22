@@ -1,31 +1,66 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [room-effects.md, ../interactive/audience-view.md]
 ---
 # Design on the room
 
 Lay one picture over the whole room, across every projector.
 
-**Design on the room** (Design ▸ *Library* ▸ *Design on the room*). A *room view* lays content over
-the camera's picture of the whole room instead of one projector's pixels: pick the content in
-*Room view of* and press *Put it over the whole room*; *Take it off the room*, in the same place, undoes it. Every projector with a scan gets a surface that
-shows its share, warped through its scan's camera-to-projector map, so one picture runs across
-every surface and every projector, the joins where the camera sees them. Content for a room view
-is laid out in camera space: an image the size of the camera's picture (`<show>.scan/<projector>/camera.png`
-is a good thing to paint over) lands on the room where the camera saw it. A surface that shows a
-room view draws through the scan and ignores its own corners; its opacity, level, blend mode,
-masks (in camera space) and layer order still apply. Where the room steps back (the edge of
-anything standing in front of the wall) the cells of the warp that straddle a jump of more than
-about 14 camera pixels are left out, so content does not smear across the step; the content
-panel says how many cells each projector draws and leaves out. Patches the scan could not read
-(gloss, blur, a clipped highlight, a shadow) are filled from the readings around them, up to
-about 80 camera pixels across, so content runs over them instead of leaving black squares; a
-fill never reaches across a step, and the surfaces the scan finds are fitted to real readings
-only. Wall the camera never saw at all (behind something standing in front of it, or in the
-projector's own shadow) is not guessed at: a room view leaves it dark. A projector without a scan shows nothing of a room view. *Edges of the room* is content made for it: the room's edges found in
-the scan's photo with the projector dark (`black.png`), with a soft light running along them;
-its panel sets which projector's scan, the line colour and the speed of the light
-(`/source/<id>/speed`, `0` holds it still). In a project file:
+A *room view* lays content over the camera's picture of the room instead of one projector's picture. So
+one picture runs across every surface and every projector, with the joins where the camera sees them.
+
+## Put one picture over the room
+
+**Before you start:** a [scan](../rig/scan.md) of every projector that shall take part.
+
+1. Open Design's **Library** and find *Design on the room*.
+2. Choose the content in *Room view of*. It starts on *Edges of the room*, which is made for this.
+3. Press *Put it over the whole room*.
+
+**You should see:** one picture across the room, each projector showing its own share.
+
+**If it goes wrong:**
+
+- One projector shows nothing of it: it has no scan. Scan it, select the room view's surface and press
+  *Lay over every scanned projector*.
+- A patch stays dark: the camera never saw that part of the wall. Move the camera and scan again.
+- You want it gone: press *Take it off the room*, in the same place.
+
+A surface that shows a room view ignores its own corners. Its opacity, level, blend mode, masks and
+layer order still work.
+
+## Light the edges of the room
+
+*Edges of the room* is a soft light that runs along the edges the scan found. Its settings are:
+
+| Setting | What it does |
+|---|---|
+| *Edges from* | Which projector's scan the edges come from |
+| *Line colour* | The colour of the lines |
+| *Light speed* | How fast the light runs. 0 holds it still. |
+
+## Paint your own picture for the room
+
+Content for a room view is laid out as the camera sees it. So a picture that you paint over the camera's
+own photo lands on the room where the camera saw it.
+
+1. Save the show and scan. The photo is `camera.png`, in the folder `<show>.scan/<projector>` beside the
+   show.
+2. Paint over a copy of it in any program. Keep its size, and paint black where no light shall fall.
+3. Add the picture with *Add media...*.
+4. Choose it in *Room view of* and press *Put it over the whole room*.
+
+## How it works
+
+Every scanned projector gets a surface whose picture is bent through its scan. The surface is divided
+into small cells. Where the room steps back, such as at the edge of a cupboard, the cells that cross the
+step are left out, so content does not smear over it. The content panel says how many cells each
+projector draws and leaves out.
+
+Patches the scan could not read (gloss, blur, a small shadow) are filled from the readings round them,
+but never across a step. Wall the camera never saw at all is not guessed at. It stays dark.
+
+## In the project file
 
 <!-- check-docs: fragment -->
 ```toml
@@ -42,4 +77,5 @@ kind = "room_view"
 content = "edges"    # any source but another room view
 ```
 
-`lumap render` reads the scans named by each output's `scan` and draws room views the same way.
+The speed of the light is also `/source/<id>/speed`. `lumap render` reads the scans that each output's
+`scan` names, and draws room views the same way.

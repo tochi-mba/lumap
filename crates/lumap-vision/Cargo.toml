@@ -11,8 +11,6 @@ publish.workspace = true
 
 [features]
 default = []
-# The synthetic camera used by tests here and by the app's UI tests.
-studio = []
 # The MediaPipe hand tracker (`hands`), run with tract; the models ship beside lumap.
 hands = ["dep:tract-onnx", "dep:tract-linalg"]
 

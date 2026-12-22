@@ -6,63 +6,96 @@ related: [widgets.md, ../ambient/notifications.md]
 
 Show batteries, the Wi-Fi and the song that is playing.
 
-- **Device status** shows the laptop's battery, its Wi-Fi and the linked phone's battery.
-  Settings: *Status style* (*Orb*, *Minimal*, *Neon*, *Retro*), *Status layout* (*By shape*, *In a
-  row*, *In a stack*), *Show the laptop battery*, *Show the Wi-Fi*, *Show the phone battery*,
-  *Show status labels*, *Show the network name* (off: the network's name stays off the wall),
-  *Status colour of its own* with *Status colour*, and *Status brightness*. Addresses:
-  `/source/<id>/style`, `layout`, `show_laptop`, `show_wifi`, `show_phone`, `show_labels`,
-  `show_ssid`, `color` (`#rrggbb` or `auto`), `peak`, `wide`. Read on Windows only, every 20
-  seconds while a panel is shown; nothing is sent anywhere. Other systems show each item as
-  unknown.
-- **Now playing** shows the track the computer is playing, a spectrum, the speaker volume and
-  the track's progress. Settings: *Now playing style* (*Atelier*, *Minimal*, *Neon*, *Retro*),
-  *Show album art*, *Show visualizer*, *Show volume bar*, *Show track progress*, *Now playing
-  colour of its own* with *Now playing colour*, and *Now playing brightness*. Addresses:
-  `/source/<id>/style`, `show_art`, `show_visualizer`, `show_volume`, `show_progress`, `color`,
-  `peak`, `wide`. The track is read from Windows' media session; other systems have no reader yet.
-- **Notifications banner** and **Notifications glow** put the computer's notifications on the
-  wall (Windows). *Send test notification* in either inspector shows a sample. Every setting is
-  described in [Notifications on the wall](../ambient/notifications.md).
+Both panels read what Windows reports. On other systems device status shows each item as unknown, and now
+playing has no reader yet. Nothing they read is sent anywhere.
+
+## Put one on a surface
+
+**Before you start:** a [surface](surfaces.md) in Design.
+
+1. Select the surface.
+2. In the **Library**, press *Widgets* above the tiles.
+3. Click *Now playing* or *Device status*.
+
+**You should see:** the panel on the surface, with your own song or battery on it.
+
+**If it goes wrong:**
+
+- An item says it is unknown: Windows does not report it, or the phone is not linked.
+- The Wi-Fi says only *on*: Windows keeps the strength to itself until you let programs use the
+  location. The Wi-Fi is connected all the same.
+- The panel is hard to read: choose *Minimal*, or a place that is
+  [in focus](focus-map.md#put-text-where-it-can-be-read).
+
+In the Ambient workspace both are in the *Ambient content* list, by style, such as *Now playing, atelier*
+or *Device status, orb*.
+
+The **Notifications banner** and the **Notifications glow** put the computer's notifications on the wall
+(Windows). They have a page of their own: [Notifications on the wall](../ambient/notifications.md).
 
 ## More on now playing
 
-**Now playing.** The *Now playing* tile in Design's **Library** (*Widgets*), or *Now playing,
-atelier* (or *minimal*, *neon*, *retro*) in the **Ambient content** list of the Ambient
-workspace (`"content": {"kind": "now_playing", "style": "atelier"}`),
-displays the active track playing on the computer (title, artist, app, album art thumbnail, and
-how far it is), as Windows reports them, with a spectrum that moves with the sound and the
-computer's speaker volume, under a safe
-`peak` brightness cap (0.75 by default). Every setting (`style`, `show_art`, `show_visualizer`,
-`show_volume`, `show_progress`, `color`, `peak`, `wide`) works live through `/source/<id>/*`
-or the *Settings* button on any ambient piece row.
+**Now playing** shows the title, the artist, the app, the album art and how far the track is. A spectrum
+moves with the sound, and a bar shows the speaker volume.
+
+| Setting | What it does | Address |
+|---|---|---|
+| *Now playing style* | *Atelier*, *Minimal*, *Neon* or *Retro* | `/source/<id>/style` |
+| *Show album art* | The cover | `/source/<id>/show_art` |
+| *Show visualizer* | The spectrum | `/source/<id>/show_visualizer` |
+| *Show volume bar* | The speaker volume | `/source/<id>/show_volume` |
+| *Show track progress* | How far the track is | `/source/<id>/show_progress` |
+| *Now playing colour of its own* | Lets you set *Now playing colour* | `/source/<id>/color` |
+| *Now playing brightness* | The most light it gives, 0.75 when not set | `/source/<id>/peak` |
+
+`/source/<id>/wide` is the place's width over its height. On an Ambient piece's row, *Settings* opens the
+same settings.
+
+The bars show the bass at one end and the hats at the other while **React to any music this
+computer plays** is on (**Perform**, *Music*: see [Music](../perform/music.md)) or lumap's own
+songs play. With it off lumap does not listen to the sound: the bars follow only how loud
+Windows says it is.
 
 ## More on device status
 
-**Device status.** *Device status, orb* (or *minimal*, *neon*, *retro*) in a piece's content
-menu, or `"content": {"kind": "device_status", "style": "neon"}`, is a live panel of the
-computer's battery, its Wi-Fi and the phone's battery, each with a big number and a small
-label under it. The four styles: *Orb*, a glass orb of liquid at the charge, a beacon whose
-rings light with the signal, and a phone filling up; *Minimal*, clean line icons inside a
-thick ring gauge; *Neon*, glowing tube outlines that flicker as they change; *Retro*,
-pixel-art segments and LCD digits. Each state shows itself: charging flows and pulses up,
-full glows calmly, low (under 20 %) breathes amber, critical (under 8 %) pulses red once a
-second without ever flashing the whole panel, a battery just taken off the charger says
-*unplugged* for a few seconds, strong, fine and weak Wi-Fi light three, two or one ring (weak
-ones stutter), and offline Wi-Fi or a phone that is not linked is dim, crossed through and
-slowly fading in and out. Plugging in sends a spark up into the icon; every other change has
-a short ring of its own. In the inspector: *Status style*, *Status layout* (by the place's
-shape, in a row or in a stack), a tick for each item, *Show status labels*, *Show the network
-name* (off by default: the network's name stays off the wall), a colour of its own (amber and
-red stay for warnings) and *Status brightness* (`peak`, 0.75 when not given). Every one is a
-live address: `/source/<id>/style` (`orb`, `minimal`, `neon`, `retro`, or 0 to 3),
-`show_laptop`, `show_wifi`, `show_phone`, `show_labels`, `show_ssid`, `color` (`#rrggbb`, or
-`auto` for the style's own), `peak`, `layout` (`auto`, `row`, `stack`) and `wide` (the
-place's width over its height, measured when the panel is put on a surface). On Windows the
-battery and the Wi-Fi are what Windows reports, and the phone's battery comes from the card
-Phone Link writes for the Start menu, of which only the battery line is ever read; nothing is
-logged. It is read every 20 seconds on a thread of its own while a panel is shown. Whether the Wi-Fi is
-connected is known in every language of Windows. When Windows keeps the signal's strength to
-itself (it can ask for the location permission first), a connected Wi-Fi says *on*. A song or a
-gauge whose reader stopped is taken down after a few seconds rather than left standing. Other
-systems show every item as unknown for now.
+**Device status** shows the battery of the computer, its Wi-Fi and the battery of the linked phone, each
+with a large number and a small label.
+
+| Setting | What it does | Address |
+|---|---|---|
+| *Status style* | *Orb*, *Minimal*, *Neon* or *Retro* | `/source/<id>/style` |
+| *Status layout* | *By shape*, *In a row* or *In a stack* | `/source/<id>/layout` (`auto`, `row`, `stack`) |
+| *Show the laptop battery* | The computer's battery | `/source/<id>/show_laptop` |
+| *Show the Wi-Fi* | The Wi-Fi and its strength | `/source/<id>/show_wifi` |
+| *Show the phone battery* | The linked phone's battery | `/source/<id>/show_phone` |
+| *Show status labels* | The small words | `/source/<id>/show_labels` |
+| *Show the network name* | Off at the start, so the name stays off the wall | `/source/<id>/show_ssid` |
+| *Status colour of its own* | Lets you set *Status colour*. Amber and red stay for warnings. | `/source/<id>/color` (`#rrggbb` or `auto`) |
+| *Status brightness* | The most light it gives, 0.75 when not set | `/source/<id>/peak` |
+
+The four styles:
+
+| Style | What it looks like |
+|---|---|
+| *Orb* | A glass orb that fills like a liquid, a beacon with rings, a phone that fills up |
+| *Minimal* | Thin icons inside a thick ring |
+| *Neon* | Glowing tubes that flicker when something changes |
+| *Retro* | Blocks and figures like an old LCD |
+
+What it tells you:
+
+| You see | It means |
+|---|---|
+| Light flows upward | Charging |
+| A calm glow | Full |
+| Amber that breathes | Low, under 20 % |
+| Red that pulses once a second | Very low, under 8 %. The whole panel never flashes. |
+| *unplugged*, for a few seconds | The charger was just taken off |
+| Three, two or one ring | Strong, fine or weak Wi-Fi |
+| Dim and crossed through | No Wi-Fi, or no linked phone |
+
+## How it works
+
+The status is read every 20 seconds while a panel is shown. The phone's battery comes from the card that
+Phone Link writes for the Start menu. Only its battery line is read, and nothing is logged. When the
+program that reads the song stops and does not come back at once, the song is taken off the wall.

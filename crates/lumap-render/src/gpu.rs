@@ -17,6 +17,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub mod looks;
+
 pub use crate::gpu_context::{
     instance_descriptor, preferred_backends, preferred_backends_for, GpuContext, GpuError,
     COMPOSITE_FORMAT, LIGHT_FORMAT,
@@ -212,6 +214,7 @@ pub struct GpuRenderer {
     /// Keys whose picture is another key's composite, and that key.
     pub(super) shared: HashMap<String, String>,
     pub(super) clock: UseClock,
+    pub(super) card: crate::gpu_time::CardTimer,
     /// How many composite passes have been drawn.
     passes: u64,
     /// Sources whose picture was too big for a texture and that the log has been told of.
@@ -400,6 +403,7 @@ impl GpuRenderer {
         );
         let clear_beam_view = clear_beam.create_view(&wgpu::TextureViewDescriptor::default());
         Self {
+            card: crate::gpu_time::CardTimer::new(&device, &queue),
             device,
             queue,
             sampler,
@@ -501,6 +505,7 @@ impl GpuRenderer {
             .and_then(|c| c.scene.as_ref())
             .is_none_or(|held| !held.same_draws(scene));
         if redraw {
+            self.card.wanted = !shrink;
             self.composite(key, scene, linear);
         }
         self.touch(key, scene);
@@ -560,6 +565,7 @@ impl GpuRenderer {
         let Some(composite) = self.composites.get(key) else {
             return;
         };
+        let timing = self.card.begin(&self.device);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lumap composite"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -577,7 +583,7 @@ impl GpuRenderer {
                 },
             })],
             depth_stencil_attachment: None,
-            timestamp_writes: None,
+            timestamp_writes: timing.writes(),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -589,7 +595,9 @@ impl GpuRenderer {
             pass.draw_indexed(0..*count, 0, 0..1);
         }
         drop(pass);
+        timing.resolve(&mut encoder);
         self.queue.submit(Some(encoder.finish()));
+        timing.sent(&self.queue);
         self.passes += 1;
     }
 

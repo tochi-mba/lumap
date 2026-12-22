@@ -6,9 +6,10 @@ related: [../perform/when-something-fails.md, requirements.md, ../developers/log
 
 Find the fix by what you see on the wall or on the screen.
 
-Find what you see, then follow the fix. Each entry gives the message lumap shows, when there is
-one, the likely causes (most likely first) and the steps. If nothing here helps, see
-[Get help](#get-help) at the end.
+Each entry gives the message lumap shows, when there is one, the likely causes (most likely first)
+and the steps. If nothing here helps, see [Get help](#get-help) at the end.
+
+With lumap open, **It looks wrong** above the canvas asks what you see and helps you find the cause.
 
 Before a show, the quickest check is **Go live** (`F10`): it lists what the show still needs, and
 most lines have a button that fixes them. Its lines are explained in
@@ -22,18 +23,19 @@ Likely causes: the projector window is not open, the projector is on another dis
 is on, or the master is at 0.
 
 1. Look at the output pill on the right of the top bar. `Output: Off` means no projector window
-   is open: click it and choose **Turn the wall on**.
+   is open: click it and press **Turn the wall on**. `NOT FULL SCREEN` means a window does not fill
+   its display: turn the wall off and on again.
 2. If the line above the canvas says *The wall is black.* *Blackout is on.*, press `B` (or **End blackout**).
 3. Press `F10`. If it says *Blackout is on: the wall stays dark until it is lifted* or *The
    master is at 0: nothing will be seen*, press **Lift the blackout** or **Master to full**.
 4. Press `I` (**Identify**): each projector flashes its name on its wall. A name on the wrong
    wall means the projector is on the wrong display (next entry).
 
-See [Workspaces: the top bar](../get-started/top-bar.md#the-top-bar).
+See [The top bar](../get-started/top-bar.md#the-top-bar).
 
 ### The window opened on the wrong display, or the pill says DISCONNECTED
 
-*DISCONNECTED* means the display the projector was placed on is not connected (*Assigned
+`DISCONNECTED` means the display the projector was placed on is not connected (*Assigned
 projector display is unplugged. Reconnect or pick another monitor.*). The go-live check says
 *P1 has no display yet*.
 
@@ -46,13 +48,13 @@ projector display is unplugged. Reconnect or pick another monitor.*). The go-liv
    [A projector keeps its own display](../rig/projectors.md#a-projector-keeps-its-own-display).
 
 If the projector is missing on show day, **Open Practice wall** in the *Projector unplugged* bar
-lets you rehearse on the photo of the scanned room. See [Wall Sim](../get-started/wall-sim.md).
+lets you rehearse on the photo of the scanned room. See [Practice wall](../get-started/wall-sim.md).
 
 ### The wall shows the Windows desktop
 
 The projector window is not open, or Windows put its desktop on the projector.
 
-1. Click the output pill and **Turn the wall on**.
+1. Click the output pill and press **Turn the wall on**.
 2. In Windows' display settings, set the projector to "Extend these displays", not "Duplicate".
 
 ### The picture is mirrored or upside down
@@ -109,8 +111,9 @@ again.*
 6. *The wall is blacked out* or *A show is running*: lift the blackout, or stop the show, then
    press **Put it back**.
 7. If it says *The camera moved since the scan*, the camera moved, not the projector: press
-   **Scan again**, or **Re-align** in the status bar (*Camera moved 8 px since the scan*), which
-   moves the scans to where the camera stands now without projecting anything.
+   **Scan again** in the go-live check. When the status bar says it too
+   (*Camera moved 8 px since the scan*), its **Re-align** moves the scans to where the camera stands
+   now without projecting anything, and *Scan the room again* beside it starts over.
 8. *Cannot tell whether P1 has moved in this light* means daylight hides the picture: close the
    curtains or check after dark.
 
@@ -164,7 +167,14 @@ player*.
    switched off, or a wireless one out of range). Plug them back in or switch them on: lumap
    tries again every second or so and the sound comes back without reopening the show. The
    show's picture and cues go on meanwhile, and closing lumap or opening another show is
-   never held up by it.
+   never held up by it. *Room audio:* or *The companion's voice:* in front says that it was
+   those sounds that were lost.
+5. *lumap cannot reach the speakers and keeps trying. Check that they are on and chosen in the
+   computer's sound settings.* means `ffplay`, which plays lumap's sound, would not start or
+   closed at once. Switch the speakers on and choose them there: lumap tries again every second
+   or so while something plays, and the sound comes by itself. If it does not, look at item 1:
+   `ffplay` may be gone or blocked. With no sound output at all, lumap may say the sentence of
+   item 4 instead.
 
 ### The show stutters
 
@@ -208,7 +218,7 @@ linked to this computer, then scan again.*
 
 ### The camera card says "The computer did not say which cameras it has"
 
-lumap asks the computer for its cameras when Setup opens and when you press **Refresh**. A
+lumap asks the computer for its cameras the first time Rig opens and when you press **Refresh**. A
 camera driver that does not answer (often a phone's webcam app or another virtual camera) could
 make that question hang. lumap gives up after 5 seconds and says *The computer did not say
 which cameras it has (...)*. The cameras it found before stay in the list, and a camera that is
@@ -231,7 +241,7 @@ camera that froze or went quiet again by itself.
 A phone's Wi-Fi webcam can also freeze with its connection still open: the picture on the wall
 stops moving. lumap waits before it does anything, because a phone on Wi-Fi often pauses for 10
 or 15 seconds and carries on by itself, and a phone asked to connect again may be slow to
-answer or refuse. While the camera is open in Setup, the scanner or the trackers, lumap's
+answer or refuse. While the camera is open in Rig, the scanner or the trackers, lumap's
 camera watch handles it. When the camera is only shown as content on a surface, the content
 waits until no new picture has come for half a minute. Then it keeps the last picture on the
 wall, says *the camera has stopped sending pictures. lumap is starting it again by itself*,
@@ -298,12 +308,16 @@ or **Rotate right** (and **Mirror** if needed). See [The camera](../rig/camera.m
 
 ### A Wi-Fi camera didn't expose a standard stream or fails to connect
 
-1. **Password prompt (`Needs the Wi-Fi password printed on the camera`):** Some camera hotspots (`ZC_M11_*` and similar body cameras) require WPA2 authentication. Click **Use 12345678** (the most common printed default) or type the password printed on the camera, then click **Connect**.
-2. **`Camera didn't expose a standard stream` (for example port 8899):** Many budget Wi-Fi cameras use a proprietary encrypted mobile-app protocol instead of standard RTSP or MJPEG. Click **Copy probe report** to save the port details, try **Enter custom RTSP/HTTP URL manually** if you know the camera's URL, plug the camera in over USB PC-Cam/Webcam mode if supported, or use your phone via **Use my phone**.
-3. **ONVIF or RTSP login (`Camera asked for a username and password`):** Open the **Network camera / URL** tab under **Wi-Fi cameras** (or **Edit / Re-test** on the camera's row) and enter the **Username** and **Password**. Tick **Remember it on this computer** to type it only once.
+1. **Password prompt (`Needs the Wi-Fi password printed on the camera`):** Some camera hotspots (`ZC_M11_*` and similar body cameras) have a password. Click **Use 12345678** (the most common printed default) or type the password printed on the camera, then click **Connect**.
+2. **`Camera didn't expose a standard stream` (for example port 8899):** Many budget Wi-Fi cameras use a proprietary encrypted mobile-app protocol instead of standard RTSP or MJPEG. Click **Copy probe report** to copy the port details, try **Enter custom RTSP/HTTP URL manually** if you know the camera's URL, plug the camera in over USB PC-Cam/Webcam mode if supported, or use your phone via **Use my phone**.
+3. **ONVIF or RTSP login (`asked for a username and password`):** Open the **Network camera / URL** tab under **Wi-Fi cameras** (or **Edit / Re-test** on the camera's row) and enter the **Username** and **Password**. Tick **Remember it on this computer** to type it only once.
    - The row says *needs its password* when the camera did not take the one lumap has. lumap does not send it again by itself: type the right one and press **Use this password**.
    - When this computer's password store did not give lumap the password, sign in to the computer as the person who saved it, then press the retry button on the camera's row, or type the password again. See [the password of a network camera](../rig/action-camera.md#the-password-of-a-network-camera).
-4. **Offline after setup:** Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi. See [Wi-Fi cameras](../rig/action-camera.md).
+4. **Offline after setup:** Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi.
+5. **There is no button to join the camera's Wi-Fi:** this computer has one Wi-Fi adapter and it is on your own network. Plug in a second one, or join the camera in Windows yourself.
+6. **lumap says "Connected" and then finds no camera:** the Wi-Fi password may be wrong, or Windows is still joining. Look in Windows which network it is on.
+
+Every message and what to do about it: [If it does not work](../rig/action-camera.md#if-it-does-not-work).
 
 ## Control
 
@@ -324,7 +338,8 @@ See [MIDI learn](../perform/control.md#midi-learn).
 
 1. In Perform, **Control** tab, open **Control from other apps (OSC)**. *Not listening* means
    press **Start listening**.
-2. *OSC port 9000 is already in use by another app* means another program took the port.
+2. *OSC port 9000 is already in use by another app. Change it in Perform > Control.* means another
+   program took the port.
    DS4Windows' own OSC server often uses 9000 or 9001: turn it off, or give lumap another port
    (`lumap show --osc-port 9100`).
 3. Messages from another computer need **Accept messages from other devices on this network**
@@ -349,7 +364,8 @@ Click **My phone can't open it** under the QR code in **Phone remote**: lumap ch
 ### The phone remote asks for a PIN
 
 Type the six digits shown as *Pairing PIN* under **Phone remote** in lumap, or scan the QR code
-again. After several wrong PINs it says *too many pairing attempts; wait 30 seconds*.
+again. After five wrong PINs it takes no more for 30 seconds, and for longer each time after
+that: wait, or scan the code, which needs no PIN.
 
 ### The phone's screen goes to sleep
 
@@ -378,7 +394,9 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
 The editor shows the file's name and the reason. *project schema 5 is newer than this build
 supports* means the show was saved by a newer lumap: update lumap.
 
-1. Run `lumap validate show.lumap.toml` in a terminal: it lists what is wrong, with the line.
+1. Run `lumap validate show.lumap.toml` in a terminal. When the file cannot be read, it says where
+   and why, as `show.lumap.toml:14:9: ...` (line 14, column 9). When it can be read, it lists what
+   is wrong by the name of the surface, projector, content or cue, without a line.
 2. A show saved by an older lumap is upgraded when it opens; `lumap migrate show.lumap.toml`
    rewrites the file in the current format.
 
@@ -395,7 +413,7 @@ beside the show as `<name>.autosave`; a show that was never saved has its own in
 folder. lumap only asks after it ended with edits nobody saved or gave up: *Quit without saving*
 deletes the autosave.
 
-Saving a show over another show's file with **Save As** never deletes that file's autosave,
+Saving a show over another show's file with *Save as…* never deletes that file's autosave,
 which may be the only copy of edits another window had not saved. It is set aside as
 `<name>.replaced.autosave` and offered the next time that file is opened, saying that
 another show was saved over the file and that it is the unsaved work of the show the file
@@ -475,6 +493,8 @@ you press **Noted**.
   then press **Check position**.
 - *There is no camera, so lumap could not check that the projector has not moved.* Plug the
   camera in, then press **Check position**.
+- *Last night's cue is back without its music. GO on the first cue starts the music.* The
+  song does not start when the cue comes back; run the first cue to hear it from its beginning.
 - Show mode is off: that is on purpose. Press **Go live** when you are ready.
 - The card is missing from the welcome page: the show was never saved, or *Start fresh instead*
   hid it. Open the show from **Open a show** instead.
@@ -484,19 +504,22 @@ See [The next evening](../ambient/after-a-restart.md#the-next-evening).
 ## The go-live check
 
 **Go live** (`F10`) opens *Before you go live* (*Ready to go live* when every line is ticked).
-The lines are advice: **Go live anyway** is always there.
+When it is ready the button says **Go live now**. The lines are advice: **Go live anyway** is there
+when some are not ticked. The `?` beside a line opens the page that explains it.
 
 | Line you may see | What to do |
 |---|---|
 | *No projectors yet* / *Every projector is off in show mode* | **Open Rig**: add a projector in Rig, or turn one on in show |
-| *P1 has no display yet* | **Place on free displays**, or pick a display in Rig |
+| *P1 has no display yet* | **Place on free displays** when enough are free, or **Open Rig** and pick one |
 | *No surfaces yet* | **Open Design**: add a surface in Design |
 | *1 surface still shows a test pattern* | **Choose content** |
 | *Video needs ffmpeg, and lumap cannot find it* | **Open Settings**, see [A video will not play](#a-video-will-not-play) |
 | *Not saved yet: lumap keeps a draft until you save* / *Unsaved changes* | **Save the show** |
 | *No cues: GO has nothing to fade to* | **Store the first cue** |
 | *The music has lost a file: ...* | **Open the music** |
-| *The music needs ffplay beside ffmpeg, and lumap cannot find it* | See [No sound](#no-sound) |
+| *The music needs ffplay beside ffmpeg, and lumap cannot find it* / *The ambient sound needs ffplay ...* | **Open Settings**, see [No sound](#no-sound) |
+| *The room scan of ... is missing. Scan the room again.* | **Scan again** |
+| *The black bars were cut off when the room was scanned ...* | **Cut the bars again** |
 | *Not checked with the camera since the scan* | **Check with the camera** |
 | *Moved since the scan: P1 (12 px)* | **Re-align** |
 | *The camera moved since the scan* | **Scan again** |
@@ -513,9 +536,10 @@ The lines are advice: **Go live anyway** is always there.
 | *Cannot be shown: ...* | **Choose content**, see [A picture or film does not show](#a-picture-or-film-does-not-show) |
 | *An ambient sound has lost its file: ...* | **Open Ambient** |
 | *OSC is not listening: ...* | **Open Control**, see [OSC messages do not arrive](#osc-messages-do-not-arrive) |
-| *The MIDI port did not open: ...* / *The MIDI controller ... is no longer connected* | **Open Control** |
-| *The laptop is on battery: plug it in before the show* | Plug it in |
+| *The MIDI port did not open: ...* / *2 controls mapped, but no MIDI port is open* / *The MIDI controller ... is no longer connected* | **Open Control** |
+| *The laptop is on battery: plug it in before the show* | Plug it in. **Open Settings** has *Power & battery* |
 | *Eco is on (...)* | **Open Settings** |
+| *This show waits for your say on 2 things: they stay off during the show* | **Answer now** |
 | *Camera trouble: ...* | **Open Rig** |
 | *The computer is busy (running at ... fps ...)* | See [The show stutters](#the-show-stutters) |
 

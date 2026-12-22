@@ -128,6 +128,10 @@ pub struct WindowMatchReport {
 /// Plain-English message when last night's projector display is turned off or unplugged.
 pub const PROJECTOR_OFF_LINE: &str = "Turn on the projector. It starts by itself when it appears.";
 
+/// Said after what came back when last night's cue has music, which waits for a GO.
+pub const CUE_WITHOUT_MUSIC: &str =
+    "Last night's cue is back without its music. GO on the first cue starts the music.";
+
 impl WindowMatchReport {
     /// Returns `(info_lines, warning_notice)` describing which remembered windows are ready or off.
     pub fn readout_lines(
@@ -306,7 +310,8 @@ pub struct LastNightOutcome {
 /// A projector whose display is off gets a window that waits for that display (by its
 /// name), so it starts by itself when it is turned on; when the displays changed so that
 /// lumap cannot tell which is which, nothing waits and the person is asked to identify them.
-/// Blackout is never lifted: under it the cue is selected, not run.
+/// Blackout is never lifted: under it the cue is selected, not run. The cue's look comes back
+/// without its music: nobody pressed GO.
 #[allow(clippy::too_many_lines)]
 pub fn resume_last_night(
     editor: &mut Editor,
@@ -382,6 +387,7 @@ pub fn resume_last_night(
         .cue
         .as_deref()
         .and_then(|id| editor.project.cues.iter().position(|c| c.id == id));
+    let mut music_waits = false;
     if let Some(idx) = cue_idx {
         editor.selected_cue = Some(idx);
         // A cue may carry a blackout value from an older file: under Blackout it is only
@@ -391,12 +397,15 @@ pub fn resume_last_night(
         } else {
             let clock = editor.sources.time();
             editor.cue_go(idx, clock);
+            // Before the next tick, which is what asks the player for a song.
+            music_waits = editor.jukebox.playing();
+            editor.jukebox.stop();
         }
     }
     editor.project.ambient.enabled = last.ambient_enabled;
     editor.ambient_show(last.ambient_enabled);
 
-    let status_line = if !last.windows.is_empty() && report.open_outputs.is_empty() {
+    let mut status_line = if !last.windows.is_empty() && report.open_outputs.is_empty() {
         if report.needs_identify {
             "Displays changed. Press Identify in Rig to flash each display and pick where each \
              projector goes."
@@ -421,6 +430,10 @@ pub fn resume_last_night(
             count(report.open_outputs.len(), "projector")
         )
     };
+    if music_waits {
+        status_line.push(' ');
+        status_line.push_str(CUE_WITHOUT_MUSIC);
+    }
     editor.status.clone_from(&status_line);
 
     let should_check_placed = !report.open_outputs.is_empty()
@@ -603,6 +616,94 @@ mod tests {
         assert_eq!(reopened.project.cues[0].id, cue_id);
         assert_eq!(outcome.workspace, LastWorkspace::Perform);
         assert!(outcome.should_check_placed);
+    }
+
+    #[test]
+    fn last_nights_cue_comes_back_without_its_song_until_go() {
+        use crate::jukebox::Jukebox;
+        use lumap_core::cues::Cue;
+        use lumap_core::soundtrack::{Soundtrack, Track};
+        use lumap_sources::audio::player::FakeOut;
+
+        let dir = tempfile::tempdir().unwrap();
+        let show_path = dir.path().join("evening.lumap.toml");
+        let last_night_file = dir.path().join(crate::recover::LAST_NIGHT_FILE);
+        let cue = |id: &str, follow: Option<f64>, logo: f64| Cue {
+            role: None,
+            wait_for_go: false,
+            id: id.into(),
+            name: id.into(),
+            fade_seconds: 0.0,
+            follow_seconds: follow,
+            values: [(
+                "/surface/logo/opacity".to_string(),
+                ParamValue::Number(logo),
+            )]
+            .into(),
+        };
+        let mut proj = demo_project();
+        proj.soundtrack.tracks = vec![Track {
+            path: "a.flac".into(),
+            title: String::new(),
+            seconds: 60.0,
+        }];
+        proj.cues = vec![cue("one", Some(5.0), 0.25), cue("two", None, 0.75)];
+        proj.save(&show_path).unwrap();
+
+        let mut closing = Editor::open(&show_path).unwrap();
+        closing.cue_go(0, 1.0);
+        let snap = crate::recover::LastNightRecorder::capture(
+            &closing,
+            LastWorkspace::Perform,
+            1_700_000_123,
+        )
+        .unwrap();
+        crate::recover::LastNightRecorder::default()
+            .record_on_close(&snap, &last_night_file)
+            .unwrap();
+
+        let (loaded, trouble) = crate::recover::load_last_night_or_set_aside(&last_night_file);
+        assert_eq!(trouble, None);
+        let loaded = loaded.unwrap();
+        assert_eq!(loaded.cue.as_deref(), Some("one"));
+        assert!(!loaded.ambient_enabled);
+
+        let out = FakeOut::new(0.0);
+        let mut e = Editor::open(&show_path).unwrap();
+        e.jukebox = Jukebox::new(std::sync::Arc::new(out.clone()));
+        let outcome = resume_last_night(&mut e, &loaded, &[], None);
+        assert!(outcome.status_line.ends_with(CUE_WITHOUT_MUSIC));
+        assert_eq!(e.status, outcome.status_line);
+        let start = e.sources.time();
+        let frame = |e: &mut Editor, now: f64| {
+            out.set_now(now);
+            e.tick_cues(now);
+        };
+        for i in 0..3 {
+            frame(&mut e, start + f64::from(i));
+        }
+        assert!(out.started().is_empty(), "nobody pressed GO");
+        assert_eq!((e.selected_cue, e.cues.current), (Some(0), Some(0)));
+        let logo = e.project.surface("logo").unwrap().opacity;
+        assert!((logo - 0.25).abs() < 1e-9, "its look is on: {logo}");
+
+        // GO runs the next cue, with the song at that cue's place.
+        assert_eq!(e.cue_go_next(start + 3.0), Some(1));
+        frame(&mut e, start + 3.0);
+        assert_eq!(out.started().len(), 1);
+        assert!((out.started()[0].play.from - 5.0).abs() < 1e-9);
+        // GO on the first cue starts it from its beginning.
+        e.cue_stop();
+        assert!(e.cue_go(0, start + 4.0));
+        frame(&mut e, start + 4.0);
+        assert_eq!(out.started().len(), 2);
+        assert!(out.started()[1].play.from.abs() < 1e-9);
+
+        // A show with no music does not speak of it.
+        e.cue_stop();
+        e.project.soundtrack = Soundtrack::default();
+        let quiet = resume_last_night(&mut e, &loaded, &[], None);
+        assert!(!quiet.status_line.contains(CUE_WITHOUT_MUSIC));
     }
 
     #[test]

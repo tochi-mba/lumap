@@ -6,24 +6,60 @@ related: [corner-pin.md, masks-and-pins.md, library.md]
 
 Add a surface and set how strong, how bright and how much of its content shows.
 
-A **surface** puts a source on an output. Add one with *+ surface* (an output must be
-selected or exist).
+A **surface** is one shape on a projector that shows content: a wall, a door, the front of a box.
 
-**Opacity** and **Level** (both in percent; Level is the brightness trim that *Even out
-bright and pale* sets), **blend mode** and **crop** are in the inspector's *Transform* tab. Drag the crop rectangle on the preview: what it leaves out is
-dimmed, the crop reads in percent, and *Reset crop* goes back to the whole picture.
-*Precise* has each corner by name (*Top left*, *Top right*, ...) with its X and Y in
-projector pixels.
+## Add a surface
 
-*Crop preview* is that picture with the rectangle on it. Under *Arrange* are the buttons that line a
-surface up, turn it and move it in front or behind.
+**Before you start:** a projector in Rig (see [how to add one](../rig/projectors.md)), and Design open.
+
+1. Press *+ surface* above the *Layers* list. The new surface is selected.
+2. Drag its corners onto the real thing. [Corner pin](corner-pin.md) says how.
+3. Click a tile in the **Library** to put content on it.
+
+**You should see:** the content inside the outline, on the canvas and on the wall.
+
+**If it goes wrong:**
+
+- Nothing is on the wall: see [Nothing on the wall](../reference/troubleshooting.md#nothing-on-the-wall).
+- The corners do not move: the surface is locked. Press `L`.
+
+There are other ways to add one: right-click empty canvas for *+ Add surface here*, or let lumap
+[find surfaces in the scan](picking-surfaces.md).
+
+## Set how it looks
+
+Select a surface. The inspector has three tabs: *Content* (what it shows), *Transform* (how it sits
+and how strong it is) and *Masks & Pins* ([Masks and pins](masks-and-pins.md)). These are in
+*Transform*:
+
+| Setting | What it does |
+| --- | --- |
+| *Visible* | Shows the surface or hides it. |
+| *Opacity* | How much of it shows, in percent. |
+| *Level* | A brightness trim, in percent. *Even out bright and pale* in the *Tools* menu sets it from the scan. |
+| *Blend* | How it mixes with what lies under it: see [Blend modes](#blend-modes). |
+| *Layer order* | *Front*, *Up*, *Down* and *Back*, once the show has more than one surface. |
+| *Picture shape* | How a photo or a film fits the surface: see [Picture shape](#picture-shape). |
+| *Crop* | Shows only a part of the content. Drag the rectangle: what it leaves out is dimmed. *Reset crop* brings all of it back. |
+| *Precise* | Each corner by name (*Top left*, *Top right*, *Bottom right*, *Bottom left*), with X and Y in projector pixels. |
+
+## Give it other names
 
 **Also called** takes the names people use for a surface, with commas between them, such as "the
 shelf, the big wall". The [AI Companion](../interactive/companion.md) and the Co-Pilot then know which
 one you mean.
 
-Surfaces can share one picture, so that it runs across all of them. *A picture of its own* takes a
-surface out again: it then shows the whole picture by itself.
+## Share one picture
+
+One picture can run across several surfaces, as the camera sees them.
+
+**Before you start:** a [scan](../rig/scan.md) of the projectors they are on.
+
+1. Select the surfaces: hold `Shift` and click each one.
+2. Right-click the one whose content they shall share.
+3. Choose *Share one picture*. The number after it is how many share it.
+
+*A picture of its own* takes a surface out again: it then shows the whole picture by itself.
 
 ## Picture shape
 

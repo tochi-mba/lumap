@@ -59,6 +59,14 @@ const HELD: f64 = 0.12;
 /// The stripes up while the camera settles, projector pixels.
 const FIRST_STRIPES: u32 = 16;
 
+/// The longest the camera is waited for at one projector: to say what it has, to be set, and to
+/// end a focus walk begun just before the time was up. A slow camera's last answers and pictures
+/// add a few seconds, and a camera that was moved is set once more.
+#[must_use]
+pub fn longest_to_set_camera() -> Duration {
+    LIST_WAIT + LIMIT + FOCUS_LIMIT
+}
+
 /// Why the camera was not set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unset {

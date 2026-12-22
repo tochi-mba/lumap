@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Every line you can see before you go live, what it means, and what its button does.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="The go-live check - lumap docs - REX Technologies">
+  <meta property="og:description" content="Every line you can see before you go live, what it means, and what its button does.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/perform/go-live-check.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/perform/go-live-check.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>The go-live check - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details open><summary>Perform</summary><ul>
+            <li><a href="console.html">The Perform console</a></li>
+            <li><a href="cues.html">Cues and GO</a></li>
+            <li><a href="self-running-list.html">A list that runs itself</a></li>
+            <li><a href="music.html">Music</a></li>
+            <li><a href="show-maker.html">The show maker</a></li>
+            <li><a href="control.html">OSC and MIDI</a></li>
+            <li><a href="go-live.html">Go live</a></li>
+            <li><a href="go-live-check.html" aria-current="page">The go-live check</a></li>
+            <li><a href="party.html">A party right now</a></li>
+            <li><a href="setlists.html">Setlists</a></li>
+            <li><a href="recording.html">Record the show</a></li>
+            <li><a href="beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#projectors-content-and-the-file">Projectors, content and the file</a></li>
+          <li class="level-2"><a href="#the-room-and-the-camera">The room and the camera</a></li>
+          <li class="level-2"><a href="#sound-controllers-and-the-computer">Sound, controllers and the computer</a></li>
+          <li class="level-2"><a href="#when-every-live-show-is-recorded">When every live show is recorded</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">The go-live check</li></ol></nav>
+<h1 id="the-go-live-check">The go-live check</h1>
+<p>Every line you can see before you go live, what it means, and what its button does.</p>
+<p><strong>Go live</strong> or <kbd>F10</kbd> opens the check. Lines that are not ticked come first, but for the one about a computer
+screen, which is at the end. They are advice: you can always
+press <strong>Go live anyway</strong>. In the lines below, P1 stands for the name of your projector.</p>
+<h2 id="projectors-content-and-the-file">Projectors, content and the file <a class="heading-link" href="#projectors-content-and-the-file" aria-label="Link to: Projectors, content and the file"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Projectors, content and the file"><table class="api-table">
+<thead><tr><th scope="col">The line says</th><th scope="col">What it means</th><th scope="col">The button</th></tr></thead>
+<tbody>
+<tr><td><em>No projectors yet</em></td><td>The show has no projector.</td><td><strong>Open Rig</strong></td></tr>
+<tr><td><em>Every projector is off in show mode</em></td><td>All of them are switched off, so nothing would light.</td><td><strong>Open Rig</strong></td></tr>
+<tr><td><em>P1 has no display yet</em></td><td>lumap does not know which display P1 is.</td><td><strong>Place on free displays</strong>, or <strong>Open Rig</strong> when too few are free</td></tr>
+<tr><td><em>No surfaces yet</em></td><td>There is nothing to show content on.</td><td><strong>Open Design</strong></td></tr>
+<tr><td><em>1 surface still shows a test pattern</em></td><td>A surface has no content of its own yet.</td><td><strong>Choose content</strong></td></tr>
+<tr><td><em>Missing on the disk: ...</em></td><td>A picture or film was moved, renamed or deleted.</td><td><strong>Choose content</strong></td></tr>
+<tr><td><em>Cannot be shown: ...</em></td><td>The file is there, but lumap cannot read it.</td><td><strong>Choose content</strong></td></tr>
+<tr><td><em>Video needs ffmpeg, and lumap cannot find it</em></td><td>Films cannot play.</td><td><strong>Open Settings</strong></td></tr>
+<tr><td><em>Not saved yet: lumap keeps a draft until you save</em></td><td>The show has no file.</td><td><strong>Save the show</strong></td></tr>
+<tr><td><em>Unsaved changes</em></td><td>The file is older than what you see.</td><td><strong>Save the show</strong></td></tr>
+<tr><td><em>No cues: GO has nothing to fade to</em></td><td><a class="term" data-term="go" href="cues.html">GO</a> will do nothing.</td><td><strong>Store the first cue</strong></td></tr>
+<tr><td><em>This show waits for your say on ...</em></td><td>Some things in the show need your yes on this computer. They stay off until you answer.</td><td><strong>Answer now</strong></td></tr>
+</tbody></table></div>
+<h2 id="the-room-and-the-camera">The room and the camera <a class="heading-link" href="#the-room-and-the-camera" aria-label="Link to: The room and the camera"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The room and the camera"><table class="api-table">
+<thead><tr><th scope="col">The line says</th><th scope="col">What it means</th><th scope="col">The button</th></tr></thead>
+<tbody>
+<tr><td><em>The room scan of P1 is missing. Scan the room again.</em></td><td>The scan's files are gone.</td><td><strong>Scan again</strong></td></tr>
+<tr><td>&quot;... so the scan does not fit&quot;</td><td>The camera's picture has another shape, size or direction than when it scanned.</td><td><strong>Cut the bars again</strong> or <strong>Scan again</strong></td></tr>
+<tr><td><em>Not checked with the camera since the scan</em></td><td>Nobody has looked whether the projectors moved.</td><td><strong>Check with the camera</strong></td></tr>
+<tr><td><em>Moved since the scan: P1 (12 px)</em></td><td>P1 was bumped.</td><td><strong><a class="term" data-term="re-align" href="../rig/alignment.html#before-going-live">Re-align</a></strong></td></tr>
+<tr><td><em>The camera moved since the scan</em></td><td>The camera was bumped, not the projector.</td><td><strong>Scan again</strong></td></tr>
+<tr><td><em>Projector position not checked since opening</em></td><td>The quick check has not run yet.</td><td><strong><a class="term" data-term="check-position" href="../rig/calibration-studio.html">Check position</a></strong></td></tr>
+<tr><td>&quot;P1 has moved since its scan ...&quot;</td><td>The quick check found that P1 was bumped.</td><td><strong>Re-align</strong></td></tr>
+<tr><td>&quot;On the wall, P1: ...&quot;</td><td>Something looks wrong on this wall: light past an edge, <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a>, or thin lines out of focus.</td><td><strong>Open Design</strong></td></tr>
+<tr><td><em>Camera trouble: ...</em></td><td>One of the show's cameras sends no usable picture.</td><td><strong>Open Rig</strong></td></tr>
+</tbody></table></div>
+<p>The first time you open the sheet of a scanned show, lumap makes the quick check: a short white and black
+flash that the camera looks at. It needs an open projector window. In daylight, or with somebody in the light, it says that it cannot tell. That line
+is ticked and holds nothing up.</p>
+<h2 id="sound-controllers-and-the-computer">Sound, controllers and the computer <a class="heading-link" href="#sound-controllers-and-the-computer" aria-label="Link to: Sound, controllers and the computer"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Sound, controllers and the computer"><table class="api-table">
+<thead><tr><th scope="col">The line says</th><th scope="col">What it means</th><th scope="col">The button</th></tr></thead>
+<tbody>
+<tr><td><em>The music has lost a file: ...</em></td><td>A song was moved, renamed or deleted.</td><td><strong>Open the music</strong></td></tr>
+<tr><td><em>The music needs ffplay beside ffmpeg, and lumap cannot find it</em></td><td>The songs cannot play.</td><td><strong>Open Settings</strong></td></tr>
+<tr><td><em>An ambient sound has lost its file: ...</em></td><td>A sound of the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> is gone.</td><td><strong>Open Ambient</strong></td></tr>
+<tr><td><em>The ambient sound needs ffplay beside ffmpeg, and lumap cannot find it</em></td><td>The <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sounds</a> cannot play.</td><td><strong>Open Settings</strong></td></tr>
+<tr><td><em>OSC is not listening: ...</em></td><td>Other programs cannot reach lumap. The line says why.</td><td><strong>Open Control</strong></td></tr>
+<tr><td><em>The MIDI port did not open: ...</em></td><td>Another program may be using the controller.</td><td><strong>Open Control</strong></td></tr>
+<tr><td><em>3 controls mapped, but no MIDI port is open</em></td><td>The show uses a <a class="term" data-term="midi" href="control.html#midi-learn">MIDI</a> controller that is not connected in lumap.</td><td><strong>Open Control</strong></td></tr>
+<tr><td><em>The MIDI controller ... is no longer connected</em></td><td>Its cable came out.</td><td><strong>Open Control</strong></td></tr>
+<tr><td><em>Blackout is on: the wall stays dark until it is lifted</em></td><td></td><td><strong>Lift the blackout</strong></td></tr>
+<tr><td><em>The master is at 0: nothing will be seen</em></td><td></td><td><strong>Master to full</strong></td></tr>
+<tr><td><em>The laptop is on battery at 40 %: plug it in before the show</em></td><td></td><td><strong>Open Settings</strong></td></tr>
+<tr><td><em>Eco is on (...)</em></td><td>Power saving dims the ambient picture and slows the previews.</td><td><strong>Open Settings</strong></td></tr>
+<tr><td><em>The computer is busy ...</em></td><td>The picture will stutter. The line names what is heaviest.</td><td>none: close other programs</td></tr>
+<tr><td><em>lumap is drawing without a graphics card ...</em></td><td>The wall may stutter.</td><td>none: update the graphics driver, then start lumap again</td></tr>
+<tr><td>&quot;... uncovered, guests will see it&quot;</td><td>A computer screen is on the wall for all to read.</td><td><strong>Cover</strong></td></tr>
+</tbody></table></div>
+<h2 id="when-every-live-show-is-recorded">When every live show is recorded <a class="heading-link" href="#when-every-live-show-is-recorded" aria-label="Link to: When every live show is recorded"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: When every live show is recorded"><table class="api-table">
+<thead><tr><th scope="col">The line says</th><th scope="col">What it means</th><th scope="col">The button</th></tr></thead>
+<tbody>
+<tr><td><em>The show will not be recorded: lumap cannot find ffmpeg</em></td><td>lumap writes films with <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>.</td><td><strong>Open Settings</strong></td></tr>
+<tr><td><em>There is no camera: the show is recorded from when one is connected</em></td><td>Plug one in at any time.</td><td><strong>Open Rig</strong></td></tr>
+<tr><td><em>The camera sends no picture, so the show cannot be recorded</em></td><td></td><td><strong>Open Rig</strong></td></tr>
+<tr><td><em>The camera's picture is stuck, so a film of the show would stand still</em></td><td></td><td><strong>Open Rig</strong></td></tr>
+<tr><td><em>The camera does not see the wall, so a film would not show the show</em></td><td>Turn it to the wall.</td><td><strong>Open Rig</strong></td></tr>
+<tr><td><em>The wall is burnt out in the camera's picture: press Test shot</em></td><td>The film would be white blobs. See <a href="recording.html">Record the show</a>.</td><td><strong>Open Rig</strong></td></tr>
+<tr><td><em>The camera sends few pictures a second, so a film would look jerky</em></td><td></td><td><strong>Open Rig</strong></td></tr>
+<tr><td>&quot;Waiting for the camera - wake the phone and open its camera app ...&quot;</td><td>The phone sleeps. The film starts with its first picture.</td><td>none: wake the phone</td></tr>
+</tbody></table></div>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
+<p>Most lines that are not ticked have a <strong>?</strong> too, which opens help for them. Longer answers are in
+<a href="../reference/troubleshooting.html#the-go-live-check">Troubleshooting</a>.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="go-live.html">Go live</a><span>Check the show, lock the editor and open the projectors.</span></li>
+            <li><a href="when-something-fails.html">When something fails in a show</a><span>What lumap does by itself when the graphics card, the computer or lumap stops.</span></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a><span>Find the fix by what you see on the wall or on the screen.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="go-live.html"><span>Previous</span>Go live</a>
+            <a class="next" rel="next" href="party.html"><span>Next</span>A party right now</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/go-live-check.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20go-live%20check&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fgo-live-check.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

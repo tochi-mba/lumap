@@ -27,3 +27,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 ## Docs & ADRs to update
 
 - docs/developers/logs.md and docs/adr/0014-flight-recorder.md; CHANGELOG.md if a person would notice.
+
+Note (2026-12-22, worktree-agent-add2f20a8220c5c52): Written 2026-12-22, not built or run: see docs/plans/untested/gpu-time-in-heartbeat.md. Left: the app's device does not ask for TIMESTAMP_QUERY yet (start-up path), so gpu_by is never 'card' there; a normal value for the laptop in logs.md; the cost with and without.

@@ -598,7 +598,7 @@ impl<'kvs> log::kv::VisitSource<'kvs> for Pairs {
 
 /// A key-value's value as JSON: a truth, a number (to a thousandth) or words, with any
 /// camera's name taken out.
-fn json_of(value: &log::kv::Value<'_>) -> Value {
+pub(crate) fn json_of(value: &log::kv::Value<'_>) -> Value {
     if let Some(b) = value.to_bool() {
         Value::Bool(b)
     } else if let Some(n) = value.to_u64() {

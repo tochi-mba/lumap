@@ -104,6 +104,14 @@ being believed forever. The shared `WorldClock` retains 6 s of sights, inserts l
 carry-on at 0.4 s, prevents a camera over 0.5 s behind the quickest one seeing the same spot from steering (it confirms, counts,
 and keeps track numbers alive), glides drawn positions over 0.15 s, and exposes `suggest_delay_offset` for along-path drift.
 
+A `RoomClock` (`vision_room_clock.rs`) is where several cameras meet: it takes the dated reports of their workers, places each
+light and hand through that camera's own scan map, and keeps lights and hands on a `WorldClock` each. It counts from one moment
+for all cameras, because `Seen::taken_secs` counts from when each worker began and two of them do not compare. Until a slow
+camera's pictures reach the moment a quick one saw somebody, the two are counted as one person when a brisk walk (2 m/s) could
+join them; the replay decides again once they have. The app does not
+use it yet: every job still goes to one camera, so there is nothing to join. `one-room-many-eyes` gives the wall its second
+worker and moves the readers over; `slow-camera-says-it-only-counts` tells a person which camera steers.
+
 **Which camera to believe at a spot.** `trust = how well it sees that spot (merged()) x size of the thing in its picture (a hand under
 40 px counts less) x how fresh x well lit, not burnt out x its proof`. The best one steers. Others join only when they are at
 least half as good. A similar rule is used in large systems: another camera's reading is taken only if it sees the target

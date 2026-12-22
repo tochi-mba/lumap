@@ -213,7 +213,7 @@ impl Shared {
                     .into_iter()
                     .filter(|p| has_extension(p, &exts))
                     .collect();
-                paths.sort();
+                paths.sort_by(|a, b| crate::sequence::numbered_order(a, b));
                 let mut c = self.lock();
                 if c.listings.iter().find(|l| &l.key == key).map(|l| &l.paths) != Some(&paths) {
                     c.changes += 1;
@@ -461,13 +461,14 @@ fn has_extension(path: &Path, exts: &[&str]) -> bool {
     })
 }
 
-/// The files in `folder` ending in one of `exts` (lower case), sorted by name, as the loader
-/// last listed them (empty when there is no such folder, or it has not been listed yet).
+/// The files in `folder` ending in one of `exts` (lower case), sorted by name with numbers as
+/// numbers (2 before 10), as the loader last listed them (empty when there is no such folder, or
+/// it has not been listed yet).
 pub fn listing(folder: &str, exts: &[&str]) -> Vec<PathBuf> {
     files().listing(folder, exts)
 }
 
-/// The photos in `folder`, sorted by name (empty when there is no such folder).
+/// The photos in `folder`, sorted as [`listing`] sorts (empty when there is no such folder).
 pub fn photo_paths(folder: &str) -> Vec<PathBuf> {
     listing(folder, &["png", "jpg", "jpeg"])
 }
@@ -647,6 +648,18 @@ mod tests {
         let photo = files.photo(Path::new("show/a.png")).unwrap();
         assert_eq!((photo.0, photo.1), (2, 1));
         assert_eq!(files.text_file("show/notes.txt").as_deref(), Some("v1"));
+    }
+
+    #[test]
+    fn photos_numbered_without_zeros_are_listed_in_number_order() {
+        let fake = Fake::new(&["show/10.png", "show/2.png", "show/1.png"], true);
+        let files = fake_files(&fake, RECHECK);
+        assert!(files.listing("show", &PICTURES).is_empty());
+        assert!(files.settle(LIMIT));
+        assert_eq!(
+            files.listing("show", &PICTURES),
+            ["show/1.png", "show/2.png", "show/10.png"].map(PathBuf::from)
+        );
     }
 
     #[test]

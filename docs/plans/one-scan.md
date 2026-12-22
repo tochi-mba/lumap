@@ -54,7 +54,7 @@ Several studies found the same thing from different sides. Each is built once:
 | Where the middle of a pixel is | `scan-planes-fitted-properly` | everything |
 | Direct and bounced light | `direct-light-decides` | `light-layers`, `outline-from-the-shadow` |
 | Sub-pixel stripe reading | `read-the-greys` (`graycode_softread.rs`, `focus.rs`) | planes, edges, lens fit, close-ups |
-| Error of a reading | `honest-error-on-every-reading` | planes, edges, sizes, proof |
+| Error of a reading | built: `reading_error.rs`, ADR 0013; first used by `wall-fit-gets-the-scans-own-errors` | planes, edges, sizes, proof |
 | The room's two-view rule and the lens bend | `depth-for-every-reading` (built: `lens::fit_from_scan_with_photo`, `TwoViewRule`, `ReliefMap`) | stages three to eight |
 | Room `up` and per-face `level` rays | `straight-on-by-the-rooms-own-edges` (`calib/directions.rs`) | planes, squaring on the wall, focal estimation |
 | Camera and projector in 3D | `depth-from-one-scan`; from two scans `stereo_pose.rs` | planes, sizes, touch |
@@ -96,8 +96,9 @@ Several studies found the same thing from different sides. Each is built once:
   neighbours; a band reading gets `sqrt((W^2 + S^2) / 12)`, an edge `max(1, S / sqrt(12))`, per axis. The
   chance wrong combines the bits whose flip would move the reading far (flipping Gray bit `b` mirrors it about
   that bit's edge), the fit's own chance of a place over 2 px away and "no neighbour agrees". A reading the median filter, an earlier
-  scan or a close-up replaced falls back to its band, as does a scan saved before. Nothing weighs by it yet:
-  stages three to five still read `band`. Still to build: noise per pixel from the spread of the frames
+  scan or a close-up replaced falls back to its band, as does a scan saved before. *Snap to edges*
+  weighs by it. `screen::wall_with_errors` can fit the main wall by it, but the app does not use that yet
+  (`wall-fit-gets-the-scans-own-errors`); everything else in stages three to five still reads `band`. Still to build: noise per pixel from the spread of the frames
   (`camera.rs` drops it), the field's error from `hold-the-picture-still`, the 2 % line-rule check, frames
   finer than one level, and the "unsure" picture.
 - **Check each pair and shoot it again** (`scan/verify.rs`, `verify_math.rs`): after every stripe pair the sum rule
@@ -130,7 +131,7 @@ Several studies found the same thing from different sides. Each is built once:
    `cut-outs-sharp-as-the-projector`, `walkaround-stops-the-harm`.
 2. **Yardsticks:** `scan-tape` (built), the first third of `scan-bench`.
 3. **Better readings:** `one-exposure-for-all-photos`, `direct-light-decides`, `read-the-greys`, `hold-the-picture-still`,
-   `honest-error-on-every-reading`, `check-each-pair-and-shoot-again`, `scan-shot-list`.
+   `honest-error-on-every-reading` (built; what uses it is `wall-fit-gets-the-scans-own-errors` and after), `check-each-pair-and-shoot-again`, `scan-shot-list`.
 4. **Faces:** `depth-for-every-reading`, `planes-that-count-themselves`, `planes-with-three-numbers`,
    `creases-and-steps-meet-exactly`, `straight-on-by-the-rooms-own-edges`, `surfaces-in-true-perspective`.
 5. **Sides:** `one-clean-photo-in-true-light`, `one-line-for-each-side`, `sides-carried-by-their-owner`,

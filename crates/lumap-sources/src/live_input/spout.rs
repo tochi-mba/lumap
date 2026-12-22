@@ -34,7 +34,10 @@ pub fn publish_senders(mut names: Vec<String>) {
 }
 
 /// What the receiver thread leaves for the app.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only the Windows receiver thread makes these")
+)]
 enum Handoff {
     /// A new frame from the sender.
     Frame(Frame),
@@ -56,7 +59,10 @@ struct Mailbox {
 
 impl Mailbox {
     /// Leaves `handoff` for the app; an unread frame it replaces gives its pixels to the spares.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "only the Windows receiver thread leaves frames")
+    )]
     fn leave(&self, handoff: Handoff) {
         if let Some(Handoff::Frame(old)) = self.newest.put(handoff) {
             self.give_back(old.rgba);
@@ -69,7 +75,10 @@ impl Mailbox {
     }
 
     /// A buffer of `bytes` bytes for the next frame, reusing a spare when one is big enough.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "only the Windows receiver thread fills buffers")
+    )]
     fn spare(&self, bytes: usize) -> Vec<u8> {
         let mut spares = self.spares.lock().unwrap_or_else(PoisonError::into_inner);
         while let Some(mut v) = spares.pop() {
@@ -90,7 +99,13 @@ impl Mailbox {
     }
 
     /// Drops the spares: the sender changed size and they no longer fit.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(
+        not(windows),
+        allow(
+            dead_code,
+            reason = "only the Windows receiver thread sees a sender change size"
+        )
+    )]
     fn forget_spares(&self) {
         self.spares
             .lock()

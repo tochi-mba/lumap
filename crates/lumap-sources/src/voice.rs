@@ -20,6 +20,7 @@ pub use speakers::{FakeSpeaker, FakeSpeakerLog, NoopSpeaker, PosixSpeaker};
 pub use windows::WindowsSpeaker;
 
 use crate::audio::player::{AudioOut, Ffplay};
+use crate::audio::sink::{NO_SPEAKERS, SOUND_LOST};
 use crate::audio::{mixer::MixedAudioOut, spatial_sfx::decode_wav_file};
 use crate::live_input::os::{host_platform, HostPlatform};
 use clip::{Clip, ClipJob, ClipNow};
@@ -374,6 +375,15 @@ impl VoicePlayer {
     #[must_use]
     pub fn status_warning(&self) -> Option<&str> {
         self.broken.as_deref()
+    }
+
+    /// Why the voice stopped reaching the speakers, once a loss, for the status line. A line
+    /// that could not be read is in the log only: its reason is not in a person's words.
+    pub fn take_trouble(&self) -> Option<String> {
+        self.out
+            .take_trouble()
+            .filter(|why| [SOUND_LOST, NO_SPEAKERS].contains(&why.as_str()))
+            .map(|why| format!("The companion's voice: {why}"))
     }
 
     fn dispatch(&mut self, text: String, is_stream: bool) {

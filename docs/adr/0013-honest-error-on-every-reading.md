@@ -73,10 +73,21 @@ workspace, many owned by other work.
 
 ## Consequences
 
-- Stages three to five can weigh by `ReadingError::weight` instead of `band_weight`; none does
-  yet, so no fit changes in this step.
+- A plane fit can weigh by it: `reading_error::trust_at` gives a weight and a limit an axis
+  (`homography::PairTrust`), and `screen::wall_with_errors` fits the main wall by them. A
+  reading weighs `right / (sigma^2 + 0.5^2)`: the half pixel stands in for the slide neighbours share,
+  which no reading's own error holds. Without it one reading good to 0.01 px would outvote
+  thousands. Its size is a choice, not a measurement: the slide seen in two saved scans is half a
+  camera pixel, about 1.5 projector pixels there.
+  The axes are kept apart, because a reading on a stripe's edge is sure across it and may be
+  unsure along it. A scan without the layer gives the same wall bit for bit.
+- `Snap to edges` weighs by the larger of the two errors. The app's own wall fit does not use
+  the errors yet (`wall-fit-gets-the-scans-own-errors`), and the finder, the lens fit, the local
+  maps and the merge still weigh by the band (a to-do for each).
 - Errors shared by a whole patch (a slide of the picture, bounced light) do not show in one
   pixel's fit or in a plane through its neighbours; the plan's line-rule check (double every
-  sigma when over 2 % of good readings miss their line by 3 sigmas) is still to build.
+  sigma when over 2 % of good readings miss their line by 3 sigmas) is still to build
+  (`errors-checked-against-the-line-rule`).
 - The per-pixel noise from the spread of the frames, and frames kept finer than one level,
-  need `camera.rs` to return the spread; until then the scan's one noise figure is used.
+  need `camera.rs` to return the spread (`reading-noise-from-the-frames`,
+  `photos-finer-than-one-level`); until then the scan's one noise figure is used.

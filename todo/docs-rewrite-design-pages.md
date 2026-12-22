@@ -90,3 +90,5 @@ Split when taken (one change per group of pages, so each can be read by a review
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D7 decided: the strobe warning says the limit is three flashes a second for everything on the wall and that faster strobe is behind one owner switch that names the risk (made-things-stay-safe). Names (D10): 'Wall apps', 'Co-Pilot' in the editor, 'companion' in the room, 'Room' is the physical room and a saved spot is a 'Place'.
+
+Note (2026-12-22, worktree-agent-a41d70d11ddd64ac1): Written 2026-12-22, not built or run: see docs/plans/untested/docs-rewrite-design-pages.md

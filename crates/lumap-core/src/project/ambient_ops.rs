@@ -148,49 +148,66 @@ impl Project {
         self.with_ambient_look(&Look::crossed(mix), hour, today, presence)
     }
 
-    /// Returns `(from_hour, to_hour, t)` when `hour` is inside the day-part crossfade ramp
-    /// just before a boundary where the active ambient pieces change.
+    /// Returns `(from_hour, to_hour, t)` when `hour` is inside the crossfade that leads up to
+    /// the next change of the pieces shown: `from_hour` is where that crossfade starts (the
+    /// pieces that are up now, all of them in full), `to_hour` the hour of the change, and `t`
+    /// how far along it is.
+    ///
+    /// The changes are where the pieces' own hours start and end, named parts or not. The
+    /// crossfade is never longer than the time since the change before it, so two changes close
+    /// together never overlap and each starts from what is really on the wall.
     #[must_use]
     pub fn day_part_crossing(
         &self,
         hour: f64,
         today: Option<crate::sun::SunTimes>,
     ) -> Option<(f64, f64, f64)> {
-        if self.ambient.part_cross_minutes <= 0.0
-            || !self.ambient.follows_the_clock()
-            || !hour.is_finite()
-        {
-            return None;
-        }
         let cross_h = (self.ambient.part_cross_minutes / 60.0).clamp(0.0, 1.0);
-        if cross_h <= 1e-6 {
+        if cross_h.is_nan() || cross_h <= 1e-6 || !hour.is_finite() {
             return None;
         }
-        let parts = self.ambient.effective_day_parts(today);
         let h = hour.rem_euclid(24.0);
-        for part in parts {
-            let boundary = part.hours.until.rem_euclid(24.0);
-            let dist = (boundary - h).rem_euclid(24.0);
-            if dist > 1e-9 && dist < cross_h {
-                let t = ((cross_h - dist) / cross_h).clamp(0.0, 1.0);
-                let from_h = (boundary - cross_h - 0.01).rem_euclid(24.0);
-                let to_h = (boundary + 0.01).rem_euclid(24.0);
-                let same = self
-                    .ambient_pieces_at_with_sun(Some(from_h), today)
-                    .iter()
-                    .map(|(p, _)| p.id.as_str())
-                    .collect::<Vec<_>>()
-                    == self
-                        .ambient_pieces_at_with_sun(Some(to_h), today)
-                        .iter()
-                        .map(|(p, _)| p.id.as_str())
-                        .collect::<Vec<_>>();
-                if !same {
-                    return Some((from_h, to_h, t));
-                }
-            }
-        }
-        None
+        let solar = match (self.ambient.sun_schedule, today) {
+            (crate::sun::SunSchedule::Solar, Some(sun)) => Some(crate::sun::day_parts_for_sun(sun)),
+            _ => None,
+        };
+        let shown = |at: f64| -> Vec<&str> {
+            self.ambient_pieces_at_with_sun(Some(at.rem_euclid(24.0)), today)
+                .into_iter()
+                .map(|(p, _)| p.id.as_str())
+                .collect()
+        };
+        let edges: Vec<f64> = self
+            .ambient
+            .pieces
+            .iter()
+            .flat_map(Piece::spans)
+            .map(|hours| crate::sun::resolve_hours(hours, solar.as_ref()))
+            .flat_map(|hours| [hours.from, hours.until])
+            .filter(|e| e.is_finite())
+            .map(|e| e.rem_euclid(24.0))
+            .collect();
+        // The nearest of `edges` by `away`, within the crossfade, where the pieces really change
+        // (one piece may end where another stretch of its own begins).
+        let nearest = |away: &dyn Fn(f64) -> f64, changes: &dyn Fn(f64) -> bool| {
+            let mut near: Vec<(f64, f64)> = edges
+                .iter()
+                .map(|&e| (away(e), e))
+                .filter(|&(d, _)| d < cross_h)
+                .collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            near.into_iter().find(|&(_, e)| changes(e))
+        };
+        let now = shown(h);
+        let (ahead, to_hour) = nearest(&|e| (e - h).rem_euclid(24.0), &|e| shown(e) != now)?;
+        // Just before an edge: a few milliseconds, less than any frame.
+        let before = nearest(&|e| (h - e).rem_euclid(24.0), &|e| shown(e - 1e-6) != now);
+        let (length, from_hour) = match before {
+            Some((behind, e)) if ahead + behind < cross_h => (ahead + behind, e),
+            _ => (cross_h, (to_hour - cross_h).rem_euclid(24.0)),
+        };
+        let t = (1.0 - ahead / length).clamp(0.0, 1.0);
+        Some((from_hour, to_hour, t))
     }
 
     /// Two sets of ambient pieces (`from_hour` and `to_hour`) crossing by `cross` (`0..=1`).
@@ -215,17 +232,20 @@ impl Project {
         };
         let from_active = self.ambient_pieces_present(from_hour, today, presence);
         let to_active = self.ambient_pieces_present(to_hour, today, presence);
+        // In the scene's own order, so what lies over what is the same before, during and after:
+        // a clock shown all day stays in front of the picture that comes in behind it.
         let mut weighted: Vec<(&Piece, &Surface, f64)> = Vec::new();
-        for &(piece, surf) in &from_active {
-            let in_both = to_active.iter().any(|(tp, _)| tp.id == piece.id);
-            let w = if in_both { 1.0 } else { 1.0 - t };
-            if w > 1e-6 {
-                weighted.push((piece, surf, w));
-            }
-        }
-        for &(piece, surf) in &to_active {
-            if !from_active.iter().any(|(fp, _)| fp.id == piece.id) && t > 1e-6 {
-                weighted.push((piece, surf, t));
+        for piece in &self.ambient.pieces {
+            let leaving = from_active.iter().find(|(p, _)| p.id == piece.id);
+            let arriving = to_active.iter().find(|(p, _)| p.id == piece.id);
+            let (surf, weight) = match (leaving, arriving) {
+                (Some(&(_, surf)), Some(_)) => (surf, 1.0),
+                (Some(&(_, surf)), None) => (surf, 1.0 - t),
+                (None, Some(&(_, surf))) => (surf, t),
+                (None, None) => continue,
+            };
+            if weight > 1e-6 {
+                weighted.push((piece, surf, weight));
             }
         }
         self.build_ambient_look_project(look, &weighted, presence)
@@ -667,5 +687,100 @@ mod crossing_tests {
                 .sum();
             assert!((total - 1.0).abs() < 1e-6, "at {h}: {total}");
         }
+    }
+
+    /// A scene of pieces with these hours, all on one surface, crossing over `minutes`.
+    fn scene(minutes: f64, pieces: &[(&str, Option<(f64, f64)>)]) -> Project {
+        let mut p = demo_project();
+        let (surf, src) = (p.surfaces[0].id.clone(), p.sources[0].id.clone());
+        p.ambient.part_cross_minutes = minutes;
+        p.ambient.pieces = pieces
+            .iter()
+            .map(|&(id, hours)| Piece {
+                hours: hours.map(|(from, until)| crate::project::Hours { from, until }),
+                ..Piece::new(id, &surf, &src)
+            })
+            .collect();
+        p
+    }
+
+    /// The pieces drawn at `hour`, bottom first, each with how much of it is up.
+    fn drawn(p: &Project, hour: f64) -> Vec<(String, f64)> {
+        p.with_ambient_look(&Look::SCENE, Some(hour), None, &PresenceOutput::default())
+            .surfaces
+            .iter()
+            .filter_map(|s| Some((s.id.strip_prefix("ambient-piece-")?.to_string(), s.opacity)))
+            .collect()
+    }
+
+    fn assert_drawn(p: &Project, hour: f64, want: &[(&str, f64)]) {
+        let got = drawn(p, hour);
+        assert_eq!(got.len(), want.len(), "at {hour}: {got:?}");
+        for ((id, up), (want_id, want_up)) in got.iter().zip(want) {
+            assert_eq!(id, want_id, "at {hour}: {got:?}");
+            assert!((up - want_up).abs() < 1e-3, "at {hour}: {got:?}");
+        }
+    }
+
+    #[test]
+    fn what_lies_over_what_does_not_change_while_a_picture_comes_in() {
+        let (dusk, eve) = (Some((18.0, 20.0)), Some((20.0, 23.0)));
+        let p = scene(6.0, &[("dusk", dusk), ("eve", eve), ("clock", None)]);
+        assert_drawn(&p, 19.5, &[("dusk", 1.0), ("clock", 1.0)]);
+        assert_drawn(&p, 19.95, &[("dusk", 0.5), ("eve", 0.5), ("clock", 1.0)]);
+        assert_drawn(&p, 20.0, &[("eve", 1.0), ("clock", 1.0)]);
+    }
+
+    #[test]
+    fn hours_of_their_own_cross_too_also_over_midnight_and_where_they_overlap() {
+        // 21.5 is the start of no named part, and the late piece runs past midnight.
+        let (early, late) = (Some((6.5, 21.5)), Some((21.5, 6.5)));
+        let p = scene(6.0, &[("early", early), ("late", late)]);
+        assert_drawn(&p, 21.45, &[("early", 0.5), ("late", 0.5)]);
+        assert_drawn(&p, 23.99, &[("late", 1.0)]);
+        assert_drawn(&p, 0.01, &[("late", 1.0)]);
+        assert_drawn(&p, 6.45, &[("early", 0.5), ("late", 0.5)]);
+        // A change at midnight itself: the crossfade is on the day before.
+        let p = scene(6.0, &[("a", Some((12.0, 0.0))), ("b", Some((0.0, 12.0)))]);
+        assert_drawn(&p, 23.95, &[("a", 0.5), ("b", 0.5)]);
+        assert_drawn(&p, 0.0, &[("b", 1.0)]);
+        // Two that overlap from 20 to 21: one comes while the other stays, then the other goes.
+        let p = scene(6.0, &[("a", Some((18.0, 21.0))), ("b", Some((20.0, 23.0)))]);
+        assert_drawn(&p, 19.95, &[("a", 1.0), ("b", 0.5)]);
+        assert_drawn(&p, 20.5, &[("a", 1.0), ("b", 1.0)]);
+        assert_drawn(&p, 20.95, &[("a", 0.5), ("b", 1.0)]);
+    }
+
+    #[test]
+    fn a_stretch_shorter_than_the_crossfade_never_jumps() {
+        let ids = ["a", "short", "b"];
+        let hours = [(18.0, 20.0), (20.0, 20.25), (20.25, 23.0)];
+        let p = scene(60.0, &[0, 1, 2].map(|i| (ids[i], Some(hours[i]))));
+        assert_drawn(&p, 20.0, &[("short", 1.0)]);
+        assert_drawn(&p, 20.125, &[("short", 0.5), ("b", 0.5)]);
+        let up = |hour: f64| {
+            let all = drawn(&p, hour);
+            ids.map(|id| all.iter().find(|(i, _)| i == id).map_or(0.0, |(_, up)| *up))
+        };
+        // Every second from 18:30 to 21:00: 15 minutes is the steepest, 1/900 a second.
+        let mut was = up(18.5);
+        for second in 1..9000 {
+            let hour = 18.5 + f64::from(second) / 3600.0;
+            let is = up(hour);
+            for i in 0..3 {
+                let step = (was[i] - is[i]).abs();
+                assert!(step < 2.0 / 900.0, "{} at {hour}: {step}", ids[i]);
+            }
+            let total: f64 = is.iter().sum();
+            assert!((total - 1.0).abs() < 1e-3, "at {hour}: {total}");
+            was = is;
+        }
+    }
+
+    #[test]
+    fn no_minutes_is_a_cut_on_the_hour() {
+        let p = scene(0.0, &[("a", Some((18.0, 20.0))), ("b", Some((20.0, 23.0)))]);
+        assert_drawn(&p, 19.9999, &[("a", 1.0)]);
+        assert_drawn(&p, 20.0, &[("b", 1.0)]);
     }
 }

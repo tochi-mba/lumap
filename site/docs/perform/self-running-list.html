@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
+            <li><a href="go-live-check.html">The go-live check</a></li>
             <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,48 +193,68 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#work-on-one-cue-and-the-rest-stays-in-time">Work on one cue, and the rest stays in time</a></li>
+          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
+          <li class="level-2"><a href="#make-the-list-run-by-itself">Make the list run by itself</a></li>
+          <li class="level-2"><a href="#pause-it-move-it-stop-it">Pause it, move it, stop it</a></li>
           <li class="level-2"><a href="#stop-for-a-person">Stop for a person</a></li>
+          <li class="level-2"><a href="#work-on-one-cue-and-the-rest-stays-in-time">Work on one cue, and the rest stays in time</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">A list that runs itself</li></ol></nav>
 <h1 id="a-list-that-runs-itself">A list that runs itself</h1>
 <p>Let the <a class="term" data-term="cue" href="cues.html">cues</a> follow one another with nobody at the keyboard.</p>
-<p>Tick <strong>Then go on by itself</strong> on a selected cue and set <em>Follow after</em>: the next cue goes that
-many seconds after this one, with nobody pressing <a class="term" data-term="go" href="cues.html">GO</a> (a follow-on). A run of such cues is a show on a
-timeline: each card shows the time its cue goes instead of its fade, and while the list runs a
-clock beside GO says how far in it is, how long it lasts, what plays and when the next cue goes.
-<strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong> (or <code>/cue/stop</code>) stops the fade, the cues that would follow and the music; the
-look stays as it is and GO carries on with the next cue. <strong>Pause show</strong> (<code>/cue/pause</code>) holds the
-fade, the next cue and the music exactly where they are, and <strong>Resume show</strong> (<code>/cue/resume</code>) lets
-them run on from there; a GO ends a pause too. The <strong>Show position</strong> bar beside the clock (or
-<code>/cue/seek &lt;seconds&gt;</code>) moves the cues and the music together: the cue that is live at that
-place goes as if it had gone on time, and the song is moved, not started again. <strong>From the
-top</strong> starts again. When
-the last cue follows on too, the list loops. A cue goes at the moment it was due, not at the
-frame that noticed, so a long list does not drift.</p>
+<p>A cue that goes by itself after the one before it is a <strong>follow-on</strong>. A run of them is a show on a
+timeline. The <a class="term" data-term="show-maker" href="show-maker.html">show maker</a> makes such a list for you.</p>
+<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li>Two <a class="term" data-term="cue" href="cues.html">cues</a> or more.</li>
+<li><strong>Perform</strong> open, with <strong>Cue list</strong> chosen at the top left.</li>
+</ul>
+<h2 id="make-the-list-run-by-itself">Make the list run by itself <a class="heading-link" href="#make-the-list-run-by-itself" aria-label="Link to: Make the list run by itself"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Click the first <a class="term" data-term="cue" href="cues.html">cue</a>'s card.</li>
+<li>Tick <strong>Then go on by itself</strong>.</li>
+<li>Set <strong>Follow after</strong>: how many seconds until the next cue goes.</li>
+<li>Do the same for each cue, but not for the last.</li>
+<li>Press <strong>GO</strong>.</li>
+</ol>
+<p>You should see a time on each card in place of its fade, and a clock beside <strong><a class="term" data-term="go" href="cues.html">GO</a></strong> that runs.</p>
+<div class="callout callout-tip" role="note"><p><strong>Tip:</strong> tick it on the last cue too, and the list starts again from the top when it ends.</p>
+</div>
+<h2 id="pause-it-move-it-stop-it">Pause it, move it, stop it <a class="heading-link" href="#pause-it-move-it-stop-it" aria-label="Link to: Pause it, move it, stop it"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Pause it, move it, stop it"><table class="api-table">
+<thead><tr><th scope="col">Button</th><th scope="col">What it does</th><th scope="col">OSC address</th></tr></thead>
+<tbody>
+<tr><td><strong>Pause show</strong></td><td>Holds the fade, the next <a class="term" data-term="cue" href="cues.html">cue</a> and the music where they are</td><td><code>/cue/pause</code></td></tr>
+<tr><td><strong>Resume show</strong></td><td>Lets them run on from there. <a class="term" data-term="go" href="cues.html">GO</a> does too, and goes to the next cue</td><td><code>/cue/resume</code></td></tr>
+<tr><td><strong>Show position</strong></td><td>Drag the bar to move the cues and the music together. The show moves when you let go</td><td><code>/cue/seek 90</code>, in seconds</td></tr>
+<tr><td><strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong></td><td>Stops the fade, the cues that would follow and the music. The look stays, and GO goes on with the next cue</td><td><code>/cue/stop</code></td></tr>
+<tr><td><strong>From the top</strong></td><td>Starts again at the first cue. It is there when the list has stopped</td><td>none: send <code>/cue/&lt;id&gt;/go</code> with the first cue's id</td></tr>
+</tbody></table></div>
+<h2 id="stop-for-a-person">Stop for a person <a class="heading-link" href="#stop-for-a-person" aria-label="Link to: Stop for a person"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Right-click a <a class="term" data-term="cue" href="cues.html">cue</a> in the list.</li>
+<li>Tick <strong>Wait here for GO</strong>.</li>
+</ol>
+<p>At the end of that part the show and its song stand still, and the bar says <em>WAITS FOR GO</em>. <a class="term" data-term="go" href="cues.html">GO</a> runs both on
+from there. Every later cue is still where it was in the music.</p>
 <h2 id="work-on-one-cue-and-the-rest-stays-in-time">Work on one cue, and the rest stays in time <a class="heading-link" href="#work-on-one-cue-and-the-rest-stays-in-time" aria-label="Link to: Work on one cue, and the rest stays in time"><span aria-hidden="true">#</span></a></h2>
-<p>On a timeline every <a class="term" data-term="cue" href="cues.html">cue</a> keeps its place in the music while you work on one of them, whether the
-show plays or not. The status bar says where the cue went: &quot;Stored at 1:12. The rest stays in
-time.&quot;</p>
+<p>You can change one <a class="term" data-term="cue" href="cues.html">cue</a> without moving the others, also while the show plays. The status bar says where the
+cue went: &quot;Stored at 1:12. The rest stays in time.&quot;</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Work on one cue, and the rest stays in time"><table class="api-table">
 <thead><tr><th scope="col">You</th><th scope="col">What happens</th></tr></thead>
 <tbody>
-<tr><td><strong>Keep this look as a new cue</strong> while the show plays or is paused</td><td>The cue goes in where the show is, on the bar when one starts within half a second, and leads on to what came next.</td></tr>
-<tr><td><strong>Keep this look as a new cue</strong> with a cue selected</td><td>It goes in a bar after that cue.</td></tr>
-<tr><td><strong>Keep this look as a new cue</strong> with nothing selected</td><td>It goes after the end of the show and waits for <a class="term" data-term="go" href="cues.html">GO</a>.</td></tr>
-<tr><td>Delete a cue</td><td>The cue before it gets its time.</td></tr>
-<tr><td>Move or duplicate a cue</td><td>It goes between the scenes at its new place, on a bar.</td></tr>
-<tr><td>Set <em>Goes at</em> on a selected cue</td><td>It goes that many seconds from the start of the show, as far as the scenes round it.</td></tr>
-<tr><td>Set <em>Follow after</em></td><td>The next scene goes that long after this one.</td></tr>
+<tr><td>Press <strong>Keep this look as a new cue</strong> while the show plays or is paused</td><td>The cue goes in where the show is, or on the start of a bar when one is close</td></tr>
+<tr><td>Press it with a cue selected</td><td>It goes in a bar after that cue</td></tr>
+<tr><td>Press it with nothing selected</td><td>It goes after the end of the show and waits for <a class="term" data-term="go" href="cues.html">GO</a></td></tr>
+<tr><td>Delete a cue</td><td>The cue before it gets its time</td></tr>
+<tr><td>Move or duplicate a cue</td><td>It goes between the scenes at its new place, on a bar</td></tr>
+<tr><td>Set <strong>Goes at</strong> on a selected cue</td><td>It goes that many seconds from the start of the show, as far as the scenes round it</td></tr>
+<tr><td>Set <strong>Follow after</strong></td><td>The next scene goes that long after this one</td></tr>
 </tbody></table></div>
-<p>Only the opening is different, because something has to start the show: a cue moved to the front,
-or the one after a first cue you delete, takes the start.</p>
-<h2 id="stop-for-a-person">Stop for a person <a class="heading-link" href="#stop-for-a-person" aria-label="Link to: Stop for a person"><span aria-hidden="true">#</span></a></h2>
-<p>Right-click a <a class="term" data-term="cue" href="cues.html">cue</a> and tick <strong>Wait here for GO</strong> (or untick <em>Then go on by itself</em>). At the end of
-that scene the show and its song stand still and the bar says <em>WAITS FOR GO</em>. <a class="term" data-term="go" href="cues.html">GO</a> runs both on
-from there, and every later cue is still where it was in the music.</p>
+<p>Only the opening is different, because something has to start the show. A cue you move to the front takes the
+start. So does the cue after a first cue you delete.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -235,7 +266,7 @@ from there, and every later cue is still where it was in the music.</p>
             <a class="prev" rel="prev" href="cues.html"><span>Previous</span>Cues and GO</a>
             <a class="next" rel="next" href="music.html"><span>Next</span>Music</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/self-running-list.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20A%20list%20that%20runs%20itself&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fself-running-list.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/self-running-list.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20A%20list%20that%20runs%20itself&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fself-running-list.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

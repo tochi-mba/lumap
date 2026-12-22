@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,8 +193,11 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#which-camera-do-i-have">Which camera do I have?</a></li>
           <li class="level-2"><a href="#camera-hotspot-wi-fi">Camera hotspot (Wi-Fi)</a></li>
+          <li class="level-3"><a href="#keep-the-internet-meanwhile">Keep the internet meanwhile</a></li>
           <li class="level-2"><a href="#network-camera--url">Network camera / URL</a></li>
+          <li class="level-2"><a href="#if-it-does-not-work">If it does not work</a></li>
           <li class="level-2"><a href="#the-password-of-a-network-camera">The password of a network camera</a></li>
           <li class="level-2"><a href="#action-cameras-over-wi-fi">Action cameras over Wi-Fi</a></li>
           <li class="level-3"><a href="#what-this-camera-is-like">What this camera is like</a></li>
@@ -192,36 +206,140 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Wi-Fi cameras</li></ol></nav>
 <h1 id="wi-fi-cameras">Wi-Fi cameras</h1>
-<p>Connect Wi-Fi body cameras, action cameras, RTSP/ONVIF IP cameras, and phone IP camera apps.</p>
-<p>Open <strong>Wi-Fi cameras</strong> on <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s Camera card or in the Calibration Studio. It has two tabs:</p>
-<ul>
-<li><strong>Camera hotspot (Wi-Fi)</strong> for cameras that broadcast their own Wi-Fi network (<code>ZC_M11_*</code>, <code>ActionCam_*</code>, <code>SJCAM_*</code>, <code>Novatek_*</code>, or any other SSID in range).</li>
-<li><strong>Network camera / URL</strong> for ONVIF IP cameras on your router/LAN, phone IP webcam apps, or direct <code>rtsp://</code> and <code>http://</code> stream URLs.</li>
-</ul>
+<p>Use a camera that has no cable to this computer: one with its own Wi-Fi, or one on your network.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> A camera's own Wi-Fi has no internet. While this computer's only Wi-Fi adapter is on it, everything that
+came over your own Wi-Fi stops: the internet, the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> and a phone used as a Wi-Fi webcam. A second Wi-Fi
+adapter (a USB one will do) keeps them.
+See <a href="#keep-the-internet-meanwhile">Keep the internet meanwhile</a>.</p>
+</div>
+<h2 id="which-camera-do-i-have">Which camera do I have? <a class="heading-link" href="#which-camera-do-i-have" aria-label="Link to: Which camera do I have?"><span aria-hidden="true">#</span></a></h2>
+<p>Look at what is printed on the camera or in its booklet, or at what its app is called.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Which camera do I have?"><table class="api-table">
+<thead><tr><th scope="col">What you have</th><th scope="col">Where to start</th></tr></thead>
+<tbody>
+<tr><td>A body or action camera that makes its own Wi-Fi network, with a name such as <code>ZC_...</code>, <code>BodyCam...</code>, <code>SJCAM...</code> or <code>Novatek...</code></td><td><a href="#camera-hotspot-wi-fi">Camera hotspot</a></td></tr>
+<tr><td>One whose network is called <code>ActionCam_...</code> or <code>Sightline_...</code></td><td>Read <a href="#what-this-camera-is-like">what this camera is like</a>, then <a href="#camera-hotspot-wi-fi">Camera hotspot</a></td></tr>
+<tr><td>A camera on your own router, with ONVIF or RTSP on its box</td><td><a href="#network-camera--url">Network camera</a></td></tr>
+<tr><td>A phone app that turns the phone into an IP camera and shows an <code>http://</code> address</td><td><a href="#network-camera--url">Network camera</a></td></tr>
+<tr><td>A phone you can link to the computer</td><td><a href="phone-camera.html">A phone as the camera</a> is easier</td></tr>
+<tr><td>A camera that works only with its maker's phone app</td><td>Try <a href="#camera-hotspot-wi-fi">Camera hotspot</a>. Many of these <a href="#if-it-does-not-work">cannot be used</a></td></tr>
+</tbody></table></div>
+<p>RTSP is the usual way for a camera to send its picture over a network. ONVIF is how such cameras answer when a program
+asks which cameras are there. lumap can only use a camera that sends its picture in an open way: RTSP, or pictures over
+<a class="term" data-term="http" href="../developers/lab.html">HTTP</a>. The name on a camera does not promise that. The picture lumap shows you before you add it does.</p>
 <h2 id="camera-hotspot-wi-fi">Camera hotspot (Wi-Fi) <a class="heading-link" href="#camera-hotspot-wi-fi" aria-label="Link to: Camera hotspot (Wi-Fi)"><span aria-hidden="true">#</span></a></h2>
+<p>For a camera that makes its own Wi-Fi network. lumap can look for the network and join it on Windows. On a Mac or on
+Linux, join it yourself and go on with <a href="#network-camera--url">Network camera / URL</a>. The camera's address is usually the
+one your computer calls the router of that network. An <code>ActionCam_...</code> camera has <code>192.168.100.1</code>.</p>
+<ol>
+<li>Switch the camera on, and its Wi-Fi too.</li>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, open <strong>Wi-Fi cameras</strong>, further down on the Camera card (the Calibration Studio has it too). Stay on
+<strong>Camera hotspot (Wi-Fi)</strong>.</li>
+<li>Press <strong>Scan nearby Wi-Fi</strong>. Look for your camera under <strong>Likely cameras</strong>. If it is not there, open
+<strong>Other nearby Wi-Fi</strong> and type part of its name in <strong>Filter Wi-Fi</strong>.</li>
+<li>With two Wi-Fi adapters, check that <strong>Wi-Fi adapter</strong> names the spare one.</li>
+<li>Press the join button beside the camera's name. If joining cuts something off, lumap says what, and asks. If it asks
+for the <strong>Wi-Fi password</strong>, type the one printed on the camera, or press <strong>Use 12345678</strong> for the one many cameras
+come with. Leave it empty if Windows knows the network already. Then press <strong>Connect</strong>.</li>
+<li>Wait a few seconds. lumap looks for the camera's picture by itself.</li>
+<li>Check the picture. Type a <strong>Camera name</strong>, choose its <strong>Role</strong> (<a href="several-cameras.html#what-each-camera-is-for">what each is for</a>)
+and press <strong>Add Wi-Fi camera</strong>.</li>
+</ol>
+<p><strong>Already on the camera's Wi-Fi?</strong> A green box says &quot;Connected to&quot; and the camera's name. Press
+<strong>Detect &amp; connect stream</strong> and go on with step 7. If there is no such box, press <strong>Scan nearby Wi-Fi</strong> first.</p>
+<p><strong>You should see:</strong> a green box with one picture from the camera, then the camera in the list on the Camera card. An
+<code>ActionCam_...</code> camera shows no picture here, because it has only one to give. Another camera's box can lack one too,
+when the picture did not come in time.</p>
+<p>Nothing joins a network until you press the button. When joining would cut something off, lumap says so first, and
+<strong>Cancel</strong> or <strong>Keep my connection</strong> leaves everything as it is. Joining is off while a show is live or a projector
+window is open.</p>
+<p><strong>The Wi-Fi password.</strong> lumap writes it into no show, settings file or log. But it hands it to Windows, and Windows keeps
+it for your Windows account, as for any network you join. That can be so even when joining failed. Whoever uses that
+account may be able to look it up. To take it back, open the list of known Wi-Fi networks in the Windows settings and
+forget the camera's network.</p>
+<h3 id="keep-the-internet-meanwhile">Keep the internet meanwhile <a class="heading-link" href="#keep-the-internet-meanwhile" aria-label="Link to: Keep the internet meanwhile"><span aria-hidden="true">#</span></a></h3>
 <ul>
-<li><strong>Already connected in Windows:</strong> If a Wi-Fi adapter is already on a camera hotspot (such as <code>ZC_M11_0123456789ab</code> on gateway <code>192.168.169.1</code>), a green banner offers <strong>Detect &amp; connect stream</strong> to probe the camera right away.</li>
-<li><strong>Scan nearby Wi-Fi:</strong> Lists <strong>Likely cameras</strong> first (with signal strength and a category badge) and puts everything else in a collapsible <strong>Other nearby Wi-Fi</strong> list with a <strong>Filter Wi-Fi</strong> box so obscure camera names are easy to find.</li>
-<li><strong>Wi-Fi adapter safety:</strong> With a spare adapter, lumap uses it cleanly; if joining would disconnect internet or another camera, lumap warns you first. When two or more Wi-Fi adapters exist, pick which one to use from <strong>Wi-Fi adapter</strong>. Joining is never offered while a show is live or a projector window is open.</li>
-<li><strong>WPA2 password drawer:</strong> Clicking <strong>Join</strong> and the network's name opens an inline password box with <strong>Show</strong>/<strong>Hide</strong>, a 1-click <strong>Use 12345678</strong> button for common white-label cameras, <strong>Connect</strong>, and <strong>Cancel</strong>. If joining without a password fails, the drawer stays open so you can enter the password printed on the camera. Passwords are never saved to <code>.lumap.toml</code> or logs.</li>
-<li><strong>Automatic gateway probe &amp; 1-frame preview:</strong> After joining, lumap reads the adapter's gateway IP (editable if your camera uses another address) and probes RTSP, Viidure/Novatek CGI wakeups, <a class="term" data-term="http" href="../developers/lab.html">HTTP</a> MJPEG, JPEG snapshots, and Generalplus endpoints. On success it shows a 1-frame preview, protocol badge, editable <strong>Camera name</strong>, <strong>Role</strong> picker (including <em>Main</em>), and <strong>Add Wi-Fi camera</strong>.</li>
-<li><strong>When no standard stream answers:</strong> Some budget cameras use a proprietary encrypted mobile-app protocol (for example port <code>8899</code>). lumap shows a <strong>Camera didn't expose a standard stream</strong> card listing open ports, <strong>Copy probe report</strong>, <strong>Enter custom RTSP/HTTP URL manually</strong>, and USB PC-Cam / <strong><a class="term" data-term="use-my-phone" href="camera.html#use-my-phone">Use my phone</a></strong> tips.</li>
+<li><strong>A second Wi-Fi adapter.</strong> One stays on your network, the other joins the camera.</li>
+<li><strong>A phone on a cable.</strong> Share the phone's internet with the computer, which the phone calls <strong>USB tethering</strong>. The
+computer's own Wi-Fi is then free for the camera. Disconnect it from your own network in Windows first: while the only
+adapter is on that network, lumap shows no join button.</li>
 </ul>
+<p>Windows goes back to a network it joins automatically whenever it likes, which can interrupt the camera. Turn off
+<em>Connect automatically</em> for your own network while you use the camera.</p>
 <h2 id="network-camera--url">Network camera / URL <a class="heading-link" href="#network-camera--url" aria-label="Link to: Network camera / URL"><span aria-hidden="true">#</span></a></h2>
+<p>For a camera or a phone app on the same network as this computer.</p>
+<ol>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, open <strong>Wi-Fi cameras</strong>, further down on the Camera card, and choose <strong>Network camera / URL</strong>.</li>
+<li>Press <strong>Find cameras on this network</strong>, and <strong>Use this</strong> on yours. If it is not found, type its address in
+<strong>Stream URL</strong>: <code>rtsp://...</code>, <code>http://...</code>, or only the number, such as <code>192.168.1.50</code>.</li>
+<li>If the camera has a login, type its <strong>Username</strong> and <strong>Password</strong>.</li>
+<li>Press <strong>Test stream</strong>. For an address that is only a number, press <strong>Auto-probe IP</strong>: lumap tries the usual places and
+fills in the rest.</li>
+<li>Type a <strong>Camera name</strong>, choose its <strong>Role</strong> and press <strong>Add camera</strong>.</li>
+</ol>
+<p>Leave <strong>Protocol</strong> on <strong>Auto</strong>. Choose a <strong>Wi-Fi adapter</strong> only when the camera is on another adapter than your own
+network.</p>
+<p><strong>You should see:</strong> a green box, as a rule with one picture from the camera, then the camera in the list on the Camera
+card.</p>
+<p>To change it later, press <strong>Edit / Re-test</strong> on the camera's row, then <strong>Re-test stream</strong> and <strong>Save changes</strong>.</p>
+<h2 id="if-it-does-not-work">If it does not work <a class="heading-link" href="#if-it-does-not-work" aria-label="Link to: If it does not work"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: If it does not work"><table class="api-table">
+<thead><tr><th scope="col">lumap says</th><th scope="col">What it means</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td>&quot;No known camera network name in range&quot;</td><td>No network has a name lumap knows</td><td>Open <strong>Other nearby Wi-Fi</strong>. Check that the camera's Wi-Fi is on: some switch it off by themselves</td></tr>
+<tr><td>&quot;This computer's only Wi-Fi adapter ... is on ...&quot; and there is no join button</td><td>Joining would cut off your own network, so lumap does not do it for you</td><td>Plug in a second Wi-Fi adapter. Or join the camera in Windows yourself, then press <strong>Scan nearby Wi-Fi</strong> and <strong>Detect &amp; connect stream</strong></td></tr>
+<tr><td>&quot;No spare Wi-Fi adapter is available&quot;</td><td>Every Wi-Fi adapter belongs to a camera on the show's list already, perhaps to this one, or this computer has none</td><td>Join the camera in Windows yourself, or plug in another adapter</td></tr>
+<tr><td>&quot;Needs the Wi-Fi password printed on the camera&quot;</td><td>Most often, Windows has no password for this network. The words in brackets give its answer</td><td>Type it, or press <strong>Use 12345678</strong>, then <strong>Connect</strong></td></tr>
+<tr><td>&quot;authentication failed or timed out&quot;</td><td>Windows did not take the password, or the camera did not answer in time</td><td>Type it again, close to the camera. A Wi-Fi password has at least 8 characters. If the camera's network is marked &quot;WPA3&quot;, join it in Windows yourself</td></tr>
+<tr><td>&quot;Connected ... to ...&quot;, and then &quot;Camera didn't expose a standard stream&quot;</td><td>lumap says &quot;Connected&quot; as soon as Windows has taken the request. Windows may still be joining, or the password may be wrong. The rest can then be about another device, such as your own router</td><td>Look in Windows which network it is on. On the camera's: press <strong>Scan nearby Wi-Fi</strong> and <strong>Detect &amp; connect stream</strong>. On another or none: press the join button again and type the password, even if Windows knows the network</td></tr>
+<tr><td>&quot;all common camera ports&quot;</td><td>Nothing answered as a camera at that address, whatever else the line says</td><td>Check that this computer is on the camera's network and that the address is right</td></tr>
+<tr><td>&quot;asked for a username and password&quot;</td><td>The camera has a login of its own</td><td>Make sure that this computer is on the camera's network, so that the password does not go to another device. Press <strong>Enter custom RTSP/HTTP URL manually</strong> when lumap offers it. Under <strong>Network camera / URL</strong>, type the name and password and press <strong>Test stream</strong></td></tr>
+<tr><td>&quot;port 8899 open&quot;</td><td>The camera probably speaks only to its maker's app</td><td>See below</td></tr>
+<tr><td>&quot;no standard <a class="term" data-term="rtsp" href="#which-camera-do-i-have">RTSP</a>, MJPEG, or JPEG snapshot stream was found&quot;</td><td>Something answers, but not with a picture lumap can read</td><td>Look in the camera's booklet for its stream address. Press <strong>Enter custom RTSP/HTTP URL manually</strong> and type it. If there is none, see below</td></tr>
+<tr><td>&quot;No <a class="term" data-term="onvif" href="#which-camera-do-i-have">ONVIF</a> cameras answered&quot;</td><td>No camera on this network answers to ONVIF. Some have it switched off</td><td>Switch it on in the camera's own app, or type the address</td></tr>
+<tr><td>&quot;Windows-only&quot;</td><td>lumap cannot join networks on this computer</td><td>Join the camera's network yourself, then type the camera's address under <strong>Network camera / URL</strong></td></tr>
+</tbody></table></div>
+<p><strong>A camera that works only with its own app.</strong> Plug it in with a cable: some cameras can be a webcam then, often called
+PC camera mode. If yours cannot, use <a href="phone-camera.html">a phone</a> or another camera. <strong>Copy probe report</strong> copies what
+lumap found, for somebody who helps you. It has the camera's address, and not the password you typed in its box.</p>
+<p>A camera that worked before and has stopped: see
+<a href="camera.html#what-the-camera-card-says">What the camera card says</a>.</p>
+<details>
+<summary>How it works</summary>
 <ul>
-<li><strong>Find cameras on this network:</strong> Runs ONVIF discovery on your LAN and lists cameras with <strong>Use this</strong> and <strong>Test</strong> buttons. It only follows addresses on the networks this computer is on, asks at most 16 cameras for their stream within about five seconds, and never sends a password.</li>
-<li><strong>Manual URL &amp; credentials:</strong> Enter a <strong>Stream URL</strong> (<code>rtsp://...</code> or <code>http://...</code>), choose a <strong>Protocol</strong> (<em>Auto</em>, <em>RTSP</em>, <em>HTTP MJPEG</em>, <em>JPEG Snapshot</em>, <em>Novatek RTSP</em>, <em>Viidure RTSP</em>, <em>Generalplus ActionCam</em>), optional <strong>Username</strong> and <strong>Password</strong> (kept until lumap closes, or <a href="#the-password-of-a-network-camera">remembered</a>), and an optional <strong>Wi-Fi adapter</strong> bind. lumap sends the password only to the camera's own address: a wake-up address in a show file that points at another computer is called without it, an address written in a way two programs could read as two different computers (a <code>#</code> or a second <code>@</code> before the path, a backslash or a space in the address, or an <a class="term" data-term="ip-address" href="../perform/control.html#osc">IP address</a> written as one long number) is refused, and lumap's own picture readers do not follow a camera that sends them on to another address. An <code>https://</code> or RTSP stream is decoded by <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>, which is given the password in the address. Before that, lumap asks an <code>rtsp://</code> camera without the password whether it sends callers on to another address, and does not open one that does. A camera that only does so after it has the password, and an <code>https://</code> or <code>rtsps://</code> one, is not caught by this.</li>
-<li>Use <strong>Auto-probe IP</strong> or <strong>Test stream</strong> to verify a 1-frame preview before clicking <strong>Add camera</strong>.</li>
+<li>lumap tries a camera for four seconds at most. It looks at the usual ports, wakes Viidure and Novatek cameras, and
+tries the usual RTSP, MJPEG and JPEG addresses. If the camera's address is not the one lumap took, type it in
+<strong>Camera gateway IP</strong> and press <strong>Probe camera</strong>.</li>
+<li><strong>Find cameras on this network</strong> only follows addresses on the networks this computer is on, asks at most 16 cameras
+for their stream within about five seconds, and never sends a password.</li>
+<li>To join a network with a password, lumap hands Windows a small file that holds it as plain text, in your temporary
+folder, and deletes the file when Windows has answered. If lumap or the computer stops in that moment, the file can
+stay there.</li>
+<li><strong>Protocol</strong> can also be <strong>RTSP</strong>, <strong>HTTP MJPEG</strong>, <strong>JPEG Snapshot</strong>, <strong>Novatek RTSP</strong>, <strong>Viidure RTSP</strong> or
+<strong>Generalplus ActionCam</strong>.</li>
+<li>lumap sends a camera's password only to the camera's own address. A wake-up address in a show file that points at
+another computer is called without it. An address written in a way two programs could read as two different computers
+(a <code>#</code> or a second <code>@</code> before the path, a backslash or a space in the address, or an <a class="term" data-term="ip-address" href="../perform/control.html#osc">IP address</a> written as one long
+number) is refused. lumap's own picture readers do not follow a camera that sends them on to another address.</li>
+<li>An <code>https://</code> or RTSP stream is decoded by <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>, which is given the password in the address. Before that, lumap asks
+an <code>rtsp://</code> camera without the password whether it sends callers on to another address, and does not open one that
+does. A camera that only does so after it has the password, and an <code>https://</code> or <code>rtsps://</code> one, is not caught by
+this.</li>
 </ul>
+</details>
 <h2 id="the-password-of-a-network-camera">The password of a network camera <a class="heading-link" href="#the-password-of-a-network-camera" aria-label="Link to: The password of a network camera"><span aria-hidden="true">#</span></a></h2>
-<p>Type it once and tick <strong>Remember it on this computer</strong>. The camera then opens by itself the next
-time lumap starts, in a room that starts with the computer too. The tick is off at first, because
-the computer may not be only yours. Without it, lumap has the password until it closes.</p>
+<p>This is the login of the camera itself, not of its Wi-Fi. Type it once and tick
+<strong>Remember it on this computer</strong>. The camera then opens by itself the next time lumap starts, in a
+room that starts with the computer too. The tick is off at first, because the computer may not be
+only yours. Without it, lumap has the password until it closes.</p>
 <ul>
 <li><strong>Where it is kept:</strong> in the computer's own password store: Credential Manager on Windows, the
 Keychain on a Mac, the Secret Service on Linux. It is never in the show, a settings file, a log
 or the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>. <code>this-computer.toml</code> in the settings folder lists only the addresses that
-have one.</li>
+have one. The camera's address and the username are in the show.</li>
+<li><strong>Type it in its own box, not in the address.</strong> lumap takes a password out of an address only where
+it knows it: before the <code>@</code>, and after <code>password=</code>, <code>passwd=</code>, <code>pwd=</code> or <code>pass=</code> behind a <kbd>?</kbd>.
+Anywhere else it is saved in the show with the address, for everyone you give the show to.</li>
 <li><strong>Where it is sent:</strong> to the one address it was typed for (<code>rtsp</code> or <code>http</code>, the computer and
 the port), and only after somebody here
 <a href="camera.html#a-camera-at-an-address-waits-for-your-yes">said yes to that address</a>. Cameras at the
@@ -238,23 +356,27 @@ a forgotten password. During a show, forgetting waits until the show is over. A 
 runs goes on until the camera is opened again.</li>
 <li><strong>What it does not do:</strong> an address is only an address. On another network, another device may
 answer at it, and an <code>http://</code> camera is told the password unencrypted. While an <code>rtsp://</code> or
-<code>https://</code> picture runs, other programs you run on this computer can read the password from
-<a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>'s command line.</li>
+<code>https://</code> picture runs or an <code>rtsp://</code> one is tested, other programs on this computer can read
+the password from <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>'s command line.</li>
 </ul>
 <h2 id="action-cameras-over-wi-fi">Action cameras over Wi-Fi <a class="heading-link" href="#action-cameras-over-wi-fi" aria-label="Link to: Action cameras over Wi-Fi"><span aria-hidden="true">#</span></a></h2>
 <p>A Generalplus / Sightline action camera (<code>ActionCam_*</code>, <code>Sightline_*</code>) makes its own Wi-Fi network and answers at <code>192.168.100.1</code>. Because two such cameras answer at the same address, connect them on separate Wi-Fi adapters; lumap binds each stream to its <code>adapter</code> (<code>adapter</code> in the show file). If both cameras give their adapters the exact same IPv4 address and gateway, lumap tells you so instead of showing the wrong camera: disconnect one adapter and connect it again, or give it an address of its own in Windows.</p>
 <h3 id="what-this-camera-is-like">What this camera is like <a class="heading-link" href="#what-this-camera-is-like" aria-label="Link to: What this camera is like"><span aria-hidden="true">#</span></a></h3>
-<p>The notes below apply <strong>only</strong> to legacy Generalplus / Sightline action cameras (<code>ActionCam_*</code> / <code>Sightline_*</code>, firmware <code>20240708 V1.3</code>) -- standard RTSP, <a class="term" data-term="http" href="../developers/lab.html">HTTP</a> MJPEG, ONVIF, and bodycam streams do <strong>not</strong> need battery restarts and reconnect by themselves when power or Wi-Fi returns:</p>
+<p>The notes below apply <strong>only</strong> to legacy Generalplus / Sightline action cameras (<code>ActionCam_*</code> / <code>Sightline_*</code>, firmware <code>20240708 V1.3</code>) -- standard <a class="term" data-term="rtsp" href="#which-camera-do-i-have">RTSP</a>, HTTP MJPEG, ONVIF, and bodycam streams do <strong>not</strong> need battery restarts and reconnect by themselves when power or Wi-Fi returns:</p>
 <ul>
-<li><strong>One picture each time it is switched on.</strong> A Generalplus action camera's card says so, and the first <em>Look through it</em> asks <em>Use this camera's one picture now?</em> before anything is sent (<em>Use it now</em> or <em>Not now</em>). It gives its live picture to the first connection that asks after it starts, and to no other. lumap opens it once, shares it between everything that watches (the card, a scan, a recording) and never closes it, not even when nothing watches. While lumap is asking the camera for its picture, which takes a few seconds, the card says so, nothing offers to ask it again and a check of its address waits; lumap likewise waits for a check of its address that began first before it asks. If the picture does end, the card shows <em>needs restarting</em> and says what to do: take the camera's battery out, put it back, switch it on and join its Wi-Fi again.</li>
+<li><strong>One picture each time it is switched on.</strong> A Generalplus action camera's card says so, and the first <strong>Look through it</strong> asks <em>Use this camera's one picture now?</em> before anything is sent (<strong>Use it now</strong> or <strong>Not now</strong>). It gives its live picture to the first connection that asks after it starts, and to no other. lumap opens it once, shares it between everything that watches (the card, a scan, a recording) and never closes it, not even when nothing watches.</li>
+<li>While lumap asks the camera for its picture, which takes a few seconds, the card says so. Nothing offers to ask it again, and a check of its address waits.</li>
+<li>When the picture ends, the card shows <em>needs restarting</em> and says what to do: take the camera's battery out, put it back, switch it on and join its Wi-Fi again.</li>
 <li><strong>Its Wi-Fi goes to sleep.</strong> With nobody using it the camera switches its network off within about a minute, and Windows goes back to your own. Press the camera's Wi-Fi button and join again. While lumap shows its picture the network stays up.</li>
 <li><strong>640x360, about 12 pictures a second</strong>, with the date burnt into the corner.</li>
 </ul>
-<p><strong>Exposure</strong> on a Generalplus action camera's card asks it to film up to two stops darker or brighter (<em>As the camera has it</em> asks nothing).</p>
-<p>Want the internet on this computer while you use a hotspot camera? Connect a phone with a cable and share its internet with the computer, which the phone calls <strong>USB tethering</strong>. The computer's own Wi-Fi is then free for the camera.</p>
-<p>Windows goes back to a network it joins automatically whenever it likes, which can interrupt a camera hotspot: turn off <em>Connect automatically</em> for your own network while you use the camera.</p>
+<p><strong>Exposure</strong> on a Generalplus action camera's card asks it to film up to two stops darker or brighter
+(<strong>As the camera has it</strong> asks nothing).</p>
 <p><em>Pull 1080p SD card clip from (camera)</em>, on the <strong>Recording</strong> card in Perform, copies the newest clip off a Generalplus action camera's card beside the last take and lines it up by the <a class="term" data-term="sync-flash" href="../perform/recording.html">sync flash</a>.</p>
-<p>When a Generalplus camera does not start, the card says why under <em>Look through it</em>: <em>out of reach</em> when this computer is not on its Wi-Fi or the camera has switched that off, or <em>used by another app</em> (close the camera's own phone app). For all other Wi-Fi cameras, check that the camera is powered on and on the same network, or use <strong>Edit / Re-test</strong> on its row.</p>
+<p>When a Generalplus camera does not start, the card says why under <strong>Look through it</strong>: <em>out of reach</em> when this
+computer is not on its Wi-Fi or the camera has switched that off, or <em>used by another app</em> (close the camera's own
+phone app). For all other Wi-Fi cameras, check that the camera is powered on and on the same network, or use
+<strong>Edit / Re-test</strong> on its row.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -194,26 +205,35 @@
 <p>A scan is only as good as what its camera sees. lumap can prove that a camera sees the projectors'
 light before it scans, and says what to do when it does not.</p>
 <h2 id="what-the-card-says">What the card says <a class="heading-link" href="#what-the-card-says" aria-label="Link to: What the card says"><span aria-hidden="true">#</span></a></h2>
-<p>Each camera's card in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> says what it sees: <em>Sees all of it</em>, <em>Sees part of it</em>, <em>Does not see it</em>,
-<em>Cannot tell</em> or <em>Sees the wall: not checked</em>. <strong>Check now</strong> finds out. Each projector in turn shows
-a patchwork of large grey squares that swap for 7 to 10 seconds, and lumap looks for exactly that
-rhythm and that arrangement in the camera's picture. A lamp, a television or light thrown back by
-the room does not pass for it. When the light could be either, the card says <em>Cannot tell</em>. Where
-something is wrong, the card says the one thing to do: turn the camera left, move it back, close the
-curtains.</p>
+<ol>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, find the camera's card, or its row for an extra camera.</li>
+<li>Press <strong>Check now</strong>, and stay out of the light. Each projector in turn shows large grey squares that swap for 7 to 10
+seconds.</li>
+<li>Read the card.</li>
+</ol>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What the card says"><table class="api-table">
+<thead><tr><th scope="col">The card says</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td><strong>Sees all of it</strong></td><td>Nothing. The camera is ready for a scan</td></tr>
+<tr><td><strong>Sees part of it</strong></td><td>Do the one thing the card says, such as turning the camera left or moving it back</td></tr>
+<tr><td><strong>Does not see it</strong></td><td>Turn the camera to the wall. If the wall showed no squares, switch the projector on and pick the input this computer is on</td></tr>
+<tr><td><strong>Cannot tell</strong></td><td>Close the curtains or dim the lights, then check again</td></tr>
+<tr><td><strong>Sees the wall: not checked</strong></td><td>Press <strong>Check now</strong></td></tr>
+</tbody></table></div>
+<p>A lamp, a television or light thrown back by the room does not pass for the squares: lumap looks for exactly their rhythm and
+their arrangement.</p>
 <h2 id="before-a-scan">Before a scan <a class="heading-link" href="#before-a-scan" aria-label="Link to: Before a scan"><span aria-hidden="true">#</span></a></h2>
 <p>A scan checks the camera by itself first, unless it saw all of it already and has not moved. If the
-camera sees nothing, the scan waits: <em>Check again</em> once the camera is turned, or <em>Scan anyway</em>.
-<em>Scan without the check</em> skips it once; <em>Check that the camera sees the wall before a scan</em> in
+camera sees nothing, the scan waits: <strong>Check again</strong> once the camera is turned, or <strong>Scan anyway</strong>.
+<strong>Scan without the check</strong> skips it once; <strong>Check that the camera sees the wall before a scan</strong> in
 Settings turns it off.</p>
 <h2 id="how-long-an-answer-counts">How long an answer counts <a class="heading-link" href="#how-long-an-answer-counts" aria-label="Link to: How long an answer counts"><span aria-hidden="true">#</span></a></h2>
-<p>An answer counts while the camera stands where it stood. Move it and the card says <em>Sees the wall:
-not checked</em> after two seconds; put it back and the answer returns. Answers are kept beside the
-show's scans.</p>
+<p>An answer counts while the camera stands where it stood. Move it and the card says <strong>Sees the wall: not checked</strong>
+after two seconds; put it back and the answer returns. Answers are kept beside the show's scans.</p>
 <h2 id="what-a-camera-is-for">What a camera is for <a class="heading-link" href="#what-a-camera-is-for" aria-label="Link to: What a camera is for"><span aria-hidden="true">#</span></a></h2>
-<p><em>Looks at</em> says what a camera is for: <em>The wall</em>, <em>People in the room</em> or <em>A desk</em>. One that watches
-people is never told that it misses the wall, and lumap does not scan with it. <em>It looks elsewhere
-on purpose</em>, on the card or when a scan waits, sets it to <em>People in the room</em>.</p>
+<p><strong>Looks at</strong> says what a camera is for: <strong>The wall</strong>, <strong>People in the room</strong> or <strong>A desk</strong>. One that watches people is
+never told that it misses the wall, and lumap does not scan with it. <strong>It looks elsewhere on purpose</strong>, on the card or
+when a scan waits, sets it to <strong>People in the room</strong>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -225,7 +245,7 @@ on purpose</em>, on the card or when a scan waits, sets it to <em>People in the 
             <a class="prev" rel="prev" href="camera.html"><span>Previous</span>The camera</a>
             <a class="next" rel="next" href="phone-camera.html"><span>Next</span>A phone as the camera</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/camera-check.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Check%20that%20a%20camera%20sees%20the%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcamera-check.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/camera-check.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Check%20that%20a%20camera%20sees%20the%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcamera-check.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

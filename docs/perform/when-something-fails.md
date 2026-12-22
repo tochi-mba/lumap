@@ -1,48 +1,99 @@
 ---
-updated: 2026-12-21
-related: [../reference/troubleshooting.md, ../ambient/after-a-restart.md]
+updated: 2026-12-22
+related: [../reference/troubleshooting.md, go-live.md, ../ambient/after-a-restart.md]
 ---
 # When something fails in a show
 
 What lumap does by itself when the graphics card, the computer or lumap stops.
 
-If the graphics card stops answering (a driver that hangs, a display that reconnects), lumap
-starts itself again with the same show, its projector windows and show mode, and says so in
-the status line. Edits since the last save come back from the autosave, also in a show that was
-never saved: going live writes it first, and what is kept while live goes into it too. The cue that
-was on the wall runs again from its start; a song starts with its cue. Blackout and Master come
-back as they were, also when they were pressed live: a wall that was blacked out stays dark. A live show whose picture
-stands still because lumap is stuck (20 seconds in one part of a frame) comes back in the same way,
-at most once in ten minutes. The log names what it was stuck in. An editor with nothing to draw is
-never restarted. lumap starts itself again at most three times in half an hour: after that,
-starting again is plainly not curing it, so it stops and the log says, in one sentence, that it is
-not starting itself again and why. A fault in lumap's own drawing code (not in the graphics card
-or its driver) never restarts it, because the same show would only stop it again.
+Find what happened. Do the last column first.
 
-When the graphics card is taken away without lumap stopping (the driver resets, the card is
-unplugged, or a display that goes to sleep takes it along on some drivers), nothing can be drawn
-on it again, so lumap starts itself again in the same way within about a second, with the same
-limits. Until it does, a projector keeps the last picture it was given or goes black, as its
-driver decides; while the new lumap opens, for a few seconds, the projector shows the computer's
-desktop, and then the show is back. If lumap started itself again less than a minute before, it
-waits out that minute first, with the wall standing still. Once it has started itself again three
-times in half an hour it stops trying: the wall stays as it is and the log says so in one
-sentence. Close lumap and start it again yourself, and update the graphics driver.
+| What happened | What lumap does by itself | What you see | What you do |
+|---|---|---|---|
+| The graphics card stops | Starts itself again with the same show | Often the desktop for a few seconds, then the show | Wait. [More](#the-graphics-card-stops-or-lumap-hangs) |
+| The picture stutters | Plays on, and says what is heavy | *The computer is busy: playing at 14 fps* | Close other programs. [More](#the-picture-stutters) |
+| A projector's cable comes out | Keeps its window waiting | A red pill, *Projector: unplugged* | Plug it back in. The picture returns by itself |
+| A projector is bumped | Nothing until you ask, while the show plays | The picture is beside the real edges | [Put the picture back](#a-projector-is-bumped) |
+| The camera goes away | The show plays on | The camera pill says what is wrong | [Bring the camera back](#the-camera-goes-away) |
+| A controller is unplugged | Connects it again when it is back | A red pill, *MIDI: unplugged* | Plug it back in. Until then use the keys |
+| A film or picture stops | Plays on, and tries a file on this computer again | *No picture:* and its name in the status line | [Look at the message](#a-film-or-a-picture-stops) |
+| The computer restarts | Keeps a draft of your edits | The desktop | [Start lumap and go live again](#the-computer-restarts) |
 
-When a projector's cable comes out during a show, the health strip says **Projector: unplugged** in
-red, its picture on the console is dimmed and says so too, and the status line no longer counts its
-window. Plug it back in and the picture returns by itself. The strip can also say *Projector: off* (no
-projector window is open), *Projector: not full screen* (the window does not fill its display) or
-*Projector: in a window* (it is not on a display of its own: choose one in Rig). All is well when it
-says *Projector: on*. Errors show over the console until you
-press **Dismiss**. `Ctrl+S` in a live show that was never saved asks nothing: it saves under the
-show's own name beside the show you opened last, or in `lumap` among your documents.
+## The graphics card stops, or lumap hangs
 
-`--restart-on-stall 5` makes that guard act after five seconds, and outside a live show too.
-Autosaves go next to the project; on the next open lumap offers to recover one.
+lumap starts itself again with the same show, the same projector windows and the same live state. This also happens when
+a live show has stood still for 20 seconds. **Blackout** and **Master** are as they were. The cue that was on runs
+again from its start, and the status line says so. Edits since the last save come back from the draft.
 
-- **Live frame rate & busy warning.** The status bar shows the live frame rate and slowest frame
-  part (turning warning colour under 30 fps; hovering shows per-part milliseconds and the
-  heaviest sources). The show-mode screen says *Smooth*, or how many pictures the projectors
-  missed in the last minute and what is heavy; hover it for the numbers. If a live show stays below 20 fps for several seconds,
-  the screen and go-live check warn `"The computer is busy: playing at N fps"`.
+While it starts, the projector can show the computer's desktop for a few seconds.
+
+lumap does this three times in half an hour at most, once a minute at most for the graphics card, and once in ten
+minutes for a show that stood still. After that it does not come back by itself. The wall can stand still, stay dark or
+show the desktop.
+
+1. Close lumap, if it is still there, and start it again.
+2. After the show, update the graphics driver.
+3. Run `lumap logs why` in a terminal to read what happened.
+
+## The picture stutters
+
+The line at the bottom of the live screen says *Smooth*, or how many pictures were missed in the last minute and what is
+heavy.
+
+1. Close other programs: browsers with video, games, screen recorders.
+2. Plug a laptop in.
+3. Go to a cue with a lighter look.
+4. After the show, change the content that the line named.
+
+## A projector is bumped
+
+With a scan, lumap can put the picture back with the camera. It needs the wall for a moment.
+
+1. Press **Stop all**, and lift the **Blackout** if it is on.
+2. Press **Put it back** on the **LIVE LOCK** bar, and stay out of the light. The projector shows dots for two photos.
+3. Press **GO** to go on.
+
+If **Put it back** is grey and says to stop the show, but **Stop all** is grey too, a cue you started by hand still has
+the wall. Do this instead:
+
+1. Press `Escape` twice. The projectors stay open.
+2. In **Rig**, right-click the projector and choose **Did it move?**
+3. Press `F10`, and **Re-align** on the line that says it has moved. Then press **Go live now**.
+
+With *Check that the projector has not moved* switched on, lumap also looks by itself while the ambient scene has the
+wall and no show plays, and puts a small shift right.
+
+Every surface moves back where it belongs. If the photos cannot tell, nothing changes, and lumap says why. See
+[A projector was bumped](../reference/troubleshooting.md#a-projector-was-bumped).
+
+## The camera goes away
+
+The show does not need the camera to play. What stops is what looks through it: hands, people, shadows and the recording. A
+film goes on with the last picture until the camera is back.
+
+1. Read the camera pill, and point at it.
+2. For a phone, wake it and open its camera app.
+3. For a webcam, take the cable out and put it back.
+
+See [A phone camera stops, freezes or shows black](../reference/troubleshooting.md#a-phone-camera-stops-freezes-or-shows-black).
+
+## A film or a picture stops
+
+The surface keeps its last picture, or shows nothing if it had none. A message on the console says why, and stays until you
+close it. lumap tries a file on this computer again by itself, and the status line says when it is back. The show does not wait. See
+[Content that cannot be shown](../design/media.md#content-that-cannot-be-shown).
+
+## The computer restarts
+
+1. Start lumap and open the show.
+2. If it asks *Recover autosave?*, press **Recover** to have your unsaved edits back.
+3. Press **Go live**, then **GO** on the cue you want.
+
+A room can also start by itself with the computer. See [Keep the room running](../ambient/after-a-restart.md).
+
+For a computer that only slept, see [If the computer sleeps](go-live.md#if-the-computer-sleeps).
+
+## Make lumap restart itself sooner
+
+Start it with `lumap show show.lumap.toml --restart-on-stall 5`. It then starts again after five seconds of standing still,
+outside a live show too.

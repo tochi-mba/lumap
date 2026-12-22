@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/depth.rs, crates/lumap-session/src/scan/data.rs]
-depends: [hold-the-picture-still, honest-error-on-every-reading]
+depends: [hold-the-picture-still, one-sided-stripe-pair-gets-its-true-exposure]
 added: 2026-12-15
 ---
 
@@ -52,7 +52,7 @@ How:
 
 Files: new `crates/lumap-vision/src/step_edge.rs`; `depth.rs` (`steps` uses the list where there
 is one); `scan/data.rs`.
-Needs: `read-the-greys` (done), `hold-the-picture-still`, `honest-error-on-every-reading`. Gives stage
+Needs: `read-the-greys` (done), `hold-the-picture-still`, the error of a reading (built, ADR 0013; nothing builds on it before the bench passes: `one-sided-stripe-pair-gets-its-true-exposure`). Gives stage
 five measured steps, so a side can be right with no edge in the photo.
 Risk and fallback: steps under about 8 projector px, or no pair that tells the sides apart: no
 answer, photo edge as today. A soft cushion is not a step: the shares then fit badly, and it says

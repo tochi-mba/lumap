@@ -113,6 +113,8 @@ impl Editor {
                     .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
                 shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
             }
+            let arriving = self.ambient_arriving_sources();
+            shown.extend(arriving.iter().map(String::as_str));
             let xf_sources: Vec<String> = self
                 .snapshot_crossfaded_pieces()
                 .map(|v| v.into_iter().map(|p| p.source).collect())

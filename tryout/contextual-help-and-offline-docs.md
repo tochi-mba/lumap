@@ -27,7 +27,7 @@ Takes about 5 minutes. Laptop only.
    your browser, opened from this computer.
 3. Press the small `?` beside a card's title or a technical word on three different cards (the
    *Camera* card in Rig, **Settings -> Speakers**, *AI Companion* in Interactive). Right-click
-   a slider and choose *Help:* and its name. *See:* the page, at the right heading.
+   a slider and choose *Help for this*. *See:* the page, at the right heading.
 4. Switch the Wi-Fi off and press three more `?` buttons. *See:* the pages still open.
 5. Open a projector window (the output pill, *Show on wall*; with no projector, a second
    screen will do) and press a `?` button. *See:* no browser; a dark *Help* sheet inside lumap
@@ -64,5 +64,5 @@ Takes about 5 minutes. Laptop only.
 - The guide's search and glossary links are part of the website's pages, not of lumap: try
   them in the browser as you would any page.
 - Not built yet: `F1` opening the guide's page for the workspace you are in. `F1` and `?` on
-  the keyboard open the list of keys; the guide (The window, Built-in help) says they jump to
-  the matching page. To-do: `help-f1-opens-the-page-you-are-on`.
+  the keyboard open the list of keys, and the guide (The window, Built-in help) says so.
+  To-do: `help-f1-opens-the-page-you-are-on`.

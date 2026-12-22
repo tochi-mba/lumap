@@ -392,3 +392,37 @@ fn moving_a_loops_surface_moves_where_it_is_heard_without_a_loop_edit() {
         "the loop is still heard where its surface was ({before:.2} then {after:.2})"
     );
 }
+
+#[test]
+fn room_sound_that_no_longer_reaches_the_speakers_is_said_once() {
+    use lumap_sources::audio::player::{AudioOut, Play};
+    use lumap_sources::audio::sink::SOUND_LOST;
+    use std::path::Path;
+
+    // A headless mixer has no speakers to lose, so its decoder says the sentence: it comes to
+    // whoever asks the mixer for its trouble the same way.
+    let decoder: ClipDecoder = Arc::new(|_| Err(SOUND_LOST.to_string()));
+    let out = Arc::new(MixedAudioOut::headless(decoder).decoding_aside());
+    let mut show = show_on(&out);
+    let play = Play {
+        from: 0.0,
+        end: f64::INFINITY,
+        fade_in: 0.0,
+        fade_out: 0.0,
+        looping: true,
+        volume: 1.0,
+    };
+    let mut voice = out.start(Path::new("sounds/lost.wav"), &play).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !voice.finished() {
+        assert!(Instant::now() < deadline, "the decoder never answered");
+        std::thread::yield_now();
+    }
+
+    show.tick_ambient(0.5);
+    let said = format!("Room audio: {SOUND_LOST}");
+    assert_eq!(show.problem.as_deref(), Some(said.as_str()));
+    show.problem = None;
+    show.tick_ambient(1.0);
+    assert_eq!(show.problem, None, "said once");
+}

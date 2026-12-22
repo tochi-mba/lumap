@@ -8,6 +8,20 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- *New here? Follow the first show* on the welcome screen, the README and the website all lead a new person to the guide's page about **Light up my wall**, and the guide says what `F1` and `?` do today.
+- `lumap validate` says where a show that cannot be read is wrong, as `show.lumap.toml:14:9: why`, and names the file on every line it prints. The guide and the examples say the current schema version.
+- A web page opened on a surface where something else took an earlier page's place uses that page's entry in the content list again, with the name and pointer setting you gave it, instead of adding another.
+- `Ctrl+V` puts a picture or files copied in another program on the selected surface on Linux too, through `wl-paste` or `xclip`; when that program is missing, lumap says which one to install.
+- For developers: `cargo xtask check-uncalled` lists public code that nothing outside tests uses. The check before a push does not run it yet. Nothing in the app changes.
+- The website and the guide say what to do when Windows stops the installer, why it does, and how to check that your download is the file on the release page.
+- For developers: lumap has a check for a shader file of your own, which names the line that is wrong. Nothing in the app calls it yet, and no shader file is drawn.
+- For developers: the guide's Developers section opens with *Build on lumap*, which says what you can make and which page to open, and its pages were corrected against the code.
+- One list inside lumap now says what kind each built-in thing is, what it is called and what it needs. Nothing on screen reads it yet, so nothing looks different.
+- For developers: during a show the log's heartbeat and slow-frame lines also say how long the graphics card took, and by which clock.
+- For developers: `cargo xtask shelf-film` films a room effect or a look on lumap's drawn practice room, always the same way: a poster and a short silent clip that loops.
+- The website has a page called the Shelf, the place where things to add to lumap will be listed. It is empty for now, and says so.
+- Each thing on the Shelf will have its own page: a film that waits for you to press play, a warning before one that flashes, what it needs, and one button for the file. No thing is listed yet.
+- *Combine into one surface* makes a true, level rectangle when the places are on one wall, so a picture on it does not lean; on several walls it makes a plain box and says so.
 - Pass it on, a new room game for one controller: hand it round while it ticks faster and faster, and whoever holds it at the bang is out.
 - Every surface has a part (Stage, Star, Chorus, Line, Spark, Reading place or Keep dark), shown in its inspector: a made show keeps the Star, such as a door, dark until the first big part of the music, and puts no looks on what is best kept dark.
 - *Re-align* in *It looks wrong* puts a bumped projector's picture back from two photos; when they cannot tell it says why and offers *Scan again*, and no scan starts until you press it.
@@ -21,6 +35,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - New look *Written in the steam*: a finger nobody has draws a heart, a smile and a flower on fogged glass, until the mist creeps back and it starts again.
 - New look *Two birds on a wire*: two small birds, far apart at dusk, shuffle together over half an hour until one falls asleep on the other.
 - New look *Colours you made up*: stare at the dot, and a grey picture turns to colour that is not there. For a plain pale wall.
+- With a slow camera, such as a phone, a torch is followed from its first moment: for the first second or so after the camera started its dot used to stay almost where it was.
+- When the camera's picture stops or is too dark, the presence card says when somebody was last seen and why it cannot tell, instead of *Manual only*.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.
@@ -234,6 +250,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- For developers: `lumap-core` has one text form for a look, room effect, mask, game or Wall app somebody made (`made`). Nothing in the app opens or writes it yet.
+- The guide's pages on files and settings, the top bar, the Practice wall and troubleshooting are rewritten in plain words, with the names the buttons have now. *Platforms* moved to the developers' section.
+- The guide to Wi-Fi cameras starts with which camera you have, gives steps for each kind, lists what lumap says when one does not connect, and says that Windows keeps the camera's Wi-Fi password.
+- The Rig guides are rewritten as short steps, with tables for what the camera card says, a scan's files and the right-click menus.
+- The Ambient pages of the guide are written as steps to follow: a first evening in about five minutes, three automations to start with, and pages of their own for the smart home, Last Light, a knocked projector and what the room does by itself.
 - Looks that move with the music never answer more than three beats a second, also with music from other apps and when one show follows another, and what they take from the bass swells and fades instead of stepping.
 - *Put it back* is much less often misled by a cabinet or another thing that was moved in the room; when it cannot tell what moved, it changes nothing and says why. Something that fills a quarter of the picture or more can still mislead it.
 - A scan works out how blurred the projector is in finer steps, so on a softly focused surface it places its readings, and says how far off they may be, more truly.
@@ -262,6 +283,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A folder of numbered pictures plays in number order: `2.png` now comes before `10.png`. The *Photo frame* widget follows the same order. Shows you saved earlier change too, if their folder's numbers have no leading zeros.
+- When the room audio or the AI Companion's voice stops reaching the speakers, the status line says so by name, as it does for music. For these, the music and the ambient scene it also says, once, when the sound output will not open at all.
+- The setting *Let lumap set the camera for a scan* and the guide now give the same time for it: up to about a minute with each projector.
 - Calibrated surround speakers are in use from the start, opening Settings no longer puts them back to plain stereo, and the Speakers card says when your saved speakers were not found.
 - Room effects no longer speed up or stop after days of running: fireflies still circle a lamp, the wave tank's lamp still hums and Shadow portals' glow still moves after a month. Relief contours' bright lines no longer jump every 12 seconds, fireflies wander up and down as well as sideways (the same at any frame rate), and the outline round someone standing still no longer fizzes in Shadow portals or Wave tank.
 - With a camera on, lumap no longer copies each scan's camera pictures twenty times a second while it draws.
@@ -273,6 +297,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - *This is one* on the song strip no longer also changes the song to 3/4 when lumap was not sure where the bars begin.
 - Escape now closes an open right-click menu or list, and uses up nothing else: Blackout or GO pressed in the same moment still act. The menu used to stay open while Escape put down the tool behind it or began to leave the show.
 - **Light up my wall** no longer offers the whole wall as one of the things on it.
+- One part of the day now really fades into the next: the picture coming in runs before its hour strikes, a clock stays in front of it, and pieces with hours of their own fade too.
+- A *Now playing* panel no longer listens to the computer's sound by itself: lumap listens only while **React to any music this computer plays** is on, as the switch says, and with it off the panel's bars follow the loudness alone. Pausing the music no longer makes lumap say, for a moment, that the app hides its sound.
+- The room's own sounds no longer hold up the picture while lumap finds out whether it can play sound, and a wall loop or a countdown due in that moment is still heard.
 - Aiming a camera by the wall no longer takes its own dots and words for something in the light: *Got it* stays once it is said. When something stands in the light just where the words go, the wall stays without words until that place has been read.
 - Undoing *Make the show* after the show has run puts your surfaces back as they were, also when you have cues of your own, instead of leaving them as the last made cue had set them, which could be dark. What a hand or a cue of yours moved since stays.
 - A scan of a plain, evenly lit wall that the camera sees only a part of reads the wall again: the widest stripe, dark or lit all over the picture, was taken for stripes too fine to see, and the scan could come back with nothing. In a very bright room, stripes that come out a little fainter in one photo are no longer taken for a change of the camera's exposure.
@@ -291,6 +318,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A camera turned off while something was waiting to open it is no longer opened afterwards.
 - A text field in a panel keeps its focus and what was typed when a preview or a line appears above it.
 - **Put last night's show back on the wall** now really puts it back: the show, its projector windows, master, cue, ambient scene and workspace come back without going live or lifting Blackout. A projector that is off starts by itself when it is turned on, lumap quietly checks that the projector has not moved, and what it found stays beside the line about the wall until you press **Noted**.
+- **Put last night's show back on the wall** brings last night's cue back without starting its song, and the line beside the wall says how to start it.
 - While a file box is open the projectors keep drawing; asking for another says *Choose a file in the box* instead of opening a second.
 - The lab's type action finds a text field by the caption beside it, and answers an error when no field takes text there.
 - Changing the list of songs while a show plays in the editor no longer leaves the room silent until the next GO. A change that leaves the song you hear where it is keeps it playing; one that moves it goes on from the same moment of the show, and the status bar says so.

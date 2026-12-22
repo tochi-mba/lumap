@@ -319,7 +319,10 @@ pub fn remove_firewall_rule() -> Result<(), String> {
 /// The elevated PowerShell does not inherit lumap's environment, so the path cannot travel in
 /// a variable. It travels as Base64 of its UTF-16 text instead, decoded inside the script: the
 /// Base64 alphabet holds no quote, `$` or `;`, so no character in the path can become code.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only the Windows firewall fix runs it")
+)]
 fn allow_rule_script(program: &str) -> String {
     let path = encode_base64(&utf16_bytes(program));
     format!(
@@ -332,12 +335,18 @@ fn allow_rule_script(program: &str) -> String {
 
 /// `text` as little-endian UTF-16 bytes, which is what PowerShell's `-EncodedCommand` and
 /// `[Text.Encoding]::Unicode` read.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only the Windows firewall fix uses it")
+)]
 fn utf16_bytes(text: &str) -> Vec<u8> {
     text.encode_utf16().flat_map(u16::to_le_bytes).collect()
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only the Windows firewall fix uses it")
+)]
 fn encode_base64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);

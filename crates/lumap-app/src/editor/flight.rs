@@ -12,6 +12,7 @@ use super::LumapApp;
 use crate::logging::machine::{Load, Machine};
 use crate::watchdog::{Hang, Heartbeat, Watchdog, HANG};
 use lumap_core::flight;
+use lumap_render::gpu_time::CardTime;
 use lumap_session::flight::{slow_budget, Idle, SlowFrames, Stats, HEARTBEAT_EVERY};
 use lumap_session::missed::refresh_of;
 use lumap_session::recover::{DeviceLost, LostWatch};
@@ -112,6 +113,8 @@ pub(super) struct Flight {
     /// The shortest refresh of the displays the open projectors are on.
     refresh: Option<Duration>,
     was_live: bool,
+    /// When the show that is on went live.
+    live_from: Option<Instant>,
     /// The log has been told which show file is open, and which it was.
     told_show: (bool, Option<PathBuf>),
     /// Sources the content thread is drawing, for the heartbeat.
@@ -181,6 +184,21 @@ impl Flight {
 }
 
 impl Flight {
+    /// The graphics card finished these projector pictures. One timed from outside counts only
+    /// when it was drawn in the show that is on: an editor rests between frames, and nobody
+    /// sees that a picture is done until the next one.
+    pub(super) fn card_took(&self, times: Vec<CardTime>) {
+        for time in times {
+            let counts = match time {
+                CardTime::Card(_) => true,
+                CardTime::Wait { sent, .. } => self.live_from.is_some_and(|from| sent >= from),
+            };
+            if counts {
+                self.stats.card(time);
+            }
+        }
+    }
+
     /// The warning to show on the status bar and in the check before going live while the app
     /// draws without a graphics card; `None` on a real one.
     pub(super) fn drawing_on_cpu(&self) -> Option<&str> {
@@ -343,6 +361,7 @@ impl LumapApp {
         }
         if on_air != self.flight.was_live {
             self.flight.was_live = on_air;
+            self.flight.live_from = on_air.then_some(now);
             if on_air {
                 self.pace.missed.start_show();
                 // A projector that is off has a dark window, or none: it is not showing.
@@ -419,6 +438,8 @@ impl LumapApp {
             .unwrap_or((Part::Show, Duration::ZERO));
         let heavy = self.editor.sources.heaviest_sources(3);
         let source = |i: usize| heavy.get(i).map_or(("", 0.0), |(id, ms)| (*id, *ms));
+        // The card's time comes after the picture's, so this is the last one known.
+        let (gpu_ms, gpu_by) = self.flight.stats.card_last().unwrap_or(NOT_MEASURED);
         let named: Vec<String> = heavy
             .iter()
             .map(|(id, ms)| format!("{id} {ms:.1} ms"))
@@ -443,6 +464,8 @@ impl LumapApp {
             upkeep_ms = ms(parts[Part::Upkeep as usize]),
             panels_ms = ms(parts[Part::Panels as usize]),
             windows_ms = ms(parts[Part::Windows as usize]),
+            gpu_ms = gpu_ms,
+            gpu_by = gpu_by,
             source1 = source(0).0,
             source1_ms = source(0).1,
             source2 = source(1).0,
@@ -539,7 +562,14 @@ impl Sampler {
                     // Ends this process when it starts lumap again.
                     lumap_session::recover::after_device_lost(&mut lost);
                     let load = machine.as_mut().map(Machine::sample).unwrap_or_default();
-                    beat(&stats, &heartbeat, &load, &q_content, &mut idle);
+                    beat(
+                        log::logger(),
+                        &stats,
+                        &heartbeat,
+                        &load,
+                        &q_content,
+                        &mut idle,
+                    );
                 }
             })
             .ok();
@@ -558,9 +588,14 @@ impl Drop for Sampler {
     }
 }
 
-/// Writes one heartbeat from the last second's counters and the load just read. Returns
+/// What a line says of the graphics card when nothing was measured: a number that is not one is
+/// `null` in the JSON file, so it is never read as zero.
+const NOT_MEASURED: (f32, &str) = (f32::NAN, "none");
+
+/// Writes one heartbeat to `logger` from the last second's counters and the load just read. Returns
 /// whether it was written (an app at rest writes one in ten).
 fn beat(
+    logger: &dyn log::Log,
     stats: &Stats,
     heartbeat: &Heartbeat,
     load: &Load,
@@ -577,7 +612,9 @@ fn beat(
     } else {
         second.part.name()
     };
+    let (gpu_ms, gpu_by) = second.card.map_or(NOT_MEASURED, |c| (c.ms, c.by));
     log::info!(
+        logger: logger,
         target: "lumap::flight",
         event = flight::HEARTBEAT,
         frames = second.frames,
@@ -585,6 +622,9 @@ fn beat(
         slowest_ms = second.slowest_ms,
         part = part,
         part_ms = second.part_ms,
+        gpu_ms = gpu_ms,
+        gpu_slowest_ms = second.card.map_or(f32::NAN, |c| c.slowest_ms),
+        gpu_by = gpu_by,
         on_air = second.on_air,
         slow_frames = second.slow,
         missed = second.missed,
@@ -609,6 +649,10 @@ fn beat(
     );
     true
 }
+
+#[cfg(test)]
+#[path = "flight_card_tests.rs"]
+mod card_tests;
 
 #[cfg(test)]
 mod tests {
@@ -644,6 +688,7 @@ mod tests {
         let heartbeat = Heartbeat::new();
         let q = AtomicUsize::new(2);
         let mut idle = Idle::default();
+        let out = log::logger();
         let load = Load::default();
         stats.frame(
             Duration::from_millis(16),
@@ -651,11 +696,11 @@ mod tests {
             true,
             false,
         );
-        assert!(beat(&stats, &heartbeat, &load, &q, &mut idle));
+        assert!(beat(out, &stats, &heartbeat, &load, &q, &mut idle));
         // Nothing drawn since, and nothing stuck: the first second at rest is written, the
         // ones after it are not.
-        assert!(beat(&stats, &heartbeat, &load, &q, &mut idle));
-        assert!(!beat(&stats, &heartbeat, &load, &q, &mut idle));
+        assert!(beat(out, &stats, &heartbeat, &load, &q, &mut idle));
+        assert!(!beat(out, &stats, &heartbeat, &load, &q, &mut idle));
         said_hang(Hang::Began {
             part: "the panels",
             since: Duration::from_secs(2),

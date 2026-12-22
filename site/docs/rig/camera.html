@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,161 +193,220 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#does-it-see-the-wall">Does it see the wall?</a></li>
+          <li class="level-2"><a href="#choose-and-aim-a-camera">Choose and aim a camera</a></li>
+          <li class="level-2"><a href="#what-the-camera-card-says">What the camera card says</a></li>
+          <li class="level-2"><a href="#a-camera-on-its-side">A camera on its side</a></li>
           <li class="level-2"><a href="#keep-it-open-or-lend-it">Keep it open, or lend it</a></li>
           <li class="level-2"><a href="#who-sets-the-camera">Who sets the camera</a></li>
-          <li class="level-2"><a href="#a-camera-on-its-side">A camera on its side</a></li>
           <li class="level-2"><a href="#more-cameras">More cameras</a></li>
-          <li class="level-2"><a href="#shadows-from-a-camera-that-runs-late">Shadows from a camera that runs late</a></li>
+          <li class="level-2"><a href="#a-camera-that-runs-late">A camera that runs late</a></li>
           <li class="level-2"><a href="#while-the-camera-films">While the camera films</a></li>
           <li class="level-2"><a href="#when-the-camera-is-on">When the camera is on</a></li>
           <li class="level-2"><a href="#where-the-pictures-go">Where the pictures go</a></li>
           <li class="level-3"><a href="#agreed-to-on-this-computer-for-this-show">Agreed to on this computer, for this show</a></li>
           <li class="level-3"><a href="#a-camera-at-an-address-waits-for-your-yes">A camera at an address waits for your yes</a></li>
-          <li class="level-2"><a href="#standard-webcam-vs-optional-dark-room-depth-sensors">Standard webcam vs optional dark-room depth sensors</a></li>
+          <li class="level-2"><a href="#cameras-for-a-dark-room">Cameras for a dark room</a></li>
           <li class="level-2"><a href="#use-my-phone">Use my phone</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">The camera</li></ol></nav>
 <h1 id="the-camera">The camera</h1>
-<p>Choose a camera, turn its picture the right way up, and know where its pictures go.</p>
-<p>A webcam that sees the whole wall lets lumap scan the room, find surfaces and react to people.
-A laptop's own camera sitting on the projector works; a USB webcam on a tripod sees more of the
-room's shape. On Windows, allow desktop apps to use the camera (Settings ▸ Privacy ▸ Camera).
-The camera only runs while something uses it: its picture where you can see it, a scan, room
-content, or a zone or <a class="term" data-term="gesture" href="../interactive/zones-and-gestures.html">gesture</a> that drives something. It starts in the background, so a phone
-that takes seconds to answer does not hold up the editor or the projectors; until its picture
-arrives the place for it says <em>Starting the camera</em>. The cameras are looked for in the
-background too: a camera card says <em>Looking for cameras</em> until the list arrives, and <em>Refresh</em>
-keeps the list it has until the new one is in. Pictures stay on the computer, except a photo
-you allow the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> to send to Claude and, with <em>Allow AI to access live camera</em> on, the
-<a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s view (see <a href="#where-the-pictures-go">Where the pictures go</a>).</p>
-<h2 id="does-it-see-the-wall">Does it see the wall? <a class="heading-link" href="#does-it-see-the-wall" aria-label="Link to: Does it see the wall?"><span aria-hidden="true">#</span></a></h2>
-<p>Each camera's card says whether it sees the projectors' light, and <strong>Check now</strong> finds out. A scan
-checks by itself first. See <a href="camera-check.html">Check that a camera sees the wall</a>.</p>
-<h2 id="keep-it-open-or-lend-it">Keep it open, or lend it <a class="heading-link" href="#keep-it-open-or-lend-it" aria-label="Link to: Keep it open, or lend it"><span aria-hidden="true">#</span></a></h2>
-<p>A camera that closes between jobs can be slow to start again, above all a phone. Two boxes under
-<em>More for this camera</em> on the <strong>Camera</strong> card change that:</p>
+<p>Choose a camera that sees the whole wall, aim it, and turn its picture the right way up.</p>
+<p>With a camera lumap can scan the room, find surfaces and react to people.</p>
+<p><strong>Before you start:</strong></p>
 <ul>
-<li><em>Keep the camera open</em> holds it open between scans and photos, for up to 30 minutes. The card and
-a note in the corner say how long is left. <em>Let it go</em> ends it sooner.</li>
-<li><em>Camera busy</em> gives the camera to another app while the projectors carry on. Untick it, or press
-<em>Release</em> on the note in the corner, to take it back.</li>
+<li>A webcam or <a href="phone-camera.html">a phone</a>. A laptop's own camera works when the laptop sits by the projector. A USB
+webcam on a tripod sees more of the room's shape.</li>
+<li>On Windows, let desktop apps use the camera: Settings, then Privacy, then Camera.</li>
 </ul>
-<p>Right-click the card for the same two, there called <em>Hold it open</em> and <em>Mark it busy for another
-app</em> (then <em>Release it back to lumap</em>). When no camera shows up at all, plug it in and press <em>Look for
-cameras again</em>.</p>
-<h2 id="who-sets-the-camera">Who sets the camera <a class="heading-link" href="#who-sets-the-camera" aria-label="Link to: Who sets the camera"><span aria-hidden="true">#</span></a></h2>
-<p>A webcam on Windows normally chooses its focus and how long it takes over each picture by itself.
-lumap sets them for two jobs, and puts the webcam's own settings back after each:</p>
+<h2 id="choose-and-aim-a-camera">Choose and aim a camera <a class="heading-link" href="#choose-and-aim-a-camera" aria-label="Link to: Choose and aim a camera"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, find the <strong>Camera</strong> card on the left, under the projectors.</li>
+<li>Choose the camera in the picker. If yours is not in the list, plug it in and press <strong>Refresh</strong>.</li>
+<li>Press <strong>Look through it</strong>.</li>
+<li>Press <strong>Aim it</strong>. The wall turns into an aiming screen: follow its arrow and its words until the camera sees
+everything. <kbd>Esc</kbd> or <strong>Stop aiming</strong> ends it.</li>
+<li>If the picture is on its side, press <strong>Rotate left</strong> or <strong>Rotate right</strong>.</li>
+<li>Press <strong>Check now</strong> to see whether the camera sees the projectors' light.</li>
+</ol>
+<p><strong>You should see:</strong> every projector's picture inside the camera's picture, and &quot;Sees all of it&quot; on the card. Now
+<a href="scan.html">scan the room</a>.</p>
+<p><strong>If it goes wrong:</strong></p>
 <ul>
-<li><strong>A scan</strong> holds them still, so that all its photos match. <em>Let lumap set the camera for a scan</em> in
-Settings turns that off. See <a href="scan.html">Scan the room</a>.</li>
-<li><strong>Hands</strong> need short pictures, or a quick hand is a smear. <em>Set the camera for quick hands</em> in <em>Try
-your hands</em> turns that off. See <a href="../interactive/hands.html#quick-hands">Quick hands</a>.</li>
+<li>The card says something else: look it up in the table below.</li>
+<li><a href="../reference/troubleshooting.html#starting-the-camera-never-ends">Starting the camera never ends</a></li>
+<li>The camera sees only part of the light, or none: see <a href="camera-check.html">Check that a camera sees the wall</a>.</li>
+<li>There is no camera at all: you can still <a href="../design/corner-pin.html">set the corners by hand</a>.</li>
 </ul>
-<p>One camera is set at a time. A scan or a check comes first: hands give the camera back as it starts,
-and have it set again afterwards. Hands also leave the camera as it is while the show is filmed, while
-its picture is content on the wall, while <em><a class="term" data-term="borrow-a-colour" href="../design/library.html#light-and-set-up">Borrow a Colour</a></em> looks through it, and while it keeps the
-projector's light out of people's eyes. With a <em>Drawing webcam</em>, that is the one set for hands.</p>
-<p>If the camera is unplugged meanwhile, or lumap ends without warning, its own settings are kept on
-this computer. lumap puts them back when it next starts or next sets that camera. A setting you change
-in the camera's own app meanwhile stays as you set it.</p>
-<p>Lamps flicker with the mains, and very short pictures can show that as bands. lumap looks for them,
-and takes slightly longer pictures when it finds them.</p>
-<h2 id="a-camera-on-its-side">A camera on its side <a class="heading-link" href="#a-camera-on-its-side" aria-label="Link to: A camera on its side"><span aria-hidden="true">#</span></a></h2>
-<p>A phone mounted in portrait sends the room on its side, often
-between black bars. On the <strong>Camera</strong> card in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, <em>Rotate left</em> and <em>Rotate right</em> turn its picture
-a quarter at a time and <em>Mirror</em> flips it; each turn also finds the black bars and cuts them off
-(when the picture is too dark to tell, the bars stay as they were). The card says how the
-picture is set (<em>turned 90 degrees, black bars cut</em>). Once a projector is scanned, lumap knows
-which way its top is in the camera's picture: when that is not the picture's top, the card
-offers <em>Rotate to match the projector</em>. The turn is kept in the show (<code>[camera.view]</code>: <code>turn</code>,
-<code>mirror</code>, <code>crop</code>) and applied the moment camera pictures come into lumap, so the Camera step,
-the <a class="term" data-term="room-view" href="../design/design-on-the-room.html">room view</a>, scans, checks, lab photos and recordings all see the room upright.</p>
-<p>Turning, flipping or cutting the picture here never costs a scan. Every scan turns along in a
-moment, with the names you gave, and your surfaces stay where they are. Turning the camera itself
-by hand is another matter: see
-<a href="scan-details.html#when-a-scan-no-longer-fits">When a scan no longer fits</a>.</p>
-<h2 id="more-cameras">More cameras <a class="heading-link" href="#more-cameras" aria-label="Link to: More cameras"><span aria-hidden="true">#</span></a></h2>
-<p>When several cameras have been checked, the card says which one sees the projector's light largest.
-If that is not the one in use, <em>Use that one</em> makes it the show's camera (undo takes it back).</p>
-<p><em>+ Add camera</em> adds a second camera (a system camera or a Wi-Fi <a class="term" data-term="action-camera" href="action-camera.html">action
-camera</a>). Each extra camera has its own <em>Rotate</em>, <em>Mirror</em>, live picture and <a class="term" data-term="lag" href="several-cameras.html">lag</a>, joins every
-scan paced by its own lag, and is left out (with the reason said) if it fails, freezes or drops
-out; one camera works exactly as before. See <a href="several-cameras.html">Several cameras</a>.</p>
-<p>Each camera has a purpose, and the app says in a few words what it is:</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: More cameras"><table class="api-table">
-<thead><tr><th scope="col">Purpose</th><th scope="col">In the app's words</th></tr></thead>
+<h2 id="what-the-camera-card-says">What the camera card says <a class="heading-link" href="#what-the-camera-card-says" aria-label="Link to: What the camera card says"><span aria-hidden="true">#</span></a></h2>
+<p>The word beside the camera says how it is. For a camera in trouble a box says the same in a sentence, with
+<strong>Retry camera</strong> when trying again can help.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What the camera card says"><table class="api-table">
+<thead><tr><th scope="col">It says</th><th scope="col">What it means</th><th scope="col">What to do</th></tr></thead>
 <tbody>
-<tr><td><em>Main</em></td><td><em>Main room view (canvas, map, checks)</em></td></tr>
-<tr><td><em><a class="term" data-term="second-view" href="several-cameras.html#what-each-camera-is-for">Second view</a></em></td><td><em>Fill blind spots &amp; glare during scans</em></td></tr>
-<tr><td><em><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></em></td><td><em>Preview how the room looks from a seat</em></td></tr>
-<tr><td><em>Drawing</em></td><td><em>Hand tracking &amp; desk paint</em></td></tr>
-<tr><td><em><a class="term" data-term="film-only" href="several-cameras.html#what-each-camera-is-for">Film only</a></em></td><td><em>Record another angle of the show</em></td></tr>
+<tr><td>&quot;on&quot;</td><td>It sends pictures</td><td>Nothing</td></tr>
+<tr><td>&quot;idle&quot;</td><td>Nothing is using it now</td><td>Nothing</td></tr>
+<tr><td>&quot;starting&quot;</td><td>It waits for the first picture. A phone can take half a minute</td><td>Wait</td></tr>
+<tr><td>&quot;lent&quot;</td><td>You gave it to another app</td><td>Untick <strong>Camera busy</strong> to take it back</td></tr>
+<tr><td>&quot;copying a film&quot;</td><td>lumap copies a film off an action camera's card, and there is no picture meanwhile</td><td>Wait</td></tr>
+<tr><td>&quot;frozen&quot;</td><td>It repeats one picture. lumap starts it again by itself</td><td>If that does not help, unplug it and plug it in, or restart the phone's camera app</td></tr>
+<tr><td>&quot;no new pictures&quot;</td><td>It has stopped sending pictures. lumap starts it again by itself</td><td>For a phone, check that it is awake and on the same Wi-Fi</td></tr>
+<tr><td>&quot;black&quot;</td><td>It sends only black</td><td>Unlock the phone, or see what covers the lens</td></tr>
+<tr><td>&quot;paused&quot;</td><td>The phone is locked, or its camera is paused</td><td>Unlock it. Check that it is not too hot and that no other app took its camera</td></tr>
+<tr><td>&quot;used by another app&quot;</td><td>Another app has it</td><td>Close Zoom, OBS, <a class="term" data-term="rounds" href="../interactive/game-night.html#rounds-and-points">Teams</a> or whichever app it is</td></tr>
+<tr><td>&quot;not allowed&quot;</td><td>The computer, or your own answer, keeps lumap from using it</td><td>Allow desktop apps to use the camera, or press <strong>Allow</strong> for a camera at an address</td></tr>
+<tr><td>&quot;will not start&quot;</td><td>It is connected but does not start</td><td>Unlock the phone, and close any other app that uses the camera</td></tr>
+<tr><td>&quot;not connected&quot;</td><td>It is not there</td><td>Plug it in, or link the phone again</td></tr>
+<tr><td>&quot;no answer&quot;</td><td>A phone or Wi-Fi camera did not answer</td><td>Check that it is on and on the same Wi-Fi as this computer</td></tr>
+<tr><td>&quot;stopped&quot;</td><td>It stopped. lumap starts it again as soon as it answers</td><td>For a phone, check that it is unlocked</td></tr>
+<tr><td>&quot;needs its password&quot;</td><td>It wants a name and a password, or did not take the ones it got</td><td>Type them on <a href="action-camera.html#the-password-of-a-network-camera">the camera's row</a></td></tr>
+<tr><td>&quot;Waiting for you&quot;</td><td>Nobody here has allowed lumap to call its address</td><td><a href="#a-camera-at-an-address-waits-for-your-yes">Say yes or no</a></td></tr>
+<tr><td>&quot;needs restarting&quot;, &quot;out of reach&quot;</td><td>An <a class="term" data-term="action-camera" href="action-camera.html#what-this-camera-is-like">action camera</a> has given its one picture, or its Wi-Fi is off</td><td>Do what the line under it says</td></tr>
+<tr><td>&quot;problem&quot;</td><td>Something else</td><td>Read the line under it</td></tr>
 </tbody></table></div>
-<p><a href="several-cameras.html#which-camera-does-what">Which camera does what</a> says which jobs each one gets.</p>
-<h2 id="shadows-from-a-camera-that-runs-late">Shadows from a camera that runs late <a class="heading-link" href="#shadows-from-a-camera-that-runs-late" aria-label="Link to: Shadows from a camera that runs late"><span aria-hidden="true">#</span></a></h2>
-<p>A <a class="term" data-term="phone-camera" href="phone-camera.html">phone camera</a> often shows the room a second or more after it happened. lumap judges each
-picture against what the projector showed when that picture was taken, so a moving show does
-not read as somebody's shadow, even with a camera 1.5 seconds late.</p>
-<h2 id="while-the-camera-films">While the camera films <a class="heading-link" href="#while-the-camera-films" aria-label="Link to: While the camera films"><span aria-hidden="true">#</span></a></h2>
-<p>A film of the show can hold a webcam's <a class="term" data-term="exposure" href="action-camera.html">exposure</a> and gain, so that the wall keeps its colours, and can
-use a bigger picture than everything else does. Press <em><a class="term" data-term="test-shot" href="../perform/recording.html">Test shot</a></em> on the Recording card in Perform to
-find what suits yours; see <a href="../perform/recording.html">Record the show</a>. What suits a camera is kept on
-this computer, by the camera's name. The camera has its own settings back whenever it does not film,
-also after a crash, when lumap next starts. While a scan runs, the scan's settings come first.</p>
-<h2 id="when-the-camera-is-on">When the camera is on <a class="heading-link" href="#when-the-camera-is-on" aria-label="Link to: When the camera is on"><span aria-hidden="true">#</span></a></h2>
-<p>While lumap uses a camera the top bar says <em>Camera on</em> (or <em>2 cameras on</em>), in every <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a> and
-over a live show. Click it for what the camera is used for now, whether a film is being made, and
-what may be sent on. <em>Turn the camera off</em> makes everything let go of every camera, also the ones
-shown as content on the wall, which goes black; a film under way ends. The cameras stay off until
-<em>Turn the camera on again</em>. A camera that was still starting when you turned it off (a phone or
-a network camera can take half a minute) is closed the moment it answers, and nothing sees its
-picture, even after you turn the cameras on again. While the cameras are off, looking for a Wi-Fi
-camera tries nothing and says that the cameras are turned off, a search under way stops asking
-the camera anything, and a picture a search or <em>Re-test stream</em> showed is taken off the screen.
-<em>Show a small dot on the wall while it is on</em> puts a dot in the corner of every projector, for
-guests. An <a class="term" data-term="action-camera" href="action-camera.html">action camera</a> keeps sending, because it would not start again, but nothing looks at
-its picture, and a picture it sent before is not kept.</p>
-<h2 id="where-the-pictures-go">Where the pictures go <a class="heading-link" href="#where-the-pictures-go" aria-label="Link to: Where the pictures go"><span aria-hidden="true">#</span></a></h2>
-<p>Camera pictures, scans and recordings stay on this computer: scans in <code>&lt;show&gt;.scan/</code>, takes in
-<code>recordings</code> beside the show file. The camera only runs while something uses it. Three things can send a picture
-further, and each is off until you turn it on:</p>
+<p>Before there is a picture, its place says &quot;Starting the camera&quot;. While the computer lists its cameras, the card says
+&quot;Looking for cameras&quot;. With none it says &quot;No camera found&quot;: plug one in and press <strong>Look for cameras again</strong>. When a
+camera stops, its last picture stays, dimmed, with its age over it, such as
+<em>Last picture, 2 min ago</em>.</p>
+<h2 id="a-camera-on-its-side">A camera on its side <a class="heading-link" href="#a-camera-on-its-side" aria-label="Link to: A camera on its side"><span aria-hidden="true">#</span></a></h2>
+<p>A phone that stands upright sends the room on its side, often between black bars.</p>
+<ol>
+<li>On the Camera card, press <strong>Rotate left</strong> or <strong>Rotate right</strong>. Each press turns the picture a quarter.</li>
+<li>If left and right are swapped, tick <strong>Mirror</strong>.</li>
+</ol>
+<p><strong>You should see:</strong> the room upright, here and everywhere else in lumap. The card says how the picture is set, such as
+<em>turned 90 degrees, black bars cut</em>. Once a projector is scanned, lumap knows which way is up. When the picture is
+not, the card offers <strong>Rotate to match the projector</strong>.</p>
+<p>Turning the picture here never costs a scan: every scan turns along, and your surfaces stay where they are. Turning
+the camera itself by hand is another matter: see
+<a href="scan-details.html#when-a-scan-no-longer-fits">When a scan no longer fits</a>.</p>
+<details>
+<summary>How it works</summary>
+<p>Each turn also finds the black bars and cuts them off. When the picture is too dark to tell, the bars stay as they
+were. The turn is kept in the show (<code>[camera.view]</code>: <code>turn</code>, <code>mirror</code>, <code>crop</code>) and applied the moment camera pictures
+come into lumap, so the card, the <a class="term" data-term="room-view" href="../design/design-on-the-room.html">room view</a>, scans, checks, lab photos and recordings all see the room upright.</p>
+</details>
+<h2 id="keep-it-open-or-lend-it">Keep it open, or lend it <a class="heading-link" href="#keep-it-open-or-lend-it" aria-label="Link to: Keep it open, or lend it"><span aria-hidden="true">#</span></a></h2>
+<p>A camera that closes between jobs can be slow to start again, above all a phone. Open <strong>More for this camera</strong> on the
+Camera card:</p>
 <ul>
-<li><strong>The Co-Pilot.</strong> It sends a room photo to Claude only with <em>Allow sending room photos to
-Claude</em> ticked (Settings, or the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> panel, which says <em>Room photos are withheld until you
-grant consent below</em> while it is off). A step that needs a photo asks first, with <em>Allow photos
-&amp; approve</em>.</li>
-<li><strong>The AI Companion.</strong> It sees the simulated wall, not the camera, unless <em>Allow AI to access
-live camera</em> is ticked (or the <em>Open room</em> privacy tier is chosen). Then, with the AI view mode
-on the live camera and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> on, a program that asks the remote for the companion's view (<code>/api/companion/view.png</code>)
-gets the camera's picture only for 30 seconds after a person asks that program something: by
-voice, in lumap or on a paired phone. A program that only asks for the picture gets none, and
-nor does a guest's phone open it. What lumap does by itself (<em>Quiet for an hour</em>, <em>dimmer</em>) goes
-to no program, so it opens nothing. Unticking it (or the permission going off any other way), turning the companion
-off, or opening another show takes that picture down at once: the remote then answers with no
-picture until a new one is allowed. See <a href="../developers/companion.html">the AI Companion</a>.</li>
-<li><strong>The lab.</strong> <code>lumap --lab</code> serves camera photos to programs on this computer only; see
+<li><strong>Keep the camera open</strong> holds it open between scans and photos, for up to 30 minutes. The card and a note in the
+corner say how long is left. <strong>Let it go</strong> ends it sooner.</li>
+<li><strong>Camera busy</strong> gives the camera to another app while the projectors carry on. Untick it, or press <strong>Release</strong> on the
+note in the corner, to take it back.</li>
+</ul>
+<h2 id="who-sets-the-camera">Who sets the camera <a class="heading-link" href="#who-sets-the-camera" aria-label="Link to: Who sets the camera"><span aria-hidden="true">#</span></a></h2>
+<p>A webcam on Windows chooses its focus and <a class="term" data-term="exposure" href="action-camera.html">exposure</a> by itself. lumap sets them for two jobs, and puts the webcam's own
+settings back after each:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Who sets the camera"><table class="api-table">
+<thead><tr><th scope="col">Job</th><th scope="col">Why</th><th scope="col">To turn it off</th></tr></thead>
+<tbody>
+<tr><td><strong>A scan</strong> (<a href="scan.html">Scan the room</a>)</td><td>All its photos must match</td><td><strong>Let lumap set the camera for a scan</strong> in Settings</td></tr>
+<tr><td><a href="../interactive/hands.html#quick-hands">Quick hands</a></td><td>A quick hand is a smear in a long picture</td><td><strong>Set the camera for quick hands</strong> in <strong>Try your hands</strong></td></tr>
+</tbody></table></div>
+<details>
+<summary>How it works</summary>
+<p>One camera is set at a time. A scan or a check comes first: hands give the camera back as it starts, and have it set
+again afterwards. Hands also leave the camera as it is while the show is filmed, while its picture is content on the
+wall, while <strong><a class="term" data-term="borrow-a-colour" href="../design/library.html#light-and-set-up">Borrow a Colour</a></strong> looks through it, and while it keeps the projector's light out of people's eyes. With a
+<strong>Drawing webcam</strong>, that is the one set for hands.</p>
+<p>If the camera is unplugged meanwhile, or lumap ends without warning, its own settings are kept on this computer. lumap
+puts them back when it next starts or next sets that camera. A setting you change in the camera's own app meanwhile
+stays as you set it.</p>
+<p>Lamps flicker with the mains, and very short pictures can show that as bands. lumap looks for them, and takes slightly
+longer pictures when it finds them.</p>
+</details>
+<h2 id="more-cameras">More cameras <a class="heading-link" href="#more-cameras" aria-label="Link to: More cameras"><span aria-hidden="true">#</span></a></h2>
+<p>A second camera sees what the first one cannot, and joins every scan. Press <strong>+ Add camera</strong> and see
+<a href="several-cameras.html">Several cameras</a>.</p>
+<p>When several cameras have been checked, the card says which one sees the projector's light largest. If that is not the
+one in use, <strong>Use that one</strong> makes it the show's camera. Undo takes it back.</p>
+<h2 id="a-camera-that-runs-late">A camera that runs late <a class="heading-link" href="#a-camera-that-runs-late" aria-label="Link to: A camera that runs late"><span aria-hidden="true">#</span></a></h2>
+<p>A phone often shows the room a second or more after it happened. lumap judges each picture against what the projector
+showed when that picture was taken, so a moving show does not read as somebody's shadow, even with a camera 1.5
+seconds late.</p>
+<h2 id="while-the-camera-films">While the camera films <a class="heading-link" href="#while-the-camera-films" aria-label="Link to: While the camera films"><span aria-hidden="true">#</span></a></h2>
+<p>Press <strong><a class="term" data-term="test-shot" href="../perform/recording.html">Test shot</a></strong> on the Recording card in Perform to find what suits your camera. See
+<a href="../perform/recording.html">Record the show</a>.</p>
+<details>
+<summary>How it works</summary>
+<p>A film of the show can hold a webcam's <a class="term" data-term="exposure" href="action-camera.html">exposure</a> and gain, so that the wall keeps its colours, and can use a bigger
+picture than everything else does. What suits a camera is kept on this computer, by the camera's name. The camera has
+its own settings back whenever it does not film, also after a crash, when lumap next starts. While a scan runs, the
+scan's settings come first.</p>
+</details>
+<h2 id="when-the-camera-is-on">When the camera is on <a class="heading-link" href="#when-the-camera-is-on" aria-label="Link to: When the camera is on"><span aria-hidden="true">#</span></a></h2>
+<p>The camera runs only while something uses it: its picture where you can see it, a scan, room content, or a zone or
+<a class="term" data-term="gesture" href="../interactive/zones-and-gestures.html">gesture</a> that drives something. While it does, the top bar says &quot;Camera on&quot;, or how many are on, in every workspace and
+over a live show.</p>
+<ol>
+<li>Click it to see what the camera is used for, whether a film is being made, and what may be sent on.</li>
+<li>Press <strong>Turn the camera off</strong> to make everything let go of every camera. A camera's picture on the wall goes black,
+and a film under way ends.</li>
+<li>Press <strong>Turn the camera on again</strong> when you want them back.</li>
+</ol>
+<p><strong>Show a small dot on the wall while it is on</strong> puts a dot in the corner of every projector, for guests.</p>
+<details>
+<summary>How it works</summary>
+<p>A camera that was still starting when you turned it off is closed the moment it answers, and nothing sees its picture,
+even after you turn the cameras on again. While the cameras are off, looking for a Wi-Fi camera tries nothing and says
+that the cameras are turned off, a search under way stops asking the camera anything, and a picture that a search or
+<strong>Re-test stream</strong> showed is taken off the screen.</p>
+<p>An <a class="term" data-term="action-camera" href="action-camera.html">action camera</a> keeps sending, because it would not start again, but nothing looks at its picture, and a picture it
+sent before is not kept.</p>
+</details>
+<h2 id="where-the-pictures-go">Where the pictures go <a class="heading-link" href="#where-the-pictures-go" aria-label="Link to: Where the pictures go"><span aria-hidden="true">#</span></a></h2>
+<p>Camera pictures, scans and recordings stay on this computer: scans in <code>&lt;show&gt;.scan/</code>, films in <code>recordings</code> beside the
+show file. Three things can send a picture further, and each is off until you turn it on:</p>
+<ul>
+<li><strong>The Co-Pilot</strong> sends a room photo to Claude only with <strong>Allow sending room photos to Claude</strong> ticked. A step that
+needs a photo asks first, with <strong>Allow photos &amp; approve</strong>.</li>
+<li><strong>The AI Companion</strong> sees the simulated wall, not the camera, unless <strong>Allow AI to access live camera</strong> is ticked or
+the <strong>Open room</strong> privacy tier is chosen. Then a program that asks the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> for the companion's view gets
+the camera's picture only for 30 seconds after a person asks that program something: by voice, in lumap or on a
+paired phone. A program that only asks for the picture gets none, and nor does a guest's phone open it. What lumap
+does by itself (<em>Quiet for an hour</em>, <em>dimmer</em>) goes to no program, so it opens nothing. Unticking it, turning the
+companion off, or opening another show takes that picture down at once. See
+<a href="../developers/companion.html">the AI Companion</a>.</li>
+<li><strong>The lab.</strong> <code>lumap --lab</code> serves camera photos to programs on this computer only. See
 <a href="../developers/lab.html">the lab</a>.</li>
 </ul>
+<details>
+<summary>How it works</summary>
+<p>With the companion's view on the live camera and the phone remote on, a program that asks the remote for the
+companion's view (<code>/api/companion/view.png</code>) gets the camera's picture up to twice a second, whether or not anyone is
+talking to the companion. Unticking it (or the permission going off any other way), turning the companion off, or
+opening another show takes that picture down at once. The remote then answers with no picture until a new one is
+allowed.</p>
+</details>
 <h3 id="agreed-to-on-this-computer-for-this-show">Agreed to on this computer, for this show <a class="heading-link" href="#agreed-to-on-this-computer-for-this-show" aria-label="Link to: Agreed to on this computer, for this show"><span aria-hidden="true">#</span></a></h3>
-<p>The companion's camera view, <em>Listen through microphone</em> and a <a class="term" data-term="widget" href="../design/widgets.html">widget</a>'s <em>Allow internet fetch
-(opt-in)</em> are agreed to on a computer, for one show. A show file someone sent you can say yes
-to them, but on your computer they stay off until you tick them there: opening the show says
-which are off and where to turn them on. What you tick is kept in <code>consents.toml</code> in the
-settings folder, by the show file's full path, so the same show opened on another computer, or
-copied to another name outside lumap, starts with them off (<em>Save As</em> takes them along). Unticking takes the
-consent back. A show never saved keeps what you ticked until it is closed or saved. The shows
-in your recent list when you first ran this version keep what they had, once, and only once:
-<code>consents.migrated</code> beside it remembers that this was done, so a <code>consents.toml</code> that is lost
-does not do it again, and one that cannot be read is kept as <code>consents.bad.toml</code> (then
-<code>consents.bad.2.toml</code>) and counts as nothing ticked. The status line says so once, naming the
-copy: camera, microphone and internet permissions are then off for every show until you tick
-them again. A <code>consents.toml</code> that is there but cannot be read just now (another program holds
-it) is left as it is: a show opened meanwhile starts with them off, and what you change is
-kept once it can be read again.</p>
+<p>The companion's camera view, <strong>Listen through microphone</strong> and a <a class="term" data-term="widget" href="../design/widgets.html">widget</a>'s <strong>Allow internet fetch (opt-in)</strong> are agreed
+to on a computer, for one show. A show file someone sent you can say yes to them, but on your computer they stay off
+until you tick them yourself. Opening the show says which are off and where to turn them on.</p>
+<ul>
+<li>Only your own tick turns one on. Undo, a rule, the lab or an assistant can turn one off but never on.</li>
+<li><strong>Save As</strong> takes your ticks along. The same show on another computer, or copied under another name outside lumap,
+starts with them off.</li>
+<li>If the status line says that a permission is not kept yet, tick it again in a moment, or wait: lumap tries again by
+itself.</li>
+</ul>
+<p>The addresses a show's rules may call are agreed to in the same way: see
+<a class="term" data-term="automation" href="../ambient/automations.html#what-a-show-may-call-from-your-computer">Automations</a>.</p>
+<details>
+<summary>How it works</summary>
+<p>The companion's camera view, <strong>Listen through microphone</strong> and a widget's <strong>Allow internet fetch (opt-in)</strong> are agreed
+to on a computer, for one show. A show file someone sent you can say yes to them, but on your computer they stay off
+until you tick them there: opening the show says which are off and where to turn them on. What you tick is kept in
+<code>consents.toml</code> in the settings folder, by the show file's full path, so the same show opened on another computer, or
+copied to another name outside lumap, starts with them off (<em>Save As</em> takes them along). Unticking takes the consent
+back. A show never saved keeps what you ticked until it is closed or saved. The shows in your recent list when you
+first ran this version keep what they had, once, and only once: <code>consents.migrated</code> beside it remembers that this was
+done, so a <code>consents.toml</code> that is lost does not do it again, and one that cannot be read is kept as
+<code>consents.bad.toml</code> (then <code>consents.bad.2.toml</code>) and counts as nothing ticked. The status line says so once, naming
+the copy: camera, microphone and internet permissions are then off for every show until you tick them again. A
+<code>consents.toml</code> that is there but cannot be read just now (another program holds it) is left as it is: a show opened
+meanwhile starts with them off, and what you change is kept once it can be read again.</p>
 <p>Two lumaps open at once (or two windows on the same show, or the editor and a <code>lumap</code> command)
 each keep only the switches they changed: before writing, each reads the book again while
 holding <code>consents.lock</code> beside it and puts on it only what you turned off or on in that
@@ -344,8 +414,8 @@ window, switch by switch, so neither undoes the other's. If one window unticks t
 another, which still has it on, ticks the microphone, the book ends with the camera off and
 the microphone on, and the other window turns its camera off too within a few seconds and says
 so: the book always wins toward off, and the next open follows the book.</p>
-<p>Only your own tick turns one of these on. <em>Undo</em> and <em>Redo</em>, a rule's step taken back, a
-rule's <em>Try it</em> putting the show back after ten seconds, a widget copied or brought back, the
+<p>Only your own tick turns one of these on. <strong>Undo</strong> and <strong>Redo</strong>, a rule's step taken back, a
+rule's <strong>Try it</strong> putting the show back after ten seconds, a widget copied or brought back, the
 lab or an assistant can turn a permission off but never on: whatever else turns one on is put
 back off at once, nothing is kept for it, and the status line says once that only your own tick
 turns it on. So undoing an untick leaves the switch off: tick it again to turn it on. The same
@@ -373,15 +443,25 @@ about its switches: what is on stays on, and an untick waits until the file is b
 <p>Saving never takes a yes out of the show's file just because this computer has not agreed to
 it: the file keeps saying what it said when you opened it, so the person who made the show
 still has it on at home. Only a switch you change here is saved as you set it.</p>
-<p>The addresses a show's rules may call are agreed to in the same way, and kept in
-<code>this-computer.toml</code> beside <code>consents.toml</code>: see
-<a class="term" data-term="automation" href="../ambient/automations.html#what-a-show-may-call-from-your-computer">Automations</a>.</p>
+<p>The addresses a show's rules may call are kept in <code>this-computer.toml</code> beside <code>consents.toml</code>.</p>
+</details>
 <h3 id="a-camera-at-an-address-waits-for-your-yes">A camera at an address waits for your yes <a class="heading-link" href="#a-camera-at-an-address-waits-for-your-yes" aria-label="Link to: A camera at an address waits for your yes"><span aria-hidden="true">#</span></a></h3>
-<p>A network camera, a Wi-Fi camera and an <a class="term" data-term="action-camera" href="action-camera.html">action camera</a> are each an address, and a show file
-someone sent you could name any address in your home. So lumap calls none of them before
-somebody at this computer has said yes to that address.</p>
+<p>A network camera, a Wi-Fi camera and an <a class="term" data-term="action-camera" href="action-camera.html">action camera</a> are each an address, and a show file someone sent you could name
+any address in your home. So lumap calls none of them before somebody at this computer has said yes.</p>
+<ol>
+<li>Open the show. The window <strong>This show asks for your say</strong> has a box for each camera, with its whole address.</li>
+<li>Tick the cameras that are yours.</li>
+<li>Press <strong>Save my choices</strong>.</li>
+</ol>
+<p><strong>You should see:</strong> the camera's picture. A yes counts for every show on this computer. Typing an address yourself, or
+adding a camera lumap found on your network, counts as a yes too.</p>
+<p>Until you answer, the camera says &quot;Waiting for you&quot;, with <strong>Answer now</strong>. Everything else in the show plays. To change
+an answer, open <strong>Smart Home &amp; Webhooks</strong> in Controllers: <strong>What this show may call</strong> lists each camera, with <strong>Allow</strong>
+and <strong>Stop allowing</strong>. A webcam plugged into this computer has no address, so lumap never asks about it.</p>
+<details>
+<summary>How it works</summary>
 <ul>
-<li>Opening such a show asks once, in the window <em>This show asks for your say</em>, with a box for
+<li>Opening such a show asks once, in the window <strong>This show asks for your say</strong>, with a box for
 each camera and its whole address. The address that wakes a camera is named there too. Tick the
 ones that are yours and press <strong>Save my choices</strong>.</li>
 <li>A yes counts for every show on this computer, and lumap does not ask about that camera
@@ -389,24 +469,22 @@ again. It opens by itself from then on, in a room that starts with the computer 
 address yourself, or adding a camera lumap found on your network, counts as a yes.</li>
 <li>Your own shows from before this version are asked about once, because lumap cannot tell who
 made them. Before you leave a room to start by itself, open its show once and answer.</li>
-<li>Until you answer, the camera says <em>Waiting for you</em>, with <strong>Answer now</strong>. Its content on the
+<li>Until you answer, the camera says <strong>Waiting for you</strong>, with <strong>Answer now</strong>. Its content on the
 wall says so too, on a card that names neither the camera nor its address. Nothing is sent to
 the camera, and everything else in the show plays. If you say no, the content is dark and the
-camera says <em>Not allowed</em>, with <strong>Allow</strong> beside it.</li>
+camera says <strong>Not allowed</strong>, with <strong>Allow</strong> beside it.</li>
+<li><strong>Stop allowing</strong> ends the picture at once. For an action camera that ends the connection as well, so to
+have its picture back you allow it again and restart the camera.</li>
 <li>During a show lumap never asks. The question comes when the show is over. A room that starts by
 itself leaves a notice on the editor's screen that names the camera.</li>
 <li>The address is compared whole. If the port, the path or what follows a <kbd>?</kbd> changes, lumap
 asks again. A camera's answer that sends lumap on to another address is not followed, except by
-an RTSP camera, or with your own <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> if it is too old to be told not to. A camera that says
+an <a class="term" data-term="rtsp" href="action-camera.html#which-camera-do-i-have">RTSP</a> camera, or with your own <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> if it is too old to be told not to. A camera that says
 where its picture is when it is woken is not taken at its word either: if that is another port or
 path, lumap asks you about it first.</li>
 <li>A playlist address, such as one ending in <code>.m3u8</code>, is not opened, because a playlist can send
 lumap to any address. The camera then says so. Give it the camera's <code>rtsp://</code> address instead, or
 the address of its MJPEG picture.</li>
-<li>To change an answer, open <strong>Smart Home &amp; Webhooks</strong> in Controllers. <em>What this show may call</em>
-lists each camera with <strong>Allow</strong> and <strong>Stop allowing</strong>, and <em>Stop allowing</em> ends its picture at
-once. For an action camera that ends the connection as well, so to have its picture back you allow
-it again and restart the camera.</li>
 <li>Only a person at the computer can answer. The lab's clicks there are refused, and so are a phone's
 while it moves this computer's pointer.</li>
 <li>If lumap cannot write your answer to the settings folder, it counts until you close the show. lumap
@@ -416,18 +494,20 @@ asks about every camera again.</li>
 yes with it. <code>lumap render</code> goes by the same answers: a camera you have not allowed is not
 opened, and the command says so.</li>
 </ul>
-<p>A webcam plugged into this computer has no address, so lumap never asks about it.</p>
-<h2 id="standard-webcam-vs-optional-dark-room-depth-sensors">Standard webcam vs optional dark-room depth sensors <a class="heading-link" href="#standard-webcam-vs-optional-dark-room-depth-sensors" aria-label="Link to: Standard webcam vs optional dark-room depth sensors"><span aria-hidden="true">#</span></a></h2>
-<p>Standard RGB webcams are what lumap uses, and they need no extra drivers, adapters, or sidecars on
-Windows, macOS, or Linux.</p>
-<p>A depth sensor for pitch-black rooms, such as a Kinect, is planned. lumap does not take a depth or
-body feed yet, so in a dark room it sees only what a webcam can see.</p>
+</details>
+<h2 id="cameras-for-a-dark-room">Cameras for a dark room <a class="heading-link" href="#cameras-for-a-dark-room" aria-label="Link to: Cameras for a dark room"><span aria-hidden="true">#</span></a></h2>
+<p>Any standard webcam works, on Windows, macOS and Linux, with nothing extra to install. In a dark room lumap sees only
+what a webcam can see.</p>
+<p>A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth or body feed yet.</p>
 <h2 id="use-my-phone">Use my phone <a class="heading-link" href="#use-my-phone" aria-label="Link to: Use my phone"><span aria-hidden="true">#</span></a></h2>
-<p>Under <strong>Rig -&gt; Camera</strong>, click <strong>Use my phone</strong> for a step-by-step Android &amp; iPhone webcam guide (for apps such as Camo, Iriun, or DroidCam) alongside an automatic <strong>Check for phone camera</strong> arrival watcher. When your phone appears as a new video device, click <strong>Use this phone camera</strong> once to select it and start scanning right away.</p>
+<p>On the Camera card, open <strong>Use my phone</strong> and choose <strong>Android</strong> or <strong>iPhone</strong>. lumap shows the steps for your computer,
+watches for the phone, and offers <strong>Use this phone camera</strong> when it arrives. The whole way is in
+<a href="phone-camera.html">A phone as the camera</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="phone-camera.html">A phone as the camera</a><span>Use your phone as the camera, and what to do when it runs late, stops or locks.</span></li>
+            <li><a href="camera-check.html">Check that a camera sees the wall</a><span>Let lumap prove that a camera sees the projectors' light before it scans.</span></li>
             <li><a href="scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
             <li><a href="several-cameras.html">Several cameras</a><span>Add a second camera that sees what the first one cannot.</span></li>
             <li><a href="../interactive/hands.html">Paint and grab with your hand</a><span>Draw on the wall with a pinch, and drag corners from where you stand.</span></li>
