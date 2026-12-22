@@ -2,6 +2,7 @@
 //! out, hand it back to the show, and a quick rumble and flash to check the controller.
 
 use super::super::super::Editor;
+use super::super::missing;
 use super::lamp_ui::choose;
 use eframe::egui::{self, RichText};
 use lumap_core::game::RumblePulse;
@@ -66,6 +67,7 @@ pub fn attach(r: &egui::Response, editor: &mut Editor) {
         {
             pick = Some(Pick::Test);
         }
+        missing::blackout(ui, editor, "test the lamp");
         if ui
             .button(RichText::new(EXTINGUISH).color(crate::theme::LIVE))
             .on_hover_text(

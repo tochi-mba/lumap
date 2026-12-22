@@ -4,7 +4,7 @@
 
 use super::super::super::state::game::GamePhase;
 use super::super::super::Editor;
-use super::super::{draft_field, Actions, PanelState};
+use super::super::{draft_field, missing, Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::arcade::{most_players, ArcadeHud, GameKind, NightMode};
 use lumap_sources::game_sfx::SfxRoute;
@@ -345,6 +345,13 @@ fn connect_button(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
+/// The step the game sound's volume waits for.
+const UNMUTE: (&str, &str, &str) = (
+    "Game sound is muted.",
+    "Unmute the game sounds",
+    "Turns off Mute game sounds, in the bar over the canvas.",
+);
+
 /// How loud the game's sound effects are, beside whichever launcher or score shows.
 fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.horizontal(|ui| {
@@ -368,6 +375,11 @@ fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.set_game_sfx_volume(volume);
         }
     });
+    if editor.game.sfx_muted
+        && missing::fix_unless(ui, missing::in_show(editor), UNMUTE, "set how loud it is")
+    {
+        editor.set_game_sfx_muted(false);
+    }
     ui.checkbox(&mut editor.game.pulse, PULSE).on_hover_text(
         "A soft beat under Room Breaker, Light Chase, Cool Wall and Paint the Room that quickens \
          towards the end. It stays out while your music plays.",

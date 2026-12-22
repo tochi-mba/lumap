@@ -13,7 +13,8 @@ one projector's worth.
    the projectors actually overlap on the wall.
 2. Press **Suggest blends** in Rig's right panel (with no projector selected). lumap sets
    left/right (or top/bottom) blend widths from the overlap. Until two projectors are placed the
-   button is greyed out, and hovering it says why: "Blends need two projectors that overlap".
+   button is greyed out, and hovering it says why: "Blends need two projectors that
+   overlap. Add the second one, then choose the display of each here in Rig."
    With one projector the projector's *Edge blending* starts folded away.
 3. In each projector's *Calibration*, set **Test pattern** to *Blend check (white)*: flat
    white, so any band or seam is the blend's fault. Adjust the widths and curves until the seam

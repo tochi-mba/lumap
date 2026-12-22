@@ -1,6 +1,7 @@
 //! The room's one switch and the Atmosphere cards: at the top of the Ambient workspace, and
 //! (with the scene's theme) on Perform and the LIVE LOCK console, where they work live.
 
+use crate::editor::panels::missing::{self, Step};
 use crate::editor::panels::Actions;
 use crate::editor::state::ambient::AmbientPreset;
 use crate::editor::state::ambient_studio::RoomMode;
@@ -17,6 +18,11 @@ fn room_switch_name(mode: RoomMode) -> String {
 pub(super) fn room_switch(ui: &mut egui::Ui, editor: &mut Editor) {
     let now = editor.room_mode();
     let drawable = editor.current_ambient_drawable();
+    let nothing = if editor.project.ambient.pieces.is_empty() {
+        "Add a piece below, or pick an atmosphere, so there is something to show."
+    } else {
+        "No piece is due at this hour, or the ambient brightness is at 0%."
+    };
     let mut chosen = None;
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Room").strong());
@@ -26,9 +32,7 @@ pub(super) fn room_switch(ui: &mut egui::Ui, editor: &mut Editor) {
             let r = ui
                 .add_enabled(usable, egui::Button::selectable(on, mode.label()))
                 .on_hover_text(mode.hint())
-                .on_disabled_hover_text(
-                    "Add a piece below, or pick an atmosphere, so there is something to show.",
-                );
+                .on_disabled_hover_text(nothing);
             let name = room_switch_name(mode);
             r.widget_info(move || {
                 egui::WidgetInfo::selected(egui::Role::Button, usable, on, name.clone())
@@ -50,6 +54,29 @@ pub(super) fn room_switch(ui: &mut egui::Ui, editor: &mut Editor) {
     }
     super::quiet::line(ui, editor);
     super::presence::override_line(ui, editor);
+}
+
+/// The step "On Now" waits for, once there is a surface to put a piece on.
+const ADD_CLOCK: (&str, &str, &str) = (
+    "There is nothing to show yet.",
+    "Add a clock",
+    "Adds a clock with hands to your first surface. Undo takes it out again.",
+);
+
+/// Under the switch on the Ambient card, while the room has no piece: the way to a first one.
+pub(super) fn first_piece(ui: &mut egui::Ui, editor: &mut Editor) {
+    const AIM: &str = "have something to show";
+    if !editor.project.ambient.pieces.is_empty() {
+        return;
+    }
+    let Some(surface) = editor.project.surfaces.first().map(|s| s.id.clone()) else {
+        missing::row(ui, editor, Step::for_surface(editor), AIM, Vec::new());
+        return;
+    };
+    if missing::fix_unless(ui, missing::in_show(editor), ADD_CLOCK, AIM) {
+        let clock = super::choices(editor).swap_remove(0).1;
+        super::ambient_put(editor, surface, clock);
+    }
 }
 
 /// The Atmosphere cards: each a whole scene in one click.

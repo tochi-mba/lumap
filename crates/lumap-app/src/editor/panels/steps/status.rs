@@ -3,9 +3,16 @@
 //! on the wall follows at once.
 
 use super::super::super::Editor;
-use super::super::finish_drag;
+use super::super::{finish_drag, missing};
 use eframe::egui;
 use lumap_core::project::{SourceKind, StatusLayout, StatusStyle};
+
+/// The step the colour waits for.
+const OWN_COLOUR: (&str, &str, &str) = (
+    "Its colour follows the style.",
+    "Give it its own colour",
+    "Ticks Status colour of its own above.",
+);
 
 /// The panel's controls.
 pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
@@ -53,6 +60,16 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
             );
         });
     });
+    if !own
+        && missing::fix_unless(
+            ui,
+            missing::in_show(editor),
+            OWN_COLOUR,
+            "pick what this panel wears",
+        )
+    {
+        own = true;
+    }
     d.color = own.then_some(c);
     let peak_resp = ui
         .horizontal(|ui| {

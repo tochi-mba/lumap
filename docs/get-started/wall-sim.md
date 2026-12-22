@@ -36,7 +36,8 @@ right-click the picture for a ready-made one:
 ## Options
 
 - *Same as the canvas*, in the view picker, always shows what you are working on.
-- *Flip wipe axis* turns the divider of *Side by side* on its side.
+- *Flip wipe axis* turns the divider of *Side by side* on its side. In another view, **Switch to
+  Side by side** stands under it.
 - *Respect Hold the wall* shows the held picture here too while the wall is held, and not your newest
   changes.
 - *Always on Top (Detached)* keeps the popped-out window above other windows.

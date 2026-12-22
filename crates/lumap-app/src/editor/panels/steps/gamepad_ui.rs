@@ -3,7 +3,7 @@
 //! `SIGNAL`) so pressed buttons, triggers, analog sticks, and touchpad touches animate live.
 
 use super::super::super::Editor;
-use super::super::Actions;
+use super::super::{missing, Actions};
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use lumap_core::game::{RumblePulse, MAX_DEADZONE_PERCENT};
 use lumap_sources::live_input::gamepad::{
@@ -278,6 +278,10 @@ fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.trigger_rumble(RumblePulse::MAX);
         }
     });
+    missing::vibration(ui, editor, "set its strength and test it");
+    if editor.project.game.vibration {
+        missing::blackout(ui, editor, "test the rumble");
+    }
 }
 
 /// What Player 1's light bar shows: the room's light while one controller does everything,

@@ -6,7 +6,7 @@ use super::super::super::state::ambient::Content;
 use super::super::super::Editor;
 use super::super::Actions;
 pub use super::ambient_inspectors::{clock_controls, notice_controls, notice_glow_controls};
-use super::ambient_sections::{add_row, ambient_tuning_section};
+use super::ambient_sections::{add_row, ambient_put, ambient_tuning_section};
 use eframe::egui;
 use lumap_core::ambient::Phase;
 use lumap_core::project::{
@@ -292,6 +292,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             },
         );
         studio::room_switch(ui, editor);
+        studio::first_piece(ui, editor);
         room_status_pills(ui, editor);
         health::line(ui, editor);
     });

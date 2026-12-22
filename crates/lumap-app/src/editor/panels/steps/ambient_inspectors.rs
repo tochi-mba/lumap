@@ -2,7 +2,7 @@
 
 use super::super::super::Editor;
 use super::super::param_menu::{colour_menu, hold, moved, param_menu, plain};
-use super::super::{finish_drag, midi_learn_button};
+use super::super::{finish_drag, midi_learn_button, missing};
 pub use super::pet_illusion_ui::pet_or_illusion_controls;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
@@ -271,6 +271,7 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
         (&mut top, *image_peak),
         (&mut look, picture),
     );
+    picture_steps(ui, missing::in_show(editor), &mut show, &mut look.frame);
     let col_moved = c
         .iter()
         .zip(color.iter())
@@ -323,6 +324,25 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
         finish_drag(editor, r);
     }
     super::text_places_ui::offer(ui, editor, id, 36);
+}
+
+/// What the controls above wait for, one step at a time: the pictures, then their frame.
+fn picture_steps(ui: &mut egui::Ui, refused: Option<&str>, show: &mut bool, frame: &mut bool) {
+    const SHOW: (&str, &str, &str) = (
+        "Notification pictures are off.",
+        "Show pictures",
+        "Ticks Show notification pictures above.",
+    );
+    const FRAME: (&str, &str, &str) = (
+        "The pictures have no frame.",
+        "Frame the pictures",
+        "Ticks Frame notification pictures above.",
+    );
+    if !*show {
+        *show = missing::fix_unless(ui, refused, SHOW, "set how they look");
+    } else if !*frame {
+        *frame = missing::fix_unless(ui, refused, FRAME, "choose the frame's colour");
+    }
 }
 
 /// A banner picture's brightness and size (greyed out while pictures are off), each with the
