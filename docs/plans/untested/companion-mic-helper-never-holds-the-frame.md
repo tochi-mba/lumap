@@ -97,3 +97,21 @@ Watch: the pages need `cargo xtask docs`; `stand_in_process` must run as a child
 Windows too.
 
 Verdict: ready for the lane, with doubts (the new behaviour above is read once more; muting on Windows is tried on the rig)
+
+## Third reading (the lead, who wrote none of it; no behaviour added)
+
+Read `09fce386` line by line, because the second reader had to write behaviour here.
+
+- `fault()` is a standing answer: "did not close" for as long as the ended helper is still
+  there, else "stopped answering" while given up. The card's line is set every frame it stands,
+  after the muted branch has cleared it, so a muted card still says it.
+- The status line is written only when the answer changes, and the card's line is cleared when
+  it changes to none.
+- `ending` is no longer forgotten after the patience, and `start_if_needed` returns while it is
+  set, so no second helper starts beside a stuck one.
+- No caller of the old `take_fault` is left.
+
+Not confirmed by reading: a helper that never goes keeps the microphone unusable until lumap is
+closed; that is the safe side and is what the line says.
+
+Verdict: ready for the lane, with doubts (muting on Windows is only seen on the rig)
