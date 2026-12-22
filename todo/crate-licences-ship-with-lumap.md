@@ -31,7 +31,7 @@ not under its name.
 - Keep it: say yes here, and delete this file. No code changes.
 - Make it strict (what the task first asked): copy each project's own licence file, at the commit in the
   crate's `.cargo_vcs_info.json`, into a small table in xtask with where it came from; a crate with no
-  file and no entry fails with its name. A test proves that, and that egui's own copyright line is in
+  file and no entry fails with its name. A test proves that, and that profiling's own copyright line is in
   the file. The cost: a new crate, or a new version that changes its licence, needs a look.
 
 Done looks like: the choice is made, the code and its test match it, the Windows installer job is
