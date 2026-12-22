@@ -47,3 +47,45 @@ it still fits without them.
 ## Changelog line
 
 An extra camera's lens bend is now checked against the straight edges in its own photo, as the main camera's is.
+
+## Second reading
+
+2026-12-22, by a reader who did not write it. Nothing was compiled.
+
+Checked against the source:
+
+- The call: `fit_from_scan_with_photo(&Correspondence, Option<&Gray>)` is public, `scan.white` is
+  a `Gray` still owned at that point (it moves into `AuxScanView` later), and it is the size of
+  the map. The white is the one put at one exposure with the black, which moves no edge.
+- The test's names, imports, types and visibility: `Vec2`, `LensDistortion`'s public fields and
+  `identity`, `LensSource` (`Debug`, `PartialEq`), `LensInfo` (`Copy`), `CameraSlot`'s fields. The
+  casts are allowed by the workspace lints, `unwrap` by the test module.
+- The new test fails without the change: the lens is then dropped as no bend and
+  `side.stats.lens.unwrap()` panics. The older test keeps its meaning: its 16 px photo is under
+  the 32 px the edge fit needs.
+- No held file, no new dependency, and not a "never written-first" kind.
+
+The writer's doubts, worked through with a throwaway Python copy of the lens, blur, Canny, edge
+chain, edge fit, sub-pixel reader and flat fit (a copy, so not proof of the Rust):
+
+- All 128 x 128 lit pixels read exactly the projector pixel they would with no bend. Every pattern
+  is as bright as its inverse here, so the exposure gains start, and stay, at 1.
+- The flat fit gets 36 grid points (6 by 6), over the 24 it needs. Its misfit with no bend is 0
+  px, so no bend can gain the 0.12 px it asks for: the light alone gives `Identity`, k1 = 0. That
+  held for all eight blur levels the reader may pick, not only the sharpest.
+- The edge fit keeps four chains (the board's sides, 286 to 532 points); the lit square's sides are
+  125 px, under the 150 it needs. It gives k1 = 0.0300 with error 0.0003, so `from` is `Edges`, and
+  the 0.005 the test allows has room.
+
+Status `open` is right: `todo.py claim` refuses a `later` task and `todo/README.md` (rule 7) says to
+set it back when it is wanted. The to-do's own text still says it is parked; that goes when the lane
+deletes the file. If this change is sent back or dropped, set it to `later` again.
+
+For the lane:
+
+- The exposure solver was reasoned through, not copied. If the `Edges` assert fails, print
+  `scan.exposure.gains` first: they should all be 1.
+- Run `cargo xtask docs` for `docs/rig/scan-details.md`, and add the changelog line above.
+- Not confirmed: the time the edge fit adds per extra camera on a 1080p photo, and a real rig.
+
+Verdict: ready for the lane
