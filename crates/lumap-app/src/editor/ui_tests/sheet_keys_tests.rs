@@ -9,7 +9,8 @@ use super::*;
 use crate::editor::panels::shell::Workspace;
 
 /// With the sheet headed `title` open: Delete, Space, B, M and R change nothing behind it, and
-/// Escape closes it, leaving the show as it was.
+/// Escape closes it, leaving the show as it was. A sheet that gives its safe button the keyboard
+/// is not sent Space, which would press that button.
 pub(in crate::editor) fn holds_the_keys_and_closes_on_escape(
     h: &mut Harness<'static, LumapApp>,
     title: &str,
@@ -32,6 +33,9 @@ pub(in crate::editor) fn holds_the_keys_and_closes_on_escape(
     let before = h.state().editor.project.clone();
     let recording = h.state().editor.status.clone();
     for key in [Key::Delete, Key::Space, Key::B, Key::M, Key::R] {
+        if key == Key::Space && h.ctx.memory(|m| m.focused().is_some()) {
+            continue;
+        }
         h.key_press(key);
         settle(h);
     }
@@ -155,7 +159,7 @@ fn c_keeps_the_look_as_a_cue_in_perform_and_nowhere_else() {
     settle(&mut h);
     assert_eq!(cues(&h), 0);
 
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     assert!(h.query_by_label("Keep look").is_some(), "the hint");
     h.state_mut().panels.cue_name = "opening".into();
     h.key_press(Key::C);

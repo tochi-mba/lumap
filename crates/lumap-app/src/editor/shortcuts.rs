@@ -153,20 +153,6 @@ impl LumapApp {
         panels::steps::game_kit::film_kit::close(ctx);
     }
 
-    /// GO and Blackout with a dialog over the editor, in a live show only: whatever
-    /// the laptop's screen asks, the wall can go dark and the show can go on. The dialog stays
-    /// open and unanswered. `k` holds neither key while a text field has the keyboard.
-    fn live_keys_under_a_dialog(&mut self, k: Shortcuts) {
-        if k.go {
-            let clock = self.editor.sources.time();
-            self.editor.cue_go_with_countdown(None, clock);
-        }
-        if k.blackout {
-            let clock = self.editor.sources.time();
-            self.editor.toggle_blackout(clock);
-        }
-    }
-
     #[allow(clippy::too_many_lines)]
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
@@ -234,7 +220,18 @@ impl LumapApp {
         }
         // A sheet closes itself on Escape, as its Cancel does: the key is left for it.
         let sheet = self.sheet_open(ctx);
-        let k = ctx.input_mut(|i| read_keys(i, typing, game_active, sheet));
+        let mut k = ctx.input_mut(|i| read_keys(i, typing, game_active, sheet));
+        if self.editor.show_mode {
+            // Before every way out below: whatever is open, asked or focused, the wall can go
+            // dark. `typing` is true of a focused button and a number box too.
+            if typing {
+                k.blackout = ctx.input_mut(take_blackout);
+            }
+            if std::mem::take(&mut k.blackout) {
+                let clock = self.editor.sources.time();
+                self.editor.toggle_blackout(clock);
+            }
+        }
         let paste = ctx.input(|i| self.files.paste_keys.heard(i, now));
         let live = self.editor.show_mode;
         let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
@@ -394,14 +391,17 @@ impl LumapApp {
             return;
         }
         let modal_open = active_modal.is_some();
-        if modal_open && live {
-            self.live_keys_under_a_dialog(k);
+        if modal_open && live && k.go {
+            // The show goes on under the dialog, which stays open and unanswered.
+            let clock = self.editor.sources.time();
+            self.editor.cue_go_with_countdown(None, clock);
         }
-        if self.panels.home {
+        // A show started from a phone while the start page was up is on the screen in its place.
+        if self.panels.home && !live {
             if k.escape && !modal_open {
                 self.editor.exit_tool_stage();
             }
-            if !live && !modal_open {
+            if !modal_open {
                 if k.open {
                     self.open_dialog();
                 }
@@ -769,6 +769,15 @@ pub(super) fn consume_press(
     fresh
 }
 
+/// Blackout in a live show, also while a box or a button has the keyboard. The letter goes with
+/// it: the boxes a live show has take numbers.
+pub(super) fn take_blackout(i: &mut egui::InputState) -> bool {
+    let pressed = consume_press(i, egui::Modifiers::NONE, egui::Key::B);
+    i.events
+        .retain(|e| !matches!(e, egui::Event::Text(t) if t.eq_ignore_ascii_case("b")));
+    pressed
+}
+
 /// Space in a projector window: GO belongs to a running show. While the show is being made it is
 /// nobody's key there.
 pub(super) fn projector_go(i: &mut egui::InputState, live: bool) -> bool {
@@ -859,9 +868,10 @@ mod tests {
                 ..Default::default()
             };
             let mut went = Vec::new();
-            let _ = ctx.run_ui(input, |ui| {
+            let mut output = ctx.run_ui(input, |ui| {
                 went.push(ui.ctx().input_mut(|i| projector_go(i, live)));
             });
+            output.textures_delta.clear();
             assert_eq!(went.first(), Some(&live));
         }
     }

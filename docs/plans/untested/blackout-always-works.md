@@ -53,7 +53,116 @@ cargo clippy -p lumap-app -p lumap-core -p lumap-session --all-features --all-ta
 
 ## Left on the to-do
 
-- B in a focused text box stays a letter, live too.
+- B in a focused text box is a letter outside a live show. Live it is Blackout (second reading).
 - With a built-in game running, Space launches the game and is not GO, as before.
 - Enter, first focus, focus on close, Tab and the announced title of the seven sheets.
-- CLAUDE.md says `lumap new` writes the same file as the example; it now adds `go_guard = 0.3`.
+- The example show has `go_guard = 0.3` too now, as `lumap new` writes it (second reading).
+
+## Second reading 2026-12-22
+
+Read only: nothing was built or run except `rustfmt --check` on the files touched. egui, egui-winit
+and egui_kittest 0.37.0 were read in the cargo registry for what the keys really do.
+
+### Found and fixed
+
+1. **B was dead live whenever anything had the keyboard, a button included.** `typing` is
+   `egui_wants_keyboard_input()`, which is true of any focused widget. Ways to get there live: Tab;
+   the number beside *Master*, *Music level* and *Ambient level* once clicked; *End the party now?*,
+   which gives *Not yet* the keyboard; and closing Help, which gives focus back to the box that had
+   it last. B is now read first in a live show, before every early return, and its letter is not
+   typed. No box for words was found on the live console, only numbers.
+2. **B, GO and Escape were dead live while `panels.home` was set.** Nothing in
+   `enter_show_mode` or `Command::GoLive` clears it, so a show started from outside with the start
+   page up drew the live console and took the start page's keys. That branch is now `home && !live`.
+3. **B did nothing with the detached Practice wall window in front** (`wall_sim.rs`). It does live.
+4. Three sheet tests would have failed: the delete question, the unused scans and the earlier
+   versions focus their safe button, so the helper's Space pressed it and closed the sheet. The
+   helper leaves Space out when something is focused.
+5. The `C` test looked for *Cue name* in the Storyboard, which has none: it opens the cue list.
+6. The projector Space test dropped a `TexturesDelta` that was not cleared, which panics in debug.
+7. The example show has `go_guard = 0.3`. Two tests added in `live_safety_tests.rs` for 1 and 2.
+   Nothing tests 3.
+
+### The questions, one by one
+
+1. B live: a dialog, a menu, a drag, a projector window in front, a running game and hands
+   switched off do not stop it, by reading. A relaunched show goes live before its first frame and
+   takes the same path; whether Windows gives the new window focus cannot be read. Still not
+   reachable: another program or a native file window in front (*Open a setlist* opens one live).
+   The guide says so.
+2. Twice from one press: there is no latch of lumap's own. egui sets `repeat` from its set of keys
+   that are down, for each window. Two windows never get the same key event. Two ways remain: a key
+   that bounces, and B held while the focus moves to another lumap window, whose first repeat
+   counts as a press there.
+3. Stuck: egui clears that set when a window loses focus, minimising included, and a dialog inside
+   the window does not take key-ups away. A key-up lost with the focus kept (a macro tool that sends
+   only key-downs) would leave B dead until its next key-up or a change of focus, not a restart.
+4. Editor UI on the projector, or focus taken from it: nothing in the diff draws in an output window
+   or sends a focus command.
+5. GO: once for each press, and the guard holds a second within its time. With a box or button
+   focused Space is not GO: it types, or presses that button, which can be a destructive one if
+   somebody tabbed to it. With nothing focused, Space behind *A show is running* is GO and answers
+   nothing. With a game running Space is the game's.
+6. The guard: `#[serde(default)]` is 0 and `Project::default()` is still 0, so an old file keeps
+   none and saves none. 0.3 is written by `Project::new_show`, the starting demo and `lumap new`.
+7. The owner's decisions: this change contradicts none and carries out none. The code still differs
+   from D3 in ways that were there before: M switches only the ambient sound and saves it in the
+   show, Blackout takes the music down (`sync_music_mute`), and R restarts a game at once.
+9. The two doubted tests: the editor reads its keys before the embedded projector windows are drawn,
+   so B and Escape reach it. The phone request matches the ones in `lumap-control`'s `web/tests.rs`;
+   its Host header is now the real address. The other new tests send keys through `LumapApp::frame`,
+   except the projector Space test, which calls `projector_go` alone, so no test proves
+   `outputs.rs` calls it. *B in a text box is a letter* passes without the change: it is a guard.
+
+### To decide: a key that bounces
+
+Recommended, not written: B always darkens at once, and a B that would bring the light back is
+ignored for 0.3 s after the wall went dark by a key. A bounce, or a held key that changes window,
+then ends dark. The price is that a person who blacks out by mistake waits 0.3 s to undo it. A
+hold-off in both directions is worse: it could refuse the press that darkens. It needs one
+time kept on the editor, set and read by `shortcuts.rs`, `outputs.rs` and `wall_sim.rs`.
+
+### Escape: how this joins the uncommitted change in the main checkout
+
+That change puts "an open menu or list closes first" at the top of `if k.escape`. Keep both blocks,
+this branch's first:
+
+```rust
+        if sheet {
+            // Nothing behind a sheet answers a key: Delete, Space, R and M are for the sheet or
+            // for nobody.
+            return;
+        }
+        if k.escape {
+            // An open menu or list is on top of everything else. `read_keys` took the key, so
+            // egui never sees it and would leave the menu open.
+            if egui::Popup::is_any_open(ctx) {
+                egui::Popup::close_all(ctx);
+                return;
+            }
+            if panels::dialogs::help_topics::is_sheet_open(ctx) {
+                // ... unchanged from here
+```
+
+The order a person sees is still menu, sheet, dialog, show. With a sheet open `read_keys` leaves
+Escape alone, so egui closes a list inside the sheet itself, and `Modal::should_close` refuses while
+a popup is open; the next Escape closes the sheet. The live Blackout block stays above both, so a
+menu closing in the same frame cannot swallow B. In a live show an Escape that closes a menu does
+not count towards the two that leave.
+
+### For the lane
+
+Run first, then the longer command above:
+
+```
+cargo check -p lumap-app --all-features --all-targets
+WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features --no-fail-fast -E 'test(/live_safety|sheet_keys|live_space_b|shortcut|projector_window|hold_the_keys|holds_the_keys|film_kit/)'
+cargo xtask docs
+```
+
+`cargo xtask docs` is needed: the Markdown changed and `site/docs` was not made again.
+
+Most likely to fail to compile: `consume_press` in `shortcuts.rs` (the pattern inside `retain`);
+`super::shortcuts::take_blackout` passed to `ui.input_mut` in `wall_sim.rs`; the `press` alias
+inside the closure in `outputs.rs`. Most likely to fail when run: the number box test, which finds
+the box as a `SpinButton` called *Master*.

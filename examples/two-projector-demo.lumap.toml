@@ -2,6 +2,7 @@ schema_version = 1
 name = "Two projector demo"
 blackout = false
 master = 1.0
+go_guard = 0.3
 
 [[sources]]
 id = "grid"

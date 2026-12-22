@@ -40,9 +40,11 @@ again. The show does not stop to wait for it. See
 [Content that cannot be shown](../design/media.md#content-that-cannot-be-shown).
 
 In a live show `B` always turns the wall black and `B` again brings the light back, whatever is on
-the laptop's screen: a question, the list of keys, an error. The question stays open and is not
-answered. `Space` is GO there too. Only a text box you are typing in keeps the keys: click away
-from it first. A key held down counts once, so a held `B` cannot flash the wall.
+the laptop's screen: a question, the list of keys, an error, a box you are typing a number in. The
+question stays open and is not answered. `Space` is GO there too, unless a box or a button has the
+keyboard: click away from it first. A key held down counts once, so a held `B` cannot flash the
+wall. The keys need a lumap window in front: click one first if another program, or a window for
+choosing a file, is over it.
 
 What is locked: everything else. The *GO guard* says *Locked while the show is live*, the health
 pills are no longer buttons, the Layers tab, the Show and Control tabs and the workspaces are

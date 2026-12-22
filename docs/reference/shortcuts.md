@@ -72,7 +72,7 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 
 ## While you type
 
-While a text field has the keyboard, keys go to the field: `Space`, `B`, `Delete`, the arrows and `Ctrl+Z` edit the text. These still act: `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+O`, `Ctrl+N`, `Ctrl+K`, `Ctrl+1-5`, `Ctrl+Shift+D`, `Ctrl+Shift+M`. Click away from the field to use the others.
+While a text field has the keyboard, keys go to the field: `Space`, `B`, `Delete`, the arrows and `Ctrl+Z` edit the text. These still act: `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+O`, `Ctrl+N`, `Ctrl+K`, `Ctrl+1-5`, `Ctrl+Shift+D`, `Ctrl+Shift+M`. Click away from the field to use the others. In a live show `B` is always Blackout, in a box too.
 
 ## While a question is open
 

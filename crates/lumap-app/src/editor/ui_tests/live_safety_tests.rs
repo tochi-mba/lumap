@@ -183,6 +183,55 @@ fn blackout_works_in_a_live_show_with_a_question_open_and_does_not_answer_it() {
 }
 
 #[test]
+fn blackout_works_live_while_a_button_or_a_number_box_has_the_keyboard() {
+    let _settings = settings_guard();
+    let mut h = live_with_three_cues();
+    h.get_by_label("Unlock editor").focus();
+    settle(&mut h);
+    assert!(h.ctx.egui_wants_keyboard_input());
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(h.state().editor.project.blackout, "a focused button");
+
+    // The number beside a slider is a box once it is clicked.
+    let master = h.state().editor.project.master;
+    let number = h
+        .query_all_by_role_and_label(Role::SpinButton, "Master")
+        .next()
+        .map(|n| n.rect().center())
+        .unwrap();
+    click_at(&mut h, number);
+    assert!(h.ctx.egui_wants_keyboard_input());
+    h.event(egui::Event::Text("b".into()));
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(!h.state().editor.project.blackout, "a number box");
+    assert_eq!(h.state().editor.project.master, master);
+}
+
+#[test]
+fn blackout_go_and_escape_work_in_a_show_started_while_the_start_page_was_up() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.store_cue("one", 0.0);
+    h.state_mut().panels.home = true;
+    settle(&mut h);
+    // As a phone's Go live does it.
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(h.state().editor.project.blackout);
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert_eq!(h.state().editor.cues.current, Some(0));
+    h.key_press(Key::Escape);
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().editor.show_mode, "Escape twice leaves");
+}
+
+#[test]
 fn a_dialog_holds_blackout_and_go_while_the_show_is_not_live() {
     // The rule is the live show's: while a show is being made, a dialog keeps every key.
     let _settings = settings_guard();
@@ -265,7 +314,7 @@ fn osc_and_the_phone_black_the_wall_out_with_the_help_sheet_open() {
     let body = r#"{"address":"/show/blackout","value":true}"#;
     write!(
         phone,
-        "POST /api/param HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "POST /api/param HTTP/1.1\r\nHost: {to}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
     .unwrap();
