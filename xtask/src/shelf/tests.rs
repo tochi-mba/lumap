@@ -1,6 +1,8 @@
 use super::*;
 use std::path::PathBuf;
 
+mod thing_page;
+
 /// The first bytes of a JPEG of 1280 by 720: all that is read of one.
 const JPEG: &[u8] = b"\xff\xd8\xff\xc0\x00\x11\x08\x02\xd0\x05\x00";
 /// The first bytes of an MP4 with one track of pictures.
@@ -13,13 +15,19 @@ fn lanterns() -> String {
         r#"name = "Paper <lanterns>"
 kind = "room-effect"
 line = "Lanterns drift up the wall & gather round a lamp."
+about = "Paper lanterns rise slowly. They like the light."
 alt = "Paper lanterns over a dark wall"
 needs = ["lamps", "camera"]
+without = {{ lamps = "They drift by themselves.", camera = "They do not see you." }}
+uses = ["camera"]
+does = ["Gathers round a lamp"]
+settings = ["Colour", "How many"]
 heavy = false
 flashes = false
 made_by = "lumap"
 licence = "CC0-1.0"
 version = 2
+changed = "They rise more slowly."
 needs_lumap = "0.9.10"
 added = "2026-12-20"
 file = "lanterns.toml"
@@ -35,8 +43,10 @@ fn party() -> String {
         r#"name = "Party"
 kind = "show"
 line = "A whole evening."
+about = "Six scenes, one after another."
 alt = "Two doors in colour"
 needs = []
+uses = []
 heavy = true
 flashes = true
 made_by = "Somebody"
@@ -142,7 +152,7 @@ fn an_empty_shelf_says_so_and_offers_nothing_to_look_through() {
 }
 
 #[test]
-fn a_card_says_what_the_thing_is_and_needs_and_links_to_its_file() {
+fn a_card_says_what_the_thing_is_and_needs_and_links_to_its_page() {
     let repo = Repo::filled("cards");
     run(&repo.0, true).unwrap();
     let page = repo.made("index.html");
@@ -153,13 +163,11 @@ fn a_card_says_what_the_thing_is_and_needs_and_links_to_its_file() {
     assert_eq!(cards.len(), 2, "{page}");
     // Newest first.
     let (party, lanterns) = (cards[0], cards[1]);
-    let files = "https://github.com/tochi-mba/lumap/releases/download/shelf/";
-    let link = format!("<h2><a href=\"{files}lanterns-2.toml\">Paper &lt;lanterns&gt;</a></h2>");
     for part in [
-        link.as_str(),
+        "<h2><a href=\"lanterns/\">Paper &lt;lanterns&gt;</a></h2>",
         "drift up the wall &amp; gather",
         "data-kind=\"room-effect\" data-needs=\"lamps camera\"",
-        "<li>Needs a camera</li><li>Needs lamps</li><li>Downloads a file, 1 KB</li>",
+        "<li>Needs a camera</li><li>Needs lamps</li><li>1 KB to download</li>",
         "alt=\"Paper lanterns over a dark wall\"",
         "data-clip=\"lanterns/clip.mp4\"",
         "Made by lumap. Version 2. <a href=\"https://creativecommons.org/publicdomain/zero/1.0/\">",
@@ -167,10 +175,9 @@ fn a_card_says_what_the_thing_is_and_needs_and_links_to_its_file() {
         assert!(lanterns.contains(part), "{part} is not in {lanterns}");
     }
     assert!(!lanterns.contains("flashes") && !lanterns.contains("How this was made"));
-    let link = format!("{files}party-1.lumap.toml");
     for part in [
-        link.as_str(),
-        "This one flashes",
+        "<h2><a href=\"party/\">Party</a></h2>",
+        "</svg>This one flashes</li>",
         "Works with only a projector",
         "Heavy: a slow computer runs it smaller",
         "data-picked=\"yes\" data-flashes=\"yes\"",
@@ -202,6 +209,10 @@ fn the_index_has_what_lumap_needs_to_fetch_and_check_a_file() {
         "https://github.com/tochi-mba/lumap/releases/download/shelf/party-1.lumap.toml"
     );
     assert_eq!(
+        party["page"],
+        "https://tochi-mba.github.io/lumap/shelf/party/"
+    );
+    assert_eq!(
         party["clip"],
         "https://tochi-mba.github.io/lumap/shelf/party/clip.mp4"
     );
@@ -230,6 +241,11 @@ fn a_thing_that_leaves_something_out_is_not_listed() {
     for (line, field) in [
         ("licence = \"CC0-1.0\"\n", "licence"),
         ("needs = [\"lamps\", \"camera\"]\n", "needs"),
+        ("uses = [\"camera\"]\n", "uses"),
+        (
+            "about = \"Paper lanterns rise slowly. They like the light.\"\n",
+            "about",
+        ),
         ("flashes = false\n", "flashes"),
         ("heavy = false\n", "heavy"),
     ] {

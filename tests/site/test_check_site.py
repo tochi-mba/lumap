@@ -131,6 +131,21 @@ class CheckSiteTests(unittest.TestCase):
             with self.subTest(message=message):
                 self.assertEqual([f"index.html: {message}"], self.index_problems(html))
 
+    def test_a_film_and_its_still_have_to_be_there_and_wait_for_a_press(self) -> None:
+        film = '<video src="mark.svg" poster="mark.svg" controls muted loop></video>'
+        page = GOOD.replace("</h1>", "</h1>" + film)
+        self.assertEqual([], self.index_problems(page))
+        starts = "film(s) start by themselves; the visitor has to press play."
+        cases = {
+            "asset 'gone.mp4' is referenced but missing.": page.replace('video src="mark.svg"', 'video src="gone.mp4"'),
+            "asset 'gone.jpg' is referenced but missing.": page.replace('poster="mark.svg"', 'poster="gone.jpg"'),
+            "asset 'gone.webm' is referenced but missing.": page.replace("</video>", '<source src="gone.webm"></video>'),
+            f"1 {starts}": page.replace("controls", "controls autoplay"),
+        }
+        for message, html in cases.items():
+            with self.subTest(message=message):
+                self.assertEqual([f"index.html: {message}"], self.index_problems(html))
+
     def test_unsafe_new_tabs_insecure_links_and_foreign_owners_are_named(self) -> None:
         blank = GOOD.replace('<a href="./">', '<a href="https://github.com/tochi-mba/lumap" target="_blank">')
         self.assertIn("index.html: the new-tab link to 'https://github.com/tochi-mba/lumap' lacks rel=\"noopener\".", self.index_problems(blank))

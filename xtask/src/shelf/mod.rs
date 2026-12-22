@@ -1,7 +1,7 @@
 //! `cargo xtask shelf`: the website's Shelf, made from the things in `shelf/`.
 //!
 //! GitHub Pages has no build step, so what this writes under `site/shelf/` is committed: the
-//! page, each thing's still and film, a sitemap of its own (the docs make the other one), and
+//! page, a page for each thing with its still and film, a sitemap of its own (the docs make the other one), and
 //! `index.json`, the same list for lumap to read. `cargo xtask check-shelf` (part of
 //! `cargo xtask ci`) makes the same files in memory and fails when one on disk differs or a
 //! thing is not fit to be listed. Everything in `site/shelf/` is made; the script and the
@@ -10,10 +10,12 @@
 mod page;
 mod sha256;
 mod thing;
+mod thing_page;
 
 use crate::site_docs::{version, ADDRESS};
 use anyhow::{bail, Context as _};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 use thing::Listed;
 
@@ -40,8 +42,11 @@ struct Entry<'a> {
     words: &'a [String],
     picked: bool,
     remix: bool,
+    page: String,
     poster: String,
-    clip: String,
+    /// Left out for a thing that does not move.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    clip: Option<String>,
     file: String,
     size: usize,
     sha256: &'a str,
@@ -66,8 +71,9 @@ fn entry(listed: &Listed) -> Entry<'_> {
         words: &thing.words,
         picked: thing.picked,
         remix: thing.remix,
+        page: thing_page::address(&listed.id),
         poster: format!("{ADDRESS}shelf/{poster}"),
-        clip: format!("{ADDRESS}shelf/{clip}"),
+        clip: (!thing.still).then(|| format!("{ADDRESS}shelf/{clip}")),
         file,
         size: listed.size,
         sha256: &thing.sha256,
@@ -83,10 +89,15 @@ fn index(things: &[Listed]) -> serde_json::Result<String> {
     ))
 }
 
-fn sitemap() -> String {
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n  <url><loc>{ADDRESS}shelf/</loc></url>\n</urlset>\n"
-    )
+/// The Shelf's page and the page of each of `ids`.
+fn sitemap<'a>(ids: impl Iterator<Item = &'a str>) -> String {
+    let mut out = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n  <url><loc>{ADDRESS}shelf/</loc></url>\n"
+    );
+    for id in ids {
+        let _ = writeln!(out, "  <url><loc>{}</loc></url>", thing_page::address(id));
+    }
+    out + "</urlset>\n"
 }
 
 /// Everything in `site/shelf/`, by its path from there. Fails when a thing is not fit to be
@@ -95,18 +106,34 @@ fn build(root: &Path) -> anyhow::Result<BTreeMap<String, Vec<u8>>> {
     let cargo =
         std::fs::read_to_string(root.join("Cargo.toml")).context("reading the root Cargo.toml")?;
     let lumap = version::of_workspace(&cargo).context("no version in the root Cargo.toml")?;
-    let (things, problems) = thing::all(root, lumap)?;
+    let thing::Shelf {
+        things,
+        removed,
+        problems,
+    } = thing::all(root, lumap)?;
     if !problems.is_empty() {
         bail!("the Shelf cannot be made:\n{}", problems.join("\n"));
     }
+    let ids = things.iter().map(|t| t.id.as_str());
+    let ids = ids.chain(removed.iter().map(|r| r.id.as_str()));
     let mut out = BTreeMap::from([
         ("index.html".to_string(), page::page(&things).into_bytes()),
         ("index.json".to_string(), index(&things)?.into_bytes()),
-        ("sitemap.xml".to_string(), sitemap().into_bytes()),
+        ("sitemap.xml".to_string(), sitemap(ids).into_bytes()),
     ]);
+    for listed in &things {
+        let page = thing_page::page(listed, &things);
+        out.insert(format!("{}/index.html", listed.id), page.into_bytes());
+    }
+    for gone in &removed {
+        let page = thing_page::removed(gone);
+        out.insert(format!("{}/index.html", gone.id), page.into_bytes());
+    }
     for listed in things {
         out.insert(format!("{}/{}", listed.id, thing::POSTER), listed.poster);
-        out.insert(format!("{}/{}", listed.id, thing::CLIP), listed.clip);
+        if !listed.thing.still {
+            out.insert(format!("{}/{}", listed.id, thing::CLIP), listed.clip);
+        }
     }
     Ok(out)
 }

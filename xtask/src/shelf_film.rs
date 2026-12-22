@@ -29,7 +29,17 @@ pub fn command() -> Command {
 
 /// What is wrong with the film in the thing's folder `home`, if anything.
 fn wrong(home: &Path) -> anyhow::Result<Option<String>> {
+    let thing: toml::Table = toml::from_str(&std::fs::read_to_string(home.join("thing.toml"))?)?;
+    // A thing that was taken down keeps only its words, and one that does not move has a still and
+    // no film (docs/developers/shelf.md).
+    if thing.contains_key("removed") {
+        return Ok(None);
+    }
+    let still = thing.get("still").and_then(toml::Value::as_bool) == Some(true);
     for (file, most) in HEAVIEST {
+        if still && file == "clip.mp4" {
+            continue;
+        }
         match std::fs::metadata(home.join(file)) {
             Err(_) => return Ok(Some(format!("has no {file}"))),
             Ok(m) if m.len() > most => {
@@ -38,7 +48,9 @@ fn wrong(home: &Path) -> anyhow::Result<Option<String>> {
             Ok(_) => {}
         }
     }
-    let thing: toml::Table = toml::from_str(&std::fs::read_to_string(home.join("thing.toml"))?)?;
+    if still {
+        return Ok(None);
+    }
     let Some(version) = thing.get("version") else {
         return Ok(Some("thing.toml has no version".into()));
     };
@@ -108,7 +120,7 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         let put = |file: &str, bytes: &[u8]| std::fs::write(home.join(file), bytes).unwrap();
         let said = || stale(&root.join("shelf")).unwrap().join("\n");
-        put("thing.toml", b"name = \"Glow\"\nversion = \"1.0\"\n");
+        put("thing.toml", b"name = \"Glow\"\nversion = 1\n");
         assert_eq!(said(), "glow: has no clip.mp4");
         put("clip.mp4", b"film");
         assert_eq!(said(), "glow: has no poster.jpg");
@@ -116,17 +128,35 @@ mod tests {
         assert_eq!(said(), "glow: poster.jpg is over 80 KB");
         put("poster.jpg", b"still");
         assert_eq!(said(), "glow: has no film.json");
-        put("film.json", br#"{"version": "1.0", "seconds": 2.0}"#);
+        put("film.json", br#"{"version": "1", "seconds": 2.0}"#);
         assert_eq!(said(), "glow: its film is not 6 to 12 seconds");
-        put("film.json", br#"{"version": "1.0", "seconds": 8.0}"#);
+        put("film.json", br#"{"version": "1", "seconds": 8.0}"#);
         assert_eq!(said(), "");
         assert!(check(&root).is_ok());
-        put("thing.toml", b"name = \"Glow\"\nversion = \"1.1\"\n");
-        assert_eq!(said(), "glow: is version 1.1, its film is of 1.0");
+        put("thing.toml", b"name = \"Glow\"\nversion = 2\n");
+        assert_eq!(said(), "glow: is version 2, its film is of 1");
         assert!(check(&root).is_err());
-        // A version written as a number is the same version.
-        put("thing.toml", b"version = 2\n");
         put("film.json", br#"{"version": "2", "seconds": 8.0}"#);
+        assert_eq!(said(), "");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The two that `cargo xtask check-shelf` lets have no film.
+    #[test]
+    fn a_thing_that_does_not_move_or_was_taken_down_needs_no_film() {
+        let root = std::env::temp_dir().join(format!("xtask-shelf-still-{}", std::process::id()));
+        let home = root.join("shelf").join("glow");
+        std::fs::create_dir_all(&home).unwrap();
+        let put = |file: &str, bytes: &[u8]| std::fs::write(home.join(file), bytes).unwrap();
+        let said = || stale(&root.join("shelf")).unwrap().join("\n");
+        put("thing.toml", b"version = 1\nstill = true\n");
+        assert_eq!(said(), "glow: has no poster.jpg");
+        put("poster.jpg", b"still");
+        assert_eq!(said(), "");
+        put("thing.toml", b"version = 1\nstill = false\n");
+        assert_eq!(said(), "glow: has no clip.mp4");
+        std::fs::remove_file(home.join("poster.jpg")).unwrap();
+        put("thing.toml", b"name = \"Glow\"\nremoved = \"2026-12-22\"\n");
         assert_eq!(said(), "");
         std::fs::remove_dir_all(&root).unwrap();
     }
