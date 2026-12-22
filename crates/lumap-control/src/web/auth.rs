@@ -303,17 +303,22 @@ impl RemoteAuth {
             .clone()
     }
 
-    /// `Set-Cookie` header value pinning an `HttpOnly; SameSite=Strict` session cookie.
+    /// `Set-Cookie` header value pinning an `HttpOnly; SameSite=Lax` session cookie.
     #[must_use]
     pub fn set_session_cookie_header(&self) -> String {
         self.session_cookie_for(RemoteRole::Full)
     }
 
     /// `Set-Cookie` header value for a session that holds `role` and no more.
+    ///
+    /// `Lax`, not `Strict`: when a phone follows a lumap link from another site, `Strict` hides
+    /// the cookie it already has, so a guest link there would replace the owner's. `Lax` shows
+    /// it on a followed link only, which is a GET and changes nothing; another site's POST,
+    /// frame or script still goes without it, and `post_allowed` refuses its origin.
     #[must_use]
     pub fn session_cookie_for(&self, role: RemoteRole) -> String {
         format!(
-            "{SESSION_COOKIE}={}; Path=/; HttpOnly; SameSite=Strict",
+            "{SESSION_COOKIE}={}; Path=/; HttpOnly; SameSite=Lax",
             self.token_for(role)
         )
     }

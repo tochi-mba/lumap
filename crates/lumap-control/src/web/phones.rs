@@ -786,10 +786,11 @@ pub fn phones_path_in(config_dir: &Path) -> PathBuf {
     config_dir.join("phones.json")
 }
 /// Builds a `Set-Cookie` header value with `Max-Age` persistence (`180` days by default).
+/// `SameSite=Lax` for the reason given at [`super::RemoteAuth::session_cookie_for`].
 #[must_use]
 pub fn persistent_cookie_header(name: &str, token: &str, max_age: u64, secure: bool) -> String {
     let sec = if secure { "; Secure" } else { "" };
-    format!("{name}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{sec}")
+    format!("{name}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{sec}")
 }
 /// Builds the 180-day `lumap_session` cookie header for `token`.
 #[must_use]

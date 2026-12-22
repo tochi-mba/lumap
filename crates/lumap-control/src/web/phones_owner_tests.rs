@@ -16,6 +16,9 @@ mod upload_deadline_tests;
 #[path = "owner_place_tests.rs"]
 mod owner_place_tests;
 
+#[path = "links_tests.rs"]
+mod links_tests;
+
 /// The `name=value` part of a `Set-Cookie` header value.
 fn cookie_pair(set_cookie: &str) -> String {
     format!(

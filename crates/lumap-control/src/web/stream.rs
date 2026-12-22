@@ -22,11 +22,49 @@ pub(super) const HEARTBEAT: Duration = Duration::from_secs(3);
 
 /// Streams served at once. A phone that lost its Wi-Fi leaves one behind until the OS gives
 /// up on it, so this is well above the phones a room has.
-pub(super) const MAX_STREAMS: usize = 24;
+pub(super) const MAX_STREAMS: usize = 28;
 
 /// Of those, the places only the people running the show (the full and show links) may take,
 /// so a room full of guests never leaves the owner's phone without live state.
 pub(super) const KEPT_STREAMS: usize = 4;
+
+/// Of the rest, the places a visitor or a player (the guest and game links) may not take, so
+/// the household's room link is not shut out by a party's guests: it is not one of them.
+pub(super) const ROOM_STREAMS: usize = 4;
+
+/// The streams visitors and players may hold between them.
+pub(super) const GUEST_STREAMS: usize = MAX_STREAMS - KEPT_STREAMS - ROOM_STREAMS;
+
+/// What a phone past its limit is told, in the stream's own words or in the refusal's.
+pub(super) const ROOM_FULL: &str = "The room is full - try again in a moment";
+
+/// What a page that asked for an event stream gets when there is no place for it: one `full`
+/// event on a stream that ends at once. A page can read that; it cannot read a 503, which its
+/// browser only reports as a link that failed, so it would say "Reconnecting..." for ever.
+const FULL_STREAM: &str = "retry: 5000\nevent: full\ndata: {}\n\n";
+
+/// Whose place a stream takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// The full and show links: any place, the kept ones too.
+    Kept,
+    /// The room link: any place but the kept ones.
+    Room,
+    /// The guest and game links: at most [`GUEST_STREAMS`], and never a kept one.
+    Guest,
+}
+
+impl Place {
+    fn of(role: RemoteRole) -> Self {
+        if super::intake::keeps_a_place(role) {
+            Self::Kept
+        } else if role.ends_at_party() {
+            Self::Guest
+        } else {
+            Self::Room
+        }
+    }
+}
 
 /// The response head. The body is chunked so the stream can end cleanly, and the connection
 /// closes with it so a browser never reuses it for a request nobody will answer.
@@ -55,6 +93,8 @@ pub(super) struct Hub {
     changed: Condvar,
     streams: AtomicUsize,
     /// How many of those are from links that may not take a kept place.
+    shared: AtomicUsize,
+    /// How many of those are from visitors and players.
     guests: AtomicUsize,
 }
 
@@ -62,8 +102,8 @@ pub(super) struct Hub {
 pub(super) struct Slot {
     hub: Arc<Hub>,
     id: String,
-    /// True for a link that may not take a kept place: it is counted among the guests too.
-    guest: bool,
+    /// Whose place it is, so the right counts are given back.
+    place: Place,
 }
 
 impl Slot {
@@ -75,10 +115,7 @@ impl Slot {
 impl Drop for Slot {
     fn drop(&mut self) {
         self.hub.lock().done.remove(&self.id);
-        self.hub.streams.fetch_sub(1, Ordering::SeqCst);
-        if self.guest {
-            self.hub.guests.fetch_sub(1, Ordering::SeqCst);
-        }
+        self.hub.give_back(self.place);
     }
 }
 
@@ -94,6 +131,7 @@ impl Hub {
             }),
             changed: Condvar::new(),
             streams: AtomicUsize::new(0),
+            shared: AtomicUsize::new(0),
             guests: AtomicUsize::new(0),
         }
     }
@@ -152,20 +190,30 @@ impl Hub {
 
     /// Takes a place for one more stream from a link for `role`, or `None` when the places
     /// that role may take are all taken. Only the show's own links may take the last
-    /// [`KEPT_STREAMS`].
+    /// [`KEPT_STREAMS`], and visitors and players hold at most [`GUEST_STREAMS`] between them,
+    /// which leaves [`ROOM_STREAMS`] they cannot fill for the room link.
     pub(super) fn claim(self: &Arc<Self>, role: RemoteRole) -> Option<Slot> {
-        // Guests are counted by themselves, so the show's own links holding their kept places
-        // never cost the guests one of theirs.
-        let guest = !super::intake::keeps_a_place(role);
-        if guest && self.guests.fetch_add(1, Ordering::SeqCst) >= MAX_STREAMS - KEPT_STREAMS {
-            self.guests.fetch_sub(1, Ordering::SeqCst);
+        // Each kind is counted by itself, so the show's own links holding their kept places
+        // never cost the others one of theirs.
+        let place = Place::of(role);
+        let taken = |count: &AtomicUsize, most: usize| {
+            let had = count.fetch_add(1, Ordering::SeqCst);
+            if had >= most {
+                count.fetch_sub(1, Ordering::SeqCst);
+            }
+            had < most
+        };
+        if place == Place::Guest && !taken(&self.guests, GUEST_STREAMS) {
             return None;
         }
-        if self.streams.fetch_add(1, Ordering::SeqCst) >= MAX_STREAMS {
-            self.streams.fetch_sub(1, Ordering::SeqCst);
-            if guest {
+        if place != Place::Kept && !taken(&self.shared, MAX_STREAMS - KEPT_STREAMS) {
+            if place == Place::Guest {
                 self.guests.fetch_sub(1, Ordering::SeqCst);
             }
+            return None;
+        }
+        if !taken(&self.streams, MAX_STREAMS) {
+            self.give_back_shared(place);
             return None;
         }
         let mut inner = self.lock();
@@ -176,8 +224,24 @@ impl Hub {
         Some(Slot {
             hub: Arc::clone(self),
             id,
-            guest,
+            place,
         })
+    }
+
+    /// Gives back every count a stream in `place` held.
+    fn give_back(&self, place: Place) {
+        self.streams.fetch_sub(1, Ordering::SeqCst);
+        self.give_back_shared(place);
+    }
+
+    /// Gives back what a stream in `place` held of the shared and the guests' counts.
+    fn give_back_shared(&self, place: Place) {
+        if place != Place::Kept {
+            self.shared.fetch_sub(1, Ordering::SeqCst);
+        }
+        if place == Place::Guest {
+            self.guests.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 
     /// Waits until the state is no longer version `seen`, a targeted `done` arrives, the hub
@@ -431,8 +495,20 @@ pub(super) fn run_stream_guarded<W: Write>(
     }
 }
 
-/// Answers `request` with an event stream on a thread of its own, or with 503 when
-/// [`MAX_STREAMS`] are already open.
+/// True when the request says it reads event streams, as a browser's `EventSource` does.
+fn reads_event_streams(request: &tiny_http::Request) -> bool {
+    request.headers().iter().any(|h| {
+        h.field.equiv("Accept")
+            && h.value
+                .as_str()
+                .to_ascii_lowercase()
+                .contains("text/event-stream")
+    })
+}
+
+/// Answers `request` with an event stream on a thread of its own. When the places its role
+/// may take are all taken, a page is told so in a `full` event it can read ([`FULL_STREAM`])
+/// and anything else gets a 503 that says the same.
 pub(super) fn serve(
     request: tiny_http::Request,
     hub: &Arc<Hub>,
@@ -442,13 +518,25 @@ pub(super) fn serve(
     guard: StreamGuard,
 ) {
     let Some(slot) = hub.claim(role) else {
-        super::send_http_text(
-            request,
-            503,
-            "application/json",
-            r#"{"error":"too many remotes are connected"}"#.into(),
-            None,
-        );
+        if reads_event_streams(&request) {
+            super::send_http_text_opt(
+                request,
+                200,
+                "text/event-stream",
+                FULL_STREAM.into(),
+                None,
+                true,
+            );
+        } else {
+            super::send_http_text_opt(
+                request,
+                503,
+                "application/json",
+                serde_json::json!({ "error": ROOM_FULL }).to_string(),
+                None,
+                true,
+            );
+        }
         return;
     };
     let hub = Arc::clone(hub);
@@ -572,28 +660,60 @@ mod tests {
     }
 
     #[test]
-    fn a_room_full_of_guests_leaves_streams_for_the_show() {
+    fn a_room_full_of_guests_leaves_streams_for_the_show_and_for_the_room() {
         let hub = Arc::new(Hub::new());
-        let mut guests: Vec<Slot> = (0..MAX_STREAMS - KEPT_STREAMS)
-            .map(|_| hub.claim(RemoteRole::Guest).unwrap())
+        let mut guests: Vec<Slot> = (0..GUEST_STREAMS)
+            .map(|i| {
+                let role = if i % 2 == 0 {
+                    RemoteRole::Guest
+                } else {
+                    RemoteRole::Game
+                };
+                hub.claim(role).unwrap()
+            })
             .collect();
         assert!(
             hub.claim(RemoteRole::Guest).is_none(),
-            "a guest took a kept place"
+            "a guest took a place that is not a guest's"
         );
         assert!(hub.claim(RemoteRole::Game).is_none());
-        assert!(hub.claim(RemoteRole::Room).is_none());
+        assert_eq!(hub.streams(), GUEST_STREAMS, "a refusal takes no place");
+        // The room link is not a guest: its places are still there, and only those.
+        let rooms: Vec<Slot> = (0..ROOM_STREAMS)
+            .map(|_| hub.claim(RemoteRole::Room).unwrap())
+            .collect();
+        assert!(
+            hub.claim(RemoteRole::Room).is_none(),
+            "the room link took a kept place"
+        );
         assert_eq!(hub.streams(), MAX_STREAMS - KEPT_STREAMS);
         // The owner's and the show link's places were kept.
-        let owner = hub.claim(RemoteRole::Full).unwrap();
-        let show = hub.claim(RemoteRole::Show).unwrap();
+        let kept: Vec<Slot> = (0..KEPT_STREAMS)
+            .map(|i| {
+                let role = if i % 2 == 0 {
+                    RemoteRole::Full
+                } else {
+                    RemoteRole::Show
+                };
+                hub.claim(role).unwrap()
+            })
+            .collect();
+        assert!(hub.claim(RemoteRole::Full).is_none(), "one too many");
+        assert_eq!(hub.streams(), MAX_STREAMS);
         guests.pop();
         assert!(
             hub.claim(RemoteRole::Guest).is_some(),
             "a freed guest place"
         );
-        drop((owner, show, guests));
+        drop((kept, rooms, guests));
         assert_eq!(hub.streams(), 0);
+        // Every count went back: the room can fill again exactly as before.
+        let again: Vec<Slot> = (0..GUEST_STREAMS)
+            .map(|_| hub.claim(RemoteRole::Guest).unwrap())
+            .collect();
+        assert!(hub.claim(RemoteRole::Guest).is_none());
+        assert!(hub.claim(RemoteRole::Room).is_some());
+        drop(again);
     }
 
     #[test]
