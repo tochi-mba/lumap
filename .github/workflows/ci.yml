@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "To release: type the version in Cargo.toml, such as 0.17.0. Leave empty to only test."
+        description: "To release: type the version exactly as Cargo.toml has it, without a v. Leave empty to only test."
         required: false
         default: ""
         type: string

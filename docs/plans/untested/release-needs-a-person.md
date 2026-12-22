@@ -30,7 +30,7 @@ What the writer ran before it existed, 2026-12-22:
   `release.yml`: both load. `actionlint` is not installed here, so it was not run.
 - The publish step's own script, taken out of `ci.yml` and run with `bash -e` against stand-ins
   for `gh` and `git`: the right version reaches `gh release create` with the installer, the zip,
-  both `.sha256` files and `lumap-Setup.exe`; a wrong version, `v0.17.0`, a value with shell code
+  both `.sha256` files and `lumap-Setup.exe`; a wrong version, the right one with a `v`, a value with shell code
   in it, a version already released, a tag already there, a failed `git ls-remote` and a wrong
   checksum each stop with an error before it.
 
@@ -49,21 +49,22 @@ Nothing in the app; all of it is on GitHub. Once, by the owner:
 To see that a merge publishes nothing: after merging, open **Actions** > **Build lumap** > the run
 on main. **Publish a new version** is skipped, and **Releases** has nothing new.
 
-To release 0.17.0, once it is merged and you want it out:
+To release 0.16.1, once it is merged and you want it out (delete the seven old runs first: see
+"Second reading"):
 
-1. **Actions** > **Build lumap** > **Run workflow**, branch `main`, type `0.17.0`, press **Run
+1. **Actions** > **Build lumap** > **Run workflow**, branch `main`, type `0.16.1`, press **Run
    workflow**.
 2. When the checks are green the run says it is waiting. That is the release waiting for you:
    nothing is public yet. **Review deployments** > tick `release` > **Approve and deploy**, or
    **Reject** to stop it.
-3. **Releases** shows `lumap 0.17.0` with five files, two of them `.sha256`. An installed older
+3. **Releases** shows `lumap 0.16.1` with five files, two of them `.sha256`. An installed older
    lumap then offers the update.
 
 If step 2 does not wait and the release just appears, the reviewer was not set.
 
 ## To check on the real rig
 
-Nothing on the wall. On the show computer: an older installed lumap finds 0.17.0 and updates.
+Nothing on the wall. On the show computer: an older installed lumap finds 0.16.1 and updates.
 
 ## Least sure of
 
@@ -77,7 +78,7 @@ Nothing on the wall. On the show computer: an older installed lumap finds 0.17.0
 - Old runs keep the old workflow. The newest release is 0.15.0 while main says 0.16.0 (its runs
   have been red), so until this is on main a green run there, or a green **re-run** of an old
   one, still publishes 0.16.0 without asking. Do not re-run old runs on main.
-- The website is published by the merge, not by the release: `site/index.html` says 0.17.0 while
+- The website is published by the merge, not by the release: `site/index.html` says the new version while
   the download button still gives the older installer, until the release is out.
 
 ## Left on the to-do
@@ -129,8 +130,9 @@ No assumption was wrong, so the workflow's conditions stay as written.
   release. All old runs that are green now are for released versions or are past the 30 days. Seven
   that are not green are for versions never released: 0.16.0 (runs 50656650101, 50541511603,
   50537749519, 50534076662, 50525118341, 50411812256) and 0.11.0 (49127781261). The old script also
-  passes `--latest`, so one going green after 0.17.0 is out would put the older version on the
-  website's button. The cure is the owner's: delete those seven runs. The last can be re-run until
+  passes `--latest`, so one of the six going green would publish 0.16.0 as the latest, instead of
+  0.16.1 or after it is out, and put the older version on the website's button. The cure is the
+  owner's, before anything else: delete those seven runs. The last can be re-run until
   about 2027-01-19.
 - Until this change is on main, a green push to main still publishes 0.16.0 by itself.
 

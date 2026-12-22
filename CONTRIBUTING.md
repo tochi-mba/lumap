@@ -165,7 +165,7 @@ both, and that it is yours to give.
    version while its download button still gives the older one, so do step 5 soon. Do not push a `vX.Y.Z` tag by hand: the release makes
    it, and refuses a tag that is already there.
 5. When the owner wants the release out: on GitHub, **Actions** > **Build lumap** > **Run
-   workflow**, branch `main`, type the version exactly as `Cargo.toml` has it (`0.17.0`, no `v`),
+   workflow**, branch `main`, type the version exactly as `Cargo.toml` has it (no `v`),
    and press **Run workflow**. With the field empty the run only tests. An agent never starts a
    release by itself.
 6. `ci.yml` runs every check and builds the Windows installer. Then the job **Publish a new

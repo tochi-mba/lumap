@@ -18,7 +18,7 @@ What is left:
 1. The owner's, in the repository's settings (steps in owner-decisions-2026-12-22): make the
    `release` environment with the owner as required reviewer. Then watch one release wait for
    approval, and check the updater finds it and its `.sha256`.
-2. The owner deletes the seven old runs that could still publish by themselves (listed in
+2. Before anything else, the owner deletes the seven old runs that could still publish by themselves (listed in
    owner-decisions-2026-12-22).
 3. Still to write, for the owner to read: a `CODEOWNERS` file for `.github/`, `installer/`,
    `deny.toml`, `Cargo.*`, `CLAUDE.md`, `.claude/` (the owner then turns on code owner review in
@@ -30,6 +30,6 @@ What is left:
 
 - CHANGELOG.md if a person would notice; the page that describes it.
 
-Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D5 decided: the next version is 0.17.0 and its notes go in docs/reference/whats-new/0-17.md; unreleased work moves off the 0.16 page.
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D5 decided: the next version is 0.16.1 (the owner, 2026-12-22; it was to be 0.17.0) and its notes go in docs/reference/whats-new/0-17.md; unreleased work moves off the 0.16 page.
 
 Note (2026-12-22, worktree-agent-a3c8488e257292e80): Written 2026-12-22, not run (cannot be run here): see docs/plans/untested/release-needs-a-person.md
