@@ -52,6 +52,7 @@ pub fn demo_project() -> Project {
                 placement: None,
                 overlay: None,
                 scan: None,
+                display: None,
             },
             Output {
                 id: "right".into(),
@@ -63,6 +64,7 @@ pub fn demo_project() -> Project {
                 placement: None,
                 overlay: None,
                 scan: None,
+                display: None,
             },
         ],
         surfaces: vec![

@@ -292,6 +292,7 @@ impl Editor {
         self.set_phone_store(old.phone_store());
         std::mem::swap(&mut self.input_injector, &mut old.input_injector);
         self.window_remote.adopt(&mut old.window_remote);
+        self.screens.adopt_displays(&mut old.screens);
         self.autosave = old.autosave.clone();
         self.autosave.mark_saved(std::time::Instant::now());
     }

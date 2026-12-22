@@ -2598,6 +2598,10 @@ Wake-name mode
 What it did tonight
 Yes, move it
 Yours until Evening
+# A projector's display after a restart or a change of cables: each answer says what it does
+It is right
+They are right
+Use the whole display
 # Perform: the show's music and moments
 Audio and video sync
 Stay for 10 s

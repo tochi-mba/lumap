@@ -34,6 +34,7 @@ Totals: windows: 40 supported, macos: 27 supported, linux: 27 supported.
 | Cues with crossfades | supported | supported | supported | `cue_cards_store_go_update_rename_reorder_and_delete` |
 | Locked show mode, autosave, crash recovery | supported | supported | supported | `show_mode_locks_edits_and_double_escape_exits` |
 | Render-loop watchdog that relaunches the show | supported | supported | supported | `crates/lumap-session/src/watchdog.rs` |
+| A projector found again as itself after a restart or on another connection, whatever number its display has | supported | planned | planned | `a_projector_keeps_its_own_display_when_the_names_move` |
 | Start with the computer, live: the ambient scene up, projectors on their displays, never waiting for the camera (the Run key on Windows) | supported | planned | planned | `starting_with_the_computer_goes_live_with_the_ambient_scene_and_never_waits_for_the_camera` |
 | Projector settings changed live (soft edges, colour) saved to the show by themselves | supported | supported | supported | `a_soft_edge_set_live_is_in_the_show_file_once_it_settles` |
 | Displays held on while a projector window is open | supported | supported | planned | `holding_runs_the_helper_until_it_is_let_go` |

@@ -1,6 +1,7 @@
 //! The content [`SourceSet`] opens on threads of its own while a show runs, or while one opens
 //! with a window: films (probed by `ffprobe`), photos and picture sequences (decoded whole).
 
+use crate::ambient_post;
 use crate::local_path::is_local as local;
 use crate::mend::{Mending, Opener, Refused};
 use crate::source_set::SourceCore;
@@ -76,14 +77,20 @@ impl SourceCore {
         }
     }
 
-    /// Forgets the pictures in `cache`, which are drawn again, but not the last good picture of
-    /// content that cannot be shown, which would not come back, or of content that is being
-    /// asked for its next one on another thread.
+    /// Forgets the pictures in `cache` that another room light changes, which are drawn again,
+    /// but not the last good picture of content that cannot be shown, which would not come back,
+    /// or of content that is being asked for its next one on another thread.
     pub(crate) fn forget_pictures(&self, cache: &mut HashMap<String, Arc<Frame>>) {
         cache.retain(|id, _| {
-            self.sources
+            let same_in_any_light = self
+                .opened_kinds
                 .get(id)
-                .is_none_or(|s| s.buffer_error().is_some())
+                .is_some_and(|kind| !ambient_post::changes_with_the_light(kind));
+            same_in_any_light
+                || self
+                    .sources
+                    .get(id)
+                    .is_none_or(|s| s.buffer_error().is_some())
         });
     }
 }

@@ -124,6 +124,7 @@ pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
     use crate::editor::state::wall_says::{WallFix, WallTone};
     let says = editor.stage.says.clone();
     if says.line.is_empty() {
+        crate::editor::display_ask::show(ui, editor);
         return;
     }
     let color = match says.tone {
@@ -149,6 +150,7 @@ pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
         }
     }
     last_night_note(ui, editor);
+    crate::editor::display_ask::show(ui, editor);
 }
 
 /// The line about the wall on the start page, which has no canvas to say it above: only while a

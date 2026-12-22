@@ -556,6 +556,7 @@ mod tests {
             placement: None,
             overlay: None,
             scan: None,
+            display: None,
         }
     }
 

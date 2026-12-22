@@ -1,6 +1,6 @@
 //! Projector output configuration, colour adjustments, placement, and calibration overlays.
 
-use super::default_true;
+use super::{default_true, DisplayMark};
 use crate::blend::EdgeBlend;
 use serde::{Deserialize, Serialize};
 
@@ -96,6 +96,10 @@ pub struct Output {
     /// absolute.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scan: Option<String>,
+    /// What is remembered of the display it is on, so it is known again under another name
+    /// ([`Output::display_mark`] is the one that still belongs to the placement).
+    #[serde(default, skip_serializing_if = "super::display_mark::nothing_to_keep")]
+    pub display: Option<DisplayMark>,
 }
 
 /// A calibration pattern drawn over an output while aligning projectors.

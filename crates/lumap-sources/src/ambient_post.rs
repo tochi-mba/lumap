@@ -39,6 +39,13 @@ pub fn adapted(kind: &SourceKind) -> bool {
     )
 }
 
+/// True for content the room light changes at all: the families above, and a clock. A photo, a
+/// film or a pattern looks the same in any light, so a kept picture of one stays good.
+#[must_use]
+pub fn changes_with_the_light(kind: &SourceKind) -> bool {
+    adapted(kind) || matches!(kind, SourceKind::Clock { .. })
+}
+
 /// What one source's last restyle was made from, and what it made.
 pub struct PostMemo {
     raw: Arc<Frame>,

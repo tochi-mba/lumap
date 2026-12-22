@@ -153,7 +153,7 @@ const BATTERY_SCRIPT: &str = "try { \
 
 /// Runs a command and gives what it printed, or `None` when it would not run, failed or took
 /// longer than [`PATIENCE`].
-fn output(program: &str, args: &[&str]) -> Option<String> {
+pub(super) fn output(program: &str, args: &[&str]) -> Option<String> {
     let mut child = super::background(program)
         .args(args)
         .stdin(std::process::Stdio::null())

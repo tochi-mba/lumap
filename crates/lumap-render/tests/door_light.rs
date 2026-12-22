@@ -40,6 +40,7 @@ fn door(top: f64, bottom: f64) -> Project {
         placement: None,
         overlay: None,
         scan: None,
+        display: None,
     });
     p.sources.push(Source {
         id: "white".into(),

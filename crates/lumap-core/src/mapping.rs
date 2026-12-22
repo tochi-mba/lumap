@@ -14,8 +14,8 @@ use crate::blend::EdgeBlend;
 use crate::geom::Vec2;
 use crate::mask::Mask;
 use crate::project::{
-    BlendMode, ColorAdjust, Crop, Fit, Output, Pin, Placement, Project, ProjectError, Source,
-    SourceKind, Surface, TestPattern,
+    BlendMode, ColorAdjust, Crop, DisplayMark, Fit, Output, Pin, Placement, Project, ProjectError,
+    Source, SourceKind, Surface, TestPattern,
 };
 use crate::warp::WarpKind;
 use serde::{Deserialize, Serialize};
@@ -87,6 +87,12 @@ pub struct MappedOutput {
     /// Optional relative folder containing this projector's saved camera scan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scan: Option<String>,
+    /// What is remembered of the display the projector was on.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::project::display_mark::nothing_to_keep"
+    )]
+    pub display: Option<DisplayMark>,
 }
 
 impl From<&Output> for MappedOutput {
@@ -100,6 +106,7 @@ impl From<&Output> for MappedOutput {
             color: o.color,
             placement: o.placement.clone(),
             scan: o.scan.clone(),
+            display: o.display.clone(),
         }
     }
 }
@@ -118,6 +125,7 @@ impl MappedOutput {
             placement: self.placement.clone(),
             overlay: None,
             scan: self.scan.clone(),
+            display: self.display.clone(),
         }
     }
 }

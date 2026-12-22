@@ -4,6 +4,7 @@ use super::handles::{self, HandleState, Mapping};
 use super::scan::reveal;
 use super::{monitor_at, physical_to_points, Editor, MonitorInfo};
 use eframe::egui::{self, Sense};
+use lumap_session::displays::shape_kept;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -235,6 +236,14 @@ pub fn waiting_for_monitor(output: &lumap_core::project::Output, monitors: &[Mon
         && super::displays::placed_on_index(output, monitors).is_none()
 }
 
+/// The largest part of `rect` with the shape of a `width` by `height` display, in its middle:
+/// a display of another shape than the picture was made for shows it whole, with black around it.
+fn in_bars(rect: egui::Rect, (width, height): (u32, u32)) -> egui::Rect {
+    let size = egui::vec2(width.max(1) as f32, height.max(1) as f32);
+    let scale = (rect.width() / size.x).min(rect.height() / size.y);
+    egui::Rect::from_center_size(rect.center(), size * scale)
+}
+
 /// True when projector `id` is switched off (`/output/<id>/enabled` false, from a cue, a
 /// controller or the menu) during a show: its window stays open, as taking a full-screen
 /// window down and back up mid-show is not safe, and paints black with nothing over it.
@@ -256,10 +265,11 @@ pub fn show_output_windows(
     snap: bool,
     grid: u32,
 ) {
+    let now = Instant::now();
+    editor.settle_displays(monitors, now);
     let ids = editor.open_outputs.clone();
     ui_state.retain(|k, _| ids.contains(k));
     editor.windows_not_fullscreen.retain(|k| ids.contains(k));
-    let now = Instant::now();
     let identify = editor.identify_active(now);
     // A recording's sync flash lights every projector, over everything, bit by bit.
     let flash = editor.sync_flash.and_then(|at| {
@@ -278,6 +288,7 @@ pub fn show_output_windows(
         }
         let spec = window_spec(&output, monitors, ctx.zoom_factor());
         let target_mon = super::displays::placed_on_index(&output, monitors);
+        let shape = target_mon.and_then(|(_, m)| shape_kept(&output, m));
         let root_ppp = ctx.pixels_per_point();
         let state_snapshot = ui_state.get(&id);
         let was_embedded = state_snapshot.is_some_and(|s| s.embedded);
@@ -408,7 +419,7 @@ pub fn show_output_windows(
             if ui.input(super::idle::somebody_used) {
                 editor.person_touched();
             }
-            let rect = ui.max_rect();
+            let rect = shape.map_or(ui.max_rect(), |shape| in_bars(ui.max_rect(), shape));
             // The whole window, not just the content area, so no light-grey strip shows on the
             // wall at an edge.
             ui.ctx()

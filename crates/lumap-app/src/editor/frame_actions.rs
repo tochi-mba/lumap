@@ -464,7 +464,7 @@ impl LumapApp {
             }
         }
         if actions.open_placed_outputs {
-            self.open_placed_output_windows();
+            open_placed_outputs(&mut self.editor, &self.monitors);
         }
         if actions.toggle_projectors {
             self.toggle_projector_outputs();
@@ -476,7 +476,7 @@ impl LumapApp {
             self.editor.extra_selected.clear();
             self.editor.start_builtin_game();
             if self.editor.open_outputs.is_empty() {
-                self.open_placed_output_windows();
+                open_placed_outputs(&mut self.editor, &self.monitors);
             }
             if self.editor.open_outputs.is_empty() {
                 self.wall_sim.open = true;
@@ -529,7 +529,7 @@ impl LumapApp {
             self.editor.apply_ambient_preset(preset);
             // Live, the projector windows are already the show's.
             if self.editor.open_outputs.is_empty() && !self.editor.show_mode {
-                self.open_placed_output_windows();
+                open_placed_outputs(&mut self.editor, &self.monitors);
             }
         }
         self.run_try_out(actions.try_effect);
@@ -872,12 +872,14 @@ impl LumapApp {
     }
 }
 
+/// Opens the window of every projector that is on and has a display. Returns how many.
 pub(super) fn open_placed_outputs(editor: &mut Editor, monitors: &[super::MonitorInfo]) -> usize {
+    editor.settle_displays(monitors, Instant::now());
     let ids: Vec<String> = editor
         .project
         .outputs
         .iter()
-        .filter(|o| o.enabled && super::displays::placed_on(o, monitors).is_some())
+        .filter(|o| o.enabled && lumap_session::displays::has_a_display(o, monitors))
         .map(|o| o.id.clone())
         .collect();
     for id in &ids {

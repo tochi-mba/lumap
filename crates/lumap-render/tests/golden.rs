@@ -431,6 +431,7 @@ fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
         placement: None,
         overlay: None,
         scan: None,
+        display: None,
     });
 
     project.sources.push(Source {

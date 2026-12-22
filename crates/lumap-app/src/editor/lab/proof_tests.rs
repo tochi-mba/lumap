@@ -108,6 +108,7 @@ fn make_test_project(cw: u32, ch: u32) -> lumap_core::project::Project {
         color: lumap_core::project::ColorAdjust::default(),
         overlay: None,
         scan: None,
+        display: None,
     }];
     proj.sources = vec![Source {
         id: "white".into(),
