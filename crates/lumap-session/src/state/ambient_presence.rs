@@ -282,6 +282,9 @@ pub struct PresenceRoom {
     pub seeing_someone: bool,
     /// Normalised camera coordinate `[x, y]` of the latest room motion when `seeing_someone` is true.
     pub motion_at: Option<[f64; 2]>,
+    /// The app clock when somebody was last seen, for the words of a held state; `None` before
+    /// anybody was.
+    last_seen: Option<f64>,
     /// The manual override, while it holds.
     pub takeover: Option<Takeover>,
     /// The last whole minute of an empty spell sent to the rules.
@@ -418,6 +421,11 @@ impl Editor {
         };
         self.presence.seeing_someone =
             reading.is_some() && (other_signs || r.motion >= active_thresh);
+        if self.presence.seeing_someone {
+            self.presence.last_seen = Some(now);
+        } else if reading.is_none() {
+            self.presence.last_seen = None;
+        }
         self.presence.motion_at = if self.presence.seeing_someone {
             r.at.filter(|p| p[0].is_finite() && p[1].is_finite())
         } else {

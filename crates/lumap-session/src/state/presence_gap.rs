@@ -67,10 +67,28 @@ impl PresenceGap {
         self.since.is_some() || self.settle_until.is_some()
     }
 
+    /// True while no pictures come, before the first ones back settle.
+    #[must_use]
+    pub const fn away(&self) -> bool {
+        self.since.is_some()
+    }
+
     /// True once the pictures have been away long enough that the scene is run by hand.
     #[must_use]
     pub const fn gone(&self) -> bool {
         self.gone
+    }
+}
+
+/// How long ago, for a person: whole minutes, then whole hours.
+fn in_words(seconds: f64) -> String {
+    let minutes = (seconds / 60.0).floor();
+    if minutes >= 60.0 {
+        format!("{:.0} h ago", (minutes / 60.0).floor())
+    } else if minutes >= 1.0 {
+        format!("{minutes:.0} min ago")
+    } else {
+        "less than a minute ago".to_string()
     }
 }
 
@@ -87,6 +105,31 @@ impl Editor {
     #[must_use]
     pub fn presence_camera_gone(&self) -> bool {
         self.presence.gap.gone()
+    }
+
+    /// What a held presence says at `now`: when somebody was last seen, and why the camera
+    /// cannot tell. `None` while it can, and when there is no camera to wait for: "I cannot
+    /// see" is never said as "empty".
+    #[must_use]
+    pub fn presence_held_line(&self, now: f64) -> Option<String> {
+        let room = &self.presence;
+        let why = if room.gap.away() {
+            "The camera's picture has stopped."
+        } else if room.cannot_see && room.paused {
+            "The camera's picture is too dark to judge."
+        } else {
+            return None;
+        };
+        let seen = room.last_seen.map_or_else(
+            || "Nobody seen yet.".to_string(),
+            |at| format!("Last seen {}.", in_words(now - at)),
+        );
+        let then = if room.gap.gone() {
+            " The scene is on as you set it until the camera is back."
+        } else {
+            " Holding the room as it was."
+        };
+        Some(format!("{seen} {why}{then}"))
     }
 
     /// Steps the gap rule for this frame; true when it held presence still (and `feed_presence`

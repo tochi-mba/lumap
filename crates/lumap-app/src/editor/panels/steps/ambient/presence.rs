@@ -82,6 +82,12 @@ fn badge(ui: &mut egui::Ui, editor: &Editor) {
             PresenceState::Resting | PresenceState::Dark => PillTone::Neutral,
         };
         (format!("Presence: {}", state.label()), tone, None)
+    } else if editor.presence_held_through_gap() {
+        (
+            format!("Presence: {} (held)", editor.presence_state().label()),
+            PillTone::Warning,
+            Some("The camera's picture has stopped, so the room stays as it was."),
+        )
     } else {
         ("Presence: Manual only".to_string(), PillTone::Neutral, None)
     };
@@ -121,18 +127,11 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
         if !cfg.enabled {
             return;
         }
-        if !editor.presence.seeing {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(
-                        "No camera picture: presence decides nothing and the room is run by hand. \
-                         Pick a camera in Rig.",
-                    )
-                    .weak()
-                    .small(),
-                )
-                .wrap(),
-            );
+        let held = editor.presence_held_line(editor.sources.time());
+        let none = "No camera picture: presence decides nothing and the room is run by hand. \
+                    Pick a camera in Rig.";
+        if let Some(line) = held.or_else(|| (!editor.presence.seeing).then(|| none.to_string())) {
+            ui.add(egui::Label::new(RichText::new(line).weak().small()).wrap());
         }
         let current_preset = editor.presence_sensitivity();
         ui.horizontal_wrapped(|ui| {
@@ -144,7 +143,8 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
             ] {
                 let hint = match preset {
                     PresenceSensitivity::LessSensitive => {
-                        "Ignores small flickers and pets; wakes only on clear movement."
+                        "Ignores small flickers; wakes only on clear movement. A pet or a television \
+                         can still count."
                     }
                     PresenceSensitivity::Normal => "Balanced setting for most rooms.",
                     PresenceSensitivity::MoreSensitive => {
@@ -362,5 +362,41 @@ mod tests {
         h.get_by_label("Until Evening").click();
         h.run();
         assert!(h.query_by_label("Yours until Evening").is_some());
+    }
+
+    /// The card as it is drawn for `e` now.
+    fn shows(e: &mut Editor, label: &str) -> bool {
+        let mut h = egui_kittest::Harness::new_ui(|ui| card(ui, e));
+        h.run();
+        let found = h.query_by_label(label).is_some();
+        drop(h);
+        found
+    }
+
+    #[test]
+    fn a_camera_whose_picture_stopped_says_when_somebody_was_last_seen_not_manual_only() {
+        use crate::editor::state::ambient_presence::PresenceReading;
+        use lumap_core::project::Piece;
+        let mut p = demo_project();
+        p.ambient.pieces = vec![Piece::new("art", &p.surfaces[0].id, &p.sources[0].id)];
+        p.ambient.enabled = true;
+        p.ambient.presence.enabled = true;
+        let mut e = Editor::new(p, None);
+        e.feed_presence(e.sources.time() - 250.0, None);
+        assert!(shows(&mut e, "Presence: Manual only"));
+
+        let somebody = Some(PresenceReading {
+            motion: 0.5,
+            at: Some([0.5, 0.5]),
+        });
+        e.feed_presence(e.sources.time() - 245.0, somebody);
+        assert!(shows(&mut e, "Presence: Active"));
+        e.feed_presence(e.sources.time() - 240.0, None);
+        assert!(shows(&mut e, "Presence: Active (held)"));
+        assert!(!shows(&mut e, "Presence: Manual only"));
+        assert!(shows(
+            &mut e,
+            "Last seen 4 min ago. The camera's picture has stopped. Holding the room as it was."
+        ));
     }
 }
