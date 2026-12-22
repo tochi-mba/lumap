@@ -6,9 +6,13 @@ pub mod film_kit;
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
+use crate::editor::web_page_ui::refuse_all_but_a_person;
 use eframe::egui::{self, RichText};
 use lumap_core::game::{infer_surface_role, SURFACE_ROLES};
+use lumap_session::scan::room3d::Room3d;
+use lumap_session::stage_kit::room_pictures::{no_depth, no_photo, RoomScan};
 use lumap_session::stage_kit::KitPacks;
+use std::time::Duration;
 
 /// Opens the dialog.
 pub const GAME_KIT: &str = "Export Complete Game Kit...";
@@ -26,10 +30,36 @@ pub const KIT_HDRP: &str = "Unity HDRP";
 pub const KIT_GODOT: &str = "Godot 4";
 /// The `TouchDesigner` script.
 pub const KIT_TOUCHDESIGNER: &str = "TouchDesigner";
+/// The depth picture, from the last scan.
+pub const KIT_DEPTH: &str = "A depth picture of the room";
+/// The scan's photo of the room.
+pub const KIT_PHOTO: &str = "The photo of the room";
+/// Asked at every export with [`KIT_PHOTO`] ticked: it shows somebody's home.
+pub const KIT_PHOTO_ASK: &str = "Put the photo of your room in the kit?";
+/// Yes to [`KIT_PHOTO_ASK`].
+pub const KIT_PHOTO_YES: &str = "Put it in";
+/// No to [`KIT_PHOTO_ASK`]: what the keyboard is on.
+pub const KIT_PHOTO_NO: &str = "Leave it out";
+/// What the photo means for the person whose room it is.
+const PHOTO_HINT: &str = "This is a picture of your room. Anyone you give the kit to can see it.";
 /// Asks for the folder and writes the kit.
 pub const KIT_EXPORT: &str = "Choose a folder and export the kit";
 /// Closes the dialog.
 pub const KIT_CLOSE: &str = "Close the kit dialog";
+
+/// Whether the dialog asks [`KIT_PHOTO_ASK`] now, kept with the context while it is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Asking {
+    #[default]
+    No,
+    /// From the next frame on, when the question first shows.
+    Begins,
+    Shown,
+}
+
+fn asking_id() -> egui::Id {
+    egui::Id::unique("lumap-game-kit-photo-ask")
+}
 
 /// The accessible name of a surface's role menu.
 #[must_use]
@@ -54,6 +84,7 @@ pub fn open_button(ui: &mut egui::Ui, state: &mut PanelState) {
         .clicked()
     {
         state.game_kit = Some(KitPacks::ALL);
+        ui.data_mut(|d| d.remove::<Asking>(asking_id()));
     }
     film_kit::open_buttons(ui);
 }
@@ -69,6 +100,10 @@ pub fn dialog(
     let Some(mut packs) = state.game_kit else {
         return;
     };
+    let scans = editor.kit_room_scans();
+    let mut asking = ctx
+        .data(|d| d.get_temp::<Asking>(asking_id()))
+        .unwrap_or_default();
     let mut close = false;
     let modal = egui::Modal::new(egui::Id::unique("lumap-game-kit"))
         .frame(crate::theme::modal_frame())
@@ -98,23 +133,88 @@ pub fn dialog(
                     "A script to paste into a Text DAT: it sends your picture to the wall and \
                      brings the beat, hands and controllers in",
                 );
+            room_pictures(ui, &mut packs, &scans);
             ui.add_space(6.0);
             roles(ui, editor);
             ui.add_space(8.0);
+            if asking != Asking::No && packs.room_photo {
+                let answer = photo_question(ui, asking == Asking::Begins);
+                asking = Asking::Shown;
+                if let Some(yes) = answer {
+                    packs.room_photo = yes;
+                    actions.export_game_kit = Some(packs);
+                    asking = Asking::No;
+                }
+                return;
+            }
+            asking = Asking::No;
             ui.horizontal(|ui| {
                 if crate::theme::primary_button(ui, KIT_EXPORT).clicked() {
-                    actions.export_game_kit = Some(packs);
+                    if packs.room_photo {
+                        asking = Asking::Begins;
+                    } else {
+                        actions.export_game_kit = Some(packs);
+                    }
                 }
                 if ui.button(KIT_CLOSE).clicked() {
                     close = true;
                 }
             });
         });
+    ctx.data_mut(|d| d.insert_temp(asking_id(), asking));
     if close || modal.should_close() {
         state.game_kit = None;
     } else if state.game_kit.is_some() {
         state.game_kit = Some(packs);
     }
+}
+
+/// The two pictures of the room, or why the scan does not give them.
+fn room_pictures(ui: &mut egui::Ui, packs: &mut KitPacks, scans: &[RoomScan]) {
+    let (photo, depth) = (no_photo(scans), no_depth(scans));
+    let rows = [
+        (
+            &mut packs.room_depth,
+            &depth,
+            KIT_DEPTH,
+            "Grey shows how far each thing stands out from the wall. From the last scan.",
+        ),
+        (&mut packs.room_photo, &photo, KIT_PHOTO, PHOTO_HINT),
+    ];
+    for (on, refused, label, hint) in rows {
+        *on &= refused.is_none();
+        ui.add_enabled(refused.is_none(), egui::Checkbox::new(on, label))
+            .on_hover_text(hint)
+            .on_disabled_hover_text(refused.as_deref().unwrap_or_default());
+    }
+    if let Some(why) = photo.or(depth) {
+        ui.label(RichText::new(why).weak().small());
+    }
+    if scans.iter().any(|s| s.depth == Room3d::Working) {
+        ui.ctx().request_repaint_after(Duration::from_millis(250));
+    }
+}
+
+/// Asks before the photo of somebody's room goes into a folder they may pass on: `Some(true)`
+/// puts it in, `Some(false)` exports without it. No has the keyboard when it `begins`. A yes
+/// is a person's alone: the lab, or a phone that has the pointer, is refused.
+fn photo_question(ui: &mut egui::Ui, begins: bool) -> Option<bool> {
+    let mut answer = None;
+    ui.label(RichText::new(KIT_PHOTO_ASK).family(crate::theme::strong_family()));
+    ui.label(PHOTO_HINT);
+    ui.horizontal(|ui| {
+        let no = crate::theme::primary_button(ui, KIT_PHOTO_NO);
+        if begins {
+            no.request_focus();
+        }
+        if no.clicked() {
+            answer = Some(false);
+        }
+        if ui.button(KIT_PHOTO_YES).clicked() && !refuse_all_but_a_person(ui.ctx()) {
+            answer = Some(true);
+        }
+    });
+    answer
 }
 
 /// A role menu for each surface: what the game treats it as.

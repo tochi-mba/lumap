@@ -3,6 +3,8 @@
 //! OSC monitor.
 
 use super::super::super::Editor;
+use super::soundtrack::OUTSIDE_MUSIC;
+use crate::editor::web_page_ui::refuse_all_but_a_person;
 use eframe::egui::{self, RichText};
 use lumap_session::state::game_dev::OscDir;
 use std::time::Instant;
@@ -11,6 +13,10 @@ use std::time::Instant;
 pub const FOUND_SENDERS: &str = "Found Spout senders";
 /// Keeps `stage.json` in the last export folder in step with the room.
 pub const AUTO_SYNC: &str = "Auto-sync stage.json";
+/// A person's yes to a game getting the beat and loudness of what this computer plays.
+pub const HEAR_OTHERS: &str = "Listen to other programs";
+/// Takes that yes back.
+pub const STOP_HEAR_OTHERS: &str = "Stop sending what other programs play";
 /// The list of what works of a game of one's own.
 pub const CHECK_MY_GAME: &str = "Check my game";
 /// The OSC monitor's fold.
@@ -98,6 +104,67 @@ pub fn auto_sync(ui: &mut egui::Ui, editor: &mut Editor) {
         .changed()
     {
         editor.set_stage_auto_sync(on);
+    }
+}
+
+/// Whose music the game gets the beat of: the way to other programs' while nobody has said yes
+/// to that, and once somebody has, that it is on, the way to stop it, and why there is no beat
+/// when one of them blocks being heard. Only a person's own press here is a yes.
+pub fn music_for_games(ui: &mut egui::Ui, editor: &mut Editor) {
+    let elsewhere = editor.game_on_another_computer();
+    if editor.sends_heard_music() {
+        let to = elsewhere.map_or_else(String::new, |place| {
+            format!(" It goes to another computer: {place}.")
+        });
+        ui.label(
+            RichText::new(format!(
+                "On: a connected game gets the beat and loudness of what this computer plays.{to} \
+                 It ends when you open another show."
+            ))
+            .small(),
+        );
+        if ui
+            .button(STOP_HEAR_OTHERS)
+            .on_hover_text(format!(
+                "lumap goes on listening for this show's own looks. To stop that too, turn off \
+                 '{OUTSIDE_MUSIC}' on the music card in Perform."
+            ))
+            .clicked()
+        {
+            editor.stop_sending_heard_music();
+        }
+        if let Some(notice) = editor.outside_music_notice() {
+            ui.label(
+                RichText::new(format!("{notice}, so the game gets no beat from it."))
+                    .color(crate::theme::WARNING)
+                    .small(),
+            );
+        }
+        return;
+    }
+    let to = elsewhere.map_or_else(String::new, |place| {
+        format!(" This game is on another computer, so they go there: {place}.")
+    });
+    ui.label(
+        RichText::new(format!(
+            "Games get the beat of lumap's songs only. Press the button for Spotify and others: a \
+             connected game then gets the beat and loudness of what this computer plays, never \
+             the sound.{to}"
+        ))
+        .weak()
+        .small(),
+    );
+    if ui
+        .add_enabled(!editor.show_mode, egui::Button::new(HEAR_OTHERS))
+        .on_hover_text(
+            "lumap listens to what this computer plays, and sends its beat and loudness to the \
+             game until you stop it here, open another show or close lumap.",
+        )
+        .on_disabled_hover_text("The show is locked live: unlock it to change this.")
+        .clicked()
+        && !refuse_all_but_a_person(ui.ctx())
+    {
+        editor.send_heard_music();
     }
 }
 

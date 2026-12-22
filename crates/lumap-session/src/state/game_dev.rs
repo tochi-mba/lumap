@@ -3,6 +3,7 @@
 //! game holds while it runs, the OSC monitor, and the frame rate and size of the game's feed.
 
 use super::Editor;
+use crate::stage_kit::room_pictures::PHOTO_FILE;
 use crate::stage_kit::{GameKitReport, KitPacks};
 use lumap_core::arcade::ArcadeSfx;
 use lumap_core::game::{
@@ -169,6 +170,9 @@ pub struct GameDev {
     pub synced: Option<String>,
     /// When auto-sync may look again.
     pub next_sync: Option<Instant>,
+    /// Where a person here let the beat and loudness of other programs go, in this run only
+    /// (see `heard_for_games.rs`). Never saved.
+    pub(super) heard_yes: Option<(String, u16)>,
     /// The game message last refused and why, until the command bus answers with it.
     pub(crate) said_no: Option<(String, String)>,
 }
@@ -258,17 +262,39 @@ impl Editor {
     }
 
     /// Exports the Complete Game Kit into `dir`: `stage.json` v2, the template, the baked warps
-    /// and the engine packs `packs` asks for.
+    /// and the engine packs `packs` asks for, with the pictures of the room when it asks for
+    /// those. The status says which of them went in, and when a `room.jpg` that this export did
+    /// not write is in the folder. It is never touched: it can be a person's own file.
     pub fn export_game_kit(
         &mut self,
         dir: &Path,
         packs: KitPacks,
     ) -> anyhow::Result<GameKitReport> {
         let kit = self.stage_kit_for_engines();
-        let report = crate::stage_kit::write_game_kit(&self.project, &kit, dir, packs)?;
+        let scans = if packs.room_depth || packs.room_photo {
+            self.kit_room_scans()
+        } else {
+            Vec::new()
+        };
+        let report =
+            crate::stage_kit::write_game_kit_with(&self.project, &kit, dir, packs, &scans)?;
         self.exported_to(dir, report.json.clone());
+        let with = match (packs.room_depth, packs.room_photo) {
+            (true, true) => ", with the depth picture and the room's photo",
+            (true, false) => ", with the depth picture",
+            (false, true) => ", with the room's photo",
+            (false, false) => "",
+        };
+        let earlier = if !packs.room_photo && dir.join(PHOTO_FILE).is_file() {
+            format!(
+                ". An earlier {PHOTO_FILE} is still in that folder: if it shows your room, delete \
+                 it before you give the kit to anyone"
+            )
+        } else {
+            String::new()
+        };
         self.status = format!(
-            "Exported the Complete Game Kit ({files}, {warps}) to {}",
+            "Exported the Complete Game Kit ({files}, {warps}) to {}{with}{earlier}",
             dir.display(),
             files = count(report.files.len(), "file"),
             warps = count(report.baked_outputs, "projector warp")

@@ -506,6 +506,7 @@ fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState)
     }
     super::game_dev_ui::auto_sync(ui, editor);
     super::game_dev_ui::check_my_game(ui, editor);
+    super::game_dev_ui::music_for_games(ui, editor);
 
     ui.add_space(4.0);
     egui::Grid::new("lumap-game-settings")

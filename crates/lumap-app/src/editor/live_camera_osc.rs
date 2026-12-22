@@ -304,8 +304,9 @@ impl OscStreamTracker {
         self.prev_pointers = active_seats;
     }
 
-    /// Streams throttled `/lumap/stage/audio/beat`, `/lumap/stage/audio/energy`, and
-    /// `/lumap/stage/audio/bands` (`[low, mid, high]`), emitting zeros once when audio stops.
+    /// Streams throttled `/lumap/stage/audio/beat`, `/lumap/stage/audio/energy`,
+    /// `/lumap/stage/audio/bands` (`[low, mid, high]`) and `/lumap/stage/audio/heard` (1 for the
+    /// sound of another program), emitting zeros once when audio stops.
     pub fn emit_stage_audio(
         &mut self,
         features: lumap_core::game::LiveAudioFeatures,
@@ -337,12 +338,17 @@ impl OscStreamTracker {
                     features.bands[2].clamp(0.0, 1.0),
                 ],
             ));
+            out.push((
+                "/lumap/stage/audio/heard".to_string(),
+                vec![f32::from(u8::from(features.heard))],
+            ));
         } else if self.audio_was_active {
             self.audio_was_active = false;
             self.last_audio_osc = None;
             out.push(("/lumap/stage/audio/beat".to_string(), vec![0.0]));
             out.push(("/lumap/stage/audio/energy".to_string(), vec![0.0]));
             out.push(("/lumap/stage/audio/bands".to_string(), vec![0.0, 0.0, 0.0]));
+            out.push(("/lumap/stage/audio/heard".to_string(), vec![0.0]));
         }
     }
 
@@ -910,14 +916,16 @@ mod tests {
             energy: 0.65,
             bands: [0.8, 0.5, 0.3],
             active: true,
+            heard: false,
         };
         let mut out = Vec::new();
         tracker.emit_stage_audio(features, t0, &mut out);
-        assert_eq!(out.len(), 3);
+        assert_eq!(out.len(), 4);
         assert_eq!(out[0].0, "/lumap/stage/audio/beat");
         assert_eq!(out[1].0, "/lumap/stage/audio/energy");
         assert_eq!(out[2].0, "/lumap/stage/audio/bands");
         assert_eq!(out[2].1, vec![0.8, 0.5, 0.3]);
+        assert_eq!(out[3], ("/lumap/stage/audio/heard".to_string(), vec![0.0]));
 
         // Within AUDIO_OSC_INTERVAL it is throttled.
         let mut throttled = Vec::new();
@@ -927,7 +935,7 @@ mod tests {
         // After AUDIO_OSC_INTERVAL it emits again, then zeroes once when stopped.
         let mut after = Vec::new();
         tracker.emit_stage_audio(features, t0 + AUDIO_OSC_INTERVAL, &mut after);
-        assert_eq!(after.len(), 3);
+        assert_eq!(after.len(), 4);
 
         let mut stopped = Vec::new();
         tracker.emit_stage_audio(
@@ -935,7 +943,7 @@ mod tests {
             t0 + AUDIO_OSC_INTERVAL * 2,
             &mut stopped,
         );
-        assert_eq!(stopped.len(), 3);
+        assert_eq!(stopped.len(), 4);
         assert_eq!(stopped[2].1, vec![0.0, 0.0, 0.0]);
 
         // Layout emits once until changed.

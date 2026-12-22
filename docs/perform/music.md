@@ -30,10 +30,12 @@ says why. A paused show stays paused, and with nothing playing an edit starts no
 
 Tick **React to any music this computer plays** to let audio-reactive looks, locked looks, the
 Audio scope, and the Now Playing panel follow whatever Spotify, a browser, or another app plays
-through your speakers on Windows (lumap listens only while this is on, and the sound is never
-saved or sent). lumap's own songs still take over whenever they play. If an app blocks its
-sound from being heard while the volume meter moves, lumap shows *This app does not let its
-sound be heard* and falls back to the level meter.
+through your speakers on Windows. lumap listens only while this is on. The sound is never saved or
+sent. A connected game gets its beat and loudness, but only after you press *Listen to other
+programs* for it (see [The game kit](../developers/game-kit.md#spatial-audio-and-vision-osc-audio-bus)).
+lumap's own songs still take over whenever they play. If an app blocks its sound from being heard
+while the volume meter moves, lumap shows *This app does not let its sound be heard* and falls back
+to the level meter.
 
 ## The song strip
 

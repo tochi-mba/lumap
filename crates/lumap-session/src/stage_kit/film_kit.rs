@@ -476,7 +476,7 @@ fn build_film_surface(
     }
 }
 
-fn surface_corners_vec2(surface: &Surface) -> [Vec2; 4] {
+pub(super) fn surface_corners_vec2(surface: &Surface) -> [Vec2; 4] {
     match &surface.warp {
         WarpKind::Quad(q) => q.corners,
         WarpKind::Bezier(b) => [

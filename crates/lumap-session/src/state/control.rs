@@ -282,6 +282,8 @@ impl Editor {
         // The last show's companion picture and room sound never stay for the next one.
         old.withdraw_companion_view();
         old.end_room_audio();
+        // Nor does a yes to sending a game what other programs play.
+        self.stop_sending_heard_music();
         self.remote = old.remote.take();
         self.midi = old.midi.take();
         self.feedback = old.feedback.take();
