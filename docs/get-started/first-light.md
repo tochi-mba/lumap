@@ -16,8 +16,41 @@ goes one page back, and **I need help** opens a few tips for the page you are on
 Download [the Windows installer](https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe)
 and run it. It installs for you only and does not ask for an administrator.
 
-The installer is not signed, so Windows stops it with a blue box that says "Windows protected your
-PC" and has only a "Don't run" button. Click "More info" in that box, then "Run anyway".
+### When Windows stops it
+
+The installer is not signed: that takes a paid certificate, and lumap has none. So Windows does not
+know who made it, and stops it before it opens (Windows calls this SmartScreen).
+
+1. A blue box says "Windows protected your PC". The only button is "Don't run".
+2. Click the words "More info" in that box. It now names the file and says "Unknown publisher".
+3. A second button appears: click "Run anyway". The installer opens.
+
+These are Microsoft's words, and a newer Windows may say them a little differently. Leave Windows'
+protection and your antivirus on: this lets one file through and changes nothing else. If there is
+no "Run anyway", that computer does not allow it, as with some from a school or a company, and
+lumap cannot be installed there this way.
+
+### Check the download
+
+You can do this before you run it. Each release has a small text file with the installer's
+checksum: 64 letters and digits worked out from the installer, which change when the file does.
+
+1. Open [the release page](https://github.com/tochi-mba/lumap/releases/latest) and download the file
+   whose name starts with `lumap-Setup-` and ends in `.exe.sha256`. Open it with Notepad.
+2. Open PowerShell from the Start menu, paste this line and press `Enter`. If the installer is not in
+   your Downloads folder, write where it is instead.
+
+   ```powershell
+   Get-FileHash "$HOME\Downloads\lumap-Setup*.exe" | Format-List
+   ```
+
+3. Compare the line that starts with `Hash` with the 64 letters and digits in Notepad. Capitals and
+   small letters count as the same.
+
+When they are the same, you have the file that is on the release page, whole and unchanged. It does
+not prove who made it, because both come from that page. When they differ, do not run the file. Delete
+it, download it again from the release page and compare once more: an older download also differs once
+there is a newer release.
 
 ## Before you start
 

@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
+            <li><a href="go-live-check.html">The go-live check</a></li>
             <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html" aria-current="page">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,7 +193,11 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#fill-the-list">Fill the list</a></li>
+          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
+          <li class="level-2"><a href="#make-a-setlist">Make a setlist</a></li>
+          <li class="level-2"><a href="#keep-it">Keep it</a></li>
+          <li class="level-2"><a href="#during-a-live-show">During a live show</a></li>
+          <li class="level-2"><a href="#record-the-shows">Record the shows</a></li>
           <li class="level-2"><a href="#change-the-list-while-it-runs">Change the list while it runs</a></li>
         </ul>
       </nav>
@@ -190,53 +205,53 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Setlists</li></ol></nav>
 <h1 id="setlists">Setlists</h1>
 <p>Play several saved shows in a row.</p>
-<p>The <strong>Setlist</strong> card (Perform, <em>Show</em> tab) plays several saved shows in a row: each one opens, runs
-from its first <a class="term" data-term="cue" href="cues.html">cue</a>, rests for its gap and hands over to the next, and the room returns to the
-<a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> at the end. <em>Record this show</em> films one while it plays, unless
-<em>Record by itself</em> on the Recording card is <em>Never</em>. A
-show with a <em>Countdown</em> counts down on the projectors before it opens (&quot;Next: finale&quot;).
-Name the list and <strong>Save setlist</strong> to keep it as a <code>name.lumap-setlist.toml</code> file (shows in its
-folder are written relative to it, so the folder can move to the show computer); <strong>Open
-setlist</strong> brings one back, and <strong>Open last setlist</strong> (here and in <a class="term" data-term="live-lock" href="go-live.html">LIVE LOCK</a>) reopens the one
-saved or opened last. During a show (live, or with a projector window open) the next show
-opens while the last one stays on the projectors: it takes over and starts its first cue once its
-films and pictures have their first picture, or after five seconds at most, so its opening never
-plays to empty surfaces. The status line says the next show is opening meanwhile, and a film or picture
-that fails to open is said after the line that names the show playing, never instead of it. Outside a show the next
-show opens at once. In LIVE LOCK the <strong>Setlist</strong> section lists the shows with the one
-on marked, says where it is (<em>Show 2 starts in 5 s</em>), and has <strong>Play setlist</strong>, <strong>Next show</strong>,
-<strong>Stop setlist</strong> and <strong>Open a setlist</strong>.</p>
-<p>A setlist that names a show on another computer (<code>\\computer\share</code>) is not opened. Copy that show to
-this computer and make the setlist again with the copy.</p>
-<h2 id="fill-the-list">Fill the list <a class="heading-link" href="#fill-the-list" aria-label="Link to: Fill the list"><span aria-hidden="true">#</span></a></h2>
-<ol>
-<li>Save your show, open the <em>Setlist</em> card and press <em>+ Current show</em>. <em>+ Add show…</em> picks
-another saved one.</li>
-<li>Set <em>Pause between shows</em>, the rest after a show, and <em>Count down before each</em>, how long the projectors count down
-before it.</li>
-<li>Tick <em>Return to ambient at the end</em> if the room should go back to its
-<a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> afterwards.</li>
-</ol>
-<h2 id="change-the-list-while-it-runs">Change the list while it runs <a class="heading-link" href="#change-the-list-while-it-runs" aria-label="Link to: Change the list while it runs"><span aria-hidden="true">#</span></a></h2>
-<p>You can add shows, take them out and move them while the setlist plays. No show is skipped or
-played twice by it:</p>
+<p>Each show opens, runs from its first <a class="term" data-term="cue" href="cues.html">cue</a>, rests for a moment and hands over to the next.</p>
+<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li>The show that is on stays where it is, and nothing moves past it. The arrows that would do that
-are greyed out and say why. The shows above it have been; the ones below it are still to come, in
-the order you see.</li>
-<li><strong>Remove</strong> on the show that is on takes it off the list. It plays on to its end, and then the next
-one comes.</li>
-<li><strong>Remove</strong> on the show that is counting down brings the one after it. That one never starts sooner
-than the countdown said.</li>
+<li>Two or more shows, each saved in a file.</li>
+<li>Each with cues that <a href="self-running-list.html">follow by themselves</a>, or somebody to press <a class="term" data-term="go" href="cues.html">GO</a>.</li>
 </ul>
-<p>The status line says what comes next each time. To play a show again, add it once more with
-<em>+ Add show…</em>, or press <em>Play from here</em> on it.</p>
-<p>Right-click a show in the list to move it or take it out. <em>Record it when it plays</em> there is the same
-as <em>Record this show</em>.</p>
+<h2 id="make-a-setlist">Make a setlist <a class="heading-link" href="#make-a-setlist" aria-label="Link to: Make a setlist"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Open <strong>Perform</strong>, then the <strong>Show</strong> tab on the right, and find the <strong>Setlist</strong> card.</li>
+<li>Press <strong>+ Current show</strong> to add the show that is open. It must be saved.</li>
+<li>Press <strong>+ Add show...</strong> to pick another one.</li>
+<li>For each show, set <strong>Pause between shows</strong>: the rest after it.</li>
+<li>Set <strong>Count down before each</strong>: how long the projectors count down before it opens.</li>
+<li>Tick <strong>Return to ambient at the end</strong> if the room should go back to its
+<a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a>.</li>
+<li>Press <strong>Play from start</strong>.</li>
+</ol>
+<p>You should see &quot;Playing show 1 of 3&quot; and the first <a class="term" data-term="cue" href="cues.html">cue</a> on the wall.</p>
+<p><strong>Play from here</strong> on a show starts there. <strong>Skip next</strong> goes on to the next one, and <strong>Stop playlist</strong> ends it.</p>
+<h2 id="keep-it">Keep it <a class="heading-link" href="#keep-it" aria-label="Link to: Keep it"><span aria-hidden="true">#</span></a></h2>
+<p>Type a <strong>Setlist name</strong> and press <strong>Save setlist</strong>. It becomes a <code>name.lumap-setlist.toml</code> file. If the shows are in the
+same folder, you can move the folder to another computer. <strong>Open setlist</strong> brings one back, and <strong>Open last setlist</strong>
+the one you had last.</p>
+<p>A setlist that names a show on another computer (<code>\\computer\share</code>) is not opened. Copy that show here and make the
+setlist again.</p>
+<h2 id="during-a-live-show">During a live show <a class="heading-link" href="#during-a-live-show" aria-label="Link to: During a live show"><span aria-hidden="true">#</span></a></h2>
+<p>On the right of the live console, <strong>Setlist</strong> lists the shows with the one that is on marked, and says where it is, such
+as &quot;Show 2 starts in 5 s&quot;. It has <strong>Play setlist</strong>, <strong>Next show</strong>, <strong>Stop setlist</strong> and <strong>Open a setlist</strong>.</p>
+<p>The last show stays on the wall while the next one opens. The next takes over when its films and pictures are ready, or
+after five seconds at most.</p>
+<h2 id="record-the-shows">Record the shows <a class="heading-link" href="#record-the-shows" aria-label="Link to: Record the shows"><span aria-hidden="true">#</span></a></h2>
+<p>Tick <strong>Record this show</strong> on a show to film it while it plays. When the tick is grey, the card says that
+<em>Record by itself</em> is <em>Never</em>. Change it on the <strong>Recording</strong> card, under &quot;Record every show by itself&quot;. See <a href="recording.html">Record the show</a>.</p>
+<h2 id="change-the-list-while-it-runs">Change the list while it runs <a class="heading-link" href="#change-the-list-while-it-runs" aria-label="Link to: Change the list while it runs"><span aria-hidden="true">#</span></a></h2>
+<p>You can add shows, take them out and move them. No show is skipped or played twice.</p>
+<ul>
+<li>The show that is on stays where it is. The ones below it are still to come, in the order you see.</li>
+<li><strong>Remove</strong> on the show that is on takes it off the list. It plays to its end, and then the next one comes.</li>
+<li><strong>Remove</strong> on the show that is counting down brings the one after it, never sooner than the countdown said.</li>
+</ul>
+<p>To play a show again, add it once more, or press <strong>Play from here</strong> on it. You can also right-click a show to move it,
+record it or take it off.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="go-live.html">Go live</a><span>Check the show, lock the editor and open the projectors.</span></li>
+            <li><a href="recording.html">Record the show</a><span>Film the wall through the camera, with the music, and cut the film to the beat.</span></li>
             <li><a href="../get-started/files.html">Files, settings and updates</a><span>Where lumap keeps your shows and your settings, and how it keeps itself current.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">

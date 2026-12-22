@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [lab.md, ../reference/troubleshooting.md, ../reference/cli.md]
 ---
 # The logs
@@ -161,7 +161,7 @@ you use it.
 | `log` *lumap has stopped answering* | A frame has stood still for 5 seconds: the part it is in, then the four parts it came through. Once the companion was told something, its answer has parts of its own: *the Co-Pilot's steps*, *the companion's answer and its voice*, *saving what the Co-Pilot spent today* (which only hands the spend to the thread `lumap-spend-keep` that writes it, so the frame never waits for the disk there) | none |
 | `run.restarting` | lumap starts itself again | `why`, `stuck_in` |
 | `heartbeat` | Once a second (JSON file only) | see below |
-| `frame.slow` | A frame took more than two refreshes of the display; at most one line a second | `part`, `part_ms`, `took_ms`, `budget_ms`, `work_ms`, the parts in ms, `source1` to `source3` with `_ms`, `passed_over`, `on_air` |
+| `frame.slow` | A frame took more than two refreshes of the display; at most one line a second | `part`, `part_ms`, `took_ms`, `budget_ms`, `work_ms`, the parts in ms, `gpu_ms` and `gpu_by` (the last picture the graphics card is known to have finished, often the one before the slow frame's), `source1` to `source3` with `_ms`, `passed_over`, `on_air` |
 | `show.opened` | A show file is open | `show` (the file's name), `projectors`, `surfaces`, `sources`, `cues` |
 | `show.started` / `show.ended` | Show mode began or ended | `projectors` at the start; `missed`, `longest_gap_ms` at the end |
 | `cue.go` | A cue started | `cue` (its number), `of` |
@@ -182,6 +182,8 @@ stands still, which is how a hang shows.
 | `frames` | Frames in that second |
 | `frame_ms`, `slowest_ms` | The median frame and the slowest, in milliseconds |
 | `part`, `part_ms` | The part of the frame that cost the most, and how much a frame |
+| `gpu_ms`, `gpu_slowest_ms` | How long the graphics card took to put a projector's picture together: the average and the slowest, in milliseconds. `null` when nothing was measured, never zero |
+| `gpu_by` | How that is known: `card`, `wait` or `none` (see below) |
 | `on_air` | True in show mode |
 | `slow_frames` | Frames over their budget |
 | `missed`, `missed_by` | Pictures the projectors did not get, in all and by projector |
@@ -192,6 +194,22 @@ stands still, which is how a hang shows.
 | `stuck_part`, `stuck_ms` | The part of the frame under way when no frame ended, and for how long |
 
 With nothing on a wall and no show running, only every tenth heartbeat is written.
+
+### The graphics card's time
+
+`gpu_by` says which clock `gpu_ms` was taken by:
+
+- `card`: the graphics card's own clock, around the pass that lays the surfaces together. This
+  needs a device made with wgpu's `TIMESTAMP_QUERY`. The app does not ask for that yet, so its log
+  does not say `card` today.
+- `wait`: the computer's clock, from handing the picture to the card until lumap found it done.
+  The card took no longer than this, but may have taken much less: lumap looks when it next hands
+  the card work, which is up to a frame later, and longer when lumap itself is held up. It is
+  written only during a show, because an editor at rest looks too seldom.
+- `none`: nothing was measured: no new projector picture was drawn, or no show is on.
+
+Previews, the edge blend and colour pass, and the editor's own panels are not in it. With `wait`, a
+number well over a frame while `part_ms` is small points at the card; a small number clears it.
 
 ### Missed pictures
 
@@ -206,7 +224,8 @@ what is heavy; hover it for the numbers. `/lab/state` has them under `missed`.
 - The stack of a thread that hangs. lumap has no unsafe code and does not ask the system for
   another thread's stack. `threads` says what each thread last said it was doing, which names the
   wait in most cases.
-- Time spent on the graphics card. The parts are lumap's own time on the processor.
+- All the time spent on the graphics card. The parts are lumap's own time on the processor, and
+  `gpu_ms` is only the pass that lays a projector's surfaces together.
 - Anything after a power cut or a kill. The heartbeat is on disk within a second, so the last
   line is at most a second older than the end.
 

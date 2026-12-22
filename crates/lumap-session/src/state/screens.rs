@@ -510,6 +510,21 @@ impl Editor {
         monitors: &[MonitorInfo],
         editor_monitor: Option<&str>,
     ) -> Result<String, String> {
+        self.put_screen_over(target, called, surfaces, monitors, editor_monitor, None)
+    }
+
+    /// The same, but the screen source `over`, when there is one, is used again with its rate and
+    /// pointer instead of a new one. The caller sees to it that nothing in the show
+    /// uses it.
+    pub(super) fn put_screen_over(
+        &mut self,
+        target: ScreenTarget,
+        called: &str,
+        surfaces: &[String],
+        monitors: &[MonitorInfo],
+        editor_monitor: Option<&str>,
+        over: Option<&str>,
+    ) -> Result<String, String> {
         if self.show_mode {
             return Err("Leave show mode before adding a screen.".to_string());
         }
@@ -523,12 +538,17 @@ impl Editor {
         } else {
             called.trim().to_string()
         };
+        let earlier = over.and_then(|id| self.project.source(id));
+        let (fps, pointer) = match earlier.map(|s| &s.kind) {
+            Some(SourceKind::Screen(was)) => (was.fps.max(1), was.pointer),
+            _ => (ScreenShare::DEFAULT_FPS, true),
+        };
         let share = ScreenShare {
             called: called.clone(),
             shows,
             app: app.clone(),
-            fps: ScreenShare::DEFAULT_FPS,
-            pointer: true,
+            fps,
+            pointer,
         };
         for sid in surfaces {
             if let Some(s) = self.project.surface(sid) {
@@ -540,12 +560,16 @@ impl Editor {
         }
         let mut new_id = String::new();
         let ok = self.edit_named(format!("Put {called} on surface"), |p| {
-            let id = p.fresh_id("screen");
+            let id = over.map_or_else(|| p.fresh_id("screen"), str::to_string);
             new_id.clone_from(&id);
-            p.sources.push(Source {
-                id: id.clone(),
-                kind: SourceKind::Screen(share),
-            });
+            let kind = SourceKind::Screen(share);
+            match p.sources.iter_mut().find(|s| s.id == id) {
+                Some(source) => source.kind = kind,
+                None => p.sources.push(Source {
+                    id: id.clone(),
+                    kind,
+                }),
+            }
             for sid in surfaces {
                 p.put_on(sid, &id);
             }
@@ -558,11 +582,11 @@ impl Editor {
         let fps = if self.power.eco_active {
             ScreenShare::ECO_FPS
         } else {
-            ScreenShare::DEFAULT_FPS
+            fps
         };
         self.sources
             .screens()
-            .attach(&new_id, target, suggested, fps, true, display, admin);
+            .attach(&new_id, target, suggested, fps, pointer, display, admin);
         self.remember_shared(&new_id, &app, false);
         self.status = format!("{called} is live.");
         Ok(new_id)

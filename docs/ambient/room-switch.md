@@ -1,157 +1,139 @@
 ---
 updated: 2026-12-22
-related: [atmospheres.md, pieces.md, presence.md]
+related: [first-evening.md, atmospheres.md, room-behaviors.md, presence.md]
 ---
 # The ambient scene
 
 Leave something good on the wall when no show runs, and say when it plays.
 
-A room that is always on needs something on the wall when no show runs. That is the ambient
-scene: a clock on the round lamp, a slow look on the doors. Its card, **Ambient scene**, is in
-the **Ambient** workspace's left rail (*Between shows*); Perform keeps a folded **Room ambient**
-section above the controllers.
+The ambient scene is what the room shows between shows: a clock on the round lamp, a slow look on the
+doors. Its card is at the top of the **Ambient** workspace's left panel. Perform has the same switch in
+a folded section named **Room ambient**. If you have no scene yet, start with
+[Make the room look good when nothing is on](first-evening.md).
 
 ## The switch
 
-**One switch.** The top of the Ambient workspace has the room's one switch: *On Now* (on the
-wall now, until switched or a GO), *Auto Between Shows* (it comes by itself whenever the
-room is quiet while live) and *Off* (it stays away until asked for, and the wall shows the
-show's picture). Plain-sentence [Automations](automations.md) sit beside the scene so you can
-try and keep rules such as turning on the evening scene at sunset.
+One switch at the top of the card decides who has the wall.
 
-**The next evening.** **Put last night's show back on the wall** on the welcome page brings the
-scene back up when it was on last night, and leaves it away when it was off, without going live
-(see [The next evening](after-a-restart.md#the-next-evening)).
+| Choice | What it does |
+|---|---|
+| *On Now* | The scene is on the wall now, until you switch it or press GO. The `A` key does the same |
+| *Auto Between Shows* | While you are live, the scene comes by itself whenever the room is quiet |
+| *Off* | The scene stays away until you ask for it. The wall shows the show's picture |
+
+*On Now* works while you edit too. It is grey while the scene has nothing to show.
+
+*Keep the scene off*, under **Timing, style & daylight**, holds the scene away even when the room is
+quiet, until you untick it.
 
 ## When it plays
 
-With the switch on *Auto Between Shows* and lumap live, the scene fades in
-once the room has been quiet for *Comes back after* seconds (20 at first). GO takes it away
-within a second and the show plays; when the cue list has run out, or was stopped, the wait
-starts again. A list stepped by hand keeps the room until its last cue. Going live with
-the scene switched on brings it up at once. Blackout is black, always. A scan, a check or a
-test pattern borrows the wall and gives it back as it was: the scene is there again at once. A
-calibration overlay, which only shows while you edit, sends the scene away while it is up.
+With *Auto Between Shows* on and lumap live:
+
+- **It comes by itself.** The room has to be quiet for *Comes back after* (20 seconds at first). It fades
+  in over *Fades in over* (3 seconds at first).
+- **It goes away.** Within a second of GO the show plays.
+- **It comes back.** It waits for the cue list to run out or be stopped. A list you step by hand keeps the room
+  until its last cue.
+- **When you go live:** it comes up at once.
+- **Blackout is black.** Always.
+
+A scan, a check or a test pattern borrows the wall and gives it back. A calibration overlay sends the
+scene away while it is up.
 
 ### Black, not the last show
 
-While the room is the scene's, the show's last picture never comes back by itself. With no piece
-for this hour, every piece hidden or *Ambient brightness* at 0, the wall is dark, and the card
-says why. *Off* brings the show's picture back; to keep that picture as a background, add it to
-the scene with **Use what is on the wall**.
+While the scene has the room, the show's last picture does not come back by itself. If the scene has
+nothing to draw, the wall is dark, and the line under the switch says why:
+
+- nothing is set for this hour,
+- every piece is hidden, or
+- the scene's brightness is at 0.
+
+*Off* brings the show's picture back. To keep that picture as a background, press
+**Use what is on the wall**: it becomes part of the scene.
+
+### Its own brightness
+
+*Scene brightness* is the scene's level. Perform and the phone call the same thing
+*Ambient brightness*. The show's master and its cues do not touch it, so a show that ends dark still
+hands over to a lit room.
 
 ## Quiet hours
 
-Between 23:00 and 7:00 nothing bright and nothing loud comes by itself, so a doorbell rule or a
-photo sent from a phone does not light a dark bedroom white. **Quiet hours** is on in every show,
-also in one you made before there were any. The switch and its two times, *Quiet from* and
-*Quiet to*, are on the **Evening wind-down** card in the Ambient workspace.
+Between 23:00 and 7:00 nothing bright and nothing loud comes by itself, so a doorbell rule or a photo
+sent from a phone does not light a dark bedroom white. This is on in every show until you turn it off.
+
+To change it, open **Evening wind-down** under **Room behaviors**. *Quiet hours* turns it on or off, and
+*Quiet from* and *Quiet to* set the times.
 
 | What comes | In the quiet hours |
 |---|---|
-| A rule's flash, a notification, the companion's card, something cast to the wall | Held to about the brightness the wall already has, and never over it. On a black wall it is a faint glow |
+| A rule's flash, a notification, the companion's card, something cast to the wall | Held to about the brightness the wall already has. On a black wall it is a faint glow |
 | A controller's or a lamp's flash | Dim, and steady instead of blinking |
 | Sounds, a controller's buzz, the companion's voice | Off. The companion answers in writing |
 | The check that lights the wall white | Waits until the hours are over |
 | A safety alert | As it is, unless you blacked the wall out |
 
-- **It says so.** The line under the room's switch says until when it is quiet, and what was held last. The
-  thing itself says so too: a rule's line in Automations ends with "held to a glow: quiet until
-  7:00", and so does the status line after a cast.
-- **Lift it for tonight**, beside that line, brings everything back until the hours end; the next
-  night is quiet again. **Quiet again** takes it back. From a controller or a phone it is
-  `/ambient/quiet`, 0 to lift it and 1 to keep it.
-- **In the morning it says what you missed.** The line gives the number, and **Got it** clears it; see
+- **It says so.** The line under the switch says until when it is quiet and what was held last. In the
+  morning a line gives the number, and **Got it** clears it. See
   [What you missed](notifications.md#what-you-missed).
-- **One thing may come as it is.** *Let through* offers the doorbell and whatever else your rules and
-  outside calls listen for.
-- **Safety alerts are never held.** They are the sources you list in *Safety alert sources* under **Focus / Do Not Disturb**.
-  Nothing is one until you list it, not even a message that says "fire".
-- **A show has the room.** Nothing is held while one runs, while a game is played, or while the scene
-  stays on after you pressed *On Now* during the hours. A scene left on since the evening does not count, or the bedroom would never be quiet.
-- **A sleeping room is quiet.** That is at any hour, also at noon. A safety alert, or the one thing you let
-  through, wakes it.
-- In the morning the light comes back over a minute. A countdown you set still rings, and a sound
-  that already plays all the time, such as rain, plays on: the evening wind-down makes that softer.
+- **For one night.** **Lift it for tonight** lets everything through until the hours end. **Quiet again**
+  takes that back.
+- **Let one thing through.** *Let through* offers the doorbell and whatever else your rules listen for.
+- **Safety alerts are never held.** They are the sources you list yourself, and nothing is one until
+  you list it: see
+  [Safety alerts](notifications.md#safety-alerts-and-private-notifications).
+- **A show has the room.** Nothing is held while a show runs, while a game is played, or after you press
+  *On Now* during the hours. A scene left on since the evening does not count.
+- **A sleeping room is quiet.** That is at any hour, also at noon. A safety alert, or the one thing
+  you let through, wakes it.
+- **In the morning:** the light comes back over a minute. A countdown you set still rings, and a sound
+  that already plays, such as rain, plays on.
 
-The two times go by the clock on the wall, over midnight and when the clocks change. While lumap does
-not know the local time, no hours are kept, and the line says so.
+The times go by the clock of this computer. While lumap does not know the local time no hours are kept,
+and the line says so.
 
 ## If the projector is knocked
 
-lumap never lights your room white by itself unless you ask for it. Tick *Check that the
-projector has not moved* under **Timing, style & daylight** (`/ambient/check_position`) and,
-about every ten minutes, it lights the whole wall white and then black for a few seconds while
-the camera looks whether the picture still lands where it was scanned.
-
-It waits while the wall is blacked out, while the room rests or is dark, between 23:00 and 5:00,
-in the [quiet hours](#quiet-hours) (also when you lifted them), and while the scene draws nothing. The line under the tick says why, and when the next check
-comes if the hour is what it waits for. A slide of up to 20 pixels is put right by itself; a bigger one
-asks you to **Re-fit**, **Redesign** or **Ignore**.
-
-Somebody sitting in the light, or a cat, moves nothing. When something is in the light three
-checks in a row, lumap asks: **Scan again** fits your pieces to the room as it is now, **It stays
-there** leaves them and stops the checks of that projector until its next scan.
-
-## By hand, and while live
-
-- **By hand.** *On Now* (the `A` key, the phone remote's Ambient button, `/ambient/on`)
-  shows it, while editing too, to see it on the wall; *Auto Between Shows* or *Off* sends it
-  away.
-  `/ambient/hold 1` keeps it off until `/ambient/hold 0`.
-- **Its own brightness.** *Ambient brightness* is the scene's level; the show's master and
-  the cues do not touch it, so a show that ends dark still hands over to a lit room.
-- **While live.** Everything on the card works in show mode, and is written into the show
-  file a couple of seconds after the last change: the room does not have to stop to get a
-  clock, and a restart brings the scene back as it was left.
-
-## Who is in the room
-
-*Presence* (*Wake on camera motion*) rests the scene to a dim clock,
-darkens an empty room and greets whoever walks in; a change by hand is a *Manual override*
-that ends by itself (at the next part of the day, after 2 hours, or when you press *Resume Auto*). See [Presence and the manual override](presence.md).
-
-## Kept in the room
-
-The scene is the room's, not only the show's: it is kept beside the
-settings (`ambient-room.toml`) whenever it changes - along with your **Follower screens**,
-**Evening wind-down** settings, **Grab & move in the room** preferences, and **Memory Pins** - so
-a new show, a show opened without a scene of its own, and the next start of lumap all take them
-back with the projector they live on.
+lumap can check about every ten minutes whether the picture still lands where it was scanned. It is off at first,
+because it lights the wall white for a moment. See [If the projector is knocked](position-check.md).
 
 ## Room behaviors
 
-Under **Pieces on your wall**, the **Room behaviors** cards stay one compact line while turned off
-and expand when active:
+Under **Pieces on your wall** is a list of things the room can do by itself. Each is one line while it is
+off, and opens when you turn it on. Most are off until you want them.
 
-- **Wake on camera motion (Presence).** Rests, darkens, and greets as people come and go.
-- **Follower screens (`Add Follower`).** Named logical slots (primary screen, AI Companion) that
-  glide between walls over a `300-500 ms` crossfade as you move, snap to *Desk*, *Kitchen*, or
-  *Bed* zone layouts under *Follower fine tuning*, and lock in place with **Pinned here**
-  (`/ambient/follower/pin`).
-- **Grab & move in the room (`/ambient/grab`).** Opt-in spatial rearrange mode: hold a **Hand
-  pinch** (`180 ms` dwell), point and hold trigger with a **Controller gyro pointer**, or cycle
-  items with `L1`/`R1` and hop walls with the left stick / D-pad (**Cross / A** drops, **Circle / B**
-  cancels). Magnetic edge hysteresis prevents boundary flicker, triggers light haptic ticks and
-  optional sound feedback, and pauses automatically during live Cue shows and wall games.
-- **Evening wind-down (`/ambient/night`).** Shifts every wall to warm amber and caps peak
-  white glare (*Max brightness ceiling*) immediately or on a schedule, settling into sleep blackout
-  (with an optional soft floor sliver) after sustained stillness.
-- **Focus / Do Not Disturb (`/ambient/focus`).** Freezes non-pinned follower screens, softens
-  casual wall notifications into a quiet corner dot (dismiss it with **Clear quiet alert**),
-  and mutes automatic companion TTS or piece chimes while letting safety alerts through: only those from
-  a source listed in *Safety alert sources*, never because of their words (see [Notifications](notifications.md)).
-- **Saved room Atmospheres & spatial sound (`ambient-room.toml`).** Capture any room layout via
-  *Save room as Atmosphere* (for example, *Work mode* or *Movie night*) and recall it over a
-  `400 ms` crossfade, paired with surface-anchored **Piece audio & chimes** (tick/tock clocks, minute
-  detents, 1-12 counting hour strikes or quarter bells with subtle visual chime pulses, quiet hours,
-  and timer/memory-pin completion tones), **Interaction sound packs** for grab/drop/snap/menus, and
-  velocity-reactive **Gyro pointer audio** (*Play test sweep (L -> R)*). Spatial wall placement
-  requires stereo speakers (left <-> right) or surround speakers (around the room); on a single mono
-  speaker all cues still play centered.
-- **Wall controls & menus.** Open radial or list menus on pins, clocks, followers, and walls
-  via controller stick/buttons, gyro beam, or hand dwell/pinch, and place interactive **Wall Buttons**
-  (for bedroom/doorway lights, wind-down, cues, or follower pins) with anti-bounce cooldowns.
+| Card | What it does |
+|---|---|
+| *Wake on camera motion* | Dims an empty room and greets whoever walks in: [Presence](presence.md) |
+| *Follower screens* | A screen that moves to the wall you are near |
+| *Grab & move in the room* | Pick a piece up with your hand or a controller and put it on another wall |
+| *Evening wind-down* | Warm and dim in the evening, asleep when nobody moves. Quiet hours are here too |
+| *Focus / Do Not Disturb* | Alerts become a small dot in the corner |
+| *Notifications* | What each app may put on the wall: [Notifications](notifications.md) |
+| *Wall controls & menus* | Spatial menus on your pieces, and Wall Buttons you can press on the wall |
 
-Live toggles for **Evening wind-down**, **Focus / Do Not Disturb**, **Grab & move in the room**, and
-*Following* and *Pinned here* also appear in Perform's **Room ambient** card and the **LIVE LOCK** console.
+[What the room can do by itself](room-behaviors.md) has the steps for each. It also covers
+Saved room Atmospheres, Piece audio & chimes, Interaction sound packs and Gyro pointer audio.
+
+## Kept in the room
+
+The scene belongs to the room as well as to the show. lumap keeps it on this computer whenever it changes,
+with your follower screens, wind-down and grab settings. A new show, a show opened without a scene
+of its own, and the next start of lumap all take it back. There is one such scene for each computer.
+
+What you change on the card while live is written into the show file a couple of seconds later, so you do
+not have to stop the room to give it a clock.
+
+## Addresses
+
+For a controller or another program: `/ambient/on` (1 shows the scene, 0 sends it away),
+`/ambient/hold` (1 keeps it off), `/ambient/level` and `/ambient/quiet` (0 lifts the quiet hours, 1 keeps
+them). All are in [OSC addresses](../reference/osc.md#ambient).
+
+## Related
+
+- [Presence and the manual override](presence.md)
+- [Automations](automations.md)
+- [Keep the room running](after-a-restart.md)

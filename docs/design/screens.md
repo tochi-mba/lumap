@@ -39,6 +39,7 @@ On Windows, paste a link and the page plays on the wall. No window has to be ope
 
 - **Your own tabs are never touched.** lumap's browser has its own folder for sign-ins and cookies. If a site asks you to sign in or about cookies, answer it once in that window and it is remembered.
 - **Take off** closes that window, and only that one. So do Undo, opening another show, and closing lumap. lumap asks the window again until it is gone. If lumap stops unexpectedly, the browser window stays open: close it yourself.
+- **Opened again on the same surface.** Until lumap closes or another show is opened, a page you open where something else took an earlier page's place uses that page's entry in the content list again, with the name and pointer setting you gave it, unless anything in the show still uses that entry.
 - **What can be opened.** Links that start with `http://` or `https://` and lead out on the internet. Links to this computer or to a device on your own network are refused, also when the server says at the first request that it sends visitors on to one. A link that cannot be checked is not opened. This is a check of the link, not a wall round the page: a server can send only the browser on, and a page's own scripts can reach devices on your network once it is open.
 - **Downloads and pop-ups are not blocked.** The page is in an ordinary browser window, so open only sites you trust.
 - **Films that stay black.** Netflix, Disney+ and other sites with copy-protected films give lumap a black picture. There is no way round that.

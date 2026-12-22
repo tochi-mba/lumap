@@ -7,10 +7,11 @@ the Pages workflow runs it on every push, and so does `cargo xtask ci`.
 
 It is the REX family checker (title, company name, assets, anchors, alt text, draft words, GitHub
 owner) with the stricter rules other REX sites added: a language, one h1, a description, https
-only, unique ids, safe new-tab links, no inline handlers, pictures with a size, tables that scroll in
-their own box, named navigations, heading levels that do not skip, a 404 page that works below the site
-root, links between pages that resolve, and a sitemap that lists every page. Pages in folders
-(`site/docs/`, made by `cargo xtask docs`) are held to the same rules as those at the top.
+only, unique ids, safe new-tab links, no inline handlers, pictures with a size, films that wait for
+a press, tables that scroll in their own box, named navigations, heading levels that do not skip, a
+404 page that works below the site root, links between pages that resolve, and a sitemap that lists every page. Pages in folders
+(`site/docs/`, made by `cargo xtask docs`, and `site/shelf/`, by `cargo xtask shelf`) are held to the
+same rules as those at the top.
 
 Standard library only, on purpose: the workflow should not install anything to verify a page
 that has no build step.
@@ -67,6 +68,7 @@ class PageParser(HTMLParser):
         self.unsafe_blank: list[str] = []
         self.inline_handlers: list[str] = []
         self.images_without_size: list[str] = []
+        self.films_that_start = 0
         self.loose_tables = 0
         self.navs: list[str] = []
         self.headings: list[int] = []
@@ -107,6 +109,9 @@ class PageParser(HTMLParser):
             # An explicitly empty alt marks an image decorative; a missing one does not.
             if "alt" not in values:
                 self.images_without_alt.append(values.get("src") or "(no src)")
+        if tag in ("video", "audio", "source"):
+            self.assets.extend(values[key] for key in ("src", "poster") if key in values)
+            self.films_that_start += "autoplay" in values
         if tag == "link" and "href" in values and values.get("rel") not in ("canonical", "preconnect"):
             self.assets.append(values["href"])
         if tag == "script" and values.get("src"):
@@ -187,6 +192,8 @@ def _check_page(site: Path, name: str, parsed: dict[str, PageParser], product: s
     problems.extend(
         f"image '{image}' has no width and height, so the page jumps as it loads." for image in parser.images_without_size
     )
+    if parser.films_that_start:
+        problems.append(f"{parser.films_that_start} film(s) start by themselves; the visitor has to press play.")
     if parser.loose_tables:
         problems.append(f"{parser.loose_tables} table(s) not in a .table-wrap: on a phone the whole page would scroll sideways.")
     if "" in parser.navs:
@@ -252,12 +259,28 @@ def _check_link(site: Path, name: str, parsed: dict[str, PageParser], href: str)
 
 
 def _check_sitemap(site: Path, pages: Iterable[str]) -> list[str]:
-    sitemap = site / "sitemap.xml"
-    if not sitemap.exists():
+    """Every page is in a sitemap. A part of the site that makes its own pages keeps its own list
+    (`site/shelf/sitemap.xml`) of what is in its folder, which is all a search engine takes from it, and
+    robots.txt names each, or nobody would find it."""
+    if not (site / "sitemap.xml").exists():
         return ["sitemap.xml is missing."]
-    listed = set(re.findall(r"<loc>https://tochi-mba\.github\.io/lumap/([^<]*)</loc>", sitemap.read_text(encoding="utf-8")))
-    expected = {"" if name == "index.html" else name for name in pages if name != "404.html"}
-    problems = [f"sitemap.xml does not list {name or 'index.html'}." for name in sorted(expected - listed)]
+    address = "https://tochi-mba.github.io/lumap/"
+    robots = (site / "robots.txt").read_text(encoding="utf-8") if (site / "robots.txt").exists() else ""
+    listed: set[str] = set()
+    problems: list[str] = []
+    for sitemap in sorted(site.rglob("sitemap.xml")):
+        name = sitemap.relative_to(site).as_posix()
+        folder = name.removesuffix("sitemap.xml")
+        for page in re.findall(rf"<loc>{re.escape(address)}([^<]*)</loc>", sitemap.read_text(encoding="utf-8")):
+            if page.startswith(folder):
+                listed.add(page)
+            else:
+                problems.append(f"{name} lists {page or 'index.html'}, which is not in its folder.")
+        if name != "sitemap.xml" and f"Sitemap: {address}{name}" not in robots.splitlines():
+            problems.append(f"robots.txt does not name {name}.")
+    # Pages serves a folder's index.html at the folder's own address.
+    expected = {re.sub(r"(^|/)index\.html$", r"\1", name) for name in pages if name != "404.html"}
+    problems.extend(f"sitemap.xml does not list {name or 'index.html'}." for name in sorted(expected - listed))
     problems.extend(f"sitemap.xml lists {name}, which does not exist." for name in sorted(listed - expected))
     return problems
 

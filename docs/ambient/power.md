@@ -1,19 +1,48 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [after-a-restart.md, ../rig/controllers.md]
 ---
 # Power and battery
 
 Save power on a laptop without dimming the projectors.
 
-*Menu ▸ Settings… ▸ Power & battery* saves power on a laptop without touching the projectors:
+lumap saves power in the editor window, on your controllers and, if you ask, in the ambient scene. The
+projector windows always run at full speed.
 
-- **Power mode**: *Automatic (Energy Saver & low battery)* saves power when Windows Energy Saver
-  is on or the laptop is unplugged at or below *Low laptop battery threshold* (laptop default
-  `25 %`); *Always Eco* always saves power; *Off (full performance)* never does.
-- **Controller**: while saving power, and when a controller reports its own battery low, its
-  lightbar dims to *Eco controller lightbar level* (lightbar default `25 %`, at most 15 % when the
-  controller's battery is dying) and rumble is halved (off when dying). Each has its own tick box.
-- **Editor**: *Cap editor preview at 30 fps while Eco mode is active* and *Pause heavy background
-  previews (blur & web PNG) in Eco mode*; the ambient scene can be dimmed too (off unless ticked,
-  ambient default `60 %`). Show mode and the projector windows always run at full rate.
+**Before you start:** decide whether the laptop will be on its charger for the show. If it will, you need
+nothing here.
+
+## Choose when to save power
+
+1. Open **Menu > Settings...** and open **Power & battery**.
+2. Pick a *Power mode*:
+
+| Power mode | When it saves power |
+|---|---|
+| *Automatic (Energy Saver & low battery)* | When Windows Energy Saver is on, or the laptop is unplugged and low |
+| *Always Eco* | Always |
+| *Off (full performance)* | Never |
+
+*Low laptop battery threshold* is what counts as low (laptop default `25 %`).
+
+## Choose what gets less
+
+- **The controller's light.** It dims to *Eco controller lightbar level* (lightbar default `25 %`), and its rumble is
+  halved. The same happens when the controller's own battery is low. Each of the two has its own tick box.
+- **The editor.** It draws less often with *Cap editor preview at 30 fps while Eco mode is active*, and stops
+  its heavier previews with *Pause heavy background previews (blur & web PNG) in Eco mode*.
+- **The ambient scene.** It gets dimmer only if you tick *Dim room Ambient level while Eco mode is active* (ambient
+  default `60 %`).
+
+You should see the Room Lamp card say that the light is dimmed while power is being saved.
+
+## If it goes wrong
+
+- **The controller's light is dim and you want it bright:** pick *Off (full performance)*, or untick the box for the
+  light. *Power settings* on the Room Lamp card leads here too.
+- **The show stutters:** see [The show stutters](../reference/troubleshooting.md#the-show-stutters).
+
+## Related
+
+- [Keep the room running](after-a-restart.md)
+- [Controllers](../rig/controllers.md)

@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
+            <li><a href="go-live-check.html">The go-live check</a></li>
             <li><a href="party.html" aria-current="page">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -192,71 +203,62 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">A party right now</li></ol></nav>
 <h1 id="a-party-right-now">A party right now</h1>
-<p>People are at the door. One press, one question, and your mapped room dances.</p>
+<p>One press, one question, and your mapped room dances.</p>
 <h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li>A room lumap knows: a show with surfaces, or a saved <a href="../rig/room-spots.html">room spot</a>. With
-neither, lumap says so and takes you to the <a href="../rig/scan.html">scan</a>.</li>
+<li>A room lumap knows: a show with surfaces, or a saved <a href="../rig/room-spots.html">room spot</a>. With neither, lumap
+offers a <a href="../rig/scan.html">scan</a>.</li>
 <li>A projector plugged in, with Windows set to Extend (<code>Win+P</code>).</li>
 </ul>
 <h2 id="start-it">Start it <a class="heading-link" href="#start-it" aria-label="Link to: Start it"><span aria-hidden="true">#</span></a></h2>
 <ol>
-<li>Press <strong>Party now</strong> on the welcome page, or in <strong>Perform</strong> at the top of the <em>Show</em> tab.</li>
+<li>Press <strong>Party now</strong> on the welcome page, or at the top of the <strong>Show</strong> tab in <strong>Perform</strong>.</li>
 <li>Say what the room dances to:<ul>
 <li><strong>Whatever is playing</strong>: music from any app on this computer. Start it before or after.</li>
 <li><strong>My songs...</strong>: pick your song files.</li>
 </ul>
 </li>
 </ol>
-<p>lumap takes the room from the show that is open, else from the show you opened last, else from your
-newest saved room, and the question names it. Then it puts the picture on the projector, goes live
-and starts. That is all.</p>
-<p>With your own songs the first look is on at once and the songs play. lumap listens to them
-meanwhile, and the show made to them fades in by itself. The wall then changes when a song does, and a
-part that comes back brings its look back (<a class="term" data-term="show-maker" href="show-maker.html">Show maker</a>). It starts again after the last song. With
-music from another app the looks follow what is heard, for as long as it plays.</p>
-<p>Your own show is not touched. The party is a show of its own: what you had open waits behind it,
-unsaved changes and all. Those changes are written to its <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a> before the party begins, and when
-they cannot be, the party does not begin and says why.</p>
+<p>That is all. lumap puts the picture on the projector and goes live. The question names the room it uses: the one in
+the show that is open, else in the show you opened last, else your newest saved room.</p>
+<p>With your own songs, the first look is on at once. lumap listens to the songs meanwhile, and a show made to them fades
+in by itself. It starts again after the last song. With music from another app, the looks follow what is heard.</p>
+<p>Your own show is not touched. It waits behind the party, unsaved changes and all.</p>
 <h2 id="guests-and-their-phones">Guests and their phones <a class="heading-link" href="#guests-and-their-phones" aria-label="Link to: Guests and their phones"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Let guests join with their phones</strong> is ticked, and the line under it says what that opens: lumap
-listens on your Wi-Fi until the party is over. Take the tick away and nothing is opened. With it, lumap
-starts the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> if it was off and puts a code on the wall for 20 seconds. It is always the <em>Guest</em> link: whoever scans it can change the
-lamp and play, and cannot reach your show. Their phones have to be on the same Wi-Fi as this
-computer. Windows may ask once whether lumap may use the network. Press <strong>Show the guests' code</strong>
-on the line along the top when somebody comes later.</p>
+<p><strong>Let guests join with their phones</strong> is ticked. It means that lumap listens on your Wi-Fi until the party is over, and
+shows a code on the wall for 20 seconds. Take the tick away and nothing is opened.</p>
+<p>A guest who scans the code can change the lamp and play, and cannot reach your show. Their phone has to be on the same
+Wi-Fi. If the page does not open on it, see
+<a href="../reference/troubleshooting.html#the-phone-remotes-page-will-not-open">The phone remote's page will not open</a>.</p>
+<p>When somebody comes later, press <strong>Show the guests' code</strong> on the line along the top.</p>
 <h2 id="end-it">End it <a class="heading-link" href="#end-it" aria-label="Link to: End it"><span aria-hidden="true">#</span></a></h2>
-<p>Press <strong>Party's over: stop and go back</strong> on the line along the top, or <em><a class="term" data-term="known-phones" href="../interactive/phone-remote.html#known-phones">Party's over</a></em> on the owner's
-phone. lumap asks once. Then the music and the show stop, guest phones are disconnected, a <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone
-remote</a> that was started for the party is off again, and what you had open is back as it was. A
-show that was running comes back paused where it was. Opening another show, starting the playlist or
-closing lumap ends the party too, and sends the guests home just the same. An update is never installed
-during a party.</p>
-<p>To have this party's show again, press <strong>Keep this show...</strong> before you end it. It is saved to a file of
-its own, never over the show that waits.</p>
-<p>If you changed something in the party's show and did not save it, lumap says once what would be dropped.
-<strong>Keep it as a show</strong> saves it beside the show you opened last. When the party was ended from a phone, by
-another show or by closing lumap, the question comes right after, and <strong>Drop the party's show</strong> lets it go.</p>
+<ol>
+<li>To have this party's show again, press <strong>Keep this show...</strong> first. It goes into a file of its own.</li>
+<li>Press <strong>Party's over: stop and go back</strong> on the line along the top.</li>
+<li>Press <strong>End the party</strong>. <strong>Not yet</strong> goes back.</li>
+</ol>
+<p>The music stops, guest phones are disconnected, and what you had open is back as it was. A <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> that was
+started for the party is off again. Printed guest codes stop working.</p>
+<p>If you changed the party's show and did not save it, lumap says what would be lost. <strong>Keep it as a show</strong> saves it. When
+the party ended another way, such as from a phone or by closing lumap, the question comes right after, and
+<strong>Drop the party's show</strong> lets it go.</p>
 <h2 id="when-something-is-missing">When something is missing <a class="heading-link" href="#when-something-is-missing" aria-label="Link to: When something is missing"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: When something is missing"><table class="api-table">
 <thead><tr><th scope="col">What</th><th scope="col">What happens</th></tr></thead>
 <tbody>
-<tr><td>No mapped room</td><td><em>Scan my room</em> goes to the scan, and the question comes back by itself when the room is scanned. <em>Use the whole wall for now</em> starts without a scan.</td></tr>
-<tr><td>No projector</td><td>The question says so. You can start without one: the party is in a window here and moves to the projector when you plug it in.</td></tr>
-<tr><td>Another display than last time</td><td>lumap waits for the projector it knows, or asks with one press to use the display that is there.</td></tr>
-<tr><td>Nothing is playing</td><td>After 20 quiet seconds the look on the wall waits. It goes on when the music does, also after ten minutes.</td></tr>
-<tr><td>lumap cannot hear the other app</td><td>The looks go on by themselves. The line along the top says when the app protects its sound.</td></tr>
-<tr><td>Songs cannot be picked</td><td>They need <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> and ffplay. See <a href="../get-started/files.html">Files, settings and updates</a>.</td></tr>
-<tr><td>None of the files is a song</td><td>lumap says so and follows what is playing on this computer.</td></tr>
-<tr><td>The computer is on its battery</td><td>The question says how full it is. The screen stays awake while the party is on.</td></tr>
-<tr><td>The speaker plays late</td><td>With your own songs the looks wait for the sound, as in any show (<a href="music.html">Music</a>).</td></tr>
-<tr><td>Your show dims the beam for people</td><td>The party's show does not: it opens no camera, so <a href="../rig/beam-dimming.html">eye-safe beam dimming</a> is off until your own show is back.</td></tr>
-<tr><td>A show is live</td><td><strong>Party now</strong> is grey until you unlock the editor.</td></tr>
-<tr><td>Somebody is asleep next door</td><td>lumap adds no sound of its own, so your music's volume is all there is to turn down.</td></tr>
+<tr><td>No mapped room</td><td><strong>Scan my room</strong> goes to the scan, and the question comes back when it is done. <strong>Use the whole wall for now</strong> starts without a scan</td></tr>
+<tr><td>No projector</td><td>The question says so. You can start in a window here. The party moves to the projector when you plug it in</td></tr>
+<tr><td>Another display than last time</td><td>lumap waits for the projector it knows, or asks whether to use the one that is there</td></tr>
+<tr><td>Nothing is playing</td><td>After 20 quiet seconds the look on the wall waits. It goes on when the music does</td></tr>
+<tr><td>Songs cannot be picked</td><td>They need ffmpeg and ffplay. See <a href="../get-started/files.html#where-ffmpeg-comes-from">Where ffmpeg comes from</a></td></tr>
+<tr><td>The computer is on its battery</td><td>The question says how full it is. The screen stays awake while the party is on</td></tr>
+<tr><td>Your show dims the beam for people</td><td>The party's show does not. <a href="../rig/beam-dimming.html">Beam dimming</a> is off until your own show is back</td></tr>
+<tr><td>A show is live</td><td><strong>Party now</strong> is grey until you unlock the editor</td></tr>
 </tbody></table></div>
-<p>If lumap has to start itself again during a party, your own show opens, not the party. Changes you had not saved
-come back with it. After a crash lumap offers them when you open that show, or at the start for a show
-that was never saved.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> a party's show does not look for people through a camera, so nothing dims the light on their faces. Ask your guests not to look into
+the projector.</p>
+</div>
+<p>If lumap has to start itself again during a party, your own show opens, not the party.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -267,7 +269,7 @@ that was never saved.</p>
             <li><a href="../rig/scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="go-live.html"><span>Previous</span>Go live</a>
+            <a class="prev" rel="prev" href="go-live-check.html"><span>Previous</span>The go-live check</a>
             <a class="next" rel="next" href="setlists.html"><span>Next</span>Setlists</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/party.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20A%20party%20right%20now&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fparty.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>

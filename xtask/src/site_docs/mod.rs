@@ -8,14 +8,14 @@
 //! a heading a page points at does not exist, and when a name is explained nowhere (`names.rs`).
 
 mod links;
-mod markdown;
+pub mod markdown;
 mod names;
 mod nav;
-mod picture;
+pub mod picture;
 mod search;
 mod shell;
 mod terms;
-mod version;
+pub mod version;
 
 pub use names::ORDINARY;
 
@@ -27,9 +27,9 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 /// Where the repository is read by a person.
-const REPOSITORY: &str = "https://github.com/tochi-mba/lumap";
+pub const REPOSITORY: &str = "https://github.com/tochi-mba/lumap";
 /// Where the website is.
-const ADDRESS: &str = "https://tochi-mba.github.io/lumap/";
+pub const ADDRESS: &str = "https://tochi-mba.github.io/lumap/";
 
 /// A Markdown file, read.
 #[derive(Debug)]
@@ -83,7 +83,8 @@ fn front_matter(text: &str) -> Result<(Front, String), String> {
     Ok((front, blank + body))
 }
 
-fn is_date(text: &str) -> bool {
+/// Whether `text` is a day written `2026-12-15`.
+pub fn is_date(text: &str) -> bool {
     let parts: Vec<&str> = text.split('-').collect();
     let number = |i: usize, len: usize| {
         parts

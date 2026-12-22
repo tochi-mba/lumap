@@ -319,3 +319,22 @@ fn the_phone_remote_is_told_where_the_show_is_and_whether_it_is_paused() {
     let paused = e.remote_transport(200.0).unwrap();
     assert!(paused.paused && near(paused.position, 6.0), "{paused:?}");
 }
+
+#[test]
+fn a_late_speaker_holds_the_cues_back_once_with_the_audio_and_video_locked() {
+    let (mut e, _) = show(30.0);
+    // The player takes 0.1 s to sound and the speaker 0.2 s more.
+    let out = FakeOut::new(0.1);
+    e.jukebox = Jukebox::new(Arc::new(out.clone()));
+    e.jukebox.set_delay(0.2);
+    out.set_now(100.0);
+    e.cue_go(0, 100.0);
+    for ms in (0..=5290).step_by(10) {
+        tick(&mut e, &out, 100.0 + f64::from(ms) / 1000.0);
+    }
+    // Heard from 100.3 on, so the second cue, 5 s into the song, is due at 105.3.
+    assert_eq!(e.cues.current, Some(0));
+    tick(&mut e, &out, 105.32);
+    assert_eq!(e.cues.current, Some(1), "held back once, not twice");
+    assert!(near(e.jukebox.position(105.32).unwrap(), 5.02));
+}

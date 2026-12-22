@@ -109,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,10 +193,12 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#use-a-look">Use a look</a></li>
+          <li class="level-2"><a href="#put-a-look-on-a-surface">Put a look on a surface</a></li>
+          <li class="level-2"><a href="#make-it-yours">Make it yours</a></li>
           <li class="level-2"><a href="#find-a-look-for-an-occasion">Find a look for an occasion</a></li>
           <li class="level-2"><a href="#looks-and-music">Looks and music</a></li>
           <li class="level-2"><a href="#no-look-flashes-too-fast">No look flashes too fast</a></li>
+          <li class="level-2"><a href="#what-the-wall-gets">What the wall gets</a></li>
           <li class="level-2"><a href="#scenes-and-illusions">Scenes and illusions</a></li>
           <li class="level-2"><a href="#edges-walls-nature-and-the-rest">Edges, walls, nature and the rest</a></li>
         </ul>
@@ -198,31 +211,50 @@
 category, in this order: <em>Scenes</em>, <em>Illusions</em> (optical illusions that hold from anywhere in the
 room), <em>Edges</em>, <em>Facade</em>, <em>Nature</em>, <em>Party</em>, <em>Romance</em>, <em>Seasonal</em> and <em>Classic</em>. <code>lumap looks</code>
 lists every one.</p>
+<h2 id="put-a-look-on-a-surface">Put a look on a surface <a class="heading-link" href="#put-a-look-on-a-surface" aria-label="Link to: Put a look on a surface"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Before you start:</strong> a <a href="surfaces.html">surface</a> that fits the wall.</p>
+<ol>
+<li>In Design, select the surface.</li>
+<li>Open the <strong>Library</strong> and press <em>Looks</em> above the tiles. In the <em>All</em> view the library opens on
+the best twelve, a few of every sort, and <em>Show every look</em> unfolds the rest.</li>
+<li>Hold the pointer over a tile to read where the look works best.</li>
+<li>Click the tile.</li>
+</ol>
+<p><strong>You should see:</strong> the look on the surface, on the canvas and on the wall. One undo takes it off again.</p>
+<p><strong>If it goes wrong:</strong></p>
 <ul>
-<li>In the <strong><a class="term" data-term="library" href="library.html">Library</a></strong>, the <em>Looks</em> filter shows every category; the <em>All</em> view opens on
-the best twelve, a few of every sort, and <em>Show every look</em> unfolds the rest. Each tile has a
-small moving preview; hover for where it works best. Search finds a look by name,
-description, category or <a href="#find-a-look-for-an-occasion">what it is for</a>.</li>
+<li>The wall shows nothing: see <a href="../reference/troubleshooting.html#nothing-on-the-wall">Nothing on the wall</a>.</li>
+<li>lumap says the look cannot go there: <em><a class="term" data-term="somebodys-in-there" href="somebodys-in-there.html">Somebody's in there</a></em> needs a projector that reaches the wall
+round the door. See <a href="somebodys-in-there.html">Light round a closed door</a>.</li>
+<li>The search finds nothing: try another word. It finds a look by name, by category or by
+<a href="#find-a-look-for-an-occasion">what it is for</a>.</li>
+</ul>
+<p>There are more ways in:</p>
+<ul>
 <li><strong>On the welcome screen</strong>, <em>Try a look</em> puts one on every surface.</li>
 <li><strong>In the Ambient workspace</strong>, <em><a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient content</a></em> lists each as <em>Look: &lt;name&gt;</em>.</li>
 <li><strong>From the command line</strong>, <code>lumap looks</code> prints every look with its category and one line on
 where it works; <code>lumap new FILE --look NAME</code> writes the demo with that look on every surface.</li>
 </ul>
-<p>A look becomes a generator source in the show, so its tint and speed change in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> like
+<h2 id="make-it-yours">Make it yours <a class="heading-link" href="#make-it-yours" aria-label="Link to: Make it yours"><span aria-hidden="true">#</span></a></h2>
+<p>A look becomes a <a class="term" data-term="generator" href="media.html">generator</a> source in the show, so its tint and speed change in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> like
 any source. <em>+ Add</em> &gt; <em>Generator</em> adds a new one of its own by category, under the same names and
 with the look's own colour and speed: 70 patterns in 9 groups.</p>
-<h2 id="use-a-look">Use a look <a class="heading-link" href="#use-a-look" aria-label="Link to: Use a look"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Looks</strong> are ready-made <a class="term" data-term="generator" href="media.html">generators</a> with a colour, speed and blend mode: <em>Try a look</em> on the
-welcome screen puts one on every surface; a tile in Design's <em><a class="term" data-term="library" href="library.html">Library</a></em> (filter <em>Looks</em>) puts one
-on the selected surfaces (one undo step either way); <code>lumap new FILE --look NAME</code> writes the demo with it;
-<code>lumap looks</code> lists them. Change the generator's tint or speed afterwards like any source.</p>
+<p>These settings are in the inspector's <em>Content</em> tab:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Make it yours"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>Animation speed</em></td><td>How fast it moves. 0 holds it still.</td></tr>
+<tr><td><em>Tint</em></td><td>Its colour</td></tr>
+<tr><td><em>Move with the music</em></td><td>The look follows the songs and sounds that play: see <a href="#looks-and-music">Looks and music</a></td></tr>
+<tr><td><em>Keep the song's beat</em></td><td>A look with a pulse keeps time with the song</td></tr>
+<tr><td><em>Reset this look</em></td><td>Gives it its own colour, speed and answer to the music back. Grey while there is nothing to reset.</td></tr>
+</tbody></table></div>
 <p><strong>What you set is kept.</strong> The first time you choose a look it comes with its own colour, speed and
 answer to the music. After that it is yours: choose it again, or put it on a second surface, and
 it keeps what you set. Every surface that shows the look shows the same one, so a new tint
 changes on all of them. For a second copy with its own settings, press <em>Make unique</em>.</p>
-<p><strong>Reset this look</strong>, in the look's settings, gives it its own colour, speed and answer to the
-music back. It is grey while there is nothing to reset, and one undo brings your settings back.
-A <a class="term" data-term="cue" href="../perform/cues.html">cue</a> still puts back the values it was stored with.</p>
+<p>A <a class="term" data-term="cue" href="../perform/cues.html">cue</a> still puts back the values it was stored with.</p>
 <h2 id="find-a-look-for-an-occasion">Find a look for an occasion <a class="heading-link" href="#find-a-look-for-an-occasion" aria-label="Link to: Find a look for an occasion"><span aria-hidden="true">#</span></a></h2>
 <p>Type what the evening is for in the <a class="term" data-term="library" href="library.html">Library</a>'s search: <em>party</em>, <em>birthday</em>, <em>wedding</em>, <em>calm</em>,
 <em>sleep</em>, <em>kids</em>, <em>christmas</em>, <em>halloween</em>, <em>snow</em>, <em>winter</em>, <em>space</em>, <em>ocean</em> and more. It finds
@@ -232,17 +264,25 @@ offers words that work; press one to search for it. The assistant understands th
 <p>These looks move with the music from the start, and keep the song's beat where they have one:
 <em><a class="term" data-term="edge-chase" href="#edges-walls-nature-and-the-rest">Edge chase</a></em>, <em><a class="term" data-term="neon-outline" href="#edges-walls-nature-and-the-rest">Neon outline</a></em>, <em>Scanner</em>, <em>Tetris</em>, <em><a class="term" data-term="wire-cube" href="#edges-walls-nature-and-the-rest">Wire cube</a></em>, <em>Bauhaus grid</em>, <em>CRT phosphor</em>,
 <em>Kaleido</em>, <em>Disco floor</em>, <em>Laser lissajous</em>, <em>Plasma</em> and <em>Somebody's in there</em>. With no music
-playing they run at their own speed. Untick <em>Move with the music</em> to hold one still to it. A show
-saved before this keeps what it had.</p>
+playing they run at their own speed. Untick <em>Move with the music</em> and the look takes no notice of it. A
+show saved before this keeps what it had.</p>
+<p>Every other look can move with the music too. Most dim a little between beats and come back to full on
+each one. A look answers at most three beats a second, and nothing changes while nothing plays. The
+address is <code>/source/&lt;id&gt;/audio_reactive</code>.</p>
 <h2 id="no-look-flashes-too-fast">No look flashes too fast <a class="heading-link" href="#no-look-flashes-too-fast" aria-label="Link to: No look flashes too fast"><span aria-hidden="true">#</span></a></h2>
-<p>More than three flashes a second can trigger seizures in people with photosensitive epilepsy. So
-lumap never draws a look faster than that, whatever its speed is set to and wherever the speed
-comes from: the slider, a <a class="term" data-term="cue" href="../perform/cues.html">cue</a>, a controller or another app. When the speed asks for more, a line
-under it says how fast the look would flash and the speed it is held at:</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> more than 3 flashes a second can trigger seizures in people with photosensitive epilepsy.
+lumap holds each look below that by itself. A film, a shared window, the picture of another program, or
+several looks laid over each other, can still flash faster. Look at the whole wall before you let people
+in.</p>
+</div>
+<p>lumap never draws one look faster than that, whatever its speed is set to and wherever the speed comes
+from: the slider, a <a class="term" data-term="cue" href="../perform/cues.html">cue</a>, a controller or another app. When the speed asks for more, a line under it says
+how fast the look would flash and the speed it is held at. <code>lumap validate</code> says it too. <em><a class="term" data-term="strobe" href="media.html">Strobe</a></em>
+flashes 2.5 times a second at speed 1.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: No look flashes too fast"><table class="api-table">
 <thead><tr><th scope="col">Pattern</th><th scope="col">Held at speed</th></tr></thead>
 <tbody>
-<tr><td><a class="term" data-term="strobe" href="media.html">Strobe</a></td><td>1.2</td></tr>
+<tr><td>Strobe</td><td>1.2</td></tr>
 <tr><td><a class="term" data-term="disco-floor" href="#edges-walls-nature-and-the-rest">Disco floor</a></td><td>1.5</td></tr>
 <tr><td><a class="term" data-term="barber-pole" href="#scenes-and-illusions">Barber pole</a></td><td>2.7</td></tr>
 <tr><td>Campfire</td><td>3</td></tr>
@@ -251,18 +291,21 @@ under it says how fast the look would flash and the speed it is held at:</p>
 <tr><td>Scanner</td><td>5</td></tr>
 <tr><td><a class="term" data-term="wire-cube" href="#edges-walls-nature-and-the-rest">Wire cube</a></td><td>5</td></tr>
 </tbody></table></div>
-<p>Every other pattern is held only at a speed of 7.5 or more, past the end of the slider. A look
-that moves with the music answers at most three beats a second: in a faster song it takes every
-other beat. The light of some looks also follows how loud the music is, and that is not held yet:
-music with many short, loud hits and little between them can move it faster. All this covers each
-look by itself. A film, or several looks laid over each other, can still flash faster.</p>
+<p>Every other pattern is held only at a speed of 7.5 or more, past the end of the slider.</p>
+<p>A look that moves with the music answers at most three beats a second. In a faster song it takes every other beat.
+The light of some looks also follows how loud the music is, and that is not held yet: music with many short, loud
+hits and little between them can move it faster.</p>
+<h2 id="what-the-wall-gets">What the wall gets <a class="heading-link" href="#what-the-wall-gets" aria-label="Link to: What the wall gets"><span aria-hidden="true">#</span></a></h2>
+<p>What a look does not light is true black, so the projector throws nothing there. A look is drawn at the
+shape of the surface that shows it. A scene painted from a tall photograph keeps the photograph's shape.</p>
 <h2 id="scenes-and-illusions">Scenes and illusions <a class="heading-link" href="#scenes-and-illusions" aria-label="Link to: Scenes and illusions"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Built-in scenes and optical illusions.</strong> Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> includes <em>Scenes</em>
 (<em>Astrolabe vault</em>, <em>Kyoto rain window</em>, <em>Cathedral corridor</em>, <em>Kintsugi moon</em>, <em>Cove molding</em>,
 <em>Water caustics</em>, <em>Cartographer compass</em>, <em>Abyssal hallway</em>, <em>Orbital airlock</em>,
 <em>Escher stairwell</em>, <em>Bioluminescent jelly</em>, <em>Monolith rift</em>, <em>Floating Saturn</em>,
 <em>Nocturnal alley</em>, <em>Tesseract prism</em>, <em>Clockmaker workshop</em>, <em>Neon subway portal</em>,
-<em>Paper-cut forest</em>, <em>Ukiyo-e torii storm</em>, <em>Cathedral stained glass</em>, <em>Lantern attic village</em>) and <em>Illusions</em> (<em>Cafe wall</em>, <em>Barber pole</em>,
+<em>Paper-cut forest</em>, <em>Ukiyo-e torii storm</em>, <em>Cathedral stained glass</em>,
+<em>Lantern attic village</em>) and <em>Illusions</em> (<em>Cafe wall</em>, <em>Barber pole</em>,
 <em>Infinite shaft</em>, <em>Spinning column</em>, <em>Stepping feet</em>, <em>Lilac chaser</em>, <em>Waterfall drift</em>),
 bringing dozens of ready-to-use looks out of the box alongside click-or-drag <em><a class="term" data-term="widget" href="widgets.html">Widgets</a></em>.</p>
 <h2 id="edges-walls-nature-and-the-rest">Edges, walls, nature and the rest <a class="heading-link" href="#edges-walls-nature-and-the-rest" aria-label="Link to: Edges, walls, nature and the rest"><span aria-hidden="true">#</span></a></h2>

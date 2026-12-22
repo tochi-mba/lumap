@@ -1,0 +1,71 @@
+/* The Shelf (site/shelf/, made by `cargo xtask shelf`). Loaded after styles.css, which has the
+   palette, the header and the footer. Ink and signal only. */
+
+.shelf [hidden]{display:none!important}
+.shelf main:focus{outline:none}
+.shelf .site-nav a[aria-current="page"]{color:var(--text)}
+
+.shelf-hero{padding:clamp(36px,5vw,64px) 0 28px;display:flex;flex-direction:column;gap:16px}
+.shelf-hero h1{font-size:clamp(34px,5vw,56px)}
+.shelf-first{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-top:8px;padding:14px 18px;border:1px solid var(--line);border-radius:var(--radius-m);background:var(--panel)}
+.shelf-first span{color:var(--muted)}
+
+/* The search, the chips and the order */
+.shelf-tools{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:20px}
+.shelf-find{flex:1 1 180px}
+.shelf-find:first-child{flex:3 1 260px}
+.shelf-find label{display:block;margin-bottom:6px;font-weight:700;font-size:14px}
+.shelf-find input,.shelf-find select{width:100%;min-height:44px;padding:0 14px;border:1px solid var(--muted);border-radius:var(--radius-s);background:var(--ink);color:var(--text);font:inherit}
+.shelf-find input::placeholder{color:var(--muted);opacity:1}
+.shelf-chips{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px}
+.shelf-chip{min-height:44px;padding:0 16px;border:1px solid var(--muted);border-radius:22px;background:var(--panel);color:var(--text);font-size:14px;font-weight:600;cursor:pointer}
+.shelf-chip:hover{border-color:var(--text)}
+.shelf-chip[aria-pressed="true"]{border-color:var(--signal);background:var(--signal);color:var(--ink)}
+#shelf-status{flex-basis:100%;color:var(--muted);font-size:14px}
+
+/* The things */
+.shelf-grid{list-style:none;margin:0;padding:0 0 var(--section);display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px}
+.shelf-card{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius-l);background:var(--panel);overflow:hidden}
+.shelf-card:hover{border-color:var(--muted)}
+.shelf-picture{position:relative;aspect-ratio:16/9;background:#000}
+.shelf-picture img,.shelf-picture video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* The link's own box is laid over the whole card; what else can be pressed stands above it. */
+.shelf-card h2 a::after{content:"";position:absolute;inset:0;border-radius:var(--radius-l)}
+.shelf-card h2 a:focus-visible{outline:none}
+.shelf-card h2 a:focus-visible::after{outline:2px solid var(--signal);outline-offset:-3px}
+.shelf-play,.shelf-maker a{position:relative;z-index:1}
+.shelf-play{position:absolute;right:10px;bottom:10px;min-width:64px;min-height:44px;padding:0 14px;border:1px solid var(--muted);border-radius:var(--radius-s);background:var(--raised);color:var(--text);font-size:14px;font-weight:700;cursor:pointer}
+.shelf-play:hover{border-color:var(--text)}
+.shelf-words{display:flex;flex-direction:column;gap:10px;padding:18px 20px 20px;flex:1;overflow-wrap:anywhere}
+.shelf-words h2{font-size:20px}
+.shelf-words h2 a{color:var(--text)}
+.shelf-words > p{color:var(--muted)}
+.shelf-words .shelf-kind{align-self:flex-start;padding:2px 10px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--signal);font-size:12px;font-weight:700}
+.shelf-marks{list-style:none;margin:0;padding:0;font-size:14px}
+.shelf-flashes{display:flex;align-items:center;gap:6px;font-weight:700}
+.shelf-flashes svg{flex:none;width:18px;height:18px}
+.shelf-words .shelf-maker{margin-top:auto;font-size:13px}
+.shelf-maker a{text-decoration:underline;text-underline-offset:3px}
+
+.shelf-empty{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-bottom:var(--section);padding:clamp(20px,4vw,36px);border:1px dashed var(--muted);border-radius:var(--radius-l)}
+.shelf-empty h2{font-size:clamp(22px,3vw,30px)}
+.shelf-empty p{max-width:62ch;color:var(--muted)}
+.shelf-empty a{text-decoration:underline;text-underline-offset:3px}
+
+/* The page of one thing: one column. The film is never taller than leaves room for the name and the
+   button under it on a laptop. */
+.thing{max-width:720px;margin-inline:auto;padding:20px 0 var(--section);display:flex;flex-direction:column;gap:14px;overflow-wrap:anywhere}
+.thing-film{display:block;width:min(100%,64vh);height:auto;aspect-ratio:16/9;border:1px solid var(--line);border-radius:var(--radius-m);background:#000}
+.thing-flash{display:flex;align-items:center;gap:12px;padding:10px 14px;border:2px solid var(--text);border-radius:var(--radius-s);background:var(--raised)}
+.thing-flash svg{flex:none}
+.thing h1{font-size:clamp(28px,4vw,40px)}
+.thing h2{margin-top:22px;font-size:22px}
+.thing a:not(.button){text-decoration:underline;text-underline-offset:3px}
+.thing ul,.thing ol{margin:0;padding-left:24px}
+.thing li + li{margin-top:8px}
+.thing-kind{display:inline-block;margin-right:8px;padding:2px 10px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--signal);font-size:12px;font-weight:700}
+.thing-line{font-size:18px}
+.thing-checked{color:var(--muted);font-size:14px}
+.thing-makers{margin-top:22px;padding:0 18px;border:1px solid var(--line);border-radius:var(--radius-m);background:var(--panel)}
+.thing-makers summary{padding:14px 0;font-weight:700;cursor:pointer}
+.thing-makers p{margin-bottom:14px}

@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
+            <li><a href="go-live-check.html">The go-live check</a></li>
             <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,87 +193,127 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
+          <li class="level-2"><a href="#keep-a-look-as-a-cue">Keep a look as a cue</a></li>
+          <li class="level-2"><a href="#change-a-cue">Change a cue</a></li>
+          <li class="level-2"><a href="#put-the-cues-in-order">Put the cues in order</a></li>
+          <li class="level-2"><a href="#run-the-cues">Run the cues</a></li>
+          <li class="level-2"><a href="#stop-a-doubled-press">Stop a doubled press</a></li>
           <li class="level-2"><a href="#the-storyboard">The Storyboard</a></li>
-          <li class="level-2"><a href="#change-a-cue-quickly">Change a cue quickly</a></li>
+          <li class="level-2"><a href="#what-a-cue-holds">What a cue holds</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Cues and GO</li></ol></nav>
 <h1 id="cues-and-go">Cues and GO</h1>
 <p>Keep a look as a cue, and fade from one to the next.</p>
-<p>A <strong>cue</strong> is a snapshot of every live parameter (opacities, visibility, master, blackout,
-output levels, blend widths, transport) plus a fade time.</p>
+<p>A <strong>cue</strong> is a snapshot of what is on the walls now, with a time for the fade into it. You make a few,
+put them in order, and press GO to go from one to the next.</p>
+<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>Keep this look as a new cue</strong> (Perform, <em>Cues</em>) keeps the live look as a new cue after the selected
-one, with the name and fade typed above it (in <a href="self-running-list.html">a list that runs itself</a>,
-where the show is). Cues are cards: click one to select it, then
-rename it (its id, used by <a class="term" data-term="osc" href="control.html#osc">OSC</a>, stays), change its fade, <strong>Save what is on now into this cue</strong> with the live look (point at it for what would change),
-or delete it. Drag a card by its six dots to reorder; right-click for GO, update, move and
-delete, and for <strong>Big moment with this cue</strong>: the <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a> on the wall do their
-<a href="../design/room-effects.html#big-moment-now">big moment</a> once the cue has faded in.</li>
-<li><strong>GO</strong> (<kbd>Space</kbd>, the big GO on the bar across the top of Perform, a cue's own GO button,
-<code>/cue/go</code>, <code>/cue/&lt;id&gt;/go</code>, a <a class="term" data-term="midi" href="control.html#midi-learn">MIDI</a> button, the phone) fades to the next cue: numbers
-interpolate, booleans switch half way. Beside GO, <em>Next</em> names the cue it will fade to; the
-running cue carries a <em>live</em> pill. GO stops at the last cue rather than starting the list
-again: GO a cue by name to go back. <strong>Back</strong> (<code>/cue/back</code>) fades to the cue before the live
-one. In a list that runs itself it works as in a music player: more than two seconds into a part
-it goes to the start of that part, pressed again to the one before. GO and Back pass over the
-hits of a made show, and move a song that plays without stopping it. <strong>Stop all</strong> freezes a fade
-where it is.</li>
-<li>The <strong>GO guard</strong> on the same bar (<code>/show/go_guard</code>, 0 to 5 seconds, 0 is off) ignores a
-second GO of the next cue that comes that soon after one, wherever it comes from: a doubled
-press does not skip a cue. A cue's own GO and Back are never held.</li>
-<li><strong>Blackout</strong> (<kbd>B</kbd>) and <strong>master</strong> are always live and are captured by cues too.</li>
+<li>A <a href="../design/surfaces.html">surface</a> with content on it.</li>
+<li><strong>Perform</strong> open, with <strong>Cue list</strong> chosen at the top left. The <a href="#the-storyboard">Storyboard</a> shows the
+same cues as pictures.</li>
 </ul>
+<h2 id="keep-a-look-as-a-cue">Keep a look as a cue <a class="heading-link" href="#keep-a-look-as-a-cue" aria-label="Link to: Keep a look as a cue"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Make the wall look the way you want it.</li>
+<li>Type a <strong>Cue name</strong>, if you want one.</li>
+<li>Set <strong>Fade</strong>: how many seconds the change takes.</li>
+<li>Press <strong>Keep this look as a new cue</strong>.</li>
+</ol>
+<p>You should see a new card in the <strong>Running order</strong>. It goes in after the cue you had selected. In
+<a href="self-running-list.html">a list that runs itself</a> it goes where the show is.</p>
+<h2 id="change-a-cue">Change a cue <a class="heading-link" href="#change-a-cue" aria-label="Link to: Change a cue"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Click the cue's card.</li>
+<li>Change <strong>Rename</strong> or <strong>Cue fade</strong>. The name that <a class="term" data-term="osc" href="control.html#osc">OSC</a> uses for the cue stays the same.</li>
+<li>To give it a new picture, make the wall look right. Then press the button that starts with &quot;Save what
+is on now into&quot; and the cue's name. Point at it first to see what would change.</li>
+<li>To take it out, press <strong>Delete cue</strong>.</li>
+</ol>
+<p>Undo (<kbd>Ctrl+Z</kbd>) brings the old one back.</p>
+<p>Right-click a cue for more: <strong>GO this cue</strong>, <strong>Quick fade</strong>, <strong>Duplicate this cue</strong>, <strong>Remix look</strong>,
+<strong>Move up</strong>, <strong>Move down</strong> and <strong>Delete this cue</strong>. <strong>Big moment with this cue</strong> makes the <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a> on
+the wall do their <a href="../design/room-effects.html#big-moment-now">big moment</a> once the cue has faded in.</p>
+<p>When a controller is the <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>, a cue with its light in it has a small colour beside its name. Click
+it to change that colour.</p>
+<h2 id="put-the-cues-in-order">Put the cues in order <a class="heading-link" href="#put-the-cues-in-order" aria-label="Link to: Put the cues in order"><span aria-hidden="true">#</span></a></h2>
+<p>Drag a card by its dots, or right-click it and choose <strong>Move up</strong> or <strong>Move down</strong>.</p>
+<h2 id="run-the-cues">Run the cues <a class="heading-link" href="#run-the-cues" aria-label="Link to: Run the cues"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Run the cues"><table class="api-table">
+<thead><tr><th scope="col">To do this</th><th scope="col">Press</th><th scope="col">From another app</th></tr></thead>
+<tbody>
+<tr><td>Fade to the next cue</td><td><strong>GO</strong> or <kbd>Space</kbd></td><td><code>/cue/go</code></td></tr>
+<tr><td>Go to one cue</td><td><strong>GO</strong> on its card</td><td><code>/cue/&lt;id&gt;/go</code></td></tr>
+<tr><td>Go back one</td><td><strong>Back</strong></td><td><code>/cue/back</code></td></tr>
+<tr><td>Stop where it is</td><td><strong>Stop all</strong></td><td><code>/cue/stop</code></td></tr>
+<tr><td>Make the wall dark</td><td><strong>Blackout</strong> or <kbd>B</kbd></td><td><code>/show/blackout 1</code></td></tr>
+</tbody></table></div>
+<ul>
+<li>Beside <strong>GO</strong>, &quot;Next:&quot; names the cue that comes. The one that is on carries a <em>live</em> pill.</li>
+<li>GO stops at the last cue. To start again, press <strong>GO</strong> on the first cue's card.</li>
+<li><strong>Stop all</strong> stops a fade half way, and the music. The look stays. GO goes on with the next cue.</li>
+<li>In a list that runs itself, <strong>Back</strong> works as in a music player. More than two seconds into a part it
+goes to the start of that part. Press it again for the part before.</li>
+</ul>
+<h2 id="stop-a-doubled-press">Stop a doubled press <a class="heading-link" href="#stop-a-doubled-press" aria-label="Link to: Stop a doubled press"><span aria-hidden="true">#</span></a></h2>
+<p>Set <strong>GO guard</strong>, on the bar across the top, to a second or so. A second GO that comes sooner than that is
+ignored, wherever it comes from. It goes up to 5 seconds, and 0 turns it off. Its address is
+<code>/show/go_guard</code>. <strong>Back</strong>, and <strong>GO</strong> on a cue's own card, are never held.</p>
 <h2 id="the-storyboard">The Storyboard <a class="heading-link" href="#the-storyboard" aria-label="Link to: The Storyboard"><span aria-hidden="true">#</span></a></h2>
-<p>Perform opens on the <strong>Storyboard</strong>: the same cues, drawn as a row of cards you can read at a
-glance. A moment is one cue that is a part of the show (the hits of a made show are not moments:
-they hide behind the moment they flash in). Each card has a small picture of the room with the
-surfaces this moment lights in its colours, the moment's name (double-click it to rename), and two pills.</p>
+<p><strong>Storyboard</strong>, at the top left of <strong>Perform</strong>, shows the same cues as cards with a small picture of the
+room. Each card is a <strong>moment</strong>: one part of the show.</p>
+<p>To add one, make the room look right and press <strong>+ Save current room as moment</strong>. It is named &quot;Moment 1&quot;,
+&quot;Moment 2&quot; and so on, and fades in over 1 second. Double-click a name to change it.</p>
+<p>Each card has pills:</p>
 <ul>
-<li>The timing pill says when the moment comes or how long it stays. On a made show with a song it
-says when the moment starts and which part of the song it is on, such as &quot;At 0:42 - Big&quot;, or
-only &quot;At 0:42&quot; when lumap heard no parts in the song. Otherwise it says how long the moment
-stays, or that it waits for you. Click it to choose <em>Until next song part</em>, <em>Stay for 10 s</em>,
-<em>Stay for 20 s</em>, any other length under <em>Custom seconds...</em>, or <em>Wait for my click</em> (pick
-<strong>Wait for my click (Next)</strong>: the show holds until GO). Point at the pill for the start time to
-a tenth of a second.</li>
-<li>The transition pill says how the moment comes in: <strong>Snap on the beat</strong> (no fade), <strong>Smooth fade
-(1 s)</strong>, <strong>Slow melt (3 s)</strong> or <em>Flash blackout</em> (a fast 0.15 s fade). Another fade length shows
-as its seconds.</li>
-<li><em>Beat flashes: On</em> (or <em>Off</em>), on a moment of a made show, turns that moment's hits on or off
-in one click.</li>
+<li><strong>The timing pill.</strong> On a made show with a song it says when the moment starts and which part of the song it is
+on, such as &quot;At 0:42 - Big&quot;, or only &quot;At 0:42&quot; when lumap heard no parts in the song. Otherwise it says how long
+the moment stays, or that it waits for you. Point at it for the start time to a tenth of a second. Click it to
+choose: <strong>Until next song part</strong>, <strong>Stay for 10 s</strong>, <strong>Stay for 20 s</strong>, a length of
+your own under <strong>Custom seconds...</strong>, or <strong>Wait for my click (Next)</strong>, which waits for GO.</li>
+<li><strong>How this one comes in:</strong> <strong>Snap on the beat</strong> (no fade), <strong>Smooth fade (1 s)</strong>, <strong>Slow melt (3 s)</strong> or
+<strong>Flash blackout</strong> (a very short fade, 0.15 seconds).</li>
+<li><em>Beat flashes: On</em> or <em>Beat flashes: Off</em>, in a show made to music: the flashes of light on the beat.</li>
 </ul>
-<p>Under the pills, <strong>Play</strong> goes to that moment now (the card of the moment that is on carries a
-<em>live</em> pill and scrolls into view as the show runs), <strong>Remix look</strong> tries another colour and speed on just
-this moment, leaving the rest of the show as it is (press it again for another; <kbd>Ctrl+Z</kbd> brings
-the last one back), <em>Copy</em> duplicates the moment, and the bin deletes it (one undo step). Drag a
-card by its dots to move it. With a card selected, the <kbd>Up</kbd> and <kbd>Down</kbd> arrows move between moments
-and <kbd>Enter</kbd> plays the selected one.</p>
-<p><strong>+ Save current room as moment</strong>, above the cards, keeps whatever is on the walls now as the next
-moment, named &quot;Moment 1&quot;, &quot;Moment 2&quot; and so on, with a smooth 1 s fade. With one moment or none
-the Storyboard shows <em>Start your show in 3 steps</em>: <strong>Add a song</strong> or <em>Quick-make from song</em>,
-paint a look on your walls and save it as a moment, then <em>Preview in Practice Wall</em>.</p>
-<p>Click or drag along the song strip on the right (the <em><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></em> card) to put the show
-there: the moment that is on at that point of the song becomes the current card, the <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice
-wall</a> shows its look and the music plays from there. While you drag, the card under the strip
-comes into view; the show itself moves when you let go. With the show stopped, this starts it
-from that point.</p>
-<p><strong>Cue list</strong>, beside <strong>Storyboard</strong> at the top of Perform, shows every cue as a row with its exact
-times and hit toggles, for stage operators; <strong>Storyboard</strong> goes back. Either view works on the
-same cues. An older show opened from its file, whose cues wait for GO, opens on the cue list;
-lumap remembers the view you picked while the show is open, and the show file does not change.</p>
-<h2 id="change-a-cue-quickly">Change a cue quickly <a class="heading-link" href="#change-a-cue-quickly" aria-label="Link to: Change a cue quickly"><span aria-hidden="true">#</span></a></h2>
-<p>Right-click a cue for <em>Quick fade</em>: <em>Cut (0 s)</em> changes at once, the others take 1, 2 or 5 seconds.
-<em>Save what is on now into this cue</em> is there too: it overwrites the cue with what is on the
-wall now. Undo brings the old one back.</p>
-<p>When a controller is the <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>, a cue that has its light in it shows a small colour beside its
-name. Click that to change the colour of the light in this cue.</p>
+<p>And buttons:</p>
+<ul>
+<li><strong>Play</strong> goes to that moment now.</li>
+<li><strong>Remix</strong> tries another colour and speed on just this moment. Press it again for another.</li>
+<li><strong>Copy</strong> makes a second one, and the bin deletes it.</li>
+</ul>
+<p>Drag a card by its dots to move it. With a card selected, <kbd>Up</kbd> and <kbd>Down</kbd> go to the next one and <kbd>Enter</kbd>
+plays it.</p>
+<p>With one moment or none, the card <em>Start your show in 3 steps</em> helps you begin: <strong>Add a song</strong>,
+<strong>Quick-make from song</strong> and <strong>Preview in Practice Wall</strong>.</p>
+<p>Click or drag along <a href="music.html#the-song-strip">the song strip</a> to put the whole show at that point of the
+song. An older show whose cues wait for GO opens on <strong>Cue list</strong> instead.</p>
+<h2 id="what-a-cue-holds">What a cue holds <a class="heading-link" href="#what-a-cue-holds" aria-label="Link to: What a cue holds"><span aria-hidden="true">#</span></a></h2>
+<p>A cue keeps, for the whole show:</p>
+<ul>
+<li>each surface: whether it shows, and how strong;</li>
+<li>each projector: on or off, brightness, contrast and <a class="term" data-term="gamma" href="../rig/colour.html">gamma</a>;</li>
+<li>each film: playing or not, looping or not, and its speed;</li>
+<li>the <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>'s colour and brightness, when there is one.</li>
+</ul>
+<p>It does not keep <strong>Master</strong>, <strong>Blackout</strong> or the blend widths. Those stay as you set them, whichever cue
+comes.</p>
+<p>In a fade, numbers such as brightness slide from the old value to the new. Things that are on or off
+switch half way.</p>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>GO</strong> is grey: see <a href="console.html#greyed-out-buttons-and-the-countdown">Greyed-out buttons</a>.</li>
+<li>GO works, but the wall stays dark: look at <strong>Blackout</strong> and <strong>Master</strong>, then at
+<a href="../reference/troubleshooting.html#nothing-on-the-wall">Nothing on the wall</a>.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="self-running-list.html">A list that runs itself</a><span>Let the cues follow one another with nobody at the keyboard.</span></li>
             <li><a href="console.html">The Perform console</a><span>Every button you run the show with, and why one is greyed out.</span></li>
+            <li><a href="go-live.html">Go live</a><span>Check the show, lock the editor and open the projectors.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="console.html"><span>Previous</span>The Perform console</a>

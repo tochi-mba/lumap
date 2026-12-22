@@ -313,13 +313,20 @@ impl super::super::sink::OutSink for Hears {
 fn pumping(
     opener: impl Fn(usize) -> Box<dyn super::super::sink::OutSink> + Send + 'static,
 ) -> MixedAudioOut {
+    pumping_if_opened(move |opened| Ok(opener(opened)))
+}
+
+/// [`pumping`] through sinks that may not open.
+fn pumping_if_opened(
+    opener: impl Fn(usize) -> Result<Box<dyn super::super::sink::OutSink>, String> + Send + 'static,
+) -> MixedAudioOut {
     let mut out = MixedAudioOut::headless(Arc::new(|_| Err("no files here".to_string())));
     let _ = out.engine().add_clip(dc_clip(4800, 0.5), true, 1.0, 0.0);
     let (engine, stop) = (Arc::clone(&out.engine), Arc::clone(&out.stop));
     let opened = AtomicUsize::new(0);
     out.worker = Some(std::thread::spawn(move || {
         super::super::sink::pump_with(&engine, &stop, &|_, _| {
-            Ok(opener(opened.fetch_add(1, Ordering::SeqCst)))
+            opener(opened.fetch_add(1, Ordering::SeqCst))
         });
     }));
     out
@@ -362,6 +369,42 @@ fn a_sink_that_stops_reading_is_stopped_said_once_and_another_plays_the_sound() 
         Some(super::super::sink::SOUND_LOST)
     );
     assert_eq!(out.take_trouble(), None, "said once");
+}
+
+#[test]
+fn speakers_that_will_not_open_are_said_once_and_the_sound_comes_when_they_do() {
+    let heard = Arc::new(AtomicUsize::new(0));
+    let later = Arc::clone(&heard);
+    let out = pumping_if_opened(
+        move |opened| -> Result<Box<dyn super::super::sink::OutSink>, String> {
+            if opened < 2 {
+                return Err("no sound output".to_string());
+            }
+            Ok(Box::new(Hears(Arc::clone(&later))))
+        },
+    );
+    let said: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
+    until(
+        "the closed speakers being said",
+        std::time::Duration::from_secs(20),
+        || {
+            let why = out.take_trouble();
+            let found = why.is_some();
+            *said.borrow_mut() = why;
+            found
+        },
+    );
+    assert_eq!(
+        said.take().as_deref(),
+        Some(super::super::sink::NO_SPEAKERS)
+    );
+    // The second try fails too, a second later, and the third plays.
+    until(
+        "the sound once a sink opens",
+        std::time::Duration::from_secs(30),
+        || heard.load(Ordering::SeqCst) > 0,
+    );
+    assert_eq!(out.take_trouble(), None, "the second failure is not said");
 }
 
 #[test]

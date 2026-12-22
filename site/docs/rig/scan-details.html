@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -192,6 +203,8 @@
           <li class="level-2"><a href="#how-the-scan-checks-itself">How the scan checks itself</a></li>
           <li class="level-2"><a href="#what-counts-as-an-edge">What counts as an edge</a></li>
           <li class="level-2"><a href="#relief-and-the-lens-bend">Relief and the lens bend</a></li>
+          <li class="level-2"><a href="#checking-each-stripe-pair-as-it-runs">Checking each stripe pair as it runs</a></li>
+          <li class="level-2"><a href="#wall-directions-for-squaring">Wall directions for squaring</a></li>
           <li class="level-2"><a href="#room-up-and-per-face-level-rays">Room up and per-face level rays</a></li>
           <li class="level-2"><a href="#things-that-touch">Things that touch</a></li>
           <li class="level-2"><a href="#evening-out-the-cameras-exposure">Evening out the camera's exposure</a></li>
@@ -202,131 +215,149 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">How a scan works</li></ol></nav>
 <h1 id="how-a-scan-works">How a scan works</h1>
-<p>What the scan sheet shows while it runs, and how the scan checks its own result.</p>
+<p>What the scan sheet shows while it runs, where scans are kept, and how the scan checks its own result.</p>
+<p>You do not need this page to scan: see <a href="scan.html">Scan the room</a>.</p>
 <h2 id="watching-a-scan">Watching a scan <a class="heading-link" href="#watching-a-scan" aria-label="Link to: Watching a scan"><span aria-hidden="true">#</span></a></h2>
-<p>The scan sheet shows what lumap learns as it learns it, in two pictures.
-<em>On the wall</em> is the camera's live picture with the projector's own pixel grid drawn over the
-real wall: every stripe pair the camera reads adds the lines between its stripes, which are
-exactly where projector columns and rows land, so the grid doubles (1 line, then 3, 7, 15, 31)
-and bends over corners and around objects. The middle and quarter lines carry their pixel
-number. The room outside the projection is dimmed; a hatch in the warning colour marks parts of
-the projection the camera could not read. <em>Through the projector</em> is the same wall from the
-projector's point of view, developing like a photograph out of the camera's colours: bars
-while the stripes across are read, then tiles that sharpen into the picture. Parts the camera
-cannot see stay dark and dotted, so a cut-off edge shows early. Point at a spot in either
-picture and the other shows where that spot is, as a box that shrinks pair by pair.
-Under the pictures: how exactly every pixel is placed so far (<em>Every pixel placed to within
-±60 px across, ±540 px down</em>, halving as the scan goes and stopping where the camera's eyes
-stop); a ladder with one rung per pattern, filled by how clearly the camera read that size of
-stripe (hollow: too fine for this camera, lumap fills in from the wider ones; a dot: the pair
-was photographed twice); what the camera is doing with the pattern that is up (<em>Projected</em>,
-<em>Seen</em>, <em>Steady</em>, <em>Photographed</em>) with its measured delay; and what the white and black photos
-said about the room's light and how much of the view the projection fills.</p>
+<p>The scan sheet shows the wall twice while it learns it: &quot;On the wall&quot; is the camera's live picture with the projector's pixel
+grid drawn over the real wall, and &quot;Through the projector&quot; is the same wall as the projector sees it, sharpening like a photograph.</p>
+<ul>
+<li>Parts that stay dark in the second picture are parts the camera cannot see.</li>
+<li>Point at a spot in either picture, and the other shows where that spot is.</li>
+<li>The line under the pictures says what to do when photos are taken again.</li>
+</ul>
+<details>
+<summary>How it works</summary>
+<p>The scan sheet shows what lumap learns as it learns it, in two pictures. <strong>On the wall</strong> is the camera's live picture
+with the projector's own pixel grid drawn over the real wall: every stripe pair the camera reads adds the lines
+between its stripes, which are exactly where projector columns and rows land, so the grid doubles (1 line, then 3, 7,
+15, 31) and bends over corners and around objects. The middle and quarter lines carry their pixel number.</p>
+<p>The room outside the projection is dimmed; a hatch in the warning colour marks parts of the projection the camera
+could not read. <strong>Through the projector</strong> is the same wall from the projector's point of view, developing like a
+photograph out of the camera's colours: bars while the stripes across are read, then tiles that sharpen into the
+picture. Parts the camera cannot see stay dark and dotted, so a cut-off edge shows early.</p>
+<p>Point at a spot in either picture and the other shows where that spot is, as a box that shrinks pair by pair.</p>
+<p>Under the pictures: how exactly every pixel is placed so far (first to within tens or hundreds of pixels, halving as
+the scan goes and stopping where the camera's eyes stop); a ladder with one rung per pattern, filled by how clearly
+the camera read that size of stripe (hollow: too fine for this camera, lumap fills in from the wider ones; a dot: the
+pair was photographed twice); what the camera is doing with the pattern that is up (<strong>Projected</strong>, <strong>Seen</strong>,
+<strong>Steady</strong>, <strong>Photographed</strong>) with its measured delay; and what the white and black photos said about the room's light
+and how much of the view the projection fills.</p>
+</details>
 <h2 id="when-a-new-scan-replaces-the-old-one">When a new scan replaces the old one <a class="heading-link" href="#when-a-new-scan-replaces-the-old-one" aria-label="Link to: When a new scan replaces the old one"><span aria-hidden="true">#</span></a></h2>
-<p>A new scan never writes over the scan your show has. Each projector's new scan is written whole
-in a folder of its own beside the old one (<code>&lt;projector&gt;.scanning-...</code> inside <code>&lt;show&gt;.scan/</code>),
-every file is made sure to be on the disk, and only when the scan is taken into the show does
-it go in, all at once: in the projector's own folder when there is none yet, otherwise in a
-folder of its own beside it (<code>&lt;projector&gt;.take-...</code>). A folder that is there is never written
-over, so another window on the same show, an <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a> you have not decided about yet, or a show
-file from another computer still finds its scan. So a scan you stop, one that fails part-way (on the
-second projector, say), one you put away with <em>Keep the old scan</em> when it asks about surface
-positions, or a computer that stops while it saves, leaves the show and its scan folder as they
-were. A projector whose new folder cannot be put in place (a full disk) keeps its old scan and
-the sheet says so. Files of the old scan that the new one has no more (the views of a camera
-since removed) go with the old folder rather than being read as part of the new scan. A
-half-written folder left by a computer that stopped is cleared the next time that projector is
-scanned.</p>
-<p>Undo after taking in a new scan brings the old scan back whole, and Redo the new one: each
-stays in its own folder, so what the projector's folder holds is always the scan the show says
-it has. Opening a show never removes a scan. Saving it removes only the scan folders this window
-made since it opened the show that never reached a saved file or an autosave and that nothing
-can bring back any more: not the show, not Undo or Redo, not its autosave. A scan a saved file
-has named is never removed, since a copy of that file or another window may use it. If the show or its autosave names a scan that is not on this computer,
-saving removes nothing, and after you bring back an autosave the scans taken before stay. So
-the show's scan folder can be left holding scans nothing uses: every scan a saved file or an
-autosave once named, the ones Undo could still bring back when the show was last saved before
-it was closed, scans taken before an autosave was brought back, a scan taken in shortly before
-lumap stopped and never saved, and folders another window made. They take room on the disk and do nothing else, until you clear them with <em>Remove unused scans</em> (below). Save As copies only
-the scans the show has into the new show's folder; undo there can still reach the scans in the
-old show's folder. Save As never writes over a scan that is already in the new place. When you
-save over another show's file, or beside a show whose scans share the folder (<code>gala.toml</code>,
-<code>gala.lumap</code> and <code>gala.lumap.toml</code> all keep theirs in <code>gala.scan</code>), or a show is saved for the
-first time into a folder that still holds a scan, the scan already there keeps every file, and
-the show you saved gets its own copy in a new folder beside it (<code>&lt;projector&gt;.take-...</code>). That
-copy is named by the file you saved, so it is never removed. <a class="term" data-term="walkaround" href="several-cameras.html#walkaround">Walkaround</a> photos already in the
-new place are kept too: the show's own photos get their own copy in a new folder beside them
-(<code>walkaround.photos-...</code>), which the show file names, and a show with no photos yet gets a
-place of its own there, so it never reads another show's photos as its own. The old show's
-photos stay where they are. If the copy cannot be made, nothing half-copied is left, the show
-goes on using its photos in the old folder, and the status bar says so. Save As onto the show's own file, however it is written, copies nothing. Plain Save to the
-show's own file copies nothing either: it only brings in a scan still waiting from before the
-show had a file.</p>
+<p>A new scan never writes over the one your show has. It goes in all at once, and only when you take it. A scan that you stop, that
+fails or that you put away leaves the show as it was. Undo after taking one in brings the old scan back whole.</p>
+<details>
+<summary>How it works</summary>
+<p>A new scan never writes over the scan your show has. Each projector's new scan is written whole in a folder of its own
+beside the old one (<code>&lt;projector&gt;.scanning-...</code> inside <code>&lt;show&gt;.scan/</code>), every file is made sure to be on the disk, and
+only when the scan is taken into the show does it go in, all at once: in the projector's own folder when there is none
+yet, otherwise in a folder of its own beside it (<code>&lt;projector&gt;.take-...</code>).</p>
+<p>A folder that is there is never written over, so another window on the same show, an <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a> you have not decided
+about yet, or a show file from another computer still finds its scan. So a scan you stop, one that fails part-way (on
+the second projector, say), one you put away with <strong>Keep the old scan</strong> when it asks about surface positions, or a
+computer that stops while it saves, leaves the show and its scan folder as they were.</p>
+<p>A projector whose new folder cannot be put in place (a full disk) keeps its old scan and the sheet says so. Files of
+the old scan that the new one has no more (the views of a camera since removed) go with the old folder rather than
+being read as part of the new scan. A half-written folder left by a computer that stopped is cleared the next time
+that projector is scanned.</p>
+<p>Undo after taking in a new scan brings the old scan back whole, and Redo the new one: each stays in its own folder, so
+what the projector's folder holds is always the scan the show says it has. Opening a show never removes a scan.</p>
+<p>Saving it removes only the scan folders this window made since it opened the show that never reached a saved file or
+an autosave and that nothing can bring back any more: not the show, not Undo or Redo, not its autosave. A scan a saved
+file has named is never removed, since a copy of that file or another window may use it.</p>
+<p>If the show or its autosave names a scan that is not on this computer, saving removes nothing, and after you bring
+back an autosave the scans taken before stay.</p>
+<p>So the show's scan folder can be left holding scans nothing uses: every scan a saved file or an autosave once named,
+the ones Undo could still bring back when the show was last saved before it was closed, scans taken before an autosave
+was brought back, a scan taken in shortly before lumap stopped and never saved, and folders another window made. They
+take room on the disk and do nothing else, until you clear them with <strong>Remove unused scans</strong> (below).</p>
+<p>Save As copies only the scans the show has into the new show's folder; undo there can still reach the scans in the old
+show's folder. Save As never writes over a scan that is already in the new place.</p>
+<p>When you save over another show's file, or beside a show whose scans share the folder (<code>gala.toml</code>, <code>gala.lumap</code> and
+<code>gala.lumap.toml</code> all keep theirs in <code>gala.scan</code>), or a show is saved for the first time into a folder that still
+holds a scan, the scan already there keeps every file, and the show you saved gets its own copy in a new folder beside
+it (<code>&lt;projector&gt;.take-...</code>). That copy is named by the file you saved, so it is never removed.</p>
+<p><a class="term" data-term="walkaround" href="several-cameras.html#walkaround">Walkaround</a> photos already in the new place are kept too: the show's own photos get their own copy in a new folder
+beside them (<code>walkaround.photos-...</code>), which the show file names, and a show with no photos yet gets a place of its
+own there, so it never reads another show's photos as its own. The old show's photos stay where they are.</p>
+<p>If the copy cannot be made, nothing half-copied is left, the show goes on using its photos in the old folder, and the
+status bar says so. Save As onto the show's own file, however it is written, copies nothing. Plain Save to the show's
+own file copies nothing either: it only brings in a scan still waiting from before the show had a file.</p>
 <p>A scan is taken only into the show it was made for. If another show was opened, or this one
 saved under a new name, while the scan ran, or a show started, the new scan is put away, the
 show is not changed, and the sheet says why: scan again. A projector removed or given another
 size while it was being scanned keeps the scan it had, and so do its surfaces.</p>
+</details>
 <h2 id="when-a-scan-no-longer-fits">When a scan no longer fits <a class="heading-link" href="#when-a-scan-no-longer-fits" aria-label="Link to: When a scan no longer fits"><span aria-hidden="true">#</span></a></h2>
-<p>Turning, flipping or cutting the camera's picture in lumap never costs a scan. All of it turns
-along, pixel for pixel: the map between the camera and the projector, the photos, the bend of the
-lens, the guard spots, the found areas and their names, and where the camera saw each controller. It
-takes a moment (<em>Turning the scan too...</em>). It works for several projectors and for every camera
-in the show, while a scan runs, and with Undo. The files stay as they were scanned, so turning back
-gives the very same scan. What is added while the picture is turned or cut (a <a class="term" data-term="close-up" href="#how-the-scan-checks-itself">close-up</a>, a nudge of
-the camera, a picture put back) goes into the whole scan too, so bringing the bars back later loses
-nothing. A close-up that is under way stops and says so: look closer again.</p>
+<p>Turning, flipping or cutting the camera's picture in lumap never costs a scan. All of it turns along, pixel for pixel:
+the map between the camera and the projector, the photos, the bend of the lens, the guard spots, the found areas and
+their names, and where the camera saw each controller. It takes a moment (<em>Turning the scan too...</em>). It works for
+several projectors and for every camera in the show, while a scan runs, and with Undo.</p>
+<p>The files stay as they were scanned, so turning back gives the very same scan. What is added while the picture is
+turned or cut (a <a class="term" data-term="close-up" href="#how-the-scan-checks-itself">close-up</a>, a nudge of the camera, a picture put back) goes into the whole scan too, so bringing the
+bars back later loses nothing. A close-up that is under way stops and says so: look closer again.</p>
 <p>Three things lumap cannot follow. The <strong>Camera</strong> card in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> says which one it is, with one button
 that puts it right, and so do the check before going live and
 <a class="term" data-term="it-looks-wrong" href="scan.html#it-looks-wrong">It looks wrong</a>:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: When a scan no longer fits"><table class="api-table">
 <thead><tr><th scope="col">What the card says</th><th scope="col">Why</th><th scope="col">What to press</th></tr></thead>
 <tbody>
-<tr><td>The black bars were cut off when the room was scanned</td><td>An older lumap did not write down how large the whole picture was.</td><td><em>Cut the bars again</em>. Often lumap works it out by itself once the camera is on.</td></tr>
-<tr><td>The camera sends a picture of another size</td><td>The camera or its app was set to another shape or size of picture.</td><td><em>Scan again</em>, or set the camera back.</td></tr>
-<tr><td>The camera itself was turned on its side or upright</td><td>The phone was scanned one way round and stands the other way now.</td><td>Turn the phone back, or <em>Scan again</em>.</td></tr>
+<tr><td>The black bars were cut off when the room was scanned</td><td>An older lumap did not write down how large the whole picture was.</td><td><strong>Cut the bars again</strong>. Often lumap works it out by itself once the camera is on.</td></tr>
+<tr><td>The camera sends a picture of another size</td><td>The camera or its app was set to another shape or size of picture.</td><td><strong>Scan again</strong>, or set the camera back.</td></tr>
+<tr><td>The camera itself was turned on its side or upright</td><td>The phone was scanned one way round and stands the other way now.</td><td>Turn the phone back, or <strong>Scan again</strong>.</td></tr>
 </tbody></table></div>
 <p>The last two are told from the camera's picture while it is on, not during a show. The scan stays
 in use until you scan again, since lumap could be wrong about them.</p>
 <h2 id="removing-scans-nothing-uses">Removing scans nothing uses <a class="heading-link" href="#removing-scans-nothing-uses" aria-label="Link to: Removing scans nothing uses"><span aria-hidden="true">#</span></a></h2>
-<p><em>Remove unused scans...</em>, in the <strong>Tools</strong> menu of the Map, lists the scan folders in the show's
-<code>&lt;show&gt;.scan</code> folder that nothing names any more, each with its size and when it last changed,
-and asks before it does anything. <em>Keep them</em> is the default (Enter and Escape keep them too);
-only <em>Move these scans away</em> moves them. From the command line, <code>lumap scans --clean show.lumap.toml</code> prints the same list and changes nothing; add <code>--yes</code> to move them. Both read
-the recent list and the <a class="term" data-term="setlist" href="../perform/setlists.html">setlist</a> saved last (the window reads the playlist open in it too). They
-refuse while that setlist does not read or is on a drive that is not here, and say so when it
-was deleted. Both refuse
-while another lumap is open on the computer, since they cannot see what its Undo and Redo bring
-back; a lumap started with another settings folder cannot be seen at all, so close any other
-lumap first.</p>
-<p>A folder is listed only when it holds a whole scan (its <code>scan.toml</code>), is a projector's folder or
-a scan taken in beside one (<code>&lt;projector&gt;.take-...</code>), and nothing names it: not the show as it
-is in the window, saved or not; not any state Undo or Redo can bring back, whatever the step;
-not the changes on the undo-tonight list; not a scan the window loaded this session; not its
-<a class="term" data-term="autosave" href="../get-started/files.html">autosave</a>; not any show, autosave or room mapping file in the show's own folder (<code>gala.toml</code>,
-<code>gala.lumap</code>, <code>gala.lumap.toml</code> and a copy a file manager made beside them all count); not an
-<a class="term" data-term="earlier-version" href="../get-started/files.html#earlier-versions">earlier version</a> of any show in that folder; and not
-the shows on the recent list or in the playlist, wherever they are. Each counts by every scan
-and media name it holds and by any path in it that ends in the folder's name. A <a class="term" data-term="toml" href="../reference/project-file.html">TOML</a> file in the
-show's folder that is plainly not a show counts only by its text. No folder whose
-name starts with <code>walkaround</code> (the <a class="term" data-term="walkaround" href="several-cameras.html#walkaround">walkaround</a> photos) is ever listed.</p>
+<p>Old scans take room on the disk. To clear them:</p>
+<ol>
+<li>In Design, open the <strong>Tools</strong> menu and choose <strong>Remove unused scans...</strong>. It lists the scans that nothing uses any more, each with its
+size.</li>
+<li>Press <strong>Move these scans away</strong>. <strong>Keep them</strong> changes nothing.</li>
+</ol>
+<p>lumap moves them into a folder of its own and deletes nothing. After 30 days the same window lists them again, with
+<strong>Delete the old scans for good</strong>. That cannot be undone.</p>
+<p>If it lists nothing, it says why: the show was never saved, a scan or a show is running, or a file or drive that may need the scans
+cannot be read.</p>
+<details>
+<summary>How it works</summary>
+<p><em>Remove unused scans...</em>, in the <strong>Tools</strong> menu of Design, lists the scan folders in the show's <code>&lt;show&gt;.scan</code> folder
+that nothing names any more, each with its size and when it last changed, and asks before it does anything.
+<strong>Keep them</strong> is the default (Enter and Escape keep them too); only <strong>Move these scans away</strong> moves them. From the
+command line, <code>lumap scans --clean show.lumap.toml</code> prints the same list and changes nothing; add <code>--yes</code> to move
+them.</p>
+<p>Both read the recent list and the <a class="term" data-term="setlist" href="../perform/setlists.html">setlist</a> saved last (the window reads the playlist open in it too). They refuse while
+that setlist does not read or is on a drive that is not here, and say so when it was deleted. Both refuse while
+another lumap is open on the computer, since they cannot see what its Undo and Redo bring back; a lumap started with
+another settings folder cannot be seen at all, so close any other lumap first.</p>
+<p>A folder is listed only when it holds a whole scan (its <code>scan.toml</code>), is a projector's folder or a scan taken in
+beside one (<code>&lt;projector&gt;.take-...</code>), and nothing names it: not the show as it is in the window, saved or not; not any
+state Undo or Redo can bring back, whatever the step; not the changes on the undo-tonight list; not a scan the window
+loaded this session; not its <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a>; not any show, autosave or room mapping file in the show's own folder
+(<code>gala.toml</code>, <code>gala.lumap</code>, <code>gala.lumap.toml</code> and a copy a file manager made beside them all count); not an <a href="../get-started/files.html#earlier-versions">earlier
+version</a> of any show in that folder; and not the shows on the recent list or
+in the playlist, wherever they are.</p>
+<p>Each counts by every scan and media name it holds and by any path in it that ends in the folder's name. A <a class="term" data-term="toml" href="../reference/project-file.html">TOML</a> file in
+the show's folder that is plainly not a show counts only by its text. No folder whose name starts with <code>walkaround</code>
+(the <a class="term" data-term="walkaround" href="several-cameras.html#walkaround">walkaround</a> photos) is ever listed.</p>
 <p>It lists nothing and says why while the show has never been saved, while a scan runs, during a
 show, while a rule is being tried, while a file that could be a show cannot be read as one (move
 it out or open it in lumap and save it), while a show on the recent list or in the playlist is
 on a drive or in a folder that is not here, while the show or its autosave names a scan that is
 not on this computer, and while a link or junction stands where a scan folder would be: lumap
 never moves a scan through a link.</p>
-<p>Moving is a rename on the same disk, never a copy: each folder goes whole into a folder of its
-own in <code>&lt;show&gt;.scan/.lumap-removed/</code>, beside a small file that says lumap moved it and when, and
-the status bar says where. After 30 days, as for a deleted room, the same window and command
-list it again under <em>These were removed more than 30 days ago</em>. Moving never deletes them: only
-the separate <em>Delete the old scans for good</em> button, shown only when there are some, deletes
-them, and from the command line only <code>--delete-old</code> does (<code>--yes</code> leaves them). That cannot be
-undone. lumap never deletes
-anything in that folder without its file, nor one whose date is before 2020 or ahead of the
-computer's clock, so a wrong clock keeps scans longer, never shorter.</p>
+<p>Moving is a rename on the same disk, never a copy: each folder goes whole into a folder of its own in
+<code>&lt;show&gt;.scan/.lumap-removed/</code>, beside a small file that says lumap moved it and when, and the status bar says where.
+After 30 days, as for a deleted room, the same window and command list it again under
+<em>These were removed more than 30 days ago</em>.</p>
+<p>Moving never deletes them: only the separate <strong>Delete the old scans for good</strong> button, shown only when there are some,
+deletes them, and from the command line only <code>--delete-old</code> does (<code>--yes</code> leaves them). That cannot be undone. lumap
+never deletes anything in that folder without its file, nor one whose date is before 2020 or ahead of the computer's
+clock, so a wrong clock keeps scans longer, never shorter.</p>
+</details>
 <h3 id="put-a-removed-scan-back">Put a removed scan back <a class="heading-link" href="#put-a-removed-scan-back" aria-label="Link to: Put a removed scan back"><span aria-hidden="true">#</span></a></h3>
-<p>The same window lists every scan that was moved away, under <em>Scans moved away</em>, with its size and
-when it was removed. It stays open after <em>Move these scans away</em>, so a slip is put right at once.</p>
+<p>The same window lists every scan that was moved away, under <strong>Scans moved away</strong>, with its size and
+when it was removed. It stays open after <strong>Move these scans away</strong>, so a slip is put right at once.</p>
 <ul>
 <li><strong>Put back</strong> moves the scan whole into the show's scan folder, by a rename, so it needs no free
 room on the disk. When a projector of the show names it, the show uses it again at once.</li>
@@ -342,16 +373,22 @@ copied to another drive. Nothing else in the small file beside it is believed.</
 <p>If a file of the scan is open in another program, Windows refuses the move. Nothing has changed then:
 close the program and press the button again.</p>
 <h2 id="photos-kept-with-a-scan">Photos kept with a scan <a class="heading-link" href="#photos-kept-with-a-scan" aria-label="Link to: Photos kept with a scan"><span aria-hidden="true">#</span></a></h2>
-<p>With <em>Keep this scan's photos</em> ticked, a scan writes each photo as it takes it, without losing any
-detail, into a folder <code>tape</code> inside the projector's scan folder. A file beside them, <code>tape.toml</code>,
-says of each photo what the projector showed, which round it belongs to (a scan starts over when
-lumap turns its light down or the camera moves), how bright the projector was, how far the camera
-had moved and what the camera was set to. Photos a scan took again and did not use are kept as well.
-A <a class="term" data-term="projector-drift" href="calibration-studio.html">drift check</a>, a <a class="term" data-term="close-up" href="#how-the-scan-checks-itself">close-up</a> and a <a class="term" data-term="walkaround" href="several-cameras.html#walkaround">walkaround</a> spot keep none, and with several cameras only the photos
-of the main one are kept.</p>
-<p><em>Read this scan again</em> gives the same readings, bit for bit, in the same version of lumap. If the
+<p><strong>Keep this scan's photos</strong> keeps every photo of a scan, so that a later lumap can read it again. How to use it is in
+<a href="scan.html#keep-a-scans-photos">Scan the room</a>.</p>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> if you copy the show and its <code>.scan</code> folder yourself, the photos of your room are copied too. Delete them first when the copy
+is for somebody else.</p>
+</div>
+<details>
+<summary>How it works</summary>
+<p>With <strong>Keep this scan's photos</strong> ticked, a scan writes each photo as it takes it, without losing any detail, into a
+folder <code>tape</code> inside the projector's scan folder. A file beside them, <code>tape.toml</code>, says of each photo what the
+projector showed, which round it belongs to (a scan starts over when lumap turns its light down or the camera moves),
+how bright the projector was, how far the camera had moved and what the camera was set to.</p>
+<p>Photos a scan took again and did not use are kept as well. A <a class="term" data-term="projector-drift" href="calibration-studio.html">drift check</a>, a close-up and a walkaround spot keep none,
+and with several cameras only the photos of the main one are kept.</p>
+<p><strong>Read this scan again</strong> gives the same readings, bit for bit, in the same version of lumap. If the
 camera was nudged or turned since, and lumap moved the scan along, the new reading is moved the same
-way. What other cameras saw is taken over from the scan the show has; close-up readings are not, so
+way. What other cameras saw is taken over from the scan the show has; <a class="term" data-term="close-up" href="#how-the-scan-checks-itself">close-up</a> readings are not, so
 sharpen the unsure spots again afterwards. The new scan has the photos too. They take no more room
 where the disk can give one file two names.</p>
 <p>It is greyed, with the reason, when:</p>
@@ -362,53 +399,62 @@ where the disk can give one file two names.</p>
 </ul>
 <p>lumap also refuses, and says why, while another scan runs, when the projector has another size now, and
 when the camera was turned so that the photos do not show all it sees.</p>
-<p><strong>Where the photos go.</strong> Photos of a show that was never saved move into its scan folder with the first
-save. <em>Save As</em> leaves them with the old show and says so. An exported or saved room, and a show a room
-is loaded into, never have them. If you copy the show and its <code>.scan</code> folder yourself, the photos in it
-are copied too: delete them first when the copy is for somebody else. <em>Remove unused scans...</em> counts
-them in a scan's size and moves them with it; <em>Delete the photos</em> finds them there as well. Stopping a
-scan, or keeping the old one when it asks, deletes the new photos.</p>
+<p><strong>Where the photos go.</strong> Photos of a show that was never saved move into its scan folder with the first save.
+<em>Save As</em> leaves them with the old show and says so. An exported or saved room, and a show a room is loaded into,
+never have them. If you copy the show and its <code>.scan</code> folder yourself, the photos in it are copied too: delete them
+first when the copy is for somebody else.</p>
+<p><em>Remove unused scans...</em> counts them in a scan's size and moves them with it; <strong>Delete the photos</strong> finds them there as
+well. Stopping a scan, or keeping the old one when it asks, deletes the new photos.</p>
 <p><strong>Room on the disk.</strong> lumap starts keeping photos only with 500 MB free. It never waits for the disk
 during a scan: when the disk refuses or falls behind, the photos are given up and the result says so.</p>
+</details>
 <h2 id="when-the-end-of-the-light-cannot-be-found">When the end of the light cannot be found <a class="heading-link" href="#when-the-end-of-the-light-cannot-be-found" aria-label="Link to: When the end of the light cannot be found"><span aria-hidden="true">#</span></a></h2>
 <p><a class="term" data-term="room-effect" href="../design/room-effects.html">Room effects</a> fade out before the place where the projector's light ends. When the camera read less than
 5 % of the projector's picture, lumap cannot tell where that is and uses the whole picture, so effects
 may show its edge. The result then says so. Darken the room or face the wall more squarely, then scan
 again.</p>
 <h2 id="how-the-scan-checks-itself">How the scan checks itself <a class="heading-link" href="#how-the-scan-checks-itself" aria-label="Link to: How the scan checks itself"><span aria-hidden="true">#</span></a></h2>
-<p>When a scan ends, lumap looks over what it read before it says
-it is done. It cuts the projector's picture into squares of about 64 pixels and scores each for
-doubt: places it read nothing or only guessed, places that read only the coarse stripes,
-readings that disagree with their neighbours, <a class="term" data-term="glare" href="calibration-studio.html">glare</a> (places <strong>clipped</strong> in the photo: so bright that
-they are plain white, with nothing left to read), places the daylight <a class="term" data-term="washed-out" href="scan-daylight.html">washed out</a>, places too dark to read, and the edges of things standing in front of
-others, with a little more weight where a surface's outline runs. Doubtful squares of the same
-kind join into boxes, and the worst are checked again close up, one by one, each with settings
-of its own: glare is lit dimmer (a glossy white box at 110 of 255, or lower where it still
-clips) on a black surround, dark and washed-out places at full brightness photographed slowly,
-an edge with finer stripes. Before any stripe, the box is lit and then dark: where the projector
-brightens it by less than three grey levels (pale paint far off in daylight) the place is left,
-&quot;too bright here to read&quot;. At most six places and about four minutes. The sheet says <em>Checking
-3 unsure places close up: the white box (glare), ...</em> with the time left; <em>Skip the close-up
-checks</em> stops them. A close-up is merged only where it agrees with the map around it: a finer
-reading replaces a coarse one, a hole is filled, and where it disagrees (a camera knocked
-between the two) it is flagged and the scan is left as it was. <code>scan.toml</code> lists each place
-checked, why, with what settings and what it changed (<code>[[closeups]]</code>). Untick <em>Check unsure
-places close up after a scan</em> in Settings to turn it off. <em>Look closer</em> in a surface's
-<a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing.</p>
-<p>What the projector cannot reach (the shaded shadows in the scan results and on the Map canvas)
-is decided by the light that comes straight from the projector, not by how bright a place
-looks: a shadow behind a chair that glows with light bounced off a pale wall is not reached,
-and dark wood the projector lights is. The scan keeps that direct light in <code>direct.png</code> and
-where bounced light flipped stripes in <code>glow.png</code>, beside its other files, so a reopened show
-answers the same way and the close-up checks know where the glow was. A scan made before
-these files were kept judges by brightness, as it did then; scan again to get the new answer.</p>
+<p>When a scan ends, lumap looks over what it read, and checks the worst places again close up: at most six, in about four minutes. The sheet
+says which places and how long is left. <strong>Skip the close-up checks</strong> stops them. To turn them off, untick
+<strong>Check unsure places close up after a scan</strong> in Settings.</p>
+<p><strong>Look closer</strong> in a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing.</p>
+<details>
+<summary>How it works</summary>
+<p>When a scan ends, lumap looks over what it read before it says it is done.</p>
+<p>It cuts the projector's picture into squares of about 64 pixels and scores each for doubt: places it read nothing or
+only guessed, places that read only the coarse stripes, readings that disagree with their neighbours, <a class="term" data-term="glare" href="calibration-studio.html">glare</a> (places
+<strong>clipped</strong> in the photo: so bright that they are plain white, with nothing left to read), places the daylight <a class="term" data-term="washed-out" href="scan-daylight.html">washed
+out</a>, places too dark to read, and the edges of things standing in front of others, with a little more weight where a
+surface's outline runs.</p>
+<p>Doubtful squares of the same kind join into boxes, and the worst are checked again close up, one by one, each with
+settings of its own: glare is lit dimmer (a glossy white box at 110 of 255, or lower where it still clips) on a black
+surround, dark and washed-out places at full brightness photographed slowly, an edge with finer stripes.</p>
+<p>Before any stripe, the box is lit and then dark: where the projector brightens it by less than three grey levels (pale
+paint far off in daylight) the place is left, &quot;too bright here to read&quot;. At most six places and about four minutes.
+The sheet says <em>Checking 3 unsure places close up: the white box (glare), ...</em> with the time left;
+<strong>Skip the close-up checks</strong> stops them.</p>
+<p>A close-up is merged only where it agrees with the map around it: a finer reading replaces a coarse one, a hole is
+filled, and where it disagrees (a camera knocked between the two) it is flagged and the scan is left as it was.
+<code>scan.toml</code> lists each place checked, why, with what settings and what it changed (<code>[[closeups]]</code>). Untick
+<strong>Check unsure places close up after a scan</strong> in Settings to turn it off.</p>
+<p><em>Look closer</em> in a surface's inspector checks that one surface close up whenever the room is not showing.</p>
+<p>What the projector cannot reach (the shaded shadows in the scan results and on Design's canvas) is decided by the light
+that comes straight from the projector, not by how bright a place looks: a shadow behind a chair that glows with light
+bounced off a pale wall is not reached, and dark wood the projector lights is.</p>
+<p>The scan keeps that direct light in <code>direct.png</code> and where bounced light flipped stripes in <code>glow.png</code>, beside its
+other files, so a reopened show answers the same way and the close-up checks know where the glow was. A scan made
+before these files were kept judges by brightness, as it did then; scan again to get the new answer.</p>
+</details>
 <h2 id="what-counts-as-an-edge">What counts as an edge <a class="heading-link" href="#what-counts-as-an-edge" aria-label="Link to: What counts as an edge"><span aria-hidden="true">#</span></a></h2>
-<p>The projector's picture ends somewhere on the wall: past that line the camera read nothing.
-lumap calls the part of the picture the camera did read the projector's <strong>reach</strong>: the smallest
-shape without dents round everything it read, less what lies past the camera's own frame. Along
-the border of the reach the photo, the depth and the readings all stop at once, so an edge
-finder would see a strong line there all the way round. That line is the projector's own
-rectangle, not the room, so lumap leaves it out of the room's edges.</p>
+<p>The projector's own light ends somewhere on the wall, and that line is not an edge of the room. lumap leaves it out. A real corner that
+lies right on that line is left out too: aim the projector so that the corner sits a little inside the picture.</p>
+<details>
+<summary>How it works</summary>
+<p>The projector's picture ends somewhere on the wall: past that line the camera read nothing. lumap calls the part of
+the picture the camera did read the projector's <strong>reach</strong>: the smallest shape without dents round everything it read,
+less what lies past the camera's own frame. Along the border of the reach the photo, the depth and the readings all
+stop at once, so an edge finder would see a strong line there all the way round.</p>
+<p>That line is the projector's own rectangle, not the room, so lumap leaves it out of the room's edges.</p>
 <ul>
 <li>An edge counts only inside the reach. An edge that runs along the border of the reach, within
 about 1.5 % of the picture's shorter side (16 pixels on a 1080p projector; more, up to 4 %,
@@ -431,20 +477,23 @@ part of the reach.</li>
 <li>When the camera read almost nothing (under 5 % of the picture), lumap cannot tell where the
 light ends, and only the edge of the picture itself counts as the border.</li>
 </ul>
-<p><strong>What it can get wrong.</strong> Where the camera's own frame cuts the picture off, lumap knows it,
-even when a wide lens or the corner of the room bends that line. Where the reading stops for
-another reason (<a class="term" data-term="glare" href="calibration-studio.html">glare</a>, or light too weak to read) along a line that bends inwards by more than
-about 4 % of the picture's shorter side, lumap takes the dent for a dark thing in the room, and
-a line can show along it. A scan in a darker room, or with the camera facing the wall more
-squarely, usually reads further and removes it.</p>
-<p>A surface whose whole outline is the border is not suggested, and nothing on the border is
-there to snap to. The same rule makes the edges <em>Trace the room</em> runs along, the edges drawn
-over the scan's results and played on the wall after it, the <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a> and corners <em>Show the
-room's edges</em> outlines, the picture of a <em>Room edges</em> source, and the <a class="term" data-term="depth-step" href="../design/room-effects.html">depth steps</a> and rims of
-the projector's shadows that <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a> read. The edges are worked out again from the scan's
-photo every time a show opens, so a scan made before this rule follows it too, with no need to
-scan again.</p>
+<p><strong>What it can get wrong.</strong> Where the camera's own frame cuts the picture off, lumap knows it, even when a wide lens or
+the corner of the room bends that line. Where the reading stops for another reason (<a class="term" data-term="glare" href="calibration-studio.html">glare</a>, or light too weak to read)
+along a line that bends inwards by more than about 4 % of the picture's shorter side, lumap takes the dent for a dark
+thing in the room, and a line can show along it.</p>
+<p>A scan in a darker room, or with the camera facing the wall more squarely, usually reads further and removes it.</p>
+<p>A surface whose whole outline is the border is not suggested, and nothing on the border is there to snap to. The same
+rule makes the edges <strong>Trace the room</strong> runs along, the edges drawn over the scan's results and played on the wall after
+it, the <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a> and corners <strong>Show the room's edges</strong> outlines, the picture of a <strong>Room edges</strong> source, and the <a class="term" data-term="depth-step" href="../design/room-effects.html">depth steps</a>
+and rims of the projector's shadows that <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a> read.</p>
+<p>The edges are worked out again from the scan's photo every time a show opens, so a scan made before this rule follows
+it too, with no need to scan again.</p>
+</details>
 <h2 id="relief-and-the-lens-bend">Relief and the lens bend <a class="heading-link" href="#relief-and-the-lens-bend" aria-label="Link to: Relief and the lens bend"><span aria-hidden="true">#</span></a></h2>
+<p>From one scan lumap works out how far things stand off the wall, and how much the camera's lens bends straight lines. In the results,
+<strong>How deep</strong> and <strong>Grey by depth</strong> show it.</p>
+<details>
+<summary>How it works</summary>
 <p>A scan pairs every camera pixel with a projector pixel. The camera and the projector stand
 apart, so all those pairs obey one two-view rule for the whole room (a fundamental matrix
 <kbd>F</kbd>): each camera pixel allows its projector pixel only on one line. lumap fits that rule once,
@@ -463,8 +512,7 @@ rule each time. A second term (k2), and a bend centre off the middle of the pict
 only when they lower the misfit by more than chance (an F-test at 1 %). When the photo has long
 straight edges, the k1 that makes them straightest is weighed with the light's: if the two
 differ by more than 3 errors, the edges win only when three or more of them lie in different
-parts of the picture. An extra camera's bend is checked the same way, on its own photo of the
-white.</li>
+parts of the picture. An extra camera's bend is checked the same way, on its own photo of the white.</li>
 <li>The gate: the rule is kept only when the middle reading lies within its own error of its
 line, and more than 10 % of the cells stand off the main plane by 3 errors. A flat wall, or a
 camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
@@ -481,38 +529,91 @@ meet in the picture, relief is weak, and its error says so.</li>
 read wrong). It is flagged in <code>ReliefMap::misread</code>, left out of the relief picture, and is
 there for the stripe stage to read again.</li>
 </ul>
-<p>The rule and the bend are kept in <code>scan.toml</code> beside the lens; the relief is worked out again
-when a scan opens. In the results, <strong>Grey by depth</strong> lays the relief over the photo: the main wall is
-one even grey (the plane of all relief is taken out), what stands off it, a box face, a door or
-a frame, shows in a tone of its own, and pixels with no reading, or a misread, stay clear. On a
-synthetic room with two planes, 8 px bands and 5 % misreads, the rule lies within 0.3 projector px of the truth and 95 % of the misreads are
-flagged; on a room with a side wall and a box and a bend of k1 = 0.03 the fit finds 0.030 within
-0.003. Three scans of one real room gave the same bend each time, with no flat wall needed.</p>
+<p>The rule and the bend are kept in <code>scan.toml</code> beside the lens; the relief is worked out again when a scan opens. In
+the results, <strong>Grey by depth</strong> lays the relief over the photo: the main wall is one even grey (the plane of all relief
+is taken out), what stands off it, a box face, a door or a frame, shows in a tone of its own, and pixels with no
+reading, or a misread, stay clear.</p>
+<p>On a synthetic room with two planes, 8 px bands and 5 % misreads, the rule lies within 0.3 projector px of the truth
+and 95 % of the misreads are flagged; on a room with a side wall and a box and a bend of k1 = 0.03 the fit finds 0.030
+within 0.003. Three scans of one real room gave the same bend each time, with no flat wall needed.</p>
+</details>
+<h2 id="checking-each-stripe-pair-as-it-runs">Checking each stripe pair as it runs <a class="heading-link" href="#checking-each-stripe-pair-as-it-runs" aria-label="Link to: Checking each stripe pair as it runs"><span aria-hidden="true">#</span></a></h2>
+<p>lumap checks each pair of stripes as it is photographed, and takes it again when a late picture, a moved camera, a change of the light or
+something in the beam spoiled it. The line at the foot of the scan sheet says why, and what to do.</p>
+<details>
+<summary>How it works</summary>
+<p>After each stripe pair is photographed, lumap checks on a small thumbnail that the pattern plus
+its inverse still equals the white plus black baseline after adjusting for <a class="term" data-term="exposure" href="action-camera.html">exposure</a>
+(<code>e(x) = (P/g + Q/h) / S - 1</code>). When at least 2 % of the lit view is off by 15 % or more, lumap
+names the cause and acts right away instead of waiting for the decode:</p>
+<ul>
+<li><strong>A late camera frame</strong> (collapsed contrast or residual shaped like the previous pattern):
+repeats the pair and waits longer for later patterns.</li>
+<li><strong>The camera moved</strong> (errors of both signs along strong edges): measures the shift in camera
+pixels. Under 1 px carries on; from 1 to 4 px corrects the later photos and repeats the pair;
+over 4 px starts the stripes over from white and black.</li>
+<li><strong>The room's light changed</strong> (smooth residual growing over several pairs or a large instant
+shift): photographs black and white again in place and keeps the baseline snapshot nearest in
+time.</li>
+<li><strong>Something moved in the light</strong> (a compact blob): repeats the pair.</li>
+</ul>
+<p>Each pair is repeated at most twice, and a projector scan repeats at most eight pairs in all.
+Any pair still off after its repeats is recorded as suspect for the next stage. If over a third
+of checked pairs fail (after at least six pairs), lumap turns the check off for that scan, logs
+it, and finishes as usual. At the end of the projector's stripes, closing black and white photos
+are compared with the opening pair in the same way.</p>
+<p>While photos are being taken again, the line at the foot of the scan sheet says why and what to do, for example
+<em>Taking photos again: something moved in the light. Stay out of the light until the scan is done.</em> The rung of a pair
+taken twice names what spoiled its first try.</p>
+</details>
+<h2 id="wall-directions-for-squaring">Wall directions for squaring <a class="heading-link" href="#wall-directions-for-squaring" aria-label="Link to: Wall directions for squaring"><span aria-hidden="true">#</span></a></h2>
+<p><strong><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Square to the object</a></strong> and <strong>Make level</strong> go by the room's own upright and level edges, not by the camera's view. <strong>Square as I see it</strong>
+goes by the camera's view.</p>
+<details>
+<summary>How it works</summary>
+<p>When you choose <em>Fit to scan &gt; Square to the object</em> or <strong>Make level</strong> on a four-corner surface (or <strong>Fit all to scan</strong>
+with several chosen), lumap reads the room's upright edges from the full-size photo (straightened for lens bend) to
+find one vertical <em>up</em> direction for the room, then finds each face's horizontal <em>level</em> direction from at least three
+non-upright edges on that face (or edges totaling at least a quarter of its width) within three degrees of square to
+<em>up</em>.</p>
+<p>Squaring then happens on the wall's own plane rather than in the camera's perspective; <strong>Square as I see it</strong> stays
+available in the same menu when you want a surface rectangular from the camera's <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoint</a> instead. If a face has too
+few straight edges, lumap falls back cleanly to camera-view squaring.</p>
+</details>
 <h2 id="room-up-and-per-face-level-rays">Room up and per-face level rays <a class="heading-link" href="#room-up-and-per-face-level-rays" aria-label="Link to: Room up and per-face level rays"><span aria-hidden="true">#</span></a></h2>
-<p>Straight edges longer than 40 pixels in the full-size white scan photo are straightened using the
-fitted <code>LensDistortion</code>, assigned endpoint uncertainty <code>0.3 / sqrt(points)</code>, and solved as 3D unit
-rays rather than 2D pixel vanishing points so walls facing nearly straight on never blow up at
-infinity. Near-upright lines across the room share one <em>up</em> ray; non-upright lines on each face
-(at least 3 lines or 25 % of the face's width, within 3 degrees of square to <em>up</em>) give that face's
-<em>level</em> ray and plane normal <code>n = K^-1 v_level x K^-1 v_up</code>, used by <em><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Square to the object</a></em> and
-<em>Make level</em> (<code>square_on_wall</code> / <code>level_on_wall</code>).</p>
-<p>The same rays shape a surface made from an outline that has no four corners. The readings inside
-the outline say which plane it is on: the main wall when 80 % of them fit it, else a plane that
-60 % of them fit. Something too dark to read is taken to lie on the main wall when all round it
-is. Edges of the photo that lie on that plane give its <em>level</em>, and <em>up</em> is the room's, or the
-thing's own when its upright edges lean more than 4 degrees from it, as a door leant on a wall
-does. The surface is the level rectangle round the outline on that plane. An outline within 4 % of
-a circle gets a square. Without a plane it is the upright box in the projector's picture; with a
-plane but no edges it faces the camera. Both are marked as a guess in the show.</p>
+<p>How lumap finds which way is up, and which way is level on each wall.</p>
+<details>
+<summary>How it works</summary>
+<p>Straight edges longer than 40 pixels in the full-size white scan photo are straightened using the fitted
+<code>LensDistortion</code>, assigned endpoint uncertainty <code>0.3 / sqrt(points)</code>, and solved as 3D unit rays rather than 2D pixel
+vanishing points so walls facing nearly straight on never blow up at infinity.</p>
+<p>Near-upright lines across the room share one <em>up</em> ray; non-upright lines on each face (at least 3 lines or 25 % of the
+face's width, within 3 degrees of square to <em>up</em>) give that face's <em>level</em> ray and plane normal <code>n = K^-1 v_level x K^-1 v_up</code>, used by <strong><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Square to the object</a></strong> and <strong>Make level</strong> (<code>square_on_wall</code> / <code>level_on_wall</code>).</p>
+<p>The same rays shape a surface made from an outline that has no four corners. The readings inside the outline say which
+plane it is on: the main wall when 80 % of them fit it, else a plane that 60 % of them fit. Something too dark to read
+is taken to lie on the main wall when all round it is.</p>
+<p>Edges of the photo that lie on that plane give its <em>level</em>, and <em>up</em> is the room's, or the thing's own when its
+upright edges lean more than 4 degrees from it, as a door leant on a wall does. The surface is the level rectangle
+round the outline on that plane. An outline within 4 % of a circle gets a square. Without a plane it is the upright
+box in the projector's picture; with a plane but no edges it faces the camera.</p>
+<p>Both are marked as a guess in the show.</p>
+</details>
 <h2 id="things-that-touch">Things that touch <a class="heading-link" href="#things-that-touch" aria-label="Link to: Things that touch"><span aria-hidden="true">#</span></a></h2>
-<p>A shelf and the wall under it, or a door and its frame, are found with outlines that lie a few
-pixels over each other. Both are kept in the room model (<code>room.toml</code>): the smaller one has a side
-moved in until they no longer overlap. Only when more than a quarter of the smaller one lies on
-the other are they taken for one thing found twice, and the larger is kept. Something is called a
-lamp only when the photo shows a round edge along at least 60 % of its rim. The share of readings
-that fit the main wall is counted over the wall's own area, not over the whole room.</p>
+<p>A shelf and the wall under it, or a door and its frame, are kept as two things although their outlines overlap a little.</p>
+<details>
+<summary>How it works</summary>
+<p>A shelf and the wall under it, or a door and its frame, are found with outlines that lie a few pixels over each other.
+Both are kept in the room model (<code>room.toml</code>): the smaller one has a side moved in until they no longer overlap. Only
+when more than a quarter of the smaller one lies on the other are they taken for one thing found twice, and the larger
+is kept.</p>
+<p>Something is called a lamp only when the photo shows a round edge along at least 60 % of its rim. The share of
+readings that fit the main wall is counted over the wall's own area, not over the whole room.</p>
+</details>
 <h2 id="evening-out-the-cameras-exposure">Evening out the camera's exposure <a class="heading-link" href="#evening-out-the-cameras-exposure" aria-label="Link to: Evening out the camera's exposure"><span aria-hidden="true">#</span></a></h2>
-<p>A camera that sets its own <a class="term" data-term="exposure" href="action-camera.html">exposure</a> turns it down when the projector goes white and up when it
+<p>A camera that changes its own <a class="term" data-term="exposure" href="action-camera.html">exposure</a> during a scan does not spoil it: lumap works out how much, and evens it out.</p>
+<details>
+<summary>How it works</summary>
+<p>A camera that sets its own exposure turns it down when the projector goes white and up when it
 goes black, by a factor of two and more within one scan. Before anything is compared, every photo
 is divided by its own gain (black is 1). <code>exposure::solve</code> finds the gains from one rule: a pattern
 and its inverse together give every place the same light as white and black together do.</p>
@@ -533,28 +634,33 @@ does not reach, and gives no answer when the border is lit as well or too dark. 
 makes it a few percent high, up to a third with a strong projector in a dim room.</p>
 <p>What this cannot mend is a phone that treats parts of one picture differently, as some do to lift
 shadows: one number for a photo is then only right on average.</p>
+</details>
 <h2 id="reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values <a class="heading-link" href="#reading-sub-pixel-positions-from-grey-values" aria-label="Link to: Reading sub-pixel positions from grey values"><span aria-hidden="true">#</span></a></h2>
-<p>After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines
-that position from the exposure-normalized pair differences <code>P_b/g_b - Q_b/h_b</code>. For each 32 px
-camera tile and axis, <code>focus::TileContrast</code> estimates the local Gaussian blur (from levels under
-0.2 px apart up to 4.5 px of blur, wider beyond) from how fast contrast drops between coarse and
-fine stripes, while local slope sets the width of a one-camera-pixel box. Quarter-pixel template
-correlation (<code>graycode_softread.rs</code>) scores switching, unclipped pairs weighted by <code>1 / noise^2</code>
-within <code>max(0.75 * band, 12)</code> projector px of the rough reading, then fits a parabola through the
-best three steps. A refined reading is kept only when its positive correlation exceeds <code>0.9</code>, no
-competing peak more than 4 px away comes close, and it agrees with the rough bits; otherwise the
-rough reading stays marked coarse. <a class="term" data-term="close-up" href="#how-the-scan-checks-itself">Close-up</a> scans reuse the same reader, and
-<code>Correspondence::sample</code> / <code>ProjectorMap::sample</code> interpolate bilinearly between pixel centres
-while falling back to the containing pixel across depth jumps, holes, and borders.</p>
+<p>How lumap places a reading more finely than the stripes are wide.</p>
+<details>
+<summary>How it works</summary>
+<p>After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines that position from
+the exposure-normalized pair differences <code>P_b/g_b - Q_b/h_b</code>. For each 32 px camera tile and axis,
+<code>focus::TileContrast</code> estimates the local Gaussian blur (from levels under 0.2 px apart up to 4.5 px of blur, wider beyond) from how fast contrast drops between
+coarse and fine stripes, while local slope sets the width of a one-camera-pixel box.</p>
+<p>Quarter-pixel template correlation (<code>graycode_softread.rs</code>) scores switching, unclipped pairs weighted by <code>1 / noise^2</code> within <code>max(0.75 * band, 12)</code> projector px of the rough reading, then fits a parabola through the best three
+steps. A refined reading is kept only when its positive correlation exceeds <code>0.9</code>, no competing peak more than 4 px
+away comes close, and it agrees with the rough bits; otherwise the rough reading stays marked coarse.</p>
+<p><a class="term" data-term="close-up" href="#how-the-scan-checks-itself">Close-up</a> scans reuse the same reader, and <code>Correspondence::sample</code> / <code>ProjectorMap::sample</code> interpolate bilinearly
+between pixel centres while falling back to the containing pixel across depth jumps, holes, and borders.</p>
+</details>
 <h2 id="how-far-off-each-reading-may-be">How far off each reading may be <a class="heading-link" href="#how-far-off-each-reading-may-be" aria-label="Link to: How far off each reading may be"><span aria-hidden="true">#</span></a></h2>
-<p>Every reading the decoder makes carries two errors, across and down in projector pixels, and a
-chance of being plain wrong (off by over four of its errors and over 2 px). They are saved as
-<code>cam2proj-error.png</code> beside <code>cam2proj.png</code>, four bytes a camera pixel: red and green are the two
-errors as <code>12 * log2(sigma / 0.002)</code> (0.002 px to about 4700 px), blue is the chance wrong as
-<code>-32 * log10(p)</code> (bright blue is sure), and alpha says why (1 read from the greys, 2 the middle
-of an unread band, 3 on a stripe edge, 4 known only from its band; 16 a weak stripe bit, 32 the
-fit leaves room elsewhere, 64 no neighbour agrees, 128 the two axes are of different kinds and the kind is the
-one with the larger error). <code>lumap_vision::reading_error</code> reads it.</p>
+<p>Every reading is kept with how far off it may be.</p>
+<details>
+<summary>How it works</summary>
+<p>Every reading the decoder makes carries two errors, across and down in projector pixels, and a chance of being plain
+wrong (off by over four of its errors and over 2 px).</p>
+<p>They are saved as <code>cam2proj-error.png</code> beside <code>cam2proj.png</code>, four bytes a camera pixel: red and green are the two
+errors as <code>12 * log2(sigma / 0.002)</code> (0.002 px to about 4700 px), blue is the chance wrong as <code>-32 * log10(p)</code> (bright
+blue is sure), and alpha says why (1 read from the greys, 2 the middle of an unread band, 3 on a stripe edge, 4 known
+only from its band; 16 a weak stripe bit, 32 the fit leaves room elsewhere, 64 no neighbour agrees, 128 the two axes
+are of different kinds and the kind is the one with the larger error).</p>
+<p><code>lumap_vision::reading_error</code> reads it.</p>
 <ul>
 <li>Read from the greys: the error of the fit, from the pixel's swing, the slope of each stripe's
 expected value and each pair's noise (the scan's noise, more where <code>P/g + Q/h</code> misses
@@ -578,10 +684,12 @@ reading no neighbour agrees with gets one half.</li>
 <p>A reading the median filter replaced, an earlier scan laid over, or a <a class="term" data-term="close-up" href="#how-the-scan-checks-itself">close-up</a> put in keeps no
 measured error: like every reading of a scan saved before the file existed, its error comes
 from its band, exactly as before. Nothing is weighed by these errors yet.</p>
+</details>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
+            <li><a href="scan-daylight.html">Scan in daylight</a><span>Scan a bright room with the slower, careful scan.</span></li>
             <li><a href="calibration-studio.html">The Calibration Studio</a><span>One window for scanning and for the checks you run after a scan.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">

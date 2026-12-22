@@ -60,7 +60,6 @@ pub enum PillTone {
     /// Fatal error, panic blackout, or disconnected projector (crimson).
     Danger,
     /// Informational accent (blue).
-    #[allow(dead_code)]
     Info,
 }
 
@@ -248,7 +247,10 @@ pub fn keycap(ui: &mut Ui, shortcut: &str) -> Response {
 }
 
 /// Selectable studio list row with optional vector icon, trailing monospace meta, and badge pill.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+)]
 pub struct ListItem<'a> {
     label: &'a str,
     selected: bool,
@@ -257,7 +259,10 @@ pub struct ListItem<'a> {
     mono_meta: Option<&'a str>,
 }
 
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+)]
 impl<'a> ListItem<'a> {
     /// Creates a new row with `label`.
     pub fn new(label: &'a str) -> Self {
@@ -370,13 +375,19 @@ impl<'a> ListItem<'a> {
 }
 
 /// Two-column inspector row (`muted label` on the left, caller control on the right).
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+)]
 pub struct PropertyContent<'a> {
     label: &'a str,
     label_width: f32,
 }
 
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "no screen draws it yet: icons-and-rows-are-drawn-or-go"
+)]
 impl<'a> PropertyContent<'a> {
     /// Creates a property row with default `96px` label column.
     pub fn new(label: &'a str) -> Self {

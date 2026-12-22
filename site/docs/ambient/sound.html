@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
+            <li><a href="first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="room-switch.html">The ambient scene</a></li>
+            <li><a href="room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="atmospheres.html">Atmospheres</a></li>
             <li><a href="pieces.html">Pieces and the room canvas</a></li>
             <li><a href="day-parts.html">Parts of the day</a></li>
+            <li><a href="last-light.html">Last Light and the night</a></li>
             <li><a href="sound.html" aria-current="page">Ambient sound</a></li>
             <li><a href="notifications.html">Notifications on the wall</a></li>
+            <li><a href="notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="room-lamp.html">The room lamp</a></li>
             <li><a href="controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="automations.html">Automations</a></li>
+            <li><a href="automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="smart-home.html">Connect your smart home</a></li>
             <li><a href="presence.html">Presence and the manual override</a></li>
+            <li><a href="position-check.html">If the projector is knocked</a></li>
             <li><a href="after-a-restart.html">Keep the room running</a></li>
             <li><a href="power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,88 +174,114 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#give-a-piece-a-sound">Give a piece a sound</a></li>
+          <li class="level-2"><a href="#put-a-sound-somewhere-by-hand">Put a sound somewhere by hand</a></li>
+          <li class="level-2"><a href="#turn-it-all-up-down-or-off">Turn it all up, down or off</a></li>
+          <li class="level-2"><a href="#where-you-hear-it">Where you hear it</a></li>
+          <li class="level-2"><a href="#tell-lumap-where-your-speakers-are">Tell lumap where your speakers are</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
+          <li class="level-2"><a href="#related">Related</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Ambient sound</li></ol></nav>
 <h1 id="ambient-sound">Ambient sound</h1>
 <p>Give a piece a sound that comes from where it is on the wall.</p>
-<p><strong>Sound.</strong> A piece can make a sound (birdsong on the window light, a pet's footsteps, rain on
-the hallway). Where you hear it depends honestly on your connected speaker setup (configured under
-<em>Settings -&gt; Speakers</em>, which automatically saves profiles per computer):</p>
-<ul>
-<li><strong>Surround speakers (4.0, 5.1, or 7.1):</strong> Soundscapes, chimes, <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> voice, and spatial cues pan smoothly across front, side, and rear speakers around the room (<code>WAVE_FORMAT_EXTENSIBLE</code> channel mapping + <code>&lt;80 Hz</code> LFE subwoofer crossover). You can also switch on <strong>Songs all round</strong> to fill room speakers softly at <code>-6 dB</code> behind you.</li>
-<li><strong>Stereo speakers or headphones:</strong> Sounds pan left to right across the front and grow quieter and duller the farther away they are down a hallway (<code>18,000 Hz</code> down to <code>1,500 Hz</code> or muffled to <code>900 Hz</code> behind cover). Front-vs-rear speaker panning is not simulated without rear speakers.</li>
-<li><strong>Mono / Single speaker:</strong> Every sound still plays clearly, centered on your speaker.</li>
-</ul>
-<p>Use <strong>&quot;Find my speakers&quot;</strong> in <em>Settings -&gt; Speakers</em> (a guided 3-knock wizard) whenever plugging into a new room receiver or swapping L/R cables, ending with a clock-direction chime check round the room. Knocks automatically pause during live shows and quiet hours.</p>
-<p>A sound can follow a track (where a character is at each moment of its film), so it
-moves with what is seen and goes muffled while the character is behind a door. This is called
-<strong>spatial sound</strong>. <em>Near to far</em> on a piece sets the distance by hand: 0 is close to the wall, 1 is
-quiet and muffled.</p>
-<p><strong>Place a sound by hand.</strong> Pick the piece on the <a class="term" data-term="pieces-on-your-wall" href="pieces.html#the-room-canvas">room canvas</a> and press <em>From here...</em> under
-<em>Piece sound</em>. A small picture opens: the wall is the line, the seat is in front of it, and the space
-above the line is farther away. Drag the dot sideways along the wall and up to send it away. With
-the scene on the wall and its sounds on, you hear it move. The other sounds of the same projector
-are the grey dots, each with the name of its piece. Near the middle of the piece the dot stays on
-the piece and moves with it from then on; <em>Back to the piece</em> does the same. The arrow keys move the
-dot too (a tenth at a time with Shift), and <em>Sound across</em> and <em>Sound far away</em> are the same place
-as numbers. One drag is one undo step. A sound cannot be put beside or behind you yet, and one that
-follows a track has no dot, because the track says where it is.</p>
-<p>lumap has six sounds of its own, such as <em>Rain on the window</em> and <em>Night garden</em>. A <strong>drone</strong> is one
-long, steady note under everything else; the <em>Tanpura drone</em> is the sound of the tanpura, an Indian
+<p>A <strong>soundscape</strong> is a quiet sound that belongs to a piece: rain on the window, birds on the light, a fire.</p>
+<p><strong>Before you start:</strong> you need an <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> with a <a href="pieces.html">piece</a> in it, and speakers.</p>
+<h2 id="give-a-piece-a-sound">Give a piece a sound <a class="heading-link" href="#give-a-piece-a-sound" aria-label="Link to: Give a piece a sound"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>In the <strong>Ambient</strong> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, press <strong>Customize</strong> on the piece's card.</li>
+<li>Under Sound, press <em>Pick sound...</em> and choose a file. For one of lumap's own six, such as <em>Rain on the window</em> or
+<em>Night garden</em>, use <em>Piece sound</em> in the <a href="pieces.html#the-piece-inspector">piece's settings</a> instead.</li>
+<li>Press <em>Listen</em> to hear it once.</li>
+<li>Set <em>Level</em> for how loud it is, and <em>Near to far</em> for how far away it seems. Far is quiet and muffled, as from
+down a hallway.</li>
+</ol>
+<p>You should hear it when the scene is up. It stops when a show takes over.</p>
+<p>A <strong>drone</strong> is one long, steady note under everything else. <em>Tanpura drone</em> is one, made of the sound of an Indian
 string instrument.</p>
-<p>Sounds play while the scene is up and stop when a show takes over. <em>Ambient sound</em> in the top bar and on
-the show-mode screen (the <kbd>M</kbd> key, <code>/ambient/sound</code>) mutes or hears them all at once;
-<em>Ambient sound level</em> sets how loud. In the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, each piece has a
-<strong>Customize</strong> button that opens a drawer under it: its own style (<em>Piece style</em>), whether it
-is a <em>Backdrop</em> that dims behind clocks and banners, and its sound (pick an audio file, set
-the piece's level and near-to-far distance (<code>depth</code>), attach or clear a spatial <a class="term" data-term="json" href="../developers/lab.html">JSON</a> track,
-and preview the sound once). <strong>Settings</strong> beside it shows what the piece shows in the panel
-on the right; <em>Back to Ambient</em> there returns to the <a class="term" data-term="room-lamp" href="room-lamp.html">room lamp</a>. The <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> also surfaces ambient sound mute and level controls whenever pieces have
-sound, plus a <strong>Spatial Soundboard</strong> mini-map where you can drag ambient loops onto walls or tap any wall to trigger a one-shot chime from that direction (surfacing accurate panning on <strong>Surround</strong> rigs, left-right panning + depth muffling on <strong>Stereo</strong>, and clear centered playback on <strong>Mono</strong> speakers). Each sound is made ready once with <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> the first time
-it plays (a few seconds), into the computer's temporary folder.</p>
-<p>Getting a sound ready never holds up the picture. A sound is decoded in the background and
-starts a moment later; a song on surround speakers starts the same way while lumap asks how
-many channels it has (asked once for each song). Whether ffplay is there is asked once, when
-lumap starts. A sound file that hangs ffmpeg is given up after a while and the sound stays
-silent. A sound that cannot be decoded says why on the status line, once for each file, and in
-the log.</p>
-<p>The last moment of a sound is heard whole. When nothing plays any more, lumap lets ffplay play
-what it was sent to the end before it closes, waiting at most a few seconds and never holding
-up the picture, so a song or the room's last sound is not cut off.</p>
-<p>Sound that stops reaching the speakers comes back by itself. When the speakers or headphones
-go away during a show (unplugged, or switched off), ffplay can stop taking sound without
-closing. After two seconds of that lumap stops it, says once on the status line that the sound
-stopped reaching the speakers, and starts another a second later, again and again until the
-speakers are back. The picture never waits for it, and neither does closing lumap or opening
-another show.</p>
-<p>The wall loops belong to the show that is open. Opening another show, or starting a new one,
-stops the loops the last show was playing; the loops the next show has (its own, or the room's
-it takes in) start then. That is the same when the playlist, the demo or a saved spot brings
-the next show: its loops start without you touching them.</p>
-<p>The wall loops follow the room as they play. A loop that was playing when you go live falls
-silent while the show has the room and comes back when the show ends; the room going to sleep,
-the evening wind-down, Focus and the ambient sound level change it the same way. Undo and redo
-of a loop you placed, moved or removed are heard at once. Moving a loop's surface, or the
-output it is on, moves where the loop is heard on the next frame.</p>
-<p>A wall loop can play a piece's own sound in any format ffmpeg reads, not only WAV. The sound is
-decoded in the background the first time a loop plays it (each file once, however many loops
-play it), and its loop is silent until it is ready, then starts by itself; the picture never
-waits for it. A loop removed while its sound is being decoded never starts. When the sound
-cannot be played, or its file is not there any more, the status line says so once, naming the
-file, and that loop stays silent: lumap never plays another sound in its place. Remove the loop
-and place it again to try the file again.</p>
+<h2 id="put-a-sound-somewhere-by-hand">Put a sound somewhere by hand <a class="heading-link" href="#put-a-sound-somewhere-by-hand" aria-label="Link to: Put a sound somewhere by hand"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Pick the piece on the <a class="term" data-term="pieces-on-your-wall" href="pieces.html#the-room-canvas">room canvas</a>.</li>
+<li>Press <em>From here...</em> under <em>Piece sound</em>. A small picture opens. The wall is the line, the seat is in front of
+it, and the space above the line is farther away.</li>
+<li>Drag the dot sideways along the wall, and up to send the sound away.</li>
+</ol>
+<p>You should hear the sound move, when the scene is on the wall and its sounds are on.</p>
+<ul>
+<li>The grey dots are the other sounds of the same projector, each with the name of its piece.</li>
+<li>Near the middle of the piece the dot stays on the piece and moves with it from then on. <em>Back to the piece</em> does
+the same.</li>
+<li>The arrow keys move the dot too, a tenth at a time with Shift. <em>Sound across</em> and <em>Sound far away</em> are the same
+place as numbers.</li>
+<li>One drag is one undo step.</li>
+<li>A sound cannot be put beside or behind you yet. One that follows a track has no dot, because the track says
+where it is.</li>
+</ul>
+<h2 id="turn-it-all-up-down-or-off">Turn it all up, down or off <a class="heading-link" href="#turn-it-all-up-down-or-off" aria-label="Link to: Turn it all up, down or off"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>All the sounds on or off:</strong> press <kbd>M</kbd>, or <em>Ambient sound</em> in the top bar, or <em>Hear the ambient sounds</em> under
+<strong>Timing, style &amp; daylight</strong>.</li>
+<li><strong>How loud:</strong> <em>Ambient sound level</em>, in the same place.</li>
+<li><strong>From the phone:</strong> the same controls are on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>. Its
+<strong>Spatial Soundboard</strong> is a small map of the room. Drag a sound onto a wall, or tap a wall to hear a chime
+from there.</li>
+</ul>
+<p>A sound you placed on a wall that way falls silent during a show, and comes back after it.</p>
+<h2 id="where-you-hear-it">Where you hear it <a class="heading-link" href="#where-you-hear-it" aria-label="Link to: Where you hear it"><span aria-hidden="true">#</span></a></h2>
+<p>This is called <strong>spatial sound</strong>, and it depends on your speakers.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Where you hear it"><table class="api-table">
+<thead><tr><th scope="col">Speakers</th><th scope="col">What you hear</th></tr></thead>
+<tbody>
+<tr><td><strong>Surround</strong> (4.0, 5.1 or 7.1)</td><td>Sounds come from around the room</td></tr>
+<tr><td><strong>Stereo</strong>: two speakers, or headphones</td><td>Sounds move from left to right, and get quieter and duller farther away</td></tr>
+<tr><td>One speaker</td><td>Everything, from that speaker</td></tr>
+</tbody></table></div>
+<p>A sound can also follow a character in its film and go muffled behind a door. <em>Pick track...</em> on the piece's card
+takes the file that says where the character is.</p>
+<h2 id="tell-lumap-where-your-speakers-are">Tell lumap where your speakers are <a class="heading-link" href="#tell-lumap-where-your-speakers-are" aria-label="Link to: Tell lumap where your speakers are"><span aria-hidden="true">#</span></a></h2>
+<p>Do this once for each set of speakers.</p>
+<ol>
+<li>Open <strong>Menu &gt; Settings...</strong> and find <strong>Speakers</strong>.</li>
+<li>Press <em>Find my speakers</em>. lumap knocks three times on one speaker.</li>
+<li>Press the place on the clock where the sound came from, or <em>I heard nothing</em>. Do this for each speaker.</li>
+<li>Listen to the chime that goes round the room, and press <em>Yes, sounds right</em>.</li>
+</ol>
+<p>With surround speakers, <em>Songs all round</em> (Spread stereo songs to surround) plays a song softly behind you
+too. lumap does not knock during a show or in the quiet hours.</p>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>No sound at all:</strong> press <kbd>M</kbd>. Then see <a href="../reference/troubleshooting.html#no-sound">No sound</a>.</li>
+<li><strong>A sound comes from the wrong side:</strong> use <em>Swap left and right</em> in <strong>Speakers</strong>, or find your speakers again.</li>
+<li><strong>The first time takes a few seconds:</strong> lumap gets each sound ready once. The picture does not wait for it.</li>
+<li><strong>One sound stays silent:</strong> read the line at the bottom. It names a file that is missing or cannot be played.</li>
+<li><strong>The speakers were unplugged:</strong> plug them in. The sound comes back by itself.</li>
+</ul>
+<h2 id="related">Related <a class="heading-link" href="#related" aria-label="Link to: Related"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><a href="room-behaviors.html#clocks-that-tick-and-chime">Clocks that tick and chime</a></li>
+<li><a href="../perform/music.html">Music for the show</a></li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -255,7 +289,7 @@ and place it again to try the file again.</p>
             <li><a href="../perform/music.html">Music</a><span>Add songs, and let the cues keep time with them.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="day-parts.html"><span>Previous</span>Parts of the day</a>
+            <a class="prev" rel="prev" href="last-light.html"><span>Previous</span>Last Light and the night</a>
             <a class="next" rel="next" href="notifications.html"><span>Next</span>Notifications on the wall</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/sound.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Ambient%20sound&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fsound.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>

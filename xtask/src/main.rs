@@ -19,7 +19,10 @@ mod licences;
 mod prints;
 mod scripts;
 mod secrets;
+mod shelf;
+mod shelf_film;
 mod site_docs;
+mod uncalled;
 
 /// Longest a source file may be; longer ones get split into modules.
 pub const MAX_FILE_LINES: usize = 1000;
@@ -129,6 +132,7 @@ fn ci() -> anyhow::Result<()> {
     platforms(false)?;
     docs::run(&root())?;
     site_docs::run(&root(), false)?;
+    shelf::run(&root(), false)?;
     run_platforms_isolation()?;
     prints::run(&root())?;
     secrets::run(&root())?;
@@ -622,10 +626,13 @@ fn main() -> anyhow::Result<()> {
         ),
         "docs" => site_docs::run(&root(), true),
         "check-site-docs" => site_docs::run(&root(), false),
+        "shelf" => shelf::run(&root(), true),
+        "check-shelf" => shelf::run(&root(), false),
         "check-em-dashes" => em_dashes::run(&root()),
         "check-platforms-isolation" => run_platforms_isolation(),
         "check-prints" => prints::run(&root()),
         "check-secrets" => secrets::run(&root()),
+        "check-uncalled" => uncalled::run(&root()),
         "icon" => run(
             "icon",
             cargo(&[
@@ -638,6 +645,12 @@ fn main() -> anyhow::Result<()> {
                 "assets/lumap.ico",
             ]),
         ),
+        "shelf-film" => {
+            let mut film = shelf_film::command();
+            film.args(std::env::args().skip(2));
+            run("shelf film", film)
+        }
+        "check-shelf-films" => shelf_film::check(&root()),
         "scan-bench" => {
             let mut bench = cargo(&[
                 "run",
@@ -673,7 +686,7 @@ fn main() -> anyhow::Result<()> {
             };
             licences::run(&root(), out.as_deref())
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|icon|licences|scan-bench|coverage|check-coverage FILE>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|shelf|check-shelf|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|check-uncalled|icon|licences|scan-bench|coverage|check-coverage FILE|shelf-film ID|check-shelf-films>"),
     }
 }
 

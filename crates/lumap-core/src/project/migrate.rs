@@ -11,10 +11,10 @@ pub fn migrate(doc: &mut toml::Table) -> Result<(), ProjectError> {
         let version = match doc.get("schema_version") {
             None => 0,
             Some(toml::Value::Integer(v)) if *v >= 0 => *v as u32,
-            Some(other) => {
-                return Err(ProjectError::Parse(format!(
-                    "schema_version must be a non-negative integer, got {other}"
-                )))
+            Some(_) => {
+                return Err(ProjectError::Parse(
+                    "schema_version must be a non-negative integer".into(),
+                ))
             }
         };
         match version {
