@@ -4,7 +4,7 @@
 use super::*;
 use crate::live_input::camera::{CameraBackend, FakeCamera};
 use crate::sequence::Clip;
-use crate::{missing_frame, SourceError, SourceSet};
+use crate::{SourceError, SourceSet};
 use lumap_core::project::{Project, Source};
 use std::path::PathBuf;
 use std::sync::mpsc::sync_channel;
@@ -83,7 +83,7 @@ fn a_gif_opens_after_the_show_does_and_its_pictures_arrive_later() {
 }
 
 #[test]
-fn a_broken_gif_is_said_once_it_fails_with_the_missing_picture() {
+fn a_broken_gif_is_said_once_it_fails_and_nothing_is_drawn_for_it() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("bad.gif"), b"GIF89a junk").unwrap();
     let release = dir.path().join("release");
@@ -95,7 +95,7 @@ fn a_broken_gif_is_said_once_it_fails_with_the_missing_picture() {
     poll_until(&mut set, |s| s.buffer_error("seq").is_some());
     assert!(set.buffer_error("seq").is_some(), "the failure is said");
     set.poll();
-    assert_eq!(**set.frame("seq").unwrap(), missing_frame());
+    assert!(set.frame("seq").is_none());
     assert!(!set.is_buffering("seq"));
 }
 
@@ -106,7 +106,8 @@ fn a_gif_that_is_not_there_is_refused_at_once() {
     let (mut set, errors) = opened(dir.path(), &show("nope.gif"), held_until(release));
     assert_eq!(errors.len(), 1, "said when the show opens");
     set.poll();
-    assert_eq!(**set.frame("seq").unwrap(), missing_frame());
+    assert!(set.frame("seq").is_none());
+    assert!(set.trouble("seq").unwrap().contains("nope.gif is missing"));
 }
 
 #[test]
@@ -173,7 +174,7 @@ fn a_sequence_whose_opening_thread_ends_without_an_answer_is_said() {
         kind: None,
         seek: None,
     };
-    assert_eq!(*late.frame(0.0).unwrap(), missing_frame());
+    assert!(late.frame(0.0).is_none());
     assert!(late.buffer_error().unwrap().contains("decoder stopped"));
     assert!(!late.is_live() && !late.is_buffering() && late.standby().is_none());
 }

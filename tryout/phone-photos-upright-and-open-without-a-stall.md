@@ -32,7 +32,7 @@ last_tested: ""
 - While the big photo opens, the moving surface keeps moving without a pause, and the photo's
   surface keeps what it showed until the photo appears.
 - The big photo looks sharp and does not sparkle at its edges when the surface is small.
-- The broken file shows magenta and the show goes on.
+- The broken file leaves the surface as it was, the console says why, and the show goes on.
 
 ## Edge cases to poke
 

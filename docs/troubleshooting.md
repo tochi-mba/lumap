@@ -40,7 +40,7 @@ Now in [Troubleshooting](reference/troubleshooting.md#content).
 
 ### A surface is magenta and black
 
-Now in [Troubleshooting](reference/troubleshooting.md#a-surface-is-magenta-and-black).
+Now in [Troubleshooting](reference/troubleshooting.md#a-picture-or-film-does-not-show).
 
 ### A video will not play
 

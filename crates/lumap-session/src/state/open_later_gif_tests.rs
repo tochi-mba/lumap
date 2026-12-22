@@ -136,16 +136,13 @@ fn a_gif_that_is_not_there_is_said_at_once_and_never_waited_for() {
     let dir = tempfile::tempdir().unwrap();
     let release = dir.path().join("release");
     let mut e = open(dir.path(), |_| {}, &release);
-    assert!(
-        e.status.starts_with("1 piece of content failed to open"),
-        "{}",
-        e.status
-    );
-    // Never released: the missing picture is there without any decode.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !e.arriving.ids().is_empty() && Instant::now() < deadline {
-        e.poll_arriving();
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    assert_eq!(e.status, "1 piece of content failed to open");
+    // Never released: there is no decode to wait for.
     assert!(e.arriving.ids().is_empty(), "{:?}", e.arriving.ids());
+    e.poll_sources(true);
+    assert_eq!(
+        e.status, "1 piece of content failed to open",
+        "said only once"
+    );
+    assert!(e.sources.frame("gif").is_none(), "nothing is drawn for it");
 }

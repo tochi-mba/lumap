@@ -166,7 +166,7 @@ you use it.
 | `show.started` / `show.ended` | Show mode began or ended | `projectors` at the start; `missed`, `longest_gap_ms` at the end |
 | `cue.go` | A cue started | `cue` (its number), `of` |
 | `camera.lost` / `camera.found` | The camera stopped or sends pictures again | `why` |
-| `source.failed` | A source could not be opened | `source` (its id) |
+| `source.failed` | A source could not be opened, or stopped working | `source` (its id) |
 | `gpu.device_lost` | The graphics card stopped answering | `reason`, `said` |
 | `autosave.saved` / `autosave.failed` | The show was saved by itself, or could not be | `draft`, `why` |
 | `update.decided` | What the updater checked and what was asked of it | `what`, `asked`, `offered` |

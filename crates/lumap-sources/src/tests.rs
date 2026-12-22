@@ -240,11 +240,15 @@ fn source_set_falls_back_and_polls() {
     assert!(set.frame("ok").is_none(), "nothing cached before poll");
     set.poll();
     assert_eq!(set.frame("ok").unwrap().pixel(0, 0), [0, 0, 255, 255]);
-    assert_eq!(
-        set.frame("bad").unwrap().pixel(0, 0),
-        [255, 0, 255, 255],
-        "magenta fallback"
+    assert!(
+        set.frame("bad").is_none(),
+        "nothing is drawn for a file that is not there"
     );
+    assert!(set
+        .trouble("bad")
+        .unwrap()
+        .contains("missing.png is missing"));
+    assert!(set.trouble("ok").is_none());
     assert!(set.frame("ghost").is_none());
     assert!(set.live_ids().is_empty());
     set.insert(

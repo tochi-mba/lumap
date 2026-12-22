@@ -53,6 +53,7 @@ pub mod spatial_menu;
 #[cfg(feature = "spout")]
 pub use live_input::spout;
 mod late;
+mod mend;
 pub mod status;
 pub mod still;
 pub mod style_pack;

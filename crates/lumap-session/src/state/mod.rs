@@ -324,6 +324,8 @@ pub struct Editor {
     pub sources_epoch: u64,
     /// The films and pictures of the show just opened that are still on their way.
     pub arriving: Arriving,
+    /// The content a live show has said cannot be shown.
+    said_trouble: content_trouble::SaidTrouble,
     /// What the show's room views have been handed (see [`super::room_view`]).
     pub room_views: super::room_view::RoomViews,
     /// The show's music, playing.
@@ -628,6 +630,7 @@ impl Editor {
             cam_learn: None,
             sources_epoch: 0,
             arriving,
+            said_trouble: content_trouble::SaidTrouble::default(),
             room_views: super::room_view::RoomViews::default(),
             jukebox: super::jukebox::Jukebox::default(),
             ambient_sound: super::ambient_sound::AmbientSound::default(),
@@ -836,6 +839,7 @@ pub mod companion_mic;
 pub mod companion_rights;
 pub mod companion_tell;
 pub mod companion_view;
+pub mod content_trouble;
 pub mod control;
 mod control_batch7;
 mod control_midi;

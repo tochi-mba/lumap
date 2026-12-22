@@ -879,6 +879,9 @@ impl LumapApp {
         } else if self.live.gamepad.is_some() {
             ctx.request_repaint_after(Duration::from_millis(500));
         }
+        if !self.panels.home && !self.editor.content_trouble().is_empty() {
+            ctx.request_repaint_after(super::trouble_marks::LOOK_AGAIN);
+        }
         // A camera opens, and is tried again, on a thread of its own, and the hub only hears
         // of it when a frame asks: keep frames coming while one is wanted and not yet running.
         if let Some(soon) = self.camera.look_again(now) {

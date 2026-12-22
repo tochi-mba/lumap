@@ -4,7 +4,7 @@
 //! [`crate::sequence::load_photo`]). While a show runs, a photo that is added or changed opens
 //! here: until it is ready the surface keeps what it showed (the frame cache keeps the source's
 //! last picture, as it does for a film that opens in the background), and a file that will not
-//! decode shows the magenta "missing" picture and says why. A render without a window
+//! decode gives no picture and says why (see `crate::mend`). A render without a window
 //! ([`crate::SourceSet::open`], used by `lumap render` and the golden tests) never comes here:
 //! it decodes the photo before it returns, so its first frame always has the picture.
 
@@ -42,11 +42,11 @@ impl StillSource {
 }
 
 impl FrameSource for StillSource {
-    /// Nothing while it decodes (the surface keeps its last picture), then the photo, or the
-    /// missing picture when the file would not decode.
+    /// Nothing while it decodes, or when the file would not decode (the surface keeps its last
+    /// picture), then the photo.
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
         self.late.settle();
-        self.late.ready().or(self.late.missing()).map(Arc::clone)
+        self.late.ready().map(Arc::clone)
     }
 
     /// Asked again every frame until its picture arrives; a still after that.
@@ -72,8 +72,8 @@ impl FrameSource for StillSource {
 mod tests {
     use super::*;
     use crate::live_input::camera::{CameraBackend, FakeCamera};
+    use crate::SourceError;
     use crate::SourceSet;
-    use crate::{missing_frame, SourceError};
     use lumap_core::project::{Project, Source, SourceKind};
     use std::sync::mpsc::sync_channel;
 
@@ -99,15 +99,14 @@ mod tests {
     }
 
     #[test]
-    fn a_photo_that_will_not_decode_shows_the_missing_picture_and_says_why() {
+    fn a_photo_that_will_not_decode_gives_no_picture_and_says_why() {
         let (tx, rx) = sync_channel(1);
         let mut still = StillSource {
             late: Late::from_channel("photo", Path::new("bad.jpg"), rx),
         };
         let why = SourceError::Image("bad.jpg".into(), "not a picture".into());
         tx.send(Err(why)).unwrap();
-        let f = still.frame(0.0).unwrap();
-        assert_eq!(*f, missing_frame());
+        assert!(still.frame(0.0).is_none());
         assert!(still.buffer_error().unwrap().contains("not a picture"));
         assert!(!still.is_live() && still.standby().is_none());
         // A decoder that ends without an answer is said too.
@@ -116,7 +115,7 @@ mod tests {
         let mut gone = StillSource {
             late: Late::from_channel("photo", Path::new("gone.jpg"), rx),
         };
-        assert_eq!(*gone.frame(0.0).unwrap(), missing_frame());
+        assert!(gone.frame(0.0).is_none());
         assert!(gone.buffer_error().unwrap().contains("decoder stopped"));
     }
 
@@ -150,11 +149,12 @@ mod tests {
             (f.width, f.height, f.pixel(0, 0)),
             (6, 4, [200, 200, 200, 255])
         );
-        // A file that cannot be read is said at once, with the missing picture in its place.
+        // A file that cannot be read is said at once, and nothing is drawn for it.
         let (mut set, errors) = SourceSet::open(&show("nope.png"), dir.path());
         assert_eq!(errors.len(), 1);
         set.poll();
-        assert_eq!(**set.frame("pic").unwrap(), missing_frame());
+        assert!(set.frame("pic").is_none());
+        assert!(set.trouble("pic").unwrap().contains("nope.png is missing"));
     }
 
     #[test]

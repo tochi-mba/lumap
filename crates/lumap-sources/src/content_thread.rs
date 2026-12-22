@@ -312,7 +312,11 @@ impl ContentMirror {
             if changed {
                 self.min_source_epoch.insert(s.id.clone(), epoch);
                 core.opened_kinds.insert(s.id.clone(), s.kind.clone());
-                cache.remove(&s.id);
+                // A film or a picture opens on a thread: until it arrives, and if it never
+                // does, its surface keeps what it showed.
+                if !crate::source_set_late::opens_late(&s.kind) {
+                    cache.remove(&s.id);
+                }
                 core.source_ms.remove(&s.id);
             }
         }
@@ -619,7 +623,7 @@ impl WorkerState {
                 }
             }
             if light_changed {
-                self.cache.clear();
+                self.core.forget_pictures(&mut self.cache);
             }
         }
         if self.core.style_pack != req.style_pack

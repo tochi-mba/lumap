@@ -2,10 +2,13 @@
 //! with a window: films (probed by `ffprobe`), photos and picture sequences (decoded whole).
 
 use crate::local_path::is_local as local;
+use crate::mend::{Mending, Opener, Refused};
 use crate::source_set::SourceCore;
-use crate::{FrameSource, Hold, SourceSet};
-use lumap_core::project::SourceKind;
+use crate::{Frame, FrameSource, Hold, SourceError, SourceSet, Standby};
+use lumap_core::project::{Source, SourceKind};
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 /// True for the content that is slow to open and so opens on a thread: a film, a photo, and a
 /// GIF or folder of pictures. Until it arrives its surface keeps what it showed.
@@ -22,34 +25,83 @@ impl SourceCore {
     /// which refuses a path that is not on this computer, or not there, at once.
     pub(crate) fn open_late(
         &self,
-        kind: &SourceKind,
+        source: &Source,
         base_dir: &Path,
     ) -> Option<Box<dyn FrameSource>> {
-        let path = kind.path().filter(|p| local(p))?;
-        let resolved = crate::resolve(path, base_dir);
-        let hold = self.picture_hold.clone();
-        match kind {
-            SourceKind::Video { playback, .. } => {
-                Some(Box::new(crate::video::VideoSource::open_background(
-                    self.video_tools
-                        .clone()
-                        .unwrap_or_else(crate::video::Tools::from_env),
-                    &resolved,
-                    *playback,
-                )))
-            }
-            SourceKind::Image { .. } if resolved.is_file() => Some(Box::new(
-                crate::still::StillSource::open_held(&resolved, hold),
-            )),
-            SourceKind::Sequence { fps, playback, .. } if resolved.exists() => Some(Box::new(
-                crate::sequence_late::LateSequence::open(&resolved, *fps, *playback, hold),
-            )),
-            _ => None,
+        let opener = self.opener(source, base_dir)?;
+        let here = match source.kind {
+            SourceKind::Image { .. } => opener.path.is_file(),
+            SourceKind::Sequence { .. } => opener.path.exists(),
+            _ => true,
+        };
+        here.then(|| opener.open(&source.kind)).flatten()
+    }
+
+    /// How `source` is opened on a thread; `None` for content with no file on this computer.
+    fn opener(&self, source: &Source, base_dir: &Path) -> Option<Opener> {
+        let path = source.kind.path().filter(|p| local(p))?;
+        Some(Opener {
+            id: source.id.clone(),
+            path: crate::resolve(path, base_dir),
+            tools: self.video_tools.clone(),
+            hold: self.picture_hold.clone(),
+        })
+    }
+
+    /// `opened`, the content of `source`, looked after when it plays a file, so that it comes
+    /// back by itself after a failure (see [`crate::mend`]).
+    pub(crate) fn mending(
+        &self,
+        opened: Box<dyn FrameSource>,
+        source: &Source,
+        base_dir: &Path,
+    ) -> Box<dyn FrameSource> {
+        match self.opener(source, base_dir) {
+            Some(opener) => Box::new(Mending::new(opened, source.kind.clone(), opener)),
+            None => opened,
         }
+    }
+
+    /// What stands in for `source`, refused with `error`: no picture, the reason, and for a
+    /// file on this computer a look now and then whether it can be shown after all.
+    pub(crate) fn refused(
+        &self,
+        error: &SourceError,
+        source: &Source,
+        base_dir: &Path,
+    ) -> Box<dyn FrameSource> {
+        match self.opener(source, base_dir) {
+            Some(opener) => Box::new(Mending::refused(error, source.kind.clone(), opener)),
+            None => Box::new(Refused(error.to_string())),
+        }
+    }
+
+    /// Forgets the pictures in `cache`, which are drawn again, but not the last good picture of
+    /// content that cannot be shown, which would not come back, or of content that is being
+    /// asked for its next one on another thread.
+    pub(crate) fn forget_pictures(&self, cache: &mut HashMap<String, Arc<Frame>>) {
+        cache.retain(|id, _| {
+            self.sources
+                .get(id)
+                .is_none_or(|s| s.buffer_error().is_some())
+        });
     }
 }
 
 impl SourceSet {
+    /// Why source `id` cannot show its picture now, in words for a person: a file that is
+    /// missing or will not open, a film that stopped, a camera or a Spout sender that went away.
+    /// Its surface keeps the last good picture ([`SourceSet::frame`]), or is not drawn when
+    /// there is none; the wall itself never says it. `None` while it plays, and while it is
+    /// only starting.
+    #[must_use]
+    pub fn trouble(&self, id: &str) -> Option<String> {
+        self.buffer_error(id).or_else(|| match self.standby(id) {
+            Some(Standby::Retrying(why)) => Some(why),
+            _ => None,
+        })
+    }
+
     /// Makes the photos and picture sequences opened from now on wait for `hold` on their
     /// threads before they decode (a test holds one there to see the show open without it).
     pub fn hold_pictures(&mut self, hold: Hold) {

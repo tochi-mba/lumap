@@ -4,7 +4,7 @@
 //! [`SequenceSource::open`] decodes a whole GIF, or the first pictures of a folder, before it
 //! returns. Here that happens on a thread, the way a photo opens ([`crate::still`]): until it
 //! is ready the surface keeps what it showed (nothing, for a show just opened), and a file
-//! that will not open shows the magenta "missing" picture and says why. What the show asks of
+//! that will not open gives no picture and says why (see `crate::mend`). What the show asks of
 //! it meanwhile (its playback, a new rate, a seek) is kept and given to it when it arrives. A
 //! render without a window ([`crate::SourceSet::open`]) never comes here.
 
@@ -75,16 +75,13 @@ impl LateSequence {
 }
 
 impl FrameSource for LateSequence {
-    /// Nothing while it opens (the surface keeps its last picture), then its pictures, or the
-    /// missing picture when it would not open.
+    /// Nothing while it opens, or when it would not open (the surface keeps its last picture),
+    /// then its pictures.
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         if self.late.settle() {
             self.catch_up();
         }
-        if let Some(seq) = self.late.ready_mut() {
-            return seq.frame(t);
-        }
-        self.late.missing().map(Arc::clone)
+        self.late.ready_mut()?.frame(t)
     }
 
     /// Asked again every frame until it arrives; then as the sequence says.
@@ -140,7 +137,10 @@ impl FrameSource for LateSequence {
     }
 
     fn buffer_error(&self) -> Option<&str> {
-        self.late.why()
+        match self.late.ready() {
+            Some(seq) => seq.buffer_error(),
+            None => self.late.why(),
+        }
     }
 }
 

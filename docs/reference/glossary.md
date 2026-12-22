@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [../get-started/window.md]
 ---
 # Glossary
@@ -263,9 +263,9 @@ More about it: [The project file](project-file.md).
 
 ### magenta and black
 
-The checks a surface shows when lumap cannot find or read its content, so a missing file is easy to spot.
+The checks on a Library tile whose content cannot be shown, such as a file that is missing. Only lumap's own window shows them, never the wall.
 
-More about it: [Troubleshooting](troubleshooting.md#a-surface-is-magenta-and-black).
+More about it: [Troubleshooting](troubleshooting.md#a-picture-or-film-does-not-show).
 
 ### GPU
 

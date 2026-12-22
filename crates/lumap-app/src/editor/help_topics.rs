@@ -149,6 +149,8 @@ pub fn go_live_topic(check_text: &str) -> &'static str {
         "reference/troubleshooting.md#a-projector-was-bumped"
     } else if lower.contains("blackout is on") || lower.contains("master is at 0") {
         "reference/troubleshooting.md#nothing-on-the-wall"
+    } else if lower.contains("cannot be shown") {
+        "reference/troubleshooting.md#a-picture-or-film-does-not-show"
     } else if lower.contains("missing on the disk") {
         "reference/troubleshooting.md#media-moved"
     } else if lower.contains("osc is not listening") {
@@ -717,6 +719,7 @@ mod tests {
             "Blackout is on: the wall stays dark until it is lifted",
             "The master is at 0: nothing will be seen",
             "Missing on the disk: clip.mp4",
+            "Cannot be shown: clip.mp4 (clip): it is not a film",
             "An ambient sound has lost its file: rain.wav",
             "OSC is not listening: port 9000",
             "The MIDI port did not open: Launchpad",

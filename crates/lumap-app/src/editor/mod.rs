@@ -59,6 +59,7 @@ mod startup;
 mod texture_hold;
 mod thumbs;
 mod tool;
+mod trouble_marks;
 #[cfg(test)]
 mod ui_tests;
 mod wall;

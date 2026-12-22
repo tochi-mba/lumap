@@ -391,6 +391,7 @@ fn rank_nothing_there(input: &DiagInput<'_>, out: &mut Vec<DiagnosisCandidate>) 
                 | "wall_held"
                 | "no_lit_surface"
                 | "missing_file"
+                | "broken_file"
                 | "missing_source"
                 | "ambient_dark"
                 | "overlay"

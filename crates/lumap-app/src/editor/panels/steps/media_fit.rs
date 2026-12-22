@@ -238,9 +238,12 @@ fn point_to_keep(
         "Drag the point onto what must stay in view, such as a face.",
     );
     let Some(frame) = editor.sources.frame(&surface.source).cloned() else {
+        let why = editor.trouble_with(&surface.source).map(|t| t.said());
         note(
             ui,
-            "The picture is not here yet. The point can be set when it is.",
+            &why.unwrap_or_else(|| {
+                "The picture is not here yet. The point can be set when it is.".into()
+            }),
         );
         return;
     };

@@ -26,6 +26,11 @@ fn on_photo() -> Harness<'static, LumapApp> {
         }
     }
     let mut h = harness(Editor::new(project, None));
+    // The photo's file is not here: its picture is given.
+    let face = lumap_sources::Frame::solid(64, 64, [120, 90, 80, 255]);
+    let face = lumap_sources::StaticSource(std::sync::Arc::new(face));
+    let sources = &mut h.state_mut().editor.sources;
+    sources.insert("face".into(), Box::new(face));
     design_surfaces(&mut h);
     click(&mut h, "wall-left");
     click(&mut h, "Transform");

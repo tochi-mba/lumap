@@ -426,7 +426,13 @@ struct FolderStream {
     req_tx: Sender<(usize, PathBuf)>,
     res_rx: Receiver<(usize, Result<Arc<Frame>, SourceError>)>,
     in_flight: VecDeque<usize>,
+    /// The picture that last would not open, how many have not in a row, and why.
+    lost: (Option<usize>, u32, String),
 }
+
+/// How many pictures in a row a folder may fail to give before it counts as gone: a third of a
+/// second at 30 a second. One bad picture among good ones is only passed over.
+const LOST_PICTURES: u32 = 10;
 
 impl FolderStream {
     fn open(dir: &Path, fps: f64, budget_bytes: usize) -> Result<Self, SourceError> {
@@ -470,6 +476,7 @@ impl FolderStream {
             req_tx,
             res_rx,
             in_flight: VecDeque::new(),
+            lost: (None, 0, String::new()),
         })
     }
 
@@ -556,15 +563,23 @@ impl FolderStream {
         let idx = ((position * self.fps).floor() as usize).min(self.files.len() - 1);
         self.evict_behind(idx, looping);
         if !self.cache.contains_key(&idx) {
-            if let Ok(frame) = load_oriented_frame(&self.files[idx]) {
-                let arc = Arc::new(frame);
-                self.cache_bytes += arc.rgba.len();
-                self.cache.insert(idx, arc);
+            match load_oriented_frame(&self.files[idx]) {
+                Ok(frame) => {
+                    let arc = Arc::new(frame);
+                    self.cache_bytes += arc.rgba.len();
+                    self.cache.insert(idx, arc);
+                }
+                Err(e) if self.lost.0 != Some(idx) => {
+                    self.lost = (Some(idx), self.lost.1 + 1, e.to_string());
+                }
+                Err(_) => {}
             }
         }
         self.queue_ahead(idx, looping);
         if let Some(f) = self.cache.get(&idx) {
             self.last_frame = Some(Arc::clone(f));
+            self.lost.0 = None;
+            self.lost.1 = 0;
         }
         self.last_frame.clone()
     }
@@ -701,6 +716,14 @@ impl FrameSource for SequenceSource {
     }
     fn playhead(&self) -> Option<(f64, Option<f64>)> {
         Some((self.transport.position, Some(self.duration())))
+    }
+    /// A folder whose pictures have stopped opening: a drive that went away while it played.
+    /// The last picture that did stays up.
+    fn buffer_error(&self) -> Option<&str> {
+        match &self.backing {
+            Backing::Folder(f) if f.lost.1 >= LOST_PICTURES => Some(&f.lost.2),
+            _ => None,
+        }
     }
 }
 

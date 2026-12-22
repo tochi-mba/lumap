@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [library.md, screens.md, ../get-started/files.md]
 ---
 # Images, video and other content
@@ -28,9 +28,9 @@ letter such as `Z:` still works).
 |---|---|
 | Test pattern | Grid, bars, checker, ramp. The grid has a crosshair and a circle to reveal aspect errors: it is drawn at the shape of the surface that shows it, so the circle is round on the wall when the surface is mapped true |
 | Solid | Colour with alpha |
-| Image | PNG, JPEG. A phone photo stands the way it was taken (its EXIF direction), and its thumbnail matches. A photo longer than 4096 pixels on its longest side is shrunk to 4096 on that side, keeping its shape. A still photo of up to 256 megapixels opens, so the 108 and 200 megapixel photos of today's phones do (it is shrunk to 4096 straight after it is read, and a 200 megapixel photo needs about 600 MB for that moment); a GIF or a sequence frame may have up to 100 megapixels, because its frames add up. Anything bigger is refused before it is decoded, with a sentence saying it is too big to open, so a huge file cannot use up the computer's memory. A photo added or changed during a show opens in the background: the surface keeps what it showed until the photo is ready, and a file that will not open shows magenta |
+| Image | PNG, JPEG. A phone photo stands the way it was taken (its EXIF direction), and its thumbnail matches. A photo longer than 4096 pixels on its longest side is shrunk to 4096 on that side, keeping its shape. A still photo of up to 256 megapixels opens, so the 108 and 200 megapixel photos of today's phones do (it is shrunk to 4096 straight after it is read, and a 200 megapixel photo needs about 600 MB for that moment); a GIF or a sequence frame may have up to 100 megapixels, because its frames add up. Anything bigger is refused before it is decoded, with a sentence saying it is too big to open, so a huge file cannot use up the computer's memory. A photo added or changed during a show opens in the background: the surface keeps what it showed until the photo is ready, and one that will not open leaves the surface as it was (see [Content that cannot be shown](#content-that-cannot-be-shown)) |
 | Video | Any format `ffmpeg` decodes. The installer bundles ffmpeg; see [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from) |
-| Sequence | Folder of numbered PNG/JPEG frames, or a GIF, with a frame rate. A GIF, or a folder loaded whole, keeps at most 1 GB of frames; later frames are left out and the log says so. One opened with a show, or added or changed during one, is read in the background like a photo: its surface keeps what it showed until it is ready, and one that will not open shows magenta |
+| Sequence | Folder of numbered PNG/JPEG frames, or a GIF, with a frame rate. A GIF, or a folder loaded whole, keeps at most 1 GB of frames; later frames are left out and the log says so. One opened with a show, or added or changed during one, is read in the background like a photo: its surface keeps what it showed until it is ready, and one that will not open leaves the surface as it was |
 | Generator | 63 patterns in nine groups, speed and tint: **Scenes** (painted rooms, windows and alcoves), **Illusions** (optical illusions tuned for a wall), **Edges** (edge chase, outline, scan, somebody's in there), **Facade** (bricks, windows, blocks, wireframe, topographic contours, Bauhaus grid, sun shafts, window light, CRT phosphor, kinetic moire), **Nature** (water, fire, aurora, stars, hearth embers, solar nebula, ink flow), **Party** (disco, kaleidoscope, Lissajous laser), **Romance** (hearts, candle), **Seasonal** (cherry blossom drift, autumn lanterns, frost crystal), **Classic** (plasma, noise, colour cycle, strobe, radar, grid pulse). With `audio_reactive = true` (`/source/<id>/audio_reactive`, off when not given) a generator moves with the songs and ambient sounds that play: the Lissajous laser's rays, the embers' sparks and the seasonal and architectural looks answer each beat in their own way, every other pattern dims a little between beats and comes back to full on each one; nothing changes while nothing plays, and the looks answer at most three beats a second. What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. The strobe flashes 2.5 times a second at speed 1; above 3 flashes a second (speed over 1.2) the inspector and `lumap validate` warn, because that can trigger seizures in people with photosensitive epilepsy |
 | Spout | Windows builds: any Spout sender by name (empty = the active sender) |
 | Room view | Other content laid over the camera's picture of the room, each scanned projector showing its share; see [Design on the room](design-on-the-room.md) |
@@ -44,6 +44,32 @@ letter such as `Z:` still works).
 A photo or a film keeps its shape when you put it on a surface, also a film from a DVD, whose pixels
 are not square. [Picture
 shape](surfaces.md#picture-shape) says how, and which part of it stays in view.
+
+## Content that cannot be shown
+
+A file that is missing, will not open or stops in the middle never puts an error on the wall.
+Its surface keeps the last good picture. If it has none, the surface is not drawn: what is
+under it shows, or true black. A crossfade to it fades to nothing.
+
+| What happened | On the wall | On your screen |
+|---|---|---|
+| The file is missing or will not open, or ffmpeg is not there | The last picture, or nothing | Which file, and why |
+| A film stops in the middle | The last picture | The same |
+| A folder of pictures goes away while it plays (a drive that was pulled out) | The last picture | The same |
+| A Spout sender goes away | The last picture | The same |
+| The camera or a shared screen goes away | See [The camera as content](camera-as-content.md) and [Screens and windows](screens.md) | Its own row says so |
+
+Your screen says it in every place you may look. The Library shows a magenta and black tile, and
+a row with the reason and **Relink file...** to pick the file again. The canvas draws a frame
+with the reason over the surface, and the inspector and the status bar (*No picture: ...*) say it
+too. None of this is ever sent to a projector. The recording of a show is filmed through the
+camera, so it has what the wall had.
+
+lumap looks for the file again by itself, every few seconds, and shows it when it is back: a
+drive that is plugged in again, a copy that has finished, a file you put right. A film that had
+played goes on from where it stopped. A file that has not changed is tried again once a minute.
+
+`lumap render` draws the same as the wall and prints a warning for each file it could not open.
 
 ## Play, loop and speed
 

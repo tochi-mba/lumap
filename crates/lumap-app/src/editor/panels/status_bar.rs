@@ -130,6 +130,9 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 .on_hover_text(tip);
                 ui.separator();
             }
+            if crate::editor::trouble_marks::status(ui, editor) {
+                ui.separator();
+            }
             let selected = editor.selected_surfaces();
             if selected.len() > 1 {
                 ui.label(RichText::new(format!("{} surfaces selected", selected.len())).weak());

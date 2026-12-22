@@ -347,6 +347,7 @@ fn status(
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(fps_line).color(fps_color).small())
                 .on_hover_text(crate::editor::flight::numbers(pace, now));
+            crate::editor::trouble_marks::status(ui, editor);
             ui.label(
                 RichText::new("Escape twice unlocks the editor")
                     .small()

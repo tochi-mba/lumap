@@ -4,7 +4,7 @@ use crate::content_thread::{ContentCmd, ContentMirror, SyncStamp, TickRequest};
 use crate::live_input::camera::CameraBackend;
 use crate::{
     ambient_post, instep, live_input, open_source_with, pool, room_light, AudioPulse, Frame,
-    FrameSource, ShowHour, SongPlace, SourceError, Standby, StaticSource,
+    FrameSource, ShowHour, SongPlace, SourceError, Standby,
 };
 use lumap_core::project::{Project, SourceKind};
 use std::collections::{HashMap, HashSet};
@@ -201,17 +201,21 @@ impl SourceCore {
                 // Films and pictures open on threads (keeping any previous frame in `cache`
                 // until they deliver); a path that is not here is refused at once below.
                 _ => match late
-                    .then(|| self.open_late(&s.kind, base_dir))
+                    .then(|| self.open_late(s, base_dir))
                     .flatten()
                     .map_or_else(|| open_source_with(s, base_dir, cameras), Ok)
                 {
-                    Ok(src) => self.insert_configured(&s.id, src, project),
+                    Ok(src) => {
+                        let src = self.mending(src, s, base_dir);
+                        self.insert_configured(&s.id, src, project);
+                    }
                     Err(e) => {
                         log::warn!(event = lumap_core::flight::SOURCE_FAILED, source = s.id.as_str(); "source {:?}: {e}", s.id);
+                        // Its surface keeps the picture it had, if any: an error is told to
+                        // the person at the computer, never shown on the wall.
+                        let refused = self.refused(&e, s, base_dir);
+                        self.sources.insert(s.id.clone(), refused);
                         errors.push(e);
-                        cache.remove(&s.id);
-                        let fallback = Box::new(StaticSource(Arc::new(missing_frame())));
-                        self.sources.insert(s.id.clone(), fallback);
                     }
                 },
             }
@@ -262,7 +266,7 @@ impl SourceCore {
             if matches!(s.kind, SourceKind::Spout { .. }) {
                 cache.remove(id);
             }
-            if !src.is_live() {
+            if !src.is_live() && src.buffer_error().is_none() {
                 cache.remove(id);
                 if let Some(frame) = src.frame(time) {
                     cache.insert(id.to_string(), frame);
@@ -411,8 +415,9 @@ impl SourceCore {
 }
 
 impl SourceSet {
-    /// Opens every source in the project. Sources that fail to open are reported and
-    /// replaced with a magenta "missing" frame so the show keeps running.
+    /// Opens every source in the project. Sources that fail to open are reported and give no
+    /// picture, so their surfaces are not drawn and the show keeps running (see
+    /// [`SourceSet::trouble`]).
     pub fn open(project: &Project, base_dir: &Path) -> (Self, Vec<SourceError>) {
         Self::open_with(project, base_dir, &live_input::camera::backend())
     }
@@ -933,12 +938,14 @@ impl SourceSet {
         self.core.room_light = adapt;
         if let Some(c) = &mut self.content {
             c.min_global_epoch = c.bump_epoch();
+            let failed = &c.state.error_map;
+            self.cache.retain(|id, _| failed.contains_key(id));
         } else {
             for src in self.core.sources.values_mut() {
                 src.set_room_light(adapt);
             }
+            self.core.forget_pictures(&mut self.cache);
         }
-        self.cache.clear();
     }
 
     /// Sets the active ambient style pack and invalidates cached widgets.
@@ -968,7 +975,9 @@ impl SourceSet {
     }
 }
 
-/// The frame shown for a source that failed to open: an unmistakable magenta/black checker.
+/// The editor's own sign for content that cannot be shown: an unmistakable magenta/black
+/// checker, for a tile or a preview on the computer's screen. No source ever gives it, so it
+/// never reaches a projector.
 pub fn missing_frame() -> Frame {
     Frame::from_fn(64, 64, |x, y| {
         if ((x / 8) + (y / 8)) % 2 == 0 {

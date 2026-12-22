@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A missing or broken file no longer puts a magenta pattern on the wall: the surface keeps its last picture or stays empty, lumap says what is wrong on your screen, and the picture returns by itself.
 - When you open a show that had windows on the wall, lumap names the ones it finds and one press shows them again; nothing is shared by itself, and in a show somebody sent you choose each window.
 - *Remove unused scans* lists the scans you moved away, and **Put back** returns one whole, never over another scan.
 - From the phone remote you can paste a link, such as a YouTube film, to put it on a surface, then tap, scroll, type and use big play and volume buttons on a live picture of it, once somebody at the computer says yes.

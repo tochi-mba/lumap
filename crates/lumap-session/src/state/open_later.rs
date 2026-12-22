@@ -1,6 +1,7 @@
 //! Opening a show without stopping the window. A film is probed with `ffprobe`, and a picture,
 //! a GIF or a folder of pictures decoded, on a thread of its own, so the show appears at once:
-//! their surfaces stay empty until each arrives, then fill in. What fails to arrive is said in the status line when it does.
+//! their surfaces stay empty until each arrives, then fill in. What fails to arrive is said in
+//! the status line when it does.
 //!
 //! The consent gate and the local-path rule still come first: the gate has run on the project
 //! before [`Editor::open_content_as`] is called, and the set refuses a path that is not on this
@@ -46,8 +47,7 @@ impl Arriving {
 
 /// True for the content that is slow to open: a film (probed by `ffprobe`), a picture and a GIF
 /// or folder of pictures (decoded whole). Each always leaves [`Arriving`]: with its first
-/// picture, or with the reason it failed, or at once with the missing picture when it is
-/// refused.
+/// picture, or with the reason it failed. One refused at once is never in it.
 fn opens_late(kind: &SourceKind) -> bool {
     matches!(
         kind,
@@ -77,18 +77,19 @@ impl Editor {
         // With no content thread yet, the set opens films and pictures in the background, the
         // way it does for one added to a running show.
         let errors = sources.reload_diff(project, base, cameras);
+        // What was refused is said below, with the opening, and is not waited for.
+        let ids = project
+            .sources
+            .iter()
+            .filter(|s| opens_late(&s.kind) && sources.buffer_error(&s.id).is_none())
+            .map(|s| s.id.clone())
+            .collect();
         sources.poll();
         let status = if errors.is_empty() {
             String::from("ready")
         } else {
             editor_ops::failed_to_open(&errors)
         };
-        let ids = project
-            .sources
-            .iter()
-            .filter(|s| opens_late(&s.kind))
-            .map(|s| s.id.clone())
-            .collect();
         (sources, status, Arriving { ids })
     }
 

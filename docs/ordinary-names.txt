@@ -1246,6 +1246,7 @@ No matches
 No matching commands
 No message yet
 No picture yet
+No picture: ...
 No pins yet
 No projector is on
 No projector yet
@@ -2473,6 +2474,7 @@ Beat flashes: Off
 Beat flashes: On
 Before
 Browse export folder...
+Cannot be shown: ...
 Change answer
 Change metre
 Checking projector position through the camera...

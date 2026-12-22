@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [../perform/when-something-fails.md, requirements.md, ../developers/logs.md]
 ---
 # Troubleshooting
@@ -112,14 +112,16 @@ See [The camera](../rig/camera.md).
 
 ## Content
 
-### A surface is magenta and black
+### A picture or film does not show
 
-That is lumap's sign for content that failed to open: a file that moved, a video with no
-ffmpeg, a camera that is not there. The status bar says *2 pieces of content failed to open*.
+The surface is empty, or stays on an old picture, and the status bar says *No picture: ...*: the
+file moved, will not open, or stopped, or a video has no ffmpeg. The wall never shows an error;
+the Library's tile is magenta and black, and the canvas says why over the surface.
 
-1. Select the surface and look at its content in the inspector.
-2. If the file moved, press **Relink file…** and pick it again (in the Library, right-click the
-   tile for **Relink file...**).
+1. Point at *No picture: ...* in the status bar, or select the content, to read the reason.
+2. If the file moved, press **Relink file...** in the Library's row (or **Relink file…** in the
+   inspector) and pick it again. If its drive was unplugged, plug it in: lumap shows the picture
+   again by itself.
 3. If it is a video, see the next entry.
 
 ### A video will not play
@@ -415,7 +417,8 @@ lumap keeps a log of every run, and can read it for you.
 ### Media moved
 
 The go-live check says *Missing on the disk: ...* with the path. Press **Choose content**, then
-**Relink file…** in the inspector.
+**Relink file…** in the inspector. *Cannot be shown: ...* means that the file is there and will
+not open: see [A picture or film does not show](#a-picture-or-film-does-not-show).
 
 ### An update will not install
 
@@ -490,6 +493,7 @@ The lines are advice: **Go live anyway** is always there.
 | *Blackout is on: the wall stays dark until it is lifted* | **Lift the blackout** |
 | *The master is at 0: nothing will be seen* | **Master to full** |
 | *Missing on the disk: ...* | **Choose content**, then relink |
+| *Cannot be shown: ...* | **Choose content**, see [A picture or film does not show](#a-picture-or-film-does-not-show) |
 | *An ambient sound has lost its file: ...* | **Open Ambient** |
 | *OSC is not listening: ...* | **Open Control**, see [OSC messages do not arrive](#osc-messages-do-not-arrive) |
 | *The MIDI port did not open: ...* / *The MIDI controller ... is no longer connected* | **Open Control** |

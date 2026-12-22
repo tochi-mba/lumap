@@ -124,7 +124,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         .project
         .sources
         .iter()
-        .map(|s| json!({ "id": s.id, "kind": s.kind.label(), "live": e.sources.frame(&s.id).is_some(), "behind": e.sources.behind(&s.id) }))
+        .map(|s| json!({ "id": s.id, "kind": s.kind.label(), "live": e.sources.frame(&s.id).is_some(), "behind": e.sources.behind(&s.id), "trouble": e.trouble_with(&s.id).map(|t| t.said()) }))
         .collect();
     let cues: Vec<Value> = e
         .project

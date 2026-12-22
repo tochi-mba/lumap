@@ -434,8 +434,11 @@ pub(super) fn render_media_section(
         grid(ui, |ui| {
             for (id, live, desc) in &media {
                 let frame = visible_media_frame(editor, id);
+                let trouble = editor.trouble_with(id);
                 let thumbs = &mut state.thumbs;
-                let hint = if *live {
+                let hint = if let Some(trouble) = &trouble {
+                    format!("{desc} · {}", trouble.said())
+                } else if *live {
                     format!("{desc} · Live input. Right-click for its settings.")
                 } else {
                     format!("{desc} · Right-click for its settings, or to remove it.")
@@ -453,9 +456,7 @@ pub(super) fn render_media_section(
             }
         });
     }
-    if matches!(state.library.filter, Filter::Media) {
-        missing_media(ui, editor, &media, actions);
-    }
+    missing_media(ui, editor, &media, actions);
     if query.is_empty() || show_cam || show_screen {
         ui.horizontal(|ui| {
             if ui.button("Add media…").clicked() {
@@ -494,10 +495,12 @@ fn visible_media_frame(editor: &Editor, id: &str) -> Option<Arc<lumap_sources::F
     if covered_screen {
         None
     } else {
-        editor.sources.frame(id).cloned()
+        crate::editor::trouble_marks::preview(editor, id)
     }
 }
 
+/// A row for each piece of content that cannot be shown, or whose file is gone: which, why, and
+/// the way to point it at the file again.
 fn missing_media(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -507,41 +510,55 @@ fn missing_media(
     let base = editor.base_dir();
     let now = ui.input(|input| input.time);
     for (id, live, _) in media {
-        if *live || editor.sources.frame(id).is_some() {
+        let trouble = editor.trouble_with(id);
+        if trouble.is_none() && (*live || editor.sources.frame(id).is_some()) {
             continue;
         }
-        let Some(path) = editor
-            .project
-            .sources
-            .iter()
-            .find(|s| s.id == *id)
-            .and_then(|s| s.kind.path())
-        else {
-            continue;
-        };
-        let path = lumap_sources::resolve(path, &base);
-        let key = ui.make_persistent_id(("media-file", &path));
-        let missing = match ui.data(|d| d.get_temp::<(f64, bool)>(key)) {
-            Some((at, m)) if now - at < 2.0 => m,
-            _ => {
-                let m = matches!(path.try_exists(), Ok(false));
-                ui.data_mut(|d| d.insert_temp(key, (now, m)));
-                m
+        let file = editor.project.source(id).and_then(|s| s.kind.path());
+        // A path that is not on this computer is refused, not missing.
+        let path = file
+            .filter(|p| lumap_sources::local_path::is_local(p))
+            .map(|p| lumap_sources::resolve(p, &base));
+        let missing = path.as_ref().is_some_and(|path| {
+            let key = ui.make_persistent_id(("media-file", path));
+            match ui.data(|d| d.get_temp::<(f64, bool)>(key)) {
+                Some((at, m)) if now - at < 2.0 => m,
+                _ => {
+                    let m = matches!(path.try_exists(), Ok(false));
+                    ui.data_mut(|d| d.insert_temp(key, (now, m)));
+                    m
+                }
             }
+        });
+        let said = match &trouble {
+            _ if missing => format!("{id}: file missing"),
+            Some(trouble) => format!("{id}: {}", trouble.why),
+            None => continue,
         };
-        if missing {
-            ui.push_id(id, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(format!("{id}: file missing")).color(crate::theme::WARNING),
-                    )
-                    .on_hover_text(path.display().to_string());
-                    if ui.small_button("Relink file...").clicked() {
+        let more: Vec<String> = [
+            path.map(|p| p.display().to_string()),
+            trouble.map(|t| t.meanwhile()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        ui.push_id(id, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(said).color(crate::theme::WARNING))
+                    .on_hover_text(more.join("\n"));
+                if file.is_some() {
+                    let relink = ui.small_button("Relink file...");
+                    // The menu of a tile has the same words: this one says whose it is.
+                    relink.widget_info(|| {
+                        let name = format!("Relink file of {id}");
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
+                    });
+                    if relink.clicked() {
                         actions.relink_source = Some(id.clone());
                     }
-                });
+                }
             });
-        }
+        });
     }
 }
 

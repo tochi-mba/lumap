@@ -974,3 +974,6 @@ fn an_hdr_film_asks_about_tone_mapping_off_the_frame_loop() {
         "a poll waited {slowest:?} for ffmpeg -filters"
     );
 }
+
+#[path = "stopped_tests.rs"]
+mod stopped;

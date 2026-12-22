@@ -303,7 +303,8 @@ fn source_inspector(
         return;
     };
     ui.label(RichText::new(describe(&source.kind)).weak());
-    if let Some(frame) = editor.sources.frame(id).cloned() {
+    let trouble = editor.trouble_with(id);
+    if let Some(frame) = crate::editor::trouble_marks::preview(editor, id) {
         let (tex, size) = state.thumbs.get(ui.ctx(), id, &frame);
         let max_w = ui.available_width().min(280.0);
         let aspect = size.1 as f32 / size.0.max(1) as f32;
@@ -314,11 +315,16 @@ fn source_inspector(
             (max_w, max_w * aspect)
         };
         ui.add(egui::Image::new((tex, egui::Vec2::new(w, h))));
-        ui.label(
-            RichText::new(format!("{} × {} px", frame.width, frame.height))
-                .weak()
-                .small(),
-        );
+        if trouble.is_none() {
+            ui.label(
+                RichText::new(format!("{} × {} px", frame.width, frame.height))
+                    .weak()
+                    .small(),
+            );
+        }
+    }
+    if let Some(trouble) = &trouble {
+        ui.label(RichText::new(trouble.said()).color(crate::theme::WARNING));
     }
     super::source_settings::source_settings(ui, editor, id, camera, state, actions, &source.kind);
     if lumap_session::room::whole::is_hidden_strip_source(&editor.project, id) {
@@ -482,7 +488,8 @@ pub(in crate::editor::panels) fn crop_preview(
 ) {
     let c = surface.crop;
     let Some(frame) = editor.sources.frame(&surface.source).cloned() else {
-        ui.label(RichText::new("(no frame yet)").weak());
+        let why = editor.trouble_with(&surface.source).map(|t| t.said());
+        ui.label(RichText::new(why.unwrap_or_else(|| "(no frame yet)".into())).weak());
         crop_footer(ui, editor, id, c);
         return;
     };

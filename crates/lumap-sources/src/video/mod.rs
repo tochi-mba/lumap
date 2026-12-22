@@ -179,6 +179,16 @@ impl Decoder {
         self.index >= self.first
     }
 
+    /// True when its ffmpeg has ended and says it could not do its work, which one that came
+    /// to the end of the film does not.
+    fn broke(&mut self) -> bool {
+        self.ended
+            && self
+                .child
+                .as_mut()
+                .is_some_and(|c| matches!(c.try_wait(), Ok(Some(status)) if !status.success()))
+    }
+
     /// Next decoded frame without blocking; `None` at end of stream or when none is ready.
     fn next(&mut self) -> Option<Frame> {
         match self.frames.try_recv() {
@@ -634,6 +644,15 @@ impl FrameSource for VideoSource {
                     }
                 } else {
                     // Hold the last frame; keep the position parked at the end.
+                    let at = (d.index + 1) as f64 / self.info.fps;
+                    let early = self.info.duration.is_none_or(|len| at < len - 1.0);
+                    if self.error.is_none() && early {
+                        if !d.delivering() && self.current.is_none() {
+                            self.error = Some("decoder ended without delivering a frame".into());
+                        } else if d.broke() {
+                            self.error = Some("the film stopped in the middle".into());
+                        }
+                    }
                     self.stream_pos = (d.index.max(0) as f64) / self.info.fps;
                     self.update_transport_position();
                 }

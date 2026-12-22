@@ -1,9 +1,9 @@
 //! Content opened on a thread of its own: a photo ([`crate::still::StillSource`]) or a GIF or
 //! folder of pictures ([`crate::sequence_late::LateSequence`]). Until it is ready the surface
-//! keeps what it showed; a file that will not open shows the magenta "missing" picture and
-//! says why.
+//! keeps what it showed; a file that will not open gives no picture, so the surface goes on
+//! keeping it, and says why.
 
-use crate::{missing_frame, Frame, SourceError};
+use crate::SourceError;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{sync_channel, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -38,8 +38,8 @@ enum State<T> {
     Waiting(Receiver<Result<T, SourceError>>),
     /// Ready.
     Ready(T),
-    /// It would not open: the missing picture, and why.
-    Failed(Arc<Frame>, String),
+    /// It would not open, and why.
+    Failed(String),
 }
 
 /// Content of type `T` opening on a thread of its own.
@@ -91,8 +91,9 @@ impl<T: Send + 'static> Late<T> {
     }
 
     fn fail(&mut self, e: &SourceError) {
-        log::warn!("{} {}: {e}", self.what, self.path.display());
-        self.state = State::Failed(Arc::new(missing_frame()), e.to_string());
+        // Said as a warning, once, by `crate::mend`, which may open the file many times.
+        log::debug!("{} {}: {e}", self.what, self.path.display());
+        self.state = State::Failed(e.to_string());
     }
 
     /// Takes the opened value when it has arrived, without waiting. True on the call it arrives.
@@ -136,18 +137,10 @@ impl<T: Send + 'static> Late<T> {
         }
     }
 
-    /// The missing picture, once it has failed.
-    pub(crate) fn missing(&self) -> Option<&Arc<Frame>> {
-        match &self.state {
-            State::Failed(frame, _) => Some(frame),
-            _ => None,
-        }
-    }
-
     /// Why it would not open, once it has failed.
     pub(crate) fn why(&self) -> Option<&str> {
         match &self.state {
-            State::Failed(_, why) => Some(why.as_str()),
+            State::Failed(why) => Some(why.as_str()),
             _ => None,
         }
     }

@@ -225,6 +225,14 @@ impl Editor {
                     );
                     break;
                 }
+                if let Some(trouble) = self.trouble_with(&src.id) {
+                    push(
+                        "broken_file",
+                        trouble.said(),
+                        CameraFreeFix::RelinkSource(src.id.clone()),
+                    );
+                    break;
+                }
             }
         }
         if let Some(missing) = self.scan_missing() {
