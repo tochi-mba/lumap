@@ -397,8 +397,6 @@ pub struct SpatialMenuConfig {
     pub confirm_on_stick_release: bool,
     /// Analog stick radial deadzone (`0.08..=0.50`, default `0.22`).
     pub stick_deadzone: f32,
-    /// Gyro pointer responsiveness multiplier (`0.5..=2.0`, default `1.0`).
-    pub gyro_sensitivity: f32,
     /// Hand-tracking selection confirmation mode.
     pub hand_select_mode: HandSelectMode,
     /// Hand dwell ring fill duration (`300..=2000 ms`, default `700`).
@@ -431,7 +429,6 @@ impl Default for SpatialMenuConfig {
             gyro_anchor: GyroMenuAnchor::FollowPointer,
             confirm_on_stick_release: false,
             stick_deadzone: 0.22,
-            gyro_sensitivity: 1.0,
             hand_select_mode: HandSelectMode::HoverDwell,
             hand_dwell_ms: DEFAULT_HAND_DWELL_MS,
             hand_grace_ms: DEFAULT_HAND_GRACE_MS,
@@ -475,7 +472,6 @@ impl SpatialMenuConfig {
                 DEFAULT_BUTTON_SCALE,
             ),
             stick_deadzone: clean_f32(self.stick_deadzone, 0.08, 0.50, 0.22),
-            gyro_sensitivity: clean_f32(self.gyro_sensitivity, 0.5, 2.0, 1.0),
             hand_dwell_ms: self
                 .hand_dwell_ms
                 .clamp(MIN_HAND_DWELL_MS, MAX_HAND_DWELL_MS),

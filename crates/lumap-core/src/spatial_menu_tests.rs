@@ -21,7 +21,6 @@ fn spatial_menu_config_toml_round_trips_with_serde_default() {
         gyro_anchor: GyroMenuAnchor::AnchoredToItem,
         confirm_on_stick_release: true,
         stick_deadzone: 0.25,
-        gyro_sensitivity: 1.35,
         hand_select_mode: HandSelectMode::DwellOrPinch,
         hand_dwell_ms: 850,
         hand_grace_ms: 180,
@@ -41,6 +40,28 @@ fn spatial_menu_config_toml_round_trips_with_serde_default() {
     assert!(cfg.enabled);
     assert_eq!(cfg.skin, SpatialMenuSkin::MinimalGlass);
     assert_eq!(cfg.bindings, SpatialMenuBindings::default());
+}
+
+#[test]
+fn a_file_with_the_old_gyro_sensitivity_opens_quietly_and_the_value_is_ignored() {
+    let mut text = crate::project::demo_project().to_toml().unwrap();
+    text.push_str(
+        "\n[spatial_menu]\nenabled = true\nhand_dwell_ms = 850\ngyro_sensitivity = 1.6\n",
+    );
+    let (mut project, repaired) = Project::from_toml_repaired(&text).unwrap();
+    assert!(repaired.is_empty(), "{repaired:?}");
+    assert!(project.validate().is_empty());
+
+    let cfg = read_spatial_menu_config(&project);
+    let expected = SpatialMenuConfig {
+        enabled: true,
+        hand_dwell_ms: 850,
+        ..Default::default()
+    };
+    assert_eq!(cfg, expected);
+
+    write_spatial_menu_config(&mut project, &cfg);
+    assert!(!project.to_toml().unwrap().contains("gyro_sensitivity"));
 }
 
 #[test]

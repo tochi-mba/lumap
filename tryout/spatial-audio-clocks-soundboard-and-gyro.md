@@ -68,11 +68,11 @@ hours sounds are off (the line under the room's switch in **Ambient** says so).
 
 ## Where this stands
 
-- Three controls here do nothing and are being removed. The pointer sound's *Custom loop* never
+- Two controls here do nothing and are being removed. The pointer sound's *Custom loop* never
   plays your file, only a plain tone (`sound-the-dead-custom-loop-goes`). *Memory-pin countdown
   chime* changes nothing: a pin that is due rings either way
-  (`sound-the-dead-pin-chime-box-goes`). *Gyro sensitivity* of the menu on the wall changes
-  nothing (`menu-the-dead-gyro-slider-goes`). Do not test them.
+  (`sound-the-dead-pin-chime-box-goes`). Do not test them. *Gyro sensitivity* of the menu on the
+  wall, which changed nothing, is gone.
 - The to-dos this sheet named when it was written (`sound-comes-from-where-it-is`,
   `phone-spatial-soundboard-minimap`) are not in `todo/` now. Open to-do near it:
   `sound-placed-by-hand`.

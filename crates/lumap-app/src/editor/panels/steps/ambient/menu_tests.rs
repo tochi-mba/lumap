@@ -38,6 +38,7 @@ fn kittest_tabs_custom_accent_and_reset_defaults() {
         h.get_by_label("Gyro Pointer").click();
         h.run();
         assert!(h.query_by_label("Gyro menu anchor").is_some());
+        assert!(h.query_by_label("Gyro sensitivity").is_none());
 
         h.get_by_label("Controller").click();
         h.run();

@@ -456,13 +456,6 @@ fn gyro_tab(ui: &mut egui::Ui, editor: &mut Editor, cfg: &SpatialMenuConfig) {
             if let Some(a) = enum_combo_row(ui, "lumap-menu-gyro-anchor", "Gyro menu anchor", "Follow pointer glides the menu with your aim (connected by a subtle tether); Anchored to item keeps the ring on the item.", cfg.gyro_anchor, GyroMenuAnchor::ALL, GyroMenuAnchor::label) {
                 editor.edit_spatial_menu_config("Change gyro menu anchor", |c| c.gyro_anchor = a);
             }
-            let lbl = ui.label("Gyro sensitivity");
-            let mut sens = cfg.gyro_sensitivity;
-            let r = ui.add(egui::Slider::new(&mut sens, 0.5..=2.0).suffix(" x"))
-                .labelled_by(lbl.id).on_hover_text("Pointer responsiveness when aiming across radial slices.");
-            if r.changed() { editor.edit_spatial_menu_config_live(false, |c| c.gyro_sensitivity = sens); }
-            finish_drag(editor, &r);
-            ui.end_row();
         });
     ui.label(
         RichText::new(
