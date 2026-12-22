@@ -829,6 +829,23 @@ fn editor_ops_mutate_project_and_viewpoints() {
 }
 
 #[test]
+fn deleting_the_selection_names_the_locked_surface_that_stays() {
+    let mut app = app(demo_project());
+    app.editor.set_locked("logo", true);
+    app.editor.select_surface("logo", false);
+    app.editor.select_surface("wall-left", true);
+    let del: Action = serde_json::from_value(json!({"do": "delete"})).unwrap();
+    let reply = run(&mut app, &del);
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    assert_eq!(reply["result"]["locked"], json!(["logo"]), "{reply}");
+    assert!(app.editor.project.surface("wall-left").is_none());
+    // Only the locked one is left chosen: nothing goes, and that is an error.
+    let reply = run(&mut app, &del);
+    assert_eq!(reply["ok"], json!(false), "{reply}");
+    assert!(app.editor.project.surface("logo").is_some());
+}
+
+#[test]
 fn the_companion_action_changes_the_ambient_scene_by_name() {
     let mut app = app(demo_project());
     let put: Action = serde_json::from_value(json!({

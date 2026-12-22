@@ -174,7 +174,8 @@ pub fn dim_glare_surface(editor: &mut Editor, surface_id: &str) -> bool {
 }
 
 /// Adds a subtracting cut-out [`Mask`] over normalised projector `norm_rect` (`[x0, y0, x1, y1]`)
-/// on `surface_id` (or on every surface of `projector` if `surface_id` is `None`).
+/// on `surface_id` (or on every surface of `projector` if `surface_id` is `None`). A locked
+/// surface keeps its own cut-outs.
 pub fn mask_glare_spot(
     editor: &mut Editor,
     projector: &str,
@@ -190,6 +191,14 @@ pub fn mask_glare_spot(
             .map(|s| s.id.clone())
             .collect(),
     };
+    let (locked, target_ids): (Vec<String>, Vec<String>) =
+        target_ids.into_iter().partition(|id| editor.is_locked(id));
+    if target_ids.is_empty() {
+        if let Some(id) = locked.first() {
+            editor.refuse_locked(id);
+        }
+        return false;
+    }
     let mut added = false;
     editor.edit(|p| {
         for sid in &target_ids {
@@ -300,6 +309,15 @@ mod tests {
         assert!((mask.points[0].y - 0.25).abs() < 1e-6);
         assert!((mask.points[2].x - 0.75).abs() < 1e-6);
         assert!((mask.points[2].y - 0.75).abs() < 1e-6);
+
+        // Locked, it keeps the cut-outs it has, and there is no step to undo.
+        e.set_locked(&sid, true);
+        let (before, steps) = (e.project.clone(), e.history.undo_len());
+        let spot = [0.3, 0.3, 0.5, 0.5];
+        assert!(!mask_glare_spot(&mut e, &pid, Some(&sid), spot));
+        assert_eq!(e.project, before);
+        assert_eq!(e.history.undo_len(), steps);
+        assert!(e.status.contains("is locked"), "{}", e.status);
     }
 
     fn synth_scan(pid: &str, name: &str, dir: &std::path::Path) -> ScanData {

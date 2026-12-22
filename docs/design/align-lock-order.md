@@ -25,11 +25,11 @@ A lock holds a surface's shape, its place on the projector and its cut-outs. A p
 - On the canvas, clicks, drags and the selection box go through it to what is under it. To choose it,
   press its name in the Surfaces list. A right-click on the canvas still finds it, to unlock it.
 - With several surfaces chosen, *Align all*, *Delete selected* and the arrow keys change the others
-  and say which stayed.
+  and say which stayed. The arrow keys do nothing while the locked one is the one chosen last.
 - What it shows can still change: its content, crop, opacity, level and layer order. Cues play on it as
   before.
-- Deleting its projector takes it along, a new scan moves it with the wall, and a corner sent by OSC,
-  MIDI or the phone still moves it.
+- Deleting its projector takes it along. A new scan, or an alignment check you apply, moves it with
+  the wall. A corner sent by OSC, MIDI or the phone still moves it.
 
 ## Several at once
 

@@ -52,3 +52,44 @@ refused, unlock, and go on as before. A comment in `canvas_tests.rs` was correct
 - A corner sent by OSC, MIDI, the phone, a rule, MCP or the assistant (`state/control.rs`) still moves a
   locked surface: those are network doors and can change a live wall.
 - Whether deleting a projector may take its locked surfaces along.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. Read only: nothing was built or run; `rustfmt --check` is clean.
+
+Checked:
+- Every refusal comes before the undo step and the unsaved mark: `set_warp`, `set_masks`, `set_param`,
+  `delete_selection`, `add_mask`, the convert, level, snap, square and cut-out edits, moving and aligning several.
+- Every caller of those functions, and every direct write of `.warp` and `.masks`. Undo, opening a show, scan
+  rematch, camera follow and the alignment check do not ask the lock, so they still move a locked surface. Cues
+  and live values do not go through `set_param`. The hands, the pads and the whole-room view skipped locked
+  surfaces already, or do now.
+- The borrow in `surface_precise.rs` holds: `editor` is reborrowed by the closure and free again after it, both
+  arms give `()`, and `surface` is not borrowed from `editor`.
+- Right-click (`canvas_menu.rs`) and the Surfaces list still choose a locked surface. `shortcuts.rs`,
+  `lab/mod.rs`, `lab/batch.rs` and `lab/rig.rs` are untouched.
+- The two changed tests did pin the fault (Delete, Curve and Mask on a locked surface), and still test the
+  unlocked case.
+
+Fixed:
+- `lab/editor_ops.rs`: deleting a selection of locked and unlocked surfaces answered an error although the
+  unlocked ones were gone. It now answers ok with `locked` naming what stayed; an error only when nothing went.
+- `lab/glare.rs`, `mask_glare_spot`: the one-press cut-out of a glare spot still changed a locked surface.
+- `align-lock-order.md` and `lab.md` said less than the code does (alignment check, arrow keys, other actions).
+
+More tests to run: `-E 'test(/deleting_the_selection_names|mask_glare_spot|act_tests|canvas_tests|core_tests/)'`
+
+Doubts:
+- `lab` `align_check` with `apply` moves a locked surface (`scan/align/mod.rs`, near line 425), while *Fit all to
+  scan* leaves it. Kept, as scan-driven; the owner may want them the same.
+- `handles.rs` `interact`: with several chosen and the locked one chosen last, the arrow keys move none.
+- `mask_pin_menu.rs`: a cut-out's right-click menu is not greyed on a locked surface; its items are refused.
+- `objects.rs`: another branch renames the label in `convert_room_view_surface_to_quad`, three lines under the
+  check added here. Expect a small merge conflict; keep both.
+- `site/` is stale until `cargo xtask docs` runs.
+
+Build and test before it lands, not after: Delete and the undo steps (`state/locks.rs`, `editor_ops.rs`,
+`objects.rs`, `selection.rs`) and the lab actions (`lab/act.rs`, `editor_ops.rs`, `glare.rs`). They are of the
+never-written-first kind (undo, a door for other programs). The canvas and the greyed controls are not.
+
+Verdict: ready to build.

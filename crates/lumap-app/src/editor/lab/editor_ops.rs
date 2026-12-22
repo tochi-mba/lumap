@@ -72,12 +72,18 @@ pub(crate) fn run(
             if matches!(e.selection, Selection::None) && e.extra_selected.is_empty() {
                 return Err("Nothing is selected to delete (pass surface, cue, or source).".into());
             }
-            let locked = e.selected_surfaces().iter().any(|id| e.is_locked(id));
+            let mut locked = e.selected_surfaces();
+            locked.retain(|id| e.is_locked(id));
+            let before = e.project.surfaces.len();
             e.delete_selection();
-            if locked {
+            if locked.is_empty() {
+                return Ok(Some(json!({ "deleted": "selection" })));
+            }
+            if e.project.surfaces.len() == before {
                 return Err(e.status.clone());
             }
-            Ok(Some(json!({ "deleted": "selection" })))
+            // The others went: that is no refusal, and the answer names what stayed.
+            Ok(Some(json!({ "deleted": "selection", "locked": locked })))
         }
         Action::Duplicate { surface, cue } => {
             if let Some(id) = surface {
