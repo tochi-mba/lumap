@@ -26,6 +26,9 @@ one lens bend are fitted for the whole room in `lens::fit_from_scan_with_photo` 
 a relief `k` with its error, readings that cannot be right are flagged (`ReliefMap::misread`), and the results show the
 relief as **Grey by depth**. Nothing reads the flags yet: stage two's second pass (`one-second-pass`) is where they go.
 
+The focal length from a turned phone is written (`calib/focal.rs`, `stereo_pose::same_camera`) and said under the
+walkaround's room map. It is not kept with the scan or used for shapes yet (`the-phones-focal-length`).
+
 Scanning again is built (`scan/rematch.rs`, `scan/rematch_surfaces.rs`): faces of the two scans are paired, a surface goes
 with the face it lies on by the map from the face's old outline to its new one, a doubtful pair is asked, and what cannot be
 matched stays and is named. Not built: carrying by the readings themselves when the camera stood still, which would be finer

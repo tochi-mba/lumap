@@ -86,7 +86,9 @@ cameras stood and draws the room map with its depth: what stands off the wall st
 line under the map says what is known. It stays flat, with the reason, when both saw one flat
 wall only, stood in nearly the same spot, or share too little of the picture. Depth is to scale
 with the picture's width and never in metres: a small room seen from close and a large one from
-far look the same to a scan.
+far look the same to a scan. When the camera only turned a little between the two, the same line
+says how well the scans measured how wide the camera sees (more under
+[How a scan works](scan-details.md#how-wide-the-camera-sees)).
 
 *Test this spot* measures before you take the photo whether it is worth it. The projector shows
 black, white and what is still missing, and lumap looks at three photos: does the camera see the

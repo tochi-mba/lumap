@@ -1,92 +1,82 @@
 ---
 id: the-phones-focal-length
-title: lumap learns the phone's lens from right angles and from a nudge
+title: The focal length two scans measure is kept with the scan and used for shapes
 status: open
 priority: 1
 area: scan
-files: [crates/lumap-vision/src/stereo_pose.rs, crates/lumap-session/src/scan/room3d.rs]
+files: [crates/lumap-vision/src/calib/focal.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/compare.rs, crates/lumap-session/src/scan/surface/mod.rs]
 depends: []
 added: 2026-12-15
 ---
-The plan: The phone's focal length, and how it gets better for free.
+Written, not built (docs/plans/untested/the-phones-focal-length.md): the measurement itself.
+`stereo_pose::same_camera` (maths in crates/lumap-vision/src/calib/focal.rs) gives the focal
+length and its error from two scans between which the camera turned and the projector did not;
+`NotKnown::SameSpot` carries it, and the line under the walkaround's room map says it. Nothing
+keeps it or uses it.
 
-What: Start from what phones have, then improve it from right angles and from any two scans
-between which the phone turned and the projector did not.
-Why: It is the only number `depth-from-one-scan` must assume. It hardly moves the projector or the
-angles (88.7, 89.3, 87.4 degrees at 850, 880, 911), but a face's width to height goes off by about
-`sin^2(turn) x error`: 10 % of focal is 4 % on a wall at 40 degrees, 1 % at 20 [calc]. Gain
-[real]: two scans, 7 degrees apart, one answer from nine different starts: 911 +/- 1.3 %; holding
-k1 at 0.03 gives 890.
-How:
-1. Guess: 0.70 of the picture's width, error 15 % (a 16:9 picture). Other shapes: scale by the
-   diagonal.
-2. Right angle: two level directions 60 to 120 degrees apart: `f^2 = -(v1 . v2)` from the middle,
-   in px. Error from the directions; weight 1 degree for "is it really square". Rooms are not
-   always: 763 from one pair here. Never one pair alone against the guess by more than 2 errors.
-3. Turned phone: pair up the two scans through the projector pixel (601 pairs here). Solve `f`
-   (shared), k1, turn (3) and direction (2), from camera to camera only. That pair *is* plain and
-   square-pixelled, so nothing about the projector enters. Start the turn from the middle shift of
-   the pairs.
-4. **Accept only if the projector stood still**: misfit under 1 per pair (0.05 here). Pairs where
-   it had moved gave 4 and more.
-5. Do not pretend it only turned: ignoring the 2 cm it also moved gave 987 instead of 911.
-6. Combine guess, angle and turn by their errors. Keep it with the camera (`lenses-remembered`).
-Files: new `crates/lumap-vision/src/calib/focal.rs`; `stereo_pose.rs` (`SameSpot` should carry the
-focal it could measure); `scan/room3d.rs`.
-Needs: `depth-for-every-reading` (done). Gives: focal to stages four and seven.
-Risk and fallback: steady-video crop or zoom changes the focal between apps: key it by camera and
-picture size, and compare every time. Nothing but the guess: say shapes are "about".
-Done when: two synthetic scans, camera turned 5 degrees and moved 1 % of the distance, give the
-focal within 2 %, and a projector moved by 10 px between them is refused. On the wall: scan, nudge
-the phone, scan again; the second scan says the focal length is known within 3 %.
-Size: small. Value: 4. Sure: 4.
+What is left, in this order:
 
-Stages 1 to 8, their order and who owns what are in docs/plans/one-scan.md. Marks: [code] read in
-the source, [real] or [scan] measured on saved scans of one room with one phone and one projector,
-[sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
-[found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
-on it. Found on 2026-12-15.
+1. **Keep it with the scan.** An optional `focal` (px, error, where from) in `ScanInfo`
+   (crates/lumap-session/src/scan/data.rs), serde default, so `scan.toml` gains a field. That is a
+   saved file: build and review it, do not write it first. `reorient.rs` turns it along (a cut
+   leaves the pixels' size alone; a scaled picture scales it).
+2. **Measure it when a room is scanned again.** The thread in
+   crates/lumap-session/src/scan/compare.rs has the old and the new scan of each projector: call
+   `same_camera` there when both scans' `stats.camera` and `camera_size` agree. It only runs for a
+   projector that has surfaces; a rescan without any needs it too.
+3. **Use it.** `surface_wall_basis` (crates/lumap-session/src/scan/surface/mod.rs) and
+   crates/lumap-session/src/outline_surface/shape.rs give `CameraIntrinsics::with_lens` `None` for
+   the focal length: give them the scan's.
+4. **Add the guess and the right angle by their errors.** `refine_focal_from_levels`
+   (crates/lumap-vision/src/calib/directions.rs) joins the guess (15 %) with pairs of level
+   directions 60 to 120 degrees apart (1 degree for "is it really square"), but nothing outside its
+   tests calls `polish_directions`, and one pair alone may pull it more than 2 errors from the
+   guess, which it must not: a real pair gave 763 for 911. Join the turned phone's to it.
+5. **Say it** (crates/lumap-app/src/editor/panels/scan/done.rs), in plain words, never "focal
+   length":
+   - While only the guess is known, sizes and true shapes say **about**.
+   - After a second scan with the phone turned: "lumap now knows this camera's lens. Sizes are
+     right to about 3 %."
+   - Refused with `NotKnown::Disagree`: nothing alarming and nothing changes. In the scan's
+     details only: "The projector or the zoom changed between the two scans, so the lens was not
+     measured."
+   - In the scan's details: "Lens: 911 px, +/- 1.3 %, from a turned phone". Text, no colour.
 
-Where it lives (checked 2026-12-22): crates/lumap-vision/src/stereo_pose.rs (`SameSpot`),
-crates/lumap-session/src/scan/room3d.rs, and the calibration maths beside
-crates/lumap-vision/src/calib/directions.rs, where the new `calib/focal.rs` goes.
-`depth-for-every-reading` is no longer on the list. `lenses-remembered` is still open: until it
-is done, keep the focal length with the scan, not with the camera.
-`square-on-wall-focal-error-3pct-at-60deg` is the test that shows what a wrong focal costs.
+Found out on 2026-12-22 in a small simulation (numpy, not lumap's code; [sim]):
 
-UI/UX: there is nothing to press. What a person notices: the sizes and shapes lumap gives
-(a door "about 82 by 204 cm", a circle that is round on a side wall) get better after they nudge
-the phone and scan again. Three places speak, in plain words, never "focal length" on screen:
-- While only the guess is known, sizes and true shapes say **about**.
-- After a second scan with the phone turned: the finish sheet says "lumap now knows this camera's
-  lens. Sizes are right to about 3 %."
-- When the second scan is refused because the projector moved between the two: say nothing
-  alarming and change nothing; the scan itself is still used. In the scan's details (the expert's
-  place, crates/lumap-app/src/editor/panels/scan/done.rs): "The projector moved between the two
-  scans, so the lens was not measured."
-The expert gets the number in the scan's details: "Lens: 911 px, +/- 1.3 %, from a turned
-phone". No colour-only signal; the line is text. Nothing here can touch a live show. Guide:
-docs/rig/scan-details.md (how lumap learns the lens, and the tip "nudge the phone and scan
-again"); CHANGELOG line.
+- "Accept only if the misfit is under 1 per pair" does not hold a moved projector back by itself.
+  A projector that turned 10 px looks almost like a camera that moved a few millimetres: with 0.1
+  px of noise the misfit rose from 0.10 to only 0.12 to 0.34 px while the focal length went off by
+  up to 8 %, and a 5 % zoom did the same. So the projector's shift and the zoom are fitted as well,
+  and the misfit is judged against the readings' own noise.
+- With noise of 0.05 to 0.2 px, random turns of 3 to 10 degrees and answers let through up to an
+  error of 3 % (one sigma; the code stops at 1.5 %), about six in ten pairs gave an
+  answer, half of them within 0.7 %. One in ten to one in eight pairs with a moved projector still
+  gave one, mostly within 2 % and at worst 5 % off: small noise is what protects.
+- One flat wall fits any focal length while the fit claims 0.2 %; it is refused beforehand.
+- A turn to the side with a move to the side says little (3 to 6 %); a move up or down says a lot.
 
-Done looks like, added to "Done when" above: a session test runs two synthetic scans through the
-real scan road and reads the sentence on the finish sheet's data; a test that zoom or a different
-picture size is treated as another camera.
+`lenses-remembered` is still open: until it is done, keep the number with the scan, not with the
+camera. `lens-from-two-scans-on-one-spot` asks for the same measurement; what it has beyond this
+is the test over 50 noise seeds. `square-on-wall-focal-error-3pct-at-60deg` is the test that shows
+what a wrong focal costs.
 
-Size: one change (it is marked small).
+Done when: a session test scans a drawn room twice through the real scan road, the second with the
+camera turned, and reads the number from the scan and the sentence on the finish sheet's data; it
+survives saving and loading; a surface on a side wall is squared with it. On the wall: scan,
+nudge the phone, scan again; the second scan says the lens is known within 3 %.
+
+Marks: [code] read in the source, [real] measured on saved scans of one room with one phone and one
+projector, [sim] a small simulation. [real]: two scans, 7 degrees apart, one answer from nine
+starts: 911 +/- 1.3 %. A face's width to height goes off by about `sin^2(turn) x error`.
 
 ## Docs & ADRs to update
 
-- User documentation pages:
-  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
-  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
-  - `docs/rig/scan-details.md` -- scan internals, depth/lens estimation, and diagnostics.
-- Docs sync & validation:
-  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
-- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-the-phones-focal-length.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
-- Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
-  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
-- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+- `docs/rig/scan-details.md`, "How wide the camera sees": it says the number is not used yet.
+- `docs/rig/scan.md`: the tip "nudge the phone and scan again".
+- `docs/plans/one-scan.md`: the status line.
+- An ADR in `docs/adr/`: why the projector's shift and the zoom are fitted as well. Not written
+  yet, since a number taken by two branches at once is refused.
+- `docs/reference/whats-new/0-17.md` and `CHANGELOG.md`; a try-out card in `tryout/`.
 
-Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: raised to priority 1 (priority inversion): depth-from-one-scan is priority 1 and has this one in its depends.
+Note (2026-12-22, w4/the-phones-focal-length): Written 2026-12-22, not built or run: see docs/plans/untested/the-phones-focal-length.md

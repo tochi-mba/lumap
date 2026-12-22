@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::depth::add3;
-use crate::stereo_fit::ray;
+use crate::stereo_fit::{mul, ray};
 use crate::touch::{classify_two_view_hand_touch, SurfacePlane3d, TouchCueTrigger};
 
 /// A view with a known place. World: right, down, into the room; metres.
@@ -341,7 +341,7 @@ fn cameras_close_together_give_no_depth() {
     let seen = matches(&scene, &rig, 0.1, 0.0);
     let said = pose(&a, &b, rig.2.size, &seen.0);
     assert!(
-        matches!(said, Err(NotKnown::SameSpot | NotKnown::Unsure)),
+        matches!(said, Err(NotKnown::SameSpot(_) | NotKnown::Unsure)),
         "{said:?}"
     );
 }
@@ -364,7 +364,7 @@ fn two_scans_from_one_spot_are_not_known() {
     assert!(seen.len() >= MIN_POINTS);
     let said = pose(&a, &b, rig.2.size, &seen);
     assert!(
-        matches!(said, Err(NotKnown::SameSpot | NotKnown::Unsure)),
+        matches!(said, Err(NotKnown::SameSpot(_) | NotKnown::Unsure)),
         "{said:?}"
     );
 }
@@ -404,7 +404,7 @@ fn too_few_shared_points_and_unrelated_scans_are_not_known() {
 #[test]
 fn every_reason_says_what_to_do() {
     use NotKnown::{Disagree, Flat, SameSpot, TooFew, Unsure};
-    for why in [TooFew, Disagree, Flat, SameSpot, Unsure] {
+    for why in [TooFew, Disagree, Flat, SameSpot(None), Unsure] {
         let says = why.says();
         assert!(
             ["scan", "Scan", "Move"].iter().any(|w| says.contains(w)),
@@ -552,4 +552,97 @@ fn two_scans_give_the_room_and_tell_a_touch_from_a_hover() {
     assert!(fires([0.45, 0.2, 2.4]), "on it");
     assert!(!fires([0.45, 0.2, 2.4]), "still on it");
     assert!(!fires([0.45, 0.2, 2.25]), "and off again");
+}
+
+/// A phone, `turned` (axis times angle) and moved by `moved` metres, its focal length `focal`:
+/// half-size pictures, a lens that bends a little.
+fn phone(turned: [f64; 3], moved: [f64; 3], focal: f64, size: (u32, u32)) -> Cam {
+    let at = [0.3, -0.3, 0.2];
+    let mut cam = Cam::looking(at, [0.05, 0.1, 3.0], focal, size, (-0.03, 0.0), 0.0);
+    cam.at = add3(at, moved);
+    cam.axes = mul(&turn(turned), &cam.axes);
+    cam
+}
+
+const PHONE: (u32, u32) = (640, 360);
+const PHONE_FOCAL: f64 = 465.0;
+/// Turned 5 degrees to the side and moved 3 cm, 1 % of the way to the wall.
+const NUDGED: ([f64; 3], [f64; 3]) = ([0.0, 5.0 * DEGREE, 0.0], [0.01, 0.028, 0.0]);
+const DEGREE: f64 = std::f64::consts::PI / 180.0;
+
+/// What a phone's scan, a second one by `then`, and the projector as it stood for each, say of
+/// the phone's focal length. The first scan's lens was measured 0.02 wrong.
+fn nudge(scene: &Scene, then: &Cam, (p, p_then): (&Cam, &Cam)) -> Result<Focal, NotKnown> {
+    let first = phone([0.0; 3], [0.0; 3], PHONE_FOCAL, PHONE);
+    let (a, b) = (scan(scene, &first, p), scan(scene, then, p_then));
+    let (map_a, map_b) = (a.invert(), b.invert());
+    let seen_a = Seen {
+        corr: &a,
+        map: &map_a,
+        lens: Some(LensDistortion {
+            k1: first.lens.k1 + 0.02,
+            ..first.lens
+        }),
+    };
+    let seen_b = Seen {
+        corr: &b,
+        map: &map_b,
+        lens: None,
+    };
+    same_camera(&seen_a, &seen_b)
+}
+
+/// The rig's projector, which reshapes its picture, turned so that it moves `by` pixels.
+fn beam(by: (f64, f64)) -> Cam {
+    let (_, _, mut p) = rig(LEFT, RIGHT);
+    p.axes = mul(&turn([-by.1 / p.focal, by.0 / p.focal, 0.0]), &p.axes);
+    p
+}
+
+#[test]
+fn a_nudged_phone_gives_its_focal_length_within_two_percent() {
+    let still = beam((0.0, 0.0));
+    let slanted = 5.0 * DEGREE / 2.0_f64.sqrt();
+    for (turned, moved) in [NUDGED, ([slanted, slanted, 0.0], [0.03, 0.0, 0.0])] {
+        let then = phone(turned, moved, PHONE_FOCAL, PHONE);
+        let focal = nudge(&furnished(0.6), &then, (&still, &still)).unwrap();
+        let off = focal.px - PHONE_FOCAL;
+        assert!(off.abs() < 0.02 * PHONE_FOCAL, "{focal:?}");
+        assert!(off.abs() < 3.0 * focal.error, "{focal:?}");
+        assert!(focal.percent() <= 3.0, "{focal:?}");
+    }
+}
+
+#[test]
+fn a_projector_moved_between_the_scans_gives_no_focal_length() {
+    let then = phone(NUDGED.0, NUDGED.1, PHONE_FOCAL, PHONE);
+    // Ten pixels, slanting.
+    let said = nudge(
+        &furnished(0.6),
+        &then,
+        (&beam((0.0, 0.0)), &beam((7.0, 7.0))),
+    );
+    assert_eq!(said, Err(NotKnown::Disagree));
+}
+
+#[test]
+fn another_zoom_or_picture_size_is_another_camera() {
+    let still = beam((0.0, 0.0));
+    for (focal, size) in [
+        (PHONE_FOCAL * 1.05, PHONE),
+        (PHONE_FOCAL / 2.0, (PHONE.0 / 2, PHONE.1 / 2)),
+    ] {
+        let then = phone(NUDGED.0, NUDGED.1, focal, size);
+        let said = nudge(&furnished(0.6), &then, (&still, &still));
+        assert_eq!(said, Err(NotKnown::Disagree), "{focal} px, {size:?}");
+    }
+}
+
+/// On one flat wall every focal length fits: a nudge says nothing there.
+#[test]
+fn a_flat_wall_gives_no_focal_length() {
+    let still = beam((0.0, 0.0));
+    let then = phone(NUDGED.0, NUDGED.1, PHONE_FOCAL, PHONE);
+    let said = nudge(&wall(), &then, (&still, &still));
+    assert_eq!(said, Err(NotKnown::Flat));
 }
