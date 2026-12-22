@@ -25,3 +25,5 @@ Written, not built or run: the table (`crates/lumap-app/src/editor/live_keys.rs`
 - CHANGELOG.md, docs/perform/go-live.md and docs/interactive/game-mode.md with what is left.
 
 Note (2026-12-22, worktree-agent-a127a24346a57aed6): Written 2026-12-22, not built or run: see docs/plans/untested/keys-that-act-in-a-live-show.md
+
+Note (2026-12-22, worktree-agent-a127a24346a57aed6): Last reading: STOP. Under M any line given to the companion's voice while a safety alert is said (or just before it in the same frame) is heard too: alert_spoken in state/quiet.rs marks the voice, not the sentence, and Say, speak_companion_fragment and speak_companion_filler in state/companion.rs do not ask the mute. Can wait: music_rests keeps the song strip silent after a muted show (state/beat.rs), and a projector plugged in during a muted party lifts the mute and stops the song. See the plan's Last reading.

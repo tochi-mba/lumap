@@ -297,3 +297,56 @@ second filter: add `|record_tests`), and three tests of a muted show's end in `m
 Most likely to fail to compile: `chords_of` in `flat_map` (`shortcuts.rs` tests); the `Arc::default()` of the
 new test in `quiet_tests.rs`; the chained arrays in `ui_tests/show_tests/live_keys.rs`. Most likely to
 fail when run: that `quiet_tests.rs` test, if the notification gate holds one of its three back.
+
+## Last reading 2026-12-22
+
+**STOP.** One fault in what `c9a14df5` added lets any program be heard under M. Read only: nothing was
+built or run. No code was changed.
+
+### Why it stops: a sentence queued with an alert is heard under M
+
+- `alert_spoken` marks the voice and not a sentence. It lasts as long as `VoicePlayer::is_speaking()`
+  (`quiet.rs`, `safety_alert_is_spoken`), which is also true while a line waits (`voice.rs`).
+- Nothing asks the mute before a line is given to the voice: not `CompanionCommand::Say`,
+  `speak_companion_fragment` or `speak_companion_filler` (`companion.rs`). So while an alert is said, a
+  `/companion/say` from OSC, the phone, MCP or a rule waits behind it and is then spoken in full. A
+  program that keeps one line waiting is heard for as long as it likes.
+- `note_what_comes` marks whatever sounds when an alert's rules are done, also when they said nothing: a
+  line given in the same frame just before the alert is heard too.
+- Only the owner lists the safety sources, but the sender of a notification names itself
+  (`/api/notify`, `/notify/<name>`). A program that knows a listed name can open this door itself.
+- The test does not see it: it calls `voice.stop()` between the alert and the chat.
+
+A way to mend it, not written: while M is on, give the voice only what is said while
+`safety_alert_acts()`, at those three places. Test: chat right after an alert, with no `stop()` between,
+and chat before it in the same frame; tick the voice and look at what the `FakeSpeaker` was asked to say.
+
+### The author's three doubts
+
+1. **Too much is let through: true**, as above. A song that an alert's rule starts with a cue does stay
+   muted (`Jukebox::level` is 0), and so does a program's own `/game/sound/place`.
+2. **Too little is: half true.** `say` marks the voice as speaking at once, so an alert's sentence is not
+   cut by M. What a rule only sets going (a timer that rings later, the ambient scene) is muted.
+3. **Another gate silences it: true, with or without M.** Focus, the hush, a hidden companion, *Never
+   speaks*, Blackout, the voice switched off, and quiet hours when live with no show running. A source is
+   known by its topic or the call's id, not by the call's display name.
+
+### Can wait, from `d33a228d`
+
+- **Playing from the song strip stays silent after a muted show whose cues still run.** `play_show_from`
+  and `play_music_from` (`beat.rs`) go to `seek_show`, which starts no music while `music_rests`. Where
+  they, or a party's first songs (`new_show/party.rs`), do start the music by themselves, `music_rests`
+  stays set, so a list that comes round is silent. GO, *Resume show* and *Play music* clear it.
+- **A projector plugged in during a muted party** (`party.rs` in the app) leaves the show and goes live
+  again: the mute is lifted, the song stops, and the status line that says so is written over.
+
+`music_rests` is in no file, autosave or undo step, and a newly opened show starts without it. Every way
+out of a show goes through `exit_show_mode` or is seen to by the next frame. *Stop all* and a playlist
+that moves on do not end the mute, which is meant. `music.rs` has 986 lines.
+
+### Compiler and tests
+
+Nothing found that would not compile. The merged text of `shortcuts.rs` above is right: the first `k`
+without `mut`, the second with it, and both `Popup` calls are in egui 0.37.0. The tests of both commits can
+fail. `the_shows_mute_silences_the_companion_but_never_a_safety_alert` goes in through
+`dispatch_notification` but sees only `is_speaking()`: no line reaches its `FakeOut`.
