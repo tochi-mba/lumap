@@ -128,7 +128,7 @@ fn role_scoped_pin_is_single_use_and_expires_after_10_minutes() {
     let (phone, token, _) = store
         .redeem_pin(someone(), &pin.pin, Some("Spare"), 1_100, false)
         .unwrap();
-    assert_eq!((phone.role, pin.pin.len()), (RemoteRole::Room, 6));
+    assert_eq!((phone.role, pin.pin.len()), (RemoteRole::Room, 8));
     assert!(
         store.verify_token(&token, 1_101).is_some()
             && store

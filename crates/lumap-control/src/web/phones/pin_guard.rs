@@ -13,11 +13,13 @@
 //! guests do; the Full link is not slowed by the overall limit either.
 //!
 //! What it costs: an address is all lumap knows of a phone with no such link, so guests behind
-//! one router wait together. In a PIN's 10 minutes one address gets 25 guesses of a million, and
-//! 254 addresses about 1600 together, 1 in 600; each link of the house they also hold adds as
-//! many places again. Waits alone cannot better that without locking others out. Past
-//! [`MAX_PLACES`] addresses with a wrong PIN in the last quarter of an hour a new address is
-//! told to wait, since letting it guess would let addresses without end guess without end.
+//! one router wait together. In a PIN's 10 minutes one address gets 25 guesses of a hundred
+//! million, and 254 addresses about 1600 together, 1 in 60 000; each link of the house they also
+//! hold adds as many places again. Waits alone cannot better that without locking others out:
+//! the PIN's eight digits do.
+//!
+//! Past [`MAX_PLACES`] addresses with a wrong PIN in the last quarter of an hour a new address
+//! is told to wait, since letting it guess would let addresses without end guess without end.
 
 use super::RemoteRole;
 use std::collections::HashMap;

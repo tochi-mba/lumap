@@ -1,4 +1,4 @@
-//! Per-session cryptographic authentication, 6-digit PIN pairing, and HTTP cookie sessions
+//! Per-session cryptographic authentication, 8-digit PIN pairing, and HTTP cookie sessions
 //! for the Phone Remote and MCP HTTP endpoints.
 //!
 //! One token gives everything (the default link, and what the PIN pairs to). Each scoped
@@ -166,6 +166,27 @@ fn fresh_token(salt: u128) -> String {
     hex_lower(&bytes)
 }
 
+/// A fresh pairing PIN, for the session or for one phone: 8 digits, drawn as a token is from the
+/// system's randomness. Fewer were too easy for many addresses guessing together.
+pub(super) fn fresh_pin(salt: u128) -> String {
+    let drawn = u64::from_str_radix(&fresh_token(salt)[..16], 16).unwrap_or_default();
+    format!("{:08}", drawn % 100_000_000)
+}
+
+/// A PIN as it is shown, in two groups of four: "1234 5678".
+#[must_use]
+pub fn pin_in_groups(pin: &str) -> String {
+    match (pin.get(..4), pin.get(4..)) {
+        (Some(first), Some(second)) => format!("{first} {second}"),
+        _ => pin.to_string(),
+    }
+}
+
+/// A typed or pasted PIN without its spaces, so both groups of [`pin_in_groups`] are taken.
+pub(super) fn typed_pin(typed: &str) -> String {
+    typed.split_whitespace().collect()
+}
+
 /// A fresh random 128-bit secret as 32 hex characters, for a new inbound webhook.
 #[must_use]
 pub fn fresh_secret() -> String {
@@ -174,7 +195,7 @@ pub fn fresh_secret() -> String {
 
 impl RemoteAuth {
     /// Generates a fresh 128-bit cryptographic bearer token, one more for each scoped role,
-    /// and a 6-digit PIN.
+    /// and an 8-digit PIN.
     #[must_use]
     pub fn new() -> Self {
         Self::following(PartyCount::default())
@@ -191,12 +212,7 @@ impl RemoteAuth {
             (RemoteRole::Guest, fresh_token(3)),
             (RemoteRole::Game, fresh_token(4)),
         ];
-        let mut pin_bytes = [0u8; 4];
-        if getrandom::fill(&mut pin_bytes).is_err() {
-            let t = token.as_bytes();
-            pin_bytes = [t[0], t[1], t[2], t[3]];
-        }
-        let pin = format!("{:06}", u32::from_le_bytes(pin_bytes) % 1_000_000);
+        let pin = fresh_pin(9);
         let after_party = party.get();
         Self {
             token,
@@ -293,7 +309,7 @@ impl RemoteAuth {
         found
     }
 
-    /// The 6-digit numeric pairing PIN displayed in the desktop UI.
+    /// The 8-digit numeric pairing PIN displayed in the desktop UI.
     #[must_use]
     pub fn pin(&self) -> String {
         self.pairing
@@ -345,7 +361,7 @@ impl RemoteAuth {
         if let Some(until) = waits.filter(|until| now < *until) {
             return Err(until.saturating_duration_since(now));
         }
-        if ct_eq(candidate.trim().as_bytes(), state.pin.as_bytes()) {
+        if ct_eq(typed_pin(candidate).as_bytes(), state.pin.as_bytes()) {
             state.phones.remove(&phone);
             return Ok(true);
         }
@@ -372,11 +388,11 @@ impl RemoteAuth {
         }
         state.total += 1;
         if state.total >= 10 {
-            let mut bytes = [0; 4];
-            getrandom::fill(&mut bytes).map_err(|_| PAIR_WINDOW)?;
-            let offset = 1 + u32::from_le_bytes(bytes) % 999_999;
-            let old = state.pin.parse::<u32>().map_err(|_| PAIR_WINDOW)?;
-            state.pin = format!("{:06}", (old + offset) % 1_000_000);
+            let mut next = fresh_pin(10);
+            while next == state.pin {
+                next = fresh_pin(11);
+            }
+            state.pin = next;
             state.total = 0;
         }
         Ok(false)

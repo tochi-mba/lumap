@@ -142,7 +142,7 @@ impl Editor {
         closed
     }
 
-    /// Issues a single-use 10-minute 6-digit PIN scoped to `role`.
+    /// Issues a single-use 10-minute 8-digit PIN scoped to `role`.
     pub fn issue_role_pin(&mut self, role: RemoteRole) -> RolePin {
         let pin = self.phone_store().issue_role_pin(role, now_unix_secs());
         self.remote_dirty = true;

@@ -472,7 +472,7 @@ async function pairHere() {
   const pin = $('window-pin').value.trim();
   const says = $('window-pin-says');
   if (!pin) {
-    setText(says, 'Type the 6 digits the computer shows.');
+    setText(says, 'Type the 8 digits the computer shows.');
     return;
   }
   setText(says, 'Asking lumap...');

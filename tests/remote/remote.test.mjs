@@ -274,7 +274,7 @@ test('a link that is not let in asks for the PIN, and pairing brings the stream 
   assert.equal(h.streams.length, 1, 'it does not keep knocking');
 
   h.net.replies.set('/api/pair', { status: 401, body: { error: 'wrong PIN' } });
-  h.$('pin-input').value = '000000';
+  h.$('pin-input').value = '00000000';
   h.tap(h.$('pin-submit'));
   await settle();
   assert.equal(h.$('pin-error').textContent, 'wrong PIN');
@@ -283,12 +283,12 @@ test('a link that is not let in asks for the PIN, and pairing brings the stream 
 
   h.net.replies.delete('/api/state');
   h.net.replies.set('/api/pair', { status: 200, body: { ok: true, role: 'full' } });
-  h.$('pin-input').value = ' 123456 ';
+  h.$('pin-input').value = ' 1234 5678 ';
   fire(h.$('pin-input'), 'keydown', { key: 'Enter' });
   await settle();
   assert.deepEqual(h.posts(), [
-    ['/api/pair', { pin: '000000' }],
-    ['/api/pair', { pin: '123456' }],
+    ['/api/pair', { pin: '00000000' }],
+    ['/api/pair', { pin: '12345678' }],
   ]);
   assert.equal(h.$('pin-input').value, '');
   assert.equal(h.$('pin-error').textContent, '');

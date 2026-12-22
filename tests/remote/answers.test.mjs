@@ -137,16 +137,19 @@ test('a phone let in by a link is given a name with the PIN from the computer', 
   assert.equal(page.get('phone-pin-box').hidden, false);
   assert.equal(page.get('phone-name-row').hidden, true);
 
-  page.get('phone-pin-input').value = '12';
-  fire(page.get('phone-pin-send'), 'click');
-  await settle();
-  assert.deepEqual(typed, [], 'half a PIN is not tried');
+  for (const half of ['12', '123456']) {
+    page.get('phone-pin-input').value = half;
+    fire(page.get('phone-pin-send'), 'click');
+    await settle();
+    assert.deepEqual(typed, [], 'half a PIN is not tried');
+    assert.match(page.get('phone-pin-says').textContent, /8 digits/);
+  }
 
-  page.get('phone-pin-input').value = '000000';
+  page.get('phone-pin-input').value = '0000 0000';
   fire(page.get('phone-pin-send'), 'click');
   await settle();
   await settle();
-  assert.deepEqual(typed, ['000000']);
+  assert.deepEqual(typed, ['00000000']);
   assert.equal(page.card.known(), true);
   assert.equal(page.get('phone-name-row').hidden, false);
 });

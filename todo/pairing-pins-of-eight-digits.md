@@ -16,3 +16,5 @@ Found by reading, 2026-12-22 (second reading of role-pin-lockout-is-shared-by-ev
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, only-a-person-lets-a-phone-in): Written 2026-12-22, not built or run (the page tests were): see docs/plans/untested/pairing-pins-of-eight-digits.md.

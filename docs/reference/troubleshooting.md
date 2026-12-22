@@ -346,8 +346,9 @@ Click **My phone can't open it** under the QR code in **Phone remote**: lumap ch
 
 ### The phone remote asks for a PIN
 
-Type the six digits shown as *Pairing PIN* under **Phone remote** in lumap, or scan the QR code
-again. After several wrong PINs it says *too many pairing attempts; wait 30 seconds*.
+Type the eight digits shown as *Pairing PIN* under **Phone remote** in lumap, with or without the
+space, or scan the QR code again. After several wrong PINs it says *Too many wrong PINs* and how
+long to wait. To get in at once, scan the code on the computer instead.
 
 ### The phone's screen goes to sleep
 

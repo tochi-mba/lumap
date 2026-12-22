@@ -263,14 +263,14 @@ test('a phone that is not paired types the PIN here and gets the controls', asyn
   assert.ok(!h.gets().includes(PICTURE), 'no picture is asked for');
 
   answer(h, '/api/pair', { error: 'invalid pin' }, 401);
-  h.$('window-pin').value = '111111';
+  h.$('window-pin').value = '11111111';
   h.tap(h.$('window-pair-go'));
   await settle();
   assert.match(h.$('window-pin-says').textContent, /^That PIN is not right/);
 
   // The PIN every phone may use lets it in, and does not make lumap remember it.
   answer(h, '/api/pair', { ok: true, role: 'full' });
-  h.$('window-pin').value = '222222';
+  h.$('window-pin').value = '2222 2222';
   h.tap(h.$('window-pair-go'));
   await settle();
   assert.match(h.$('window-pin-says').textContent, /does not pair it/);
@@ -278,10 +278,10 @@ test('a phone that is not paired types the PIN here and gets the controls', asyn
   answer(h, '/api/pair', { ok: true, role: 'full', phone: { id: 'p1' } });
   answer(h, '/api/window', mine({ screens: [{ ...FILM, may_work: false }] }));
   const streams = h.streams.length;
-  h.$('window-pin').value = '333333';
+  h.$('window-pin').value = '33333333';
   fire(h.$('window-pin'), 'keydown', { key: 'Enter' });
   await settle();
-  assert.deepEqual(posts(h, '/api/pair').at(-1).body, { pin: '333333' });
+  assert.deepEqual(posts(h, '/api/pair').at(-1).body, { pin: '33333333' });
   assert.equal(h.$('window-pin').value, '');
   assert.equal(h.streams.length, streams + 1, 'the stream is opened again as the phone it is now');
   await h.push('state', showState({ client: 's2', window: wall({ screens: [FILM] }) }));

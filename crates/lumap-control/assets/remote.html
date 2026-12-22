@@ -631,7 +631,7 @@
       <div id="window-pair" hidden>
         <div id="window-pair-why" class="notice"></div>
         <div class="row">
-          <input type="password" id="window-pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6-digit PIN" aria-label="PIN from the computer">
+          <input type="password" id="window-pin" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="8-digit PIN" aria-label="PIN from the computer">
           <button id="window-pair-go" class="primary">Pair</button>
         </div>
         <div id="window-pin-says" class="lock-why" role="status"></div>
@@ -711,9 +711,9 @@
 
 <section id="pin-overlay" class="card pin-card" data-terms="PIN|phone remote" aria-labelledby="lock-title" hidden>
   <h2 id="lock-title">Enter the pairing PIN</h2>
-  <p id="lock-why" class="lock-why">Type the 6-digit PIN shown under Phone remote in lumap, or scan its code again.</p>
+  <p id="lock-why" class="lock-why">Type the 8-digit PIN shown under Phone remote in lumap, or scan its code again.</p>
   <div class="row" id="pin-row">
-    <input type="password" id="pin-input" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" aria-label="Pairing PIN">
+    <input type="password" id="pin-input" inputmode="numeric" maxlength="12" placeholder="8-digit PIN" aria-label="Pairing PIN">
     <button id="pin-submit" class="primary">Pair</button>
   </div>
   <button id="lock-retry" class="primary wide" hidden>Try again</button>

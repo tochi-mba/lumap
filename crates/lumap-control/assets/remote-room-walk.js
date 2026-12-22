@@ -121,12 +121,12 @@
     // gives it one; only the computer makes those.
     const pinBox = el(doc, 'div', 'phone-pin-box');
     pinBox.hidden = true;
-    const pinHint = el(doc, 'p', null, 'says', 'To give it a name, open Phone remote in lumap on the computer, press Make 10-minute PIN, and type the 6 digits here.');
+    const pinHint = el(doc, 'p', null, 'says', 'To give it a name, open Phone remote in lumap on the computer, press Make 10-minute PIN, and type the 8 digits here.');
     const pinRow = el(doc, 'div', null, 'row');
     const pinInput = touchTarget(el(doc, 'input', 'phone-pin-input'));
     pinInput.type = 'text';
-    pinInput.maxLength = 6;
-    pinInput.placeholder = '6 digits';
+    pinInput.maxLength = 12; // the space between the groups fits, pasted too
+    pinInput.placeholder = '8 digits';
     pinInput.setAttribute('inputmode', 'numeric');
     pinInput.setAttribute('autocomplete', 'off');
     pinInput.setAttribute('aria-label', 'PIN from the computer');
@@ -211,9 +211,9 @@
     }
 
     async function usePin() {
-      const pin = String(dom.pinInput.value || '').trim();
-      if (!/^\d{6}$/.test(pin)) {
-        dom.pinSays.textContent = 'Type the 6 digits the computer shows.';
+      const pin = String(dom.pinInput.value || '').replace(/\s/g, '');
+      if (!/^\d{8}$/.test(pin)) {
+        dom.pinSays.textContent = 'Type the 8 digits the computer shows.';
         return;
       }
       dom.pinBtn.disabled = true;

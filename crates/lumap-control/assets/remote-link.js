@@ -140,7 +140,7 @@ function dropInFlight(why = LINK_DROPPED) {
 const LOCKS = {
   pin: {
     title: 'Enter the pairing PIN',
-    why: 'Type the 6-digit PIN shown under Phone remote in lumap, or scan its code again.',
+    why: 'Type the 8-digit PIN shown under Phone remote in lumap, or scan its code again.',
   },
   removed: {
     title: 'This phone was removed',
@@ -246,7 +246,10 @@ function letIn() {
 
 // Hands lumap a PIN. `error` is empty when it was taken; `role` is what the phone may do now, and
 // `known` whether lumap remembers this phone (a PIN made for one phone), not only lets it in.
-async function pairWith(pin) {
+// `wait` is true when too many wrong PINs make this phone wait. The space lumap shows is let go.
+async function pairWith(typed) {
+  const pin = typed.replace(/\s/g, '');
+  if (!/^\d{8}$/.test(pin)) return { error: 'Type the 8 digits the computer shows.' };
   let res;
   try {
     res = await fetch('/api/pair', {
@@ -265,13 +268,14 @@ async function pairWith(pin) {
     error: !why || why === 'invalid pin'
       ? 'That PIN is not right. Check it in lumap and type it again.'
       : why,
+    wait: res.status === 429,
   };
 }
 
 async function submitPin() {
   setText($('pin-error'), '');
-  const { error } = await pairWith($('pin-input').value.trim());
-  if (error) setText($('pin-error'), error);
+  const { error, wait } = await pairWith($('pin-input').value);
+  if (error) setText($('pin-error'), wait ? `${error} Scan the code on the computer instead.` : error);
   else letIn();
 }
 

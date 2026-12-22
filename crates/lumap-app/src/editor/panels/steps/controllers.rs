@@ -334,7 +334,7 @@ pub struct KnownPhonesUiState {
     pub invite_until_closed: bool,
     /// The invite links that are open now.
     pub invites: Vec<invite_links::InviteRow>,
-    /// Optional active single-use 10-minute role-scoped PIN `(role, 6-digit pin)`.
+    /// Optional active single-use 10-minute role-scoped PIN `(role, 8-digit pin)`.
     pub role_pin: Option<(lumap_control::web::RemoteRole, String)>,
 }
 
@@ -454,7 +454,7 @@ fn invite_and_pin_controls(
         if ui
             .button("Make 10-minute PIN")
             .on_hover_text(format!(
-                "Issues a single-use 6-digit PIN for {} that expires in 10 minutes.",
+                "Issues a single-use 8-digit PIN for {} that expires in 10 minutes.",
                 selected_role.label()
             ))
             .clicked()
@@ -465,10 +465,17 @@ fn invite_and_pin_controls(
             );
         }
         if let Some((pin_role, pin_code)) = &snap.role_pin {
-            ui.monospace(format!("{} PIN: {pin_code}", pin_role.label()));
+            big_pin(ui, &format!("{} PIN:", pin_role.label()), pin_code);
         }
     });
     invite_links::rows(ui, snap);
+}
+
+/// A PIN to type on a phone, in two groups of four and large enough to read from the sofa.
+fn big_pin(ui: &mut egui::Ui, what: &str, pin: &str) {
+    ui.label(what);
+    let pin = lumap_control::web::auth::pin_in_groups(pin);
+    ui.label(RichText::new(pin).monospace().strong().size(32.0));
 }
 
 fn pending_phone_rows(ui: &mut egui::Ui, pending: &[PendingPhoneRow]) {
@@ -559,7 +566,7 @@ pub(in crate::editor::panels) fn pairing_code(
             || (reveal.has_focus() && ui.input(|i| i.key_down(egui::Key::Space)))
         {
             if let Some(pin) = editor.remote_pin() {
-                ui.monospace(format!("Pairing PIN: {pin}"));
+                ui.horizontal_wrapped(|ui| big_pin(ui, "Pairing PIN:", &pin));
             }
         }
     }
@@ -924,12 +931,14 @@ mod tests {
                 pending: Vec::new(),
                 invite_until_closed: true,
                 invites: Vec::new(),
-                role_pin: Some((lumap_control::web::RemoteRole::Guest, "123456".into())),
+                role_pin: Some((lumap_control::web::RemoteRole::Guest, "12345678".into())),
             },
         );
         h.run_steps(2);
         assert!(h.query_by_label("3 phones here").is_some());
-        assert!(h.query_by_label("Guest remote PIN: 123456").is_some());
+        assert!(h.query_by_label("Guest remote PIN:").is_some());
+        let pin = h.get_by_label("1234 5678").rect();
+        assert!(pin.height() > 30.0, "read from the sofa: {pin:?}");
         assert!(!h
             .get_by_label("Party's over")
             .accesskit_node()

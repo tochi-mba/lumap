@@ -19,7 +19,7 @@ pub use invites::INVITE_ENDED;
 pub(in crate::web) use pin_guard::too_many_wrong_pins;
 pub use pin_guard::{PinFrom, PinRefusal};
 
-use super::auth::{ct_eq, PartyCount};
+use super::auth::{ct_eq, fresh_pin, typed_pin, PartyCount};
 use super::roles::RemoteRole;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
@@ -145,12 +145,12 @@ pub struct IssuedInvite {
     pub expires_unix: Option<u64>,
 }
 
-/// Single-use 10-minute role-scoped 6-digit pairing PIN.
+/// Single-use 10-minute role-scoped 8-digit pairing PIN. Kept in memory only: none outlives lumap.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RolePin {
     /// Pin entry id.
     pub id: String,
-    /// 6-digit numeric PIN.
+    /// 8-digit numeric PIN.
     pub pin: String,
     /// Role granted when redeemed once.
     pub role: RemoteRole,
@@ -522,13 +522,13 @@ impl PhoneStore {
             pending: s.pending[pos].summary.clone(),
         }
     }
-    /// Issues a single-use 10-minute 6-digit PIN scoped to `role`.
+    /// Issues a single-use 10-minute 8-digit PIN scoped to `role`.
     pub fn issue_role_pin(&self, role: RemoteRole, now: u64) -> RolePin {
         let mut s = self.lock();
         let seq = next_seq(&mut s);
         let rec = RolePin {
             id: format!("pin-{seq}"),
-            pin: format!("{:06}", random_u32(seq.wrapping_mul(31)) % 1_000_000),
+            pin: fresh_pin(u128::from(seq)),
             role,
             created_unix: now,
             expires_unix: now.saturating_add(PIN_TTL_SECS),
@@ -547,7 +547,7 @@ impl PhoneStore {
         now: u64,
         secure_cookie: bool,
     ) -> Result<(KnownPhoneSummary, String, String), PinRefusal> {
-        let trimmed = candidate.trim();
+        let typed = typed_pin(candidate);
         let mut s = self.lock();
         s.pin_guard
             .may_try(from, now)
@@ -555,7 +555,7 @@ impl PhoneStore {
         prune_all(&mut s, now);
         let mut hit = None;
         for (i, p) in s.pins.iter().enumerate() {
-            if ct_eq(trimmed.as_bytes(), p.pin.as_bytes()) && !p.used && now < p.expires_unix {
+            if ct_eq(typed.as_bytes(), p.pin.as_bytes()) && !p.used && now < p.expires_unix {
                 hit = Some(i);
             }
         }

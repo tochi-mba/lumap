@@ -873,7 +873,7 @@ impl RemoteServer {
         self.auth.token_for(role)
     }
 
-    /// 6-digit numeric PIN displayed alongside the QR code for manual browser pairing.
+    /// 8-digit numeric PIN displayed alongside the QR code for manual browser pairing.
     pub fn pin(&self) -> String {
         self.auth.pin()
     }

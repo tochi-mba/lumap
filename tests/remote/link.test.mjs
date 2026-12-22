@@ -70,10 +70,36 @@ test('an ended guest link never asks a guest for the PIN; the full link does', a
   assert.equal(owner.$('pin-row').hidden, false);
   assert.equal(owner.$('lock-retry').hidden, true);
   owner.net.replies.set('/api/pair', { status: 401, body: { error: 'invalid pin' } });
-  owner.$('pin-input').value = '111111';
+  owner.$('pin-input').value = '11111111';
   owner.tap(owner.$('pin-submit'));
   await settle();
   assert.match(owner.$('pin-error').textContent, /^That PIN is not right/);
+});
+
+test('the PIN is 8 digits, with or without its space, and a phone made to wait is told the other way in', async () => {
+  const h = load();
+  refused(h);
+  h.stream.fail();
+  await settle();
+  const type = async pin => {
+    h.$('pin-input').value = pin;
+    h.tap(h.$('pin-submit'));
+    await settle();
+    return h.$('pin-error').textContent;
+  };
+  const room = Number(h.$('pin-input').getAttribute('maxlength'));
+  assert.ok(room >= ' 1234 5678 '.length, 'a pasted PIN is not cut short');
+  assert.match(h.$('lock-why').textContent, /8-digit PIN/);
+
+  for (const wrong of ['', '123456', '123456789', '1234567a']) {
+    assert.equal(await type(wrong), 'Type the 8 digits the computer shows.', wrong);
+  }
+  assert.deepEqual(h.posts(), [], 'none of them costs a try');
+
+  const error = 'Too many wrong PINs. Try again in 30 seconds.';
+  h.net.replies.set('/api/pair', { status: 429, body: { error, retry_after: 30 } });
+  assert.equal(await type('1234 5678'), `${error} Scan the code on the computer instead.`);
+  assert.deepEqual(h.posts(), [['/api/pair', { pin: '12345678' }]]);
 });
 
 test('while lumap is out of reach taps are refused, not kept, and Blackout is still tried', async () => {
