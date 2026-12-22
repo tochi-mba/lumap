@@ -164,6 +164,9 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// Twelve weights on strings, let go together, that swing out of step into waves and come
+    /// back into one line every half minute.
+    PendulumWave,
 }
 
 /// Built-in test patterns.

@@ -67,6 +67,39 @@ fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
 }
 
 #[test]
+fn the_pendulum_wave_goes_on_a_surface_starts_again_and_one_undo_takes_it_away() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Pendulum wave");
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, "look-pendulum-wave");
+    let started = |h: &Harness<'static, LumapApp>| {
+        let p = &h.state().editor.project;
+        match p.source("look-pendulum-wave").unwrap().kind {
+            SourceKind::Generator {
+                pattern: GeneratorKind::PendulumWave,
+                restart_token,
+                ..
+            } => restart_token,
+            _ => panic!("the look's own generator"),
+        }
+    };
+    assert_eq!(started(&h), 0);
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+    click(&mut h, "Redo");
+    // Its settings have its dial, and its beginning, all in line.
+    h.state_mut().editor.selection = Selection::Source("look-pendulum-wave".into());
+    settle(&mut h);
+    assert!(h.query_all_by_label("Weights (6 to 18)").next().is_some());
+    click(&mut h, "Start again");
+    assert_eq!(started(&h), 1);
+}
+
+#[test]
 fn the_source_menu_groups_generators_by_category() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);

@@ -536,6 +536,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Two sets of fine rings drifting past each other in a slow moire. Best on a flat, sharp surface.",
     },
     Look {
+        name: "Pendulum wave",
+        kind: GeneratorKind::PendulumWave,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Add, audio_reactive: false,
+        blurb: "Twelve weights that swing out of step into waves and line up again. The real experiment, for a frame or under a shelf.",
+    },
+    Look {
         name: "Rain on glass",
         kind: GeneratorKind::Water,
         color: [0.35, 0.7, 1.0, 1.0],

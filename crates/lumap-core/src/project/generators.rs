@@ -135,6 +135,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::PendulumWave => Some(Dial {
+                label: "Weights (6 to 18)",
+                range: (6.0, 18.0),
+                default: 0.5,
+                whole: true,
+            }),
             _ => None,
         }
     }
@@ -144,7 +150,7 @@ impl GeneratorKind {
     /// starts, and shows no Start again.
     #[must_use]
     pub fn has_beginning(self) -> bool {
-        matches!(self, Self::Blocks)
+        matches!(self, Self::Blocks | Self::PendulumWave)
     }
 
     /// Whether the look draws for the hour of the show (seconds since midnight, the date,
@@ -155,7 +161,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -219,6 +225,7 @@ impl GeneratorKind {
         Self::CherryDrift,
         Self::AutumnLanterns,
         Self::FrostCrystal,
+        Self::PendulumWave,
     ];
 
     /// Which menu group the kind belongs to.
@@ -270,7 +277,8 @@ impl GeneratorKind {
             | Self::SunShafts
             | Self::WindowLight
             | Self::CrtPhosphor
-            | Self::KineticMoire => GeneratorCategory::Facade,
+            | Self::KineticMoire
+            | Self::PendulumWave => GeneratorCategory::Facade,
             Self::Water
             | Self::Fire
             | Self::Aurora
@@ -353,6 +361,7 @@ impl GeneratorKind {
             Self::CherryDrift => "Cherry blossoms",
             Self::AutumnLanterns => "Sky lanterns",
             Self::FrostCrystal => "Frost crystal",
+            Self::PendulumWave => "Pendulum wave",
         }
     }
 }

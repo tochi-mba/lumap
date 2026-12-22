@@ -61,6 +61,10 @@ impl GeneratorKind {
             Self::Scan | Self::Wireframe => 0.6,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.
             Self::Noise => 0.4,
+            // Each weight has a path of its own and passes a place twice a swing. The shortest
+            // makes 23 swings in 30 s, however many weights there are. At one swing a second a
+            // place may be lit up a third time within a second, and never a fourth.
+            Self::PendulumWave => 3.0 * 23.0 / 30.0,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,
             _ => return None,

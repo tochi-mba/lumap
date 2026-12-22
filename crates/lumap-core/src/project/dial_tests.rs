@@ -79,7 +79,8 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         [
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
-            GeneratorKind::WindowLight
+            GeneratorKind::WindowLight,
+            GeneratorKind::PendulumWave
         ]
     );
     for kind in dials {
@@ -88,6 +89,7 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         assert!(d.label.is_ascii(), "{kind:?}");
     }
     assert!(GeneratorKind::Blocks.has_beginning());
+    assert!(GeneratorKind::PendulumWave.has_beginning());
     assert!(!GeneratorKind::Plasma.has_beginning());
     assert!(GeneratorKind::SunShafts.knows_the_hour());
     assert!(GeneratorKind::WindowLight.knows_the_hour());
