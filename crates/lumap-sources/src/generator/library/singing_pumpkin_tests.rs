@@ -2,7 +2,6 @@
 
 use super::super::super::{render_live, render_sized};
 use super::*;
-use lumap_core::project::GeneratorKind;
 
 const WHITE: [f32; 4] = [1.0; 4];
 const KIND: GeneratorKind = GeneratorKind::SingingPumpkin;
@@ -17,13 +16,13 @@ fn music(bass: f32, hit: f32) -> AudioPulse {
     }
 }
 
-/// How many pixels below the nose of a lone pumpkin are lit by the candle: its mouth.
-fn mouth_pixels(f: &Frame) -> usize {
-    let from = (f.width * (f.height * 6 / 10) * 4) as usize;
-    f.rgba[from..]
-        .chunks_exact(4)
-        .filter(|p| p[1] > 120)
-        .count()
+/// How many pixels of a lone pumpkin 256 across the music lights at 1 s, in the middle of a
+/// turn: its open mouth.
+fn sung_pixels(pulse: AudioPulse) -> usize {
+    let still = render_sized(KIND, 1.0, WHITE, 256, 256);
+    let sung = render_live(KIND, 1.0, WHITE, 256, 256, pulse);
+    let pairs = still.rgba.chunks_exact(4).zip(sung.rgba.chunks_exact(4));
+    pairs.filter(|(a, b)| b[1] > a[1].saturating_add(8)).count()
 }
 
 fn black_share(f: &Frame) -> f64 {
@@ -35,9 +34,9 @@ fn black_share(f: &Frame) -> f64 {
     black as f64 / f64::from(f.width * f.height)
 }
 
-/// How much light the picture gives in each of eight by eight places, 0 to 1 (WCAG's relative
-/// luminance), as `flash_tests.rs` measures it.
-fn places(f: &Frame) -> Vec<f64> {
+/// How much light each pixel gives, 0 to 1 (WCAG's relative luminance), as `flash_tests.rs`
+/// measures it.
+fn lights(f: &Frame) -> Vec<f64> {
     let part = |c: u8| {
         let c = f64::from(c) / 255.0;
         if c <= 0.040_45 {
@@ -46,16 +45,10 @@ fn places(f: &Frame) -> Vec<f64> {
             ((c + 0.055) / 1.055).powf(2.4)
         }
     };
-    let mut lit = vec![0.0; 64];
-    for y in 0..32 {
-        for x in 0..32 {
-            let at = |i: u32, size: u32| i64::from(i * size / 32);
-            let p = f.pixel(at(x, f.width), at(y, f.height));
-            let light = 0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2]);
-            lit[(y / 4 * 8 + x / 4) as usize] += light / 16.0;
-        }
-    }
-    lit
+    f.rgba
+        .chunks_exact(4)
+        .map(|p| 0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2]))
+        .collect()
 }
 
 /// The most times `lit` rises by `least` or more in any stretch of `window` readings.
@@ -87,58 +80,41 @@ fn most_rises(lit: &[f64], least: f64, window: usize) -> usize {
 
 #[test]
 fn the_mouth_is_shut_in_silence_and_wide_at_full_level() {
-    let shut = mouth_pixels(&render_sized(KIND, 1.0, WHITE, 256, 256));
-    let hum = mouth_pixels(&render_live(KIND, 1.0, WHITE, 256, 256, music(0.05, 1.0)));
-    let between = mouth_pixels(&render_live(KIND, 1.0, WHITE, 256, 256, music(0.8, 0.0)));
-    let wide = mouth_pixels(&render_live(KIND, 1.0, WHITE, 256, 256, music(1.0, 1.0)));
-    assert!(shut > 100, "it grins in silence: {shut}");
-    assert!(shut <= hum && hum < between && between < wide);
-    assert!(wide * 2 > shut * 5, "{wide} wide, {shut} shut");
-
-    let c = Canvas::new(256, 256);
-    let alone = patch(&c);
-    assert_eq!(face(1.0, 0, &alone, AudioPulse::QUIET).open, 0.0);
-    assert_eq!(face(1.0, 0, &alone, music(1.0, 1.0)).open, 1.0);
-    // Louder at this moment alone, as a drum is, moves nothing: the light would flicker.
+    let (soft, half, wide) = (
+        sung_pixels(music(0.1, 1.0)),
+        sung_pixels(music(0.2, 0.0)),
+        sung_pixels(music(1.0, 0.0)),
+    );
+    assert!(soft < half && half < wide, "{soft}, {half}, {wide}");
+    assert!(wide > 1200, "{wide} wide");
+    assert_eq!(face(1.0, 0, 1, AudioPulse::QUIET).note, 0.0);
+    assert_eq!(face(1.0, 0, 1, music(1.0, 0.0)).note, 1.0);
+    // Neither a drum nor the beat itself moves anything: both jump within one frame.
     let drum = AudioPulse {
         env: 1.0,
-        ..music(0.5, 0.2)
+        beat_phase: 0.7,
+        ..music(0.3, 1.0)
     };
-    assert_eq!(
-        face(1.0, 0, &alone, drum),
-        face(1.0, 0, &alone, music(0.5, 0.2))
-    );
+    assert_eq!(face(1.0, 0, 1, drum), face(1.0, 0, 1, music(0.3, 0.0)));
 }
 
 #[test]
-fn the_eyebrows_jump_on_the_beat_and_a_loud_passage_shuts_the_eyes() {
-    let alone = patch(&Canvas::new(256, 256));
-    let at = |pulse| face(1.0, 0, &alone, pulse);
-    assert_eq!(at(AudioPulse::QUIET).lift, 0.0);
-    assert_eq!(at(music(0.6, 0.0)).lift, 0.0);
-    assert!(at(music(0.6, 1.0)).lift > 0.99);
-    assert_eq!(at(music(0.6, 0.0)).lids, [1.0; 2]);
-    assert_eq!(at(music(1.0, 0.0)).lids, [0.0; 2]);
-}
-
-#[test]
-fn it_pulls_a_face_every_half_minute_and_forgets_the_words_when_it_sings() {
-    let alone = patch(&Canvas::new(256, 256));
-    let quiet = |t: f64| face(t, 0, &alone, AudioPulse::QUIET);
+fn it_pulls_a_face_every_half_minute_with_or_without_music() {
+    let quiet = |t: f64| face(t, 0, 1, AudioPulse::QUIET);
     let grin = quiet(1.0);
-    for t in [0.0, 14.0, 18.0, 29.99, 30.0, 44.0, 59.99, 60.0] {
+    for t in [0.0, 14.0, 18.0, 29.99, 30.0, 44.0, 59.99, 60.0, 90.0] {
         assert_eq!(quiet(t), grin, "a grin at {t} s");
     }
-    assert_eq!(quiet(16.0).lids, [1.0, 0.0], "a wink");
-    assert_eq!(quiet(46.0).round, 1.0, "then an oh");
-    assert!(quiet(46.0).open > 0.4);
-    assert_eq!(quiet(76.0).lids, [1.0, 0.0], "and a wink again");
-    // Singing, it looks left, then right, and hums.
-    let song = music(0.7, 1.0);
-    assert!(face(15.0, 0, &alone, song).look < -0.9);
-    assert!(face(17.0, 0, &alone, song).look > 0.9);
-    assert!(face(15.0, 0, &alone, song).open < 0.2);
-    assert!(face(13.0, 0, &alone, song).open > 0.9);
+    assert_eq!((quiet(16.0).wink, quiet(16.0).oh), (1.0, 0.0), "a wink");
+    assert!(quiet(45.0).look < -0.9 && quiet(47.0).look > 0.9);
+    assert_eq!((quiet(76.0).wink, quiet(76.0).oh), (0.0, 1.0), "an oh");
+    assert_eq!(quiet(106.0).wink, 1.0, "and a wink again");
+    // Singing, it has forgotten the words: it hums. The rest of the face is as in silence.
+    for t in [1.0, 16.0, 45.0, 76.0] {
+        let sung = face(t, 0, 1, music(1.0, 1.0));
+        assert_eq!(Face { note: 0.0, ..sung }, quiet(t), "{t} s");
+        assert_eq!(sung.note < 0.35, t > 1.0, "{t} s: {}", sung.note);
+    }
 }
 
 #[test]
@@ -147,26 +123,20 @@ fn three_on_a_shelf_take_turns_of_four_beats_and_are_stacked_on_a_door() {
     assert_eq!(KIND.cycle(), Some((TURN, 4.0)));
     let shelf = patch(&Canvas::new(440, 130));
     let door = patch(&Canvas::new(160, 400));
+    assert_eq!((shelf.len(), door.len()), (3, 3));
     let song = music(0.7, 1.0);
-    for three in [&shelf, &door] {
-        assert_eq!(three.len(), 3);
-        for (t, singer) in [(1.0, 0), (3.0, 1), (5.0, 2), (7.0, 0), (-1.0, 2)] {
-            for i in 0..3 {
-                let open = face(t, i, three, song).open;
-                assert_eq!(open > 0.9, i == singer, "{i} at {t} s: {open}");
-                assert!(open > 0.0 && (i == singer || open < 0.2), "the rest hum");
-            }
-        }
-        // No mouth is open where one turn ends and the next begins.
+    for (t, singer) in [(1.0, 0), (3.0, 1), (5.0, 2), (7.0, 0), (-1.0, 2)] {
         for i in 0..3 {
-            assert!(face(2.0, i, three, song).open < 0.2);
-            assert!(face(2.0 - 1e-6, i, three, song).open < 0.2);
+            let note = face(t, i, 3, song).note;
+            assert_eq!(note > 0.9, i == singer, "{i} at {t} s: {note}");
+            assert!(note > 0.0 && (i == singer || note < 0.35), "the rest hum");
         }
     }
-    // Along a shelf they watch whoever sings; in a stack nobody is to one side.
-    assert!(face(3.0, 0, &shelf, song).look > 0.9);
-    assert!(face(3.0, 2, &shelf, song).look < -0.9);
-    assert_eq!(face(3.0, 0, &door, song).look, 0.0);
+    // Nobody is loud where one turn ends and the next begins.
+    for i in 0..3 {
+        assert!(face(2.0, i, 3, song).note < 0.35);
+        assert!(face(2.0 - 1e-6, i, 3, song).note < 0.35);
+    }
     // Three sizes, side by side with a gap, or one above the other.
     for (a, b) in [(0, 1), (1, 2)] {
         assert!(shelf[b].x - shelf[a].x > shelf[a].r + shelf[b].r);
@@ -199,7 +169,7 @@ fn it_stands_whole_in_true_black_at_any_shape_and_draws_the_same_twice() {
 #[test]
 fn it_is_orange_and_never_white_however_it_is_cut() {
     for (w, h) in [(256, 256), (440, 130), (160, 400)] {
-        for (spooky, t) in [(0.0, 1.0), (SPOOKY, 16.0), (1.0, 46.0)] {
+        for (spooky, t) in [(0.0, 1.0), (SPOOKY, 16.0), (1.0, 76.0)] {
             for pulse in [AudioPulse::QUIET, music(1.0, 1.0)] {
                 let f = carved(t, Canvas::new(w, h), WHITE, pulse, spooky);
                 let most = |i: usize| f.rgba.chunks_exact(4).map(|p| p[i]).max().unwrap();
@@ -209,10 +179,12 @@ fn it_is_orange_and_never_white_however_it_is_cut() {
             }
         }
     }
+    // The dial cuts them: friendly at one end, spooky at the other, and as they come between.
     let c = Canvas::new(128, 128);
-    let cut = |spooky| carved(1.0, c, WHITE, AudioPulse::QUIET, spooky);
-    assert_ne!(cut(0.0), cut(1.0));
-    assert_eq!(cut(SPOOKY), render_sized(KIND, 1.0, WHITE, 128, 128));
+    let cut = |dial| draw(1.0, c, WHITE, AudioPulse::QUIET, dial);
+    assert_ne!(cut(Some(0.0)), cut(None));
+    assert_ne!(cut(Some(1.0)), cut(None));
+    assert_eq!(cut(Some(0.3)), cut(None));
 }
 
 #[test]
@@ -222,32 +194,68 @@ fn the_candle_burns_slowly_however_fast_it_runs() {
     let burn: Vec<f64> = (0..60 * 240)
         .map(|i| candle(f64::from(i) / 240.0 * speed).0)
         .collect();
-    assert!(most_rises(&burn, 1e-9, 240) <= 3);
+    assert!(most_rises(&burn, 1e-9, 240) <= 2);
     assert!(burn.iter().all(|b| (0.93..=1.0).contains(b)));
 }
 
 #[test]
-fn no_place_brightens_more_than_three_times_a_second_at_any_speed_with_or_without_music() {
-    for (w, h) in [(64, 64), (120, 48), (48, 120)] {
-        for speed in [1.0, 10.0] {
-            // Silence, then beats as fast as the looks are ever told of them: three a second.
-            for loud in [0.0, 0.8] {
-                let mut lit = vec![Vec::new(); 64];
-                for i in 0..90 {
-                    let s = f64::from(i) / 30.0;
-                    let since = f64::from(i % 10) / 30.0;
-                    let hit = if loud > 0.0 {
-                        (-since / 0.15).exp()
-                    } else {
-                        0.0
-                    };
-                    let f = render_live(KIND, s * speed, WHITE, w, h, music(loud, hit as f32));
-                    for (place, v) in lit.iter_mut().zip(places(&f)) {
-                        place.push(v);
+fn the_music_changes_no_pixel_by_as_much_as_a_flash_does() {
+    // Whatever the music does from one frame to the next, both frames are this near the
+    // silent one, and never darker.
+    for (w, h) in [(96, 96), (192, 72), (72, 180)] {
+        for t in [1.0, 2.6, 5.0, 16.0, 45.0, 76.0] {
+            for color in [WHITE, [1.0, 0.5, 0.2, 1.0], [0.3, 1.0, 1.0, 1.0]] {
+                let still = lights(&render_sized(KIND, t, color, w, h));
+                for bass in [0.1, 0.4, 1.0] {
+                    let sung = render_live(KIND, t, color, w, h, music(bass, 1.0));
+                    for (a, b) in still.iter().zip(lights(&sung)) {
+                        let more = b - a;
+                        assert!((-0.01..0.095).contains(&more), "{more} at {w}x{h}, {t} s");
                     }
                 }
-                let most = lit.iter().map(|l| most_rises(l, 0.05, 30)).max().unwrap();
-                assert!(most <= 3, "{most} at {w}x{h}, speed {speed}, {loud} loud");
+            }
+        }
+    }
+}
+
+#[test]
+fn no_pixel_brightens_more_than_three_times_a_second_whatever_the_music_does() {
+    // What the music is doing on reading `i`, thirty readings a second.
+    let quiet = |_: u32| AudioPulse::QUIET;
+    // A song that cuts in and out on every frame.
+    let stutter = |i: u32| {
+        if i.is_multiple_of(2) {
+            music(1.0, 1.0)
+        } else {
+            AudioPulse::QUIET
+        }
+    };
+    // 195 beats a minute, the fastest the ear tells of, the whole pulse beating with it.
+    let fast = |i: u32| {
+        let phase = (f64::from(i) / 30.0 * 195.0 / 60.0).fract();
+        let hit = (-phase * 60.0 / 195.0 / 0.15).exp() as f32;
+        AudioPulse {
+            beat_phase: phase as f32,
+            ..music(hit, hit)
+        }
+    };
+    let songs: [&dyn Fn(u32) -> AudioPulse; 3] = [&quiet, &stutter, &fast];
+    // At speed 10 these stretches hold a wink, a look round and an "oh".
+    let stretches = [(1.0, 13.5), (10.0, 10.0), (10.0, 40.0), (10.0, 70.0)];
+    assert_eq!(KIND.fastest_safe_speed(), 10.0);
+    for (w, h) in [(48, 48), (100, 40), (40, 100)] {
+        for (speed, from) in stretches {
+            for (n, song) in songs.iter().enumerate() {
+                let mut lit = vec![Vec::new(); (w * h) as usize];
+                for i in 0..75 {
+                    let t = from + f64::from(i) / 30.0 * speed;
+                    let f = render_live(KIND, t, WHITE, w, h, song(i));
+                    for (pixel, v) in lit.iter_mut().zip(lights(&f)) {
+                        pixel.push(v);
+                    }
+                }
+                let most = lit.iter().map(|l| most_rises(l, 0.1, 30)).max().unwrap();
+                assert!(most <= 3, "{most} at {w}x{h}, speed {speed}, {from} s, {n}");
             }
         }
     }

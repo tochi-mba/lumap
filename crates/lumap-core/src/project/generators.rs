@@ -137,6 +137,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::SingingPumpkin => Some(Dial {
+                label: "Friendly to spooky",
+                range: (0.0, 1.0),
+                default: 0.3,
+                whole: false,
+            }),
             _ => None,
         }
     }

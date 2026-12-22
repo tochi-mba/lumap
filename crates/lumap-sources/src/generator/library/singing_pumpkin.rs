@@ -2,21 +2,25 @@
 //! One fills a lamp, three stand along a wide shelf and take turns, three are stacked on a tall
 //! door. Everything round them is true black.
 //!
-//! The mouth follows the slow body of the sound and opens on its beats. It does not follow the
-//! level of the moment ([`AudioPulse::env`]), which is not smoothed: a mouth tied to it would
-//! flap on every drum and its light would flicker.
+//! Light and people: what is cut right through (eyes, nose, grin, eyebrows) is bright, and moves
+//! with the time alone. The music only lights the skin under the grin, softly, like a throat
+//! with a candle far behind it, and by less than a tenth of full light ([`ROOM`]): what counts
+//! as a flash starts at a tenth. So nothing the music does can flash, however it stutters, and
+//! nothing here has to remember the frame before.
 
 use super::super::canvas::{cover, off_line, smoothstep, Canvas};
 use crate::{AudioPulse, Frame};
+use lumap_core::project::GeneratorKind;
 use std::f64::consts::{PI, TAU};
 
-/// How spooky the pumpkins are cut, 0 friendly to 1 spooky.
+/// How spooky the pumpkins are cut, 0 friendly to 1 spooky, until the dial says otherwise.
 const SPOOKY: f64 = 0.3;
 /// How long one pumpkin of three sings before the next, in seconds at speed 1: the cycle in
 /// `GeneratorKind::cycle`, which lasts four beats of a song the look keeps the beat of.
 const TURN: f64 = 2.0;
-/// How often it pulls a face (or, with music, forgets the words), in seconds, and when in that
-/// time it starts and ends.
+/// How open the mouth of a pumpkin that only hums is, 0 to 1.
+const HUM: f64 = 0.3;
+/// How often it pulls a face, in seconds, and when in that time it starts and ends.
 const EVERY: f64 = 30.0;
 const FACE_FROM: f64 = 14.0;
 const FACE_TO: f64 = 18.0;
@@ -32,6 +36,13 @@ const SKIN: [f64; 3] = [1.0, 0.38, 0.05];
 const FLESH: [f64; 3] = [0.8, 0.38, 0.09];
 const CANDLE: [f64; 3] = [1.0, 0.76, 0.32];
 const STALK: [f64; 3] = [0.3, 0.3, 0.07];
+/// The colour the skin turns towards where the mouth is open.
+const THROAT: [f64; 3] = [1.0, 0.66, 0.2];
+/// The most light the music adds anywhere, as a share of full light. A flash is a tenth or
+/// more, so this has to stay under it with room for the rounding to bytes.
+const ROOM: f64 = 0.08;
+/// How much of full light full red, green and blue give (WCAG's relative luminance).
+const LUMA: [f64; 3] = [0.2126, 0.7152, 0.0722];
 
 /// One pumpkin: its middle and its half width in the square measure, and whether its stalk
 /// shows (not under another one).
@@ -98,21 +109,17 @@ fn patch(c: &Canvas) -> Vec<Pumpkin> {
     }]
 }
 
-/// What a face is doing.
+/// What a face is doing, every part but `look` 0 to 1. Only `note` answers the music.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Face {
-    /// How far the mouth is open, 0 a shut grin to 1 wide.
-    open: f64,
-    /// How far the eyebrows are up, 0 to 1.
-    lift: f64,
-    /// How open the left and the right eye are, 0 to 1.
-    lids: [f64; 2],
+    /// How far the mouth is open in song: 0 is the shut grin.
+    note: f64,
+    /// How far it winks, its grin pulled up on that side.
+    wink: f64,
+    /// How much of an "oh" the mouth is, the eyebrows up with it.
+    oh: f64,
     /// Which way it looks, -1 left to 1 right.
     look: f64,
-    /// How much of an "oh" the mouth is, 0 to 1.
-    round: f64,
-    /// How far the grin is pulled up on the right, 0 to 1.
-    skew: f64,
 }
 
 /// `a` to `b` as `k` goes from 0 to 1.
@@ -121,50 +128,36 @@ fn mix(a: f64, b: f64, k: f64) -> f64 {
     a + (b - a) * k
 }
 
-/// What pumpkin `i` of `patch` does at time `t` with the music as `pulse` says.
-fn face(t: f64, i: usize, patch: &[Pumpkin], pulse: AudioPulse) -> Face {
-    let (bass, hit) = (f64::from(pulse.bass), f64::from(pulse.beat_hit));
+/// What pumpkin `i` of `count` does at time `t` with the music as `pulse` says. It sings with
+/// the slow body of the sound ([`AudioPulse::bass`]), not with the level of the moment or the
+/// beat's hit, which jump.
+fn face(t: f64, i: usize, count: usize, pulse: AudioPulse) -> Face {
     // How much it sings at all: nothing in silence.
-    let sing = smoothstep(0.02, 0.4, bass);
+    let sing = smoothstep(0.02, 0.4, f64::from(pulse.bass));
 
-    // Whose turn it is. A turn begins and ends at nothing, so no mouth is cut off.
+    // One long note a turn, swelling and dying away; whoever's turn it is not hums.
     let turn = (t / TURN).floor();
     let into = t / TURN - turn;
-    let singer = (turn as i64).rem_euclid(patch.len().max(1) as i64) as usize;
-    let ramp = if patch.len() > 1 {
-        smoothstep(0.0, 0.15, into) * smoothstep(1.0, 0.85, into)
-    } else {
-        1.0
-    };
-    let mine = if singer == i { ramp } else { 0.0 };
-
-    // Every half minute: with music it forgets the words, looks left and right, and hums. In
-    // silence it winks, or the next time says "oh".
-    let within = t.rem_euclid(EVERY);
-    let act =
-        smoothstep(FACE_FROM, FACE_FROM + 0.6, within) * smoothstep(FACE_TO, FACE_TO - 0.6, within);
-    let side = -(TAU * (within - FACE_FROM) / (FACE_TO - FACE_FROM)).sin();
-    let (forgot, pulled) = (act * sing, act * (1.0 - sing));
-    let winks = ((t / EVERY).floor() as i64).rem_euclid(2) == 0;
-    let (wink, oh) = if winks { (pulled, 0.0) } else { (0.0, pulled) };
-
-    // The others hum with their mouths nearly shut and watch the singer.
-    let sung = sing * (0.12 + mine * (0.33 + 0.55 * hit));
-    let across = patch[singer].x - patch[i].x;
-    let watch = if across.abs() > 0.1 {
-        sing * ramp * across.signum()
+    let singer = (turn as i64).rem_euclid(count.max(1) as i64) as usize;
+    let mine = if singer == i {
+        smoothstep(0.0, 0.35, into) * smoothstep(1.0, 0.65, into)
     } else {
         0.0
     };
-    // It shuts its eyes when the last bar or so was as loud as the music has been.
-    let lost = smoothstep(0.85, 0.97, bass) * (1.0 - act);
+
+    // Every half minute it pulls a face, with music or without: it winks, the next time it
+    // looks left and right (it has forgotten the words), and the time after it says "oh".
+    let within = t.rem_euclid(EVERY);
+    let act =
+        smoothstep(FACE_FROM, FACE_FROM + 0.6, within) * smoothstep(FACE_TO, FACE_TO - 0.6, within);
+    let which = ((t / EVERY).floor() as i64).rem_euclid(3);
+    let pulled = |n: i64| if which == n { act } else { 0.0 };
+    let side = -(TAU * (within - FACE_FROM) / (FACE_TO - FACE_FROM)).sin();
     Face {
-        open: mix(sung, 0.12 * sing, forgot) + 0.5 * oh,
-        lift: (sing * hit + 0.8 * oh).min(1.0),
-        lids: [1.0 - lost, (1.0 - lost) * (1.0 - wink)],
-        look: mix(watch, side, forgot),
-        round: oh,
-        skew: wink,
+        note: sing * mix(mix(HUM, 1.0, mine), HUM, act),
+        wink: pulled(0),
+        oh: pulled(2),
+        look: side * pulled(1),
     }
 }
 
@@ -191,24 +184,26 @@ fn eye(out: f64, down: f64, open: f64, look: f64, spooky: f64) -> f64 {
     inside
 }
 
-/// How far inside the mouth the point `(x, y)` is.
+/// How far down the middle of the grin is at `x`.
+fn lip(x: f64, f: &Face) -> f64 {
+    0.4 + 0.025 * f.oh - 0.2 * (1.0 - f.oh) * (x / 0.48).powi(2) - 0.22 * f.wink * x
+}
+
+/// How far inside the mouth cut through the skin, a grin or an "oh", the point `(x, y)` is.
 fn mouth(x: f64, y: f64, f: &Face, spooky: f64) -> f64 {
-    let wide = mix(mix(0.48, 0.36, f.open), 0.17, f.round);
-    // It hangs in a grin, less of one the wider it is open.
-    let hang = mix(0.2, 0.12, f.open) * (1.0 - f.round) * (x / 0.48).powi(2);
-    let middle = 0.4 + 0.05 * f.open - hang - 0.22 * f.skew * x;
+    let wide = mix(0.48, 0.17, f.oh);
     let jagged = 0.5 * smoothstep(0.3, 1.0, spooky);
     let zigzag = 2.0 * ((7.0 * x).rem_euclid(1.0) - 0.5).abs();
-    let half = (0.034 + 0.15 * f.open) * (1.0 - (x / wide).powi(2)) * (1.0 - jagged * zigzag);
-    let gap = half - (y - middle).abs();
-    // Two teeth left standing, once it is open far enough to have room for them.
-    let shown = smoothstep(0.1, 0.3, f.open) * (1.0 - f.round);
-    if shown <= 0.0 {
-        return gap;
-    }
-    let upper = (0.055 - (x + 0.12).abs()).min(middle - 0.25 * half - y);
-    let lower = (0.055 - (x - 0.13).abs()).min(y - middle - 0.25 * half);
-    gap.min(0.2 * (1.0 - shown) - upper.max(lower))
+    let half = (0.034 + 0.075 * f.oh) * (1.0 - (x / wide).powi(2)) * (1.0 - jagged * zigzag);
+    half - (y - lip(x, f)).abs()
+}
+
+/// How far inside the open mouth of a song the point `(x, y)` is: from the grin down, as far
+/// as the jaw has dropped.
+fn throat(x: f64, y: f64, f: &Face) -> f64 {
+    let down = y - lip(x, f);
+    let deep = 0.3 * f.note * (1.0 - (x / 0.4).powi(4));
+    down.min(deep - down)
 }
 
 /// How far inside something cut through the skin the point `(x, y)` is, in half widths of the
@@ -218,8 +213,8 @@ fn cut(x: f64, y: f64, f: &Face, spooky: f64) -> f64 {
     let nose = y - 0.09;
     inside = inside.max((0.05 - nose).min((nose + 0.07 - 1.3 * x.abs()) / 1.64));
     let frown = spooky - SPOOKY;
-    let brow = -0.41 - 0.07 * f.lift;
-    for (side, open) in [(-1.0, f.lids[0]), (1.0, f.lids[1])] {
+    let brow = -0.41 - 0.056 * f.oh;
+    for (side, open) in [(-1.0, 1.0), (1.0, 1.0 - f.wink)] {
         let out = side * x;
         inside = inside.max(eye(out - 0.33, y + 0.17, open, side * f.look, spooky));
         let (from, to) = (
@@ -232,11 +227,11 @@ fn cut(x: f64, y: f64, f: &Face, spooky: f64) -> f64 {
 }
 
 /// The candle inside them at time `t`: how bright it burns and how far its flame leans. It
-/// wavers by seven parts in a hundred and never faster than 1.6 radians a second, so at the
-/// fastest speed (10) it still brightens less than three times a second.
+/// wavers by six parts in a hundred and never faster than 0.8 radians a second, so at the
+/// fastest speed (10) it brightens no more than twice in any second.
 fn candle(t: f64) -> (f64, f64) {
-    let burn = 0.965 + 0.02 * (1.1 * t).sin() + 0.015 * (1.6 * t + 1.1).sin();
-    (burn, 0.12 * (0.9 * t + 0.4).sin())
+    let burn = 0.97 + 0.018 * (0.5 * t).sin() + 0.012 * (0.8 * t + 1.1).sin();
+    (burn, 0.12 * (0.6 * t + 0.4).sin())
 }
 
 /// `under` with `over` laid on it, `k` of it.
@@ -246,6 +241,32 @@ fn lay(under: [f64; 3], over: [f64; 3], k: f64) -> [f64; 3] {
         mix(under[1], over[1], k),
         mix(under[2], over[2], k),
     ]
+}
+
+/// How much light a part of a colour (0 to 1, as it is sent to the projector) gives.
+fn to_light(c: f64) -> f64 {
+    if c <= 0.040_45 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// The part of a colour that gives this much light: [`to_light`] the other way.
+fn from_light(l: f64) -> f64 {
+    if l <= 0.003_130_8 {
+        12.92 * l
+    } else {
+        1.055 * l.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// The skin with the song's light behind it, `k` of it (0 to 1). It is mixed as light, so what
+/// it adds is `k` of [`ROOM`] and never more, whatever the skin's colour.
+fn lit_by_song(skin: [f64; 3], k: f64) -> [f64; 3] {
+    let (from, to) = (skin.map(to_light), THROAT.map(to_light));
+    let gap: f64 = (0..3).map(|i| LUMA[i] * (to[i] - from[i])).sum();
+    lay(from, to, k * ROOM / gap.max(ROOM)).map(from_light)
 }
 
 /// The colour of the pumpkin's skin or of what is cut through it at `(x, y)`, in half widths
@@ -272,7 +293,11 @@ fn skin(
     }
     let inside = cut(x, y, f, spooky);
     let edge = 0.55 * smoothstep(-0.045, 0.0, inside);
-    let skin = lay(plain, FLESH.map(|p| p * burn), edge);
+    let mut skin = lay(plain, FLESH.map(|p| p * burn), edge);
+    let song = smoothstep(0.0, 0.05, throat(x, y, f));
+    if song > 0.0 {
+        skin = lit_by_song(skin, song);
+    }
     let hole = cover(inside, px);
     if hole <= 0.0 {
         return skin;
@@ -282,9 +307,19 @@ fn skin(
     lay(skin, CANDLE.map(|p| p * light), hole)
 }
 
-/// The pumpkins at time `t`, singing as `pulse` says.
-pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    carved(t, c, color, pulse, SPOOKY)
+/// The pumpkins at time `t`, singing as `pulse` says, cut as spooky as `dial` is set (`None`:
+/// as friendly as they come).
+pub(super) fn draw(
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+) -> Frame {
+    let spooky = GeneratorKind::SingingPumpkin
+        .dial()
+        .map_or(SPOOKY, |d| d.value(dial));
+    carved(t, c, color, pulse, spooky)
 }
 
 /// [`draw`] with the pumpkins cut `spooky` (0 friendly to 1 spooky).
@@ -293,7 +328,7 @@ fn carved(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse, spooky: f64) ->
     let faces: Vec<(Pumpkin, Face)> = patch
         .iter()
         .enumerate()
-        .map(|(i, one)| (*one, face(t, i, &patch, pulse)))
+        .map(|(i, one)| (*one, face(t, i, patch.len(), pulse)))
         .collect();
     let lamp = candle(t);
     c.paint(color, move |px, py| {
