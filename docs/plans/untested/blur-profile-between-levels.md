@@ -72,3 +72,50 @@ focused surface should be as good or better.
 ## Changelog line
 
 Changed: a scan works out how blurred the projector is in finer steps, so on a softly focused surface it places its readings, and says how far off they may be, more truly.
+
+## Second reading
+
+Read 2026-12-22 against the source. Not compiled, and no test here was run.
+
+Checked:
+
+- Every user of `BLUR_SIGMAS`, `best_sigma_index` and `ProfileCache` in the workspace:
+  `graycode.rs` and `closeup/mod.rs` pass on what `get_or_build_indexed` returns and use the level
+  as an opaque `usize`; the test in `focus.rs` passes an `&[[f32; 4]; 8]` of its own, which coerces
+  to the slice. Nothing else assumes eight levels.
+- `OnceCell` is sound here. Both caches are local variables of one function, filled and read in one
+  thread; nothing shares them, and `lumap-vision` uses no rayon. It is not `Sync`, so the compiler
+  would refuse a later attempt to share one.
+- `expected_p80`: the rank worked by hand, and a C copy of the formulas (32-bit arithmetic as in
+  the Rust) against the sorted table at all 57 levels and boxes 0.5, 1, 2, 4, 8 and 16: at most
+  2e-7 apart (the test allows 1e-5).
+- Both tests by that copy: they hold. The eight old levels are chosen exactly at boxes 1, 2 and 4;
+  1.6 px reads 1.625 and 2.5 px reads 2.5. With the old eight they read 1.25 and 3, so the first
+  test fails without the change.
+- Levels only rise, the widest gap up to 4.5 px is 0.1875 px, floats in a `const fn` are allowed by
+  the MSRV, and rustfmt is clean.
+
+Fixed: nothing in the code.
+
+Judged, not proved:
+
+- Time: in the C copy a profile takes 0.15 to 0.8 ms to build and the 57 expected contrasts of a
+  width 0.1 ms. Twelve widths each using all 57 levels would cost about a quarter of a second, against
+  about 0.04 s before; a small picture should cost less than before. The 5 % is still to be measured.
+- "Readings with a blur exactly on a level do not change" is not met under noise, and cannot be with
+  finer levels chosen from noisy contrasts. The step is small (3 to 3.19 px), and neighbouring tiles
+  now differ by small steps where they could differ by 1 px. The lead should accept that line as
+  changed, not count it as done.
+- Rooms 7 and 11 moving away from 68 % stay inside the bench's 5 points in the writer's copy (66.4 %
+  and 71.0 %; the limit is 63 to 73 %). That copy has no tile floor, so only the real bench says.
+
+The lane should watch, in order:
+
+1. `every_reading_s_error_is_honest_on_twelve_drawn_rooms`, first of all. If a room goes past its 5
+   points, send this back; do not widen the limits.
+2. All of `lumap-vision`'s tests, not only the filter above, and the scan tests of the crates that
+   use it: every scan's readings can move by a little.
+3. Scan time and rooms 8 and 10, before and after.
+4. `docs/rig/scan-details.md` changed, so `cargo xtask docs` has to be run and its HTML committed.
+
+Verdict: ready for the lane, with doubts (it changes every scan's readings: the 13-room bench decides, and scan time is not measured)
