@@ -6,7 +6,7 @@ priority: 2
 area: remote
 gear: [phone, projector]
 session: phone-remote-sofa
-todos: [wire-or-remove-what-nothing-reads, remote-wall-in-your-hand]
+todos: [menu-the-dead-gyro-slider-goes, menu-the-hidden-widget-buttons-setting-goes, remote-wall-in-your-hand]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -79,9 +79,10 @@ it at anybody's eyes, and do not look into the projector's lens.
 - This sheet used to name buttons *Reset center*, *Lock beam*, *Grab to move* and *Quick pin*.
   On the phone they are **Back to the middle**, **Keep the light on**, **Pick up and move**
   and **Pin a note here**.
-- `wire-or-remove-what-nothing-reads` says nothing reads *Gyro sensitivity* and the widget
-  control preferences: if a setting under *How the pointer moves* changes nothing, say so on
-  that to-do.
+- *Gyro sensitivity* of the menu on the wall changes nothing and is being removed (to-do
+  `menu-the-dead-gyro-slider-goes`). A stored choice of a widget's menu buttons that nobody can
+  reach goes too (`menu-the-hidden-widget-buttons-setting-goes`). If a setting under *How the
+  pointer moves* on the phone changes nothing, that is new: write it down.
 - The to-dos this sheet named when it was written (`phone-gyro-pointer-and-touchpad`,
   `phone-wall-inventory-and-item-menu`, `spatial-widget-and-media-controls`) are not in `todo/`
   now. Open to-do near it: `remote-wall-in-your-hand`.
