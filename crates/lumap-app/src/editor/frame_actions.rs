@@ -144,6 +144,9 @@ impl LumapApp {
         if let Some(packs) = actions.export_game_kit {
             self.export_game_kit_dialog(packs);
         }
+        if let Some(what) = actions.film_kit_box {
+            self.film_kit_dialog(what, ctx);
+        }
         if actions.pick_companion_avatar {
             self.pick_companion_avatar_dialog();
         }

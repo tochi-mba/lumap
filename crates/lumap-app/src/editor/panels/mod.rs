@@ -12,7 +12,7 @@ use std::time::Instant;
 
 mod choices;
 pub use choices::{LiveCloseAnswer, PendingChoice};
-mod dialogs_io;
+pub(super) mod dialogs_io;
 #[cfg(test)]
 pub use dialogs_io::FakeDialogs;
 pub use dialogs_io::{FileDialogs, NativeDialogs};
@@ -162,6 +162,8 @@ pub struct Actions {
     pub import_mapping: bool,
     /// Export the Complete Game Kit with these packs (asks for a folder).
     pub export_game_kit: Option<lumap_session::stage_kit::KitPacks>,
+    /// Ask for the folder or film of the Film & Story Kit.
+    pub film_kit_box: Option<steps::game_kit::film_kit::FilmBox>,
     /// Pick an uploaded face image for the AI Companion.
     pub pick_companion_avatar: bool,
     /// Export the standardized `lumap.companion.v1` SDK bundle.
@@ -623,7 +625,7 @@ impl Default for PanelState {
             .map(|d| crate::mappings::list_in(&d))
             .unwrap_or_default();
         Self {
-            dialogs: Box::new(NativeDialogs),
+            dialogs: Box::new(NativeDialogs::default()),
             choosing: None,
             home: false,
             workspace: shell::Workspace::default(),

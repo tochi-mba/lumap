@@ -65,7 +65,7 @@ pub fn dialog(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    film_kit::dialogs(ctx, editor);
+    film_kit::dialogs(ctx, editor, actions);
     let Some(mut packs) = state.game_kit else {
         return;
     };

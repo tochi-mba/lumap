@@ -515,6 +515,27 @@ impl LumapApp {
         );
     }
 
+    /// Prompts for the folder or film of the Film & Story Kit and goes on with it.
+    pub(crate) fn film_kit_dialog(
+        &mut self,
+        what: panels::steps::game_kit::film_kit::FilmBox,
+        ctx: &egui::Context,
+    ) {
+        use panels::steps::game_kit::film_kit::{picked, FilmBox};
+        let ctx = ctx.clone();
+        self.choose(
+            move |dialogs| match what {
+                FilmBox::ExportFolder | FilmBox::ImportFolder => dialogs.pick_folder(),
+                FilmBox::ImportMaster => dialogs.pick_creator_film(),
+            },
+            move |app, answer| {
+                if let Some(path) = answer {
+                    picked(&ctx, &mut app.editor, what, &path);
+                }
+            },
+        );
+    }
+
     /// Prompts for a folder and exports the `lumap.companion.v1` SDK bundle there.
     pub(crate) fn export_companion_sdk_dialog(&mut self) {
         self.choose(

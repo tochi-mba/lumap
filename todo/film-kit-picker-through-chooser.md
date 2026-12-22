@@ -34,3 +34,5 @@ Size: one change.
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; docs/developers/lab.md where the lab is concerned.
+
+Note (2026-12-22, worktree-agent-a049f6ad822822bed): Written 2026-12-22, not built or run: see docs/plans/untested/film-kit-picker-through-chooser.md. macOS boxes no longer hold the frame either.
