@@ -2,6 +2,8 @@
 //! music's [`AudioPulse`] on a canvas of any shape. A new look adds its file, its `mod` line
 //! and its arm in [`render`] here, and nothing else in this folder's parent.
 
+mod wheels_that_turn;
+
 use super::canvas::Canvas;
 use super::helpers::Tuning;
 use crate::{AudioPulse, Frame};
@@ -16,6 +18,7 @@ pub(super) fn render(
     pulse: AudioPulse,
 ) -> Option<Frame> {
     Some(match kind {
+        GeneratorKind::WheelsThatTurn => wheels_that_turn::draw(t, c, color, pulse),
         _ => return None,
     })
 }

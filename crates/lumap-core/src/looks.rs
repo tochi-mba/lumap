@@ -424,6 +424,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Flowing indigo ripples that pause beside an amber dot to trigger an upward motion aftereffect.",
     },
     Look {
+        name: "Wheels that turn",
+        kind: GeneratorKind::WheelsThatTurn,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: false,
+        blurb: "Still wheels that seem to turn until you look straight at them. Film it: the film stands still.",
+    },
+    Look {
         name: "Edge chase",
         kind: GeneratorKind::EdgeChase,
         color: SIGNAL,

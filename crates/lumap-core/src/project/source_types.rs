@@ -164,6 +164,9 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// Rotating snakes illusion: still wheels of four grey steps that seem to turn at the edge of
+    /// sight.
+    WheelsThatTurn,
 }
 
 /// Built-in test patterns.

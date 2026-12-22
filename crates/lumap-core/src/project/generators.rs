@@ -164,7 +164,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -193,6 +193,7 @@ impl GeneratorKind {
         Self::SteppingFeet,
         Self::LilacChaser,
         Self::Waterfall,
+        Self::WheelsThatTurn,
         Self::Plasma,
         Self::Noise,
         Self::ColorCycle,
@@ -260,7 +261,8 @@ impl GeneratorKind {
             | Self::KineticColumn
             | Self::SteppingFeet
             | Self::LilacChaser
-            | Self::Waterfall => GeneratorCategory::Illusions,
+            | Self::Waterfall
+            | Self::WheelsThatTurn => GeneratorCategory::Illusions,
             Self::Plasma
             | Self::Noise
             | Self::ColorCycle
@@ -327,6 +329,7 @@ impl GeneratorKind {
             Self::SteppingFeet => "Stepping feet",
             Self::LilacChaser => "Lilac chaser",
             Self::Waterfall => "Waterfall drift",
+            Self::WheelsThatTurn => "Wheels that turn",
             Self::Plasma => "Plasma",
             Self::Noise => "Noise",
             Self::ColorCycle => "Colour cycle",
