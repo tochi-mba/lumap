@@ -134,7 +134,7 @@ fn wave(met: f32, t: f32, calm: bool) -> Light {
         // The breath draws two thin lines of light back to where the pulse began.
         let front = 1.25 * (1.0 - (t - BREATH) / (FLASH - BREATH - 0.06));
         for (lag, level) in [(0.0, 0.85), (0.09, 0.4)] {
-            let k = level * bell(way(met) - front - lag, 0.007);
+            let k = level * bell(way(met) - front - lag, 0.0045);
             out = sum(out, light::tint([0.5, 0.9, 1.0], k, 0.75));
         }
     }
@@ -202,7 +202,7 @@ fn finish(away: f32, t: f32, calm: bool) -> (Light, Light) {
     if age < -0.08 {
         return ([0.0; 4], [0.0; 4]);
     }
-    let mut wall = light::tint([0.8, 1.0, 1.0], bell(age, 0.016), 0.95);
+    let mut wall = light::tint([0.8, 1.0, 1.0], bell(age, 0.007), 0.95);
     let mut on_net = [0.0; 4];
     if age > 0.0 {
         let body = 0.36 * (-age / 0.13).exp();
@@ -214,7 +214,7 @@ fn finish(away: f32, t: f32, calm: bool) -> (Light, Light) {
         let hot = (-age / 0.26).exp();
         // A second, softer swell goes through the net a second later.
         let again = 0.5 * bell(age - 1.05, 0.13);
-        let level = (0.4 + 0.6 * (-age / 0.7).exp() + again).min(1.0);
+        let level = (0.55 + 0.45 * (-age / 0.9).exp() + again).min(1.0);
         on_net = light::tint(colour, level, 0.85 * hot);
     }
     (wall, on_net)
@@ -363,6 +363,8 @@ impl Brush {
             ..
         } = &self.tables;
         let space = &part.space;
+        // Most of the time neither a plane nor the finish is on its way.
+        let quiet = front.is_empty() && planes.iter().all(Vec::is_empty);
         for (i, px) in self.light.data.chunks_exact_mut(4).enumerate() {
             let met = usize::from(part.met[i]);
             let mut lit = wave[met];
@@ -370,6 +372,14 @@ impl Brush {
             let knot = space.net[i];
             if knot > 0 {
                 on_net = net[met];
+            }
+            if quiet && on_net[3] == 0 {
+                if lit[3] > 0 {
+                    for (px, lit) in px.iter_mut().zip(lit) {
+                        *px = lit.min(255) as u8;
+                    }
+                }
+                continue;
             }
             for (n, at) in [&space.across, &space.down].into_iter().enumerate() {
                 if let Some(plane) = planes[n].get(usize::from(at[i])) {

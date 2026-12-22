@@ -223,12 +223,14 @@ impl Pen<'_> {
             let snap = flash(age - 0.2, 0.02, 0.2);
             (ease_out(even(0.0, 0.22, age)), ramp(0.0, 0.1, age), snap)
         };
-        let away = 1.0 + 0.7 * f64::from(1.0 - flown);
+        let away = 46.0 * self.scale * f64::from(1.0 - flown);
         for bracket in &lock.brackets {
-            let at: Vec<Vec2> = bracket
-                .iter()
-                .map(|p| lock.middle + (*p - lock.middle) * away)
-                .collect();
+            // Each comes in from outside, the same way for a small thing and a long one.
+            let out_by = bracket.get(bracket.len() / 2).map_or(Vec2::ZERO, |p| {
+                let way = *p - lock.middle;
+                way * (away / way.length().max(1.0))
+            });
+            let at: Vec<Vec2> = bracket.iter().map(|p| *p + out_by).collect();
             let hot = snap.max(finish).max(0.25);
             stroke(
                 out,

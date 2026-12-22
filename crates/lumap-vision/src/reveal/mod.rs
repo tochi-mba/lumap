@@ -196,7 +196,7 @@ pub struct Score {
 }
 
 /// The steps the time a pixel is met at is kept in.
-const TICKS: usize = 4096;
+const TICKS: usize = 2048;
 /// The latest time kept, in seconds.
 const LATEST: f32 = PULSE + (SPREAD - PULSE) * BEYOND;
 
@@ -258,7 +258,7 @@ fn breath(met: f32, t: f32) -> f32 {
 fn cover(met: f32, t: f32) -> f32 {
     let f = ((met - PULSE) / (SPREAD - PULSE)).clamp(0.0, BEYOND);
     let opens = MELT + 0.8 * f;
-    ramp(0.0, 0.35, t) * (1.0 - ramp(opens, opens + 0.1, t))
+    ramp(0.0, 0.35, t) * (1.0 - ramp(opens, opens + 0.05, t))
 }
 
 /// When the finish reaches a place that is the share `away` of the way from the lamps.
@@ -334,14 +334,14 @@ fn grain(x: u32, y: u32, k: u32) -> f32 {
 
 /// The point cloud: one point in every cell, more of them on what stands off the wall.
 fn dots_of(fields: &RoomFields, relief: &Field, met: &[u16], keep: &[u8]) -> Vec<Dot> {
-    const APART: u32 = 11;
     let (w, h) = (fields.width, fields.height);
+    let apart = (h * 11 / 540).max(6);
     let mut out = Vec::new();
-    for cy in 0..h / APART {
-        for cx in 0..w / APART {
+    for cy in 0..h / apart {
+        for cx in 0..w / apart {
             for k in 0..2 {
                 let at = |c: u32, n: u32| {
-                    (c * APART + (grain(cx, cy, n + k * 7) * APART as f32) as u32) as usize
+                    (c * apart + (grain(cx, cy, n + k * 7) * apart as f32) as u32) as usize
                 };
                 let (x, y) = (at(cx, 1), at(cy, 2));
                 let i = y * w as usize + x;
@@ -599,6 +599,13 @@ impl Part {
         }
     }
 
+    /// When the pulse is well over `lock`: between its middle and its furthest corner.
+    fn met_all(&self, lock: &Lock) -> f32 {
+        let last = lock.line.iter().map(|p| self.met_near(*p));
+        let last = last.fold(0.0, f32::max);
+        f32::midpoint(self.met_near(lock.middle), last)
+    }
+
     /// When the pulse meets the pixel at `p`.
     fn met_near(&self, p: Vec2) -> f32 {
         let (w, h) = self.size;
@@ -614,13 +621,13 @@ fn choose(views: &[View], parts: &[Part]) -> Vec<(usize, f32, Lock)> {
     let mut turns: Vec<(usize, f32, Lock)> = Vec::new();
     for (v, (view, part)) in views.iter().zip(parts).enumerate() {
         for lock in lock::surfaces(view) {
-            turns.push((v, part.met_near(lock.middle), lock));
+            turns.push((v, part.met_all(&lock), lock));
         }
     }
     if turns.is_empty() {
         for (v, (view, part)) in views.iter().zip(parts).enumerate() {
             for lock in lock::edges(part, view) {
-                turns.push((v, part.met_near(lock.middle), lock));
+                turns.push((v, part.met_all(&lock), lock));
             }
         }
     }

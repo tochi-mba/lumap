@@ -24,7 +24,13 @@ use std::time::{Duration, Instant};
 /// How long the whole reveal takes, once it has begun.
 pub const LENGTH: Duration = Duration::from_millis((reveal::LENGTH * 1000.0) as u64);
 /// The widest a frame is drawn; a projector with more pixels stretches it.
-const WIDEST: u32 = 960;
+const WIDEST: u32 = 720;
+/// The widest on a computer that needs longer than [`SLOW`] for a frame that wide: a softer
+/// picture that moves is better than a sharp one that stutters.
+const NARROW: u32 = 480;
+const SLOW: Duration = Duration::from_millis(28);
+/// Working it out again, smaller, must be done by then.
+const AGAIN_WITHIN: Duration = Duration::from_secs(5);
 /// How long the pictures may take to get ready before the reveal is given up.
 const READY_WITHIN: Duration = Duration::from_secs(8);
 /// How long projector windows opened for the reveal get to fill their displays.
@@ -299,9 +305,17 @@ impl Editor {
 
 /// Gets the reveal ready, starts its clock and draws until it is over.
 fn run(stage: &Stage, plan: &Plan, from: Instant) {
-    let score = Score::new(&cast(plan));
+    let asked = Instant::now();
+    let mut score = Score::new(&cast(plan));
+    let took = asked.elapsed();
     if stage.gone.load(Ordering::Relaxed) {
         return;
+    }
+    if took * 2 < AGAIN_WITHIN && frame_takes(&score) > SLOW {
+        score = Score::new(&cast_at(plan, NARROW));
+        if stage.gone.load(Ordering::Relaxed) {
+            return;
+        }
     }
     let begun = from.max(Instant::now());
     let _ = stage.set.set((begun, score));
@@ -313,6 +327,18 @@ fn run(stage: &Stage, plan: &Plan, from: Instant) {
             scope.spawn(move || draw(stage, score, view, begun, newest));
         }
     });
+}
+
+/// How long this computer needs for a frame in the middle of `score`, at its best of three.
+fn frame_takes(score: &Score) -> Duration {
+    let mut brush = Brush::default();
+    let mut frame = Rgba::default();
+    let once = |_| {
+        let began = Instant::now();
+        brush.paint(score, 0, reveal::SPREAD, &mut frame);
+        began.elapsed()
+    };
+    (0..3).map(once).min().unwrap_or_default()
 }
 
 /// Draws the frames of one projector until the reveal is over, each for the moment it will be
@@ -348,10 +374,10 @@ fn draw(
     }
 }
 
-/// The size the frames for `scan` are drawn at.
-fn size_for(scan: &ScanData) -> (u32, u32) {
+/// The size the frames for `scan` are drawn at, at most `widest` wide.
+fn size_for(scan: &ScanData, widest: u32) -> (u32, u32) {
     let (pw, ph) = (scan.map.proj_w.max(1), scan.map.proj_h.max(1));
-    let w = pw.min(WIDEST);
+    let w = pw.min(widest);
     let h = (u64::from(ph) * u64::from(w) / u64::from(pw)).max(1) as u32;
     (w, h)
 }
@@ -359,6 +385,11 @@ fn size_for(scan: &ScanData) -> (u32, u32) {
 /// What the reveal is made from. Takes a while: not on the thread that draws lumap.
 #[must_use]
 pub fn cast(plan: &Plan) -> Cast {
+    cast_at(plan, WIDEST)
+}
+
+/// [`cast`] for frames at most `widest` wide.
+fn cast_at(plan: &Plan, widest: u32) -> Cast {
     let planes: Vec<Option<Homography>> = plan.projectors.iter().map(|p| plane(&p.scan)).collect();
     let first = plan
         .projectors
@@ -367,7 +398,7 @@ pub fn cast(plan: &Plan) -> Cast {
     let mut beside = 0.0;
     let mut views = Vec::new();
     for (p, plane) in plan.projectors.iter().zip(&planes) {
-        let size = size_for(&p.scan);
+        let size = size_for(&p.scan, widest);
         let to_room = first
             .and_then(|(scan, own)| room_of(&p.scan, plane.as_ref()?, scan, own?, size))
             .unwrap_or_else(|| next_to(size, beside));

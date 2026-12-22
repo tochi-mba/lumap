@@ -337,123 +337,6 @@ fn play(stage: &Stage, name: &str, folder: &Path, how: How) -> Result<()> {
     Ok(())
 }
 
-// TODAY-BEGIN
-fn old_frame(scan: &ScanData, places: &[[f64; 2]], t: f32) -> Rgba {
-    let ease = |x: f32| {
-        let x = x.clamp(0.0, 1.0);
-        x * x * (3.0 - 2.0 * x)
-    };
-    let out = 1.0 - ease((t - 2.8) / 0.8);
-    let outlines = ease((t - 1.9) / 0.9);
-    let cover = ease(t / 0.3) * out;
-    let sweep = ease((t - 0.3) / 1.6);
-    let edges = 1.0 - 0.55 * outlines;
-    let (w, h) = (960u32, 540u32);
-    let k = scan.edges.width as f32 / w as f32;
-    let step = k.ceil() as u32;
-    let mut lines: Vec<([f32; 2], [f32; 2])> = Vec::new();
-    for s in &scan.found {
-        let n = s.points.len();
-        let total: f64 = (0..n)
-            .map(|i| s.points[i].distance(s.points[(i + 1) % n]))
-            .sum();
-        let mut left = total * f64::from(outlines);
-        for i in 0..n {
-            let (a, b) = (s.points[i], s.points[(i + 1) % n]);
-            let d = a.distance(b);
-            if left <= 0.0 {
-                break;
-            }
-            let e = a.lerp(b, (left / d).min(1.0));
-            left -= d;
-            lines.push((
-                [a.x as f32 / k, a.y as f32 / k],
-                [e.x as f32 / k, e.y as f32 / k],
-            ));
-        }
-    }
-    let _ = places;
-    Rgba::from_fn(w, h, |x, y| {
-        let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-        let mut a = 0.0f32;
-        if fx < sweep * w as f32 {
-            let mut m = 0;
-            for dy in 0..step {
-                for dx in 0..step {
-                    m = m.max(scan.edges.at(
-                        (fx * k) as i64 + i64::from(dx),
-                        (fy * k) as i64 + i64::from(dy),
-                    ));
-                }
-            }
-            a = f32::from(m) / 255.0 * edges;
-        }
-        if sweep > 0.0 && sweep < 1.0 {
-            let sx = sweep * w as f32;
-            for (back, wide, al) in [(6.0, 9.0, 0.12), (2.5, 4.0, 0.35), (0.0, 1.0, 1.0)] {
-                if (fx - (sx - back * 2.16)).abs() < wide * 1.08 {
-                    a = a + al * (1.0 - a);
-                }
-            }
-        }
-        for (p, q) in &lines {
-            let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
-            let l = (dx * dx + dy * dy).max(1e-6);
-            let u = (((fx - p[0]) * dx + (fy - p[1]) * dy) / l).clamp(0.0, 1.0);
-            if (fx - p[0] - u * dx).hypot(fy - p[1] - u * dy) < 1.62 {
-                a = 1.0;
-            }
-        }
-        let a = a * cover;
-        [
-            (215.0 * a) as u8,
-            (255.0 * a) as u8,
-            (63.0 * a) as u8,
-            (cover * 255.0) as u8,
-        ]
-    })
-}
-
-fn old(stage: &Stage, name: &str, folder: &Path, filmed: bool) -> Result<()> {
-    let (plan, places) = plan(stage, name, false);
-    let scan = &plan.projectors[0].scan;
-    let lamp = |x: f32, t: f32| -> [f32; 3] {
-        let ease = |x: f32| {
-            let x = x.clamp(0.0, 1.0);
-            x * x * (3.0 - 2.0 * x)
-        };
-        let out = 1.0 - ease((t - 2.8) / 0.8);
-        let outlines = ease((t - 1.9) / 0.9);
-        let sweep = ease((t - 0.3) / 1.6);
-        let d = sweep - x;
-        if d <= -0.055 || sweep <= 0.0 {
-            return [0.0; 3];
-        }
-        let arrival = ease((d + 0.055) / 0.055);
-        let flare = if d <= 0.0 { 1.0 } else { 1.0 - ease(d / 0.14) } * (1.0 - outlines);
-        let floor = 0.72 * (1.0 - 0.55 * outlines);
-        let l = (arrival * (floor + (1.0 - floor) * flare) * out).powf(1.5);
-        [0.84 * l, l, 0.25 * l]
-    };
-    let see = |room: &Room, t: f32| {
-        let lamps: Vec<_> = places.iter().map(|p| (*p, lamp(p[0] as f32, t))).collect();
-        room.see(&old_frame(scan, &places, t), &lamps)
-    };
-    let room = Room::new(scan, SMALL);
-    let pictures: Vec<_> = (0..9).map(|i| see(&room, i as f32 * EVERY)).collect();
-    let path = folder.join(format!("today-{name}-sheet.png"));
-    sheet(&pictures, SMALL, &path)?;
-    if !filmed {
-        return Ok(());
-    }
-    let room = Room::new(scan, FILM);
-    film(
-        &folder.join(format!("today-{name}.mp4")),
-        (0..108).map(|i| see(&room, i as f32 / 30.0)),
-    )
-}
-// TODAY-END
-
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (flags, words): (Vec<&String>, Vec<&String>) =
@@ -473,10 +356,6 @@ fn main() -> Result<()> {
     let stage = Stage::new();
     for name in ROOMS {
         if asked.is_empty() || asked.iter().any(|a| *a == name) {
-            if has("--today") {
-                old(&stage, name, &folder, how.filmed)?;
-                continue;
-            } // TODAY
             play(&stage, name, &folder, how)?;
         }
     }

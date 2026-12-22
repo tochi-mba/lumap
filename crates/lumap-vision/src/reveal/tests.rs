@@ -143,7 +143,9 @@ fn lamps_and_surfaces_fire_in_the_order_the_pulse_meets_them() {
     let across: Vec<i64> = locks.iter().map(|l| l.2.x.round() as i64).collect();
     assert_eq!(across, [80, 145, 255], "nearest the start first");
     assert!(locks[0].1 > PULSE + LOCK_AFTER, "behind the pulse");
-    assert!(locks.windows(2).all(|p| p[1].1 - p[0].1 > LOCK_APART - 0.01));
+    assert!(locks
+        .windows(2)
+        .all(|p| p[1].1 - p[0].1 > LOCK_APART - 0.01));
     assert!(locks[2].1 <= BREATH - LOCKED_BEFORE + 0.01);
     // Each is told of once, whatever the steps.
     let mut struck = Vec::new();
@@ -224,10 +226,7 @@ fn neither_the_wall_nor_a_lamp_flashes_more_than_three_times_a_second() {
             brush.borrow_mut().paint(&score, 0, t, &mut out);
             light(&out)
         };
-        assert!(
-            flashes(wall) <= if calm { 1 } else { 2 },
-            "calm {calm}"
-        );
+        assert!(flashes(wall) <= if calm { 1 } else { 2 }, "calm {calm}");
         for lamp in 0..5 {
             let lit = |t: f32| f64::from(score.lamp(lamp, t).iter().sum::<f32>() / 3.0);
             let most = if calm { 1 } else { 3 };
