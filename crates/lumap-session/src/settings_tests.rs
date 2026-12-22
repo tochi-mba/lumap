@@ -615,7 +615,7 @@ fn a_held_settings_file_is_never_saved_over() {
 fn an_untouched_old_default_model_moves_to_the_new_one_once_and_says_so() {
     use crate::assistant_anthropic::{DEFAULT_MODEL, OLD_DEFAULT_MODEL};
     assert_eq!(DEFAULT_MODEL, "claude-opus-5-6");
-    let dir = tempfile::tempdir().unwrap();
+    let dir = sandboxed_dir();
     let path = dir.path().join("settings.toml");
 
     // Saved by a version whose default was the old model: no marker in the file.
@@ -641,7 +641,7 @@ fn an_untouched_old_default_model_moves_to_the_new_one_once_and_says_so() {
 
 #[test]
 fn a_model_chosen_by_hand_is_kept_when_the_default_changes() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = sandboxed_dir();
     let path = dir.path().join("settings.toml");
     for chosen in ["claude-haiku-5-5", "claude-fable-5-2", "claude-sonnet-5-5"] {
         std::fs::write(&path, format!("[assistant]\nmodel = \"{chosen}\"\n")).unwrap();
@@ -660,4 +660,66 @@ fn a_model_chosen_by_hand_is_kept_when_the_default_changes() {
     assert_eq!(said, None);
     // A first start has nothing to move.
     assert!(Settings::default().assistant.model_default_moved);
+}
+
+#[test]
+fn moving_the_model_keeps_every_other_setting() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    let mut old = Settings {
+        remote_port: 8123,
+        recent: vec!["C:/shows/gala.lumap.toml".into()],
+        ..Settings::default()
+    };
+    old.assistant.max_budget_usd = 0.75;
+    old.assistant.model = crate::assistant_anthropic::OLD_DEFAULT_MODEL.into();
+    let text = toml::to_string_pretty(&old).unwrap();
+    let marker = "model_default_moved = true\n";
+    assert!(text.contains(marker));
+    std::fs::write(&path, text.replace(marker, "")).unwrap();
+    assert!(Settings::load_or_set_aside(&path).1.is_some());
+    old.assistant.model = crate::assistant_anthropic::DEFAULT_MODEL.into();
+    assert_eq!(Settings::load_from(&path).unwrap(), old);
+}
+
+#[test]
+fn a_file_from_a_newer_lumap_is_not_rewritten_by_the_model_move() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    let text = "from_the_future = 1\n[assistant]\nmodel = \"claude-opus-5-5\"\n\
+                model_default_moved = true\n";
+    std::fs::write(&path, text).unwrap();
+    let (settings, said) = Settings::load_or_set_aside(&path);
+    assert_eq!(settings.assistant.model, "claude-opus-5-5");
+    assert_eq!(said, None);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+}
+
+#[test]
+fn a_file_that_cannot_be_written_still_moves_the_model_and_is_left_alone() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    let text = "[assistant]\nmodel = \"claude-opus-5-5\"\n";
+    std::fs::write(&path, text).unwrap();
+    salvage::hold(&path);
+    let (settings, said) = Settings::load_or_set_aside(&path);
+    assert_eq!(settings.assistant.model, "claude-opus-5-6");
+    assert!(said.is_some());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+}
+
+#[test]
+fn a_damaged_file_moves_the_old_model_and_says_both() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    let text = "osc_port = \"loud\"\n[assistant]\nmodel = \"claude-opus-5-5\"\n";
+    std::fs::write(&path, text).unwrap();
+    let (settings, said) = Settings::load_or_set_aside(&path);
+    let said = said.unwrap();
+    assert_eq!(settings.assistant.model, "claude-opus-5-6");
+    assert!(
+        said.contains("osc_port") && said.contains("claude-opus-5-6"),
+        "{said}"
+    );
+    assert_eq!(Settings::load_or_set_aside(&path), (settings, None));
 }

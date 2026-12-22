@@ -427,24 +427,6 @@ impl Default for AssistantSettings {
     }
 }
 
-impl AssistantSettings {
-    /// Moves settings that still hold the old default model to the current one, once, and
-    /// returns the sentence that tells the person. Any other model is one they chose and is
-    /// kept; so is the old default when it is set again after this has run.
-    pub fn move_old_default_model(&mut self) -> Option<String> {
-        use crate::assistant_anthropic::{DEFAULT_MODEL, OLD_DEFAULT_MODEL};
-        if std::mem::replace(&mut self.model_default_moved, true) || self.model != OLD_DEFAULT_MODEL
-        {
-            return None;
-        }
-        self.model = DEFAULT_MODEL.into();
-        Some(format!(
-            "The Co-Pilot now uses the newer Claude model {DEFAULT_MODEL} instead of \
-             {OLD_DEFAULT_MODEL}. Nothing else in your settings changed."
-        ))
-    }
-}
-
 /// How lumap responds to OS Energy Saver and low laptop/controller batteries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -805,6 +787,8 @@ impl Settings {
         let today = crate::assistant_day::current_epoch_day_or(settings.utc_offset);
         let careful = cautious::after_dropping(&mut settings, &dropped, today);
         let what = Self::dropped_says(&dropped, &careful);
+        let moved = settings.assistant.move_old_default_model();
+        let moved = moved.map(|said| format!(" {said}")).unwrap_or_default();
         let kept = match salvage::set_aside(path, salvage::Aside::Copy) {
             Ok(aside) => {
                 if let Err(e) = settings.save_to(path) {
@@ -818,7 +802,7 @@ impl Settings {
                 " A copy of the old file could not be kept, so lumap leaves it as it is.".into()
             }
         };
-        (settings, Some(format!("{what}{kept}")))
+        (settings, Some(format!("{what}{kept}{moved}")))
     }
 
     /// Reads `path`, trying again for about a second while the system refuses (an antivirus
@@ -927,19 +911,6 @@ impl Settings {
         (settings, Some(said))
     }
 
-    /// Settings just read from `path`, with an untouched old default model moved on. The move
-    /// is saved at once so it happens, and is said, only one time.
-    fn with_current_model(mut settings: Self, path: &Path) -> (Self, Option<String>) {
-        let was_looked_at = settings.assistant.model_default_moved;
-        let said = settings.assistant.move_old_default_model();
-        if !was_looked_at {
-            if let Err(e) = settings.save_to(path) {
-                log::warn!("cannot save settings to {}: {e}", path.display());
-            }
-        }
-        (settings, said)
-    }
-
     /// Loads from a specific file, as it is (nothing is moved on or written).
     pub fn load_from(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
@@ -1007,6 +978,9 @@ pub mod cautious;
 
 #[path = "settings_spend.rs"]
 pub mod spend;
+
+#[path = "settings_model.rs"]
+mod model;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

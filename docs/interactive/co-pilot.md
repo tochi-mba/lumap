@@ -8,8 +8,8 @@ Ask Claude to change the show, and approve each change.
 
 **Lumap Co-Pilot.** *Menu > Lumap Co-Pilot* opens a drawer where Claude reads the show and
 changes it through the same commands as the editor (the `model` in the assistant settings, `claude-opus-5-6` by default; settings that still held the earlier default move to it once and say so).
-Anthropic does not offer that model to accounts with zero data retention; on one of those, set
-`model` to `claude-opus-5-5`, which lumap then keeps.
+Not every account with zero data retention may use that model; if Anthropic refuses it on yours, set
+`model` back to `claude-opus-5-5` after lumap has moved it, and lumap keeps it.
 
 You need an **API key** from Anthropic, the company that makes Claude. An **API** is the door through
 which one program asks another to do something; the key is your password for that door, and what the
