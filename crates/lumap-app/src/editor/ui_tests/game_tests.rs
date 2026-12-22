@@ -5,7 +5,8 @@ use crate::editor::panels::steps::game::{
 };
 use crate::editor::panels::steps::game_dev_ui::{AUTO_SYNC, CLEAR_MONITOR, OSC_MONITOR};
 use crate::editor::panels::steps::game_kit::{
-    role_label, GAME_KIT, KIT_CLOSE, KIT_EXPORT, KIT_HDRP, KIT_TITLE, KIT_TOUCHDESIGNER,
+    role_label, GAME_KIT, KIT_CLOSE, KIT_DEPTH, KIT_EXPORT, KIT_HDRP, KIT_PHOTO, KIT_PHOTO_ASK,
+    KIT_PHOTO_NO, KIT_PHOTO_YES, KIT_TITLE, KIT_TOUCHDESIGNER,
 };
 use crate::editor::panels::steps::locate_ui::{Status, LOCATE};
 use lumap_core::game::GAME_SOURCE_ID;
@@ -112,6 +113,64 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_ki
     assert!(!h.state().editor.project.game.stream_vision);
     click(&mut h, "Fallback to Ambient when game closes");
     assert!(!h.state().editor.project.game.fallback_to_ambient);
+}
+
+#[test]
+fn the_photo_of_the_room_is_asked_about_and_no_leaves_it_out_of_the_kit() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.dialogs = Box::new(FakeDialogs {
+        folder: Some(dir.path().to_path_buf()),
+        ..FakeDialogs::default()
+    });
+    workspace(&mut h, "Interactive");
+    if h.query_by_label(GAME_KIT).is_none() {
+        click(&mut h, DEV_SECTION);
+    }
+
+    // No scan: neither picture can be ticked, and the dialog says why.
+    click(&mut h, GAME_KIT);
+    assert!(h.query_by_label("Scan the room first").is_some());
+    click(&mut h, KIT_PHOTO);
+    click(&mut h, KIT_DEPTH);
+    let packs = h.state().panels.game_kit.unwrap();
+    assert!(!packs.room_photo && !packs.room_depth);
+    click(&mut h, KIT_CLOSE);
+
+    // One camera's scan has a photo and no depth.
+    let scan = lumap_session::scan::leaning_scan("left");
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    settle(&mut h);
+    click(&mut h, GAME_KIT);
+    assert!(h.query_by_label("Scan the room first").is_none());
+    assert!(h
+        .query_by_label_contains("This scan has no depth")
+        .is_some());
+    let packs = h.state().panels.game_kit.unwrap();
+    assert!(!packs.room_photo, "off every time the dialog opens");
+    click(&mut h, KIT_PHOTO);
+    assert!(h.state().panels.game_kit.unwrap().room_photo);
+
+    // Export asks first, with No under the keyboard: nothing is written until it is answered.
+    click(&mut h, KIT_EXPORT);
+    assert!(h.query_by_label(KIT_PHOTO_ASK).is_some());
+    assert!(h.get_by_label(KIT_PHOTO_NO).accesskit_node().is_focused());
+    assert!(!dir.path().join("stage.json").exists());
+    click(&mut h, KIT_PHOTO_NO);
+    assert!(dir.path().join("stage.json").is_file());
+    assert!(!dir.path().join("room.jpg").exists());
+    assert!(h.state().panels.game_kit.is_none());
+
+    // The next time it is off again, and asked again; yes puts it in.
+    click(&mut h, GAME_KIT);
+    assert!(!h.state().panels.game_kit.unwrap().room_photo);
+    click(&mut h, KIT_PHOTO);
+    click(&mut h, KIT_EXPORT);
+    click(&mut h, KIT_PHOTO_YES);
+    assert!(dir.path().join("room.jpg").is_file());
+    assert!(!dir.path().join("depth.png").exists());
 }
 
 #[test]

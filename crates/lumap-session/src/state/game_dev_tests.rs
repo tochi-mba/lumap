@@ -170,6 +170,46 @@ fn export_game_kit_writes_the_kit_and_remembers_the_folder() {
 }
 
 #[test]
+fn a_picture_of_the_room_goes_into_the_kit_only_when_asked_and_the_status_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = Editor::new(demo_project(), None);
+    for o in &mut e.project.outputs {
+        (o.width, o.height) = (160, 90);
+    }
+    let photo = KitPacks {
+        room_photo: true,
+        ..KitPacks::NONE
+    };
+    let err = e.export_game_kit(dir.path(), photo).unwrap_err();
+    assert_eq!(err.to_string(), "Scan the room first");
+
+    e.scans.put(crate::scan::leaning_scan("left"));
+    e.export_game_kit(dir.path(), KitPacks::ALL).unwrap();
+    assert!(!dir.path().join("room.jpg").exists());
+    assert!(!e.status.contains("photo"), "{}", e.status);
+
+    e.export_game_kit(dir.path(), photo).unwrap();
+    assert!(dir.path().join("room.jpg").is_file());
+    assert!(!dir.path().join("depth.png").exists());
+    assert!(
+        e.status.ends_with(", with the room's photo"),
+        "{}",
+        e.status
+    );
+    // One camera saw the room, so there is no depth to give.
+    let depth = KitPacks {
+        room_depth: true,
+        ..KitPacks::NONE
+    };
+    let err = e.export_game_kit(dir.path(), depth).unwrap_err();
+    assert!(err.to_string().contains("second place"), "{err}");
+
+    // A game on a surface of the other projector has no use for this scan.
+    e.project.game.surface_id = Some("wall-right".into());
+    assert!(e.kit_room_scans().is_empty());
+}
+
+#[test]
 fn auto_sync_rewrites_stage_json_only_when_the_room_changes() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = Editor::new(demo_project(), None);

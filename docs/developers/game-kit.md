@@ -20,6 +20,8 @@ The button opens a dialog:
 - **Packs**: *Baked warps for every projector*, *Unity Built-in pipeline*, *Unity URP*,
   *Unity HDRP*, *Godot 4*, *TouchDesigner*. All are ticked to start with. **URP** and **HDRP** are Unity's two newer ways
   of drawing a scene; you chose one, or the built-in one, when you made the Unity project.
+- **A depth picture of the room** and **The photo of the room**: two pictures from the last scan,
+  both off every time the dialog opens. See [The room's own pictures](#the-rooms-own-pictures).
 - **Surface roles**: a *Role of \<surface>* menu for each surface. *Auto (...)* keeps the role
   the surface's name suggests (a surface called `door-left` is a door); any other choice is kept
   with the show (`[game.surface_roles]`), undoes like any edit, and follows a rename. Room
@@ -37,9 +39,33 @@ The button opens a dialog:
 | `touchdesigner/` | `lumap_touchdesigner.py`, a script that builds the network in TouchDesigner and knows this kit's folder: see [TouchDesigner, step by step](touchdesigner.md). |
 | `unreal/` | `LumapStageAdapter.h` (C++ struct helper for `layout_profile` and `spatial_audio`). |
 | `unity/*.cs` | Also includes `LumapSpatialAudio.cs` (maps stage coordinates onto calibrated audio speakers). |
+| `depth.png` | Only when you tick it: how far each thing stands out from the wall. |
+| `room.jpg` | Only when you tick it and say yes: the scan's photo of your room. |
 | `README.md` | What is in the kit, for this room: canvas size, Spout name, ports, each surface's role. |
 
 From the command line: `lumap export-stage <show> --out <folder> --complete`.
+
+The command line never writes the two pictures of the room.
+
+### The room's own pictures
+
+Both are the size of the stage canvas (`canvas_width` by `canvas_height` in `stage.json`), so they
+lie exactly under your game's picture. With one surface chosen for the game, they show that surface
+from corner to corner. They are drawn from the last scan when you export, and auto-sync does not
+draw them again.
+
+- **`depth.png`** is 16-bit grey. The wall is 32768. Brighter is nearer to you, darker is further
+  back than the wall, and 0 (black) means that lumap does not know. One width of that projector's
+  picture is 65534 greys, so `(grey - 32768) / 65534` is how far a thing stands out, as a share of
+  the picture's width. A scan cannot measure metres. lumap measures it at up to 160 by 90 places in
+  each projector's picture, so the edge of a shelf comes out in small steps.
+- **`room.jpg`** is the photo the scan took, seen from the projector. It is black where the camera
+  saw nothing. It is a picture of your home, and anyone you give the kit to can see it, so lumap
+  asks before every export and *Leave it out* is the answer Enter gives. An earlier `room.jpg` in
+  the same folder stays there until you delete it.
+
+Without a scan neither box can be ticked. The depth picture also needs a scan from two places at
+once (a second camera); the dialog says what is missing. Two spots of a walkaround do not count yet.
 
 ## stage.json version 2
 
