@@ -1,7 +1,7 @@
 //! Photographs of a drawn [`Room`]: what each camera pixel sees is worked out once, and every
 //! photo is then a lookup in the picture the projector shows.
 
-use super::room::{Rng, Room};
+use super::room::{Hit, Rng, Room};
 use crate::testroom::{dot, sub, unit};
 use crate::{Gray, Rgba};
 use lumap_core::geom::Vec2;
@@ -117,8 +117,7 @@ impl<'a> Shoot<'a> {
     fn look(&mut self) {
         let room = self.room;
         let (w, h) = room.camera.size;
-        let gaze = sub(room.faces[0].corner, room.projector.at);
-        let square = dot(gaze, room.faces[0].normal).abs();
+        let square = straight(room);
         // What the middle of each pixel sees: a face and whether it is lit.
         let marks: Vec<u32> = (0..w * h)
             .map(|i| {
@@ -149,35 +148,24 @@ impl<'a> Shoot<'a> {
                 let Some(hit) = room.seen(p) else {
                     continue;
                 };
-                let face = &room.faces[hit.face];
-                let way = sub(room.projector.at, hit.at);
-                let far = dot(way, way);
-                let lit = room.lit(&hit);
-                // Full on the wall straight ahead of the projector; less when far or slanting.
-                let direct =
-                    lit.map_or(0.0, |_| dot(unit(way), face.normal) * square * square / far);
-                let from = lit.unwrap_or(Vec2::ZERO);
-                let facing = dot(room.window, face.normal).max(0.0);
-                sigmas.push(room.blur + room.defocus * (far.sqrt() - room.focus_at).abs());
+                let light = arrives(room, square, &hit);
+                let from = light.from.unwrap_or(Vec2::ZERO);
+                sigmas.push(light.sigma);
                 self.samples.push(Sample {
                     pixel,
                     face: hit.face as u32,
                     from: [from.x as f32, from.y as f32],
-                    direct: direct as f32,
-                    ambient: (room.daylight * (0.5 + 0.5 * facing)) as f32,
+                    direct: light.direct as f32,
+                    ambient: light.ambient as f32,
                     soft: 0.0,
                     share: 1.0 / (n * n) as f32,
                 });
             }
         }
-        let least = sigmas.iter().copied().fold(f64::MAX, f64::min);
-        let most = sigmas.iter().copied().fold(least, f64::max);
+        self.blurs = ends(&sigmas);
         for (s, sigma) in self.samples.iter_mut().zip(sigmas) {
-            // Two blurs mixed spread by the mean of their squares.
-            let span = (most * most - least * least).max(1e-12);
-            s.soft = (((sigma * sigma) - least * least) / span) as f32;
+            s.soft = between(self.blurs, sigma);
         }
-        self.blurs = [least, most];
     }
 
     /// The light in every camera pixel, before the exposure, for paint seen as `tone` says.
@@ -290,21 +278,70 @@ impl<'a> Shoot<'a> {
     }
 }
 
+/// What reaches a place in the room.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Arrival {
+    /// The place in the projector's picture that lights it.
+    pub from: Option<Vec2>,
+    /// How much of the projector's light arrives, 0 in a shadow.
+    pub direct: f64,
+    /// How much of the room's.
+    pub ambient: f64,
+    /// How far the projector's picture is blurred there, in its pixels.
+    pub sigma: f64,
+}
+
+/// How far the projector is from the wall, straight ahead.
+pub(super) fn straight(room: &Room) -> f64 {
+    let gaze = sub(room.faces[0].corner, room.projector.at);
+    dot(gaze, room.faces[0].normal).abs()
+}
+
+/// What reaches `hit`, for a projector `square` metres from the wall (see [`straight`]).
+pub(super) fn arrives(room: &Room, square: f64, hit: &Hit) -> Arrival {
+    let face = &room.faces[hit.face];
+    let way = sub(room.projector.at, hit.at);
+    let far = dot(way, way);
+    let from = room.lit(hit);
+    // Full on the wall straight ahead of the projector; less when far or slanting.
+    let direct = from.map_or(0.0, |_| dot(unit(way), face.normal) * square * square / far);
+    let facing = dot(room.window, face.normal).max(0.0);
+    Arrival {
+        from,
+        direct,
+        ambient: room.daylight * (0.5 + 0.5 * facing),
+        sigma: room.blur + room.defocus * (far.sqrt() - room.focus_at).abs(),
+    }
+}
+
+/// The least and the most of some blurs.
+pub(super) fn ends(sigmas: &[f64]) -> [f64; 2] {
+    let least = sigmas.iter().copied().fold(f64::MAX, f64::min);
+    [least, sigmas.iter().copied().fold(least, f64::max)]
+}
+
+/// How much of the larger of two blurs to mix with the smaller for one of `sigma`: two blurs
+/// mixed spread by the mean of their squares.
+pub(super) fn between([least, most]: [f64; 2], sigma: f64) -> f32 {
+    let span = (most * most - least * least).max(1e-12);
+    (((sigma * sigma) - least * least) / span) as f32
+}
+
 /// How bright a paint is to the eye.
-fn luma(p: [f64; 3]) -> f64 {
+pub(super) fn luma(p: [f64; 3]) -> f64 {
     0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
 }
 
 /// A picture of light.
 #[derive(Debug, Clone)]
-struct Plane {
-    width: usize,
-    data: Vec<f32>,
+pub(super) struct Plane {
+    pub width: usize,
+    pub data: Vec<f32>,
 }
 
 impl Plane {
     /// The light at a place, between pixels too; none outside the picture.
-    fn at(&self, p: [f32; 2]) -> f32 {
+    pub fn at(&self, p: [f32; 2]) -> f32 {
         let height = self.data.len() / self.width.max(1);
         let (x, y) = (p[0] - 0.5, p[1] - 0.5);
         let (x0, y0) = (x.floor(), y.floor());
@@ -321,7 +358,7 @@ impl Plane {
     }
 
     /// Blurred by a round spot that spreads by `sigma` pixels.
-    fn blurred(&self, sigma: f64) -> Self {
+    pub fn blurred(&self, sigma: f64) -> Self {
         let weights = spot(sigma);
         if weights.len() < 2 {
             return self.clone();
@@ -364,7 +401,7 @@ impl Plane {
 
 /// The weights of a spot that spreads by `sigma` pixels: `(1 - (d / 3 sigma)^2)^3`, which is
 /// close to a bell curve and needs no `exp`, summed over each pixel.
-fn spot(sigma: f64) -> Vec<f32> {
+pub(super) fn spot(sigma: f64) -> Vec<f32> {
     let reach = 3.0 * sigma;
     let n = (reach - 0.5).ceil().max(0.0) as i32;
     let raw: Vec<f64> = (-n..=n)

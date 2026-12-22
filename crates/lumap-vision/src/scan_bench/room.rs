@@ -19,6 +19,9 @@ pub struct Eye {
     bend: f64,
     /// Its picture, in pixels.
     pub size: (u32, u32),
+    /// The part of the picture that shows the room (left, top, width, height), when black bars
+    /// fill the rest.
+    view: Option<[u32; 4]>,
 }
 
 /// How an [`Eye`]'s picture differs from a plain one.
@@ -73,6 +76,32 @@ impl Eye {
             middle: [w * (0.5 + odd.shift[0]), h * (0.5 + odd.shift[1])],
             bend: odd.bend,
             size,
+            view: None,
+        }
+    }
+
+    /// The part of its picture that shows the room: left, top, width and height.
+    #[must_use]
+    pub fn view(&self) -> [u32; 4] {
+        self.view.unwrap_or([0, 0, self.size.0, self.size.1])
+    }
+
+    /// The same eye with a picture of `size` pixels, of which `view` shows the room as wide as
+    /// before and the rest is black.
+    #[must_use]
+    pub fn resized(&self, size: (u32, u32), view: [u32; 4]) -> Self {
+        let [left, top, wide, high] = view.map(f64::from);
+        let [_, _, old_wide, old_high] = self.view().map(f64::from);
+        let by = wide / old_wide.max(1.0);
+        Self {
+            focal: self.focal.map(|f| f * by),
+            middle: [
+                left + self.middle[0] * by,
+                top + high / 2.0 + (self.middle[1] - old_high / 2.0) * by,
+            ],
+            size,
+            view: (view != [0, 0, size.0, size.1]).then_some(view),
+            ..*self
         }
     }
 
@@ -109,13 +138,14 @@ impl Eye {
         add(add(self.forward, self.right, n[0]), self.up, -n[1])
     }
 
-    /// Whether `p` is inside the picture by `margin` pixels.
+    /// Whether `p` is inside the picture (and not in a black bar) by `margin` pixels.
     #[must_use]
     pub fn holds(&self, p: Vec2, margin: f64) -> bool {
-        p.x >= margin
-            && p.y >= margin
-            && p.x <= f64::from(self.size.0) - margin
-            && p.y <= f64::from(self.size.1) - margin
+        let [left, top, wide, high] = self.view().map(f64::from);
+        p.x >= left + margin
+            && p.y >= top + margin
+            && p.x <= left + wide - margin
+            && p.y <= top + high - margin
     }
 }
 
@@ -354,9 +384,12 @@ impl Room {
         best.map(|b| b.1)
     }
 
-    /// What the camera sees at the place `p` of its picture.
+    /// What the camera sees at the place `p` of its picture: nothing in a black bar.
     #[must_use]
     pub fn seen(&self, p: Vec2) -> Option<Hit> {
+        if self.camera.view.is_some() && !self.camera.holds(p, 0.0) {
+            return None;
+        }
         self.hit(self.camera.at, self.camera.ray(p))
     }
 

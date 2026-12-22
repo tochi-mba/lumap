@@ -107,6 +107,15 @@ Several studies found the same thing from different sides. Each is built once:
   guards only the easy one. Still to build: the faults a video stream adds, bounced light and gloss, more kinds of
   things, the saved baseline CI compares with, and the full-size nightly run. What it does not draw is listed at the
   top of `scan_bench/mod.rs`: a change to one of those cannot be judged by it.
+- **The bench's real cameras** (`scan_bench/real.rs`, `film.rs`): `cargo xtask scan-bench --cameras all` photographs the
+  same rooms at full size as a good webcam, a phone on its side, a phone upright, an action camera, a burnt wall and a
+  dim projector in a lit room. It draws an exposure that follows the picture late, burnt light, a phone's tone curve,
+  JPEG, noise that grows in the dark, a soft lens, black bars, glow, one bounce of light and a date stamp. For each
+  camera the table gives the share of lit places read, the share of those that is fine (a band of 8 projector px or
+  less), the share of readings wrong beyond their band, the faces found, the extras and the corner error. The last line
+  holds the whole table, to lay two runs side by side. `--without jpeg,glow` leaves faults out to see what they cost,
+  and `--photos FOLDER` writes what each camera saw. Judge a change to the scan by this table, not by the simple camera
+  alone. The bench takes every photo once: it does not set the camera, wait, dim the light or repeat a photo.
 
 ## Build order
 

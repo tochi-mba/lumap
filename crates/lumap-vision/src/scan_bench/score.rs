@@ -6,7 +6,7 @@
 //! too, as it would be on the wall.
 
 use super::room::{Eye, Face, Hit, Room};
-use super::{Scanned, Shoot};
+use super::Scanned;
 use crate::features::{point_in_polygon, polygon_area};
 use crate::testroom::{add, sub};
 use lumap_core::geom::Vec2;
@@ -97,7 +97,10 @@ fn middle(points: &[Vec2]) -> Vec2 {
 /// the projector's light. The wall itself is not asked for: it has no sides in view.
 #[must_use]
 pub fn wanted(room: &Room) -> Vec<Wanted> {
-    let picture = f64::from(room.camera.size.0) * f64::from(room.camera.size.1);
+    // Of a wide picture: a phone standing upright sees more wall above and below, and the same
+    // things are asked of it.
+    let [_, _, wide, high] = room.camera.view().map(f64::from);
+    let picture = wide * high.min(wide * 9.0 / 16.0);
     let mut out = Vec::new();
     for (i, face) in room.faces.iter().enumerate().skip(1) {
         let Some(corners) = on_camera(room, face) else {
@@ -291,8 +294,7 @@ pub struct Table {
 
 impl Table {
     /// Adds what `scanned` found in `room`.
-    pub fn add(&mut self, room: &Room, shoot: &Shoot<'_>, scanned: &Scanned) {
-        debug_assert!(std::ptr::eq(room, shoot.room));
+    pub fn add(&mut self, room: &Room, scanned: &Scanned) {
         let wanted = wanted(room);
         let outlines = &scanned.outlines;
         let stands = matched(room, &wanted, outlines);
@@ -413,12 +415,12 @@ fn false_sides(room: &Room, outline: &[Vec2], real: &[[Vec2; 2]]) -> usize {
         .count()
 }
 
-fn share(part: usize, all: usize) -> f64 {
+pub(super) fn share(part: usize, all: usize) -> f64 {
     100.0 * part as f64 / all.max(1) as f64
 }
 
 /// The value `part` of the way through `values` when they are in order.
-fn through(values: impl Iterator<Item = f64>, part: f64) -> Option<f64> {
+pub(super) fn through(values: impl Iterator<Item = f64>, part: f64) -> Option<f64> {
     let mut v: Vec<f64> = values.collect();
     v.sort_unstable_by(f64::total_cmp);
     let last = v.len().checked_sub(1)?;
