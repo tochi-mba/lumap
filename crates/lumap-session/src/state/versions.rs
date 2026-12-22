@@ -8,6 +8,7 @@
 use super::Editor;
 use crate::versions::{self, reader, words, Before, Store, Why, NO_COPY};
 use lumap_core::project::Project;
+use lumap_sources::live_input::camera::CameraBackend;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -175,6 +176,32 @@ impl Editor {
     pub fn as_saved_now(&self) -> Option<Project> {
         let text = self.for_the_file(&self.project).to_toml().ok()?;
         Project::from_toml(&text).ok()
+    }
+
+    /// The newest earlier version of the show at `path`, open as that show and not saved yet, for
+    /// a file that will not open itself; `None` when no version reads. The file is not touched.
+    #[must_use]
+    pub fn open_newest_version(path: &Path, cameras: Arc<dyn CameraBackend>) -> Option<Self> {
+        let (project, when, repaired) = versions::newest_that_reads(path)?;
+        let mut editor = Self::with_cameras(project, Some(path.to_path_buf()), cameras);
+        editor.dirty = true;
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        let mut said = vec![format!(
+            "This is the show as it was {}. {} was not changed: save to put this in its place. \
+             Menu > Earlier versions has the others.",
+            words::in_a_sentence(&when),
+            name.to_string_lossy()
+        )];
+        let no_scan = reader::without_scan(&editor.project, &editor.base_dir());
+        if !no_scan.is_empty() {
+            said.push(no_scan_words(&no_scan));
+        }
+        said.extend(repaired);
+        // What the version turns on that this computer has not agreed to for this show.
+        said.extend(editor.consents.opening.take());
+        said.extend(editor.here_opening());
+        editor.status = said.join(" ");
+        Some(editor)
     }
 
     /// Puts the earlier version in the file `copy`, from `when` in words, in place of the open

@@ -388,7 +388,8 @@ impl LumapApp {
                         true
                     }
                     Err(e) => {
-                        self.panels.error = Some(format!("Playlist could not open {path}: {e}"));
+                        let said = super::opening::said(&p, &e);
+                        self.panels.error = Some(format!("The playlist stopped. {said}"));
                         self.panels.playlist.stop();
                         false
                     }

@@ -58,3 +58,5 @@ Size: one change. A reviewer reads it: it touches how a show starts.
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, a-show-that-will-not-open-says-so): Written 2026-12-22, not built or run: see docs/plans/untested/a-show-that-will-not-open-says-so.md

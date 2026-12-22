@@ -30,6 +30,9 @@ pub const OTHER_FOUND: &str = "Found unsaved work that another lumap window had 
 pub const AUTOSAVE_HELD: &str = "Your changes are not being kept by themselves for now: \
      another lumap window's unsaved work for this show is where they would go. Save to keep them.";
 
+/// What the status line starts with once the autosave on offer has been taken.
+pub const RECOVERED: &str = "recovered autosave; save to keep it";
+
 /// Why the show of a party is not saved over the show that waits behind it.
 pub const NOT_OVER_MINE: &str = "That file is your own show, which waits until the party is over. \
      Save the party's show under another name.";
@@ -588,7 +591,7 @@ impl Editor {
                 // Still the only copy until it is saved, and this editor's from now on.
                 self.autosave_adopted = Some((auto.clone(), autosave::written_by(&auto)));
                 self.autosaved = Some(auto);
-                self.status = "recovered autosave; save to keep it".into();
+                self.status = RECOVERED.into();
                 for more in off.into_iter().chain(self.here_opening()) {
                     self.status = format!("{}. {more}", self.status.trim_end_matches('.'));
                 }

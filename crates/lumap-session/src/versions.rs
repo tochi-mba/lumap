@@ -644,6 +644,25 @@ impl Before {
     }
 }
 
+/// The newest earlier version of the show at `show` that still reads as a show, with when the
+/// show was like that, in words, and what reading it put right: what is left to open when the
+/// show's own file will not. A copy of another show this file held before is never taken for it.
+/// Nothing is written or changed.
+#[must_use]
+pub fn newest_that_reads(show: &Path) -> Option<(Project, String, Vec<String>)> {
+    let store = Store::of(show);
+    let all = store.listed().ok()?;
+    let its = all.iter().filter(|(_, former)| !former);
+    its.map(|(v, _)| v).find_map(|v| {
+        let text = body_of(&v.file).ok()?;
+        let (mut project, repaired) = Project::from_toml_repaired(&text).ok()?;
+        // No copy lumap makes holds any of these; one somebody changed by hand brings none in.
+        project.take_private();
+        let when = words::when(v.at, now_secs(), store.offset(), false);
+        Some((project, when, repaired))
+    })
+}
+
 /// Takes back the copy `file`, made for a save that then failed: the show's file still holds it.
 pub fn take_back(file: &Path) {
     if let Err(e) = delete(file) {

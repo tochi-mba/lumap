@@ -29,6 +29,8 @@ pub struct Actions {
     pub open: bool,
     /// Open this path.
     pub open_path: Option<PathBuf>,
+    /// What was chosen on the card about a show that did not open.
+    pub not_opened: Option<crate::editor::opening::Choice>,
     /// New project.
     pub new: bool,
     /// New project while keeping current projectors, scans, and windows.

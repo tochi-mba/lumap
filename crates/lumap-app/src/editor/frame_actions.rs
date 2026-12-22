@@ -65,6 +65,7 @@ impl LumapApp {
         if actions.new_for_displays {
             self.request(Pending::NewForDisplays);
         }
+        self.not_opened_frame(actions.not_opened);
         if let Some(path) = actions.open_path {
             self.request(if actions.continue_last_night {
                 Pending::ContinueLastNight(path)

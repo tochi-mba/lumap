@@ -40,6 +40,7 @@ mod live_gamepad;
 mod live_hands;
 mod missing_go;
 mod moved;
+mod opening;
 mod outputs;
 mod outputs_paint;
 mod panels;
@@ -146,39 +147,6 @@ fn untitled_show() -> Editor {
     editor
 }
 
-/// The show lumap starts with, with an autosave of it on offer, or with what was open put back
-/// after lumap started itself again.
-fn first_show(launch: &Launch, settings: &Settings) -> anyhow::Result<Editor> {
-    // `lumap show` with no file: the show opened last.
-    let last = launch
-        .show
-        .then(|| settings.existing_recent().into_iter().next());
-    Ok(with_room_file(
-        match launch.project.as_ref().or(last.flatten().as_ref()) {
-            Some(path) => {
-                let mut editor = Editor::open(path)?;
-                if let Some(auto) = crate::autosave::recoverable(path) {
-                    editor.offer_recovery(auto);
-                }
-                if let Some(resumed) = &launch.resumed {
-                    resume(&mut editor, resumed);
-                }
-                editor
-            }
-            None if launch.new_show && launch.resumed.is_none() => {
-                Editor::new(Project::default(), None)
-            }
-            None => {
-                let mut editor = untitled_show();
-                if let Some(resumed) = &launch.resumed {
-                    resume(&mut editor, resumed);
-                }
-                editor
-            }
-        },
-    ))
-}
-
 /// Removes, on a thread, the scans of shows that were never saved and that nobody needs now.
 fn clean_unsaved_scans(settings: &Settings) {
     let shows = crate::autosave::with_autosaves(settings.existing_recent());
@@ -191,15 +159,12 @@ fn clean_unsaved_scans(settings: &Settings) {
 /// Runs the editor until the window closes.
 pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let (settings, settings_trouble) = Settings::load_saying();
-    let editor = first_show(launch, &settings)?;
+    let (editor, not_opened) = opening::first_show(launch, &settings);
     let told = Rc::new(RefCell::new(None));
     let tell = Rc::clone(&told);
     clean_unsaved_scans(&settings);
-    let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
-    launch_for_app.show &= editor.path.is_some();
-    launch_for_app.start_up &= editor.path.is_some();
-    launch_for_app.osc_port = Some(launch.osc_port.unwrap_or(settings.osc_port));
+    let launch_for_app = opening::launch_with(launch, &editor, &settings);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("lumap")
@@ -265,10 +230,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             window_size::fit(cc, app.settings.window);
             app.panels.error = settings_trouble;
             app.live.keep_awake = true;
-            app.panels.home = !launch_for_app.new_show
-                && !launch_for_app.open_show
-                && launch_for_app.project.is_none()
-                && !app.settings.skip_welcome;
+            app.welcome(&launch_for_app, not_opened);
             if launch_for_app.open_show {
                 app.open_dialog();
             }
@@ -322,6 +284,8 @@ pub struct LumapApp {
     window_size: window_size::SizeWatch,
     /// User preferences.
     settings: Settings,
+    /// The show lumap was started with and could not open: the welcome page's card about it.
+    not_opened: Option<opening::NotOpened>,
     /// Set once the user confirmed quitting with unsaved changes.
     close_confirmed: bool,
     /// Files that are being dragged in, pasted or asked about.
@@ -434,6 +398,7 @@ impl LumapApp {
             textures: texture_hold::TextureHold::default(),
             window_size: window_size::SizeWatch::default(),
             settings: Settings::default(),
+            not_opened: None,
             close_confirmed: false,
             files: file_drop::FileDrop::default(),
             started: Instant::now(),
@@ -718,27 +683,7 @@ impl LumapApp {
             Pending::Playlist(entry) => self.play_playlist_from(entry, Instant::now()),
             Pending::FirstLight => self.begin_first_light(),
             Pending::ContinueLastNight(path) => self.continue_last_night(&path),
-            Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
-                Ok(mut e) => {
-                    self.record_ends_with_its_show();
-                    self.reset_placed_check();
-                    e.adopt_services(&mut self.editor);
-                    e.preserve_room_ambient_from(&self.editor);
-                    if let Some(auto) = crate::autosave::recoverable(&path) {
-                        e.recovery = Some(auto);
-                    }
-                    self.editor = e;
-                    self.canvas.reset_view();
-                    self.panels.home = false;
-                    self.set_initial_workspace();
-                    self.note_recent();
-                    true
-                }
-                Err(e) => {
-                    self.panels.error = Some(format!("{}: {e}", path.display()));
-                    false
-                }
-            },
+            Pending::Open(path) => self.open_show(&path),
         }
     }
 

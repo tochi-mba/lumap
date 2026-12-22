@@ -369,3 +369,49 @@ fn a_save_that_works_at_the_second_try_still_leaves_a_copy() {
     assert_eq!(made, Ok(Ok(())));
     assert_eq!(names(&store), ["old"]);
 }
+
+#[test]
+fn the_newest_version_that_reads_is_found_for_a_show_whose_file_will_not_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("gala.lumap.toml");
+    assert!(newest_that_reads(&show).is_none(), "nothing was kept yet");
+    let store = Store::of(&show);
+    let mut old = demo_project();
+    old.name = "Before".into();
+    store
+        .keep_at(&old.to_toml().unwrap(), NOON / 1000, Why::Saved, NOON)
+        .unwrap();
+    // A newer copy that somebody broke is passed over.
+    let broken = store
+        .keep_at(
+            "name = \"Broken\"\n",
+            NOON / 1000 + 60,
+            Why::Saved,
+            NOON + 60_000,
+        )
+        .unwrap()
+        .unwrap();
+    let mark = std::fs::read_to_string(&broken).unwrap();
+    let first = mark.lines().next().unwrap();
+    std::fs::write(&broken, format!("{first}\nthis is [not a show\n")).unwrap();
+    std::fs::write(&show, "this is [not a show").unwrap();
+    let (project, when, repaired) = newest_that_reads(&show).unwrap();
+    assert_eq!(project.name, "Before");
+    assert_eq!(repaired, Vec::<String>::new());
+    let at = NOON / 1000;
+    assert_eq!(when, words::when(at, now_secs(), store.offset(), false));
+    assert_eq!(
+        std::fs::read_to_string(&show).unwrap(),
+        "this is [not a show"
+    );
+    // Once another show is saved over the file, the copies of the first are not this show's.
+    store
+        .keep_at(
+            &old.to_toml().unwrap(),
+            NOON / 1000 + 120,
+            Why::Replaced,
+            NOON + 120_000,
+        )
+        .unwrap();
+    assert!(newest_that_reads(&show).is_none());
+}

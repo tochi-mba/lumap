@@ -32,6 +32,12 @@ and the room comes back on its own:
   controllers run meanwhile.
 - **A watchdog.** If the picture ever stops drawing for 30 seconds lumap starts itself again.
 
+If the show's file will not open after a restart (it is damaged, or its drive is not there),
+lumap still opens, on the welcome page of the laptop's window, and says which file and why,
+with buttons for its autosave and its newest earlier version when it has them. The projectors
+stay dark until a show has opened: see
+[A show will not open](../reference/troubleshooting.md#a-show-will-not-open).
+
 Untick the box to stop it. Windows lists it in Task Manager ▸ Startup apps as *lumap*. The
 installer offers the same, *Start with Windows: go live with the show opened last*, which runs
 `lumap show --start-up` with no file: the show opened most recently. A show already chosen in

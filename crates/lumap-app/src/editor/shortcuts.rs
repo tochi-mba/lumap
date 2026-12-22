@@ -328,7 +328,8 @@ impl LumapApp {
         }
         let modal_open = active_modal.is_some();
         if self.panels.home {
-            if k.escape && !modal_open {
+            // The card about a show that did not open goes first.
+            if k.escape && !modal_open && self.not_opened.take().is_none() {
                 self.editor.exit_tool_stage();
             }
             if !live && !modal_open {

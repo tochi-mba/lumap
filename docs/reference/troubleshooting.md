@@ -373,8 +373,30 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
 
 ### A show will not open
 
-The editor shows the file's name and the reason. *project schema 5 is newer than this build
-supports* means the show was saved by a newer lumap: update lumap.
+lumap says which file, and why, in a sentence. Nothing it offers changes or deletes the file.
+
+- **When lumap was started with the show** (a double-click on the file, or `lumap show`): lumap
+  still opens, on the welcome page, with a card at the top that begins *Could not open*. The
+  card has a button for each thing that is left: *Open the autosave from …* and *Open the
+  earlier version from …* (each only when lumap has one for that file), *Choose another show*
+  and *Start a new show*. What opens from an autosave or an earlier version is not saved yet:
+  the file that would not open stays as it is until you save over it. Nothing goes live and no
+  projector window opens until a show has opened.
+- **When you open it from inside lumap** (the Menu, the recent list, a file dropped on the
+  window, the playlist): a message says the same and what to do next, and the show that was
+  open stays open. To be offered the autosave or an earlier version, close lumap and
+  double-click the file.
+
+What the reasons mean:
+
+- *The file is damaged*: something in it is not written the way lumap writes it. Open the
+  autosave or an earlier version from the card.
+- *The file is not there any more*: it was moved, renamed, or its drive is unplugged. Plug the
+  drive in, or choose **Menu > Open** and find it.
+- *This show was made with a newer lumap*: update lumap.
+
+For an expert, *Details for an expert* on the card (and the end of the message) has the
+parser's own words; the same goes to the log.
 
 1. Run `lumap validate show.lumap.toml` in a terminal: it lists what is wrong, with the line.
 2. A show saved by an older lumap is upgraded when it opens; `lumap migrate show.lumap.toml`
