@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Let your doorbell start a rule, let a rule switch your lights, and decide what a show may call.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Connect your smart home - lumap docs - REX Technologies">
+  <meta property="og:description" content="Let your doorbell start a rule, let a rule switch your lights, and decide what a show may call.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/ambient/smart-home.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/ambient/smart-home.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Connect your smart home - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details open><summary>Ambient</summary><ul>
+            <li><a href="first-evening.html">Make the room look good when nothing is on</a></li>
+            <li><a href="room-switch.html">The ambient scene</a></li>
+            <li><a href="room-behaviors.html">What the room can do by itself</a></li>
+            <li><a href="atmospheres.html">Atmospheres</a></li>
+            <li><a href="pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="day-parts.html">Parts of the day</a></li>
+            <li><a href="last-light.html">Last Light and the night</a></li>
+            <li><a href="sound.html">Ambient sound</a></li>
+            <li><a href="notifications.html">Notifications on the wall</a></li>
+            <li><a href="notice-banner.html">Every banner and glow setting</a></li>
+            <li><a href="room-lamp.html">The room lamp</a></li>
+            <li><a href="controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="automations.html">Automations</a></li>
+            <li><a href="automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="smart-home.html" aria-current="page">Connect your smart home</a></li>
+            <li><a href="presence.html">Presence and the manual override</a></li>
+            <li><a href="position-check.html">If the projector is knocked</a></li>
+            <li><a href="after-a-restart.html">Keep the room running</a></li>
+            <li><a href="power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#let-another-service-start-a-rule">Let another service start a rule</a></li>
+          <li class="level-2"><a href="#let-a-rule-call-your-smart-home">Let a rule call your smart home</a></li>
+          <li class="level-2"><a href="#what-a-show-may-call-from-your-computer">What a show may call from your computer</a></li>
+          <li class="level-2"><a href="#your-access-token-stays-on-this-computer">Your access token stays on this computer</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
+          <li class="level-2"><a href="#how-it-works">How it works</a></li>
+          <li class="level-2"><a href="#related">Related</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Connect your smart home</li></ol></nav>
+<h1 id="connect-your-smart-home">Connect your smart home</h1>
+<p>Let your doorbell start a rule in lumap, let a rule switch your lights, and decide what a show may call.</p>
+<p><strong>Before you start:</strong> open <strong>Perform</strong> and find <strong>Smart Home &amp; Webhooks</strong> in the right panel. lumap has to be on
+the same home network as the thing you connect. For other services to reach lumap, the
+<a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> has to be on: <strong>Copy webhook URL</strong> is there only then.</p>
+<h2 id="let-another-service-start-a-rule">Let another service start a rule <a class="heading-link" href="#let-another-service-start-a-rule" aria-label="Link to: Let another service start a rule"><span aria-hidden="true">#</span></a></h2>
+<p>Home Assistant, a phone shortcut or any service that can call a web address can tell lumap that something
+happened. Such a call is a <strong><a class="term" data-term="webhook" href="automations.html#let-another-service-start-a-rule">webhook</a></strong>.</p>
+<ol>
+<li>Press <strong>+ Add inbound webhook</strong>. lumap makes one with its own secret.</li>
+<li>Press <strong>Copy webhook URL</strong> and paste it into the other service, as an address to POST to.</li>
+<li>Press <strong>Copy secret</strong> and give that to the service too, in the header <code>X-Webhook-Secret</code>.</li>
+<li>In <strong>Ambient</strong>, make a rule whose WHEN is <em>Inbound webhook</em>. See <a class="term" data-term="automation" href="automations.html">Automations</a>.</li>
+</ol>
+<p>When the service calls, the rule runs, and its <a class="term" data-term="live-trace" href="automations.html#the-card">live trace</a> says so.</p>
+<p>To use a secret of your own, type it in <em>Shared secret (kept private)</em>. A webhook with no secret answers
+nobody: its card says <em>No secret: off until you set one</em>.</p>
+<h2 id="let-a-rule-call-your-smart-home">Let a rule call your smart home <a class="heading-link" href="#let-a-rule-call-your-smart-home" aria-label="Link to: Let a rule call your smart home"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Press <strong>+ Add Home Assistant</strong>, or <strong>+ Add webhook</strong> for anything else.</li>
+<li>Fill in its address and, for Home Assistant, an access <a class="term" data-term="token" href="../developers/lab.html">token</a> you made there.</li>
+<li>Press <strong>Test connection</strong>.</li>
+<li>In a rule, press <em>+ Call Home Assistant / Webhook</em> under <strong>THEN DO</strong>.</li>
+</ol>
+<p>Only addresses on your home network work. To reach one outside it, open <em>Advanced network settings</em> and tick
+<em>Allow internet addresses outside my home network</em>. The addresses where cloud computers keep their own secrets are
+blocked either way.</p>
+<h2 id="what-a-show-may-call-from-your-computer">What a show may call from your computer <a class="heading-link" href="#what-a-show-may-call-from-your-computer" aria-label="Link to: What a show may call from your computer"><span aria-hidden="true">#</span></a></h2>
+<p>A show somebody sent you can hold rules and <a class="term" data-term="wall-buttons" href="room-switch.html#room-behaviors">Wall Buttons</a> that call an address on your home network. lumap makes
+none of those calls until you say yes on this computer.</p>
+<ol>
+<li>Open the show. If it wants to call something, a window asks: <em>This show asks for your say</em>.</li>
+<li>Read each call. It says what it does, what it sends, whether your access <a class="term" data-term="token" href="../developers/lab.html">token</a> goes with it, and the
+address.</li>
+<li>Tick the ones you want. Every box starts off.</li>
+<li>Press <strong>Save my choices</strong>. What you left unticked stays off and is not asked again. <strong>Ask me later</strong> keeps
+everything off until you answer.</li>
+</ol>
+<p>A yes counts for that address, that Home Assistant service and exactly that message. If the show later names another,
+lumap asks again.</p>
+<ul>
+<li><strong>A rule that waits:</strong> it says <em>Waiting for you</em> on its card. <strong>Answer now</strong> opens the window. The check before you go
+live has a line for it too.</li>
+<li><strong>To change your mind:</strong> look at <em>What this show may call</em> on the same card, with <strong>Allow</strong> and
+<strong>Stop allowing</strong> for each call.</li>
+<li><strong>An address you type yourself:</strong> that counts as a yes.</li>
+<li><strong>During a show:</strong> lumap never asks. The call is not made, not even later, and the question comes when the
+show is over.</li>
+<li><strong>Only you can say yes.</strong> You have to be at the computer. A phone that moves this computer's pointer can
+only say no.</li>
+</ul>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> if your access token would go to an address outside your home network, the question says that it
+travels unencrypted. Others on the way could read it.</p>
+</div>
+<p>The same window asks about
+<a href="../rig/camera.html#a-camera-at-an-address-waits-for-your-yes">a camera at an address</a>, and about another computer that a show's
+game sends messages to. Those two answers count for every show on this computer. A <a class="term" data-term="widget" href="../design/widgets.html">widget</a>'s
+<em>Allow internet fetch</em> has <a href="../rig/camera.html#agreed-to-on-this-computer-for-this-show">its own tick</a>. Pictures,
+films, songs and folders on another computer or at a web address are never opened.</p>
+<h2 id="your-access-token-stays-on-this-computer">Your access token stays on this computer <a class="heading-link" href="#your-access-token-stays-on-this-computer" aria-label="Link to: Your access token stays on this computer"><span aria-hidden="true">#</span></a></h2>
+<p>The Home Assistant <a class="term" data-term="token" href="../developers/lab.html">token</a> is kept on this computer and never in a show. It belongs to the one address you typed
+it for. <strong>Forget token</strong> removes it. An address that says which home it is, such as your own internet name, is kept
+here too, so you type it again on another computer.</p>
+<p>It is plain text in <code>this-computer.toml</code>, in the settings folder. In the usual folder only your Windows account
+can read it. If you moved that folder, others may be able to, and the card says so.</p>
+<p>A show saved by an older lumap may still hold a token. When you open it, lumap asks whether to keep the token
+on this computer. Tick that if the show is yours. Until you answer, lumap holds the token without using it. It leaves
+the show the next time you save, whatever you answered.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> every copy of that show you already shared still holds the token. Make a new one in Home
+Assistant and delete the old one.</p>
+</div>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Test connection says it failed:</strong> check the address and the <a class="term" data-term="token" href="../developers/lab.html">token</a>, and that both computers are on the same
+network.</li>
+<li><strong>The rule does not run when the service calls:</strong> check that it sends the right secret: a wrong one is refused, and
+only the service hears of it. A <a class="term" data-term="webhook" href="automations.html#let-another-service-start-a-rule">webhook</a> with no secret at all says so in lumap's status line.</li>
+<li><strong>A call is never made:</strong> look for <em>Waiting for you</em> on the rule's card.</li>
+<li><strong>lumap asks the same thing at every start:</strong> it could not write your answers to the settings folder, and
+says so.</li>
+</ul>
+<h2 id="how-it-works">How it works <a class="heading-link" href="#how-it-works" aria-label="Link to: How it works"><span aria-hidden="true">#</span></a></h2>
+<p>The address is <code>POST /api/hook/&lt;id&gt;</code>. The secret can also come as <code>Authorization: Bearer</code> or as <code>?secret=</code>.
+lumap does not follow a redirect: an answer that sends the call elsewhere counts as a failure.
+<code>lumap migrate</code> and <code>lumap import-mapping</code> leave an old <a class="term" data-term="token" href="../developers/lab.html">token</a> out as well. They do not write over a show that
+holds one: give them another file with <code>--out</code>.</p>
+<h2 id="related">Related <a class="heading-link" href="#related" aria-label="Link to: Related"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><a href="automation-recipes.html">Three automations to start with</a></li>
+<li><a href="../interactive/phone-remote.html">The phone remote</a></li>
+</ul>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="automations.html">Automations</a><span>When something happens, do something: rules for the room.</span></li>
+            <li><a href="automation-recipes.html">Three automations to start with</a><span>Flash the wall for the doorbell, dim the room at sunset, wake it when someone walks in.</span></li>
+            <li><a href="../rig/camera.html">The camera</a><span>Choose a camera, turn its picture the right way up, and know where its pictures go.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="automation-undo.html"><span>Previous</span>Automations, tries and Undo</a>
+            <a class="next" rel="next" href="presence.html"><span>Next</span>Presence and the manual override</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/smart-home.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Connect%20your%20smart%20home&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fsmart-home.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

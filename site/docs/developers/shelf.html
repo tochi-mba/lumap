@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Write down a thing for the website's Shelf, and make the page that lists it.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="The Shelf - lumap docs - REX Technologies">
+  <meta property="og:description" content="Write down a thing for the website's Shelf, and make the page that lists it.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/developers/shelf.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/developers/shelf.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>The Shelf - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details open><summary>Developers</summary><ul>
+            <li><a href="game-kit.html">The game kit</a></li>
+            <li><a href="film-kit.html">The film kit</a></li>
+            <li><a href="unity.html">Unity, step by step</a></li>
+            <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="companion.html">The companion API</a></li>
+            <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="mcp.html">MCP</a></li>
+            <li><a href="lab.html">The lab</a></li>
+            <li><a href="logs.html">The logs</a></li>
+            <li><a href="shelf.html" aria-current="page">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#what-is-in-the-folder">What is in the folder</a></li>
+          <li class="level-2"><a href="#thingtoml">thing.toml</a></li>
+          <li class="level-2"><a href="#make-the-page">Make the page</a></li>
+          <li class="level-2"><a href="#indexjson">index.json</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">The Shelf</li></ol></nav>
+<h1 id="the-shelf">The Shelf</h1>
+<p>How a thing gets onto the Shelf, the page of the website where people find things to add to lumap.</p>
+<p><a href="https://tochi-mba.github.io/lumap/shelf/">The Shelf</a> is empty today: this page is the form
+that the first things will take. Each thing is a folder in the repository, <code>shelf/&lt;id&gt;/</code>, and one
+command makes the page from those folders. Nothing runs on a server.</p>
+<h2 id="what-is-in-the-folder">What is in the folder <a class="heading-link" href="#what-is-in-the-folder" aria-label="Link to: What is in the folder"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What is in the folder"><table class="api-table">
+<thead><tr><th scope="col">File</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><td><code>thing.toml</code></td><td>What the thing says about itself</td></tr>
+<tr><td><code>poster.jpg</code></td><td>A still picture, 1280 by 720, at most 80 KB</td></tr>
+<tr><td><code>clip.mp4</code></td><td>A short film without sound, at most 1.5 MB</td></tr>
+<tr><td>the file named by <code>file</code></td><td>What a person gets</td></tr>
+</tbody></table></div>
+<p>The folder's name is the thing's id: lower-case words joined by <code>-</code>. It is in the thing's address,
+so it never changes. Anything else in the folder, such as what the film was made from, is left alone.</p>
+<h2 id="thingtoml">thing.toml <a class="heading-link" href="#thingtoml" aria-label="Link to: thing.toml"><span aria-hidden="true">#</span></a></h2>
+
+<div class="code-block"><button class="copy-button" type="button" data-copy="name = &quot;Paper lanterns&quot;&#10;kind = &quot;room-effect&quot;&#10;line = &quot;Lanterns drift up your wall and gather round a lamp.&quot;&#10;alt = &quot;Paper lanterns rising over a dark wall&quot;&#10;needs = [&quot;lamps&quot;]&#10;heavy = false&#10;flashes = false&#10;made_by = &quot;lumap&quot;&#10;licence = &quot;CC0-1.0&quot;&#10;version = 1&#10;needs_lumap = &quot;0.17.0&quot;&#10;added = &quot;2026-12-22&quot;&#10;file = &quot;paper-lanterns.toml&quot;&#10;sha256 = &quot;&lt;the SHA-256 of that file, 64 letters and digits&gt;&quot;">Copy</button><pre tabindex="0"><code class="language-toml">name = &quot;Paper lanterns&quot;
+kind = &quot;room-effect&quot;
+line = &quot;Lanterns drift up your wall and gather round a lamp.&quot;
+alt = &quot;Paper lanterns rising over a dark wall&quot;
+needs = [&quot;lamps&quot;]
+heavy = false
+flashes = false
+made_by = &quot;lumap&quot;
+licence = &quot;CC0-1.0&quot;
+version = 1
+needs_lumap = &quot;0.17.0&quot;
+added = &quot;2026-12-22&quot;
+file = &quot;paper-lanterns.toml&quot;
+sha256 = &quot;&lt;the SHA-256 of that file, 64 letters and digits&gt;&quot;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: thing.toml"><table class="api-table">
+<thead><tr><th scope="col">Key</th><th scope="col">What it says</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>The name on the card, at most 40 letters</td></tr>
+<tr><td><code>kind</code></td><td><code>look</code>, <code>room-effect</code>, <code>mask</code>, <code>wall-app</code>, <code>game</code>, <code>widget</code>, <code>tool</code>, <code>light</code>, <code>companion</code>, <code>media-treatment</code> or <code>show</code></td></tr>
+<tr><td><code>line</code></td><td>What it is, in one plain line of at most 120 letters</td></tr>
+<tr><td><code>alt</code></td><td>What the still picture shows, for people who cannot see it</td></tr>
+<tr><td><code>needs</code></td><td>Any of <code>camera</code>, <code>scan</code>, <code>lamps</code> and <code>music</code>; an empty list when a projector is enough</td></tr>
+<tr><td><code>heavy</code></td><td><code>true</code> when a slow computer has to run it smaller</td></tr>
+<tr><td><code>flashes</code></td><td><code>true</code> when it flashes; the card then says so and its film plays only when asked</td></tr>
+<tr><td><code>made_by</code></td><td>Who made it</td></tr>
+<tr><td><code>licence</code></td><td><code>CC0-1.0</code>, <code>CC-BY-4.0</code> or <code>PolyForm-Noncommercial-1.0.0</code></td></tr>
+<tr><td><code>version</code></td><td>A whole number: 1, and one more each time the thing changes</td></tr>
+<tr><td><code>needs_lumap</code></td><td>The oldest lumap it works in</td></tr>
+<tr><td><code>added</code></td><td>The day it was first listed</td></tr>
+<tr><td><code>file</code></td><td>The name of the file a person gets, in the same folder</td></tr>
+<tr><td><code>sha256</code></td><td>The checksum of that file</td></tr>
+</tbody></table></div>
+<p>These may be left out:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: thing.toml"><table class="api-table">
+<thead><tr><th scope="col">Key</th><th scope="col">What it says</th></tr></thead>
+<tbody>
+<tr><td><code>words</code></td><td>More words to find it by, as a list; each at most 40 letters</td></tr>
+<tr><td><code>picked</code></td><td><code>true</code> when it goes first under Picked by us</td></tr>
+<tr><td><code>remix</code></td><td><code>true</code> when others may open and change it; the card then links to its folder</td></tr>
+<tr><td><code>[film]</code></td><td>How its still picture and film are made</td></tr>
+</tbody></table></div>
+<p>Every other key has to be there, and a key that is not listed here is refused.</p>
+<h2 id="make-the-page">Make the page <a class="heading-link" href="#make-the-page" aria-label="Link to: Make the page"><span aria-hidden="true">#</span></a></h2>
+<div class="code-block"><button class="copy-button" type="button" data-copy="cargo xtask shelf">Copy</button><pre tabindex="0"><code class="language-sh">cargo xtask shelf</code></pre></div>
+<p>writes everything in <code>site/shelf/</code>; commit it with the thing. <code>cargo xtask check-shelf</code>, which is part
+of <code>cargo xtask ci</code>, fails when the page is out of date, and names everything that is wrong with
+a thing: a missing picture, film or licence, a checksum that does not fit, or a show that does
+not open. It does not look inside the file of any other kind yet, so a person has to.</p>
+<p>The card links to the file on the release with the tag <code>shelf</code> of this repository, under the
+thing's id and version: <code>paper-lanterns-1.toml</code>. Put the file there before the page is published.
+Make that release a pre-release. The website's download button and lumap's updater both take the
+repository's latest release, and that has to stay lumap itself.</p>
+<h2 id="indexjson">index.json <a class="heading-link" href="#indexjson" aria-label="Link to: index.json"><span aria-hidden="true">#</span></a></h2>
+<p><code>https://tochi-mba.github.io/lumap/shelf/index.json</code> is the same list for programs. It has
+<code>version</code>, the version of its shape (1 today), and <code>things</code>, newest first. A thing has the keys of
+<code>thing.toml</code> but <code>alt</code> and <code>[film]</code>, its <code>id</code>, the <code>size</code> of its file in bytes, and <code>poster</code>, <code>clip</code>
+and <code>file</code> as whole addresses. New keys may be added without a new version, so ignore the ones you do
+not know.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="film-kit.html">The film kit</a><span>Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back.</span></li>
+            <li><a href="game-kit.html">The game kit</a><span>Make a game in Unity, Godot or another engine that plays on the room.</span></li>
+            <li><a href="../reference/cli.html">Command line</a><span>Everything lumap does without its window, and the options for starting it.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="logs.html"><span>Previous</span>The logs</a>
+            <a class="next" rel="next" href="../reference/platforms.html"><span>Next</span>Platforms</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/shelf.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20Shelf&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fshelf.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>
