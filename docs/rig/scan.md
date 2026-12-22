@@ -82,10 +82,13 @@ nine seconds. This is the **reveal**:
    wakes there.
 2. A pulse spreads from it through the room. It reaches what stands out from the wall first and
    goes round it, and every real edge lights up as the pulse passes.
-3. Each surface the scan found locks on in turn, nearest first: brackets land on its corners, a
-   line runs round it, a grid lies on it as it really stands, and its name is typed beside it. With
-   no surface found, the longest edges take that part.
-4. Everything flashes once, together, and melts into your show or your ambient scene.
+3. Each surface the scan found locks on in turn, nearest first: light runs to it along the real
+   edges, brackets land on its corners, and lines that follow its depth fill it. A count on the wall
+   goes up with each one, and the largest surfaces show the names you gave them. With no surface
+   found, the longest edges take that part. Meanwhile planes of light cross the room and bend over
+   what stands in it.
+4. The whole room comes alive at once, from your lamps outward, and melts into your show or your
+   ambient scene.
 
 **Your lamps play too.** Each controller you use as a lamp stays dark until the pulse reaches the
 place where it was located. It flares white, taps once, takes the colour of the pulse there, and goes

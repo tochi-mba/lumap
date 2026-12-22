@@ -1,21 +1,21 @@
 //! Draws a moment of the reveal for one projector.
 //!
-//! What every pixel shows depends only on when the pulse met it, so the wave, the cloud and the
-//! edges each read a table made once a frame, and only the pixels that have something on them
-//! cost more than a look-up.
+//! What every pixel shows depends only on when the pulse met it and on where it is in the room
+//! ([`super::space`]), so all of it reads tables made once a frame, and only the pixels that
+//! have something on them cost more than a few look-ups.
 
-use super::lock::{self, Lock};
+use super::ink;
+use super::lock::Lock;
+use super::space::{plane_at, DEEP, STEPS};
 use super::{
-    breath, cover, flash, hue, hue_at, hue_round, ramp, time_of, Part, Score, BREATH, FLASH,
-    LENGTH, LOCK, MELT, PULSE, SPREAD, TICKS, WAKE,
+    breath, cover, flash, hue_at, hue_round, ramp, time_of, woken_at, Part, Score, BREATH, FLASH,
+    LENGTH, MELT, PULSE, SPREAD, TICKS,
 };
 use crate::image::Rgba;
 use crate::paint::light::{self, Bloom, Light};
-use crate::room_fx::fx_kit::{ease_in, ease_out};
+use crate::room_fx::fx_kit::ease_out;
 use lumap_core::geom::Vec2;
 
-/// The colour things lock on in: lumap's own signal.
-const SIGNAL: [f32; 3] = [0.84, 1.0, 0.25];
 /// How wide the front is and how long its body and its afterglow last, in seconds.
 const FRONT: f32 = 0.011;
 const BODY: f32 = 0.085;
@@ -24,23 +24,48 @@ const AFTERGLOW: f32 = 0.5;
 const ECHO: f32 = 0.15;
 const ECHO_WIDTH: f32 = 0.008;
 const ECHOES: u8 = 4;
+/// When the upright plane of light crosses the room, and when the level one comes down.
+const ACROSS: [f32; 2] = [3.3, 4.45];
+const DOWN: [f32; 2] = [4.25, 5.35];
 /// How long a lamp's own ring runs, in seconds.
-const RING: f32 = 1.4;
+pub(super) const RING: f32 = 1.4;
 /// The aurora on a face is worked out on a grid of this many squares each way.
 const AURORA: usize = 24;
+
+/// A colour of a table, premultiplied, 0 to 255.
+type Cell = [u16; 4];
+
+/// What a frame reads for every pixel.
+#[derive(Debug, Clone, Default)]
+struct Tables {
+    /// By when the pulse met it: the pulse, and the net it leaves lit.
+    wave: Vec<Cell>,
+    net: Vec<Cell>,
+    /// By where a plane of light meets it: the plane, and the net it lights.
+    planes: [Vec<Cell>; 2],
+    plane_nets: [Vec<Cell>; 2],
+    /// By how far from the lamps it is: the finish, and the net it wakes.
+    front: Vec<Cell>,
+    front_net: Vec<Cell>,
+    /// How much of what was lit before the finish shows.
+    woken: Vec<f32>,
+    /// Scratch for one kind of thing at a time.
+    met: Vec<Light>,
+    away: Vec<Light>,
+    deep: Vec<Light>,
+}
 
 /// Draws a [`Score`]'s frames, keeping its buffers from one to the next.
 #[derive(Debug, Clone, Default)]
 pub struct Brush {
     light: Rgba,
     bloom: Bloom,
-    wave: Vec<[u8; 4]>,
-    table: Vec<Light>,
-    aurora: Vec<[f32; 4]>,
+    tables: Tables,
+    aurora: Vec<Light>,
 }
 
 /// `exp(-(x / width)^2)`.
-fn bell(x: f32, width: f32) -> f32 {
+pub(super) fn bell(x: f32, width: f32) -> f32 {
     let k = x / width;
     (-k * k).exp()
 }
@@ -54,83 +79,162 @@ fn scaled(a: Light, k: f32) -> Light {
     a.map(|v| v * k)
 }
 
+fn cell(a: Light) -> Cell {
+    a.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u16)
+}
+
+/// Adds `b` to what is in `a`.
+fn pile(a: &mut Cell, b: Cell) {
+    for (a, b) in a.iter_mut().zip(b) {
+        *a += b;
+    }
+}
+
+/// Fills a table: one entry for each of `n` steps.
+fn fill<T>(table: &mut Vec<T>, n: usize, of: impl FnMut(usize) -> T) {
+    table.clear();
+    table.extend((0..n).map(of));
+}
+
+fn share(i: usize) -> f32 {
+    i as f32 / (STEPS - 1) as f32
+}
+
+/// How far along the pulse's way a place met at `met` is, 0 to 1 and a little over.
+fn way(met: f32) -> f32 {
+    (met - PULSE) / (SPREAD - PULSE)
+}
+
 /// What the pulse itself puts on a place it meets at `met`, at `t`.
 fn wave(met: f32, t: f32, calm: bool) -> Light {
     let age = t - met;
     let colour = hue_at(met);
     let mut out = [0.0; 4];
-    // The pulse is met over the furthest place a little later than the clock says it is done.
     if calm {
         if age > -0.3 {
             let level = 0.34 * ramp(-0.3, 0.1, age) * (-age.max(0.0) / 0.7).exp();
             out = light::tint(colour, level, 0.0);
         }
     } else if age > -4.0 * FRONT && age < 3.5 {
-        out = light::tint([0.75, 1.0, 1.0], bell(age, FRONT), 0.85);
+        out = light::tint([0.75, 1.0, 1.0], bell(age, FRONT), 0.9);
         if age > 0.0 {
-            out = sum(out, light::tint(colour, 0.42 * (-age / BODY).exp(), 0.12));
+            out = sum(out, light::tint(colour, 0.5 * (-age / BODY).exp(), 0.15));
             let violet = [0.42, 0.18, 1.0];
-            out = sum(
-                out,
-                light::tint(violet, 0.15 * (-age / AFTERGLOW).exp(), 0.0),
-            );
+            let after = 0.15 * (-age / AFTERGLOW).exp();
+            out = sum(out, light::tint(violet, after, 0.0));
             for k in 1..=ECHOES {
                 let k = f32::from(k);
-                let level = 0.42 * 0.62f32.powf(k - 1.0) * bell(age - k * ECHO, ECHO_WIDTH);
-                out = sum(out, light::tint(colour, level, 0.1));
+                let level = 0.5 * 0.62f32.powf(k - 1.0) * bell(age - k * ECHO, ECHO_WIDTH);
+                out = sum(out, light::tint(colour, level, 0.15));
             }
         }
     }
     out = scaled(out, breath(met, t));
-    let f = (met - PULSE) / (SPREAD - PULSE);
     if (BREATH..FLASH).contains(&t) && !calm {
-        // The breath draws a thin line of light back to where the pulse began.
+        // The breath draws two thin lines of light back to where the pulse began.
         let front = 1.25 * (1.0 - (t - BREATH) / (FLASH - BREATH - 0.06));
-        out = sum(
-            out,
-            light::tint([0.6, 0.9, 1.0], 0.5 * bell(f - front, 0.012), 0.4),
-        );
-    }
-    let since = t - FLASH;
-    if since >= 0.0 {
-        let wash = if calm {
-            0.05 * flash(since, 0.7, 0.8)
-        } else {
-            0.13 * flash(since, 0.04, 0.22)
-        };
-        out = sum(out, light::tint([0.35, 0.3, 1.0], wash, 0.0));
-        if !calm && since < 0.8 {
-            let front = 1.3 * ease_out(since / 0.8);
-            let level = 0.75 * (1.0 - since / 0.8) * bell(f - front, 0.014);
-            out = sum(out, light::tint(hue_round(f * 0.8), level, 0.5));
+        for (lag, level) in [(0.0, 0.85), (0.09, 0.4)] {
+            let k = level * bell(way(met) - front - lag, 0.007);
+            out = sum(out, light::tint([0.5, 0.9, 1.0], k, 0.75));
         }
     }
     if t >= MELT && !calm {
         // The rim of what the show comes through.
         let c = cover(met, t);
         let rim = (4.0 * c * (1.0 - c)).powi(2);
-        out = sum(out, light::tint([0.5, 0.95, 1.0], 0.35 * rim, 0.2));
+        out = sum(out, light::tint([0.5, 0.95, 1.0], rim, 0.7));
     }
     out
 }
 
-/// What an edge the pulse meets at `met` shows at `t`, before its own colour sweep.
+/// What the pulse leaves on the net that hangs in the room.
+fn net(met: f32, t: f32, calm: bool) -> Light {
+    let age = t - met;
+    if age < 0.0 {
+        return [0.0; 4];
+    }
+    let settled = 0.42 * ramp(0.0, if calm { 0.6 } else { 0.05 }, age);
+    let hot = if calm { 0.0 } else { (-age / 0.16).exp() };
+    // Slow swells go on running out along the way the pulse took.
+    let turn = std::f32::consts::TAU * (way(met) * 1.7 - t * 0.6);
+    let swell = if calm {
+        0.0
+    } else {
+        turn.sin().max(0.0).powi(4)
+    };
+    let level = settled + 0.4 * (-age / 0.5).exp() * settled + 0.34 * swell;
+    let ends = if t >= FLASH { 0.55 } else { 1.0 };
+    let lit = light::tint(hue_at(met), level.max(hot), 0.8 * hot);
+    scaled(lit, breath(met, t) * ends)
+}
+
+/// How far a plane of light is on its way through the room, while it is.
+fn passing([from, to]: [f32; 2], t: f32, calm: bool) -> Option<f32> {
+    let on = !calm && (from..to + 0.5).contains(&t);
+    // On past the end, so that what it lit goes out behind it.
+    on.then(|| (t - from) / (to - from))
+}
+
+/// What a plane of light puts on a place `off` behind it (negative: ahead).
+fn plane(off: f32) -> (Light, Light) {
+    let core = light::tint([0.7, 1.0, 1.0], bell(off, 0.0032), 0.9);
+    let side = light::tint([0.1, 0.75, 1.0], 0.36 * bell(off, 0.016), 0.0);
+    let (tail, net) = if off > 0.0 {
+        (0.13 * (-off / 0.10).exp(), (-off / 0.16).exp())
+    } else {
+        (0.0, 0.0)
+    };
+    let tail = light::tint([0.12, 0.45, 1.0], tail, 0.0);
+    let lit = light::tint([0.2, 0.9, 1.0], net, 0.55 * net * net);
+    (sum(core, sum(side, tail)), lit)
+}
+
+/// What the finish puts on a place the share `away` of the way from the lamps, and on the net
+/// there.
+fn finish(away: f32, t: f32, calm: bool) -> (Light, Light) {
+    let since = t - FLASH;
+    let colour = hue_round(away * 0.8 + 0.05 - since * 0.22);
+    if calm {
+        let level = 0.4 * ramp(0.0, 1.0, since);
+        return ([0.0; 4], light::tint(colour, level, 0.0));
+    }
+    let age = t - woken_at(away);
+    if age < -0.08 {
+        return ([0.0; 4], [0.0; 4]);
+    }
+    let mut wall = light::tint([0.8, 1.0, 1.0], bell(age, 0.016), 0.95);
+    let mut on_net = [0.0; 4];
+    if age > 0.0 {
+        let body = 0.36 * (-age / 0.13).exp();
+        wall = sum(wall, light::tint(colour, body, 0.1));
+        for (lag, level) in [(0.13, 0.55), (0.25, 0.32), (0.36, 0.18)] {
+            let k = level * bell(age - lag, 0.012);
+            wall = sum(wall, light::tint(colour, k, 0.3));
+        }
+        let hot = (-age / 0.26).exp();
+        // A second, softer swell goes through the net a second later.
+        let again = 0.5 * bell(age - 1.05, 0.13);
+        let level = (0.4 + 0.6 * (-age / 0.7).exp() + again).min(1.0);
+        on_net = light::tint(colour, level, 0.85 * hot);
+    }
+    (wall, on_net)
+}
+
+/// What an edge the pulse meets at `met` shows at `t`.
 fn edge(met: f32, t: f32, calm: bool) -> Light {
     let age = t - met;
     if age < 0.0 {
         return [0.0; 4];
     }
-    let colour = hue_at(met);
-    let back = 1.0 - 0.45 * ramp(LOCK, LOCK + 0.8, t);
-    let ring = (0.34 + 0.56 * (-age / 0.9).exp()) * back;
-    if calm {
-        return scaled(
-            light::tint(colour, ring * ramp(0.0, 0.5, age), 0.0),
-            breath(met, t),
-        );
-    }
-    let hot = (-age / 0.13).exp();
-    scaled(light::tint(colour, ring.max(hot), hot), breath(met, t))
+    let ring = 0.56 + 0.42 * (-age / 0.9).exp();
+    let (level, hot) = if calm {
+        (ring * ramp(0.0, 0.5, age), 0.0)
+    } else {
+        let hot = (-age / 0.15).exp();
+        (ring.max(hot), hot)
+    };
+    let lit = light::tint(hue_at(met), level, hot.max(0.12));
+    scaled(lit, breath(met, t))
 }
 
 /// What a point of the cloud met at `met` shows at `t`.
@@ -139,70 +243,82 @@ fn dot(met: f32, t: f32, calm: bool) -> Light {
     if age < 0.0 {
         return [0.0; 4];
     }
-    let hot = if calm { 0.0 } else { (-age / 0.12).exp() };
+    let hot = if calm { 0.0 } else { (-age / 0.14).exp() };
     let rise = if calm { ramp(0.0, 0.5, age) } else { 1.0 };
-    let gone = 1.0 - 0.75 * ramp(LOCK + 0.2, LOCK + 1.4, t);
-    let settled = (0.16 + 0.5 * (-age / 1.0).exp()) * rise * gone;
-    scaled(
-        light::tint(hue_at(met), settled.max(hot), hot),
-        breath(met, t),
-    )
+    let settled = (0.5 + 0.4 * (-age / 1.0).exp()) * rise;
+    let lit = light::tint(hue_at(met), settled.max(hot), hot.max(0.2));
+    scaled(lit, breath(met, t))
 }
 
-/// Draws `line` with a core of `width` pixels and a soft side.
-fn stroke(out: &mut Rgba, line: &[Vec2], width: f64, colour: [f32; 3], alpha: f32, white: f32) {
-    if alpha <= 0.004 {
-        return;
+/// The light in the depth of a thing, `deep` pixels inside its rim: contour lines that run
+/// toward you on what stands off the wall, and away into what lies on it.
+fn contour(deep: f32, deepest: f32, raised: bool, t: f32, calm: bool) -> (f32, f32) {
+    let t = if calm { 0.0 } else { t };
+    let (turn, shade) = if raised {
+        (3.4 * (1.0 + deep / 30.0).ln() + t * 0.8, 0.85)
+    } else {
+        let k = (deep / deepest.max(1.0)).min(1.0);
+        (deep / 13.0 - t * 1.1, 1.0 - 0.7 * k)
+    };
+    let off = turn.rem_euclid(1.0) - 0.5;
+    (bell(off, 0.13), shade)
+}
+
+/// The light that runs along a strip, at the share `along` of it.
+fn running(along: f32, t: f32, calm: bool) -> f32 {
+    if calm {
+        return 0.35;
     }
-    let reach = width + 3.0;
-    for (n, pair) in line.windows(2).enumerate() {
-        let (a, b) = (pair[0], pair[1]);
-        // In short pieces, as the box round a long slanting line is mostly empty.
-        let pieces = (a.distance(b) / 48.0).ceil().max(1.0) as u32;
-        for k in 0..pieces {
-            let at = |k: u32| a.lerp(b, f64::from(k) / f64::from(pieces));
-            let last = n + 2 == line.len() && k + 1 == pieces;
-            light::segment(out, at(k), at(k + 1), reach, last, |d, _| {
-                let core = light::disc(d, width / 2.0);
-                let side = 0.3 * light::glow(d, width);
-                light::tint(colour, alpha * core.max(side), white * core)
-            });
+    let turn = (along * 2.0 - t * 0.95).rem_euclid(1.0);
+    0.12 + 0.88 * turn.powi(5)
+}
+
+impl Tables {
+    /// Works out what every pixel of a frame at `t` reads.
+    fn ready(&mut self, t: f32, calm: bool) {
+        fill(&mut self.wave, TICKS, |i| cell(wave(time_of(i), t, calm)));
+        fill(&mut self.net, TICKS, |i| cell(net(time_of(i), t, calm)));
+        for (n, when) in [ACROSS, DOWN].into_iter().enumerate() {
+            let (table, nets) = (&mut self.planes[n], &mut self.plane_nets[n]);
+            table.clear();
+            nets.clear();
+            let Some(k) = passing(when, t, calm) else {
+                continue;
+            };
+            let at = plane_at(k);
+            for i in 0..STEPS {
+                let (wall, net) = plane((at - i as f32) / STEPS as f32);
+                table.push(cell(wall));
+                nets.push(cell(net));
+            }
         }
-    }
-}
-
-/// Draws a circle of `radius` with a line `width` wide.
-fn circle(out: &mut Rgba, at: Vec2, radius: f64, width: f64, colour: [f32; 3], alpha: f32) {
-    if alpha <= 0.004 || radius <= 0.5 {
-        return;
-    }
-    let inner = (radius - 2.5 * width).max(0.0);
-    light::radial_add(out, at, radius + 2.5 * width, |d, _| {
-        if d < inner {
-            return [0.0; 4];
+        self.front.clear();
+        self.front_net.clear();
+        if t >= FLASH {
+            for i in 0..STEPS {
+                let (wall, net) = finish(share(i), t, calm);
+                self.front.push(cell(wall));
+                self.front_net.push(cell(net));
+            }
         }
-        let k = light::glow(d - radius, width);
-        light::tint(colour, alpha * k, 0.3 * k)
-    });
-}
-
-/// A burst of light at a point: a hot core, a soft halo and a thin streak across.
-fn burst(out: &mut Rgba, at: Vec2, scale: f64, colour: [f32; 3], level: f32) {
-    if level <= 0.004 {
-        return;
+        fill(&mut self.woken, STEPS, |i| {
+            if t < FLASH || calm || t >= woken_at(share(i)) {
+                1.0
+            } else {
+                0.14
+            }
+        });
     }
-    light::radial_add(out, at, 44.0 * scale, |d, _| {
-        let core = light::glow(d, 6.0 * scale);
-        let halo = 0.45 * light::glow(d, 20.0 * scale);
-        light::tint(colour, level * core.max(halo), core)
-    });
-    let reach = 130.0 * scale * f64::from(level);
-    let ends = [Vec2::new(-reach, 0.0), Vec2::new(reach, 0.0)].map(|o| at + o);
-    light::segment(out, ends[0], ends[1], 2.5 * scale, true, |d, u| {
-        let along = (1.0 - (2.0 * u - 1.0).abs()) as f32;
-        let k = light::glow(d, 1.1 * scale) * along * along;
-        light::tint(colour, level * 0.8 * k, 0.6)
-    });
+
+    /// How hot the planes of light leave what lies at `across` and `down`.
+    fn plane_heat(&self, part: &Part, i: usize) -> f32 {
+        let on = |n: usize, at: &[u16]| {
+            let table = &self.plane_nets[n];
+            table.get(usize::from(at[i])).map_or(0, |c| c[3])
+        };
+        let most = on(0, &part.space.across).max(on(1, &part.space.down));
+        f32::from(most) / 255.0
+    }
 }
 
 impl Brush {
@@ -219,99 +335,174 @@ impl Brush {
         if !(0.0..LENGTH).contains(&t) || part.met.is_empty() {
             return;
         }
+        let calm = score.calm;
         light::begin(&mut self.light, part.size.0, part.size.1);
-        self.lay_wave(part, t, score.calm);
-        self.lay_dots(part, t, score.calm);
-        self.lay_edges(part, t, score.calm);
+        self.tables.ready(t, calm);
+        self.lay_room(part);
+        self.lay_bodies(part, t, calm);
         for lock in &part.locks {
-            self.lay_face(part, lock, t, score.calm);
+            self.lay_face(part, lock, t, calm);
         }
-        for lock in &part.locks {
-            lay_lock(&mut self.light, part, lock, t, score.calm);
-        }
-        lay_start(&mut self.light, part, t, score.calm);
-        lay_lamps(&mut self.light, part, t, score.calm);
-        self.bloom.finish(&mut self.light, 0.9);
+        self.lay_dots(part, t, calm);
+        self.lay_edges(part, t, calm);
+        ink::lay(&mut self.light, part, t, calm);
+        self.bloom.finish(&mut self.light, 1.25);
         compose(part, &self.light, t, out);
     }
 
-    /// Fills the frame with the pulse.
-    fn lay_wave(&mut self, part: &Part, t: f32, calm: bool) {
-        self.wave.clear();
-        self.wave.extend(
-            (0..TICKS).map(|i| {
-                wave(time_of(i), t, calm).map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)
-            }),
-        );
-        for (px, met) in self.light.data.chunks_exact_mut(4).zip(&part.met) {
-            px.copy_from_slice(&self.wave[usize::from(*met)]);
+    /// Fills the frame with the pulse, the planes, the finish and the net they light.
+    fn lay_room(&mut self, part: &Part) {
+        let Tables {
+            wave,
+            net,
+            planes,
+            plane_nets,
+            front,
+            front_net,
+            woken,
+            ..
+        } = &self.tables;
+        let space = &part.space;
+        for (i, px) in self.light.data.chunks_exact_mut(4).enumerate() {
+            let met = usize::from(part.met[i]);
+            let mut lit = wave[met];
+            let mut on_net: Cell = [0; 4];
+            let knot = space.net[i];
+            if knot > 0 {
+                on_net = net[met];
+            }
+            for (n, at) in [&space.across, &space.down].into_iter().enumerate() {
+                if let Some(plane) = planes[n].get(usize::from(at[i])) {
+                    let nets = plane_nets[n][usize::from(at[i])];
+                    pile(&mut lit, *plane);
+                    pile(&mut on_net, nets);
+                }
+            }
+            let away = usize::from(space.away[i]);
+            if let Some(front) = front.get(away) {
+                let k = (woken[away] * 256.0) as u32;
+                pile(&mut lit, *front);
+                on_net = on_net.map(|v| (u32::from(v) * k / 256) as u16);
+                pile(&mut on_net, front_net[away]);
+            }
+            for (px, (lit, net)) in px.iter_mut().zip(lit.into_iter().zip(on_net)) {
+                let v = u32::from(lit) + u32::from(net.min(255)) * u32::from(knot) / 255;
+                *px = v.min(255) as u8;
+            }
         }
     }
 
-    fn lay_dots(&mut self, part: &Part, t: f32, calm: bool) {
-        self.table.clear();
-        self.table
-            .extend((0..TICKS).map(|i| dot(time_of(i), t, calm)));
-        for d in &part.dots {
-            let lit = self.table[usize::from(d.met)];
+    /// Everything off the wall that no found surface covers: a depth that breathes.
+    fn lay_bodies(&mut self, part: &Part, t: f32, calm: bool) {
+        if part.bodies.is_empty() {
+            return;
+        }
+        fill(&mut self.tables.met, TICKS, |i| {
+            let age = t - time_of(i);
+            let level = 0.55 * ramp(0.05, 0.6, age) * breath(time_of(i), t);
+            light::tint(hue_at(time_of(i)), level, 0.1)
+        });
+        fill(&mut self.tables.deep, STEPS, |i| {
+            let (line, shade) = contour(i as f32 / DEEP, 1.0, true, t, calm);
+            [(0.16 + 0.84 * line) * shade; 4]
+        });
+        let width = part.size.0 as usize;
+        for (i, deep) in &part.bodies {
+            let i = *i as usize;
+            let lit = self.tables.met[usize::from(part.met[i])];
             if lit[3] <= 0.01 {
                 continue;
             }
+            let k = self.tables.deep[usize::from(*deep)][0]
+                * self.tables.woken[usize::from(part.space.away[i])];
+            let (x, y) = ((i % width) as i64, (i / width) as i64);
+            light::add(&mut self.light, x, y, scaled(lit, k));
+        }
+    }
+
+    /// The points that hang in the room. They sway by how near they are, as if you moved.
+    fn lay_dots(&mut self, part: &Part, t: f32, calm: bool) {
+        fill(&mut self.tables.met, TICKS, |i| dot(time_of(i), t, calm));
+        let scale = part.size.1 as f32 / 540.0;
+        let sway = if calm { 0.0 } else { (t * 1.15).sin() * scale };
+        let width = part.size.0 as usize;
+        for d in &part.dots {
+            let lit = self.tables.met[usize::from(d.met)];
+            if lit[3] <= 0.01 {
+                continue;
+            }
+            let i = usize::from(d.y) * width + usize::from(d.x);
             let turn = std::f32::consts::TAU * (d.phase + t * (0.25 + 0.35 * d.phase));
-            let twinkle = if calm { 0.8 } else { 0.72 + 0.28 * turn.sin() };
-            // What stands off the wall is nearer: its points are brighter and bigger.
-            let level = twinkle * (0.6 + 0.8 * d.relief.min(0.8)) * (0.55 + 0.45 * d.phase);
-            let (x, y) = (i64::from(d.x), i64::from(d.y));
+            let twinkle = if calm { 0.8 } else { 0.7 + 0.3 * turn.sin() };
+            let near = d.relief.min(0.8);
+            let level = twinkle * (0.5 + 0.7 * near) * (0.35 + 0.65 * d.phase);
+            let heat = self.tables.plane_heat(part, i);
+            let level = level.max(heat) * self.tables.woken[usize::from(part.space.away[i])];
+            let x = i64::from(d.x) + (sway * (11.0 * near - 3.5)).round() as i64;
+            let y = i64::from(d.y);
             light::add(&mut self.light, x, y, scaled(lit, level.min(1.0)));
-            if d.relief > 0.2 || d.phase > 0.8 {
-                let side = scaled(lit, 0.38 * level.min(1.0));
-                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                    light::add(&mut self.light, x + dx, y + dy, side);
-                }
+            let side = scaled(lit, 0.5 * level.min(1.0));
+            light::add(&mut self.light, x + 1, y, side);
+            light::add(&mut self.light, x, y + 1, side);
+            if near > 0.15 || d.phase > 0.8 {
+                light::add(&mut self.light, x - 1, y, side);
+                light::add(&mut self.light, x, y - 1, side);
             }
         }
     }
 
     fn lay_edges(&mut self, part: &Part, t: f32, calm: bool) {
-        self.table.clear();
-        self.table
-            .extend((0..TICKS).map(|i| edge(time_of(i), t, calm)));
-        let since = t - FLASH;
-        let hot = if calm {
-            0.25 * flash(since, 0.6, 0.6)
-        } else {
-            flash(since, 0.03, 0.17)
-        };
-        let across = 1.0 / part.size.0.max(1) as f32;
+        fill(&mut self.tables.met, TICKS, |i| edge(time_of(i), t, calm));
+        fill(&mut self.tables.away, STEPS, |i| {
+            if t < FLASH {
+                return [0.0; 4];
+            }
+            let away = share(i);
+            let colour = hue_round(away * 0.8 - (t - FLASH) * 0.45);
+            if calm {
+                return light::tint(colour, 0.6 * ramp(0.0, 1.0, t - FLASH), 0.0);
+            }
+            let hot = flash(t - woken_at(away), 0.02, 0.24);
+            light::tint(colour, if hot > 0.0 { hot.max(0.72) } else { 0.0 }, hot)
+        });
+        let width = part.size.0 as usize;
         let rings: Vec<(Vec2, f32, f32)> = part
             .lamps
             .iter()
-            .filter(|(_, met)| !calm && (0.0..RING).contains(&(t - met)))
+            .filter(|(_, met)| !calm && *met > PULSE + 0.05)
+            .filter(|(_, met)| (0.0..RING).contains(&(t - met)))
             .map(|(at, met)| {
                 let (radius, level) = ring_of(t - met, part);
                 (*at, radius as f32, level)
             })
             .collect();
         for px in &part.edges {
-            let mut lit = self.table[usize::from(px.met)];
+            let i = usize::from(px.y) * width + usize::from(px.x);
+            let away = usize::from(part.space.away[i]);
+            let mut lit = scaled(
+                self.tables.met[usize::from(px.met)],
+                self.tables.woken[away],
+            );
             let (x, y) = (f32::from(px.x), f32::from(px.y));
-            if since >= 0.0 {
-                let place = x * across;
-                let colour = hue_round(place * 0.7 + y * across * 0.3 + since * 0.55);
-                let level = 0.42 + 0.25 * (-since / 0.7).exp();
-                lit = light::tint(colour, level.max(hot), hot);
-            } else if !calm && lit[3] > 0.0 {
-                // Light keeps running along the edge that rings.
-                let run = ((x + y * 1.3) * 0.045 - t * 5.0).sin();
-                lit = scaled(lit, 0.84 + 0.16 * run);
+            if t >= FLASH {
+                let woken = self.tables.away[away];
+                lit = if woken[3] > lit[3] { woken } else { lit };
+            }
+            if !calm && lit[3] > 0.0 {
+                // Light keeps running along every edge, and flares where a plane crosses it.
+                let run = ((x + y * 1.3) * 0.045 - t * 6.0).sin().max(0.0).powi(6);
+                lit = sum(
+                    scaled(lit, 0.82),
+                    light::tint([1.0; 3], 0.5 * run * lit[3], 1.0),
+                );
+                let heat = self.tables.plane_heat(part, i).powi(2);
+                lit = sum(lit, light::tint([0.6, 1.0, 1.0], heat, heat));
             }
             for (at, radius, level) in &rings {
                 let off = (x - at.x as f32).hypot(y - at.y as f32) - radius;
                 if off.abs() < 24.0 {
-                    lit = sum(
-                        lit,
-                        light::tint([0.8, 1.0, 1.0], level * bell(off, 9.0), 0.7),
-                    );
+                    let k = level * bell(off, 9.0);
+                    lit = sum(lit, light::tint([0.8, 1.0, 1.0], k, 0.7));
                 }
             }
             if lit[3] > 0.004 {
@@ -321,45 +512,44 @@ impl Brush {
         }
     }
 
-    /// The grid that lies on a locked face, and the slow light that fills it at the finish.
+    /// The depth inside a locked face, and the slow light that fills it at the finish.
     fn lay_face(&mut self, part: &Part, lock: &Lock, t: f32, calm: bool) {
         let age = t - lock.at;
-        if age < 0.2 || lock.face.is_empty() {
+        if age < 0.1 || lock.face.is_empty() {
             return;
         }
-        let wall = lock.line.is_empty();
-        let swept = ramp(0.2, if wall { 1.5 } else { 0.95 }, age) * 1.15;
-        let filled = ramp(FLASH + 0.05, FLASH + 0.6, t) * if wall { 0.6 } else { 1.0 };
+        let deepest = f32::from(lock.deepest) / DEEP;
+        fill(&mut self.tables.deep, STEPS, |i| {
+            let level = if lock.strip {
+                running(share(i), t, calm)
+            } else {
+                let deep = i as f32 / DEEP;
+                let (line, shade) = contour(deep, deepest, lock.raised, t, calm);
+                (0.14 + 0.72 * line) * shade
+            };
+            [level; 4]
+        });
+        let swept = ramp(0.1, 0.75, age) * 1.15;
+        let filled = ramp(FLASH + 0.05, FLASH + 0.7, t);
         if filled > 0.0 {
             self.make_aurora(lock, t);
         }
-        let settle = 1.0 - 0.35 * ramp(1.2, 2.2, age);
         let width = part.size.0 as usize;
         for px in &lock.face {
             let i = px.i as usize;
-            let met = time_of(usize::from(part.met[i]));
             let (u, v) = (f32::from(px.u) / 255.0, f32::from(px.v) / 255.0);
-            // Over a surface the grid runs from its top down, over the wall out from the pulse.
-            let along = if wall {
-                ((met - PULSE) / (SPREAD - PULSE)).clamp(0.0, 1.1)
-            } else {
-                v
-            };
-            if along > swept {
+            if v > swept {
                 continue;
             }
-            let k = breath(met, t);
-            let edge = if calm {
-                0.0
-            } else {
-                bell(along - swept, 0.035)
-            };
-            let colour = hue_at(met);
-            let line = f32::from(px.line) / 255.0;
-            let level = (0.045 + 0.36 * line) * settle + 0.5 * edge;
-            let mut lit = light::tint(colour, level * k * (1.0 - 0.5 * filled), 0.25 * edge);
+            let met = time_of(usize::from(part.met[i]));
+            let away = usize::from(part.space.away[i]);
+            let k = breath(met, t) * self.tables.woken[away];
+            let line = if calm { 0.0 } else { bell(v - swept, 0.035) };
+            let level = self.tables.deep[usize::from(px.deep)][0];
+            let mut lit = light::tint(hue_at(met), (level + 0.8 * line) * k, 0.12 + 0.6 * line);
             if filled > 0.0 {
-                lit = sum(lit, scaled(self.aurora_at(u, v), filled));
+                let glow = scaled(self.aurora_at(u, v), filled * k);
+                lit = sum(scaled(lit, 1.0 - 0.45 * filled), glow);
             }
             if lit[3] > 0.004 {
                 let (x, y) = ((i % width) as i64, (i / width) as i64);
@@ -378,9 +568,9 @@ impl Brush {
                 let fold = (v * 3.4 + t * 0.7 + own).sin();
                 let curtain = 0.5 + 0.5 * (u * 7.0 + 1.5 * fold - t * 0.9 + own).sin();
                 let tone = 0.35 + 0.22 * (u * 2.6 - t * 0.5 + own).sin() + 0.25 * v;
-                let level = 0.10 + 0.42 * curtain * curtain;
+                let level = 0.12 + 0.6 * curtain * curtain;
                 self.aurora
-                    .push(light::tint(hue_round(tone + t * 0.05), level, 0.0));
+                    .push(light::tint(hue_round(tone + t * 0.05), level, 0.1));
             }
         }
     }
@@ -404,158 +594,11 @@ impl Brush {
 }
 
 /// How wide a lamp's own ring is `age` seconds after it was met, in pixels, and how bright.
-fn ring_of(age: f32, part: &Part) -> (f64, f32) {
+pub(super) fn ring_of(age: f32, part: &Part) -> (f64, f32) {
     let k = age / RING;
     let scale = f64::from(part.size.1) / 540.0;
     let radius = (12.0 + 230.0 * f64::from(ease_out(k))) * scale;
-    (radius, 0.85 * (1.0 - k).max(0.0).powf(1.4))
-}
-
-/// A surface locking on: its brackets, the run round its outline and its name.
-fn lay_lock(out: &mut Rgba, part: &Part, lock: &Lock, t: f32, calm: bool) {
-    let age = t - lock.at;
-    if age < 0.0 || lock.line.len() < 2 {
-        return;
-    }
-    let scale = f64::from(part.size.1) / 540.0;
-    let k = breath(part.met_near(lock.middle), t);
-    let finish = if calm {
-        0.0
-    } else {
-        flash(t - FLASH, 0.03, 0.22)
-    };
-    let snap = if calm {
-        0.0
-    } else {
-        flash(age - 0.24, 0.02, 0.16)
-    };
-    let flown = if calm { 1.0 } else { ease_out(age / 0.26) };
-    let there = ramp(0.0, if calm { 0.6 } else { 0.14 }, age);
-    let away = 1.0 + 0.9 * f64::from(1.0 - flown);
-    for bracket in &lock.brackets {
-        let at: Vec<Vec2> = bracket
-            .iter()
-            .map(|p| lock.middle + (*p - lock.middle) * away)
-            .collect();
-        let hot = snap.max(finish);
-        stroke(out, &at, 2.4 * scale, SIGNAL, there * k, hot);
-    }
-    let total = lock::length(&lock.line, lock.closed);
-    let run = f64::from(ramp(0.24, 0.86, age)) * total;
-    let done = lock::part(&lock.line, lock.closed, 0.0, run);
-    let level = (0.42 * k + 0.5 * finish).min(1.0);
-    stroke(out, &done, 1.3 * scale, SIGNAL, level, finish);
-    if !calm && run > 0.0 && run < total {
-        let tail = (total * 0.16).min(120.0 * scale);
-        for n in 0..5u8 {
-            let bit = |n: u8| run - tail + tail * f64::from(n) / 5.0;
-            let from = bit(n).max(0.0);
-            let piece = lock::part(&lock.line, lock.closed, from, bit(n + 1).max(from + 0.1));
-            let level = (f32::from(n) + 1.0) / 5.0;
-            stroke(out, &piece, 2.2 * scale, SIGNAL, level * level, level);
-        }
-    }
-    lay_label(out, lock, age, k);
-}
-
-/// The name of a locked surface, typed out.
-fn lay_label(out: &mut Rgba, lock: &Lock, age: f32, level: f32) {
-    let Some((text, at)) = &lock.label else {
-        return;
-    };
-    let typed = (ramp_even(0.5, 1.0, age) * text.width as f32) as u32;
-    if typed == 0 {
-        return;
-    }
-    let mut put = |x: u32, y: u32, k: f32| {
-        let lit = light::tint(SIGNAL, 0.85 * k * level, 0.35);
-        light::blend(out, at.0 + i64::from(x), at.1 + i64::from(y), lit);
-    };
-    for y in 0..text.height {
-        for x in 0..typed.min(text.width) {
-            let k = f32::from(text.get(x, y)) / 255.0;
-            if k > 0.0 {
-                put(x, y, k);
-            }
-        }
-        if typed < text.width && y > 0 && y + 1 < text.height {
-            put(typed, y, 1.0);
-            put(typed + 1, y, 1.0);
-        }
-    }
-}
-
-/// From 0 to 1 at an even pace.
-fn ramp_even(from: f32, to: f32, t: f32) -> f32 {
-    ((t - from) / (to - from)).clamp(0.0, 1.0)
-}
-
-/// The point of light the pulse starts from: light gathers into it, and it bursts.
-fn lay_start(out: &mut Rgba, part: &Part, t: f32, calm: bool) {
-    let Some(at) = part.from else {
-        return;
-    };
-    let scale = f64::from(part.size.1) / 540.0;
-    let wakes = ramp_even(WAKE, PULSE, t);
-    if t < PULSE && wakes > 0.0 {
-        let level = ease_in(wakes) * 0.7 + 0.3 * wakes;
-        light::radial_add(out, at, 40.0 * scale, |d, _| {
-            let core = light::glow(d, (1.5 + 3.0 * f64::from(level)) * scale);
-            let halo = 0.3 * light::glow(d, 14.0 * scale);
-            light::tint(hue(0.0), level * core.max(halo), core)
-        });
-        if !calm {
-            for lag in [0.0, 0.22] {
-                let k = ramp_even(lag, 1.0, wakes);
-                let radius = f64::from(1.0 - ease_in(k)) * 85.0 * scale;
-                circle(
-                    out,
-                    at,
-                    radius,
-                    1.2 * scale,
-                    hue(0.1),
-                    0.55 * k * (1.0 - k) * 4.0,
-                );
-            }
-        }
-    } else if !calm {
-        burst(out, at, scale * 1.3, hue(0.0), flash(t - PULSE, 0.0, 0.18));
-        burst(out, at, scale * 1.3, hue(0.3), flash(t - FLASH, 0.03, 0.2));
-    }
-}
-
-/// The lamps in the picture: a flare as the pulse meets each and the ring each sends back.
-fn lay_lamps(out: &mut Rgba, part: &Part, t: f32, calm: bool) {
-    let scale = f64::from(part.size.1) / 540.0;
-    for (at, met) in &part.lamps {
-        let age = t - met;
-        if age < 0.0 {
-            continue;
-        }
-        let colour = hue_at(*met);
-        let ends = 1.0 - ramp(MELT, MELT + 0.5, t);
-        let held = if calm { ramp(0.0, 0.6, age) } else { 1.0 };
-        circle(
-            out,
-            *at,
-            13.0 * scale,
-            1.3 * scale,
-            colour,
-            0.6 * held * ends * breath(*met, t),
-        );
-        if calm {
-            continue;
-        }
-        burst(out, *at, scale, colour, flash(age, 0.0, 0.24));
-        burst(out, *at, scale, colour, 0.9 * flash(t - FLASH, 0.03, 0.22));
-        for lag in [0.0, 0.16] {
-            if (lag..RING).contains(&age) {
-                let (radius, level) = ring_of(age - lag, part);
-                let level = level * (1.0 - 1.8 * lag);
-                circle(out, *at, radius, 1.8 * scale, colour, level);
-            }
-        }
-    }
+    (radius, 0.9 * (1.0 - k).max(0.0).powf(1.4))
 }
 
 /// Puts the light over the dark that covers the show, with none near the border of the reach.
@@ -563,18 +606,18 @@ fn compose(part: &Part, lit: &Rgba, t: f32, out: &mut Rgba) {
     let covers: Vec<u32> = (0..TICKS)
         .map(|i| (cover(time_of(i), t) * 255.0 + 0.5) as u32)
         .collect();
-    let dims = if t < MELT { 0 } else { 1 };
+    let melts = t >= MELT;
     let pixels = out.data.chunks_exact_mut(4).zip(lit.data.chunks_exact(4));
     for ((dst, src), (met, keep)) in pixels.zip(part.met.iter().zip(&part.keep)) {
         let covered = covers[usize::from(*met)];
         let mut a = u32::from(src[3]) * u32::from(*keep) / 255;
-        if dims == 1 {
-            // The light goes with the dark it stood on; its rim goes last.
-            a = a * covered.max(1) / 255;
+        if melts {
+            // The light goes with the dark it stood on, its bright rim last.
+            a = a * (2 * covered).min(255) / 255;
         }
         if a > 0 {
-            for c in 0..3 {
-                dst[c] = (u32::from(src[c]) * a / 255) as u8;
+            for (dst, src) in dst.iter_mut().zip(&src[..3]) {
+                *dst = (u32::from(*src) * a / 255) as u8;
             }
         }
         dst[3] = covered.max(a) as u8;

@@ -77,13 +77,11 @@ impl LumapApp {
             .filter(|id| of_scan.as_ref().is_none_or(|ids| ids.contains(id)))
             .filter_map(|id| {
                 let scan = scans.get(id)?;
-                let name = |(i, s): (usize, &lumap_vision::find::Suggestion)| {
-                    let given = scans.found_name(id, i);
-                    given.map_or_else(|| s.label.clone(), str::to_string)
-                };
                 Some(Projector {
                     id: id.clone(),
-                    names: scan.found.iter().enumerate().map(name).collect(),
+                    names: (0..scan.found.len())
+                        .map(|i| scans.found_name(id, i).map(str::to_string))
+                        .collect(),
                     scan,
                 })
             })

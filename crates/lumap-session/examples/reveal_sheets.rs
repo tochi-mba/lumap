@@ -4,8 +4,10 @@
 //!
 //! ```text
 //! cargo run --release -p lumap-session --features test-sandbox --example reveal_sheets -- \
-//!     C:/some/folder [flat depth nothing-found lamps two] [--calm] [--no-film]
+//!     C:/some/folder [flat depth nothing-found lamps two] [--calm] [--no-film] [--quick]
 //! ```
+//!
+//! `--quick` draws sixteen small pictures of each room and no film, and times fewer frames.
 //!
 //! The pictures are the wall as somebody in the room sees it: the light on what the room is
 //! made of, over a dim show it hands over to. Lamps are dots of the light their bars give. The
@@ -32,7 +34,27 @@ const ACROSS: u32 = 4;
 /// The size of one picture in a film and on a sheet.
 const FILM: (u32, u32) = (1280, 720);
 const SMALL: (u32, u32) = (640, 360);
+const QUICK: (u32, u32) = (480, 270);
 const ROOMS: [&str; 5] = ["flat", "depth", "nothing-found", "lamps", "two"];
+
+/// How a room is drawn.
+#[derive(Clone, Copy)]
+struct How {
+    calm: bool,
+    filmed: bool,
+    quick: bool,
+}
+
+/// The moments on a sheet: every [`EVERY`] seconds, or sixteen that show each part once.
+fn moments(quick: bool) -> Vec<f32> {
+    if quick {
+        return vec![
+            0.5, 1.0, 1.6, 2.2, 2.8, 3.4, 3.8, 4.2, 4.6, 5.0, 5.7, 6.1, 6.4, 6.9, 7.6, 8.3,
+        ];
+    }
+    let n = (LENGTH / EVERY).ceil() as u32;
+    (0..n).map(|i| i as f32 * EVERY).collect()
+}
 
 fn seat(number: usize, at: [f64; 2]) -> LampSeat {
     // One past the picture's edge is where only the camera sees it.
@@ -64,14 +86,14 @@ fn plan(stage: &Stage, name: &str, calm: bool) -> (Plan, Vec<[f64; 2]>) {
         "lamps" => vec![[0.13, 0.72], [0.60, 0.44], [0.93, 0.16]],
         _ => Vec::new(),
     };
-    let names = if name == "flat" { 0 } else { 1 };
     let one = |id: &str| Projector {
         id: id.to_string(),
         scan: Arc::clone(&scan),
-        names: ["Cabinet"; 1][..names]
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
+        names: if name == "flat" {
+            Vec::new()
+        } else {
+            vec![Some("Cabinet".to_string())]
+        },
     };
     let ids: &[&str] = if name == "two" {
         &["left", "right"]
@@ -142,11 +164,10 @@ impl Room {
             for x in 0..w {
                 let lit = sample(frame, (x as f32 + 0.5) * kx, (y as f32 + 0.5) * ky);
                 let i = (y * w + x) as usize;
-                let mut seen = [0.0; 3];
-                for c in 0..3 {
+                let mut seen: [f32; 3] = std::array::from_fn(|c| {
                     let light = lit[c].powf(2.2) + self.show[i][c] * (1.0 - lit[3]);
-                    seen[c] = self.albedo[i][c] * (0.004 + light);
-                }
+                    self.albedo[i][c] * (0.004 + light)
+                });
                 for (at, rgb) in lamps {
                     let (dx, dy) = (
                         x as f32 - at[0] as f32 * w as f32,
@@ -157,10 +178,10 @@ impl Room {
                     let k = if d < 0.016 {
                         1.0
                     } else {
-                        0.35 * (-d / 0.05).exp()
+                        0.5 * (-d / 0.06).exp()
                     };
-                    for c in 0..3 {
-                        seen[c] += rgb[c].powf(2.2) * k;
+                    for (seen, own) in seen.iter_mut().zip(rgb) {
+                        *seen += own.powf(2.2) * k;
                     }
                 }
                 out.extend(seen.map(|v| (v.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8));
@@ -193,8 +214,7 @@ fn sample(frame: &Rgba, x: f32, y: f32) -> [f32; 4] {
 }
 
 /// Pictures laid out on a sheet, `ACROSS` in a row.
-fn sheet(pictures: &[Vec<u8>], path: &Path) -> Result<()> {
-    let (w, h) = SMALL;
+fn sheet(pictures: &[Vec<u8>], (w, h): (u32, u32), path: &Path) -> Result<()> {
     let rows = (pictures.len() as u32).div_ceil(ACROSS);
     let mut out = image::RgbImage::from_pixel(ACROSS * w, rows * h, image::Rgb([40; 3]));
     for (n, picture) in (0u32..).zip(pictures) {
@@ -237,7 +257,12 @@ fn film(path: &Path, frames: impl Iterator<Item = Vec<u8>>) -> Result<()> {
 }
 
 #[allow(clippy::print_stdout)]
-fn play(stage: &Stage, name: &str, folder: &Path, calm: bool, filmed: bool) -> Result<()> {
+fn play(stage: &Stage, name: &str, folder: &Path, how: How) -> Result<()> {
+    let How {
+        calm,
+        filmed,
+        quick,
+    } = how;
     let (plan, places) = plan(stage, name, calm);
     let began = Instant::now();
     let score = Score::new(&cast(&plan));
@@ -257,17 +282,19 @@ fn play(stage: &Stage, name: &str, folder: &Path, calm: bool, filmed: bool) -> R
     let mut brush = Brush::default();
     let mut frame = Rgba::default();
     let mut costs = Vec::new();
-    for i in 0..(LENGTH * 60.0) as u32 {
+    let rate = if quick { 10.0 } else { 60.0 };
+    for i in 0..(LENGTH * rate) as u32 {
         let began = Instant::now();
-        brush.paint(&score, 0, i as f32 / 60.0, &mut frame);
+        brush.paint(&score, 0, i as f32 / rate, &mut frame);
         costs.push(began.elapsed().as_secs_f64() * 1e3);
     }
     costs.sort_by(f64::total_cmp);
     println!(
-        "  a frame of {}x{} takes {:.1} ms, 95 in 100 under {:.1} ms, the worst {:.1} ms",
+        "  a frame of {}x{} takes {:.1} ms (the fastest tenth under {:.1} ms), 95 in 100 under {:.1} ms, the worst {:.1} ms",
         frame.width,
         frame.height,
         costs[costs.len() / 2],
+        costs[costs.len() / 10],
         costs[costs.len() * 95 / 100],
         costs[costs.len() - 1]
     );
@@ -287,15 +314,16 @@ fn play(stage: &Stage, name: &str, folder: &Path, calm: bool, filmed: bool) -> R
     };
     for view in 0..plan.projectors.len() {
         let scan = &plan.projectors[view].scan;
-        let room = Room::new(scan, SMALL);
-        let pictures: Vec<Vec<u8>> = (0..(LENGTH / EVERY).ceil() as u32)
-            .map(|i| {
-                let t = i as f32 * EVERY;
+        let small = if quick { QUICK } else { SMALL };
+        let room = Room::new(scan, small);
+        let pictures: Vec<Vec<u8>> = moments(quick)
+            .into_iter()
+            .map(|t| {
                 brush.paint(&score, view, t, &mut frame);
                 room.see(&frame, &lamps(t))
             })
             .collect();
-        sheet(&pictures, &file(view, "-sheet.png"))?;
+        sheet(&pictures, small, &file(view, "-sheet.png"))?;
         if filmed {
             let room = Room::new(scan, FILM);
             let frames = (0..(LENGTH * FPS as f32) as u32 + FPS / 2).map(|i| {
@@ -386,7 +414,7 @@ fn old_frame(scan: &ScanData, places: &[[f64; 2]], t: f32) -> Rgba {
     })
 }
 
-fn old(stage: &Stage, name: &str, folder: &Path) -> Result<()> {
+fn old(stage: &Stage, name: &str, folder: &Path, filmed: bool) -> Result<()> {
     let (plan, places) = plan(stage, name, false);
     let scan = &plan.projectors[0].scan;
     let lamp = |x: f32, t: f32| -> [f32; 3] {
@@ -413,7 +441,11 @@ fn old(stage: &Stage, name: &str, folder: &Path) -> Result<()> {
     };
     let room = Room::new(scan, SMALL);
     let pictures: Vec<_> = (0..9).map(|i| see(&room, i as f32 * EVERY)).collect();
-    sheet(&pictures, &folder.join(format!("today-{name}-sheet.png")))?;
+    let path = folder.join(format!("today-{name}-sheet.png"));
+    sheet(&pictures, SMALL, &path)?;
+    if !filmed {
+        return Ok(());
+    }
     let room = Room::new(scan, FILM);
     film(
         &folder.join(format!("today-{name}.mp4")),
@@ -432,14 +464,20 @@ fn main() -> Result<()> {
     };
     let folder = PathBuf::from(folder);
     std::fs::create_dir_all(&folder)?;
+    let quick = has("--quick");
+    let how = How {
+        calm: has("--calm"),
+        filmed: !quick && !has("--no-film"),
+        quick,
+    };
     let stage = Stage::new();
     for name in ROOMS {
         if asked.is_empty() || asked.iter().any(|a| *a == name) {
             if has("--today") {
-                old(&stage, name, &folder)?;
+                old(&stage, name, &folder, how.filmed)?;
                 continue;
             } // TODAY
-            play(&stage, name, &folder, has("--calm"), !has("--no-film"))?;
+            play(&stage, name, &folder, how)?;
         }
     }
     Ok(())

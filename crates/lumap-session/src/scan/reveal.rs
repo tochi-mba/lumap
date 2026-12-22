@@ -15,6 +15,7 @@ use lumap_core::game::ControllerLocation;
 use lumap_core::geom::{Homography, Vec2};
 use lumap_sources::text_mask;
 use lumap_vision::reveal::{self, Brush, Cast, Found, Kind, Score, Stand, View};
+use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::{homography, Gray, Rgba};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -33,8 +34,6 @@ const FRAME: Duration = Duration::from_micros(16_667);
 /// How far ahead of the wall a lamp is told what to show, in seconds: about what a report to a
 /// controller takes over Bluetooth, on top of a projector's own delay.
 const LAMP_AHEAD: f32 = 0.04;
-/// The size of a name on the wall, as a share of the frame's height.
-const LETTERS: f32 = 0.036;
 
 /// A scanned projector the reveal is to play on.
 #[derive(Debug, Clone)]
@@ -43,8 +42,9 @@ pub struct Projector {
     pub id: String,
     /// Its scan.
     pub scan: Arc<ScanData>,
-    /// What its found surfaces are called, in the scan's order.
-    pub names: Vec<String>,
+    /// The names somebody gave its found surfaces, in the scan's order. The scan's own words
+    /// for them ("Wide panel, left") are for the list on the sheet, not for the wall.
+    pub names: Vec<Option<String>>,
 }
 
 /// A lamp that joins in.
@@ -373,7 +373,8 @@ pub fn cast(plan: &Plan) -> Cast {
             .unwrap_or_else(|| next_to(size, beside));
         beside += f64::from(size.0) / f64::from(size.1);
         views.push(View {
-            fields: Arc::new(fields::compute(&p.scan, size)),
+            // Without the edges the scan itself doubts: a line on a shadow is a wrong line.
+            fields: sure_only(&Arc::new(fields::compute(&p.scan, size)), &p.scan.features),
             to_room,
             found: found(p, size),
         });
@@ -401,6 +402,17 @@ pub fn cast(plan: &Plan) -> Cast {
         lamps: stands,
         from,
         calm: plan.calm,
+        words: Some(words),
+    }
+}
+
+/// A line of text for the wall.
+fn words(text: &str, size: f32) -> Gray {
+    let (width, height, data) = text_mask::letters(text, size.max(9.0));
+    Gray {
+        width,
+        height,
+        data,
     }
 }
 
@@ -414,23 +426,13 @@ fn found(p: &Projector, size: (u32, u32)) -> Vec<Found> {
         .found
         .iter()
         .enumerate()
-        .map(|(i, s)| {
-            let name = p.names.get(i).map_or(s.label.as_str(), String::as_str);
-            let (width, height, data) =
-                text_mask::letters(name, (size.1 as f32 * LETTERS).max(9.0));
-            let label = Gray {
-                width,
-                height,
-                data,
-            };
-            Found {
-                outline: s
-                    .points
-                    .iter()
-                    .map(|p| Vec2::new(p.x * kx, p.y * ky))
-                    .collect(),
-                label: (width > 0).then_some(label),
-            }
+        .map(|(i, s)| Found {
+            outline: s
+                .points
+                .iter()
+                .map(|p| Vec2::new(p.x * kx, p.y * ky))
+                .collect(),
+            name: p.names.get(i).cloned().flatten(),
         })
         .collect()
 }

@@ -64,8 +64,13 @@ fn square(x: f64, y: f64, side: f64) -> Found {
         outline: [(x, y), (x + side, y), (x + side, y + side), (x, y + side)]
             .map(|(x, y)| Vec2::new(x, y))
             .to_vec(),
-        label: Some(Gray::from_fn(30, 8, |_, _| 255)),
+        name: Some("Box".to_string()),
     }
+}
+
+/// Letters as solid blocks, wider the longer the text.
+fn blocks(text: &str, _size: f32) -> Gray {
+    Gray::from_fn(3 * text.len() as u32, 8, |_, _| 255)
 }
 
 /// Three lamps, one of them where the pulse starts, and one nobody has located.
@@ -88,6 +93,7 @@ fn cast() -> Cast {
             Stand::Beyond(Vec2::new(1.9, 0.5)),
         ],
         from: Some(1),
+        words: Some(blocks),
         ..Cast::default()
     }
 }
@@ -132,13 +138,13 @@ fn lamps_and_surfaces_fire_in_the_order_the_pulse_meets_them() {
         "the pulse starts at the one in the hand: {hand}"
     );
     assert!(hand < near && near < far && far < beyond, "{met:?}");
-    assert!(beyond < LOCK + 0.7);
+    assert!(beyond < BREATH - 0.7);
     let locks = score.locks();
     let across: Vec<i64> = locks.iter().map(|l| l.2.x.round() as i64).collect();
     assert_eq!(across, [80, 145, 255], "nearest the start first");
-    assert_eq!(locks[0].1, LOCK);
-    assert!(locks.windows(2).all(|p| p[1].1 - p[0].1 > 0.1));
-    assert!(locks[2].1 + 0.8 < BREATH);
+    assert!(locks[0].1 > PULSE + LOCK_AFTER, "behind the pulse");
+    assert!(locks.windows(2).all(|p| p[1].1 - p[0].1 > LOCK_APART - 0.01));
+    assert!(locks[2].1 <= BREATH - LOCKED_BEFORE + 0.01);
     // Each is told of once, whatever the steps.
     let mut struck = Vec::new();
     let mut locked = 0;
@@ -218,7 +224,10 @@ fn neither_the_wall_nor_a_lamp_flashes_more_than_three_times_a_second() {
             brush.borrow_mut().paint(&score, 0, t, &mut out);
             light(&out)
         };
-        assert!(flashes(wall) <= 1, "calm {calm}");
+        assert!(
+            flashes(wall) <= if calm { 1 } else { 2 },
+            "calm {calm}"
+        );
         for lamp in 0..5 {
             let lit = |t: f32| f64::from(score.lamp(lamp, t).iter().sum::<f32>() / 3.0);
             let most = if calm { 1 } else { 3 };
@@ -256,8 +265,8 @@ fn an_empty_scan_still_plays_and_nothing_is_left_at_the_end() {
         views: vec![view(fields(false, 0, &[]), Vec::new(), 0.0)],
         ..Cast::default()
     });
-    // The wall itself is what locks on: there is nothing to put a bracket on.
-    assert_eq!(score.locks().len(), 1);
+    // Nothing locks on, and the net, the points and the planes carry it.
+    assert!(score.locks().is_empty() && score.parts[0].count.is_empty());
     for t in [1.0, 2.0, 3.0, 4.5, 5.5, 6.75, 7.5] {
         assert!(light(&frame(&score, t)) > 0.002, "dark at {t}");
     }
@@ -285,17 +294,17 @@ fn a_room_with_nothing_found_locks_its_longest_edges() {
         views: vec![view(fields(true, 0, &features), Vec::new(), 0.0)],
         ..Cast::default()
     });
-    // The wall and the long one; the short one is not worth it.
-    assert_eq!(score.locks().len(), 2);
+    // The long one; the short one is not worth it.
+    assert_eq!(score.locks().len(), 1);
 }
 
 #[test]
 fn brackets_come_to_rest_on_the_real_corners() {
     let score = Score::new(&cast());
-    let out = frame(&score, LOCK + 1.2);
+    let out = frame(&score, score.locks()[0].1 + 0.5);
     for (x, y) in [(60, 60), (99, 60), (99, 99), (60, 99)] {
         let px = out.get(x, y);
-        assert!(px[1] > 150 && px[1] > px[2], "{px:?} at {x}, {y}");
+        assert!(px[1] > 150 && px[1] >= px[2], "{px:?} at {x}, {y}");
     }
 }
 
@@ -359,4 +368,78 @@ fn a_part_of_an_outline_goes_round_its_corners() {
     assert_eq!(lock::part(&square[..2], false, 4.0, 40.0).len(), 2);
     assert!(lock::part(&square, true, 5.0, 5.0).is_empty());
     assert!(lock::part(&[Vec2::ZERO; 2], false, 0.0, 5.0).is_empty());
+}
+
+#[test]
+fn the_light_runs_from_one_surface_to_the_next_and_arrives_as_it_locks() {
+    let score = Score::new(&cast());
+    let locks = &score.parts[0].locks;
+    // The first comes from the lamp the pulse started at.
+    assert_eq!(locks[0].path[0], Vec2::new(30.0, 90.0));
+    for lock in locks {
+        let end = *lock.path.last().unwrap();
+        let far = (0..lock.line.len())
+            .map(|i| trace::off_line(end, lock.line[i], lock.line[(i + 1) % lock.line.len()]))
+            .fold(f64::MAX, f64::min);
+        assert!(far < 0.01, "it ends on the outline: {far}");
+        assert!(lock.sets_off < lock.at);
+    }
+}
+
+#[test]
+fn words_are_in_the_light_apart_from_each_other_and_count_up() {
+    let score = Score::new(&cast());
+    let part = &score.parts[0];
+    // One picture for each surface, and all in one place.
+    assert_eq!(part.count.len(), 3);
+    assert!(part.count.iter().all(|(_, at)| *at == part.count[0].1));
+    let mut boxes: Vec<[i64; 4]> = Vec::new();
+    let names = part.locks.iter().filter_map(|l| l.label.as_ref());
+    for (text, (x, y)) in names.chain(part.count.last()) {
+        let own = [
+            *x,
+            *y,
+            x + i64::from(text.width),
+            y + i64::from(text.height),
+        ];
+        assert!(own[0] >= 0 && own[1] >= 0 && own[2] <= 320 && own[3] <= 180);
+        for b in &boxes {
+            let apart = own[0] >= b[2] || b[0] >= own[2] || own[1] >= b[3] || b[1] >= own[3];
+            assert!(apart, "{own:?} on {b:?}");
+        }
+        boxes.push(own);
+    }
+    assert!(boxes.len() > 1, "at least one name and the count");
+    // With no name given there is none on the wall.
+    let mut plain = cast();
+    for found in &mut plain.views[0].found {
+        found.name = None;
+    }
+    let score = Score::new(&plain);
+    assert!(score.parts[0].locks.iter().all(|l| l.label.is_none()));
+}
+
+#[test]
+fn the_finish_goes_outward_from_the_lamps() {
+    let score = Score::new(&cast());
+    let away = |x: usize, y: usize| score.parts[0].space.away[y * SIZE.0 as usize + x];
+    assert!(away(30, 90) < 20, "at a lamp: {}", away(30, 90));
+    assert!(away(30, 90) < away(60, 120) && away(60, 120) < away(100, 170));
+}
+
+#[test]
+fn a_ledge_gives_one_clean_line_and_its_shadow_none() {
+    let line = |id: &str, y: f64| {
+        let ends = [(0.62, y), (0.79, y), (0.79, y + 0.01), (0.62, y + 0.01)];
+        RoomFeature::from_outline(
+            id,
+            FeatureKind::Ledge,
+            ends.map(|(x, y)| Vec2::new(x, y)).to_vec(),
+        )
+    };
+    // The top of the box, the same again, and a line a little under it on its flat front.
+    let features = [line("a", 0.333), line("b", 0.338), line("c", 0.42)];
+    let traced = trace::edges(&view(fields(true, 0, &features), Vec::new(), 0.0));
+    let level = traced.lines.iter().filter(|[a, b]| (a.y - b.y).abs() < 2.0);
+    assert_eq!(level.count(), 1, "{:?}", traced.lines);
 }

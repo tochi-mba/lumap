@@ -4,8 +4,10 @@
 //!
 //! [`Score::new`] works out once what happens when: a pulse starts at a point (a controller
 //! that was located, else the middle of the light) and spreads through the room ([`wave`]), and
-//! everything it meets has the time it meets it. The found surfaces then lock on one after
-//! another, nearest first, the whole room breathes in, flashes once and hands over to the show.
+//! everything it meets has the time it meets it. The found surfaces lock on behind it, nearest
+//! first, light running from one to the next; planes of light cross the room and bend over what
+//! stands in it ([`space`]); the room breathes in, comes alive all at once from the lamps
+//! outward, and hands over to the show.
 //! [`Brush::paint`] draws any moment of it for one projector, and [`Score::lamp`] says what a
 //! controller's light bar shows then. Several projectors are several [`View`]s of one score:
 //! one pulse and one clock.
@@ -15,8 +17,11 @@
 //!
 //! Another reveal is another [`Kind`]: what a score is asked for stays the same.
 
+mod ink;
 mod lock;
 mod paint;
+mod space;
+mod trace;
 mod wave;
 
 #[cfg(test)]
@@ -27,8 +32,9 @@ pub use paint::Brush;
 use crate::image::Gray;
 use crate::paint::light::{self, smoothstep};
 use crate::room_fields::{Field, RoomFields};
-use lock::Lock;
+use lock::{Label, Lock};
 use lumap_core::geom::{Homography, Vec2};
+use space::Space;
 use std::sync::Arc;
 
 /// How long the reveal takes, in seconds.
@@ -38,19 +44,21 @@ pub const WAKE: f32 = 0.12;
 /// The pulse leaves it.
 pub const PULSE: f32 = 0.6;
 /// The pulse has met the furthest thing in the light.
-pub const SPREAD: f32 = 3.6;
-/// The first surface locks on; the last one has locked by [`BREATH`].
-pub const LOCK: f32 = 3.6;
-/// The room breathes in.
-pub const BREATH: f32 = 6.0;
-/// The one flash, through every edge and every lamp at the same instant.
-pub const FLASH: f32 = 6.7;
+pub const SPREAD: f32 = 3.5;
+/// The room breathes in; the last surface has locked on by then.
+pub const BREATH: f32 = 5.4;
+/// The one flash: every lamp at the same instant, and the room outward from them.
+pub const FLASH: f32 = 6.0;
 /// The show starts coming through.
-pub const MELT: f32 = 8.0;
+pub const MELT: f32 = 7.9;
 
-/// The time between two surfaces locking on, at most and all together.
-const LOCK_APART: f32 = 0.36;
-const LOCKS_WITHIN: f32 = 1.55;
+/// How long after the pulse met it a surface locks on, and the least time between two.
+const LOCK_AFTER: f32 = 0.3;
+const LOCK_APART: f32 = 0.26;
+/// The last surface locks on this long before the room breathes in.
+const LOCKED_BEFORE: f32 = 0.7;
+/// How long the finish takes from the lamps to the furthest corner.
+const OUTWARD: f32 = 0.75;
 /// The pulse sets off fast and settles: a share `d` of the way takes `d` to this power.
 const SLOWING: f32 = 0.88;
 /// The furthest past the picture a lamp's place still counts, as a share of the pulse's way.
@@ -73,9 +81,12 @@ pub enum Kind {
 pub struct Found {
     /// Its outline.
     pub outline: Vec<Vec2>,
-    /// Its name, drawn: how much of each pixel the letters cover.
-    pub label: Option<Gray>,
+    /// What it is called; `None` where nobody would call it anything.
+    pub name: Option<String>,
 }
+
+/// Draws a line of text this many pixels high: how much of each pixel the letters cover.
+pub type Words = fn(&str, f32) -> Gray;
 
 /// One projector's picture of the room.
 #[derive(Debug, Clone)]
@@ -112,6 +123,8 @@ pub struct Cast {
     pub from: Option<usize>,
     /// Without flashes and without anything flying about, for people who asked for less motion.
     pub calm: bool,
+    /// What draws the words on the wall; without it there are none.
+    pub words: Option<Words>,
 }
 
 /// A pixel of an edge the scan found.
@@ -156,6 +169,16 @@ struct Part {
     /// How much light each pixel may take, 0 to 255: none near the border of the light.
     keep: Vec<u8>,
     edges: Vec<EdgePx>,
+    /// The straight edges that are no part of a found surface, longest first.
+    lines: Vec<[Vec2; 2]>,
+    /// The room as a space.
+    space: Space,
+    /// Things off the wall that no found surface covers: which pixels, and how deep inside.
+    bodies: Vec<(u32, u16)>,
+    /// The pixels words keep off.
+    busy: Vec<bool>,
+    /// The count of what was found, a picture for each step.
+    count: Vec<Label>,
     dots: Vec<Dot>,
     locks: Vec<Lock>,
     /// Where the pulse starts, when that is in or near this picture.
@@ -231,11 +254,16 @@ fn breath(met: f32, t: f32) -> f32 {
 }
 
 /// How much of the show is covered at `t` where the pulse was met at `met`: the show comes
-/// through where the pulse began first, and spreads.
+/// through where the pulse began first, and spreads behind a bright rim.
 fn cover(met: f32, t: f32) -> f32 {
     let f = ((met - PULSE) / (SPREAD - PULSE)).clamp(0.0, BEYOND);
-    let opens = MELT + 0.42 * f;
-    ramp(0.0, 0.35, t) * (1.0 - ramp(opens, opens + 0.45, t))
+    let opens = MELT + 0.8 * f;
+    ramp(0.0, 0.35, t) * (1.0 - ramp(opens, opens + 0.1, t))
+}
+
+/// When the finish reaches a place that is the share `away` of the way from the lamps.
+fn woken_at(away: f32) -> f32 {
+    FLASH + OUTWARD * away.clamp(0.0, 1.0).powf(0.9)
 }
 
 /// How bright a flash that began `since` seconds ago is.
@@ -268,7 +296,7 @@ fn middle_of(view: &View) -> Vec2 {
     }
 }
 
-/// How much light each pixel may take.
+/// How much light each pixel may take: 0 to 255.
 fn keep_of(fields: &RoomFields) -> Vec<u8> {
     let n = fields.width as usize * fields.height as usize;
     let or_one = |f: &Field, i: usize| f.data.get(i).copied().unwrap_or(1.0);
@@ -280,22 +308,17 @@ fn keep_of(fields: &RoomFields) -> Vec<u8> {
         .collect()
 }
 
-fn edges_of(fields: &RoomFields, met: &[u16], keep: &[u8]) -> Vec<EdgePx> {
-    let w = fields.width.max(1);
+fn edges_of(cover: &[u8], width: u32, met: &[u16], keep: &[u8]) -> Vec<EdgePx> {
+    let w = width.max(1);
     met.iter()
-        .zip(keep)
+        .zip(keep.iter().zip(cover))
         .enumerate()
-        .filter(|(_, (_, keep))| **keep > 0)
-        .filter_map(|(i, (met, _))| {
-            let near = fields.edge_dt.data.get(i).copied().unwrap_or(f32::MAX);
-            let step = fields.steps_proj.data.get(i).copied().unwrap_or(0.0);
-            let level = (1.5 - near).max(step * 0.7).clamp(0.0, 1.0);
-            (level > 0.02).then_some(EdgePx {
-                x: (i as u32 % w) as u16,
-                y: (i as u32 / w) as u16,
-                met: *met,
-                level,
-            })
+        .filter(|(_, (_, (keep, cover)))| **keep > 0 && **cover > 4)
+        .map(|(i, (met, (_, cover)))| EdgePx {
+            x: (i as u32 % w) as u16,
+            y: (i as u32 / w) as u16,
+            met: *met,
+            level: f32::from(*cover) / 255.0,
         })
         .collect()
 }
@@ -310,8 +333,8 @@ fn grain(x: u32, y: u32, k: u32) -> f32 {
 }
 
 /// The point cloud: one point in every cell, more of them on what stands off the wall.
-fn dots_of(fields: &RoomFields, met: &[u16], keep: &[u8]) -> Vec<Dot> {
-    const APART: u32 = 7;
+fn dots_of(fields: &RoomFields, relief: &Field, met: &[u16], keep: &[u8]) -> Vec<Dot> {
+    const APART: u32 = 11;
     let (w, h) = (fields.width, fields.height);
     let mut out = Vec::new();
     for cy in 0..h / APART {
@@ -322,7 +345,7 @@ fn dots_of(fields: &RoomFields, met: &[u16], keep: &[u8]) -> Vec<Dot> {
                 };
                 let (x, y) = (at(cx, 1), at(cy, 2));
                 let i = y * w as usize + x;
-                let relief = fields.relief.data.get(i).copied().unwrap_or(0.0);
+                let relief = relief.data.get(i).copied().unwrap_or(0.0);
                 if keep[i] == 0 || (k == 1 && relief < 0.12) {
                     continue;
                 }
@@ -381,7 +404,17 @@ impl Score {
             .zip(&ways)
             .map(|(view, way)| Part::of(view, way, furthest, start))
             .collect();
-        lock_in_turn(&cast.views, &mut parts);
+        // The finish starts from every lamp that has a place, and from where the pulse did.
+        let mut sources: Vec<Vec2> = cast.lamps.iter().filter_map(place).collect();
+        sources.push(start);
+        sources.retain(|p| p.is_finite());
+        let reach = cast.views.iter().map(|v| space::reach_of(v, &sources));
+        let reach = reach.fold(0.0, f32::max);
+        for (view, part) in cast.views.iter().zip(&mut parts) {
+            let relief = space::smooth(&view.fields);
+            part.space = Space::of(view, &relief, &sources, reach);
+        }
+        lock_in_turn(cast, &mut parts);
         let lamps = cast
             .lamps
             .iter()
@@ -472,7 +505,12 @@ impl Score {
             };
             return hue(0.0).map(|c| c * wakes);
         }
-        let burst = if self.calm { 0.0 } else { (-age / 0.2).exp() };
+        // Held a moment at full, so that a light bar told twenty times a second shows it.
+        let burst = if self.calm {
+            0.0
+        } else {
+            (-(age - 0.12).max(0.0) / 0.22).exp()
+        };
         let rise = if self.calm { ramp(0.0, 0.6, age) } else { 1.0 };
         let near: f32 = lamp
             .flickers
@@ -491,7 +529,7 @@ impl Score {
         if self.calm {
             0.3 * flash(since, 0.6, 0.6)
         } else {
-            flash(since, 0.03, 0.2)
+            flash((since - 0.12).max(since.min(0.03)), 0.03, 0.22)
         }
     }
 
@@ -532,6 +570,13 @@ impl Part {
             .map(|d| tick_of(met_at(d / furthest)))
             .collect();
         let keep = keep_of(fields);
+        let relief = space::smooth(fields);
+        let traced = trace::edges(view);
+        let edges = edges_of(&traced.cover, fields.width, &met, &keep);
+        let mut busy = vec![false; met.len()];
+        for e in &edges {
+            busy[usize::from(e.y) * fields.width as usize + usize::from(e.x)] = true;
+        }
         let near = |p: &Vec2| {
             let edge = f64::from(fields.height) * 0.3;
             (-edge..f64::from(fields.width) + edge).contains(&p.x)
@@ -539,8 +584,13 @@ impl Part {
         };
         Self {
             size: (fields.width, fields.height),
-            edges: edges_of(fields, &met, &keep),
-            dots: dots_of(fields, &met, &keep),
+            edges,
+            lines: traced.lines,
+            space: Space::default(),
+            bodies: Vec::new(),
+            busy,
+            count: Vec::new(),
+            dots: dots_of(fields, &relief, &met, &keep),
             met,
             keep,
             locks: Vec::new(),
@@ -559,22 +609,22 @@ impl Part {
 }
 
 /// Chooses what locks on and when: the found surfaces of every view, nearest along the pulse
-/// first. With none found, the wall itself and then its longest edges.
-fn lock_in_turn(views: &[View], parts: &mut [Part]) {
+/// first. With none found, the longest edges.
+fn choose(views: &[View], parts: &[Part]) -> Vec<(usize, f32, Lock)> {
     let mut turns: Vec<(usize, f32, Lock)> = Vec::new();
-    for (v, (view, part)) in views.iter().zip(parts.iter()).enumerate() {
+    for (v, (view, part)) in views.iter().zip(parts).enumerate() {
         for lock in lock::surfaces(view) {
             turns.push((v, part.met_near(lock.middle), lock));
         }
     }
     if turns.is_empty() {
-        for (v, (view, part)) in views.iter().zip(parts.iter()).enumerate() {
-            turns.push((v, 0.0, lock::wall(view)));
-            for lock in lock::edges(view) {
+        for (v, (view, part)) in views.iter().zip(parts).enumerate() {
+            for lock in lock::edges(part, view) {
                 turns.push((v, part.met_near(lock.middle), lock));
             }
         }
-    } else if turns.len() > lock::MOST {
+    }
+    if turns.len() > lock::MOST {
         // The best of every view, in the order each scan ranked them.
         let mut rank = vec![0usize; views.len()];
         let mut ranked: Vec<_> = turns
@@ -590,14 +640,61 @@ fn lock_in_turn(views: &[View], parts: &mut [Part]) {
         turns = ranked.into_iter().map(|(_, turn)| turn).collect();
     }
     turns.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let gaps = turns.len().saturating_sub(1).max(1) as f32;
-    let apart = LOCK_APART.min(LOCKS_WITHIN / gaps);
-    for (n, (view, _, mut lock)) in turns.into_iter().enumerate() {
-        lock.at = LOCK + n as f32 * apart;
+    turns
+}
+
+/// Gives everything that locks on its time, its depth, the way the light takes to it and its
+/// name.
+fn lock_in_turn(cast: &Cast, parts: &mut [Part]) {
+    let turns = choose(&cast.views, parts);
+    let found = turns.iter().any(|t| t.2.closed);
+    let mut left = turns.len();
+    let mut last = 0.0f32;
+    for (view, met, mut lock) in turns {
+        left -= 1;
+        // Late enough to follow the pulse, early enough for those still to come.
+        let latest = BREATH - LOCKED_BEFORE - left as f32 * LOCK_APART;
+        lock.at = (met + LOCK_AFTER).max(last + LOCK_APART).min(latest);
+        last = lock.at;
         parts[view].locks.push(lock);
     }
-    for part in parts {
-        lock::give_faces(&mut part.locks, part.size);
+    for (view, part) in cast.views.iter().zip(parts) {
+        let fields = &view.fields;
+        let relief = space::smooth(fields);
+        let mut taken = vec![false; part.met.len()];
+        lock::give_faces(&mut part.locks, part.size, &mut taken);
+        for lock in &mut part.locks {
+            let sum: f32 = lock.face.iter().map(|p| relief.data[p.i as usize]).sum();
+            lock.raised = sum / lock.face.len().max(1) as f32 > 0.08;
+        }
+        lock::join(&mut part.locks, part.from);
+        let mut before = PULSE - 0.05;
+        for lock in &mut part.locks {
+            lock.sets_off = (before + 0.05).max(lock.at - 0.6).min(lock.at - 0.1);
+            before = lock.at;
+        }
+        for (i, deep) in space::bodies(fields, &relief).into_iter().enumerate() {
+            if deep > 0 && !taken[i] && part.keep[i] > 0 {
+                part.bodies.push((i as u32, deep));
+            }
+        }
+        for (i, taken) in taken.iter().enumerate() {
+            if *taken {
+                // Inside a face its own depth is what shows.
+                part.space.net[i] /= 4;
+                part.busy[i] = true;
+            }
+        }
+        if let Some(words) = cast.words {
+            let mut boxes = Vec::new();
+            lock::name(part, words, &mut boxes);
+            let total = if found {
+                view.found.len()
+            } else {
+                part.lines.len()
+            };
+            part.count = lock::count(part, words, found, total, &boxes);
+        }
     }
 }
 

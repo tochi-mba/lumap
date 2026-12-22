@@ -1,16 +1,24 @@
-//! What locks on after the pulse: the found surfaces, or in a room with none its longest edges,
-//! and the wall itself. Their brackets, outlines and grids lie exactly on what the scan found.
+//! What locks on behind the pulse: the found surfaces, or in a room with none its longest edges.
+//! Their brackets, outlines and depths lie exactly on what the scan found, and light runs from
+//! one to the next.
 
-use super::{Found, View};
+use super::space::{DEEP, STEPS};
+use super::trace::{foot, off_line};
+use super::{Found, Part, View, Words};
 use crate::image::Gray;
 use lumap_core::geom::{Homography, Vec2};
 
 /// The most things that lock on, over every projector.
 pub(super) const MOST: usize = 8;
 /// The most edges of a projector's picture that do, where no surface was found.
-const EDGES: usize = 6;
-/// About how wide a cell of the grid on a face is, in pixels.
-const CELL: f64 = 40.0;
+const EDGES: usize = 5;
+/// The most names on the wall: the largest surfaces that have one.
+const NAMES: usize = 3;
+/// How high a name and the count are, as a share of the picture's height.
+const NAME: f32 = 0.044;
+const COUNT: f32 = 0.052;
+/// A face at most this deep, in pixels of a picture 540 high, is a strip: light runs along it.
+const STRIP: f64 = 17.0;
 /// The arms of a bracket: this share of the outline, and their least and most in pixels.
 const ARM_SHARE: f64 = 0.045;
 const ARM: (f64, f64) = (7.0, 30.0);
@@ -27,9 +35,12 @@ pub(super) struct FacePx {
     /// Where on the face, 0 to 255 across and down.
     pub u: u8,
     pub v: u8,
-    /// How much of a grid line covers it.
-    pub line: u8,
+    /// How deep inside the face it lies (along it, for a strip), in [`DEEP`] steps a pixel.
+    pub deep: u16,
 }
+
+/// A name or a count as a picture, and the pixel its top left goes on.
+pub(super) type Label = (Gray, (i64, i64));
 
 /// Something that locks on.
 #[derive(Debug, Clone, Default)]
@@ -47,7 +58,20 @@ pub(super) struct Lock {
     /// Its face, for a surface.
     pub face: Vec<FacePx>,
     /// Its name as a picture, and the pixel that picture's top left goes on.
-    pub label: Option<(Gray, (i64, i64))>,
+    pub label: Option<Label>,
+    /// Too narrow to have a depth.
+    pub strip: bool,
+    /// The deepest place of its face, as [`FacePx::deep`].
+    pub deepest: u16,
+    /// It stands off the wall, so its depth comes toward you.
+    pub raised: bool,
+    /// Where the light from the one before arrives, along its line.
+    pub entry: f64,
+    /// The way that light comes, and when it sets off.
+    pub path: Vec<Vec2>,
+    pub sets_off: f32,
+    /// What the surface is called.
+    name: Option<String>,
 }
 
 /// The middle of some points.
@@ -164,23 +188,15 @@ fn frame_of(outline: &[Vec2]) -> [Vec2; 4] {
     [lo, Vec2::new(hi.x, lo.y), hi, Vec2::new(lo.x, hi.y)]
 }
 
-/// How much of a grid line covers a place whose grid coordinate is `g` and grows by `step` a
-/// pixel.
-fn on_line(g: f64, step: f64) -> f64 {
-    let off = (g - g.round()).abs() / step.max(1e-9);
-    (1.15 - off).clamp(0.0, 1.0)
-}
-
 /// The pixels of the face inside `outline` that nothing smaller has taken; takes them.
-fn face(outline: &[Vec2], size: (u32, u32), taken: &mut [bool]) -> Vec<FacePx> {
+fn face(outline: &[Vec2], size: (u32, u32), strip: bool, taken: &mut [bool]) -> Vec<FacePx> {
     let hang = frame_of(outline);
     let Ok(plane) = Homography::unit_square_to(hang) else {
         return Vec::new();
     };
     let side = |a: usize, b: usize| hang[a].distance(hang[b]);
-    let cells = |px: f64| (px / CELL).round().clamp(2.0, 24.0);
-    let across = cells(f64::midpoint(side(0, 1), side(3, 2)));
-    let down = cells(f64::midpoint(side(0, 3), side(1, 2)));
+    let wide = side(0, 1) >= side(0, 3);
+    let most = (STEPS - 1) as f64;
     let (mut lo, mut hi) = (hang[0], hang[0]);
     for p in outline.iter().chain(&hang) {
         lo = Vec2::new(lo.x.min(p.x), lo.y.min(p.y));
@@ -198,49 +214,31 @@ fn face(outline: &[Vec2], size: (u32, u32), taken: &mut [bool]) -> Vec<FacePx> {
             if taken[i] || !holds(outline, p) {
                 continue;
             }
-            let at = |dx: f64, dy: f64| plane.unmap(p + Vec2::new(dx, dy));
-            let (Some(q), Some(r), Some(d)) = (at(0.0, 0.0), at(1.0, 0.0), at(0.0, 1.0)) else {
+            let Some(q) = plane.unmap(p) else {
                 continue;
             };
-            let grid = |k: f64, get: fn(Vec2) -> f64| {
-                let step = (get(r) - get(q)).hypot(get(d) - get(q));
-                on_line(get(q) * k, step * k)
+            let deep = if strip {
+                (if wide { q.x } else { q.y }) * most
+            } else {
+                let inset = sides(outline, true).map(|(a, b)| off_line(p, a, b));
+                inset.fold(f64::MAX, f64::min) * f64::from(DEEP)
             };
-            let line = grid(across, |p| p.x).max(grid(down, |p| p.y));
             taken[i] = true;
             let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0) as u8;
             out.push(FacePx {
                 i: i as u32,
                 u: byte(q.x),
                 v: byte(q.y),
-                line: byte(line),
+                deep: deep.clamp(0.0, most) as u16,
             });
         }
     }
     out
 }
 
-/// Where a name goes: over the top left of its surface, or just inside when there is no room.
-fn label_at(outline: &[Vec2], label: &Gray, (w, h): (u32, u32)) -> (i64, i64) {
-    let [lo, _, hi, _] = {
-        let mut points = outline.to_vec();
-        // Five points and more: always the box.
-        points.extend_from_slice(outline);
-        frame_of(&points)
-    };
-    let (lw, lh) = (f64::from(label.width), f64::from(label.height));
-    let margin = f64::from(h) * 0.05;
-    let over = lo.y - lh - 5.0;
-    let y = if over > margin { over } else { lo.y + 7.0 };
-    let most = (f64::from(w) - margin - lw).max(margin);
-    let x = (lo.x + if over > margin { 0.0 } else { 7.0 }).clamp(margin, most);
-    (x.round() as i64, y.min(hi.y.max(margin)).round() as i64)
-}
-
 /// The surfaces of `view` that can lock on, smaller ones taking their pixels first.
 pub(super) fn surfaces(view: &View) -> Vec<Lock> {
     let fields = &view.fields;
-    let size = (fields.width, fields.height);
     let lit = |f: &&Found| {
         let m = middle(&f.outline);
         f.outline.len() >= 3
@@ -257,65 +255,205 @@ pub(super) fn surfaces(view: &View) -> Vec<Lock> {
             closed: true,
             brackets: brackets(&f.outline),
             middle: middle(&f.outline),
-            label: f
-                .label
-                .clone()
-                .filter(|l| l.width > 0 && l.is_consistent())
-                .map(|l| {
-                    let at = label_at(&f.outline, &l, size);
-                    (l, at)
-                }),
+            name: f.name.clone().filter(|n| !n.trim().is_empty()),
             ..Lock::default()
         })
         .collect()
 }
 
 /// Gives the chosen locks of a picture of `size` their faces: a smaller thing on a bigger one
-/// keeps its own.
-pub(super) fn give_faces(locks: &mut [Lock], size: (u32, u32)) {
-    let mut taken = vec![false; size.0 as usize * size.1 as usize];
+/// keeps its own. `taken` is told which pixels they have.
+pub(super) fn give_faces(locks: &mut [Lock], size: (u32, u32), taken: &mut [bool]) {
     let mut order: Vec<usize> = (0..locks.len()).filter(|i| locks[*i].closed).collect();
     order.sort_by(|a, b| area(&locks[*a].line).total_cmp(&area(&locks[*b].line)));
+    let least = 2.0 * STRIP * f64::from(size.1) / 540.0;
     for i in order {
-        locks[i].face = face(&locks[i].line, size, &mut taken);
+        let lock = &mut locks[i];
+        // Twice the area over the way round is about how wide a long thing is.
+        lock.strip = area(&lock.line) / length(&lock.line, true).max(1.0) < least;
+        lock.face = face(&lock.line, size, lock.strip, taken);
+        lock.deepest = lock.face.iter().map(|p| p.deep).max().unwrap_or(0);
     }
 }
 
 /// The longest edges of a room with nothing found in it.
-pub(super) fn edges(view: &View) -> Vec<Lock> {
-    let fields = &view.fields;
-    let anchors = &fields.anchors;
-    let least = EDGE_LEAST * fields.width.min(fields.height) as f32;
-    let mut rails: Vec<_> = anchors
-        .rails()
-        .filter(|r| r.length() >= least && fields.light_allowed(r.at(0.5), true) > 0.5)
-        .collect();
-    rails.sort_by(|a, b| b.length().total_cmp(&a.length()));
-    rails
-        .into_iter()
+pub(super) fn edges(part: &Part, view: &View) -> Vec<Lock> {
+    let least = f64::from(EDGE_LEAST) * f64::from(part.size.0.min(part.size.1));
+    part.lines
+        .iter()
+        .filter(|[a, b]| {
+            let m = a.lerp(*b, 0.5);
+            a.distance(*b) >= least
+                && view.fields.light_allowed([m.x as f32, m.y as f32], true) > 0.5
+        })
         .take(EDGES)
-        .map(|r| {
-            let ends = [r.a, r.b].map(|p| Vec2::new(f64::from(p[0]), f64::from(p[1])));
-            Lock {
-                line: ends.to_vec(),
-                brackets: holders(ends),
-                middle: ends[0].lerp(ends[1], 0.5),
-                ..Lock::default()
-            }
+        .map(|ends| Lock {
+            line: ends.to_vec(),
+            brackets: holders(*ends),
+            middle: ends[0].lerp(ends[1], 0.5),
+            ..Lock::default()
         })
         .collect()
 }
 
-/// The whole wall as one face, for a room where no surface was found: a grid over everything
-/// the light reaches, with no outline and no brackets, as the scan found none.
-pub(super) fn wall(view: &View) -> Lock {
-    let (w, h) = (view.fields.width, view.fields.height);
-    let (fw, fh) = (f64::from(w), f64::from(h));
-    let outline = [(0.0, 0.0), (fw, 0.0), (fw, fh), (0.0, fh)].map(|(x, y)| Vec2::new(x, y));
-    let mut taken = vec![false; w as usize * h as usize];
-    Lock {
-        middle: Vec2::new(fw / 2.0, fh / 2.0),
-        face: face(&outline, (w, h), &mut taken),
-        ..Lock::default()
+/// The point of a line nearest `p`, and how far along the line that is.
+fn nearest_on(line: &[Vec2], closed: bool, p: Vec2) -> (Vec2, f64) {
+    let mut best = (line.first().copied().unwrap_or(p), 0.0);
+    let mut far = f64::MAX;
+    let mut along = 0.0;
+    for (a, b) in sides(line, closed) {
+        let q = foot(p, a, b);
+        if q.distance(p) < far {
+            far = q.distance(p);
+            best = (q, along + a.distance(q));
+        }
+        along += a.distance(b);
     }
+    best
+}
+
+/// Lays the way the light takes to each lock, in the order they lock: along the edge of the
+/// one before and over the wall, level and upright, to the nearest place on the next.
+pub(super) fn join(locks: &mut [Lock], start: Option<Vec2>) {
+    let mut before: Option<(Vec<Vec2>, bool, f64)> = None;
+    for lock in locks {
+        let mut path = Vec::new();
+        let from = match &before {
+            Some((line, closed, entry)) => {
+                let (closed, entry) = (*closed, *entry);
+                let (leaves, exit) = nearest_on(line, closed, lock.middle);
+                let total = length(line, closed);
+                let ahead = (exit - entry).rem_euclid(total.max(1e-6));
+                path = if !closed {
+                    part(line, false, entry.min(exit), entry.max(exit))
+                } else if ahead <= total / 2.0 {
+                    part(line, true, entry, entry + ahead)
+                } else {
+                    part(line, true, exit, exit + total - ahead)
+                };
+                if path.first().is_some_and(|p| p.distance(leaves) < 0.5) {
+                    path.reverse();
+                }
+                Some(leaves)
+            }
+            None => start,
+        };
+        if let Some(from) = from {
+            let (arrives, entry) = nearest_on(&lock.line, lock.closed, from);
+            let turn = Vec2::new(arrives.x, from.y);
+            path.push(from);
+            if from.distance(turn) > 6.0 && turn.distance(arrives) > 6.0 {
+                path.push(turn);
+            }
+            path.push(arrives);
+            lock.entry = entry;
+        }
+        path.dedup_by(|a, b| a.distance(*b) < 0.5);
+        lock.path = path;
+        before = Some((lock.line.clone(), lock.closed, lock.entry));
+    }
+}
+
+/// Whether two boxes (left, top, right, bottom) are within `gap` of each other.
+fn meet(a: [i64; 4], b: [i64; 4], gap: i64) -> bool {
+    a[0] < b[2] + gap && b[0] < a[2] + gap && a[1] < b[3] + gap && b[1] < a[3] + gap
+}
+
+fn box_at(text: &Gray, (x, y): (i64, i64)) -> [i64; 4] {
+    [x, y, x + i64::from(text.width), y + i64::from(text.height)]
+}
+
+/// Whether every corner and the middle of a box is well inside the light.
+fn is_lit(part: &Part, [l, t, r, b]: [i64; 4]) -> bool {
+    let (w, h) = (i64::from(part.size.0), i64::from(part.size.1));
+    let spots = [(l, t), (r, t), (l, b), (r, b), ((l + r) / 2, (t + b) / 2)];
+    spots.iter().all(|(x, y)| {
+        (0..w).contains(x) && (0..h).contains(y) && part.keep[(y * w + x) as usize] > 200
+    })
+}
+
+/// Puts names on the largest locks that have one, over their top left where there is room, and
+/// never on one another.
+pub(super) fn name(part: &mut Part, words: Words, boxes: &mut Vec<[i64; 4]>) {
+    let mut order: Vec<usize> = (0..part.locks.len()).collect();
+    order.sort_by(|a, b| area(&part.locks[*b].line).total_cmp(&area(&part.locks[*a].line)));
+    let mut named = 0;
+    for i in order {
+        let Some(text) = part.locks[i].name.clone().filter(|_| named < NAMES) else {
+            continue;
+        };
+        let text = words(&text, part.size.1 as f32 * NAME);
+        if text.width == 0 || !text.is_consistent() {
+            continue;
+        }
+        let points = &part.locks[i].line;
+        let least = |get: fn(&Vec2) -> f64| points.iter().map(get).fold(f64::MAX, f64::min);
+        let most = |get: fn(&Vec2) -> f64| points.iter().map(get).fold(f64::MIN, f64::max);
+        let (left, top, bottom) = (least(|p| p.x), least(|p| p.y), most(|p| p.y));
+        let high = i64::from(text.height);
+        let x = left.round() as i64;
+        let spots = [
+            (x, top.round() as i64 - high - 6),
+            (x, bottom.round() as i64 + 6),
+            (x + 9, top.round() as i64 + 8),
+        ];
+        let free = spots.into_iter().find(|at| {
+            let own = box_at(&text, *at);
+            is_lit(part, own) && !boxes.iter().any(|b| meet(own, *b, 6))
+        });
+        if let Some(at) = free {
+            boxes.push(box_at(&text, at));
+            part.locks[i].label = Some((text, at));
+            named += 1;
+        }
+    }
+}
+
+/// The count that goes up as things lock on, one picture for each step, on the emptiest place
+/// along the bottom or the top of the light.
+pub(super) fn count(
+    part: &Part,
+    words: Words,
+    found: bool,
+    total: usize,
+    boxes: &[[i64; 4]],
+) -> Vec<Label> {
+    let locks = part.locks.len();
+    if locks == 0 {
+        return Vec::new();
+    }
+    let what = |n: usize| match (found, n) {
+        (true, 1) => "1 surface found".to_string(),
+        (true, n) => format!("{n} surfaces found"),
+        (false, 1) => "1 edge found".to_string(),
+        (false, n) => format!("{n} edges found"),
+    };
+    let size = part.size.1 as f32 * COUNT;
+    let texts: Vec<Gray> = (1..=locks)
+        .map(|k| words(&what((k * total.max(locks)).div_ceil(locks)), size))
+        .collect();
+    let Some(last) = texts.last().filter(|t| t.width > 0) else {
+        return Vec::new();
+    };
+    let (w, h) = (i64::from(part.size.0), i64::from(part.size.1));
+    let (tw, th) = (i64::from(last.width) + 8, i64::from(last.height));
+    let margin = h / 14;
+    let rows = [h - margin - th, margin, h - 2 * margin - th, 2 * margin];
+    let columns = [margin, (w - tw) / 2, w - margin - tw];
+    let spots = rows.iter().flat_map(|y| columns.map(|x| (x, *y)));
+    let busy = |at: (i64, i64)| -> usize {
+        let [l, t, r, b] = box_at(last, at);
+        let pixels = (t - 5..b + 5).flat_map(|y| (l - 5..r + 5).map(move |x| (x, y)));
+        pixels
+            .filter(|(x, y)| (0..w).contains(x) && (0..h).contains(y))
+            .filter(|(x, y)| part.busy[(y * w + x) as usize])
+            .count()
+    };
+    let best = spots
+        .filter(|at| {
+            let own = box_at(last, *at);
+            is_lit(part, own) && !boxes.iter().any(|b| meet(own, *b, 8))
+        })
+        .min_by_key(|at| busy(*at));
+    best.map_or_else(Vec::new, |at| texts.into_iter().map(|t| (t, at)).collect())
 }
