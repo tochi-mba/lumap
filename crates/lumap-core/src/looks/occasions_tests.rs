@@ -39,6 +39,7 @@ fn every_name_an_occasion_gives_is_a_look_or_an_effect_and_no_word_is_in_two() {
 #[test]
 fn occasions_and_moods_find_looks_that_suit_them() {
     assert!(found("halloween").contains(&"Somebody's in there"));
+    assert!(found("halloween").contains(&"Eyes in the dark"));
     assert!(found("Christmas").contains(&"Frost crystal"));
     assert_eq!(found("snow"), ["Frost crystal"]);
     assert!(found("birthday").contains(&"Disco floor"));

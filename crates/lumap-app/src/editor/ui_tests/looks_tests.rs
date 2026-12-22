@@ -67,6 +67,32 @@ fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
 }
 
 #[test]
+fn a_search_for_halloween_finds_the_eyes_and_one_undo_takes_them_off_again() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    h.state_mut().panels.library.search = "halloween".into();
+    settle(&mut h);
+    click(&mut h, "Eyes in the dark");
+    let p = &h.state().editor.project;
+    assert_eq!(
+        p.surface("wall-left").unwrap().source,
+        "look-eyes-in-the-dark"
+    );
+    assert!(matches!(
+        p.source("look-eyes-in-the-dark").unwrap().kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::EyesInTheDark,
+            ..
+        }
+    ));
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}
+
+#[test]
 fn the_source_menu_groups_generators_by_category() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);

@@ -19,7 +19,7 @@ pub enum GeneratorCategory {
     Party,
     /// For an anniversary, a proposal, a first dance.
     Romance,
-    /// For the time of year: blossom, autumn lanterns, frost.
+    /// For the time of year: blossom, autumn lanterns, frost, eyes in the dark.
     Seasonal,
     /// The original six: plasma, noise, colour cycle, strobe, radar, grid pulse.
     Classic,
@@ -164,7 +164,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -228,6 +228,7 @@ impl GeneratorKind {
         Self::CherryDrift,
         Self::AutumnLanterns,
         Self::FrostCrystal,
+        Self::EyesInTheDark,
     ];
 
     /// Which menu group the kind belongs to.
@@ -289,7 +290,7 @@ impl GeneratorKind {
             | Self::InkFlow => GeneratorCategory::Nature,
             Self::Disco | Self::Kaleidoscope | Self::LissajousLaser => GeneratorCategory::Party,
             Self::Hearts | Self::Candle => GeneratorCategory::Romance,
-            Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
+            Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal | Self::EyesInTheDark => {
                 GeneratorCategory::Seasonal
             }
         }
@@ -362,6 +363,7 @@ impl GeneratorKind {
             Self::CherryDrift => "Cherry blossoms",
             Self::AutumnLanterns => "Sky lanterns",
             Self::FrostCrystal => "Frost crystal",
+            Self::EyesInTheDark => "Eyes in the dark",
         }
     }
 }

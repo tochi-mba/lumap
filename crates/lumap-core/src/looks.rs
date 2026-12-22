@@ -642,6 +642,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "A six-fold frost crystal growing its branches and melting back. For winter, on a window or a round surface.",
     },
     Look {
+        name: "Eyes in the dark",
+        kind: GeneratorKind::EyesInTheDark,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Add, audio_reactive: false,
+        blurb: "Pairs of eyes that open slowly in the black, look about and close again. For Halloween, on a door, a hedge or a dark corner. Nothing jumps out.",
+    },
+    Look {
         name: "Plasma",
         kind: GeneratorKind::Plasma,
         color: [0.5, 0.8, 1.0, 1.0],

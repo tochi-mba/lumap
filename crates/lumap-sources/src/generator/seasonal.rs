@@ -157,14 +157,21 @@ fn frost_lines(x: f64, y: f64, reach: f64) -> f64 {
     d.min(plate)
 }
 
+/// The brightest the frost crystal's lines are drawn, so that a white one is never pure white.
+const FROST_CAP: f64 = 0.92;
+/// How much brighter the crystal shines on a beat or in a loud bar. The brightest line gives
+/// 0.83 of full light and 0.9 with this: under a tenth more, so no music can make it flash.
+const FROST_SWELL: f64 = 0.035;
+
 /// A six-fold frost crystal in the middle of the dark: six arms with branches and a
 /// hexagonal plate at its heart, growing slowly and melting back, glinting along its lines.
-/// The bar's swell softens its glow wider and a beat makes it glint.
+/// A beat, or a loud bar, makes it shine a little brighter: the light only, never the width of
+/// a line, whose edges would flash. Its glints pass under three times a second at speed 10.
 fn frost(t: f64, c: Canvas, color: [f32; 4], bass: f64, hit: f64) -> Frame {
     let reach = 0.08 + 0.36 * (0.5 - 0.5 * (TAU * t / 18.0 + 2.0).cos());
-    let width = (0.0035 + 0.0015 * bass).max(0.7 * c.px);
-    let haze = 0.006 * (1.0 + 0.5 * bass);
-    let gain = 1.0 + 0.4 * hit;
+    let width = 0.0035_f64.max(0.7 * c.px);
+    let haze = 0.006;
+    let gain = 1.0 + FROST_SWELL * hit.max(bass);
     c.paint(color, move |x, y| {
         let (u, v) = c.uv(x, y);
         let (px, py) = c.sq(u, v);
@@ -178,9 +185,10 @@ fn frost(t: f64, c: Canvas, color: [f32; 4], bass: f64, hit: f64) -> Frame {
         let d = frost_lines(r * fx, r * fy.abs(), reach);
         let line = cover(width - d, c.px);
         let glow = 0.3 * (-(d / haze).powi(2)).exp();
-        let glint = (0.5 + 0.5 * (t * 2.7 + r * 61.0).sin()).powi(8);
+        let glint = (0.5 + 0.5 * (t * 1.8 + r * 61.0).sin()).powi(8);
         let tip = smoothstep(reach + 0.01, reach - 0.02, r);
-        let lum = (line * (0.75 + 0.25 * glint) + glow) * tip * gain * c.vignette(u, v);
+        let shone = (line * (0.75 + 0.25 * glint) + glow).min(FROST_CAP);
+        let lum = shone * tip * gain * c.vignette(u, v);
         [(0.78 + 0.22 * line) * lum, (0.9 + 0.1 * line) * lum, lum]
     })
 }
@@ -247,6 +255,42 @@ mod tests {
         let biggest_petal = 1.1 * 0.026 * 1.25;
         let biggest_lantern = 3.2 * LANTERNS[2].1;
         assert!(biggest_petal < WRAP && biggest_lantern < WRAP);
+    }
+
+    #[test]
+    fn no_music_makes_the_frost_crystal_flash_and_no_line_of_it_is_pure_white() {
+        /// How much light a pixel gives, 0 to 1 (WCAG's relative luminance).
+        fn light(p: &[u8]) -> f64 {
+            let part = |v: u8| {
+                let v = f64::from(v) / 255.0;
+                if v <= 0.040_45 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2])
+        }
+        let loud = AudioPulse {
+            env: 1.0,
+            bass: 1.0,
+            beat_phase: 0.0,
+            beat_hit: 1.0,
+        };
+        for (w, h) in [(128, 128), (192, 108)] {
+            // Small, half grown and full: the most the music can change it from one picture
+            // to the next, whatever it does, is under a tenth of full light at any pixel.
+            for t in [0.0, 6.0, 12.5, 21.0] {
+                let quiet = render_sized(GeneratorKind::FrostCrystal, t, WHITE, w, h);
+                let lit = render_live(GeneratorKind::FrostCrystal, t, WHITE, w, h, loud);
+                let mut changed = 0.0_f64;
+                for (a, b) in quiet.rgba.chunks_exact(4).zip(lit.rgba.chunks_exact(4)) {
+                    changed = changed.max((light(b) - light(a)).abs());
+                    assert!(b[..3].iter().any(|v| *v < 250), "{b:?} at {w}x{h}, {t} s");
+                }
+                assert!(changed > 0.02 && changed < 0.095, "{changed} at {t} s");
+            }
+        }
     }
 
     #[test]

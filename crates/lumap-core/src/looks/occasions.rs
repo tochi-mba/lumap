@@ -18,7 +18,7 @@ struct Occasion {
 const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["halloween", "spooky", "haunted", "scary", "creepy", "ghost", "horror"],
-        looks: &["Somebody's in there", "Nocturnal alley", "Escher stairwell", "Candlelight"],
+        looks: &["Somebody's in there", "Nocturnal alley", "Eyes in the dark", "Escher stairwell", "Candlelight"],
         effects: &["Shadow monsters", "Shadow portals"],
     },
     Occasion {
