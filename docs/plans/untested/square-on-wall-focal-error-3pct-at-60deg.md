@@ -71,3 +71,57 @@
 ## Changelog line
 
 Squares stay square on walls that turn away: lumap corrects its guess of the camera's lens from the wall's own edges when the camera is tilted a little.
+
+## Second reading
+
+Read, not built. No cargo was run.
+
+Checked:
+
+- The rename: `refine_focal_from_levels` is private, had one caller (`polish_directions`), and the
+  old name is left only in this file.
+- `&[(&seen_cam, width)]`: the parameter's type `&[(&[Vec2], f64)]` reaches into the array and the
+  tuple, so `&[Vec2; 4]` becomes `&[Vec2]` there. A ten-line program of the same shape, outside the
+  repository, compiles and runs with `rustc`; so does the
+  `once(&up).chain(&found[i + 1..])` loop. The older two-wall test already leans on the same rule.
+  Nothing to fix.
+- Nothing moves by itself. `square_surface_on_wall` and `level_surface_on_wall` are reached only from
+  *Square to the object*, *Make level*, *Fit all to scan* and the lab's square action. Each still
+  makes one `edit`, so one undo step, and that code is not touched. A surface squared before keeps
+  its corners; pressing again can now move them a little.
+- `outline_surface/`, `features/shapes.rs` and `find/mod.rs` are not touched. The two do disagree
+  about the focal length: `Ruler::of` (surfaces made from an outline) keeps the guess, squaring now
+  polishes it. So *Square to the object* on a surface just made from an outline can change its
+  proportions, by the size of the correction: with a guess 15 % out, a wall turned 60 degrees and a
+  camera 4 degrees down, about 3 to 4 %.
+- The numbers: the writer's port was read against the source and run again, with the wall moved 1
+  to 3 cm and the session wall turned 49.8 to 50.6 degrees, to see how near the limits are.
+  At 60 degrees the aspect is 2.0 to 2.3 % out (limit 3 %); session diagonals 1.2 to 2.4 % (limit
+  3 %; 5.4 to 6.6 % before, so the test fails without the change), worst corner 0.8 to 1.4 degrees
+  (limit 2); one wall 0.950 level and 0.987 tilted. The two walls' 817, worked by hand: holds.
+
+Fixed:
+
+- The tightened test no longer measured with the guess kept, which a level camera and every outline
+  surface still do. That assertion (3 %, 4.2 % at 60 degrees) is back beside the new 3 %, so the test
+  only got stricter, and its comment says the 3 % takes the camera's 4 degrees of tilt.
+- `docs/rig/scan-details.md` said more tilt is always better, and not that the edges must be level.
+
+Doubts, worked out with the port on exact lines, not measured in a room:
+
+- When the guess was already right, crooked edges now make it worse. A wall turned 60 degrees, camera
+  4 degrees down, every edge on the face 1 degree out of level: aspect 0 % before, 3.7 % after; 2
+  degrees out: 7.2 %. With a guess 15 % out it is mostly better than before (level edges: 11 % to 7 %).
+  So "no worse than before" above does not hold for a face whose only edges are a crooked picture's.
+- When `find_face_level` has only one line, or its free fit is refused, `level` is forced square to
+  `up` under the guess, and `refine_focal` reads that as evidence for the guess. With one wall this
+  only keeps the guess, as before. With several faces it would dilute the two-wall answer; no
+  shipped caller passes several.
+- Two surfaces on one wall are polished each from its own edges, so may get slightly different focal
+  lengths.
+
+For the lane to watch: the 2.2 % session diagonals (the port reads the corners exactly, the test goes
+through `ProjectorMap`); `clippy::too_many_lines` on the new session test (94 lines of 100 by count);
+`cargo xtask docs` for the two pages.
+
+Verdict: ready for the lane, with doubts (crooked edges can make a good guess worse)

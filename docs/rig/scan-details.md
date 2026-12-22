@@ -339,6 +339,11 @@ shapes on a wall that turns away too wide or too narrow. The wall's own *level* 
 synthetic room, with a guess 5 % off and a camera looking 4 degrees down, a square is within 3 %
 on walls turned up to 60 degrees. A camera held exactly level learns nothing this way: with the
 same guess shapes are within 3 % on walls turned up to 50 degrees, and within about 4 % at 60.
+Tilting far does not help either when the guess is well out: with a guess 15 % too short, a camera
+looking 20 degrees down and a wall turned 60 degrees, *level* and *up* miss square by more than the
+3 degrees allowed, and the guess is kept. And the wall's edges have to be level: on that wall, with a
+camera looking 4 degrees down, edges 2 degrees out of level make a square about 7 % too wide or too
+narrow even when the guess was right.
 
 The same rays shape a surface made from an outline that has no four corners. The readings inside
 the outline say which plane it is on: the main wall when 80 % of them fit it, else a plane that

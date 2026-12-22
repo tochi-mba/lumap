@@ -345,13 +345,29 @@ fn synthetic_1m_square_on_walls_0_to_60_deg_within_1pct_exact_and_3pct_with_5pct
             );
         }
 
-        // 2. 5% focal error, polished from this one wall's own edges -> within 3% at every turn.
+        // 2. 5% focal error -> aspect within 3% up to 45 deg and 4.2% at 60 deg with the guess kept,
+        // as a level camera or an outline's surface keeps it; within 3% at every turn once polished
+        // from this one wall's own edges, which takes the camera's 4 degrees of tilt.
         for factor in [0.95_f64, 1.05] {
             let k_off = CameraIntrinsics {
                 focal: f_true * factor,
                 cx: lens.cx,
                 cy: lens.cy,
             };
+            let up_kept = find_room_up(&lines, &k_off).expect("up with the guess kept");
+            let level_kept =
+                find_face_level(&lines, &wall_poly_cam, face_width_px, &up_kept, &k_off)
+                    .expect("level with the guess kept");
+            let plane_kept =
+                FacePlane::from_directions(&k_off, level_kept.ray, up_kept.ray, center).unwrap();
+            let shape_kept = plane_kept.measure_quad(&k_off, sq_cam).unwrap();
+            let limit = if yaw <= 50.0 { 0.03 } else { 0.042 };
+            assert!(
+                (shape_kept.aspect - 1.0).abs() < limit,
+                "yaw {yaw} factor {factor}, guess kept: aspect={:.4} vs limit {limit}",
+                shape_kept.aspect
+            );
+
             let polished = polish_directions(&lines, &[(&wall_poly_cam, face_width_px)], &k_off);
             let k_off = polished.intrinsics;
             let up_off = polished.up.expect("up with 5% focal error");
