@@ -146,6 +146,10 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
 - An object pulled out from the wall is seen only through its dots' parallax: the drawn rooms
   put the projector and the camera a metre apart and pull the cabinet 30 to 45 cm out. A thing
   slid along the wall moves no dot and is not seen.
+- A moved thing can still win the tiles and be repaired for as a bump: 16 of 986 drawn rooms with
+  cabinets 0.4 to 1.6 m wide, nearly all of them over a quarter of the picture (measured in a
+  Python port of the bench, 2026-12-22). A bumped projector in a dim or plain room is refused
+  when noise puts the camera's measure at a camera pixel or more under 0.75.
 - A repair of a show with other unsaved edits is not saved by itself; the person saves when they
   choose, and until then the scan folder holds the scan their saved file goes with. The autosave
   (crash recovery) can still hold moved surfaces beside the old scan until that save.

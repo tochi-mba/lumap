@@ -79,7 +79,7 @@ measured a little wrong. No line is needed in a file another crew holds.
 
 ## Changelog line
 
-*Put it back* is no longer misled by a cabinet or another thing in the room that was moved a little: it says so and changes nothing.
+*Put it back* is much less often misled by a cabinet or another thing that was moved in the room; when it cannot tell what moved, it changes nothing and says why. Something that fills a quarter of the picture or more can still mislead it.
 
 ## Second reading
 
@@ -215,7 +215,80 @@ or all but one won, the repairs within 0.4 projector pixels);
   If the tiles split there, a bump in a dim room is refused as with B, never moved wrongly.
 - A room with fewer than four tiles that have texture, a low score and a measure under a pixel is
   now refused, as with B.
-- Wide cabinets still move the picture in 15 of 986 rooms with every rule, B too: on the to-do.
+- Wide cabinets still move the picture in 15 of 986 rooms (16 with a small one) with every rule, B
+  too: on the to-do.
 
 **On the rig, besides the above:** bump the projector in a dim room and ask *Put it back*; it
 should be put back, or refused, never moved to a wrong place.
+
+## Second reading of the rework
+
+Read by another agent on 2026-12-22, who wrote none of it. Nothing built or run in Rust; the
+numbers below are from the Python port.
+
+**Checked as a compiler.** The split of `still_projector` (one caller before, two now; the same
+tests in the same order, the same count of still dots), `not_believed`, `estimate_camera_move`'s
+new return type and both its callers, the tuple over the two `match` arms, `room_vote` against
+`high_pass`, `sample_f32_bilinear` and the ECC's own half-pixel places, casts (the workspace allows
+the lossy ones), visibility, and every literal of the bench's `Room` and `View` (all in
+`rates_tests.rs`). No fault found. No file over 1000 lines (`fit.rs` is the longest, 897), rustfmt clean.
+
+**Only refuses more: holds.** From the code: a camera trusted now was trusted on the base with the
+same homography, score and shift. V only turns a trusted camera into an untrusted one, and from
+that neither the dots nor `finish_white_black` can answer *Repaired*. D stands in front of the one
+projector *Repaired* and can only answer *ScanAgain*. An answer that was *ScanAgain* on the base
+can become *Unchanged* or *ObjectMoved* (the dots are now read through a still camera); neither
+moves anything. An unmoved room can also go from *Unchanged* to *ScanAgain*.
+
+**Bounds.** `realign/tests.rs` is identical to the merge base. In `rates_tests.rs` no assertion,
+seed or bound was changed or removed. The bench's drawing is unchanged for the old tests: with
+paint 1 the new `0.5 + (a - 0.5)` gives back `a` exactly for every paint in the room (0.27 to
+0.85), and noise 2 is the old noise.
+
+**The two new tests.** Drawn again as Rust draws them, all seven rooms give the stated answer. Two
+strains, 20 and 29 draws a room:
+
+| | one pixel in a hundred off by a grey level | all the noise drawn anew |
+|---|---|---|
+| two pulled cabinets: *ScanAgain* | 40 of 40 | 58 of 58 |
+| five bumps in dim rooms: test holds | 100 of 100 | 94 of 145 |
+
+- The cabinet test is robust: at most 7 of 17 tiles are won, 13 are needed.
+- The dim test is honest but its rooms were picked. It stands small differences between port and
+  Rust, not other noise. Of the 51 that miss, 39 are refused by the rule the base already had (a
+  measure of a camera pixel or more under 0.75; none by V or D) and 12 score 0.75 or more, so the
+  test's own "not a dim room" check fails; one of those was also 2.2 projector pixels off (limit
+  1.5). So "a bump in a dim room is put back" is true of some dim rooms, not of all: the test's
+  comment and the ADR now say so.
+- **If a room differs in Rust, do not loosen anything**: no threshold, no bound, no seed swapped
+  until it passes. Report the room, verdict, score, shift and tile vote. A *Repaired* in the
+  cabinet test is a wrong move of the picture: stop, do not land. A *ScanAgain* in the dim test
+  errs to the safe side, but the port then does not describe the Rust, and its other numbers need
+  a second look.
+
+**Fixed.** The changelog line said *Put it back* is no longer misled, which is false: 16 of 986
+drawn rooms still get a wrong repair. It is reworded above; use that one. `docs/rig/alignment.md`
+said "a thing that moved does not move the picture": reworded, with Undo named. The ADR now
+states the 16 of 986 among its consequences. The dim test's comment, as above. No Rust code changed.
+
+**Could not confirm.** That it compiles; the Rust's own scores; real photos; the vote's time at
+1080p. The 95 % runs are 19 and 20 of 20 in the port with this code: the first has no trial to spare.
+
+**For the lane**
+
+```
+cargo clippy -p lumap-vision --all-targets -- -D warnings
+cargo nextest run -p lumap-vision realign
+cargo nextest run -p lumap-vision what_moved_is_named_right
+cargo nextest run -p lumap-vision a_pulled_cabinet_that_leaves
+cargo nextest run -p lumap-vision a_projector_bumped_in_a_dim
+cargo nextest run -p lumap-vision a_cabinet_moved_by_a_little
+cargo nextest run -p lumap-session follow
+cargo nextest run -p lumap-app put_back
+cargo nextest run -p lumap-app a_camera_move_that_cannot_be_trusted
+cargo xtask docs
+```
+
+It moves light in a room: these must have passed before it lands, not after.
+
+Verdict: ready for the lane, with doubts (the first rates run has no margin; a wide cabinet still gets a wrong repair in 16 of 986 drawn rooms; bumps in dim rooms are put back only in part)

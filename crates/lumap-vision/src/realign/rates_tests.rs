@@ -485,7 +485,9 @@ fn a_pulled_cabinet_that_leaves_the_camera_looking_still_never_moves_the_picture
 }
 
 /// A plain room (a third of the paint) under little light (more than twice the noise) scores
-/// under 0.75 although nothing in it moved. A projector bumped there is still put back.
+/// under 0.75 although nothing in it moved. A projector bumped there is still put back in these
+/// rooms, where the camera's measure stays under a camera pixel; noise that takes it over one is
+/// refused, as before the room was asked.
 #[test]
 fn a_projector_bumped_in_a_dim_plain_room_is_put_back() {
     let (proj, cam) = rig();

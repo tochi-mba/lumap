@@ -51,8 +51,9 @@ what moved:
   dots, the camera's move taken out, sit within a camera pixel of where the scan saw them, the
   projector has not moved and is left alone.
 - **One object** (only its dots disagree): nothing changes, and the message names the surface to
-  fit again. A thing that moved does not move the picture. Something that fills a quarter
-  of the picture or more can still mislead the check: after moving that, scan again.
+  fit again. lumap checks that a thing that moved is not taken for a bumped
+  projector, but it can still be misled, most of all by something that fills a quarter of the
+  picture or more: after moving that, scan again. If a repair looks wrong, **Undo** takes it back.
 - **Nothing** (under one camera pixel): nothing changes.
 
 When the photos cannot tell (half the dots unread, somebody standing in most of the picture, a
