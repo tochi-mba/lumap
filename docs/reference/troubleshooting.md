@@ -348,7 +348,8 @@ Click **My phone can't open it** under the QR code in **Phone remote**: lumap ch
 
 Type the eight digits shown as *Pairing PIN* under **Phone remote** in lumap, with or without the
 space, or scan the QR code again. After several wrong PINs it says *Too many wrong PINs* and how
-long to wait. To get in at once, scan the code on the computer instead.
+long to wait. To get in at once, choose *Full remote* in lumap and scan its code. That lets the phone
+in without a name; **Make 10-minute PIN** gives it one.
 
 ### The phone's screen goes to sleep
 

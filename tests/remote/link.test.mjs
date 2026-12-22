@@ -98,7 +98,8 @@ test('the PIN is 8 digits, with or without its space, and a phone made to wait i
 
   const error = 'Too many wrong PINs. Try again in 30 seconds.';
   h.net.replies.set('/api/pair', { status: 429, body: { error, retry_after: 30 } });
-  assert.equal(await type('1234 5678'), `${error} Scan the code on the computer instead.`);
+  assert.equal(await type('1234 5678'), 
+    `${error} Or choose Full remote in lumap and scan its code: that lets this phone in now, without a name.`);
   assert.deepEqual(h.posts(), [['/api/pair', { pin: '12345678' }]]);
 });
 

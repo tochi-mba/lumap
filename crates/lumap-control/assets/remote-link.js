@@ -272,10 +272,14 @@ async function pairWith(typed) {
   };
 }
 
+// Said after the wait. The code in lumap is a guest's until Full remote is chosen, and no code gives
+// a name.
+const OR_SCAN = 'Or choose Full remote in lumap and scan its code: that lets this phone in now, without a name.';
+
 async function submitPin() {
   setText($('pin-error'), '');
   const { error, wait } = await pairWith($('pin-input').value);
-  if (error) setText($('pin-error'), wait ? `${error} Scan the code on the computer instead.` : error);
+  if (error) setText($('pin-error'), wait ? `${error} ${OR_SCAN}` : error);
   else letIn();
 }
 

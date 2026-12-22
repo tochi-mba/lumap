@@ -91,3 +91,46 @@ Lines most likely not to compile or pass: `h.get_by_label("1234 5678").rect()` i
 
 Nothing. The countdown on the phone is still the page writer's (`role-pin-lockout-is-shared-by-everyone`): it
 must keep the scan line this change adds.
+
+## Second reading 2026-12-22
+
+By an agent that did not write it. No Rust was compiled or run; the page tests were, 229 pass. Verdict: ready for the
+lane.
+
+**Who gets what:** the chain of trust is the table in `only-a-person-lets-a-phone-in.md`, same heading. The session's PIN
+gives the bare Full token and no phone id; a PIN made for a role gives a remembered phone.
+
+**The maker.** `fresh_pin` takes 64 bits from `getrandom` and the remainder by 100 million: the skew is one part in 10^11.
+`{:08}` keeps leading zeros, and PINs stay text on both sides, so "00012345" is shown "0001 2345" and taken. Compared
+in constant time.
+
+**What is typed.** Spaces go, on the phone and in lumap. A dash, letters, full-width digits, or six digits are refused on
+the phone with "Type the 8 digits the computer shows.", which costs no try; sent straight to `/api/pair` they are a
+wrong PIN of any length and are counted. Nothing there can panic: `typed_pin` cuts no text, and `pin_in_groups` uses
+`get`. There are two routes in, one function each (`redeem_pin`, `pair_pin`), and lumap itself has no PIN field.
+A wrong PIN is told apart from nothing.
+
+**The odds.** The table above is right; a simulation of both guards gives the same. From 254 addresses the most tries are:
+
+| | 10 minutes | 8 hours | a day |
+|---|---|---|---|
+| Session PIN | 6350, 1 in 15 700 | 138 000, 1 in 720 | 406 000, 1 in 246 |
+| Role PIN | about 1600, 1 in 62 000 | it ends after 10 minutes | about 87 000 if there were always one, 1 in 1150 |
+
+Changing the session PIN after ten wrong tries changes none of it: each try is 1 in 100 million whichever PIN stands. The
+change stops nobody, and the guide's "Ten failures across phones change the PIN" is true but no protection. What the
+plan leaves out: the session's figures hold up to 1024 addresses. Past that `pair_pin` forgets the oldest, and
+there is no limit (written in `session-pin-works-only-after-it-is-shown`, now priority 1). The cure is that to-do and not
+a line here: it changes what the owner sees and needs a clock in its tests.
+
+**Fixed.** "Scan the code on the computer instead." was half true. The code in lumap is the Guest one until *Full remote*
+is chosen, and even the Full one gives no name. The lock card now says "Or choose Full remote in lumap and scan its
+code: that lets this phone in now, without a name."; the two guide pages say the same.
+
+**New to-do:** `the-pin-box-can-show-its-digits`; two of the three boxes hide eight digits with no way to look.
+
+**The tests** go through the real routes. The first two and the changed one fail without the change;
+`a_pin_does_not_outlive_lumap_...` is a guard, as the writer says.
+
+**For the lane.** The commands above, this order. Most likely to fail: `h.get_by_label("1234 5678").rect()`; the height of
+the PIN in a picture test of the *Phone remote* card; the generated `site/docs` pages, which need `cargo xtask docs`.

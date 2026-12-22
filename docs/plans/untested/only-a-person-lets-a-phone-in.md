@@ -172,5 +172,5 @@ the change; `the_computer_or_a_known_full_phone_...` is a guard, as the writer s
 **For the lane.** First `cargo nextest run -p lumap-control --all-features -E 'test(/let_in|phones/)'`, then
 `cargo nextest run -p lumap-app --all-features -E 'test(/lets_no_phone_in|known_phones_card/)'`. Most likely to fail:
 the closure that moves `applied` in `known_phones_tests.rs`; the row of the *Known phones* card, whose sentence is
-longer now, in any picture test of it; `handle_phones_admin` with seven arguments, which is clippy's limit and passes.
+longer now, in any picture test of it.
 `controllers.rs` has 964 lines.
