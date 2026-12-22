@@ -2827,4 +2827,3 @@ Find an app
 Got it
 New
 No app has sent anything yet
-Notifications
