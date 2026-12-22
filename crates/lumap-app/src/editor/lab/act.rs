@@ -460,7 +460,7 @@ fn apply(
                 .ok_or_else(|| "No config directory available for saved mappings.".to_string())?;
             let saved = crate::mappings::save_in(
                 &dir,
-                &app.editor.project,
+                &app.editor.with_own_levels(),
                 app.editor.path.as_deref(),
                 name,
                 note,
@@ -488,7 +488,7 @@ fn apply(
                 name.clone()
             };
             let saved = crate::mappings::export_to(
-                &app.editor.project,
+                &app.editor.with_own_levels(),
                 app.editor.path.as_deref(),
                 std::path::Path::new(path),
                 &label,

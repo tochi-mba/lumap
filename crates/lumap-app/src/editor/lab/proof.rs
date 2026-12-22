@@ -287,17 +287,13 @@ impl Run {
 
     /// Advances the proof sheet run by one frame.
     pub fn tick(&mut self, app: &mut LumapApp, now: Instant) -> Option<Result<Value, String>> {
-        match self.step_inner(app, now) {
-            Ok(None) => None,
-            Ok(Some(v)) => {
-                app.editor.scan_pattern = None;
-                Some(Ok(v))
-            }
-            Err(e) => {
-                app.editor.scan_pattern = None;
-                Some(Err(e))
-            }
+        let done = self.step_inner(app, now).transpose()?;
+        app.editor.scan_pattern = None;
+        // The cues it ran are over: a made show gives the person's surfaces back.
+        if self.steps.iter().any(|s| s.cue_index.is_some()) {
+            app.editor.cue_stop();
         }
+        Some(done)
     }
 
     fn step_inner(&mut self, app: &mut LumapApp, now: Instant) -> Result<Option<Value>, String> {
@@ -337,7 +333,7 @@ impl Run {
                     return Ok(None);
                 }
                 if step.cue_index.is_some() {
-                    app.editor.cue_stop();
+                    app.editor.cue_stop_for_a_photo();
                 }
                 self.phase = Phase::CheckingPresence { waited_since: None };
                 Ok(None)

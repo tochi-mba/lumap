@@ -458,7 +458,7 @@ impl Editor {
         for (made, address, value) in look {
             if let Ok(address) = ParamAddress::parse(&address) {
                 let patch = ParamPatch { address, value };
-                if self.apply_cue_value(&patch, made) {
+                if self.apply_cue_value(&patch, Some(made)) {
                     self.note_live_values(std::iter::once(&patch));
                 }
             }

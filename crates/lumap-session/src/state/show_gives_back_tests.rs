@@ -94,6 +94,11 @@ fn a_show_saved_while_it_plays_keeps_your_surfaces_in_its_file() {
     assert!(dark(&e), "saving does not touch the wall");
     let file = Project::load(&path).unwrap();
     assert_eq!(own(&file), before, "the file holds what is yours");
+    assert_eq!(
+        own(&e.with_own_levels()),
+        before,
+        "and so does a saved spot"
+    );
 }
 
 #[test]
@@ -145,6 +150,7 @@ fn after_the_dark_end_your_surfaces_come_up_and_do_not_jump() {
         e.tick_cues(now);
     }
     assert!(own(&e.project).iter().all(|(_, level)| *level < 0.2));
+    assert!(e.show_busy(), "every frame is drawn, or they would jump");
     e.tick_cues(now + 1.0);
     for (id, level) in own(&e.project) {
         assert!((0.3..0.7).contains(&level), "{id} is half way: {level}");
@@ -217,5 +223,44 @@ fn a_try_put_back_after_it_stopped_the_show_leaves_them_as_they_were() {
         .unwrap();
     e.cue_stop();
     e.restore_any_rule_try();
+    assert_eq!(own(&e.project), before);
+}
+
+#[test]
+fn undoing_the_making_while_a_scene_fades_does_not_leave_them_dark() {
+    let (mut e, before) = made();
+    run(&mut e, 1.0);
+    let part_way = |(_, level): &(String, f64)| *level > 0.0 && *level < 1.0;
+    assert!(own(&e.project).iter().all(part_way), "the scene fades in");
+    assert!(e.undo());
+    assert!(!e.has_made_show());
+    for i in 1..=100 {
+        let now = 101.0 + f64::from(i) / 10.0;
+        e.sources.set_time(now);
+        e.tick_cues(now);
+    }
+    assert_eq!(own(&e.project), before);
+}
+
+#[test]
+fn a_surface_deleted_while_the_show_plays_comes_back_with_undo_as_bright_as_it_was() {
+    let (mut e, before) = made();
+    run(&mut e, 10.0);
+    e.edit(|p| p.surfaces.retain(|s| s.id != "logo"));
+    e.cue_stop();
+    assert!(e.undo());
+    assert_eq!(own(&e.project), before);
+}
+
+#[test]
+fn a_cue_held_for_a_photo_keeps_its_picture_until_the_show_is_stopped() {
+    let (mut e, before) = made();
+    run(&mut e, 10.0);
+    e.cue_stop_for_a_photo();
+    for i in 1..50 {
+        e.tick_cues(110.0 + f64::from(i) / 10.0);
+    }
+    assert!(dark(&e), "the photo is of the cue");
+    e.cue_stop();
     assert_eq!(own(&e.project), before);
 }

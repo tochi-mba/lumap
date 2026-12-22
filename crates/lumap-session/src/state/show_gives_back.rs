@@ -60,21 +60,23 @@ impl Taken {
 }
 
 impl Editor {
-    /// True when the cue that is on is one the show maker made.
-    pub(super) fn made_cue_is_on(&self) -> bool {
-        let on = self.cues.current.and_then(|i| self.project.cues.get(i));
-        on.is_some_and(|cue| autoshow::is_made(&cue.id))
+    /// Whether the cue that is on is one the show maker made. `None` when it is in the show no
+    /// more (its making was undone), though its fade may run on.
+    pub(super) fn made_cue_is_on(&self) -> Option<bool> {
+        let on = self.cues.current.and_then(|i| self.project.cues.get(i))?;
+        Some(autoshow::is_made(&on.id))
     }
 
     /// Applies a value a cue moves. When the cue is of the made show (`made`) and the value is
     /// one of the person's own, what it was is remembered first; a cue of their own makes it
-    /// theirs again. False when the show has no such value.
-    pub(super) fn apply_cue_value(&mut self, patch: &ParamPatch, made: bool) -> bool {
-        if !made {
+    /// theirs again, and one that is gone (`None`) takes nothing new. False when the show has no
+    /// such value.
+    pub(super) fn apply_cue_value(&mut self, patch: &ParamPatch, made: Option<bool>) -> bool {
+        if made == Some(false) {
             self.taken.held.remove(&patch.address);
         }
         // Only what a surface shows: never the blackout or a projector a cue was given by hand.
-        let own = made
+        let own = made.unwrap_or_else(|| self.taken.held.contains_key(&patch.address))
             && !self.party_on()
             && patch.address.seg(0) == Some("surface")
             && !autoshow::is_made_address(&patch.address.to_string());
@@ -108,11 +110,44 @@ impl Editor {
         }
         let taken = std::mem::take(&mut self.taken);
         let back = taken.put_back(&mut self.project);
+        // One that was deleted meanwhile has its own level again when Undo brings it back.
+        let gone: Vec<ParamPatch> = taken
+            .held
+            .into_iter()
+            .filter(|(address, _)| self.project.get_param(address).is_none())
+            .map(|(address, held)| ParamPatch {
+                address,
+                value: held.was,
+            })
+            .collect();
+        self.put_live_values_aside(gone);
         if back.is_empty() {
             return;
         }
         self.say_moved(&back);
         self.remote_dirty = true;
+    }
+
+    /// Stops the show for a photo of the cue that is on: the person's surfaces stay as it left
+    /// them until the next [`Editor::cue_stop`], or the photo would be of another picture.
+    pub fn cue_stop_for_a_photo(&mut self) {
+        let taken = std::mem::take(&mut self.taken);
+        self.cue_stop();
+        self.taken = taken;
+    }
+
+    /// The show without what the made show holds: what a copy of the room's surfaces (a saved
+    /// spot) is made from.
+    #[must_use]
+    pub fn with_own_levels(&self) -> Project {
+        let mut project = self.project.clone();
+        self.give_back_in_file(&mut project);
+        project
+    }
+
+    /// True while they come up after the show's end, which needs every frame.
+    pub(super) fn surfaces_come_up(&self) -> bool {
+        self.taken.coming.is_some()
     }
 
     /// Tells Undo, controllers and the picture of values moved live here.
@@ -131,7 +166,10 @@ impl Editor {
     fn made_show_is_over(&self) -> bool {
         let next = self.cues.next_stop(&self.project.cues);
         let goes_on = next.is_some_and(|i| autoshow::is_made(&self.project.cues[i].id));
+        // Stopped for a photo ([`Editor::cue_stop_for_a_photo`]), its last cue stays too.
+        let stands = self.cues.current.is_some() && self.cues.since.is_none();
         !(goes_on
+            || stands
             || self.show_is_on()
             || self.cues.paused.is_some()
             || self.cues.waiting.is_some()

@@ -63,3 +63,80 @@ and the `lumap-app` tests that stop a made show.
 - A surface moved after the show was made marks it out of date.
 - The hour limit said or lifted; the song list held while lumap listens.
 - `cargo xtask docs`: the site pages made from `docs/` need regenerating.
+
+## Second reading 2026-12-22
+
+Read only: nothing was compiled or run here either.
+
+**The fault is real, by reading.** `autoshow::cue_list` puts `/surface/<yours>/opacity = 0` in every
+scene unless *Keep my surfaces* is on, and on the base commit no path puts it back: `cue_stop`,
+`clear_show` and `for_the_file` do not touch it, and Undo keeps cue-moved values. The existing test
+`making_a_show_listens_to_the_music_first_and_is_one_undo_step` (`music_tests.rs`) should already
+**fail on the base commit** at `assert_eq!(e.project, heard)` and pass with this change. Run it on
+both: that is the cheapest proof of the fault.
+
+**Who writes the show, and which levels** (live = as the wall has it, own = the person's):
+
+| Writer | Writes | Right? |
+|---|---|---|
+| Save, Save As, Save in the lab (`write_show`) | own | yes |
+| Autosave, on its timer and `autosave_now` during a show | own | yes; after a crash the disk already holds them |
+| Earlier versions (`keep_played`, `put_back_version`, `as_saved_now`) | own | yes |
+| Watchdog and *last night* resume | no levels, only the cue's id, Master and Blackout | yes: the cue runs again and darkens them, and they are remembered afresh |
+| Saved spots and exported spots (window and lab) | were live, **now own** | fixed here |
+| A party's room, made from the open show | live | harmless: the party's own cues set them |
+| Send a show | there is no such writer in this tree | |
+
+**Fixed here**
+
+1. `show_busy` did not count the two-second rise, so with nothing else moving the editor stopped
+   drawing and the surfaces would have jumped to full at the next frame. It does now.
+2. Undo of *Make the show* while a scene still faded: the cue was gone, its fade was taken for one
+   of the person's own, and their levels were forgotten, so the surfaces stayed dark for good.
+3. A surface deleted during the show and brought back by Undo after Stop came back dark. It waits
+   in Undo's `aside` list with its own level.
+4. The proof sheet (`lab/proof.rs`) stops each cue before its photo, so it would have photographed
+   the person's surfaces, not the cue. It uses `cue_stop_for_a_photo`, and `cue_stop` at the end.
+5. Saved and exported spots, as above.
+6. Formatting of `other_name`. Three new tests, and lines in two others.
+
+**Read and found right**
+
+- Make the show twice: a second make waits for the first to end or be stopped, and `finish_show`
+  gives back before it copies the project, so the dark is never remembered as the person's own.
+- Blackout is applied to the whole picture after opacity, so nothing here lights a wall under it.
+- Pause, waiting for GO, a scrub and a list that loops never count as over. A playlist's next show
+  is a new `Editor`, so nothing is carried into it.
+- A room falls asleep after minutes, and the rise lasts two seconds from the show's end.
+- Lines touched in `music.rs`: the doc and one line of `cue_stop`; the `look` loop in
+  `put_cues_at`; two lines in `apply_fade`; the last lines of `tick_cues`; two lines at the top of
+  `finish_show`.
+
+**Not decided by reading**
+
+- Stop is a jump, not a rise: the surfaces are at full in one frame, under the made look that
+  stays. For the owner: should Stop also take two seconds?
+- *Stop all* is greyed out when a made scene holds without following on. The surfaces then stay
+  dark until GO, or *Remove made show*. The file is right all the same.
+- A value counts as the person's when it differs from what the show left. So a hand that sets
+  exactly 0 while the show has it at 0 is not seen, and a rule that *holds* a surface's opacity
+  over a scene change has its value taken for the person's.
+- Undo of the making in mid-fade, when the person also has a list of their own that runs itself:
+  the place moves to their cue, which takes the levels as its own.
+- A crash during a hit resumes at the hit, which does not darken the person's surfaces: they are
+  lit until the next scene. That was so before this change.
+- The hover of *Stop all* (`bus.rs`) and the glossary still say only that the look stays.
+- `cargo xtask docs` is still to run: the site gate fails until then.
+
+**For the lane, first**
+
+1. `cargo check -p lumap-session -p lumap-app --all-features --tests`
+2. `cargo nextest run -p lumap-session --all-features -E 'test(/show_gives_back/) | test(making_a_show_listens)'`
+3. `cargo nextest run -p lumap-session --all-features -E 'test(/music|new_show|party|undo|rule_tries|cue|versions|consent|beat/)'`
+4. `cargo nextest run -p lumap-app --all-features -E 'test(/proof|music_tests|perform|mapping/)'`
+
+No existing test was found that expects the wall to stay dark after a made show.
+
+**Most likely not to compile**: the borrows in `give_back_when_over`; the closures over
+`taken.held` and `project` in `give_back_surfaces`; the `flat_map` in `put_cues_at`.
+**Most likely to fail when run**: tests that call `run` twice, as the clock goes back to 100.
