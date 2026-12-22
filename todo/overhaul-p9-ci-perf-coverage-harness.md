@@ -14,12 +14,9 @@ budget test are in; see `xtask/src/scripts.rs`, `xtask/src/coverage.rs`,
 `crates/lumap-app/src/editor/ui_tests/a11y_tests.rs`, `crates/lumap-session/src/pace.rs`,
 `crates/lumap-render/tests/frame_budget.rs`):
 
-- Per-crate coverage floors. `CRATE_FLOORS` in `xtask/src/coverage.rs` still holds the old
-  numbers (lumap-core 75 %, others 60 to 70 %) while `CLAUDE.md` promises 95 % for lumap-core.
-  The Coverage gate now prints each crate's own lines (`  lumap-core: x/y lines, zz.zz%`): the
-  numbers are set by coverage-counts-production-code, which first makes the gate measure production
-  code (28 % of `src` is tests) and then sets the floors; this to-do waits for it and only updates
-  `per_crate_floors_reject_single_crate_regression` to match.
+- Per-crate coverage floors: coverage-counts-production-code owns them. The gate measures
+  production code and lumap-core is held to it; the other crates' floors wait there for a
+  finished Coverage job.
 - Two more frame-budget guards, as headless tests with a budget at least 20 times what a slow
   CI runner takes: one idle editor frame (`LumapApp::frame` in a kittest harness on the demo
   project, a few hundred frames) and the updater worker's memory while it checks (RSS). No

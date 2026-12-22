@@ -8,8 +8,10 @@ cargo xtask ci
 
 That is the CI gate, run locally: `cargo fmt --check`, `cargo clippy --all-targets
 --all-features -D warnings`, `cargo doc` with warnings denied, `cargo deny check`, every test,
-and the coverage floors (85 % of lines across the workspace, 95 % in `lumap-core`). CI runs the
-same on Linux (with a software Vulkan driver, so the GPU tests are mandatory there) and on
+and the coverage floors: 86 % of `lumap-core`'s production code (test modules and test files are
+left out, so tests cannot flatter the number) and 85 % of the workspace's lines, tests included.
+When a crate's floor is missed, the gate says by how many lines and gives the command that shows
+them. CI runs the same on Linux (with a software Vulkan driver, so the GPU tests are mandatory there) and on
 Windows.
 
 ## Tests

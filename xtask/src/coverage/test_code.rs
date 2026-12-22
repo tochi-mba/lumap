@@ -373,10 +373,7 @@ fn skip_space(code: &[u8], at: usize) -> usize {
 
 /// The line (from 1) of byte `at`.
 fn line_of(code: &[u8], at: usize) -> u64 {
-    1 + code[..at.min(code.len())]
-        .iter()
-        .filter(|&&b| b == b'\n')
-        .count() as u64
+    code[..at.min(code.len())].split(|&b| b == b'\n').count() as u64
 }
 
 /// `text` with every comment, string and character literal blanked, byte for byte, so that a

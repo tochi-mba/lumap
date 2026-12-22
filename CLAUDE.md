@@ -34,7 +34,7 @@ to what one change can finish: split a bigger one.
   music), the MIDI map (`midimap.rs`), undo,
   and the TOML project format in `project/` (`mod.rs` types and ids, `params.rs` get/apply,
   `validate.rs`, `migrate.rs`, `demo.rs`, `tests.rs`). No GPU, no I/O beyond the project
-  file. Coverage floor 95 %.
+  file. Coverage floor: 86 % of its production code.
 - `crates/lumap-sources/`: RGBA frames, test patterns, calibration overlays (`overlay.rs`),
   images, video via an `ffmpeg` subprocess (`video/`; a film nothing shows rests and comes back where its clock is), image sequences and GIFs, generators,
   songs (`audio/`: `ffprobe` for length and title, `listen.rs` finds tempo, bars and loud
@@ -114,8 +114,10 @@ to what one change can finish: split a bigger one.
 - Toolchain is pinned in `rust-toolchain.toml`; `rust-version` in `Cargo.toml` is the MSRV CI
   checks.
 - `cargo xtask ci` before every push. It runs the file-length check, fmt, clippy (`-D
-  warnings`, pedantic), rustdoc, cargo-deny, all tests and the coverage floors (85 %
-  workspace, 95 % core).
+  warnings`, pedantic), rustdoc, cargo-deny, all tests and the coverage floors (86 %
+  of `lumap-core`'s production code, test modules left out; 85 % of the workspace's lines,
+  tests included). The numbers live in `xtask/src/coverage.rs`, and a test there compares them
+  with this line.
 - GPU tests need a Vulkan adapter. In this container `apt-get install mesa-vulkan-drivers`
   provides lavapipe; run tests with `WGPU_BACKEND=vulkan`. `LUMAP_REQUIRE_GPU=1` turns a
   missing adapter into a failure (CI sets it on Linux). Video tests use `ffmpeg` from the

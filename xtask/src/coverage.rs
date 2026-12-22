@@ -29,8 +29,10 @@ pub const MIN_REGION_BPS: u64 = 8_500;
 /// lines measured.
 pub const MIN_MEASURED_LINES: u64 = 310_000;
 /// Floors for the lines of a crate's production code (basis points), each below what was
-/// measured. FILL
-pub const PRODUCTION_FLOORS: &[(&str, u64)] = &[("lumap-core", 9_000)];
+/// measured. Core: 34,323/39,451 lines (87.00 %) on 2026-12-22, by core's own tests alone; CI
+/// runs those and every other crate's. One point is left for property tests, which take other
+/// paths from run to run.
+pub const PRODUCTION_FLOORS: &[(&str, u64)] = &[("lumap-core", 8_600)];
 /// Per-crate minimum line coverage floors with tests included (basis points). When a report includes files from a
 /// crate, that crate's total line coverage must stay at or above its floor.
 pub const CRATE_FLOORS: &[(&str, u64)] = &[
