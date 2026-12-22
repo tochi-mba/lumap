@@ -456,3 +456,79 @@ sends under a listed name has the owner's rule speak under `M`. It chooses when,
   `dispatch_rule_event`: does anything leave between the two marks?
 - `state/companion.rs` 785 to 795: `speak_line` is now called before the bubble is made.
 - `state/quiet_tests.rs` from 459 to the end.
+
+## Last reading of the mend 2026-12-22
+
+**READY for the lane.** Read only: nothing was built or run but `rustfmt --check` and `todo.py check`. The
+fault of the last reading is closed: under M a line is heard only if it was asked for while an alert's own
+rules ran. One comment was changed (`spoken.rs`: a source is known by the name its sender gives).
+
+### One place
+
+- `player` is private to `state/spoken.rs`. That file has three `impl`s (`From<VoicePlayer>`,
+  `CompanionVoice`, `Editor`); none returns the player or its queue, and only `speak_line` calls `give`.
+- One player is made in the product, in `CompanionRuntime::default` (`companion.rs` 131 to 133). The others
+  are in tests. `From<VoicePlayer>` and the `voice` field are public, so code could put in a player that was
+  already given a line. Nothing does.
+- Speech is made only by the `Speaker` inside that player: `windows_speech_command` and
+  `posix_speech_commands` (`live_input/os.rs`) have no other caller. They write a WAV file, which the player
+  plays. No page of the phone speaks, no game does, and there is no button that tries the voice.
+- **Speech paths that do not meet the mute: none.** `Say`, `speak_companion_fragment` and
+  `speak_companion_filler` meet it in `speak_line`. In the table of callers above, `companion_speak_first`
+  has no caller in the product yet, only tests.
+
+### The mark is a scope
+
+- `safety_alert_acts()` reads a flag that `dispatch_rule_event` (`rules.rs` 312 to 318) sets before the loop
+  over the fired rules and clears after it, on one thread, with no way out between. No time is involved.
+- A rule event inside it returns at once (`dispatching`, before the flag is touched). The queues of the
+  phone and MIDI are drained elsewhere, not by a rule's action.
+- The words are the rule's own: `RuleAction::Param` sends the text typed into the rule. The sender of a
+  notification chooses when, not what. Who may send one is `a-safety-source-proves-who-it-is`, with a note.
+- `dark_or_muted` (`music.rs` 529) asks the same flag, so an alert's own sound passes M in the same scope and
+  not in a window. The lead decided that it may. What asks once a frame (ambient, loops) asks outside it.
+
+### Dropped for good
+
+- A refused line returns before `give` and is stored nowhere. What M cuts is set to `None`; the helper's late
+  answer has another number and its file is deleted. Neither can come out later. A Co-Pilot answer that is
+  still coming when M is lifted is heard from there on: those are new pieces, not the refused ones.
+- The cut is real: the system's voice only writes a file, and lumap plays it. Letting the clip go stops the
+  mixer's voice, or ends `ffplay`, from the clip's own thread. The Windows helper may work on to the end of
+  its file, in silence. There is no limit to write in the guide.
+
+### The tests
+
+By reading `c9a14df5`, the four fail there as the mend says, the first already at the bubble that says it is
+spoken; (e) passes there and is a guard. The timing holds: a sentence starts in the first frame after it is
+asked for, or in the second after the one before it ends, and lasts three frames of 0.2 s. The fake answers
+in the next tick, so no count of frames depends on the machine.
+
+### Can wait
+
+1. **A program can silence an alert** (older than the mend, confirmed): an empty `/companion/say` stops it,
+   and with the sound on a newer line takes its waiting place. New to-do, priority 1:
+   `a-safety-alert-is-never-cut-short`. A refused line also takes the alert's place in the bubble.
+2. **Clippy may refuse `VoicePlayer::give`** (`needless_pass_by_value`): `SpokenLine { text, ..line }` only
+   copies the two flags, so `line` is never moved. It compiles; not changed, as it is not certain. If it
+   fires, take `mut line`, trim into `line.text`, and drop the second `let line`.
+
+### For whoever merges this with the wall held black after a restart
+
+These gates decide sound under Blackout in this branch. Each reads `project.blackout`, which the other
+branch keeps on every frame while the wall is held; add `wall_held_black()` where it must not depend on that.
+
+| Sound | Gate |
+|---|---|
+| Companion, when asked | `state/companion.rs` 323 (piece), 334 (filler), 786 (`Say`) |
+| Companion, each frame | `state/companion_runtime.rs` 64 |
+| Room, menu, loops | `dark_or_muted`, `state/music.rs` 530, by `state/room_audio.rs` 444 |
+| `/game/sound/place`, `sfx_at` | the same, by `state/game_dev.rs` 475 |
+| Built-in game | `crates/lumap-app/src/editor/shortcuts.rs` 242 |
+| Ambient scene | `state/ambient.rs` 427 |
+| Songs | none: `sync_music_mute`, `state/music.rs` 537, asks M alone |
+| Test chime, grab sound tried | none: `state/room_audio.rs` 548 and 562 ask M alone |
+
+`sync_music_mute` will conflict. The songs must be muted for `show_is_muted() || wall_held_black()`, without
+`project.blackout` (D3), and `end_show_mute` and `keep_the_voice_to_the_mute` must stay in it. A held wall must
+be asked there by itself: nothing else keeps the songs silent.

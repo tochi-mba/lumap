@@ -1,10 +1,11 @@
 //! The one door to the companion's voice (`Editor::speak_line`), and the only place that asks
 //! whether `M` has muted a live show before a line is spoken.
 //!
-//! Every line carries whether it is a safety alert's own words. Nobody can claim that: it is no
-//! argument, but what `Editor::safety_alert_acts` says at that moment, which is true only while
-//! the rules of a source the owner listed as a safety source are carried out. While `M` is on,
-//! nothing else gets in, and a line that is refused is not kept for later.
+//! Every line carries whether it is a safety alert's own words. No caller can claim that: it is
+//! no argument, but what `Editor::safety_alert_acts` says at that moment, which is true only while
+//! the rules of a source the owner listed as a safety source are carried out. A notification's
+//! source is the name its sender gives, which nothing proves yet. While `M` is on, nothing else
+//! gets in, and a line that is refused is not kept for later.
 //!
 //! [`CompanionVoice`] keeps the player to itself, so no other file can hand it a line.
 
