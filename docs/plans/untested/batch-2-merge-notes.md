@@ -218,3 +218,62 @@ these pages were written before it: run `check-docs` after merging both.
 19. `cargo xtask check-docs`, `cargo xtask check-site-docs`, `cargo xtask file-lengths`
 20. `python3 -m unittest discover -s tests/site -p "test_*.py"`, `node --test tests/site/*.test.mjs tests/remote/*.test.mjs`
 21. `cargo xtask ci`
+
+## The merge's reading 2026-12-22
+
+By somebody who did not make the merge. Read, not built and not run. First merged, without conflicts:
+`3268a298` and `3d8d947e` (the last readings of 4 and 5). Then `b5de64d5` was read: the three resolutions,
+each function they touch whole, and the callers in `lumap-app` (`could_not_save`, `perform_without_saving`,
+`handle_close_request`, `open_autosave_of`). The lines change 9 adds and removes were compared by script
+with those the merge adds and removes, in six files of `state/`: no line of either side was lost, so
+nothing was restored. No Rust was changed.
+
+Changed: one sentence of `docs/reference/troubleshooting.md`. It said *Quit without saving* always deletes the
+autosave; it is kept while the show's own file does not open. `cargo xtask docs` rebuilds the site.
+
+**a. `write_show`: sound.** The single try is reached only in a show and only for a file that does not open;
+a healthy or held file takes the branch above it, also with one try. No save is skipped without a word:
+
+- no copy could be kept: the save does not run, and Ctrl+S saves the show under a new name beside the show
+  opened last (`save_live`); the lab and *Put it back* get the refusal as words;
+- the copy is kept and the one try fails: the error is shown, the show stays unsaved, the broken file and its
+  copy both stay, and the next Save makes no second copy.
+
+**b. `put_live_into_autosaves`: right in both places.** Passing over the opened autosave leaves its bytes as they
+are; it deletes nothing. What was changed live then goes into this editor's own autosave when there is one, else it
+is in memory only: the show counts as unsaved, and "what was changed live was not saved" is said.
+
+**c. `hold_opened_autosave`: right.** `recover` reads the text before it opens the file, so what another window
+writes later differs, and `drop_opened_autosave` leaves it. A text that could not be read is never deleted.
+`give_up_autosaves` returns before `own_copies` is asked. All deletes of a save come after `write_show`
+returned, so after the file was flushed and renamed.
+
+Change 9's loss table through the merged code. The rows not named here hold as written.
+
+- *Closed with Quit without saving*: **broken when the show's folder is away or its file does not open**. The
+  copies stay and are offered again. The safe direction, and change 5's rule. In a read-only folder the
+  file still opens, so the row holds there.
+- *Folder still away at the next start*: better than the row says. Started with the show, lumap now shows the
+  card, which offers the copy in `safety-copies`. From inside lumap it is still only a message.
+- *Folder fails before the show* and *in the show*: **broken when the open show came from the copy in
+  `safety-copies`**: later edits are in memory only. Said at once outside a show; the lead decided to
+  leave it for a to-do.
+
+Change 5's cases all hold: a damaged, newer or missing file, a held file, the opened autosave set aside, all 20
+names taken, another window's newer work, *Quit without saving*, Save As.
+
+Can wait, for the to-do list (nothing here is new with the merge):
+
+- `versions.rs`, `write_whole`: keeping the copy of a file that does not open is done on the draw thread, also in a
+  show, and sleeps up to 150 ms when the new copy is held by another program. Only when a person presses Save
+  on such a show. It is change 5's, and missing from change 9's list of what still writes on the draw thread.
+- Outside a show, `keep_around` runs `save` twice for a healthy file, so a file that stays held holds the
+  window for up to 1.65 s (0.15 looking again, then 0.75 twice). An ambient scene on the wall stands still that long.
+- No test covers: the opened copy in `safety-copies` (passed over by `put_live_into_autosaves`, not written over
+  by `keep_in_own_folder`), and the failed single try in a show for a file that does not open.
+- `todo/autosave-failing-does-not-retry-every-frame.md` still says nobody hears of the copy while the folder is
+  away: true now only for a show opened from inside lumap.
+
+Most likely not to compile: `write_show` (`said`, a closure whose argument type is inferred, used in two places);
+`put_live_into_autosaves` (`auto` moved into `autosave_adopted` in one arm of a match on a call that borrowed
+it); `make_way_for_autosave` (`take().zip(went)` with the nested pattern).

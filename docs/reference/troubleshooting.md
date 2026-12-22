@@ -421,7 +421,8 @@ When an autosave holds edits the show does not, lumap asks *Recover autosave?* w
 **Recover** opens it (save to keep it), **Discard** keeps the show as it was. Autosaves sit
 beside the show as `<name>.autosave`; a show that was never saved has its own in the settings
 folder. lumap only asks after it ended with edits nobody saved or gave up: *Quit without saving*
-deletes the autosave.
+deletes the autosave, except while the show's own file does not open or its drive or folder is away:
+the autosave may then be all there is of it.
 
 When the folder of the show cannot be written (it is read-only, the disk is full, or a network
 folder went away) lumap says once that it cannot save a safety copy next to your show, and keeps
