@@ -56,6 +56,7 @@ pub mod startup_plan;
 pub mod state;
 pub mod this_computer;
 pub mod update;
+pub mod versions;
 pub mod vision;
 pub mod watchdog;
 

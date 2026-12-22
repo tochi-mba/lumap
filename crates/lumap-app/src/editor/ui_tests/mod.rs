@@ -369,6 +369,7 @@ mod trouble_tests;
 mod turn_tests;
 mod unused_scans_tests;
 mod update_tests;
+mod versions_tests;
 mod wall_sim_tests;
 mod web_page_tests;
 mod wifi_camera_tests;

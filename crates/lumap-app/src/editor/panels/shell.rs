@@ -644,6 +644,9 @@ fn menu_files(
         actions.save_as = true;
         ui.close();
     }
+    if super::versions::way_in(ui, actions) {
+        ui.close();
+    }
     ui.separator();
     mappings_menu(ui, project_name, state, actions);
     ui.separator();

@@ -922,7 +922,7 @@ pub(crate) use companion_runtime::surface_shape;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{CameraFreeFix, CameraFreeIssue, Check, Fix, PlacedReport, Readiness};
 pub use selection::SelectionSet;
-pub use session::GivenUp;
+pub use session::{no_scan_words, GivenUp, NOT_LIVE, PUT_BACK_STEP};
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod ambient_tests;

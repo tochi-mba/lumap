@@ -1,0 +1,237 @@
+//! The open show's side of its earlier versions (`crate::versions`): a copy before a save
+//! writes over the file, one as the show goes live, and putting one back.
+//!
+//! While editing, a copy is made before the save, on the same disk and as small as the save
+//! itself. During a show nothing here waits for a disk: what was read is handed to a thread.
+
+use super::Editor;
+use crate::versions::{self, reader, words, Before, Store, Why, NO_COPY};
+use lumap_core::project::Project;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// Said when a version is to be put back during a show.
+pub const NOT_LIVE: &str = "Leave the show first: nothing is put back while it is on the wall.";
+
+/// What the undo step that put a version back starts with.
+pub const PUT_BACK_STEP: &str = "Put back the show from";
+
+/// Said while a rule is being tried.
+const TRYING: &str = "Put back or keep the rule you are trying first.";
+
+/// What the open show's copies have to say. A thread that makes one shares it.
+#[derive(Debug, Clone, Default)]
+pub struct Versions(Arc<Shared>);
+
+#[derive(Debug, Default)]
+struct Shared {
+    /// Why the last copy could not be made, until it is said.
+    trouble: Mutex<Option<String>>,
+    /// It was said, and none has been made since.
+    said: AtomicBool,
+    /// How many threads are making one.
+    busy: AtomicUsize,
+}
+
+impl Versions {
+    /// Takes in how making a copy went.
+    fn note(&self, done: Result<(), String>) {
+        match done {
+            Ok(()) => self.0.said.store(false, Ordering::Relaxed),
+            Err(why) => {
+                log::warn!("{NO_COPY} {why}");
+                *self.trouble() = Some(why);
+            }
+        }
+    }
+
+    fn trouble(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.0
+            .trouble
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Runs `make` on a thread of its own, so a slow disk never holds a frame.
+    fn make_aside(&self, make: impl FnOnce() -> Result<(), String> + Send + 'static) {
+        self.0.busy.fetch_add(1, Ordering::SeqCst);
+        let mine = self.clone();
+        let started = std::thread::Builder::new()
+            .name("lumap-versions".into())
+            .spawn(move || {
+                mine.note(make());
+                mine.0.busy.fetch_sub(1, Ordering::SeqCst);
+            });
+        if let Err(e) = started {
+            self.0.busy.fetch_sub(1, Ordering::SeqCst);
+            self.note(Err(e.to_string()));
+        }
+    }
+
+    /// True while a thread is making a copy.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.0.busy.load(Ordering::SeqCst) > 0
+    }
+}
+
+impl Editor {
+    /// Writes `project` to `path` as the show's file, after a copy of what that file holds now.
+    /// A copy that cannot be made is said and stops nothing. During a show the copy is made on
+    /// a thread, from what was read before the file was written.
+    pub(super) fn write_show(&mut self, path: &Path, project: &Project) -> Result<(), String> {
+        let file = self.for_the_file(project);
+        let new = file.to_toml().map_err(|e| e.to_string())?;
+        let arrives = self.path.as_deref() != Some(path);
+        let before = Before::read(path, &new, arrives);
+        let kept = self.kept.versions.clone();
+        if self.show_mode {
+            file.save(path).map_err(|e| e.to_string())?;
+            kept.make_aside(move || {
+                let made = before.keep().map(|_| ());
+                made.and(before.saved())
+            });
+            return Ok(());
+        }
+        let made = before.keep();
+        let mut written = file.save(path);
+        if written.is_err() {
+            if let Ok(Some(copy)) = &made {
+                // The copy may have taken the last room on the disk, and the save matters more.
+                versions::take_back(copy);
+                written = file.save(path);
+            }
+        }
+        written.map_err(|e| e.to_string())?;
+        kept.note(made.and_then(|_| before.saved()));
+        Ok(())
+    }
+
+    /// Keeps the show as it goes live, and what its file holds when that is something else.
+    /// Called before show mode is on; everything but reading that small file is done on a
+    /// thread.
+    pub(super) fn keep_played(&mut self) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        let Ok(playing) = self.for_the_file(&self.project).to_toml() else {
+            return;
+        };
+        let saved = self.dirty.then(|| Before::read(&path, &playing, false));
+        // The copy may be put back: the scans it names are never removed.
+        crate::scan::takes::written(self);
+        self.kept.versions.make_aside(move || {
+            let first = saved.map_or(Ok(None), |saved| saved.keep());
+            let store = Store::of(&path);
+            let played = store.keep(&playing, versions::now_secs(), Why::Played);
+            store.prune();
+            first.and(played).map(|_| ())
+        });
+    }
+
+    /// Says, once until a copy is made again, that one could not be. Never during a show: it is
+    /// said when that is over.
+    pub(super) fn say_versions(&mut self) {
+        if self.show_mode {
+            return;
+        }
+        let Some(why) = self.kept.versions.trouble().take() else {
+            return;
+        };
+        if self.kept.versions.0.said.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let said = format!("{NO_COPY} {why}.");
+        self.status = if self.status.is_empty() || self.status == "ready" {
+            said
+        } else {
+            format!("{}. {said}", self.status.trim_end_matches('.'))
+        };
+    }
+
+    /// The show as its file would hold it now: what an earlier version is compared with.
+    #[must_use]
+    pub fn as_saved_now(&self) -> Option<Project> {
+        let text = self.for_the_file(&self.project).to_toml().ok()?;
+        Project::from_toml(&text).ok()
+    }
+
+    /// Puts the earlier version in the file `copy`, from `when` in words, in place of the open
+    /// show, as one undo step. What is open now is kept as a version first; when it cannot be,
+    /// nothing is put back. The show's file is not touched until it is saved.
+    pub fn put_back_version(&mut self, copy: &Path, when: &str) -> Result<(), String> {
+        if self.show_mode {
+            return Err(NOT_LIVE.into());
+        }
+        if self.trying_a_rule() {
+            return Err(TRYING.into());
+        }
+        let path = self.path.clone().ok_or(versions::NOT_SAVED)?;
+        let text = versions::body_of(copy)
+            .map_err(|why| format!("The show from {when} could not be read: {why}."))?;
+        let (mut old, repaired) = Project::from_toml_repaired(&text)
+            .map_err(|e| format!("The show from {when} could not be read: {e}."))?;
+        // No copy lumap makes holds any of these; one somebody changed by hand brings none in.
+        old.take_private();
+        // Neither is the show's to bring back: only Save As moves the walk's photos, and where
+        // a controller lay then says nothing of where it is now.
+        old.walkaround.clone_from(&self.project.walkaround);
+        old.game.controller_location = None;
+
+        self.stop_trying();
+        let now = self
+            .for_the_file(&self.project)
+            .to_toml()
+            .map_err(|e| e.to_string())?;
+        let store = Store::of(&path);
+        let kept = store.keep(&now, versions::now_secs(), Why::PutBack);
+        kept.map_err(|why| {
+            format!(
+                "Nothing was put back, because what is open now could not be kept first: {why}."
+            )
+        })?;
+        store.prune();
+        crate::scan::takes::written(self);
+
+        let no_scan = reader::without_scan(&old, &self.base_dir());
+        let ambient = self.project.ambient.clone();
+        // What the edit itself says (a permission that stays off) is said after it.
+        self.status.clear();
+        let label = format!("{PUT_BACK_STEP} {}", words::in_a_sentence(when));
+        if !self.edit_named(label.clone(), |p| *p = old) {
+            return Err("The show cannot be changed just now.".into());
+        }
+        if ambient != self.project.ambient {
+            self.keep_room_ambient();
+        }
+        let more = std::mem::take(&mut self.status);
+        let mut said = format!("{label}. Save to keep it, or Undo for what was open before.");
+        if !no_scan.is_empty() {
+            said = format!("{said} {}", no_scan_words(&no_scan));
+        }
+        for sentence in repaired
+            .into_iter()
+            .chain((!more.is_empty()).then_some(more))
+        {
+            said = format!("{said} {sentence}");
+        }
+        self.status = said;
+        Ok(())
+    }
+}
+
+/// What to do about the scans a version names that are gone.
+#[must_use]
+pub fn no_scan_words(projectors: &[String]) -> String {
+    format!(
+        "The room scan it was made with is not on this computer any more ({}): scan the room \
+         again, or look in Remove unused scans.",
+        projectors.join(", ")
+    )
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "versions_tests.rs"]
+mod tests;

@@ -67,7 +67,9 @@ pub fn run(show: &Path, asked: Asked) -> anyhow::Result<ExitCode> {
         );
     }
     let settings = lumap_session::settings::Settings::load();
-    let (others, note) = unused::known_shows(&settings, &[]).map_err(anyhow::Error::msg)?;
+    let (mut others, note) = unused::known_shows(&settings, &[]).map_err(anyhow::Error::msg)?;
+    let folder = lumap_sources::local_path::show_folder(Some(show));
+    others.extend(lumap_session::versions::beside(&folder));
     if let Some(note) = note {
         println!("{note}");
     }

@@ -19,7 +19,7 @@ On the right, from the edge inwards:
 
 - **Menu**: the show's name, *Home* (the welcome screen), *New show*, *New show, keep the
   projectors*, *Open…*, *Recent shows* (greyed out until you have opened or saved a show),
-  *Save*, *Save as…*, *Room mappings*, *Add media…*, *Paste a picture or files*,
+  *Save*, *Save as…*, *Earlier versions…* (see [Earlier versions](files.md#earlier-versions)), *Room mappings*, *Add media…*, *Paste a picture or files*,
   *Settings…*, *Lumap Co-Pilot*, *Command palette…*, *Hide coach bar* / *Show coach bar*, *Keyboard shortcuts* and *Check for updates*.
 - **Go live**: opens the check before going live (see [Going live](../perform/go-live.md#in-short)). `F10` does the
   same.

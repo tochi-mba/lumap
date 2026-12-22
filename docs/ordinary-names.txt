@@ -1237,6 +1237,7 @@ No handles, no accidental drags (L)
 No matches
 No matching commands
 No message yet
+No picture
 No picture yet
 No picture: ...
 No pins yet
@@ -1287,6 +1288,7 @@ Nudge
 Nudged
 Number
 Object
+Of the show this file held before
 Off
 Off (full performance)
 Off (manual only)
@@ -1443,6 +1445,7 @@ Play this piece's sound once
 Play with it
 Play without Pad 2
 Play without saving
+Played live
 Playful
 Playlist
 PlayStation controllers
@@ -1507,6 +1510,7 @@ Put it over the whole room
 Put on a display
 Put on...
 Put something on them
+Put this one back
 Puts the pattern on the wall
 Puts this camera's picture away
 Quick fade
@@ -2208,6 +2212,7 @@ Undo
 Undo all that
 Undo brings it back
 Undo edit
+Undo putting it back
 Undo the last wipe
 Undo the last wipe (Ctrl+Z)
 Undo today's check-in

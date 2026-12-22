@@ -175,6 +175,7 @@ pub fn migrate(path: &Path, out: Option<&Path>) -> anyhow::Result<ExitCode> {
     for sentence in repaired.into_iter().chain(private.left_out()) {
         println!("{sentence}");
     }
+    keep_before(target, &project, target != path)?;
     project
         .save(target)
         .with_context(|| format!("writing {}", target.display()))?;
@@ -184,6 +185,24 @@ pub fn migrate(path: &Path, out: Option<&Path>) -> anyhow::Result<ExitCode> {
         lumap_core::project::SCHEMA_VERSION
     );
     Ok(ExitCode::SUCCESS)
+}
+
+/// Keeps what `target` holds as an earlier version before `project` is written over it: an old
+/// format is not written again. `arrives` when it is another show's file.
+fn keep_before(target: &Path, project: &Project, arrives: bool) -> anyhow::Result<()> {
+    use lumap_session::versions::{Before, NO_COPY};
+    if !target.is_file() {
+        return Ok(());
+    }
+    // Its name and the rule's days are in local time.
+    lumap_sources::live_input::localtime::wait_ready(Duration::from_secs(3));
+    let before = Before::read(target, &project.to_toml()?, arrives);
+    match before.keep() {
+        Ok(Some(copy)) => println!("kept what it held before as {}", copy.display()),
+        Ok(None) => {}
+        Err(why) => println!("{NO_COPY} {why}"),
+    }
+    Ok(())
 }
 
 /// `lumap icon OUT`: the app icon, drawn by [`crate::theme::icon`], as a multi-size `.ico`.

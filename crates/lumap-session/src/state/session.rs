@@ -9,6 +9,10 @@ use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+#[path = "versions.rs"]
+mod versions;
+pub use versions::{no_scan_words, Versions, NOT_LIVE, PUT_BACK_STEP};
+
 /// What the status line says when the autosave on offer is the unsaved work of the show a file
 /// held before another show was saved over it (see `autosave::set_aside`), followed by its path.
 pub const REPLACED_FOUND: &str = "Found the unsaved work of the show this file held before \
@@ -116,10 +120,8 @@ impl Editor {
             && autosave::autosave_path(path).is_file())
         .then(|| Project::load(path).ok());
         // The file keeps the consents its author gave; only this computer's book decides
-        // what is on here.
-        self.for_the_file(&project)
-            .save(path)
-            .map_err(|e| e.to_string())?;
+        // what is on here. What it held before is kept as an earlier version.
+        self.write_show(path, &project)?;
         // Copies of this editor's work set aside beside the file it had are saved here now.
         if let Some(old) = self.path.as_deref().filter(|old| *old != path) {
             self.drop_own_asides(old);
@@ -197,6 +199,7 @@ impl Editor {
         // What was agreed to while it had no file, or another, goes with it to its new name:
         // after the project is as saved, so nothing below puts back what this turns off.
         self.keep_consents();
+        self.say_versions();
         Ok(())
     }
 
@@ -288,6 +291,7 @@ impl Editor {
 
     /// Writes the autosave file if one is due. Returns true when it wrote.
     pub fn maybe_autosave(&mut self, now: Instant) -> bool {
+        self.say_versions();
         // Nor while a rule is tried: what is only tried is not brought back as the show.
         let tried = self.rules.tried.is_some();
         if self.show_mode || self.trying().is_some() || tried || !self.autosave.due(self.dirty, now)
@@ -364,7 +368,8 @@ impl Editor {
     /// Enters show mode: edits locked, the projector windows opened (`windows_at_go_live`: an
     /// output that is off but on a display of its own gets one too, black until it is switched
     /// on), a test pattern taken down. Edits nobody has saved are written to the autosave
-    /// first, as nothing writes it during the show. A rule or zone still being tried is ended
+    /// first, as nothing writes it during the show, and the show as it is played is kept as an
+    /// earlier version (`versions.rs`). A rule or zone still being tried is ended
     /// first (`rule_tries.rs`): the show goes live as it was before the try, never to be put
     /// back by the try once it runs.
     pub fn enter_show_mode(&mut self) {
@@ -380,6 +385,9 @@ impl Editor {
         } else {
             None
         };
+        if !self.show_mode {
+            self.keep_played();
+        }
         self.show_mode = true;
         let placing = self.stop_placing();
         // A test pattern left up (a Set up tool, the lab's ShowPattern) would cover the show on
