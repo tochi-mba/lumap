@@ -30,6 +30,7 @@ pub fn dialogs(
     super::unused_scans::sheet(ctx, &mut state.unused_scans, actions);
     super::versions::sheet(ctx, editor, &mut state.versions, actions);
     super::newer_file::sheet(ctx, &mut state.newer_file, actions);
+    super::shell::room_ask::sheet(ctx, editor, actions);
     super::steps::smart_home_calls::ask(ctx, editor, state.golive || state.settings_open);
     if state.live_close_open && editor.pending.is_none() {
         live_close_modal(ctx, state, actions);
@@ -149,7 +150,10 @@ pub fn dialogs(
                 "Save and install",
                 "Install without saving",
             ),
-            Pending::New | Pending::NewKeepOutputs | Pending::NewForDisplays => (
+            Pending::New
+            | Pending::NewRoom(_)
+            | Pending::NewKeepOutputs
+            | Pending::NewForDisplays => (
                 "Save your current show before starting a new one?",
                 "Save and create",
                 "Create without saving",

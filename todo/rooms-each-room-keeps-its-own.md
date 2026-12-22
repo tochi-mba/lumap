@@ -1,50 +1,45 @@
 ---
 id: rooms-each-room-keeps-its-own
-title: Rooms: the bedroom and the living room each keep their own ambient scene
+title: Rooms: name the room on screen, and ask before a scene goes into a show
 status: open
 priority: 1
 area: ambient
-files: [crates/lumap-session/src/state/ambient_room.rs, crates/lumap-app/src/editor/mod.rs, docs/ambient/room-switch.md]
+files: [crates/lumap-session/src/state/rooms.rs, crates/lumap-session/src/state/ambient_room.rs, crates/lumap-app/src/editor/panels/room_ask.rs, docs/ambient/room-switch.md]
 depends: []
 added: 2026-12-22
 ---
-Audit 2026-12-22 (rooms and several projectors and cameras). The structured-light scan is safe: it lives beside the show (<show>.scan/<output-id>/, scan/mod.rs 66) and a re-scan goes to a new .take- folder. What is not safe is the one per-computer ambient-room.toml (ambient_room.rs 318), keyed by nothing: scene, followers, night mode, pins, atmospheres and the surfaces, sources and whole outputs they use. R1: File > New in the living room starts with the bedroom's projector, blends, surfaces and scene (editor/mod.rs 699, ambient_room.rs 287, 308; the test a_new_show_keeps_the_room_and_its_projector at 653 pins it). R2, real loss: the first ambient edit in room two overwrites the file (490), and the .last.toml copy is rewritten at the next start, so someone who trusted 'the room keeps it' (docs/ambient/room-switch.md 116) and never saved a show loses the bedroom scene. R3: opening the other room's show merges the last show's pins, followers and surfaces into it without marking it unsaved (mod.rs 726, ambient_room.rs 429, 462); the next save bakes living-room surfaces into the bedroom file. Wanted: a Room {id, name}; room = "<id>" in the show file; <settings>/rooms/<id>/ambient-room.toml; the scene carries only between shows of the same room; the old single file becomes the first room. Done: a test goes bedroom, New in a second room, edit, back to the bedroom show, and the bedroom scene and file are byte-for-byte what they were; opening a show never changes it unasked.
+The first part is written (2026-12-22) but **not built, not run and not reviewed**: see `docs/plans/untested/rooms-each-room-keeps-its-own.md`, and prove that first. It is meant to close the audit's R1 and R2 and half of R3. What is left after it is below.
 
-Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
+## What is there now
 
-## Where it lives (checked by grep 2026-12-22)
+- `crates/lumap-session/src/state/rooms.rs`: `Room {id, name}`, the list `<settings>/rooms/rooms.toml`, the scene of each in `<settings>/rooms/<id>/ambient-room.toml` (with its `.last.toml`, `ambient-override.toml` and `kept-casts` beside it). `Editor::use_rooms` (the app's start), `join_rooms_of` (in `adopt_services`, so every New and Open), `begin_new_room`, `room_name_problem`, `room`, `known_rooms`.
+- A show names its room: `room = "<id>"`, optional, no schema bump. It is written when the show is saved, or by *This is a new room*. An id that is not one lumap could have made (`../x`) is no room.
+- The old single `ambient-room.toml` became the room *My room* by a one-time copy; the old file is renamed `ambient-room.before-rooms.toml`, never deleted. A move that fails leaves the old file in use and is tried again.
+- The scene carries only between shows of the same room (`preserve_room_ambient_from`). A show of another room gets that room's file and the status line *This show is in Living room. Its own ambient scene is back.*
+- A show that has a file and takes the room's scene in is marked unsaved and says *My room's ambient scene was added to this show, which now has unsaved changes.* (`take_room_ambient`). A show with no file yet is not marked.
+- A second room comes to exist by **Menu > This is a new room...** (`panels/room_ask.rs`, `Pending::NewRoom`): a name, then an empty show in the new room. The Menu shows *Room: <name>*. Greyed out during a live show.
+- Tests: `crates/lumap-session/src/state/rooms_tests.rs` (bedroom, new room, edit, back: the bedroom's file byte for byte), `crates/lumap-app/src/editor/ui_tests/rooms_tests.rs` (the Menu's way in).
 
-- `crates/lumap-session/src/state/ambient_room.rs`: `RoomAmbient::capture`, `apply_to`, `default_path` (the one `ambient-room.toml` beside the settings), `save_to_path`, `load_from_path`, the `.last.toml` copy, and on the editor `preserve_room_ambient_from`, `take_room_ambient`, `use_room_file`, `keep_room_ambient`. The test that pins today's behaviour is `a_new_show_keeps_the_room_and_its_projector`.
-- `crates/lumap-app/src/editor/mod.rs`: New and Open call into these. The person is told about a damaged room file by `room_health.rs` (named in the module comment).
-- The promise in the guide: `docs/ambient/room-switch.md`, "Kept in the room".
-- Line numbers above are the audit's and may have moved.
+## What is left
 
-## Done looks like
+1. **Ask before the scene goes into a show (the rest of R3).** Today a show of the same room with no scene of its own still takes the room's scene in by itself; it is marked and said, not asked. Wanted: "Bring the Bedroom's ambient scene into this show?" *Bring it* / *Leave this show as it is* (default, and what Esc does), one undo step. Then: after Open the show is not marked unsaved and saving it writes the same bytes unless the person answered. Also today: saving a show from before rooms adds its `room = "..."` line, which is a change of bytes the person did not ask for by name. And a show from before rooms that was never saved since names no room: opened while lumap is in another room it joins that one, and a change to its scene is written to that room's file.
+2. **The room's name on screen and renaming it.** Today the name is only in the Menu. Wanted: next to the show's name in the top bar or on the Ambient workspace's first card ("Room: Bedroom"); click to rename, Enter keeps, Esc leaves, accessible name "Room name". There is no rename at all yet: add `Editor::rename_room` beside `begin_new_room` (the id and the folder stay).
+3. **A damaged room file names its room.** `read_room_file` says "The room's saved scene was damaged": name the room, and offer *Use the last good one*.
+4. **Ways to another show that do not read the room's file.** A playlist entry, the demo, *Start from a spot*, First light and the lab's `new` with `keep: "outputs"` go through `adopt_services` only: the show is in the right room and writes the right file, but its room's scene is not read (no merge, no "This show is in ..." line). Decide for each whether it should be.
+5. **Kept casts of the first room** made before rooms stay in `<settings>/kept-casts` (their sources name them by full path, so they play); new ones go to `rooms/<id>/kept-casts`. Nothing removes a room or its folder yet.
+6. `docs/terms.json`: "room" as a place lumap is used in (the phone link's *Room* role and *Room Mode* are other things).
+7. This writes a person's files: it still needs a reviewer who did not write it (CONTRIBUTING.md), who reads the tests named above.
 
-- A show file names its room (`room = "<id>"`, an optional field with a default, so no schema bump unless the reviewer finds one is needed; if it is, add the migrate arm and a test with a literal old file).
-- The room's scene lives in `<settings>/rooms/<id>/ambient-room.toml`. The old single file becomes the first room once, and is kept as a copy, not deleted.
-- The test in the task (bedroom, New in a second room, edit, back to the bedroom show, bedroom scene and file byte-for-byte as before) drives `Editor` the way the File menu does, not the functions one by one.
-- Opening a show never changes it unasked: after Open, the show is not marked unsaved and saving it writes the same bytes, unless the person answered a question.
-- This writes and can lose a person's files: it needs a reviewer who did not write it (CONTRIBUTING.md), and that reviewer reads the tests.
+The asking card ("Is this still Bedroom?", the known rooms as a list, the start page grouped by room) is rooms-notice-a-new-room-and-ask.
 
-## UI/UX
+## UI/UX (for what is left)
 
-- This task adds no question (rooms-notice-a-new-room-and-ask does). Until that one lands a new show must still get a room without asking: New show stays in the room of the show that was open; *New show, keep the projectors* (the File menu's second entry, `panels/shell.rs`) likewise. Say in the change how a second room comes to exist before the asking card does (a show opened on other displays, or only by the next task), so nobody is left with one room for ever.
-- Where a person sees it: the room's name in one place only, next to the show's name in the top bar or on the Ambient workspace's first card ("Room: Bedroom"). Rename by clicking it; Enter keeps, Esc leaves. An accessible name ("Room name").
-- When a show from another room is opened and its room has a scene of its own, lumap uses that and says once, in the status line: "This show is in Living room. Its own ambient scene is back." When the show names no room (an old file), it joins the room that is open now and nothing is said.
-- Never a silent merge: if the open show's pins, followers or surfaces would be added to another show, ask first: "Bring the Bedroom's ambient scene into this show?" *Bring it* / *Leave this show as it is* (default, and what Esc does). One undo step.
-- Failure: the room's file cannot be read: keep the `.last.toml` behaviour, name the room in the message, and offer *Use the last good one*.
-- Live show: no room question and no switch of scene during a show; it waits until the show stops. Blackout is not touched.
-- Guide: `docs/ambient/room-switch.md` "Kept in the room" (it must say per room), `docs/get-started/files.md` (where the room files are). `docs/terms.json`: "room" if it is not there. CHANGELOG under Fixed, with what was lost before.
-
-## Split when taken
-
-1. The room id in the show, the per-room file, the one-time move of the old file, and the round-trip test (R1, R2).
-2. Open never merges unasked and never leaves the show changed (R3), with the question above.
+- Never a silent merge: the question in 1, in the editor window only, never on a projector; not during a live show (it waits until the show stops). Blackout is not touched.
+- The room's name in one place besides the Menu; rename by clicking it.
+- Guide: `docs/ambient/room-switch.md`, "One scene for each room" (written for the first part; change it when the question lands), `docs/get-started/files.md`. CHANGELOG.
 
 ## Docs & ADRs to update
 
-- User documentation pages: list `docs/<section>/<page>.md` files (or note N/A if internal).
-- UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
-- Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
-- Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+- User documentation pages: `docs/ambient/room-switch.md`, `docs/get-started/files.md`.
+- UI copy, glossary & validation: `docs/terms.json` ("room"), and rebuild `site/` (`cargo xtask docs`).
+- Architecture Decision Record (ADR / Plans): none expected.

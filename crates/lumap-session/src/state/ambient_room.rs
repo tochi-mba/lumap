@@ -1,6 +1,8 @@
 //! Room-persistent ambient layer (`ambient-room.toml`) so the room's ambient scene survives
-//! a new show, opening another show (unless it defines its own ambient pieces) and restarting
-//! the app. Every committed edit to the scene writes the file; the app reads it at start.
+//! a new show, opening another show of the same room (unless it defines its own ambient pieces)
+//! and restarting the app. Every committed edit to the scene writes the file; the app reads it
+//! at start. Each room has a file of its own (`rooms.rs`), and a show that takes the scene in
+//! while it has a file of its own is marked unsaved and says so.
 //!
 //! A file that cannot be read is set aside, never written over, and the room comes back as it was
 //! at the last good start (`ambient-room.last.toml`); the person is told (`room_health.rs`).
@@ -311,14 +313,6 @@ impl RoomAmbient {
         true
     }
 
-    /// Default persistence path beside `settings.toml`.
-    #[must_use]
-    pub fn default_path() -> PathBuf {
-        crate::settings::settings_path()
-            .and_then(|p| p.parent().map(|d| d.join("ambient-room.toml")))
-            .unwrap_or_else(|| PathBuf::from("ambient-room.toml"))
-    }
-
     /// Serialises this room ambient layer to TOML on disk.
     pub fn save_to_path(&self, path: &Path) -> Result<(), String> {
         let raw = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
@@ -416,26 +410,52 @@ impl Editor {
         (last, free)
     }
 
-    /// Carries the previous editor's room ambient scene onto a newly opened show if the opened show
-    /// defines no ambient pieces of its own. The room file goes with it.
+    /// Carries the previous editor's room ambient scene onto a newly opened show of the same
+    /// room if the opened show defines no ambient pieces of its own. The room file goes with it.
+    /// A show that names another room gets that room's scene from that room's file instead, and
+    /// nothing of the show that was open.
     pub fn preserve_room_ambient_from(&mut self, previous: &Self) {
         if self.room_file.is_none() {
             self.room_file.clone_from(&previous.room_file);
         }
-        if self.rules.watch.room_note.is_none() {
-            let note = &previous.rules.watch.room_note;
-            self.rules.watch.room_note.clone_from(note);
-        }
-        if let Some(room) = RoomAmbient::capture(&previous.project) {
-            self.take_room_ambient(&room);
+        self.join_rooms_of(previous);
+        if self.in_another_room_than(previous) {
+            self.come_into_room();
+        } else {
+            if self.rules.watch.room_note.is_none() {
+                let note = &previous.rules.watch.room_note;
+                self.rules.watch.room_note.clone_from(note);
+            }
+            if let Some(room) = RoomAmbient::capture(&previous.project) {
+                self.take_room_ambient(&room);
+            }
         }
         // The last show's loops ended with it: the ones this show has (its own, or the room's
         // it has just taken in) play now.
         self.sync_soundboard_audio();
     }
 
-    /// Puts `room` into this show when it has no ambient pieces of its own: what a new show,
-    /// an opened one and the app's start do. Returns whether the show changed.
+    /// The show just opened is in another room than the one before it: its room's file is
+    /// read, and the status line says which room this is.
+    fn come_into_room(&mut self) {
+        let Some(file) = self.room_file.clone() else {
+            return;
+        };
+        let name = self.room().map(|r| r.name.clone()).unwrap_or_default();
+        let before = std::mem::take(&mut self.status);
+        let merged = self.use_room_file(file);
+        let said = std::mem::replace(&mut self.status, before);
+        let says = if merged || !said.is_empty() {
+            // The scene went into the show, or the room's file is in trouble: both are said.
+            format!("This show is in {name}. {said}")
+        } else if RoomAmbient::capture(&self.project).is_some() {
+            format!("This show is in {name}. Its own ambient scene is back.")
+        } else {
+            format!("This show is in {name}.")
+        };
+        self.say_as_well(&says);
+    }
+
     /// Synchronises in-memory Focus, contextual wall menu, and wall buttons from `self.project`.
     pub(super) fn hydrate_room_extras_from_project(&mut self) {
         let focus_cfg = read_focus_config(&self.project);
@@ -453,15 +473,28 @@ impl Editor {
     }
 
     /// Puts `room` into this show when it has no ambient pieces of its own: what a new show,
-    /// an opened one and the app's start do. Returns whether the show changed.
+    /// an opened one of the same room and the app's start do. Returns whether the show changed;
+    /// a show that has a file is then marked unsaved, and the status line says why.
     pub fn take_room_ambient(&mut self, room: &RoomAmbient) -> bool {
         if !room.apply_to(&mut self.project) {
             return false;
         }
         self.hydrate_room_extras_from_project();
-        // Not an edit of the show: it is the room's, and a show is not unsaved for having it.
         self.reload_sources();
         self.invalidate_frame_scenes();
+        // A show with a file now holds what its file does not: that is said, never hidden. A
+        // show with no file yet has nothing to differ from, and the room keeps the scene.
+        if self.path.is_some() {
+            self.dirty = true;
+            let whose = match self.room() {
+                Some(room) => format!("{}'s", room.name),
+                None => "The room's".into(),
+            };
+            let says = format!(
+                "{whose} ambient scene was added to this show, which now has unsaved changes."
+            );
+            self.say_as_well(&says);
+        }
         true
     }
 
@@ -650,11 +683,12 @@ mod tests {
     }
 
     #[test]
-    fn a_new_show_keeps_the_room_and_its_projector() {
+    fn a_new_show_in_the_same_room_keeps_the_room_and_its_projector() {
         let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().join("ambient-room.toml");
+        let rooms = tmp.path().join("rooms");
+        let file = super::super::rooms::scene_file(&rooms, "my-room");
         let mut prev = Editor::new(demo_project(), None);
-        prev.use_room_file(file.clone());
+        prev.use_rooms(rooms);
         let target = prev.project.surfaces[0].id.clone();
         prev.ambient_put(put_clock(&target, "hall-clock")).unwrap();
 
@@ -662,6 +696,7 @@ mod tests {
         let mut fresh = Editor::new(Project::default(), None);
         fresh.preserve_room_ambient_from(&prev);
         assert_eq!(fresh.room_file.as_deref(), Some(file.as_path()));
+        assert_eq!(fresh.room(), prev.room());
         assert_eq!(fresh.project.ambient.pieces[0].id, "hall-clock");
         let surface = fresh.project.surface(&target).unwrap();
         assert!(fresh.project.output(&surface.output).is_some());
@@ -676,6 +711,14 @@ mod tests {
         own.preserve_room_ambient_from(&prev);
         assert_eq!(own.project.ambient.pieces.len(), 1);
         assert_eq!(own.project.ambient.pieces[0].id, "own-clock");
+        // A show of another room gets neither the scene nor the projector, and the room file
+        // it writes is its own (`rooms_tests.rs` goes there and back).
+        let mut elsewhere = Editor::new(Project::default(), None);
+        elsewhere.project.room = Some("garage".into());
+        elsewhere.preserve_room_ambient_from(&prev);
+        assert!(elsewhere.project.ambient.pieces.is_empty());
+        assert!(elsewhere.project.outputs.is_empty());
+        assert_ne!(elsewhere.room_file, prev.room_file);
     }
 
     #[test]

@@ -87,6 +87,11 @@ target, remote port, grid, snap, magnifier, edit-on-wall, autosave interval, ffm
 skip the welcome screen. *Start with Windows* is not kept there but in Windows' own list of
 start-up apps (see [Keep the room running](../ambient/after-a-restart.md)).
 
+Beside `settings.toml` is the folder `rooms`: one folder for each room lumap has been used in,
+with that room's ambient scene (`rooms/<room>/ambient-room.toml`), and `rooms.toml`, the list of
+their names. A show file names its room (`room = "living-room"`). See
+[One scene for each room](../ambient/room-switch.md#one-scene-for-each-room).
+
 If a value in `settings.toml` cannot be read, only that setting goes back to lumap's own; every
 other setting keeps its value, and the status line names the settings that went back. A bad
 value inside a section, such as `[assistant]`, loses only that one key. Before lumap writes the

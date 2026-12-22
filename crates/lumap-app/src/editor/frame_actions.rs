@@ -59,6 +59,9 @@ impl LumapApp {
         if actions.new_keep_outputs {
             self.request(Pending::NewKeepOutputs);
         }
+        if let Some(name) = actions.new_room {
+            self.request(Pending::NewRoom(name));
+        }
         if actions.first_light {
             self.request(Pending::FirstLight);
         }

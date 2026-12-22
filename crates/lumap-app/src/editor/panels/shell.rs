@@ -12,6 +12,9 @@ use crate::settings::{Settings, UiMode};
 use eframe::egui::{self, Color32, RichText};
 use std::time::Instant;
 
+#[path = "room_ask.rs"]
+pub mod room_ask;
+
 /// Why Undo is greyed out.
 pub const NOTHING_TO_UNDO: &str = "Nothing to undo yet.";
 /// Why Redo is greyed out.
@@ -626,6 +629,7 @@ fn menu_files(
         actions.new_keep_outputs = true;
         ui.close();
     }
+    room_ask::menu(ui, editor);
     if ui.button("Open…").on_hover_text("Ctrl+O").clicked() {
         actions.open = true;
         ui.close();

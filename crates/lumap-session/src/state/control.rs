@@ -289,6 +289,7 @@ impl Editor {
         if self.room_file.is_none() {
             self.room_file.clone_from(&old.room_file);
         }
+        self.join_rooms_of(old);
         // The controllers are the same ones whatever show is open: their names, where their
         // sticks rest and what their lights show are theirs.
         self.game.sticks.rests = std::mem::take(&mut old.game.sticks.rests);

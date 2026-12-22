@@ -129,10 +129,10 @@ pub struct Launch {
     pub start_up: bool,
 }
 
-/// `editor` keeping the room's ambient scene in its file across shows and restarts, with the
-/// scene kept there taken in when its show has none of its own.
+/// `editor` keeping each room's ambient scene in that room's file across shows and restarts,
+/// with the scene of the room its show is in taken in when the show has none of its own.
 fn with_room_file(mut editor: Editor) -> Editor {
-    editor.use_room_file(state::ambient_room::RoomAmbient::default_path());
+    editor.use_rooms(state::rooms::default_dir());
     editor
 }
 
@@ -699,6 +699,23 @@ impl LumapApp {
                 self.editor.preserve_room_ambient_from(&old);
                 self.canvas.reset_view();
                 self.panels.home = true;
+                true
+            }
+            Pending::NewRoom(name) => {
+                self.record_ends_with_its_show();
+                self.reset_placed_check();
+                let cameras = self.editor.cameras.clone();
+                let fresh = Editor::with_cameras(Project::default(), None, cameras);
+                let mut old = std::mem::replace(&mut self.editor, fresh);
+                self.editor.adopt_services(&mut old);
+                // Nothing of the room that was open comes along: the new room starts empty.
+                if let Err(why) = self.editor.begin_new_room(&name) {
+                    self.editor.preserve_room_ambient_from(&old);
+                    self.editor.status = why;
+                }
+                self.canvas.reset_view();
+                self.panels.home = false;
+                self.panels.workspace = panels::shell::Workspace::Rig;
                 true
             }
             Pending::NewKeepOutputs => {

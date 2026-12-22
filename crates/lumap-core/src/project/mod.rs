@@ -236,6 +236,10 @@ pub struct Project {
     /// (from the show's folder): Save As puts its copy beside another show's photos.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walkaround: Option<String>,
+    /// The room this show was made in, by the id this computer keeps the room's ambient scene
+    /// under. None in a show from before rooms, which joins the room that is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<String>,
     /// Sources.
     #[serde(default)]
     pub sources: Vec<Source>,
@@ -328,6 +332,7 @@ impl Default for Project {
             outside_music: false,
             go_guard: 0.0,
             walkaround: None,
+            room: None,
             sources: Vec::new(),
             outputs: Vec::new(),
             surfaces: Vec::new(),

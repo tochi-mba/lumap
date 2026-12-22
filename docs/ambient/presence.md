@@ -100,7 +100,7 @@ shows the line and what presence sees, `/ambient/resume`, or the switch set back
 *Auto Between Shows*), which also restores any brightness held by hand and puts the switch back
 on *Auto Between Shows*; or by itself once presence has seen an empty room for *Override ends
 after empty* (0 skips empty-room early end). The active override and its end choice are kept
-across restarts in `ambient-override.toml` beside `ambient-room.toml`, so relaunching lumap
+across restarts in `ambient-override.toml` beside the room's `ambient-room.toml`, so relaunching lumap
 does not undo it (and if its end time passed while lumap was closed, automation resumes on
 launch).
 

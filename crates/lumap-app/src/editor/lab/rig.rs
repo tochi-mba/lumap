@@ -59,18 +59,11 @@ impl Rig {
 pub fn open(app: &mut LumapApp, path: &str) -> Result<(), String> {
     app.end_the_party();
     let rig = Rig::of(app);
-    let prev_ambient =
-        crate::editor::state::ambient_room::RoomAmbient::capture(&app.editor.project);
     // An earlier error still showing is not this open's.
     app.panels.error = None;
     app.perform(Pending::Open(PathBuf::from(path)));
     if let Some(e) = app.panels.error.clone() {
         return Err(e);
-    }
-    if let Some(room) = prev_ambient {
-        if room.apply_to(&mut app.editor.project) {
-            app.editor.reload_sources();
-        }
     }
     rig.restore(app);
     app.panels.home = false;

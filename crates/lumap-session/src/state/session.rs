@@ -118,6 +118,7 @@ impl Editor {
         if !settled.safe {
             return Err(super::private_here::NOT_SAFE_YET.into());
         }
+        self.name_the_room();
         let mut project = self.project.clone();
         let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
         // Another file's autosave is not this window's to delete: it is checked against that

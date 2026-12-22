@@ -310,6 +310,8 @@ pub struct Editor {
     /// Where the room's ambient scene is kept between shows and restarts (`ambient-room.toml`);
     /// `None` keeps it nowhere (tests, the CLI).
     pub room_file: Option<PathBuf>,
+    /// The rooms this computer knows and the one this show is in (`rooms.rs`).
+    pub rooms: rooms::RoomsHere,
     /// Where the show lived before it was where it is now.
     homes: super::scan::home::Homes,
     /// Projector settings changed while live, on their way to the show file.
@@ -422,6 +424,8 @@ pub enum Pending {
     InstallUpdate,
     /// Start a new project.
     New,
+    /// Start a new, empty project in a new room of this name.
+    NewRoom(String),
     /// Start a new project while keeping the existing outputs, scans, and open windows.
     NewKeepOutputs,
     /// Start a new project with one projector on each display besides the editor's.
@@ -600,6 +604,7 @@ impl Editor {
             ambient_selected: None,
             presence: ambient_presence::PresenceRoom::default(),
             room_file: None,
+            rooms: rooms::RoomsHere::default(),
             homes: super::scan::home::Homes::default(),
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
@@ -824,6 +829,9 @@ mod new_show;
 pub mod newer_file;
 pub mod notify;
 mod objects;
+pub mod rooms;
+#[cfg(test)]
+mod rooms_tests;
 pub(crate) use objects::{starting_content, surface_shaped};
 pub mod own_games;
 mod owner_only;

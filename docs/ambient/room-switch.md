@@ -113,11 +113,36 @@ that ends by itself (at the next part of the day, after 2 hours, or when you pre
 
 ## Kept in the room
 
-The scene is the room's, not only the show's: it is kept beside the
-settings (`ambient-room.toml`) whenever it changes - along with your **Follower screens**,
-**Evening wind-down** settings, **Grab & move in the room** preferences, and **Memory Pins** - so
-a new show, a show opened without a scene of its own, and the next start of lumap all take them
-back with the projector they live on.
+The scene is the room's, not only the show's: it is kept on this computer whenever it changes -
+along with your **Follower screens**, **Evening wind-down** settings, **Grab & move in the room**
+preferences, and **Memory Pins** - so a new show, a show of the same room opened without a scene
+of its own, and the next start of lumap all take them back with the projector they live on.
+
+### One scene for each room
+
+The bedroom and the living room each keep their own. A room's scene is in a folder of its own
+beside the settings (`rooms/<room>/ambient-room.toml`), a saved show names the room it was saved
+in, and the scene only carries between shows of the same room.
+
+- **Carrying lumap to another room.** Choose **Menu > This is a new room...** and give the room
+  a name. lumap starts an empty show there and says *Living room starts empty. My room keeps its
+  scene.* Nothing of the room you left comes along, and nothing you do in the new room changes
+  the file of the old one. The Menu shows which room you are in (*Room: Living room*). The room
+  does not change during a live show: stop the show first.
+- **Coming back.** Open a show you saved in the first room. lumap says *This show is in My room.
+  Its own ambient scene is back.* and goes on with that room's scene.
+- **New show** and **New show, keep the projectors** stay in the room you are in.
+- **Opening a show never changes it behind your back.** When a show without a scene of its own
+  takes its room's scene in, lumap marks the show as unsaved and the status line says so:
+  *My room's ambient scene was added to this show, which now has unsaved changes.* The file is
+  not touched until you save.
+- **A show from before rooms** names no room: it joins the room you are in, and names it the
+  next time you save it. Before you carry lumap to another room, open and save the older shows
+  of the first room there, so they keep to it.
+
+The first room is called *My room*. If you used lumap before rooms, the scene it kept
+(`ambient-room.toml` beside the settings) became that room the first time the new lumap started;
+the old file is kept beside the settings as `ambient-room.before-rooms.toml` and never deleted.
 
 ## Room behaviors
 

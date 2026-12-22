@@ -137,7 +137,7 @@ the picture it gets:
   **Wall notes** card (`POST /api/pins`). lumap automatically nudges pins clear of switches,
   shadows, and clutter, dims or brightens zone-gated pins as you walk past, rings a chime at the
   pin's wall position when its countdown finishes, hides them when a Cue show runs if ticked, and
-  keeps them in `ambient-room.toml` across shows.
+  keeps them in the room's `ambient-room.toml` across shows of that room.
 - **One-Box conversation & Companion manners.** Instead of juggling separate buttons, type natural
   requests in the Companion card or Phone Remote (`put a clock on the wall`, `quiet for an hour`,
   `show only clock and companion`, `undo all that`) using `POST /api/companion/tell`. Hold an open

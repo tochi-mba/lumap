@@ -31,6 +31,8 @@ pub struct Actions {
     pub open_path: Option<PathBuf>,
     /// New project.
     pub new: bool,
+    /// New, empty project in a new room of this name (`room_ask.rs`).
+    pub new_room: Option<String>,
     /// New project while keeping current projectors, scans, and windows.
     pub new_keep_outputs: bool,
     /// Check position on a single scanned projector.

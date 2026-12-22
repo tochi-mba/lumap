@@ -1,0 +1,108 @@
+//! *This is a new room*: the File menu's way to tell lumap it has been carried somewhere else,
+//! so the room it was in keeps its ambient scene and this one starts with none.
+
+use super::super::Editor;
+use super::Actions;
+use eframe::egui;
+
+/// The File menu's entry.
+pub const MENU: &str = "This is a new room...";
+/// The name field's label.
+pub const FIELD: &str = "What do you call this room?";
+/// The button that makes the room.
+pub const USE: &str = "Use this name";
+/// The button that leaves everything as it is, and what Escape does.
+pub const LEAVE: &str = "Not a new room";
+/// Why the entry is greyed out during a show.
+pub const NOT_LIVE: &str = "Stop the show first: the room does not change while it is live.";
+
+/// What is asked while the sheet is up.
+#[derive(Clone, Default)]
+struct Ask {
+    name: String,
+    problem: Option<String>,
+}
+
+fn id() -> egui::Id {
+    egui::Id::new("lumap-new-room-ask")
+}
+
+/// The File menu's lines: the room this show is in, and the way to say it is a new one.
+pub fn menu(ui: &mut egui::Ui, editor: &Editor) {
+    let Some(room) = editor.room() else {
+        return;
+    };
+    ui.weak(format!("Room: {}", room.name));
+    let entry = ui
+        .add_enabled(!editor.show_mode, egui::Button::new(MENU))
+        .on_hover_text(
+            "lumap was carried to another room: that room gets an ambient scene of its own, \
+             and this one keeps its scene",
+        )
+        .on_disabled_hover_text(NOT_LIVE);
+    if entry.clicked() {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(id(), Some(Ask::default())));
+        ui.close();
+    }
+}
+
+/// The sheet that asks the new room's name. Never on a projector: it is a modal of the editor.
+pub fn sheet(ctx: &egui::Context, editor: &Editor, actions: &mut Actions) {
+    let Some(mut ask) = ctx.data(|d| d.get_temp::<Option<Ask>>(id())).flatten() else {
+        return;
+    };
+    // A show that went live while it was asked (from a phone, say): the question waits for it.
+    if editor.show_mode {
+        return;
+    }
+    let here = editor.room().map(|r| r.name.clone()).unwrap_or_default();
+    let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
+    let mut answer = None;
+    let modal = egui::Modal::new(egui::Id::new("lumap-new-room"))
+        .frame(crate::theme::modal_frame())
+        .show(ctx, |ui| {
+            ui.set_max_width(max_w);
+            ui.heading("This is a new room");
+            ui.add_space(4.0);
+            ui.label(format!(
+                "lumap keeps an ambient scene for each room. {here} keeps its scene as it is, \
+                 and the new room starts with an empty show."
+            ));
+            ui.add_space(8.0);
+            let label = ui.label(FIELD);
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut ask.name)
+                    .hint_text("Living room")
+                    .desired_width(f32::INFINITY),
+            );
+            let field = field.labelled_by(label.id);
+            if ui.memory(|m| m.focused().is_none()) {
+                field.request_focus();
+            }
+            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if let Some(problem) = &ask.problem {
+                ui.colored_label(crate::theme::LIVE, problem);
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if crate::theme::primary_button(ui, USE).clicked() || entered {
+                    answer = Some(true);
+                }
+                if ui.button(LEAVE).clicked() {
+                    answer = Some(false);
+                }
+            });
+        });
+    if answer.is_none() && modal.should_close() {
+        answer = Some(false);
+    }
+    if answer == Some(true) {
+        ask.problem = editor.room_name_problem(&ask.name);
+        if ask.problem.is_none() {
+            actions.new_room = Some(ask.name.trim().to_string());
+        }
+    }
+    let done = answer == Some(false) || actions.new_room.is_some();
+    ctx.data_mut(|d| d.insert_temp(id(), (!done).then_some(ask)));
+}
