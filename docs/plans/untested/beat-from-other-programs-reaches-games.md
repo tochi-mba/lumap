@@ -67,3 +67,68 @@ Written 2026-12-22. Not built, not run.
 ## Changelog line
 
 - A game now gets the beat and loudness of music another program plays, such as Spotify, when lumap listens to it, and is told that the beat is a heard one.
+
+## Second reading
+
+Read 2026-12-22 by an agent that did not write it. Read only: nothing was compiled or run but
+rustfmt (clean), `todo.py check` (well formed) and the TouchDesigner script's tests (9 pass). No
+code was changed.
+
+**This change sends something new out of lumap**: the beat, the loudness and three bands of what
+other programs play, up to 30 times a second. All of these have to be on:
+
+| Switch | Default | Who can turn it on |
+|---|---|---|
+| `outside_music` | off | the music card, the new button, **a show file**, and `/music/outside` from OSC, MIDI, the full phone remote, a rule, MCP, an assistant or the lab |
+| `game.enabled` | off | the Game card, **a show file**, and `/game/enabled` from the same places |
+| `game.stream_vision` | **on** | the Game card, a show file, `/game/stream_vision` |
+| `game.osc_port` not 0 | 9001 | the Game card, a show file |
+
+**Where it goes.** `game.osc_host` is in the show file and can name any computer. To this computer
+nothing is asked. Another computer needs a yes here (`game_messages_may_go`), kept for every show.
+
+**Why it goes back.** Both switches are fields of the show, and opening one does not turn them off:
+`ShowConsents` covers the companion's camera, the microphone and a widget's internet only.
+
+1. A show from somebody else with both on starts listening when it is opened, and sends to a
+   program on this computer. Nobody here switched anything on.
+2. If that show names a computer that already had a yes, it goes there too, with no new question.
+   That yes was to "where the camera sees people and hands, and what the controllers do": the
+   sentence in `private_here/addresses.rs` does not mention sound, for a new question either.
+3. `/music/outside 1` from the network, a full phone remote or MCP does the same in an open show.
+   `owner_only_address` does not cover it, and `Role::Full` may set everything.
+
+Listening because a show says so is older than this change. Sending what is heard is new.
+
+**What would make it ready** (built and reviewed, not written-first: it is OSC and consent):
+
+- Send another program's sound only after a yes from a person at this computer, never from the
+  show file or a parameter. The smallest is a value of the running editor, not saved, that only the
+  button in the developers' fold sets, and that a newly opened show clears. Kept yeses belong in
+  `ShowConsents`. `outside_audio_features` then asks for that as well as `outside_music`.
+- Name the sound in the question about another computer (`addresses.rs`, held by the first crew),
+  and do not count a yes given before that for it.
+- Tests: a show opened with both switches on sends no `/lumap/stage/audio/*` of another program,
+  and neither does one after `/music/outside 1` through `handle_control`.
+
+**"The sound is never saved or sent"** is on the music card (`panels/steps/soundtrack.rs`) and in
+`docs/perform/music.md`. No samples leave, but a person would take it to mean that nothing about
+the sound does. The smallest honest wording: "lumap listens only while this is on. The sound is
+never saved or sent. A connected game gets its beat and loudness." Neither file is on the held
+list; the words belong with the reworked change, so they were not edited here.
+
+**Also checked.**
+
+- `vision_osc_throttles_audio_emits_layout_on_change_and_places_sound`: 4 messages for 3 is a true
+  consequence. `heard` goes out with the other three each time, and the test also checks its
+  address and value. The throttle, the one-time zeros and the bands are checked as before.
+- `crates/lumap-control` is untouched, and so is every other held file.
+- `docs/reference/osc.md` is generated from `osc_addresses.rs` (`docs_reference.rs`) and the new
+  row agrees with the table. The TouchDesigner script's new line has one name for one number, as
+  its test asks.
+- Names, signatures and the one other literal of `LiveAudioFeatures` agree with the source. The
+  timing test holds by hand: 8 beats, each on a frame that sends.
+- An app that blocks being heard gives beat 0 but still sends its loudness, as the writer says.
+- The new UI test opens the real system listener for a moment before the fake takes its place.
+
+Verdict: send back (a show file, OSC, the full phone remote or MCP can make the beat and loudness of other programs leave lumap with nobody at the computer having switched it on)

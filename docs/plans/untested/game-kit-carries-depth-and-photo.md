@@ -64,3 +64,47 @@ Written 2026-12-22. Not built, not run.
 ## Changelog line
 
 - The Complete Game Kit can hold a depth picture of the room and, after asking you each time, its photo; both are off until you tick them.
+
+## Second reading
+
+Read 2026-12-22 by an agent that did not write it. Read only: nothing was compiled or run but
+rustfmt (clean) and `todo.py check` (well formed). No code was changed.
+
+**Can the photo be written without a yes in that same export?** Every caller was followed:
+
+- The dialog is the only place that sets `Actions::export_game_kit`. With the photo ticked, the
+  export button only opens the question. The answer is put into the one `KitPacks` that is
+  exported. A second export, or one after a cancelled folder choice or an error, asks again.
+  Opening the dialog starts from `KitPacks::ALL`, where the photo is off, and forgets a question
+  left open.
+- `lumap export-stage --complete` uses `ALL` through `write_game_kit`, which has no scans.
+- The lab's `export` calls `export_stage_kit`, and auto-sync writes `stage.json` only.
+- No phone route, assistant tool or MCP tool exports the kit. No choice is kept in the show or the
+  settings.
+- One gap: the lab can press any labelled button, so it can press *Put it in*. The folder window
+  after it is the system's own, which the lab cannot answer, so a person is still there, but that
+  person may not have seen the question. `lab/guard.rs` keeps a phone's question from the lab;
+  this question could have the same guard.
+
+**Files in the person's folder.** Nothing is deleted. `depth.png` and `room.jpg` are written over
+without a word when the folder already has files of those names, as `README.md` and `stage.json`
+were before this change. `room.jpg` is a likely name for a person's own photo. The names come from
+the to-do, so they were left.
+
+**Left it out, and still there.** After an export with the photo, a second one to the same folder
+with *Leave it out* keeps the old `room.jpg`, and only the guide says so. The status line should
+say that an earlier photo is still in the folder.
+
+**As a compiler.** Names, signatures, visibility, struct literals and casts agree with the source.
+`image` 0.25 is built with `png` and `jpeg`, and `Luma<u16>` can be saved, so `depth.png` needs no
+new feature. The numbers in the tests were worked by hand: grey 46421 for the box, and the wall's
+left edge at 4 hundredths, past the red strip of 3.
+
+**For the lane to watch**, most likely first:
+
+1. The UI test: the focus on *Leave it out*, and the hand-made scan staying in the store once
+   `outputs[0].scan` names a folder that has no files.
+2. Type inference on `ImageBuffer::from_raw(..).context(..)` in `depth_picture`.
+3. `docs/ordinary-names.txt` and the site's pages, as the writer says.
+
+Verdict: ready for the lane, with doubts (writes over a person's own `room.jpg` or `depth.png`; an earlier photo stays after "Leave it out" without a word on screen; the lab can press "Put it in")
