@@ -44,6 +44,16 @@ fn every_state_of_the_camera_is_told_apart() {
 }
 
 #[test]
+fn a_dark_room_is_told_of_only_when_nothing_else_is_in_the_way() {
+    let slow = HandSight::Seen.in_light(true);
+    assert_eq!(slow, HandSight::OnlySlow);
+    assert_eq!(slow.good(), 1);
+    assert!(slow.words().contains("move slowly"));
+    assert_eq!(HandSight::Seen.in_light(false), HandSight::Seen);
+    assert_eq!(HandSight::NoMap.in_light(true), HandSight::NoMap);
+}
+
+#[test]
 fn a_camera_is_late_from_four_tenths_of_a_second() {
     let now = Instant::now();
     let behind = |ms: u64| {

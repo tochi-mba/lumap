@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::editor::panels::steps::try_hand::{
-    HandNews, BRING_BACK, DONE, FOLLOW, RING_LIVE, TRY_HAND,
+    HandNews, BRING_BACK, DONE, FOLLOW, RING_LIVE, SET_FOR_HANDS, TRY_HAND,
 };
 use lumap_core::cammap::Gesture;
 use lumap_core::project::{Brush, PaintInput, SourceKind};
@@ -115,6 +115,7 @@ fn the_window_says_what_is_so_and_what_to_do() {
         HandSight::Moved,
         HandSight::OffTheWall,
         HandSight::Late(15),
+        HandSight::OnlySlow,
         HandSight::Seen,
     ] {
         let words = sight.words();
@@ -345,6 +346,24 @@ fn follow_hands_stops_and_starts_following_them() {
     click(&mut h, FOLLOW);
     assert!(!h.state().editor.hands.off);
     assert!(h.state().live.hands.wanted);
+}
+
+#[test]
+fn the_switch_for_the_camera_is_on_at_first_and_kept_on_this_computer() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.try_hand.open = true;
+    settle(&mut h);
+    assert!(h.state().settings.set_camera_for_hands);
+    assert!(h.state().panels.try_hand.camera.on);
+    click(&mut h, SET_FOR_HANDS);
+    assert!(!h.state().settings.set_camera_for_hands);
+    let kept = crate::settings::Settings::load();
+    assert!(!kept.set_camera_for_hands, "it is on the disk");
+    assert!(!h.state().editor.dirty, "the show is as it was");
+    click(&mut h, SET_FOR_HANDS);
+    assert!(h.state().settings.set_camera_for_hands);
+    assert!(h.state().panels.try_hand.camera.on);
 }
 
 #[test]

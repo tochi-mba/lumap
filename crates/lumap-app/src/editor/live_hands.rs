@@ -10,7 +10,9 @@ use lumap_core::cammap::{CamEvent, CamKey, Gesture, Held, PRESS_AT, SIGN_HOLD};
 use lumap_core::geom::Vec2;
 use lumap_core::project::{CameraRole, LooksAt, PaintInput, SourceKind};
 use lumap_core::warp::WarpKind;
+use lumap_session::camera::keep::{self, Keeper};
 use lumap_session::hand_point::{meant, picture_time, reading, Followed, HandPointer, Pen};
+use lumap_session::hand_shutter::{leave_alone, HandShutter, Watched};
 use lumap_session::hand_sight::{late, HandSight, OnTheWall};
 use lumap_session::hand_watch::{SignNow, SteadyLine};
 use lumap_session::vision::{Seen, Vision};
@@ -47,6 +49,8 @@ pub(super) struct HandsAtWork {
     pub(super) wall_matters: bool,
     /// The line that is told of the hand.
     line: SteadyLine,
+    /// Sets the camera for a quick hand, and gives it back.
+    pub(super) shutter: HandShutter,
 }
 
 impl HandsAtWork {
@@ -283,6 +287,46 @@ impl LumapApp {
         }
     }
 
+    /// Has the camera hands are followed through take shorter pictures, and gives it back when
+    /// they are not, or when somebody else needs it as it is. It works in a live show too, where
+    /// nothing of it is on the wall. The desk's camera comes first, as everywhere.
+    pub(super) fn set_the_camera_for_hands(&mut self, now: Instant) {
+        if let Some(on) = self.panels.try_hand.camera.set.take() {
+            self.settings.set_camera_for_hands = on;
+            self.settings.save();
+        }
+        let worker = self.live.desk.as_ref().or(self.vision.as_ref());
+        let worker = worker.filter(|_| self.live.hands.wanted);
+        let report = worker.map(|v| (v.camera().to_string(), v.seen(), v.shared().delay()));
+        let watched = report.as_ref().map(|(device, seen, delay)| Watched {
+            device,
+            seen,
+            delay: *delay,
+        });
+        let users = watched
+            .iter()
+            .flat_map(|w| self.camera.users_of(w.device))
+            .collect::<Vec<_>>();
+        let leave = leave_alone(
+            self.settings.set_camera_for_hands,
+            self.optical_scan_active(),
+            self.record.wants_camera(),
+            users,
+        );
+        let hub = &self.camera;
+        let open = |device: &str| {
+            let controls = hub.controls()(device)?;
+            Some(Keeper::start(controls, device, keep::path()?))
+        };
+        let shutter = &mut self.live.hands.shutter;
+        shutter.tick(watched, leave, open, now);
+        let told = shutter.words();
+        let view = &mut self.panels.try_hand.camera;
+        view.on = self.settings.set_camera_for_hands;
+        view.held = shutter.held().map(str::to_string);
+        view.told = told.filter(|_| self.live.hands.wanted);
+    }
+
     /// Works out what to tell of the hand in this frame: at the desk's camera when there is one,
     /// else at the wall's.
     pub(super) fn tell_of_the_hand(&mut self, now: Instant) {
@@ -303,13 +347,15 @@ impl LumapApp {
         let lag = seen.as_ref().and_then(late);
         let mirrored = at_desk || faces_person(&self.editor);
         let sign = self.sign_now(seen.as_ref().filter(|_| sight.good() > 0), mirrored, now);
+        let too_dark = self.live.hands.shutter.too_dark();
+        let sight = sight.and(wall, lag).in_light(too_dark);
         self.number_the_hands();
         if !self.panels.try_hand.open {
             self.panels.try_hand.signs.start_again();
         }
         let looking = device.filter(|_| self.panels.try_hand.open);
         self.panels.try_hand.news = Some(HandNews {
-            sight: self.live.hands.line.tell(sight.and(wall, lag), now),
+            sight: self.live.hands.line.tell(sight, now),
             wanted: self.live.hands.wanted,
             mirrored,
             frame: looking.and_then(|d| self.camera.latest(&d, now)),

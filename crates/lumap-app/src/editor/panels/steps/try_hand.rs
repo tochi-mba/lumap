@@ -26,6 +26,8 @@ pub const FOLLOW: &str = "Follow hands";
 pub const BRING_BACK: &str = "Bring the paint back";
 /// The switch that keeps the ring round a hand on the wall in a live show.
 pub const RING_LIVE: &str = "Show the ring in a live show";
+/// The switch that lets lumap set the camera while it follows a hand.
+pub const SET_FOR_HANDS: &str = "Set the camera for quick hands";
 /// The button that closes the window.
 pub const DONE: &str = "Done";
 
@@ -49,6 +51,19 @@ pub struct HandNews {
     pub sign: Option<SignNow>,
 }
 
+/// What the window shows of the camera's settings, made anew in every frame.
+#[derive(Debug, Clone, Default)]
+pub struct CameraForHands {
+    /// lumap may set it.
+    pub on: bool,
+    /// The person changed that just now.
+    pub set: Option<bool>,
+    /// How it stands, in words.
+    pub told: Option<String>,
+    /// The camera that is held at settings of lumap's, by the key the hub opens it by.
+    pub held: Option<String>,
+}
+
 /// The window's state.
 #[derive(Default)]
 pub struct TryHand {
@@ -56,6 +71,8 @@ pub struct TryHand {
     pub open: bool,
     /// What the app knows, made anew in every frame.
     pub news: Option<HandNews>,
+    /// How the camera is set for the hand.
+    pub camera: CameraForHands,
     /// The number of each followed hand.
     pub numbers: HandNumbers,
     /// The sign the hand makes, and the ones that were read since the window opened.
@@ -206,10 +223,10 @@ pub fn window(ctx: &egui::Context, editor: &mut Editor, state: &mut PanelState) 
         .show(ctx, |ui| {
             // Only what is above the switches scrolls: the way out is always on the screen.
             egui::ScrollArea::vertical()
-                .max_height((room.height() - 220.0).max(120.0))
+                .max_height((room.height() - 300.0).max(120.0))
                 .auto_shrink([false, true])
                 .show(ui, |ui| contents(ui, editor, &mut state.try_hand));
-            done = switches(ui, editor);
+            done = switches(ui, editor, &mut state.try_hand.camera);
         });
     state.try_hand.open = open && !done;
     // It follows the hand, so it keeps up with the camera.
@@ -281,7 +298,7 @@ fn what_is_missing(ui: &mut egui::Ui, editor: &Editor, sight: &HandSight) {
 }
 
 /// What can be switched here. True when the window is done with.
-fn switches(ui: &mut egui::Ui, editor: &mut Editor) -> bool {
+fn switches(ui: &mut egui::Ui, editor: &mut Editor, camera: &mut CameraForHands) -> bool {
     ui.separator();
     ui.horizontal_wrapped(|ui| {
         let mut follow = !editor.hands.off;
@@ -298,7 +315,19 @@ fn switches(ui: &mut egui::Ui, editor: &mut Editor) -> bool {
         if ring_switch.changed() {
             editor.edit_named(RING_LIVE, |p| p.camera.hand_ring_live = ring);
         }
+        let mut set = camera.on;
+        let set_switch = crate::theme::toggle(ui, &mut set, SET_FOR_HANDS).on_hover_text(
+            "While lumap follows your hand, the webcam takes shorter pictures, so that a quick \
+             hand is not a smear. The camera's picture can look darker or grainier meanwhile. It \
+             gets its own settings back afterwards. This works with webcams on Windows",
+        );
+        if set_switch.changed() {
+            (camera.on, camera.set) = (set, Some(set));
+        }
     });
+    if let Some(told) = &camera.told {
+        ui.add(egui::Label::new(RichText::new(told).weak().small()).wrap());
+    }
     let mut done = false;
     ui.horizontal_wrapped(|ui| {
         done = crate::theme::primary_button(ui, DONE)

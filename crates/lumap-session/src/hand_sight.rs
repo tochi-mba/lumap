@@ -47,6 +47,8 @@ pub enum HandSight {
     OffTheWall,
     /// It is followed, and the camera is this many tenths of a second late.
     Late(u32),
+    /// It is followed, and the room is too dark for the short pictures a quick hand needs.
+    OnlySlow,
     /// The hand is followed.
     Seen,
 }
@@ -111,6 +113,16 @@ impl HandSight {
         }
     }
 
+    /// The same, when the light is `too_dark` for a quick hand to be more than a smear.
+    #[must_use]
+    pub fn in_light(self, too_dark: bool) -> Self {
+        if too_dark && self == Self::Seen {
+            Self::OnlySlow
+        } else {
+            self
+        }
+    }
+
     /// How good the news is: 0 when there is no hand to follow, 1 when there is one and
     /// something is in its way, 2 when all is well.
     #[must_use]
@@ -124,7 +136,12 @@ impl HandSight {
             | Self::Stopped
             | Self::Dark
             | Self::NoHand => 0,
-            Self::Far { .. } | Self::NoMap | Self::Moved | Self::OffTheWall | Self::Late(_) => 1,
+            Self::Far { .. }
+            | Self::NoMap
+            | Self::Moved
+            | Self::OffTheWall
+            | Self::Late(_)
+            | Self::OnlySlow => 1,
             Self::Seen => 2,
         }
     }
@@ -165,6 +182,9 @@ impl HandSight {
                  hand does. Move slowly, or use a webcam on a cable.",
                 f64::from(*tenths) / 10.0
             ),
+            Self::OnlySlow => "lumap sees your hand, but it is too dark to keep up with a quick \
+                               one. Turn on a light, or move slowly."
+                .into(),
             Self::Seen => "lumap sees your hand.".into(),
         }
     }
@@ -186,6 +206,7 @@ impl HandSight {
             Self::Moved => "Hand seen, camera moved",
             Self::OffTheWall => "Hand is off the picture",
             Self::Late(_) => "Hand seen, camera is late",
+            Self::OnlySlow => "Hand seen, move slowly",
             Self::Seen => "Hand seen",
         }
     }

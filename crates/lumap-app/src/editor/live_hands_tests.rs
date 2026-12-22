@@ -1,10 +1,15 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
 
 use super::*;
+use crate::editor::camera::fakes::{eventually, listed};
+use crate::editor::camera::CameraHub;
 use lumap_core::project::demo_project;
+use lumap_session::hand_look::{HandLook, Look};
 use lumap_session::vision::Seen;
+use lumap_sources::live_input::camera::{ControlKind, FakeCamera, FakeControls};
 use lumap_vision::fake_hand::{hand, Held as Shape};
 use lumap_vision::gestures::GestureReading;
+use std::sync::Arc;
 
 /// What the hand in one picture is doing: how it is held, where it is and what it reads.
 type Doing = (Option<Shape>, Vec2, f64);
@@ -250,6 +255,95 @@ fn look(app: &mut LumapApp, camera: &str, i: u32, at: Vec2) -> HandSight {
     app.panels.seen = Some(seen);
     app.tell_of_the_hand(now);
     app.panels.try_hand.news.as_ref().unwrap().sight.clone()
+}
+
+/// What the worker of a camera set by `controls` says of a hand held still in front of it. The
+/// brightness follows the exposure and the gain, from 120 at 1/16 s.
+fn seen_through(controls: &FakeControls, camera: &str) -> Seen {
+    let value = |kind| controls.real(kind).unwrap();
+    let exposure = value(ControlKind::Exposure);
+    let time = if exposure.auto { -4 } else { exposure.value };
+    let gain = (1.0 + f64::from(value(ControlKind::Gain).value) / 64.0) / 2.0;
+    let light = (120.0f64 / 255.0).powf(2.2) * 2f64.powi(time + 4) * gain;
+    let bright = 255.0 * light.min(1.0).powf(1.0 / 2.2);
+    let now = Instant::now();
+    Seen {
+        at: Some(now),
+        changed: Some(now),
+        look: Look {
+            hand: Some(HandLook {
+                bright,
+                grain: 2.0,
+                sharp: 0.5,
+                sure: 0.9,
+                speed: 0.0,
+            }),
+            level: bright * 0.6,
+            bands: 0.0,
+        },
+        ..report(camera, 1.0, (Some(Shape::Open), START, 0.0), Gesture::Fist)
+    }
+}
+
+/// Runs the app's own look through its cameras until `done`, its worker finding a hand.
+fn watched_until(app: &mut LumapApp, controls: &FakeControls, done: impl Fn(&LumapApp) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !done(app) {
+        assert!(Instant::now() < deadline, "it never came");
+        if let Some(worker) = &app.vision {
+            let seen = seen_through(controls, worker.camera());
+            *worker.shared().seen.lock().unwrap() = seen;
+        }
+        app.tick_vision(Instant::now());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn the_app_sets_the_camera_for_a_hand_and_a_scan_takes_it_over() {
+    let _settings = crate::editor::ui_tests::settings_guard();
+    let camera = "Webcam (set for hands test)";
+    let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    let controls = Arc::new(FakeControls::webcam());
+    let fake = FakeCamera::solid(camera, 64, 36, [90, 90, 90, 255]);
+    let fake = fake.with_controls(Arc::clone(&controls));
+    app.camera = listed(CameraHub::new(Arc::new(fake)));
+    app.editor.project.camera.device = camera.into();
+    app.panels.try_hand.open = true;
+    let exposure = || {
+        let c = controls.real(ControlKind::Exposure).unwrap();
+        (c.value, c.auto)
+    };
+    let held = |app: &LumapApp| app.panels.try_hand.camera.held.is_some();
+    watched_until(&mut app, &controls, held);
+    assert_eq!(exposure(), (-7, false));
+    let view = app.panels.try_hand.camera.clone();
+    assert_eq!(view.held.as_deref(), Some(camera));
+    assert!(view.told.unwrap().contains("1/128"));
+
+    // The live show follows hands with it too.
+    app.panels.try_hand.open = false;
+    app.canvas.hands_map = true;
+    app.editor.show_mode = true;
+    app.tick_vision(Instant::now());
+    assert_eq!(exposure(), (-7, false));
+
+    // Whatever measures the wall comes first.
+    let pattern = Arc::new(lumap_sources::Frame::solid(8, 8, [0, 0, 0, 255]));
+    app.editor.scan_pattern = Some(("left".into(), pattern));
+    app.tick_vision(Instant::now());
+    assert!(eventually(|| exposure() == (-4, true)));
+    app.editor.scan_pattern = None;
+    watched_until(&mut app, &controls, held);
+
+    // So does the person.
+    app.panels.try_hand.camera.set = Some(false);
+    app.tick_vision(Instant::now());
+    assert!(!app.settings.set_camera_for_hands);
+    assert!(eventually(|| exposure() == (-4, true)));
+    app.panels.try_hand.camera.set = Some(true);
+    app.tick_vision(Instant::now());
+    assert!(app.settings.set_camera_for_hands);
 }
 
 #[test]
