@@ -135,6 +135,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::WillItHitTheCorner => Some(Dial {
+                label: "Minutes between corners",
+                range: (1.0, 10.0),
+                default: 1.0 / 3.0,
+                whole: true,
+            }),
             _ => None,
         }
     }
@@ -145,7 +151,7 @@ impl GeneratorKind {
     /// from its beginning instead. A look named here must begin calmly.
     #[must_use]
     pub fn dial_sets_its_length(self) -> bool {
-        false
+        matches!(self, Self::WillItHitTheCorner)
     }
 
     /// Whether the look has a beginning worth seeing again: Start again

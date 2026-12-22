@@ -79,7 +79,8 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         [
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
-            GeneratorKind::WindowLight
+            GeneratorKind::WindowLight,
+            GeneratorKind::WillItHitTheCorner
         ]
     );
     for kind in dials {
@@ -122,6 +123,18 @@ fn the_window_light_holds_an_hour_or_follows_the_clock() {
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.0)));
     set(&mut p, "/source/look/dial", ParamValue::Number(0.75)).unwrap();
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.75)));
+}
+
+#[test]
+fn the_corner_dial_counts_whole_minutes_and_starts_at_four() {
+    let d = GeneratorKind::WillItHitTheCorner.dial().unwrap();
+    assert_eq!(d.label, "Minutes between corners");
+    assert_eq!(d.value(None), 4.0);
+    assert_eq!((d.value(Some(0.0)), d.value(Some(1.0))), (1.0, 10.0));
+    assert!(d.whole);
+    // Moving it lays another path, so the look starts again rather than jump along it.
+    assert!(GeneratorKind::WillItHitTheCorner.dial_sets_its_length());
+    assert!(!GeneratorKind::Stars.dial_sets_its_length());
 }
 
 #[test]

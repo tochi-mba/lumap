@@ -1,6 +1,7 @@
 use super::*;
-use crate::generator::{render_live, render_sized};
-use lumap_core::project::GeneratorKind;
+use crate::generator::{render_live, render_sized, GeneratorSource};
+use crate::FrameSource;
+use lumap_core::project::SourceKind;
 
 const KIND: GeneratorKind = GeneratorKind::WillItHitTheCorner;
 const WHITE: [f32; 4] = [1.0; 4];
@@ -147,6 +148,38 @@ fn a_bounce_changes_the_colour_and_not_the_light() {
     }
 }
 
+#[test]
+fn its_face_is_another_colour_and_not_another_light() {
+    let mix = |a: [f64; 3], b: [f64; 3], by: f64| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * by);
+    for (i, (colour, face)) in COLOURS.into_iter().zip(FACES).enumerate() {
+        let next = (i + 1) % 5;
+        let apart: f64 = (0..3).map(|n| (colour[n] - face[n]).abs()).sum();
+        assert!(apart > 0.7, "{i}: a face that shows: {apart}");
+        // All through a turn of the colour, and through the soft edge of an eye.
+        for turned in (0..=20).map(|n| f64::from(n) / 20.0) {
+            let body = mix(colour, COLOURS[next], turned);
+            let face = mix(face, FACES[next], turned);
+            for edge in (0..=20).map(|n| f64::from(n) / 20.0) {
+                let gap = (light(body) - light(mix(body, face, edge))).abs();
+                assert!(gap < 0.095, "{i}, {turned}, {edge}: {gap}");
+            }
+        }
+    }
+}
+
+/// How much light each eighth of a picture across and down gives, row by row.
+fn place_light(f: &Frame) -> Vec<f64> {
+    let (w, h) = (f.width as usize, f.height as usize);
+    let mut lit = vec![(0.0, 0.0); 64];
+    for (i, p) in f.rgba.chunks_exact(4).enumerate() {
+        let (x, y) = (i % w, i / w);
+        let place = &mut lit[y * 8 / h * 8 + x * 8 / w];
+        place.0 += light([p[0], p[1], p[2]].map(|v| f64::from(v) / 255.0));
+        place.1 += 1.0;
+    }
+    lit.into_iter().map(|(sum, n)| sum / n).collect()
+}
+
 /// How often `lit` rises by a tenth of full light in the worst second of it, at 30 a second.
 fn most_rises(lit: &[f64]) -> usize {
     let (mut low, mut high, mut up) = (lit[0], lit[0], false);
@@ -170,7 +203,7 @@ fn most_rises(lit: &[f64]) -> usize {
 }
 
 #[test]
-fn no_place_lights_up_more_than_three_times_a_second_even_at_speed_ten() {
+fn no_place_lights_up_more_than_twice_a_second_even_at_speed_ten() {
     assert_eq!(
         KIND.safe_speed(10.0),
         10.0,
@@ -180,25 +213,71 @@ fn no_place_lights_up_more_than_three_times_a_second_even_at_speed_ten() {
         let c = Canvas::new(w, h);
         for minutes in [1.0, 4.0] {
             let (across, down) = crossings(&c, minutes * 60.0);
-            assert!((across + down) / (minutes * 6.0) < 3.0, "{w}x{h}");
+            assert!((across + down) / (minutes * 6.0) <= 2.0, "{w}x{h}");
         }
         // An eighth of the picture each way is a place; two corners go by.
         let mut places = vec![Vec::new(); 64];
         for i in 0..1440 {
             let f = render_sized(KIND, f64::from(i) / 3.0, WHITE, w, h);
-            let mut lit = vec![(0.0, 0.0); 64];
-            for (i, p) in f.rgba.chunks_exact(4).enumerate() {
-                let (x, y) = (i % w as usize, i / w as usize);
-                let place = &mut lit[y * 8 / h as usize * 8 + x * 8 / w as usize];
-                place.0 += light([p[0], p[1], p[2]].map(|v| f64::from(v) / 255.0));
-                place.1 += 1.0;
-            }
-            for (place, (sum, n)) in places.iter_mut().zip(lit) {
-                place.push(sum / n);
+            for (place, lit) in places.iter_mut().zip(place_light(&f)) {
+                place.push(lit);
             }
         }
         let worst = places.iter().map(|p| most_rises(p)).max().unwrap();
-        assert!((1..=3).contains(&worst), "{w}x{h}: {worst} a second");
+        assert!((1..=2).contains(&worst), "{w}x{h}: {worst} a second");
+    }
+}
+
+/// The look as a project holds it, with its dial at `dial`.
+fn set_to(speed: f32, dial: f32) -> SourceKind {
+    SourceKind::Generator {
+        pattern: KIND,
+        speed,
+        color: WHITE,
+        audio_reactive: false,
+        beats_per_cycle: None,
+        dial: Some(dial),
+        restart_token: 0,
+    }
+}
+
+#[test]
+fn the_dial_dragged_from_end_to_end_while_it_runs_does_not_flash() {
+    let mut g = GeneratorSource::new(KIND, 10.0, WHITE);
+    g.size = (64, 64);
+    let mut places = vec![Vec::new(); 64];
+    // Two and a half minutes into a show at the fastest speed, looked at 30 times a second: a
+    // second of it left alone, a drag through 30 steps in a second, then a step every 0.6 s,
+    // as slowly as it can start off again in between, and a second left alone.
+    for i in 0..240 {
+        let step = i - 30;
+        if (0..30).contains(&step) || ((30..180).contains(&step) && step % 18 == 0) {
+            FrameSource::configure(&mut g, &set_to(10.0, (step % 30) as f32 / 29.0));
+        }
+        let f = g.frame(150.0 + f64::from(i) / 30.0).unwrap();
+        if step == 29 {
+            let start = render_sized(KIND, 0.0, WHITE, 64, 64);
+            assert_eq!(*f, start, "it waits in the middle");
+        }
+        for (place, lit) in places.iter_mut().zip(place_light(&f)) {
+            place.push(lit);
+        }
+    }
+    let worst = places.iter().map(|p| most_rises(p)).max().unwrap();
+    assert!((1..=3).contains(&worst), "{worst} a second");
+}
+
+#[test]
+fn the_dial_sets_the_minutes_from_one_corner_to_the_next() {
+    // Ten minutes, so it is in its first corner after five; at four it is nowhere near one.
+    for (dial, minutes, hits) in [(Some(1.0), 10.0, true), (None, 4.0, false)] {
+        let mut g = GeneratorSource::new(KIND, 1.0, WHITE).with_dial(dial, 0);
+        let f = g.frame(300.0).unwrap();
+        let c = Canvas::new(256, 256);
+        assert_eq!(*f, bounce(300.0, c, WHITE, AudioPulse::QUIET, minutes));
+        let (left, right, top, bottom) = lit_box(&f);
+        let touches = (left == 0 || right == 255) && (top == 0 || bottom == 255);
+        assert_eq!(touches, hits, "{minutes} minutes");
     }
 }
 

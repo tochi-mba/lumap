@@ -5,32 +5,39 @@
 //!
 //! It is a pure function of the time and the music's [`AudioPulse`] on a canvas of any shape,
 //! and lights only what it draws. It stays gentle by how it is laid out: the badge's colours all
-//! give the same light, so a bounce changes the colour and not the brightness, and the path is
-//! slow enough ([`BOUNCES`]) that at the fastest speed there is (10) it still bounces under
-//! three times a second, so no place in the picture lights up more often than that.
+//! give the same light, and so do its eyes and mouth, so neither a bounce nor its face going by
+//! changes the brightness; its rim is soft, so a place it only just touches barely lights; and
+//! the path is slow enough ([`BOUNCES`]) that at the fastest speed there is (10) it still
+//! bounces no more than twice a second.
 
 use super::super::canvas::{cover, smoothstep, Canvas};
 use super::super::{hash, scratch};
 use crate::{AudioPulse, Frame};
+use lumap_core::project::GeneratorKind;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
-/// Minutes from one corner to the next at speed 1. It starts half way between two.
+/// Minutes from one corner to the next at speed 1, until the look's dial says otherwise. It
+/// starts half way between two.
 const MINUTES: f64 = 4.0;
 /// Half the badge's side, in the square measure (the picture's short side is 1): about a hand
 /// wide on a door.
 const HALF: f64 = 0.11;
 /// How round the badge's own corners are.
 const ROUND: f64 = 0.4 * HALF;
+/// How far in from its edge the badge comes up to its full light.
+const RIM: f64 = 0.06;
 /// The fastest the badge drifts across, short sides a second at speed 1.
 const DRIFT: f64 = 0.15;
 /// How fast it drifts down for each unit across. Not 1, or on a square its path would keep to
 /// the two diagonals and every bounce would be nearly a corner.
 const SLOPE: f64 = 0.8;
-/// The most bounces a second at speed 1: ten times this is under three.
-const BOUNCES: f64 = 0.28;
+/// The most bounces a second at speed 1: ten times this is two.
+const BOUNCES: f64 = 0.2;
 /// How long a bounce takes to change the colour and turn the face, in seconds.
 const TURN: f64 = 0.35;
+/// How long it takes to come up to its full light when it sets out, in seconds.
+const WAKE: f64 = 2.0;
 /// How long the light and the confetti of a corner last, in seconds.
 const PARTY: f64 = 6.0;
 /// How many pieces of confetti a corner throws.
@@ -45,10 +52,30 @@ const COLOURS: [[f64; 3]; 5] = [
     [1.0, 0.64, 0.25],
     [0.80, 0.68, 1.0],
 ];
+/// The colour of its eyes and mouth on each of those: another hue that gives nearly the same
+/// light (less than a tenth of full light apart, on the way from one to the next as well). Dark
+/// ones would make every place they cross blink.
+const FACES: [[f64; 3]; 5] = [
+    [1.0, 0.52, 0.95],
+    [1.0, 0.60, 0.15],
+    [0.35, 0.80, 0.15],
+    [0.15, 0.77, 1.0],
+    [0.50, 0.80, 0.15],
+];
 
-/// The look at `t` seconds. With music the badge blinks on the beat; nothing else moves with it.
-pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    bounce(t, c, color, pulse, MINUTES)
+/// The look at `t` seconds, its dial ([`GeneratorKind::dial`]) at `dial`. With music the badge
+/// blinks on the beat; nothing else moves with it.
+pub(super) fn draw(
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+) -> Frame {
+    let minutes = GeneratorKind::WillItHitTheCorner
+        .dial()
+        .map_or(MINUTES, |d| d.value(dial));
+    bounce(t, c, color, pulse, minutes)
 }
 
 /// The look with `minutes` from one corner to the next.
@@ -138,6 +165,10 @@ struct Moment {
     look: (f64, f64),
     /// Its colour.
     colour: [f64; 3],
+    /// The colour of its eyes and mouth.
+    face: [f64; 3],
+    /// How much of its light it has, up to 1: dim as it sets out.
+    wake: f64,
     /// How far it is from touching the nearest corner: 0 only when it is exactly in one.
     miss: f64,
     /// How much it winces, 0 to 1: it is about to miss a corner, or just did.
@@ -171,12 +202,17 @@ impl Moment {
         let bounces = x.bounces + y.bounces;
         let from = bounces.floor();
         let turned = bounces - from;
-        let colour = |n: f64| COLOURS[n.rem_euclid(COLOURS.len() as f64) as usize];
-        let (old, new) = (colour(from), colour(from + 1.0));
+        let turning = |of: [[f64; 3]; 5]| {
+            let colour = |n: f64| of[n.rem_euclid(5.0) as usize];
+            let (old, new) = (colour(from), colour(from + 1.0));
+            [0, 1, 2].map(|i| old[i] + (new[i] - old[i]) * turned)
+        };
         Self {
             at: (inset + x.at * wide, inset + y.at * tall),
             look: (x.look, y.look),
-            colour: [0, 1, 2].map(|i| old[i] + (new[i] - old[i]) * turned),
+            colour: turning(COLOURS),
+            face: turning(FACES),
+            wake: 0.35 + 0.65 * smoothstep(0.0, WAKE, t.abs()),
             miss,
             wince: smoothstep(0.2, 0.06, miss) * (1.0 - cheer),
             cheer,
@@ -186,7 +222,7 @@ impl Moment {
     }
 }
 
-/// Draws the badge over whatever is there: a rounded square with two dark eyes and a mouth. The
+/// Draws the badge over whatever is there: a soft rounded square with two eyes and a mouth. The
 /// eyes half close on a beat (`hit`), and nearly shut when it winces.
 fn badge(dots: &mut [[f64; 3]], c: &Canvas, m: &Moment, hit: f64) {
     let px = c.px;
@@ -203,7 +239,7 @@ fn badge(dots: &mut [[f64; 3]], c: &Canvas, m: &Moment, hit: f64) {
         |i, dx, dy| {
             let (qx, qy) = (dx.abs() - (HALF - ROUND), dy.abs() - (HALF - ROUND));
             let inside = ROUND - qx.max(0.0).hypot(qy.max(0.0)) - qx.max(qy).min(0.0);
-            let body = cover(inside, px);
+            let body = smoothstep(-0.5 * px, RIM, inside);
             if body <= 0.0 {
                 return;
             }
@@ -215,10 +251,10 @@ fn badge(dots: &mut [[f64; 3]], c: &Canvas, m: &Moment, hit: f64) {
             let ends = mouth_wide - fx.abs();
             let lips = cover((0.06 * HALF - (fy - mouth_top - sag).abs()).min(ends), px);
             let open = cover((fy - mouth_top).min(mouth_top + sag - fy).min(ends), px) * m.cheer;
-            let lit = body * (1.0 - 0.92 * eye.max(lips).max(open));
-            let d = &mut dots[i];
-            for (part, colour) in d.iter_mut().zip(m.colour) {
-                *part = *part * (1.0 - body) + lit * colour;
+            let face = eye.max(lips).max(open);
+            for (n, part) in dots[i].iter_mut().enumerate() {
+                let colour = m.colour[n] + (m.face[n] - m.colour[n]) * face;
+                *part = *part * (1.0 - body) + body * m.wake * colour;
             }
         },
     );
@@ -248,7 +284,7 @@ fn celebrate(dots: &mut [[f64; 3]], c: &Canvas, corner: (f64, f64), since: f64) 
         lay(i, edge(dy.abs(), (dx - left).abs()), COLOURS[0]);
     });
 
-    let bright = 0.9 * smoothstep(0.0, 0.4, since) * smoothstep(PARTY, 3.5, since);
+    let bright = 0.9 * smoothstep(0.0, 1.0, since) * smoothstep(PARTY, 3.5, since);
     // Into the picture; and up first, from a corner at the bottom.
     let inward = 1.0 - 2.0 * corner.0;
     for k in 0..PIECES {

@@ -115,13 +115,6 @@ No other `match` on `GeneratorKind` needed an arm: every other one has a `_`.
 
 ## Left on the to-do
 
-- **The dial, "Minutes between corners".** It needs `generator/helpers.rs`, which this crew does
-  not edit, and a dial that moves nothing must not be shown. The drawing already takes the
-  minutes (`bounce`). What is left: in `GeneratorKind::dial`,
-  `Self::WillItHitTheCorner => Some(Dial { label: "Minutes between corners", range: (1.0, 10.0), default: 1.0 / 3.0, whole: true })`;
-  the kind in the list in `only_some_looks_have_a_dial_a_beginning_or_the_hour`; `draw` taking
-  `dial: Option<f32>` and passing `minutes` on; and an arm in `render_tuned`, for `dial: Some(_)`, that
-  calls it with a clamped pulse (`library` needs a `pub(super) fn` for that).
 - Words that find it in the search (`looks/occasions.rs`: birthday, party, retro, kids). It is found
   by its name, by "party" and by its blurb already.
 - The count of looks (59, "fifty-nine") and of patterns (63) in the README, docs and site, which
@@ -131,3 +124,67 @@ No other `match` on `GeneratorKind` needed an arm: every other one has a `_`.
 
 **Will it hit the corner?** A smiling badge bounces round inside the edges, just missing the
 corners, until every four minutes it goes exactly into one and confetti falls.
+
+## Second reading
+
+Read 2026-12-22 by someone who did not write it. Nothing was compiled or run in Rust; the numbers
+are from a Python copy of the drawing. Where this section and the ones above disagree, this one
+is right: the path is slower, the face is not dark, and the dial is wired.
+
+**Changed, in `library/will_it_hit_the_corner.rs` unless said otherwise**
+
+- `BOUNCES` 0.28 to 0.2 a second. A crossing of a square now takes about 9 s at speed 1, of a door's
+  width about 7 s.
+- The badge's rim is soft (`RIM`, 0.06 of the short side; it was one hard pixel). Its own edge still
+  goes exactly into the corner, but its light comes up over the first 5 cm of an 80 cm door.
+- The eyes and mouth are another hue of nearly the same light (`FACES`, under 0.09 of full light from
+  the badge, through a turn of the colour too); they were nearly black. Dark, they took an eighth of
+  full light from a place they crossed, and blinked a pixel up to 7 times a second.
+- It sets out dim (35 %, which is under a tenth of full light) and comes up over `WAKE`, 2 s.
+- The confetti comes up over 1 s, not 0.4 s.
+- The dial, "Minutes between corners" (1 to 10, whole, 4 by default): `GeneratorKind::dial` and
+  `dial_sets_its_length` in `project/generators.rs`, `render_dialled` in `library/mod.rs`, `draw`
+  takes `dial`. Moving it starts the look again in the middle, dim, where it waits until the dial
+  is still.
+- Tests: `its_face_is_another_colour_and_not_another_light`,
+  `the_dial_dragged_from_end_to_end_while_it_runs_does_not_flash` (30 steps in a second through
+  `FrameSource::configure` at speed 10, then a step every 0.6 s),
+  `the_dial_sets_the_minutes_from_one_corner_to_the_next`; the flash test is now held to 2 a second
+  and renamed `no_place_lights_up_more_than_twice_a_second_even_at_speed_ten`;
+  `the_corner_dial_counts_whole_minutes_and_starts_at_four` and the list in `project/dial_tests.rs`
+  (`cargo nextest run -p lumap-core dial`).
+
+**The four checks**
+
+1. FLASH. The app's top speed is 10 (`params.rs` clamps to it, and `safe_speed` holds it). A place is
+   1/64 of the picture, sixteen times smaller than what `flash_tests.rs` counts. At speed 10 the worst
+   place rises 2 times a second (square, door, wide wall; white, green and red tint; 8 minutes of the
+   look with two corners; and at every offset of the places through one four-minute round, white and
+   green). It was 3. One pixel, which the app's rule does not count, rises at most 3 times a second at
+   a white tint on copies 32 to 56 pixels wide, corner and confetti included, and 4 at a green tint
+   (9 pixels of 4,900), where the face differs in light again. The beat changes only the eyes, by under a tenth of full light at a white tint, at any
+   tempo. Dragging the dial: 2. No arm was added to `project/flashing.rs`.
+2. WHITE. No colour has all its parts high; `it_is_never_white_and_leaves_the_wall_black` asserts it.
+3. EASING. It comes up from dim; colour and face turn over 0.35 s; the edge light runs out from the
+   corner and fades, the confetti comes up over 1 s and fades, both in 6 s at speed 1. At speed 10 all
+   of that is ten times shorter (confetti up in 0.1 s), once a round (6 s at the least), and covers
+   about 3 % of a square. The path never comes round to a seam.
+4. LOOPS. Each test that loops over every look or kind was read against it: names, labels, id
+   (`look-will-it-hit-the-corner`, shared with nothing), 64 kinds, 60 looks, tint, sizes, the seams at
+   12 and 20 s, the parity test at 64x36 (dim at 0 s, but well over its 4 of 255 on about 50 pixels),
+   the dial at its default (4.0 after rounding, the same picture). No test counts the Party group.
+
+**The corner.** The path is whole crossings from the middle, both odd, so half way through a round both
+are whole and the badge is exactly at an end of each. The test allows 0.501 of a pixel and the badge
+is drawn half a pixel in, so a miss by one pixel fails it. Other corners are missed by 1.7 pixels or
+more at 256 wide (10 minutes), 4.4 or more at the default.
+
+**What a build is most likely to reject.** The counts and `ALL` after the lane's merges; formatting in
+`library/mod.rs` after other arms join; clippy on `bounce`'s and `turning`'s closures. Then
+`it_draws_the_same_every_time_at_any_size_and_any_time` at 2x2.
+
+**To look at in the app and on the wall.** Whether the coloured face reads from across the room, and
+under a strong tint; whether the soft rim still looks like a hit in the corner; whether the slower
+path is still fun to watch.
+
+Verdict: ready for the proving lane, once a third agent has read the dial's lines and the drag test.
