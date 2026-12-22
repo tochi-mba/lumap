@@ -150,67 +150,72 @@ fn a_remembered_phone_keeps_its_long_cookie_when_it_scans_a_code() {
     assert!(set.unwrap().contains(server.token()));
 }
 
-/// The session cookie is `SameSite=Lax`, so a link followed from another site carries it. That
-/// is safe only while no GET runs anything: routes that act, asked for by GET, as every role,
-/// with a body and a query that would do as a POST. (`GET /api/window/picture` alone sends a
-/// command: it asks for a picture to be made, and changes nothing on the wall.)
-#[test]
-fn no_get_runs_anything_whatever_the_role() {
-    let state = show("Links", 1.0);
-    let body = r#"{"address":"/show/blackout","value":true,"id":"c1","enabled":true}"#;
-    for path in [
-        "/api/param",
-        "/api/cue/go",
-        "/api/cue/back",
-        "/api/cue/stop",
-        "/api/put-back",
-        "/api/notify",
-        "/api/light",
-        "/api/room/edge",
-        "/api/room/palette",
-        "/api/ambient/focus",
-        "/api/ambient/style_pack",
-        "/api/ambient/atmospheres/recall",
-        "/api/ambient/atmospheres/save",
-        "/api/companion/hush",
-        "/api/companion/tell",
-        "/api/companion/ambient",
-        "/api/pins",
-        "/api/pins/dismiss",
-        "/api/pocket/pull",
-        "/api/second-screen/clear",
-        "/api/second-screen/privacy",
-        "/api/cast",
-        "/api/cast/undo",
-        "/api/cast/rules",
-        "/api/dock/blackout",
-        "/api/dock/wind_down",
-        "/api/sketch/clear",
-        "/api/soundboard/sfx",
-        "/api/shortcuts",
-        "/api/shortcuts/delete",
-        "/api/window/close",
-        "/api/page/open",
-        "/api/trackpad",
-        "/api/keyboard",
-        "/api/clipboard",
-        "/api/game/input",
-        "/api/game/crowd/vote",
-        "/remote/ask",
-        "/remote/assistant/stop",
-        "/remote/assistant/undo",
-        "/remote/assistant/approve",
-    ] {
-        for role in RemoteRole::ALL {
-            let url = format!("{path}?id=c1&enabled=true");
-            let got = parse_request_as(role, "GET", &url, body, &state);
-            assert!(
-                got.commands.is_empty(),
-                "{role:?} GET {path}: {:?}",
-                got.commands
-            );
+/// Every path written in the phone remote's sources, tests included: a new route is in it as
+/// soon as it is written.
+fn every_path_named() -> std::collections::BTreeSet<String> {
+    let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/web")];
+    let mut paths = std::collections::BTreeSet::new();
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let file = entry.unwrap().path();
+            if file.is_dir() {
+                dirs.push(file);
+            } else if file.extension().is_some_and(|e| e == "rs") {
+                let text = std::fs::read_to_string(&file).unwrap();
+                for (at, _) in text.match_indices("\"/") {
+                    let path: String = text[at + 1..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || "/._-".contains(*c))
+                        .collect();
+                    if path.len() > 1 {
+                        paths.insert(path);
+                    }
+                }
+            }
         }
     }
+    paths
+}
+
+/// The session cookie is `SameSite=Lax`, so a link followed from another site carries it. That
+/// is safe only while no GET runs anything: every path the sources name, asked for by GET, as
+/// every role, with a body and a query that would do as a POST. Then the same over the real
+/// socket as the owner, which also reaches the routes that never come to the parser (phones,
+/// pairing, uploads, webhooks, one-tap links). (`GET /api/window/picture` alone may send a
+/// command, for a window on the wall: see `only_a_post_acts` in `routes.rs`.)
+#[test]
+fn no_get_runs_anything_whatever_the_role() {
+    let paths = every_path_named();
+    for known in [
+        "/api/cue/go",
+        "/api/window/picture",
+        "/api/phones/party-over",
+        "/api/photo/upload",
+        "/remote/ask",
+        "/go/",
+    ] {
+        assert!(paths.contains(known), "{known} was not found");
+    }
+    let state = show("Links", 1.0);
+    let body = r#"{"address":"/show/blackout","value":true,"id":"c1","enabled":true}"#;
+    let server = RemoteServer::bind(0).unwrap();
+    server.publish(show("Links", 1.0));
+    let owner = cookie(server.token());
+    for path in &paths {
+        let url = format!("{path}?id=c1&enabled=true");
+        for role in RemoteRole::ALL {
+            let got = parse_request_as(role, "GET", &url, body, &state);
+            assert_eq!(got.commands, [], "{role:?} GET {path}");
+        }
+        // The one stream: it stays open, and `stream.rs` sends no command.
+        if path == "/api/v1/events" {
+            continue;
+        }
+        let _ = http(local(&server), "GET", &url, &owner, "");
+        assert_eq!(server.drain(), [], "GET {path}");
+    }
+    assert!(server.drain_photos().is_empty());
+    assert_eq!(server.phones().parties(), 0, "no GET ends the party");
 }
 
 fn blackout_shortcut() -> RoomShortcut {

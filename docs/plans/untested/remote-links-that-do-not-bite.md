@@ -102,3 +102,30 @@ array's type is inferred); `batch7_routes.rs` `Response::empty(303)` and its hea
 `stream.rs` `claim` (the `taken` closure beside the early returns).
 
 By hand: on the owner's phone, tap a guest link in web mail; it must stay the owner.
+
+## Third reading 2026-12-22
+
+Only commit 2ccb2bc0, for one question: is `SameSite=Lax` safe here. Read, not built and not run.
+
+- Every GET route was looked at. One sends a command, `GET /api/window/picture`: the owner's link only,
+  for a screen that is on the wall. It asks for a small picture (at most one per 0.3 s for each screen)
+  that is forgotten after 4 s. Nothing on the wall changes.
+- **The rule is now in the code, not only in a test.** `only_a_post_acts` in `routes.rs` drops every
+  command of a request that is not a POST, that picture excepted. Test:
+  `only_a_post_acts_whatever_a_route_asks_for`.
+- **The test list no longer has to be kept by hand.** `no_get_runs_anything_whatever_the_role` had 41
+  paths, so a new route escaped it. It now reads every path written in `src/web/**/*.rs`, asks for each by
+  GET as every role, and once more over the socket as the owner: no command, no photo, no party ended.
+  A path put together at run time from pieces is still not found; the rule above covers those that come
+  to the parser.
+- A POST from another site has no `Lax` cookie, and its `Origin` is refused. A POST without an `Origin`
+  is let in (automations), but then has no cookie from a browser either.
+- The owner who follows a guest link is sent to `/?already=1`: no cookie is set and nothing is sent.
+  `GET /go/<id>` only shows the button.
+
+Left: two GETs leave a mark that a followed link can set too. `/api/companion/events` makes lumap
+believe for a short while that an outside AI listens, so a question may go unanswered by Claude;
+`/api/companion/view.png` has the companion's picture drawn for 15 s. The wall stays as it is.
+
+For the lane, run first: `cargo nextest run -p lumap-control -E 'test(/no_get_runs|only_a_post/)'`. Most
+likely to fail to compile: `assert_eq!(got.commands, [], ..)` (the empty array's type is inferred).
