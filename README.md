@@ -19,7 +19,7 @@ lumap puts video, images, loops, shaders, games and AI companions onto real surf
 or many projectors. It is a native Rust application (`egui` editor,
 `wgpu` renderer) with a few deliberate differences from the usual tools:
 
-- **Fast calibration & whole-room mapping.** Plug in projectors, click *One projector per display*
+- **Fast calibration & whole-room mapping.** Plug in projectors, click *Use every display*
   in Rig (every display gets a borderless grid), and drag corners on the canvas or directly on the wall.
   Or point a webcam and *Scan the room*: lumap maps every pixel, reveals the wall under the
   canvas, flags soft-focus or obscured surfaces, sets overlap blends, and re-aligns a bumped
@@ -29,16 +29,16 @@ or many projectors. It is a native Rust application (`egui` editor,
   perspective-correct sampling; curved surfaces use bicubic Bezier meshes; overlaps blend in
   linear light with gamma-correct falloffs. A CPU reference renderer is the specification,
   golden images come from it, and the GPU renderer is compared against it on every push.
-- **59 built-in looks, live widgets & always-on Ambient Mode.** Painted architectural scenes,
+- **Built-in looks, live widgets & always-on Ambient Mode.** Painted architectural scenes,
   view-independent optical illusions and procedural shaders, plus live widgets (*Now playing*,
   *Device status*, eight clock faces, notifications, timers, a message board) fill rooms with
   zero media files.
-  *Ambient Mode* fades in gracefully between shows and on boot (*Start with Windows*).
+  *Ambient Mode* fades in gracefully between shows and on boot (*Keep the room running (start with Windows)*).
 - **A show that makes itself.** Add songs and press *Make the show*: lumap analyses tempo,
   bars, and loudness to build a beat-synced cue list with crossfades and synchronized soundtrack
   playback.
 - **Game Mode & Developer Stage Kit.** Play the built-in **Room Breaker** right across mapped
-  walls, portals, and doors, or build custom **Unity / external games** over GPU Spout (`Stage
+  walls, portals, and doors, or build custom Unity and other games over GPU Spout (`Stage
   Kit` export of `stage.json` + `stage_template.png`, Vision OSC camera tracking, granular
   DS4Windows/Sony HID rumble & lightbar LEDs, and *Room Lamp* / *Light Bridge* show integration).
 - **Room-aware AI Companion SDK.** Plug in any LLM or script over HTTP/OSC or the exported
@@ -46,7 +46,7 @@ or many projectors. It is a native Rust application (`egui` editor,
   vision simulation keep avatars and speech bubbles off blurry, shadowed, or cluttered areas.
 - **Show-day reliability & automation.** A `Ctrl+K` command palette while editing, locked show
   mode (double-Escape to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
-  *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 5-tab Phone Remote with links per role.
+  *When -> Then* automations, *Power & battery* settings that dim the controllers, and a 5-tab Phone Remote with links per role.
 - **Scriptable, testable, free.** `lumap render`, `export-stage`, `export-mapping`,
   `crop-recording`, `validate`, `migrate`, `assistant`, `mcp-companion` and `/lab` HTTP automation cover headless workflows. Free for non-commercial use, one
   executable, no subscription.
@@ -95,8 +95,8 @@ Read the full [documentation](https://tochi-mba.github.io/lumap/docs.html). New 
 ## Looks
 
 Built-in animated content, architectural scenes, and optical illusions that need no media: pick
-one on the welcome screen (*Try a look*), from Design's *Library*, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. **59
-built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
+one on the welcome screen (*Try a look*), from Design's *Library*, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. The
+**built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
 *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*,
 *Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), seven
 view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*,
@@ -167,7 +167,7 @@ Every command, with its options and an example, is in
 - **Surfaces** place a source on an output: corner-pin homography or Bezier mesh, opacity,
   z-order, blend mode, source crop, feathered polygon masks, lock, duplicate, reorder, and align.
 - **Sources**: test patterns, solid colours, PNG/JPEG, video (any format `ffmpeg` reads),
-  numbered image sequences, GIFs, animated generators, 59 built-in looks, the live camera, room
+  numbered image sequences, GIFs, animated generators, the built-in looks, the live camera, room
   effects and paint, clocks, notifications, device status, now playing, live widgets, pets and
   3D illusions, `room_view` / `room_edges`, and Spout senders.
 - **Cues** snapshot every live parameter (including surface warps/opacity and Room Lamp shade)
@@ -179,7 +179,7 @@ Every command, with its options and an example, is in
 |---|---|
 | Keyboard & Palette | `Ctrl+K` command palette, `Space` GO, `B` blackout, `I` identify, `T` stage view, `Alt+[`/`Alt+]` blend gamma, `?` all shortcuts |
 | OSC (`--osc-port 9000`) | `/show/blackout`, `/show/master`, `/surface/<id>/opacity`, `/output/<id>/blend/<edge>/width`, `/source/<id>/play`, `/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/game/rumble`, `/game/lightbar`, `/lightbar/*`, `/notify/<topic>` |
-| OSC feedback | Perform ▸ *Control* ▸ OSC card ▸ *Feedback host:port*: echoes every change live |
+| OSC feedback | Perform ▸ *Control* ▸ OSC card ▸ *Send changes to (address:port)*: echoes every change live |
 | Vision OSC (`port 9001`) | Streams `/lumap/zone/<id>`, `/lumap/point/0`, and `/lumap/hand/0` to Unity / Spout games |
 | MIDI | Open a port, press *MIDI learn* on any parameter, move a fader or pad; saved in the project |
 | Phone Remote (`--remote-port 8080`) | Scan the QR code for 5-tab mobile control, synced live: *Show*, *Room* (Ambient, Room Lamp, notices), *Companion*, *Game* touchpad and *Ask*; separate links for a show operator, the room, a guest or a game pad |

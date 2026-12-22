@@ -25,7 +25,7 @@ reads as one.
 | *Synthwave* | `synthwave` | Ice white with ultraviolet and magenta-amber bloom |
 
 Pick one for the whole scene in the Ambient workspace (*Style pack* under *Timing, style &
-daylight*), on Perform and the LIVE LOCK console (*Ambient theme*), or from the phone remote;
+daylight*), on Perform and the LIVE LOCK console (*Style*), or from the phone remote;
 *Default* is no pack. One piece can differ: *Customize*, then *Piece style* (*Scene* follows the
 scene's pack). Addresses: `/ambient/style_pack` and `/ambient/piece/<id>/style_pack` (a name,
 or empty or `none` for no pack). An automation can also set one.
