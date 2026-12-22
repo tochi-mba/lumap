@@ -418,6 +418,8 @@ pub fn show_output_windows(
         ctx.show_viewport_immediate(viewport_id, builder, |ui, class| {
             if ui.input(super::idle::somebody_used) {
                 editor.person_touched();
+            } else if ui.input(super::idle::pointer_moved) {
+                editor.person_moved();
             }
             let rect = shape.map_or(ui.max_rect(), |shape| in_bars(ui.max_rect(), shape));
             // The whole window, not just the content area, so no light-grey strip shows on the

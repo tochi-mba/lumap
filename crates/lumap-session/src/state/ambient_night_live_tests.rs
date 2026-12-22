@@ -387,7 +387,7 @@ fn a_look_recalled_live_with_no_ambient_scene_is_never_dimmed_or_slept_on() {
 
 /// Sends `address` with `value` to `e` as another program or a fader does, over the network,
 /// and waits until it was run.
-fn over_osc(e: &mut Editor, address: &str, value: f32) {
+pub(super) fn over_osc(e: &mut Editor, address: &str, value: f32) {
     if e.osc.is_none() {
         e.osc = Some(lumap_control::OscServer::bind("127.0.0.1:0").unwrap());
     }

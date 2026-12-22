@@ -340,7 +340,8 @@ impl Editor {
     /// [`Self::keep_quiet_again`] takes it back.
     pub fn lift_quiet_for_tonight(&mut self) -> bool {
         let now = self.sources.time();
-        if self.night_status().asleep {
+        // (One that started asleep waits for a person: this comes over OSC too.)
+        if self.night_status().asleep && !self.kept_dark_from_start() {
             self.wake_from_sleep(now);
         }
         let Some(hour) = self.quiet_clock().filter(|_| self.quiet_hours().on) else {

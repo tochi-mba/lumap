@@ -1,14 +1,18 @@
 //! The night that outlives a restart, in a room started the way the computer starts it, on a
 //! clock held by the test: a restart at 3 am, somebody turning over in bed, the morning.
 
+use super::super::live_tests::over_osc;
 use super::FILE_NAME;
 use crate::state::ambient_presence::PresenceReading;
 use crate::state::Editor;
+use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::geom::Vec2;
 use lumap_core::last_light::{ClockTime, LastLightConfig};
 use lumap_core::memory_pins::SpatialMemoryPin;
+use lumap_core::midimap::{MidiEvent, MidiKey, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{demo_project, Piece, Project, Zone, ZoneKind};
+use lumap_core::rules::{Notification, Rule, RuleAction, RuleEvent, RuleTrigger};
 use lumap_sources::live_input::camera::FakeCamera;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -570,6 +574,99 @@ fn somebody_at_the_controls_lights_a_dark_start_whatever_the_camera_sees() {
         // And it stays: the light does not go back to the dark start.
         let lit = watch(&mut e, &room.output, (25.5, 120.0), reading).1;
         assert!(lit > 20, "{reading:?}, later: {lit}");
+    }
+}
+
+/// The room dark at 3 am after a restart: `asleep`, or only started dark by presence. A fader of a
+/// MIDI controller is on Master, and a rule turns the wind-down off and moves Master.
+fn dark_at_three(room: &Room, asleep: bool) -> Editor {
+    if asleep {
+        drop(room.asleep_at_eleven());
+    } else {
+        room.change(|p| {
+            p.ambient.presence.enabled = true;
+            p.night_mode.sleep_after_minutes = 0;
+        });
+    }
+    let mut e = room.open(27.0);
+    let set = |address: &str, value| RuleAction::Param {
+        address: address.into(),
+        value,
+    };
+    e.project.rules = vec![Rule {
+        id: "any".into(),
+        name: "Any notice".into(),
+        enabled: true,
+        trigger: RuleTrigger::Notification { topic: "*".into() },
+        conditions: Vec::new(),
+        run_during_show: true,
+        actions: vec![
+            set("/ambient/night", ParamValue::Bool(false)),
+            set("/show/master", ParamValue::Number(0.9)),
+        ],
+        cooldown_seconds: 0.0,
+    }];
+    let midi = &mut e.project.midi;
+    midi.learn_ranged(FADER, "/show/master", MidiMode::Fader, 0.0, 1.0);
+    e.start_up();
+    assert_eq!(watch(&mut e, &room.output, (0.0, 10.0), STILL).0, 0);
+    assert_eq!(e.night_status().asleep, asleep);
+    e
+}
+
+const FADER: MidiKey = MidiKey::Cc {
+    channel: 0,
+    controller: 7,
+};
+
+#[test]
+fn a_program_never_wakes_a_room_that_started_dark_or_asleep_and_a_person_does() {
+    let people: [(&str, fn(&mut Editor)); 3] = [
+        ("the pointer moved", Editor::person_moved),
+        ("a key or a click", Editor::person_touched),
+        ("a phone", |e| {
+            let master = Command::SetParam {
+                address: "/show/master".into(),
+                value: ParamValue::Number(0.8),
+            };
+            let phone = CommandEnvelope::new(Actor::PhoneRemote, master);
+            e.dispatch(phone, 60.0).unwrap();
+        }),
+    ];
+    for asleep in [true, false] {
+        for (who, person) in people {
+            let room = room();
+            let mut e = dark_at_three(&room, asleep);
+            let dark = |e: &mut Editor, from: f64, what: &str| {
+                let most = watch(e, &room.output, (from, from + 5.0), STILL).0;
+                assert_eq!(most, 0, "{what} lit it (asleep: {asleep})");
+                assert_eq!(e.night_status().asleep, asleep, "{what}");
+            };
+            let sent = [
+                ("/show/master", 0.6),
+                ("/ambient/night", 0.0),
+                ("/ambient/quiet", 0.0),
+                ("/ambient/override", 1.0),
+            ];
+            for ((address, value), at) in sent.into_iter().zip([11.0, 17.0, 23.0, 29.0]) {
+                over_osc(&mut e, address, value);
+                dark(&mut e, at, address);
+            }
+            let moved = MidiEvent {
+                key: FADER,
+                value: 100,
+            };
+            assert_eq!(e.handle_midi_event(moved, 34.5), 1);
+            dark(&mut e, 35.0, "a MIDI fader");
+            let notice = RuleEvent::Notification(Notification::new("door", "Door", ""));
+            assert_eq!(e.dispatch_rule_event(notice, 40.5), 1);
+            dark(&mut e, 41.0, "a rule");
+
+            person(&mut e);
+            let lit = watch(&mut e, &room.output, (60.0, 64.5), STILL).1;
+            assert!(lit > 20, "{who} (asleep: {asleep}): {lit}");
+            assert!(!e.night_status().asleep, "{who}");
+        }
     }
 }
 

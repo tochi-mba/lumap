@@ -91,8 +91,9 @@ pub(super) struct Decided {
     pub kept_changed: bool,
     /// Somebody moved in a room that stays asleep and may have a dim light for it.
     pub glow: bool,
-    /// Somebody was at the controls.
-    pub touched: bool,
+    /// A person was here: at one of lumap's windows, or on a phone ([`Editor::person_touched`],
+    /// [`Editor::person_moved`]).
+    pub here: bool,
     /// Seconds since the last tick.
     pub dt: f64,
 }
@@ -224,8 +225,9 @@ impl Editor {
 
     /// Moves [`Editor::presence_lift`]. The wake time somebody set lights the room over a minute
     /// though presence holds it dark (whoever lies still in bed is not seen), for an hour. A
-    /// room that started dark comes up at once for somebody at the controls, also when its
-    /// camera sees too little to say who is there, and is from then on a room like any other.
+    /// room that started dark comes up at once for a person at lumap's windows or on a phone, also
+    /// when its camera sees too little to say who is there, and is from then on a room like any
+    /// other. A message from a program does not light it.
     /// Without a camera it comes up in the morning too.
     pub(super) fn tick_presence_lift(&mut self, hours: Hours, out: Decided) {
         let hour = self.scene_hour();
@@ -238,12 +240,12 @@ impl Editor {
             }
         }
         let no_picture = self.presence_waits_for_camera();
-        let started_dark = no_picture || self.ambient.presence_starts_dark();
+        let started_dark = self.room_started_dark();
         let before = self.presence_lift();
         // A stalled frame moves it half a second at most: never a jump to full light.
         let dt = out.dt.min(0.5);
         let lift = with_night_mut(self.session_id, |rt| {
-            if started_dark && out.touched {
+            if started_dark && out.here {
                 rt.lift_secs = WAKE_FADE_SECS;
             } else if !started_dark && !hours.up {
                 rt.lift_secs = 0.0;
@@ -363,6 +365,7 @@ impl Editor {
             // Long still: it is asleep, not falling asleep.
             rt.still_since = Some(now - LONGEST_NIGHT_SECS);
             rt.person_touched = false;
+            rt.person_here = false;
         });
         self.invalidate_frame_scenes();
         true

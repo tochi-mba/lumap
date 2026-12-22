@@ -298,6 +298,8 @@ pub struct PresenceRoom {
     pub(super) last_level: Option<f64>,
     /// A gap in the camera's pictures, which never counts as anybody arriving or leaving.
     gap: gap::PresenceGap,
+    /// When lumap started this room dark, in seconds since 1970, until it is lit.
+    started_dark_at: Option<f64>,
 }
 
 /// The most empty minutes caught up in one frame (a long stall does not flood the rules).
@@ -354,7 +356,8 @@ impl Editor {
     /// hand, or while presence is off or has no camera.
     #[must_use]
     pub fn presence_look(&self) -> PresenceOutput {
-        if self.presence.takeover.is_some() || self.presence_camera_gone() {
+        let taken_over = self.presence.takeover.is_some() && !self.takeover_waits_for_a_person();
+        if taken_over || self.presence_camera_gone() {
             PresenceOutput::default()
         } else {
             // A wake time somebody set, or a room run by hand after a dark start, comes up

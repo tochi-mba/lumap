@@ -195,3 +195,36 @@ Not decided by reading:
 `a_blackout_pressed_after_the_wake_time_stays` and
 `a_game_in_a_room_that_started_asleep_is_dark_until_somebody_plays` pin what the code did before aa42789c;
 they do not fail without it.
+
+## Only a person wakes a dark start, 2026-12-22
+
+The lead's decision on D12. Written after the last reading; not built, not run, read by nobody else.
+
+- A room that lumap **started** dark or asleep has an entry of its own, `person_here`. It is set by
+  `person_touched` (a click, a key or the wheel in a lumap window; a phone) and `person_moved` (the pointer
+  moved in one). OSC, MIDI and the lab's clicks go through `controls_touched`, which such a room does not
+  hear. A window that opens under a resting pointer is no movement.
+- Closed as well, for such a room: `/ambient/night`, `/ambient/quiet` and the path-light shortcut called
+  `wake_from_sleep` themselves, and an `/ambient/...` message took the room over, which lit a dark start.
+  An override that stood from before the start still lights it, as it did.
+- Every other room is as it was: OSC and MIDI wake it, and a knocked mouse does not.
+- **Not closed.** A room that fell asleep in the night and was *not* restarted is still woken by an OSC or
+  MIDI control. The test that pins that, `messages_from_programs_never_wake_a_sleeping_room_and_a_control_does`,
+  holds its clock at 21:00, in the night's hours, and was to stay as it is. A cue that a program starts still
+  plays on a room that started dark and is not asleep: presence dims only the ambient scene. A safety alert
+  let through the quiet still wakes a sleeping room, on purpose (`note_what_comes`). `PhoneRemote` stands
+  for whoever holds a phone's token: a program with one counts as a phone.
+- Known and on the to-do, not changed: the jump in `sleep_fade` after a stalled frame
+  (`night-waking-never-jumps-after-a-stalled-frame`), and a clock put back while lumap is off
+  (`night-a-clock-put-back-while-off-keeps-the-room-asleep`). In that one somebody asleep sees the wall come
+  up to the night's level (full with Evening wind-down off) before their morning, until the still minutes
+  have passed again.
+
+Tests: `a_program_never_wakes_a_room_that_started_dark_or_asleep_and_a_person_does` (OSC over the network, a
+MIDI fader, a rule; then the pointer, a key and a phone) and, through the app's window,
+`a_dark_start_is_lit_by_the_pointer_or_a_key_and_not_by_the_lab`.
+
+For the lane, first: `cargo check -p lumap-session -p lumap-app --all-targets`, then
+`cargo nextest run -p lumap-session -E 'test(/night|presence|quiet|shortcuts/)'` and
+`cargo nextest run -p lumap-app -E 'test(/night_tests/)'`. Least sure of: the rule in the first test firing
+exactly once, and the app's first frames being dark in the second.

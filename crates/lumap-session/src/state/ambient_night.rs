@@ -96,8 +96,11 @@ struct NightRuntime {
     /// The show that last had the wall played over the ambient scene, which carried a night of
     /// its own ([`Editor::crossing_scene_night`]) and not the wall's.
     scene_carried: bool,
-    /// Somebody was at the controls since the last tick ([`Editor::person_touched`]).
+    /// A control was used since the last tick ([`Editor::controls_touched`]).
     person_touched: bool,
+    /// A person was here since the last tick, by the narrow count: a pointer or a key in lumap's
+    /// own windows, or a phone. All that wakes a room that started dark or asleep.
+    person_here: bool,
     /// The night on the ambient scene itself, which it keeps while it crosses to or from a
     /// show ([`Editor::crossing_scene_night`]).
     scene_night: SceneNight,
@@ -313,7 +316,9 @@ impl Editor {
             },
             |cfg| cfg.enabled = enabled,
         );
-        if !enabled {
+        // Anybody's program can switch it. A room that started asleep wakes for a person alone,
+        // whose click or phone says so itself.
+        if !enabled && !self.kept_dark_from_start() {
             let now = self.sources.time();
             self.wake_from_sleep(now);
         }
@@ -451,8 +456,11 @@ impl Editor {
             let prev_app = rt.last_appearance;
             rt.last_appearance = appearance;
 
+            let here = std::mem::take(&mut rt.person_here);
             let touched = std::mem::take(&mut rt.person_touched);
-            (out.dt, out.touched) = (dt, touched);
+            // A room that lumap started asleep is woken by a person and never by a program.
+            let touched = if rt.from_start { here } else { touched };
+            (out.dt, out.here) = (dt, here);
             let prev_hold = rt.show_hold;
             let still_crossing = !show_has_wall && rt.scene_still_crossing(phase, live);
             if show_has_wall {
@@ -684,9 +692,24 @@ impl Editor {
         (night != SceneNight::default()).then_some((1.0 - night.dark, night.warmth))
     }
 
-    /// Somebody is at the controls (the computer, the phone, a fader): the room is not asleep,
-    /// and its stillness is counted again from now.
+    /// A person is at the controls, plainly: a click, a key or the wheel in one of lumap's
+    /// windows, or a phone. The room is not asleep, however it started, and its stillness is
+    /// counted again from now.
     pub fn person_touched(&mut self) {
+        self.person_moved();
+        self.controls_touched();
+    }
+
+    /// The pointer moved in one of lumap's windows: enough to light a room that started dark or
+    /// asleep, and no more (a mouse that is knocked wakes no other sleeping room).
+    pub fn person_moved(&mut self) {
+        with_night_mut(self.session_id, |rt| rt.person_here = true);
+    }
+
+    /// A control was used, by a hand or by a program (an OSC message, a MIDI control, the lab):
+    /// the room is not asleep, unless lumap started it dark or asleep, which waits for
+    /// [`Self::person_touched`].
+    pub fn controls_touched(&mut self) {
         with_night_mut(self.session_id, |rt| rt.person_touched = true);
         self.remote_dirty = true;
     }
@@ -725,8 +748,10 @@ impl Editor {
         if person {
             if env.actor == Actor::PhoneRemote {
                 self.count_phone_touch();
+                self.person_touched();
+            } else {
+                self.controls_touched();
             }
-            self.person_touched();
         }
     }
 

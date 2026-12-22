@@ -92,6 +92,7 @@ impl Editor {
         }
         self.ambient.restart_presence(true);
         self.presence.gap.waits = true;
+        self.presence.started_dark_at = Some(self.wall_utc_secs());
         true
     }
 
@@ -100,6 +101,23 @@ impl Editor {
     pub(in crate::state) fn start_presence_by_day(&mut self) {
         self.ambient.restart_presence(false);
         self.presence.gap.waits = false;
+        self.presence.started_dark_at = None;
+    }
+
+    /// True while a room that started dark has seen nobody and nobody has lit it.
+    pub(in crate::state) fn room_started_dark(&self) -> bool {
+        self.presence.gap.waits || self.ambient.presence_starts_dark()
+    }
+
+    /// True when the room was taken over only since it started dark, and is dark still: a program
+    /// may have asked for that, so it lights nothing until a person is here. One that stood from
+    /// before the start lights the room as it did.
+    pub(in crate::state) fn takeover_waits_for_a_person(&self) -> bool {
+        let taken = self.presence.takeover.as_ref();
+        self.room_started_dark()
+            && taken
+                .zip(self.presence.started_dark_at)
+                .is_some_and(|(taken, at)| taken.started_unix_secs >= at)
     }
 
     /// True while a room that started dark still waits for the camera's first picture.

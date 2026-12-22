@@ -282,7 +282,9 @@ impl Editor {
                 let _ = self.edit_night_mode("Toggle path light", |cfg| {
                     cfg.orientation_sliver = next;
                 });
-                self.wake_from_sleep(now_s);
+                if !self.kept_dark_from_start() {
+                    self.wake_from_sleep(now_s);
+                }
                 true
             }
             ShortcutTarget::TriggerWallButton(btn_id) => self.trigger_wall_button(btn_id, now_s),

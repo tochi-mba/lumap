@@ -28,12 +28,26 @@ pub(super) fn somebody_used(i: &egui::InputState) -> bool {
     })
 }
 
+/// The pointer went from one place in the window to another this frame. A window that opens
+/// under a resting pointer hears of its place and no more, which is nobody.
+pub(super) fn pointer_moved(i: &egui::InputState) -> bool {
+    i.pointer.delta() != egui::Vec2::ZERO
+}
+
 impl LumapApp {
     /// Somebody used lumap's window: a sleeping room wakes, and its stillness is counted
-    /// again. (The projector windows say so themselves, in `outputs.rs`.)
+    /// again. The lab's own clicks are a program's. (The projector windows say so themselves, in
+    /// `outputs.rs`.)
     pub(super) fn note_person_at_the_computer(&mut self, ctx: &egui::Context) {
+        let lab = super::lab::plugin::is_the_lab(ctx);
         if ctx.input(somebody_used) {
-            self.editor.person_touched();
+            if lab {
+                self.editor.controls_touched();
+            } else {
+                self.editor.person_touched();
+            }
+        } else if !lab && ctx.input(pointer_moved) {
+            self.editor.person_moved();
         }
     }
 

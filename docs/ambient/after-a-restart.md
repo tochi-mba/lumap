@@ -23,10 +23,12 @@ and the room comes back on its own:
 - **Asleep stays asleep.** A room that had fallen asleep for the night comes back dark and stays
   dark until the morning (the end of Evening wind-down's hours), so an update in the middle of the
   night never lights the wall, with or without an ambient scene. A *Wake me* time before that wakes it. It is
-  remembered on this computer, not in the show. Touching a control wakes it. See [When a show has the wall](day-parts.md#when-a-show-has-the-wall).
+  remembered on this computer, not in the show. A person wakes it: the mouse or a key in a lumap window, or a phone. A message
+  from another program (OSC, MIDI, a rule) does not. See [When a show has the wall](day-parts.md#when-a-show-has-the-wall).
 - **Presence starts dark at night.** With [room presence](presence.md) on, a room that restarts inside
   the wind-down's hours (21:00 to 7:00 unless you changed them) starts *Dark*, and comes up when the
-  camera sees somebody or somebody touches a control. Without a camera picture it comes up in the
+  camera sees somebody, or somebody uses the mouse or a key in a lumap window, or a phone. A message from
+  another program does not light it. Without a camera picture it comes up in the
   morning too.
 - **Each projector on its display.** Every enabled output opens on the display it was placed
   on. A projector often wakes after Windows has signed in: until its display is there the

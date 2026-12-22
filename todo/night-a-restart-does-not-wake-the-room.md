@@ -20,3 +20,5 @@ Audit 2026-12-22 (the room that runs all week), read from the code, not run. Blo
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22 (list audit C21): the 2 AM bedside path light of vision-ir-dark-room-presence-and-hands and camera-ir-night-vision-detection-and-role fires only when 'Movement wakes the room at night' is on.
 
 Note (2026-12-22, worktree-agent-a90e0e0f35f613d56): Written 2026-12-22, not built or run: see docs/plans/untested/night-a-restart-does-not-wake-the-room.md
+
+Note (2026-12-22, worktree-agent-a90e0e0f35f613d56): Against D12 (a program is not a person): apart from a room that lumap STARTED dark or asleep, OSC and MIDI still count as a person. Editor::note_person in crates/lumap-session/src/state/ambient_night.rs counts a changed /show/, /surface/, /output/, /source/ or /cue/ value over OSC and any changed MIDI control. messages_from_programs_never_wake_a_sleeping_room_and_a_control_does in ambient_night_live_tests.rs pins the OSC fader; its clock is held at 21:00, inside the night's hours, so it pins a room asleep in the night and not only one dimmed by day. Belongs with a-hand-on-the-controls-wakes-a-dimmed-room.

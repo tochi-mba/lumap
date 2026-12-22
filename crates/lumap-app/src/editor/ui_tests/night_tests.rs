@@ -2,9 +2,10 @@
 //! handles itself (B is Blackout), and one it has no use for. And the night's own switches:
 //! *Movement wakes the room at night*, until when it sleeps, and which camera zone is the bed.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::*;
+use crate::editor::lab::plugin;
 use lumap_core::ambient::Phase;
 use lumap_core::project::Piece;
 
@@ -61,6 +62,57 @@ fn a_click_and_a_key_wake_a_sleeping_room_while_live() {
     }
     settle(&mut h);
     assert!(!h.state().editor.night_status().asleep, "a click");
+}
+
+/// How far the room is lit after `events`, each in a frame of its own, in the app started at 3 am
+/// with room presence on, so dark. The lab sends them when `by_the_lab`.
+fn lit_after(events: &[egui::Event], by_the_lab: bool) -> f64 {
+    let mut p = demo_project();
+    let (surface, source) = (p.surfaces[0].id.clone(), p.sources[0].id.clone());
+    p.ambient.pieces = vec![Piece::new("night", &surface, &source)];
+    p.ambient.enabled = true;
+    p.ambient.presence.enabled = true;
+    let mut e = Editor::new(p, None);
+    e.fixed_clock_secs = Some(3.0 * 3600.0);
+    let mut h = harness(e);
+    let lab = std::sync::Arc::new(std::sync::Mutex::new(plugin::Shared::default()));
+    let hook = plugin::LabPlugin::new(std::sync::Arc::clone(&lab));
+    h.ctx.add_plugin(hook);
+    h.state_mut().editor.enter_show_mode();
+    h.state_mut().editor.opened_in_the_night(true);
+    settle(&mut h);
+    let dark = h.state().editor.presence_look().shown_level();
+    assert_eq!(dark, 0.0, "it started dark");
+    for event in events {
+        if by_the_lab {
+            lab.lock().unwrap().queue.push_back(vec![event.clone()]);
+        } else {
+            h.event(event.clone());
+        }
+        settle(&mut h);
+    }
+    h.state().editor.presence_look().shown_level()
+}
+
+#[test]
+fn a_dark_start_is_lit_by_the_pointer_or_a_key_and_not_by_the_lab() {
+    let at = |x: f32| egui::Event::PointerMoved(egui::Pos2::new(x, 450.0));
+    let key = egui::Event::Key {
+        key: Key::F9,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    // Where the pointer rests is no movement: a window may open under it.
+    assert_eq!(lit_after(&[at(700.0)], false), 0.0);
+    assert!(lit_after(&[at(700.0), at(720.0)], false) > 0.0, "it moved");
+    assert!(lit_after(&[key.clone()], false) > 0.0, "a key");
+    assert_eq!(
+        lit_after(&[at(700.0), at(720.0), key], true),
+        0.0,
+        "the lab"
+    );
 }
 
 #[test]
