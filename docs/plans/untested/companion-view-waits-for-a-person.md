@@ -80,3 +80,64 @@ Not written, because the files are held or it is a lab, MCP or phone door:
 ## Changelog line
 
 Security: the companion's live camera picture now leaves lumap only for 30 seconds after a person asks a connected AI something, by voice, in lumap or on a paired phone; a program that only polls gets none.
+
+## Second reading
+
+Read 2026-12-22, not built or run. Checked: every changed line against the source it names, each
+caller of `tell_companion` and `tell_companion_as`, each way the picture is read, and the numbers
+in the tests by hand. rustfmt is clean; `companion.rs` is 992 lines. No code was changed.
+
+Safe on its own: yes. `companion_view_may_leave` is `companion_view_allowed` and one more
+condition, and `withdraw_companion_view_unless_allowed` withdraws in every case it did before and
+at the end of the 30 s as well. Nothing leaves that did not leave before.
+
+Who can open the 30 s:
+
+- Typed in lumap (`send_companion_draft`, asker `Owner`): a person, except for a program that types
+  for them: `POST /lab/ui` on this computer, or `/api/keyboard` to the active window from a Full or
+  Room token once the owner has turned on *Allow remote keyboard* and lumap has the focus.
+- Speech (`drain_mic_events`, asker `Voice`): no route sends speech. But a program may say something
+  with the mood `alert` (`CompanionCommand::Say` calls `ask_you`), and that opens the 6 s follow-up
+  in which any speech counts without the wake word (`sync_question_and_face`, `decide_utterance`).
+  Words not meant for the companion can then open the camera view. The rule is still narrower than
+  what was there; the lead should say whether such words count.
+- A paired phone on `/api/companion/tell`: needs that phone's own token. A Full or Room session
+  token alone does not name a phone. An open Room invitation or a PIN does, for whoever redeems it.
+- Everything else opens nothing: an unpaired link and MCP (`OutsideAi`), a guest, a bare
+  `CompanionTell` (`GuestPhone`), `/api/keyboard` and `/api/clipboard` to the companion (no `who`),
+  and the Co-Pilot.
+
+The picture goes to whoever polls in those 30 s. It is not tied to the program that was asked.
+
+Corrections to the notes above:
+
+- "The other view modes hold no camera picture" is true only while *Let assistants see photos and
+  media* is off. With it on, `hide_personal_media` returns early, and a camera shown on the wall is
+  in every view mode, for any poller, as before this change. The words under the tick do not say so.
+- `/lab/companion/view.png` does draw the camera with nobody asking, but the lab also serves
+  `/lab/camera.png`, so the rule there would hold nothing back. Its code is in lumap-app, not in
+  lumap-control.
+- An MCP call wakes a frame, but only after it has copied the picture, and `GET view.png` wakes
+  none. So with no frames being drawn (the home screen, a stopped frame loop) the last picture can
+  be served after the 30 s. No new one is made. This was so before for a withdrawn permission.
+
+The changed `withdrawn_camera_permission_...` test is not weaker: without the ask its second 503
+would come from the new rule, and the added frame with a 200 shows that the window is open first.
+
+Who is kept out though a person asked: someone on an unpaired link; a paired phone's keyboard;
+someone who asks in the AI's own chat window, which lumap never sees; and anyone whose AI has not
+read the events in the last 30 s. All follow from D12 or fail closed. The narrower reading (words
+lumap answers itself open nothing) is right: those words went to no program.
+
+The hole in `todo/keyboard-to-the-companion-says-who-typed.md` is real, and `/api/clipboard` has it
+too. It was there before this change and does not open the camera view.
+
+Watch when it compiles and runs:
+
+- `the_camera_picture_waits_...` uses real sockets and the MCP route; its times are offsets from a
+  real `Instant`, so a slow machine does not break it.
+- `camera_use.rs` still names the companion as a user of the camera while nobody has asked; it
+  could use `companion_view_may_leave`.
+- `site/docs` is stale until `cargo xtask docs` is run.
+
+Verdict: ready for the lane, with doubts (built and tested before it lands; speech after a program's own question; the picture can outlive the 30 s when no frame is drawn)
