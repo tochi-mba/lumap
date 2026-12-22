@@ -116,3 +116,5 @@ Split when taken (this is more than one change):
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs the-phones-focal-length; added to depends.
+
+Note (2026-12-22, w4/know-what-kind-of-room-it-is): calib/trust.rs (written 2026-12-22, not built: docs/plans/untested/know-what-kind-of-room-it-is.md) already fits each face's relief plane and solves the linear equations of step 3 for where infinity is, in camera rays (Trust::infinity). Build upgrade.rs on that solve instead of writing it again.
