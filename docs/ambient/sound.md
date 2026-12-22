@@ -26,7 +26,9 @@ long, steady note under everything else; the *Tanpura drone* is the sound of the
 string instrument.
 
 Sounds play while the scene is up and stop when a show takes over. *Ambient sound* in the top bar and on
-the show-mode screen (the `M` key, `/ambient/sound`) mutes or hears them all at once;
+the show-mode screen (`/ambient/sound`, and the `M` key while no show is live) mutes or hears them
+all at once; in a live show `M` mutes every sound instead
+([Go live](../perform/go-live.md));
 *Ambient sound level* sets how loud. In the Ambient workspace, each piece has a
 **Customize** button that opens a drawer under it: its own style (*Piece style*), whether it
 is a *Backdrop* that dims behind clocks and banners, and its sound (pick an audio file, set

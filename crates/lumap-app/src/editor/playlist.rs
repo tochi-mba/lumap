@@ -444,6 +444,8 @@ impl LumapApp {
         self.editor.keep_unsaved();
         next.adopt_services(&mut self.editor);
         next.show_mode = self.editor.show_mode;
+        // The evening is one show: what M muted stays muted.
+        next.show_muted = self.editor.show_muted;
         next.open_outputs.clone_from(&self.editor.open_outputs);
         self.editor = next;
         self.canvas.reset_view();

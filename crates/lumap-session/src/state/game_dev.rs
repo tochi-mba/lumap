@@ -472,7 +472,7 @@ impl Editor {
         gain_lp: (f32, f64),
     ) -> bool {
         let vol = (gain_lp.0 * self.game.sfx_volume.clamp(0.0, 1.0)).clamp(0.0, 1.0);
-        let ok = !self.project.blackout && !self.game.sfx_muted && gain_lp.0 > 1e-4 && vol > 1e-4;
+        let ok = !self.dark_or_muted() && !self.game.sfx_muted && gain_lp.0 > 1e-4 && vol > 1e-4;
         ok && mixer.available_now()
             && mixer.play_placed_clip_filtered(&synth_clip(sfx, 0), place, vol, gain_lp.1) > 0
     }

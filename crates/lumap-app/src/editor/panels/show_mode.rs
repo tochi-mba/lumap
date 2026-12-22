@@ -17,6 +17,9 @@ const ESCAPE_WINDOW: Duration = Duration::from_secs(2);
 /// How to end a blackout, said beside *The wall is black* for as long as it lasts.
 pub const LIGHT_BACK: &str = "Press B to bring the light back.";
 
+/// How to hear the sound again, said for as long as M has muted the show.
+const SOUND_BACK: &str = "The sound is muted. Press M to hear it again.";
+
 /// What the live console reads besides the show itself.
 pub struct LiveCtx<'a> {
     /// The canvas, for the cue list's panel.
@@ -57,7 +60,7 @@ pub fn live_lock_screen(
         actions,
         ctx.clock,
     );
-    status(ui, editor, state, ctx.monitors, ctx.pace);
+    status(ui, editor, state, actions, ctx.monitors, ctx.pace);
     steps::show::cue_list(ui, editor, ctx.canvas, state, actions, ctx.clock);
     console(ui, editor, state, actions, ctx.clock);
     stage(ui, editor, ctx.format, ctx.monitors);
@@ -150,6 +153,10 @@ fn lock_bar(
                 super::shell::wall_line(ui, editor);
                 if editor.project.blackout {
                     ui.label(RichText::new(LIGHT_BACK).strong().color(crate::theme::LIVE));
+                }
+                if editor.show_is_muted() {
+                    let text = RichText::new(SOUND_BACK).strong();
+                    ui.label(text.color(crate::theme::SIGNAL));
                 }
             });
             if state.scan_waits {
@@ -320,12 +327,13 @@ fn remote(ui: &mut egui::Ui, editor: &Editor, state: &PanelState, actions: &mut 
     });
 }
 
-/// The status line under a live show: windows, frame rate, a busy computer, the last thing
+/// The status line under a live show: the list of keys and Save, windows, frame rate, a busy computer, the last thing
 /// that happened, and what the lab last did.
 fn status(
     ui: &mut egui::Ui,
     editor: &Editor,
-    state: &PanelState,
+    state: &mut PanelState,
+    actions: &mut Actions,
     monitors: &[super::super::MonitorInfo],
     pace: &crate::editor::pace::Pace,
 ) {
@@ -358,6 +366,20 @@ fn status(
             crate::theme::MUTED
         };
         ui.horizontal_wrapped(|ui| {
+            if ui
+                .small_button("Keys")
+                .on_hover_text("Every key that works while the show is live (? or F1)")
+                .clicked()
+            {
+                state.help = !state.help;
+            }
+            if ui
+                .small_button("Save show")
+                .on_hover_text("Saves the show to its file; the show goes on (Ctrl+S)")
+                .clicked()
+            {
+                actions.save = true;
+            }
             ui.label(RichText::new(fps_line).color(fps_color).small())
                 .on_hover_text(crate::editor::flight::numbers(pace, now));
             crate::editor::trouble_marks::status(ui, editor);

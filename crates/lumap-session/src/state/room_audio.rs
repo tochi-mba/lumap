@@ -441,7 +441,7 @@ impl Editor {
             !self.wall_can_be_borrowed() || self.project.game.enabled || self.builtin_game_active();
         EffectiveAudioEnv {
             wind_down_active: night.active,
-            room_asleep: night.phase == NightPhase::Asleep || self.project.blackout,
+            room_asleep: night.phase == NightPhase::Asleep || self.dark_or_muted(),
             focus_active: self.focus_should_mute_chimes(),
             show_running,
         }

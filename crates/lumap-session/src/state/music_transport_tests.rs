@@ -1,4 +1,4 @@
-//! The running show's transport: pause and resume, the scrub, and the blackout's mute, driven
+//! The running show's transport: pause and resume, the scrub, and the live show's mute, driven
 //! through the editor with a fake player whose clock the tests move.
 
 use super::super::jukebox::{Jukebox, MUTE_RAMP};
@@ -263,46 +263,87 @@ fn a_scrub_back_into_music_that_played_out_starts_it_there() {
 }
 
 #[test]
-fn a_blackout_mutes_the_music_and_its_end_brings_it_back_where_the_show_is() {
+fn a_blackout_darkens_the_wall_and_the_music_plays_on() {
+    // It used to take the music down: the owner decided that only Stop and M silence it.
+    for live in [false, true] {
+        let (mut e, out) = show(30.0);
+        e.show_mode = live;
+        e.cue_go(0, 0.0);
+        tick(&mut e, &out, 0.0);
+        assert!(e.toggle_blackout(1.0));
+        tick(&mut e, &out, 2.0);
+        assert!(e.project.blackout);
+        assert!(e.jukebox.playing() && !e.jukebox.muted());
+        assert!(out.ramps().is_empty() && out.stopped() == 0);
+    }
+    // Nor does it stop a player that cannot change a song that plays.
+    let (mut e, _) = show(30.0);
+    let fixed = FakeOut::fixed(0.0);
+    e.jukebox = Jukebox::new(Arc::new(fixed.clone()));
+    e.cue_go(0, 0.0);
+    tick(&mut e, &fixed, 0.0);
+    let on = ParamValue::Bool(true);
+    assert!(control(&mut e, "/show/blackout", on, 1.0));
+    tick(&mut e, &fixed, 2.0);
+    assert!(e.jukebox.playing());
+    e.cue_stop();
+    assert!(!e.jukebox.playing(), "Stop silences it");
+}
+
+#[test]
+fn the_shows_mute_is_live_only_leaves_the_show_as_it_was_and_ends_with_it() {
     let (mut e, out) = show(30.0);
+    e.toggle_show_mute();
+    assert!(!e.show_is_muted(), "only in a live show");
+    e.show_mode = true;
     e.cue_go(0, 0.0);
     tick(&mut e, &out, 0.0);
-    assert!(control(
-        &mut e,
-        "/show/blackout",
-        ParamValue::Bool(true),
-        1.0
-    ));
-    assert!(
-        e.jukebox.playing() && e.jukebox.muted(),
-        "muted, it plays on"
-    );
+    let (project, undo, dirty) = (e.project.clone(), e.history.undo_len(), e.dirty);
+    e.toggle_show_mute();
+    assert!(e.show_is_muted() && e.jukebox.playing() && e.jukebox.muted());
     assert_eq!(out.ramps(), [(0.0, MUTE_RAMP)]);
     tick(&mut e, &out, 2.0);
     assert_eq!(out.ramps().len(), 1, "muted once");
-    assert!(control(
-        &mut e,
-        "/show/blackout",
-        ParamValue::Bool(false),
-        3.0
-    ));
-    assert!(!e.jukebox.muted());
+    e.toggle_show_mute();
     assert_eq!(out.ramps(), [(0.0, MUTE_RAMP), (1.0, MUTE_RAMP)]);
     assert!(near(e.jukebox.position(3.0).unwrap(), 3.0));
     assert_eq!(out.stopped(), 0);
-    // A player that cannot change a song that plays stops it, as it always did.
+    assert_eq!(
+        (&e.project, e.history.undo_len(), e.dirty),
+        (&project, undo, dirty)
+    );
+    // It ends with the show, and is not there when the next one starts.
+    e.toggle_show_mute();
+    e.exit_show_mode();
+    tick(&mut e, &out, 4.0);
+    assert!(!e.jukebox.muted());
+    e.enter_show_mode();
+    assert!(!e.show_is_muted());
+    // A player that cannot change a song that plays stops it, and lumap says so.
     let fixed = FakeOut::fixed(0.0);
     e.jukebox = Jukebox::new(Arc::new(fixed.clone()));
     e.cue_go(0, 10.0);
     tick(&mut e, &fixed, 10.0);
     assert!(e.jukebox.playing());
-    assert!(control(
-        &mut e,
-        "/show/blackout",
-        ParamValue::Bool(true),
-        11.0
-    ));
+    e.toggle_show_mute();
     assert!(!e.jukebox.playing());
+    assert!(
+        e.status.contains("GO a cue to start it again"),
+        "{}",
+        e.status
+    );
+}
+
+#[test]
+fn the_shows_mute_silences_the_rooms_own_sounds_too() {
+    // Live with no show running, when the room may sound.
+    let mut e = Editor::new(demo_project(), None);
+    e.show_mode = true;
+    assert!(e.effective_audio_env().room_gain_scale(false) > 0.0);
+    e.toggle_show_mute();
+    assert!(e.effective_audio_env().room_gain_scale(false).abs() < 1e-6);
+    e.toggle_show_mute();
+    assert!(e.effective_audio_env().room_gain_scale(false) > 0.0);
 }
 
 #[test]

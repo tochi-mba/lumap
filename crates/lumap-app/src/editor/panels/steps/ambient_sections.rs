@@ -121,7 +121,9 @@ pub(super) fn ambient_tuning_section(
     let mut sound = a.sound;
     if ui
         .checkbox(&mut sound, "Hear the ambient sounds")
-        .on_hover_text("Mute or hear every piece's sound, live too (M).")
+        .on_hover_text(
+            "Mute or hear every piece's sound (M). In a live show M mutes all sound instead.",
+        )
         .changed()
     {
         editor.ambient_settings(|a| a.sound = sound);

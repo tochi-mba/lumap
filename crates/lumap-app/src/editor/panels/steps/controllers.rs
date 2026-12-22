@@ -1,7 +1,7 @@
 //! Step 4, Show: the controllers that can press GO, black out the show or move a fader, one
 //! card each with a pill that says whether it is on. Keyboard, phone remote, OSC and MIDI.
 
-use super::super::super::Editor;
+use super::super::super::{live_keys, Editor};
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText};
 
@@ -56,18 +56,6 @@ pub fn osc_status(port: Option<u16>, applied: usize) -> String {
         Some(p) => format!("Listening on port {p}: {applied} messages received"),
     }
 }
-
-/// The keys that work while the show runs.
-const KEYS: &[(&str, &str)] = &[
-    ("Space", "GO the next cue"),
-    ("B", "Blackout on and off"),
-    ("A", "Ambient scene now, or away"),
-    ("M", "Ambient sound on and off"),
-    ("R", "Record on and off (twice to stop)"),
-    ("? / F1", "Keyboard shortcuts"),
-    ("F10", "Check the show and go live (again: go live)"),
-    ("Esc Esc", "Leave show mode"),
-];
 
 /// The two sub-tabs organising Perform's right-hand deck (`Show` and `Control`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -161,16 +149,13 @@ fn control_tab(
     );
     ui.add_space(6.0);
     card(ui, "Keyboard", "Always on", true, |ui| {
-        egui::Grid::new("lumap-keys")
-            .num_columns(2)
-            .spacing(egui::vec2(12.0, 4.0))
-            .show(ui, |ui| {
-                for (key, what) in KEYS {
-                    ui.label(RichText::new(*key).monospace().color(crate::theme::TEXT));
-                    ui.label(RichText::new(*what).weak().small());
-                    ui.end_row();
-                }
+        ui.label(RichText::new(live_keys::GROUP).small());
+        for row in live_keys::LIVE_KEYS {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(row.key).monospace().color(crate::theme::TEXT));
+                ui.label(RichText::new(row.what).weak().small());
             });
+        }
     });
     let remote_on = editor.remote.is_some();
     card(

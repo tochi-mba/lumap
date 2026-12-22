@@ -279,6 +279,8 @@ pub struct Editor {
     pub moments: big_moment::Asked,
     /// The show's music, playing.
     pub jukebox: super::jukebox::Jukebox,
+    /// M has muted the running show ([`Editor::show_is_muted`]). Never in the show file.
+    pub show_muted: bool,
     /// The ambient scene's sounds, playing.
     pub ambient_sound: super::ambient_sound::AmbientSound,
     /// Hears the songs and the ambient sounds for the looks that move with the music.
@@ -586,6 +588,7 @@ impl Editor {
             room_views: super::room_view::RoomViews::default(),
             moments: big_moment::Asked::default(),
             jukebox: super::jukebox::Jukebox::default(),
+            show_muted: false,
             ambient_sound: super::ambient_sound::AmbientSound::default(),
             pulse: super::pulse::PulseFollower::default(),
             last_outside: lumap_sources::now_playing::OutsideHearing::default(),

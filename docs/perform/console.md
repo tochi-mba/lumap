@@ -13,7 +13,7 @@ Perform is the console. Its layout:
 - Across the top, the **safety bus**: **GO** (`Space`, which only does GO in Perform or a live
   show), **Back**, **Stop all**, *Next: 3 · Finale* (what GO fades to), the running clock with
   pause and position when the list runs itself, *From the top*, and the fade bar. On the line
-  under it: **Blackout** in a live show (*End blackout* while on; before it, the one in the top bar), **Master**, **Music level**, the VU
+  under it: **Blackout** in a live show (*End blackout* while on; before it, the one in the top bar), **Master**, **Music level**, *Mute sound* in a live show (`M`), the VU
   meter and the **GO guard**. Then a small monitor of every projector that is on, and health
   pills: *Camera* (when the show has one), *MIDI*, *OSC*, *Remote*, *Sound* (when the show has
   songs) and *Power* (when power saving is on). Click a pill to open the *Control* tab.

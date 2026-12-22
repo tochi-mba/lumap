@@ -663,7 +663,6 @@ Ends when someone comes in
 Engine
 Entering controller
 Error
-Esc Esc
 Escape twice
 Escape twice unlocks the editor
 Even out bright and pale
@@ -1594,7 +1593,6 @@ Record by itself
 Record every show by itself
 Record it when it plays
 Record now
-Record on and off (twice to stop)
 Record shows through the camera
 Record the show through the camera
 Record this show
@@ -2669,6 +2667,10 @@ The party is over
 Whatever is playing
 
 # Perform: the show's music and moments
+In a live show
+Keys
+Mute sound
+Unmute sound
 Song strip
 This is one
 Put the part back

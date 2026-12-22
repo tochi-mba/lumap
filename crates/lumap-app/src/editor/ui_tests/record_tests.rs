@@ -152,6 +152,30 @@ fn the_record_key_starts_at_once_and_stops_a_live_show_only_when_pressed_twice()
 }
 
 #[test]
+fn the_record_key_records_a_live_show_with_a_game_on_and_does_not_restart_the_game() {
+    let (mut h, _fake, _dir) = show_step("camera for the record key in a game (ui test)");
+    h.state_mut().editor.start_builtin_game();
+    h.state_mut().editor.show_mode = true;
+    settle(&mut h);
+    assert!(h.state().editor.builtin_game_active());
+    let sound = h.state().editor.project.ambient.sound;
+    // Held: it starts, and does not stop again.
+    super::live_safety_tests::hold_key(&mut h, Key::R, 21);
+    assert!(!h.state().editor.status.contains("restarted"));
+    until(&mut h, Phase::Recording);
+    // M reaches the game's sounds too.
+    h.key_press(Key::M);
+    settle(&mut h);
+    assert!(h.state().live.game_sfx.muted());
+    assert_eq!(h.state().editor.project.ambient.sound, sound);
+    h.key_press(Key::R);
+    settle(&mut h);
+    h.key_press(Key::R);
+    settle(&mut h);
+    until(&mut h, Phase::Off);
+}
+
+#[test]
 fn record_every_show_starts_with_the_show_ends_with_it_and_is_in_the_check() {
     let _settings = settings_guard();
     let (mut h, fake, _dir) = show_step("camera for every show (ui test)");

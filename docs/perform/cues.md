@@ -31,7 +31,8 @@ output levels, blend widths, transport) plus a fade time.
   guard of 0.3 seconds, and the status line says *GO ignored* when it holds one; a show made
   before keeps what it had. Holding `Space` down is one GO, however long it is held.
 - `C` in Perform keeps the look as a new cue, as **Keep this look as a new cue** does.
-- **Blackout** (`B`) and **master** are always live and are captured by cues too.
+- **Blackout** (`B`) and **master** are always live and are captured by cues too. The music plays on
+  in a blackout.
 
 ## The Storyboard
 

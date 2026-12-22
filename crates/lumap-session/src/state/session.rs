@@ -396,6 +396,8 @@ impl Editor {
             None
         };
         if !self.show_mode {
+            // Every show starts with its sound on.
+            self.show_muted = false;
             self.keep_played();
         }
         self.show_mode = true;

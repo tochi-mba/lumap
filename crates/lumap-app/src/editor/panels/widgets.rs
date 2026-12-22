@@ -188,7 +188,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+S / Ctrl+Shift+S", "Save / save as"),
             ("B", "Blackout"),
             ("A", "Show or hide the ambient scene"),
-            ("M", "Ambient sound on and off"),
+            ("M", "Ambient sound on and off (all sound in a live show)"),
             ("R", "Record the show (twice to stop when live)"),
             ("E", "Big moment now: every room effect on the wall"),
             ("? / F1", "This list"),
@@ -276,7 +276,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("Left / Right or A / D", "Move paddle / ship"),
             ("Space", "Launch ball / fire"),
-            ("R", "Restart game"),
+            ("R", "Restart game (not while a show is live)"),
             ("Escape", "Stop game"),
         ],
     ),

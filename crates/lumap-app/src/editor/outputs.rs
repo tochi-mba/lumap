@@ -591,7 +591,9 @@ pub fn show_output_windows(
                         || (up_launches
                             && (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
                                 || i.consume_key(egui::Modifiers::NONE, egui::Key::W)));
-                    let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
+                    // In a live show R records, in the editor's window: it restarts no game.
+                    let restart =
+                        !editor.show_mode && i.consume_key(egui::Modifiers::NONE, egui::Key::R);
                     let left = i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A);
                     let right = i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D);
                     let up = i.key_down(egui::Key::ArrowUp) || i.key_down(egui::Key::W);

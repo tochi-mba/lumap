@@ -166,7 +166,7 @@ fn shows(editor: &Editor, source: &str) -> String {
 }
 
 /// The room's mute for the ambient scene's sounds, wherever the show is run from: shown once a
-/// piece has a sound. M does the same.
+/// piece has a sound. M does the same while the show is not live.
 pub fn sound_toggle(ui: &mut egui::Ui, editor: &mut Editor) {
     let a = &editor.project.ambient;
     if !a.pieces.iter().any(|p| p.sound.is_some()) {
@@ -174,10 +174,14 @@ pub fn sound_toggle(ui: &mut egui::Ui, editor: &mut Editor) {
     }
     let mut on = a.sound;
     let playing = editor.ambient_sound.sounding().len();
+    // In a live show M mutes everything, and saves nothing: it is another switch than this one.
+    let how = if editor.show_mode { "" } else { " or press M" };
     let tip = if on {
-        format!("The ambient scene's sounds are heard ({playing} playing). Click or press M to mute them.")
+        format!(
+            "The ambient scene's sounds are heard ({playing} playing). Click{how} to mute them."
+        )
     } else {
-        "The ambient scene's sounds are muted. Click or press M to hear them.".to_string()
+        format!("The ambient scene's sounds are muted. Click{how} to hear them.")
     };
     if ui
         .toggle_value(&mut on, "Ambient sound")

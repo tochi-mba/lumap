@@ -470,12 +470,51 @@ impl Editor {
         self.selected_cue = Some(index);
     }
 
-    /// Takes the music down for a blackout and brings it back after it: over a short ramp when
-    /// the player can do that to a song that plays (the music runs on, so it comes back where
-    /// the show is). A player that cannot is stopped, as it always was.
-    pub(super) fn sync_music_mute(&mut self) {
-        if !self.jukebox.set_muted(self.project.blackout) {
+    /// True while M has muted a live show: the songs, the ambient sound, the room's and the
+    /// games' sounds and the companion's voice. It ends with the show and is never saved. A
+    /// blackout does not mute: the wall goes dark and the music plays on.
+    #[must_use]
+    pub fn show_is_muted(&self) -> bool {
+        self.show_mode && self.show_muted
+    }
+
+    /// Mutes everything lumap plays, or brings it back (M, and *Mute sound* on the live
+    /// console). Only in a live show; it changes neither the show file nor the undo list.
+    pub fn toggle_show_mute(&mut self) {
+        if !self.show_mode {
+            return;
+        }
+        self.show_muted = !self.show_muted;
+        let played = self.jukebox.playing();
+        self.sync_music_mute();
+        self.status = if !self.show_muted {
+            "The sound is on again.".into()
+        } else if played && !self.jukebox.playing() {
+            "Sound muted until the show ends. The music had to stop: GO a cue to start it again."
+                .into()
+        } else {
+            "Sound muted until the show ends.".into()
+        };
+        if self.show_muted {
+            self.ambient_sound.stop();
+        }
+    }
+
+    /// The room's own sounds are silent under a blackout, and while M has muted the show.
+    pub(super) fn dark_or_muted(&self) -> bool {
+        self.project.blackout || self.show_is_muted()
+    }
+
+    /// Takes the music down while M has muted the show and brings it back after: over a short
+    /// ramp when the player can do that to a song that plays (the music runs on, so it comes
+    /// back where the show is). A player that cannot is stopped. The companion stops talking.
+    fn sync_music_mute(&mut self) {
+        let muted = self.show_is_muted();
+        if !self.jukebox.set_muted(muted) {
             self.jukebox.stop();
+        }
+        if muted && self.companion.voice.is_speaking() {
+            self.companion.voice.stop();
         }
     }
 

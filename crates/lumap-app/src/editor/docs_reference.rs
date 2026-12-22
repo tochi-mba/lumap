@@ -3,6 +3,7 @@
 //! runs the hidden `lumap reference docs/reference`), and a test fails when a committed page is
 //! not what the code makes.
 
+use super::live_keys;
 use super::panels::steps::osc_addresses::{Osc, OSC_ADDRESSES, VISION_OSC};
 use super::panels::{KEYS_WHILE_TYPING, SHORTCUTS};
 use crate::cli_help::{self, EXAMPLES};
@@ -81,6 +82,15 @@ fn shortcuts_page() -> String {
             let _ = writeln!(out, "| {} | {} |", keys(key), cell(&what));
         }
     }
+    let _ = write!(
+        out,
+        "\n## {}\n\nWhile a show is live these keys act, and no other. The same list is under *Keys* at the bottom of the live screen.\n\n| Key | What it does |\n|---|---|\n",
+        live_keys::GROUP
+    );
+    for row in live_keys::LIVE_KEYS {
+        let _ = writeln!(out, "| {} | {} |", keys(row.key), cell(row.what));
+    }
+    let _ = write!(out, "\n{}\n", live_keys::NOTES.join(" "));
     let typing: Vec<String> = KEYS_WHILE_TYPING.iter().map(|k| keys(k)).collect();
     let _ = write!(
         out,

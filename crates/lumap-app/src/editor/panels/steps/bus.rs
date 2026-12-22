@@ -214,10 +214,31 @@ fn blackout_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
         crate::theme::danger_button(ui, "Blackout")
     };
     if blackout
-        .on_hover_text("Every projector goes black at once, and comes back as it was (B)")
+        .on_hover_text(
+            "Every projector goes black at once, and comes back as it was (B). The music plays on.",
+        )
         .clicked()
     {
         editor.toggle_blackout(now);
+    }
+}
+
+/// Everything lumap plays, silent and back, in a live show.
+fn sound_button(ui: &mut egui::Ui, editor: &mut Editor) {
+    let label = if editor.show_is_muted() {
+        "Unmute sound"
+    } else {
+        "Mute sound"
+    };
+    if ui
+        .button(label)
+        .on_hover_text(
+            "Mutes the music and every other sound lumap makes until the show ends. Nothing is \
+             saved in the show (M).",
+        )
+        .clicked()
+    {
+        editor.toggle_show_mute();
     }
 }
 
@@ -237,6 +258,9 @@ fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
                  ffplay, which cannot change the level of a song that is already playing: the \
                  new level is heard when the next song starts.",
             );
+    }
+    if editor.show_mode {
+        sound_button(ui, editor);
     }
     vu(ui, editor);
     let label = ui

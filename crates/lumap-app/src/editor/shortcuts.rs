@@ -1,5 +1,6 @@
 //! Keyboard shortcuts: one place that reads the keys of a frame and acts on them.
 
+use super::live_keys::{LiveAct, LIVE_KEYS};
 use super::{panels, LumapApp, Pending, Selection};
 use eframe::egui;
 use std::time::{Duration, Instant};
@@ -63,6 +64,30 @@ struct Shortcuts {
     select_all: bool,
     zoom_selection: bool,
     workspace: Option<panels::shell::Workspace>,
+}
+
+impl Shortcuts {
+    /// What is left of the frame's keys in a live show: those of [`LIVE_KEYS`], and nothing else.
+    fn in_a_live_show(self) -> Self {
+        let mut left = Self::default();
+        for key in LIVE_KEYS {
+            match key.act {
+                LiveAct::Go => left.go = self.go,
+                // `blackout_key::heed` has read it, before anything here.
+                LiveAct::Blackout => {}
+                LiveAct::Ambient => left.ambient = self.ambient,
+                LiveAct::Mute => left.mute = self.mute,
+                LiveAct::Record => left.record = self.record,
+                LiveAct::Moment => left.moment = self.moment,
+                LiveAct::BringPaintBack => left.undo = self.undo,
+                LiveAct::Save => left.save = self.save,
+                LiveAct::Keys => left.help = self.help,
+                LiveAct::WallSim => left.toggle_wall_sim = self.toggle_wall_sim,
+                LiveAct::Leave => left.escape = self.escape,
+            }
+        }
+        left
+    }
 }
 
 impl LumapApp {
@@ -168,6 +193,7 @@ impl LumapApp {
         let typing = ctx.egui_wants_keyboard_input();
         let pad = self.sync_gamepad();
         let game_active = self.editor.builtin_game_active();
+        let on_show = self.editor.show_mode;
         if game_active {
             let up_launches = self
                 .editor
@@ -182,7 +208,8 @@ impl LumapApp {
                         || (up_launches
                             && (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
                                 || i.consume_key(egui::Modifiers::NONE, egui::Key::W)));
-                    let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
+                    // In a live show R records: it must not wipe a score.
+                    let restart = !on_show && i.consume_key(egui::Modifiers::NONE, egui::Key::R);
                     lumap_core::arcade::ArcadeInput {
                         left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
                         right: i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D),
@@ -205,7 +232,9 @@ impl LumapApp {
             self.live
                 .game_sfx
                 .set_volume(f64::from(self.editor.game.sfx_volume));
-            self.live.game_sfx.set_muted(self.editor.game.sfx_muted);
+            self.live
+                .game_sfx
+                .set_muted(self.editor.game.sfx_muted || self.editor.show_is_muted());
             self.live
                 .game_sfx
                 .play_all(&sfx, self.editor.project.blackout, now);
@@ -228,6 +257,7 @@ impl LumapApp {
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active, sheet));
         let paste = ctx.input(|i| self.files.paste_keys.heard(i, now));
         let live = self.editor.show_mode;
+        let k = if live { k.in_a_live_show() } else { k };
         let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
         let prev_modal_key = egui::Id::unique("lumap-was-modal-open");
         let active_modal = self.active_modal();
@@ -476,9 +506,9 @@ impl LumapApp {
         if typing {
             return;
         }
-        // Show mode answers only GO, blackout, record, the big moment, help and Escape Escape (and
-        // the ambient scene's keys): everything else could change, close or label what the
-        // audience is looking at. In Design, Space is reserved for Space+drag canvas panning.
+        // Show mode answers only the keys of `LIVE_KEYS`: everything else could change, close or
+        // label what the audience is looking at. In Design, Space is reserved for Space+drag
+        // canvas panning.
         if k.go && (live || self.panels.workspace == panels::shell::Workspace::Perform) {
             let clock = self.editor.sources.time();
             self.editor.cue_go_with_countdown(None, clock);
@@ -486,6 +516,15 @@ impl LumapApp {
         if k.blackout {
             let clock = self.editor.sources.time();
             self.editor.toggle_blackout(clock);
+        }
+        // While the show is being made these two are the game's or nobody's.
+        if live || !game_active {
+            if k.mute {
+                self.mute_key();
+            }
+            if k.record {
+                self.record_key(now);
+            }
         }
         if game_active {
             if k.help {
@@ -496,14 +535,6 @@ impl LumapApp {
         // A dark scene still has the wall: the key sends it away too.
         if k.ambient && (self.editor.current_ambient_drawable() || self.editor.ambient.showing()) {
             self.editor.ambient_toggle();
-        }
-        if k.mute {
-            let on = !self.editor.project.ambient.sound;
-            self.editor.ambient_settings(|a| a.sound = on);
-            self.editor.status = format!("ambient sound {}", if on { "on" } else { "muted" });
-        }
-        if k.record {
-            self.record_key(now);
         }
         if k.moment {
             self.editor.press_moment(None, now);
@@ -520,6 +551,18 @@ impl LumapApp {
             self.editor.store_cue(&name, self.panels.cue_fade);
         }
         self.handle_design_shortcuts(k, now);
+    }
+
+    /// M. In a live show it mutes everything until the show ends, and saves nothing. While the
+    /// show is being made it switches the ambient sound, which is the show's.
+    fn mute_key(&mut self) {
+        if self.editor.show_mode {
+            self.editor.toggle_show_mute();
+            return;
+        }
+        let on = !self.editor.project.ambient.sound;
+        self.editor.ambient_settings(|a| a.sound = on);
+        self.editor.status = format!("ambient sound {}", if on { "on" } else { "muted" });
     }
 
     fn handle_design_shortcuts(&mut self, k: Shortcuts, now: Instant) {
@@ -630,10 +673,10 @@ impl LumapApp {
 /// before the plain ones, because egui's matching ignores an extra Shift: otherwise
 /// Ctrl+Shift+Z would undo and Ctrl+Shift+S would save.
 ///
-/// Escape, Space, B, F10 and the letters that switch something in the room count once however
-/// long they are held: the repeats a held key sends would strobe the wall, run through the cue
-/// list, or go live and leave the show unasked. With `leave_escape`
-/// Escape is not taken at all, for the sheet that is open to close itself with.
+/// Escape, Space, B, F10, the list of keys, Practice wall and the letters that switch
+/// something in the room count once however long they are held: the repeats a held key sends
+/// would strobe the wall, run through the cue list, or go live and leave the show unasked. With
+/// `leave_escape` Escape is not taken at all, for the sheet that is open to close itself with.
 fn read_keys(
     i: &mut egui::InputState,
     typing: bool,
@@ -648,7 +691,7 @@ fn read_keys(
     let new = i.consume_key(Modifiers::COMMAND, Key::N);
     let palette = i.consume_key(Modifiers::COMMAND, Key::K);
     let close_outputs = i.consume_key(shift_cmd, Key::D);
-    let toggle_wall_sim = i.consume_key(shift_cmd, Key::M);
+    let toggle_wall_sim = consume_press(i, shift_cmd, Key::M);
     let workspace_cmd = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
         .into_iter()
         .zip(panels::shell::Workspace::ALL)
@@ -680,6 +723,8 @@ fn read_keys(
             workspace: workspace_cmd,
             escape: !leave_escape && consume_press(i, Modifiers::NONE, Key::Escape),
             blackout: consume_press(i, Modifiers::NONE, Key::B),
+            mute: consume_press(i, Modifiers::NONE, Key::M),
+            record: consume_press(i, Modifiers::NONE, Key::R),
             help: read_help_key(i),
             ..Shortcuts::default()
         };
@@ -770,10 +815,10 @@ pub(super) fn projector_go(i: &mut egui::InputState, live: bool) -> bool {
 }
 
 fn read_help_key(i: &mut egui::InputState) -> bool {
-    i.consume_key(egui::Modifiers::NONE, egui::Key::Questionmark)
-        || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Questionmark)
-        || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Slash)
-        || i.consume_key(egui::Modifiers::NONE, egui::Key::F1)
+    consume_press(i, egui::Modifiers::NONE, egui::Key::Questionmark)
+        || consume_press(i, egui::Modifiers::SHIFT, egui::Key::Questionmark)
+        || consume_press(i, egui::Modifiers::SHIFT, egui::Key::Slash)
+        || consume_press(i, egui::Modifiers::NONE, egui::Key::F1)
 }
 
 #[cfg(test)]
@@ -783,8 +828,13 @@ mod tests {
 
     /// What `read_keys` takes from one key press.
     fn pressed(key: Key, modifiers: Modifiers, typing: bool) -> String {
+        format!("{:?}", read(key, modifiers, typing, false))
+    }
+
+    /// The same, as the values it reads.
+    fn read(key: Key, modifiers: Modifiers, typing: bool, game: bool) -> Shortcuts {
         let ctx = egui::Context::default();
-        let mut took = String::new();
+        let mut took = None;
         let input = egui::RawInput {
             events: vec![egui::Event::Key {
                 key,
@@ -796,14 +846,50 @@ mod tests {
             ..Default::default()
         };
         let mut output = ctx.run_ui(input, |ui| {
-            let keys = ui.ctx().input_mut(|i| read_keys(i, typing, false, false));
-            if took.is_empty() {
-                took = format!("{keys:?}");
-            }
+            let keys = ui.ctx().input_mut(|i| read_keys(i, typing, game, false));
+            took.get_or_insert(keys);
         });
         // Nothing is drawn here, and egui insists that its textures are not forgotten.
         output.textures_delta.clear();
-        took
+        took.unwrap_or_default()
+    }
+
+    /// The keys of a row of the live table, as they are pressed.
+    fn chords_of(row: &crate::editor::live_keys::LiveKey) -> Vec<(Key, Modifiers)> {
+        row.key
+            .split(" / ")
+            .map(|k| chord(k.trim_end_matches(" twice")))
+            .collect()
+    }
+
+    #[test]
+    fn a_live_show_reads_the_keys_of_its_table_and_no_other() {
+        let nothing = format!("{:?}", Shortcuts::default());
+        let live =
+            |key, modifiers| format!("{:?}", read(key, modifiers, false, false).in_a_live_show());
+        // `B` is read by `blackout_key::heed`, and its row says so.
+        let rows = || LIVE_KEYS.iter().filter(|r| r.act != LiveAct::Blackout);
+        for row in rows() {
+            for (key, modifiers) in chords_of(row) {
+                assert_ne!(live(key, modifiers), nothing, "{} acts", row.key);
+            }
+        }
+        for &key in Key::ALL {
+            for modifiers in [Modifiers::NONE, Modifiers::CTRL | Modifiers::COMMAND] {
+                let listed = rows().any(|r| chords_of(r).contains(&(key, modifiers)));
+                assert_eq!(
+                    live(key, modifiers) != nothing,
+                    listed,
+                    "{key:?} {modifiers:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn mute_and_record_are_read_while_a_game_runs() {
+        assert!(read(Key::M, Modifiers::NONE, false, true).mute);
+        assert!(read(Key::R, Modifiers::NONE, false, true).record);
     }
 
     /// `Ctrl+Shift+S` as egui has it.

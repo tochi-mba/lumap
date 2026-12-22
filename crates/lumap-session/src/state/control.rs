@@ -166,8 +166,6 @@ impl Editor {
                         if self.project.blackout {
                             self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
                         }
-                        // The music goes down with a blackout and comes back up with its end.
-                        self.sync_music_mute();
                         // A hand on a fader keeps the ambient scene waiting; its own values do not.
                         if segs.first() != Some(&"ambient") && !self.ambient.showing() {
                             self.ambient.activity(now, false);
@@ -326,7 +324,6 @@ impl Editor {
         if self.project.blackout {
             self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
         }
-        self.sync_music_mute();
         self.commit();
         ok
     }

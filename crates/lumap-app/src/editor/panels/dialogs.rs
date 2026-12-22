@@ -1,5 +1,6 @@
 //! Modal prompts.
 
+use super::super::live_keys::{self, LIVE_KEYS};
 use super::super::{Editor, Pending};
 use super::missing::{self, Step, Want};
 use super::{Actions, LiveCloseAnswer, PanelState, PendingChoice, SHORTCUTS};
@@ -217,19 +218,17 @@ pub fn dialogs(
                     .min_scrolled_height((vp.height() - 200.0).clamp(180.0, 420.0))
                     .max_height((vp.height() - 160.0).clamp(180.0, 460.0))
                     .show(ui, |ui| {
-                        for (group, keys) in SHORTCUTS {
-                            crate::theme::section_header(ui, group);
-                            egui::Grid::new(("shortcuts", *group))
-                                .num_columns(2)
-                                .min_col_width(160.0)
-                                .spacing([24.0, 4.0])
-                                .show(ui, |ui| {
-                                    for (k, what) in *keys {
-                                        crate::theme::keycap(ui, k);
-                                        ui.label(*what);
-                                        ui.end_row();
-                                    }
-                                });
+                        if editor.show_mode {
+                            // Only what acts now, from the table the keys are read by.
+                            let rows = LIVE_KEYS.iter().map(|k| (k.key, k.what));
+                            key_group(ui, live_keys::GROUP, rows);
+                            for note in live_keys::NOTES {
+                                ui.label(RichText::new(*note).weak().small());
+                            }
+                        } else {
+                            for (group, keys) in SHORTCUTS {
+                                key_group(ui, group, keys.iter().copied());
+                            }
                         }
                     });
                 ui.add_space(8.0);
@@ -357,6 +356,26 @@ pub fn dialogs(
             state.mapping_focus_pending = false;
         }
     }
+}
+
+/// One heading of the list of keys, and its keys under it.
+fn key_group(
+    ui: &mut egui::Ui,
+    group: &str,
+    rows: impl Iterator<Item = (&'static str, &'static str)>,
+) {
+    crate::theme::section_header(ui, group);
+    egui::Grid::new(("shortcuts", group))
+        .num_columns(2)
+        .min_col_width(160.0)
+        .spacing([24.0, 4.0])
+        .show(ui, |ui| {
+            for (key, what) in rows {
+                crate::theme::keycap(ui, key);
+                ui.label(what);
+                ui.end_row();
+            }
+        });
 }
 
 /// Modal shown when closing the window during a live show and `allow_close_during_show` is off.

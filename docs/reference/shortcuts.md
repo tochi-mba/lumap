@@ -18,7 +18,7 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 | `Ctrl+S` / `Ctrl+Shift+S` | Save / save as |
 | `B` | Blackout |
 | `A` | Show or hide the ambient scene |
-| `M` | Ambient sound on and off |
+| `M` | Ambient sound on and off (all sound in a live show) |
 | `R` | Record the show (twice to stop when live) |
 | `E` | Big moment now: every room effect on the wall |
 | `?` / `F1` | This list |
@@ -67,8 +67,28 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 |---|---|
 | Left / Right or A / D | Move paddle / ship |
 | `Space` | Launch ball / fire |
-| `R` | Restart game |
+| `R` | Restart game (not while a show is live) |
 | `Escape` | Stop game |
+
+## In a live show
+
+While a show is live these keys act, and no other. The same list is under *Keys* at the bottom of the live screen.
+
+| Key | What it does |
+|---|---|
+| `Space` | GO: fade to the next cue |
+| `B` | Blackout on and off; the music plays on |
+| `M` | Mute all sound; again to hear it (not saved) |
+| `R` | Record the show; twice in two seconds to stop |
+| `A` | Show or hide the ambient scene |
+| `E` | Big moment now: every room effect on the wall |
+| `Ctrl+Z` | Bring back the paint a hand wiped away |
+| `Ctrl+S` | Save the show to its file, nothing asked |
+| `Ctrl+Shift+M` | Open or close Wall Sim, the simulated wall |
+| `?` / `F1` | This list |
+| `Escape` twice | Leave show mode |
+
+While this list or a question is open, only Blackout and GO act on the show. While a built-in game runs, Space and A play the game, and E and Ctrl+Z do nothing.
 
 ## While you type
 
