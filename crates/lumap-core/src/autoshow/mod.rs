@@ -13,10 +13,12 @@
 mod looks;
 mod own;
 mod parts;
+mod party;
 mod rebuild;
 
 pub(crate) use own::free_own_ids;
 pub use own::{own_id, OWN_PREFIX};
+pub use party::{build_party, PARTY_SECONDS};
 pub use rebuild::rebuild_song;
 
 use crate::cues::{Cue, CueRole};

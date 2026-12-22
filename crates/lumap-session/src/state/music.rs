@@ -833,19 +833,7 @@ impl Editor {
     pub(super) fn finish_show(&mut self, seconds: f64, score: Option<&Score>) -> bool {
         let mut draft = self.project.clone();
         draft.soundtrack.length = None;
-        // Thin looks blur away on a surface out of the projector's focus.
-        let soft: Vec<String> = self
-            .project
-            .surfaces
-            .iter()
-            .filter(|s| {
-                self.scans
-                    .get(&s.output)
-                    .and_then(|scan| crate::scan::surface::seen(&scan, s))
-                    .is_some_and(|seen| seen.soft())
-            })
-            .map(|s| s.id.clone())
-            .collect();
+        let soft = self.soft_surfaces();
         let keep = draft.beatmap.keep_surfaces;
         let made = match autoshow::build_keeping(&mut draft, seconds, score, &soft, keep) {
             Ok(made) => made,
@@ -876,6 +864,21 @@ impl Editor {
             made.cues
         );
         true
+    }
+
+    /// The surfaces out of their projector's focus, by its scan: thin looks blur away there.
+    pub(super) fn soft_surfaces(&self) -> Vec<String> {
+        self.project
+            .surfaces
+            .iter()
+            .filter(|s| {
+                self.scans
+                    .get(&s.output)
+                    .and_then(|scan| crate::scan::surface::seen(&scan, s))
+                    .is_some_and(|seen| seen.soft())
+            })
+            .map(|s| s.id.clone())
+            .collect()
     }
 
     /// Picks up what the show maker has finished: songs that were read join the soundtrack,
