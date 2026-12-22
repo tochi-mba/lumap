@@ -302,8 +302,8 @@ surface rectangular from the camera's viewpoint instead. If a face has too few s
 lumap falls back cleanly to camera-view squaring.
 
 On a wall that turns well away from the camera, tilt the camera a little up or down before you scan,
-rather than holding it exactly level: lumap can then read more about the lens from the wall's edges,
-and a square comes out squarer.
+rather than holding it exactly level: lumap can then read a little about the lens from the wall's
+edges, and where those are truly level a square comes out up to 1 % squarer.
 
 ## Checking each stripe pair as it runs
 

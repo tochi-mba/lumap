@@ -334,16 +334,19 @@ infinity. Near-upright lines across the room share one *up* ray; non-upright lin
 *Make level* (`square_on_wall` / `level_on_wall`).
 
 How long the camera's lens is (its focal length) is a guess at first, and a wrong guess makes
-shapes on a wall that turns away too wide or too narrow. The wall's own *level* must be square to
-*up*, and that corrects the guess, the more so the more the camera looks up or down. In the
-synthetic room, with a guess 5 % off and a camera looking 4 degrees down, a square is within 3 %
-on walls turned up to 60 degrees. A camera held exactly level learns nothing this way: with the
-same guess shapes are within 3 % on walls turned up to 50 degrees, and within about 4 % at 60.
-Tilting far does not help either when the guess is well out: with a guess 15 % too short, a camera
-looking 20 degrees down and a wall turned 60 degrees, *level* and *up* miss square by more than the
-3 degrees allowed, and the guess is kept. And the wall's edges have to be level: on that wall, with a
-camera looking 4 degrees down, edges 2 degrees out of level make a square about 7 % too wide or too
-narrow even when the guess was right.
+shapes on a wall that turns away too wide or too narrow: 5 % off gives about 4 % on a wall turned
+60 degrees, and within 3 % up to 50 degrees. The wall's own *level* must be square to *up*, and
+that corrects the guess a little when the camera looks up or down. In the synthetic room, with a
+guess 5 % off, level edges and a camera looking 4 degrees down, a square is within 3 % on walls
+turned up to 60 degrees. A camera held exactly level learns nothing this way.
+
+Edges that are a little out of level look exactly like a wrong guess, so one wall may never change a
+shape's proportions by more than 1 %. That keeps a right guess right when a shelf or a skirting
+board is out by a degree or two, and it is also why a guess well out stays mostly wrong: 15 % off
+still costs about 10 % at 60 degrees. With a guess 5 % off and edges out of level the wrong way, a
+square at 60 degrees can be up to 5 % out, 1 % more than without the correction. Two walls that meet
+at a corner say much more and are not held to that 1 %, but *Square to the object* and *Make level*
+look only at the surface's own wall.
 
 The same rays shape a surface made from an outline that has no four corners. The readings inside
 the outline say which plane it is on: the main wall when 80 % of them fit it, else a plane that

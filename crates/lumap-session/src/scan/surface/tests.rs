@@ -413,29 +413,9 @@ fn square_and_level_surface_on_wall_use_photo_edges_and_reject_insufficient_line
     assert!(lvl_shape.max_angle_err_deg < 1.0, "{lvl_shape:?}");
 }
 
-#[test]
-fn a_square_on_its_point_stays_square_on_a_turned_wall_when_the_focal_guess_is_out() {
-    let (w, h) = (640_u32, 360_u32);
-    let guess = lumap_vision::calib::directions::CameraIntrinsics::guess(w, h);
-    // The camera's real focal length is 10 % under the guess, and it looks 8 degrees down at a
-    // wall turned 50 degrees.
-    let real = lumap_vision::calib::directions::CameraIntrinsics {
-        focal: guess.focal * 0.9,
-        ..guess
-    };
-    let (sin_turn, cos_turn) = 50.0_f64.to_radians().sin_cos();
-    let (sin_down, cos_down) = 8.0_f64.to_radians().sin_cos();
-    let level = [cos_turn, -sin_down * sin_turn, cos_down * sin_turn];
-    let up = [0.0, -cos_down, -sin_down];
-    let on_wall = |u: f64, v: f64| {
-        let far = 3.0 / cos_down;
-        [
-            u * level[0] + v * up[0],
-            u * level[1] + v * up[1],
-            far + u * level[2] + v * up[2],
-        ]
-    };
-    let cam_at = |u: f64, v: f64| real.pixel(on_wall(u, v)).unwrap();
+/// A scan of a wall whose point `(u, v)` the camera sees at `cam_at(u, v)`, with the projector's
+/// picture covering it from (-1.2, 0.8) to (1.2, -0.8).
+fn turned_wall_scan(w: u32, h: u32, cam_at: impl Fn(f64, f64) -> Vec2) -> ScanData {
     let size = (f64::from(w), f64::from(h));
     let to_proj = lumap_core::geom::Homography::from_points(
         [
@@ -495,24 +475,67 @@ fn a_square_on_its_point_stays_square_on_a_turned_wall_when_the_focal_guess_is_o
             210
         }
     });
+    scan
+}
 
+#[test]
+fn a_square_on_its_point_is_squarer_on_a_turned_wall_when_the_focal_guess_is_out() {
+    use lumap_vision::calib::directions::{
+        extract_straight_lines, find_face_level, find_room_up, CameraIntrinsics, FacePlane,
+    };
+    let (w, h) = (640_u32, 360_u32);
+    let guess = CameraIntrinsics::guess(w, h);
+    // The camera's real focal length is 5 % under the guess, and it looks 8 degrees down at a
+    // wall turned 50 degrees.
+    let real = CameraIntrinsics {
+        focal: guess.focal * 0.95,
+        ..guess
+    };
+    let (sin_turn, cos_turn) = 50.0_f64.to_radians().sin_cos();
+    let (sin_down, cos_down) = 8.0_f64.to_radians().sin_cos();
+    let level = [cos_turn, -sin_down * sin_turn, cos_down * sin_turn];
+    let up = [0.0, -cos_down, -sin_down];
+    let on_wall = |u: f64, v: f64| {
+        let far = 3.0 / cos_down;
+        [
+            u * level[0] + v * up[0],
+            u * level[1] + v * up[1],
+            far + u * level[2] + v * up[2],
+        ]
+    };
+    let cam_at = |u: f64, v: f64| real.pixel(on_wall(u, v)).unwrap();
+    let scan = turned_wall_scan(w, h, cam_at);
+
+    let points = [(0.0, 0.55), (0.55, 0.0), (0.0, -0.55), (-0.55, 0.0)];
     let mut diamond = surface("wall", 0.25, 0.75);
     diamond.warp = WarpKind::Quad(Quad {
-        corners: [(0.0, 0.55), (0.55, 0.0), (0.0, -0.55), (-0.55, 0.0)]
-            .map(|(u, v)| Vec2::new((u + 1.2) / 2.4, (0.8 - v) / 1.6)),
+        corners: points.map(|(u, v)| Vec2::new((u + 1.2) / 2.4, (0.8 - v) / 1.6)),
     });
+    let middle = cam_at(0.0, 0.0);
+    let face = FacePlane::from_directions(&real, level, up, middle).unwrap();
+    let shape_of = |s: &lumap_vision::square::Squared| {
+        let shape = face.measure_quad(&real, s.in_camera).unwrap();
+        (shape.diagonals[0] / shape.diagonals[1], shape)
+    };
     let squared = square_surface_on_wall(&scan, &diamond).unwrap();
-    let face = lumap_vision::calib::directions::FacePlane::from_directions(
-        &real,
-        level,
-        up,
-        cam_at(0.0, 0.0),
-    )
-    .unwrap();
-    let shape = face.measure_quad(&real, squared.in_camera).unwrap();
-    let diagonals = shape.diagonals[0] / shape.diagonals[1];
-    // With the guess taken as it is, the diagonals come out 6.5 % apart.
+    let (diagonals, shape) = shape_of(&squared);
     assert!((diagonals - 1.0).abs() < 0.03, "{shape:?}");
     assert!((shape.aspect - 1.0).abs() < 0.03, "{shape:?}");
     assert!(shape.max_angle_err_deg < 2.0, "{shape:?}");
+
+    // The same squaring with the guess taken as it is leaves the diagonals further apart.
+    let seen = points.map(|(u, v)| cam_at(u, v));
+    let width = 0.5 * (seen[0].distance(seen[1]) + seen[3].distance(seen[2]));
+    let lines = extract_straight_lines(&scan.white, None);
+    let up_kept = find_room_up(&lines, &guess).unwrap();
+    let level_kept = find_face_level(&lines, &seen, width, &up_kept, &guess).unwrap();
+    let plane = FacePlane::from_directions(&guess, level_kept.ray, up_kept.ray, middle).unwrap();
+    let (corners, _, _) = quad_corners_px(&scan, &diamond).unwrap();
+    let kept =
+        lumap_vision::square::square_on_wall(&scan.map, corners, None, &guess, &plane).unwrap();
+    let (diagonals_kept, _) = shape_of(&kept);
+    assert!(
+        (diagonals - 1.0).abs() + 0.005 < (diagonals_kept - 1.0).abs(),
+        "{diagonals} against {diagonals_kept} with the guess kept"
+    );
 }

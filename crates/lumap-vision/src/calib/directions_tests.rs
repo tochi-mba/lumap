@@ -505,7 +505,7 @@ fn polish_directions_combines_two_orthogonal_walls_to_improve_focal() {
 }
 
 #[test]
-fn one_wall_tells_a_tilted_camera_its_focal_and_leaves_a_level_one_its_guess() {
+fn one_wall_moves_a_tilted_cameras_focal_a_little_and_leaves_a_level_one_its_guess() {
     let (w, h) = (960_u32, 540_u32);
     let f_true = 700.0;
     let wall = WallScene::turned(60.0, 3.0);
@@ -538,7 +538,82 @@ fn one_wall_tells_a_tilted_camera_its_focal_and_leaves_a_level_one_its_guess() {
     // Level: `up` is at infinity in the picture, so nothing about the focal can be read.
     let level = polished_from(0.0);
     assert!((level - 0.95).abs() < 0.001, "{level}");
-    // Looking down 10 degrees: most of the error goes.
+    // Looking down 10 degrees: the right way, and only as far as changes a shape by 1%.
     let tilted = polished_from(3.0 * 10.0_f64.to_radians().tan());
-    assert!((tilted - 1.0).abs() < 0.02, "{tilted}");
+    assert!((0.958..0.968).contains(&tilted), "{tilted}");
+}
+
+#[test]
+fn crooked_edges_on_one_wall_cost_a_right_focal_guess_no_more_than_1pct() {
+    let (w, h) = (640_u32, 360_u32);
+    // Degrees out of level of a wall's four level edges, and out of plumb of its four uprights.
+    let rooms = [
+        ([1.0; 4], [0.0; 4]),
+        ([-1.0; 4], [0.0; 4]),
+        ([2.0; 4], [0.0; 4]),
+        ([-2.0; 4], [0.0; 4]),
+        ([1.3, 1.1, 0.3, 1.4], [0.7, -0.9, 0.9, 0.5]),
+    ];
+    for yaw in [0.0, 15.0, 30.0, 45.0, 60.0] {
+        for down in [2.0_f64, 4.0, 7.0, 10.0] {
+            let wall = WallScene::turned(yaw, 3.2);
+            let eye = [0.0, 3.2 * down.to_radians().tan(), 0.0];
+            let cam = Cam3D::looking(eye, wall.center, w, h, 448.0, 0.0, None);
+            let seen = |u: f64, v: f64| cam.project_undist(wall.at(u, v));
+            let face = [
+                seen(-1.0, 0.8),
+                seen(1.0, 0.8),
+                seen(1.0, -0.8),
+                seen(-1.0, -0.8),
+            ];
+            let width = face[0].distance(face[1]);
+            let center = (face[0] + face[1] + face[2] + face[3]).scale(0.25);
+            // A square, and one on its point.
+            let squares = [
+                [(-0.5, 0.5), (0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)],
+                [(0.0, 0.6), (0.6, 0.0), (0.0, -0.6), (-0.6, 0.0)],
+            ]
+            .map(|q| q.map(|(u, v)| seen(u, v)));
+            let errors = |k: &CameraIntrinsics, level: &Direction3, up: &Direction3| {
+                let plane = FacePlane::from_directions(k, level.ray, up.ray, center).unwrap();
+                squares.map(|q| {
+                    let shape = plane.measure_quad(k, q).unwrap();
+                    [shape.aspect, shape.diagonals[0] / shape.diagonals[1]]
+                        .map(|ratio| (ratio - 1.0).abs())
+                })
+            };
+            for (level_out, plumb_out) in rooms {
+                let mut lines = Vec::new();
+                for (i, t) in [-0.6, -0.3, 0.3, 0.6].into_iter().enumerate() {
+                    let lean = 0.6 * f64::to_radians(plumb_out[i]).tan();
+                    let rise = 0.7 * f64::to_radians(level_out[i]).tan();
+                    lines.push(PhotoLine::new(
+                        seen(t - lean, -0.6),
+                        seen(t + lean, 0.6),
+                        200,
+                    ));
+                    lines.push(PhotoLine::new(
+                        seen(-0.7, t - rise),
+                        seen(0.7, t + rise),
+                        200,
+                    ));
+                }
+                let up = find_room_up(&lines, &cam.k).unwrap();
+                let level = find_face_level(&lines, &face, width, &up, &cam.k).unwrap();
+                let kept = errors(&cam.k, &level, &up);
+                let polished = polish_directions(&lines, &[(&face, width)], &cam.k);
+                let after = errors(
+                    &polished.intrinsics,
+                    &polished.levels[0].unwrap(),
+                    &polished.up.unwrap(),
+                );
+                for (was, is) in kept.iter().flatten().zip(after.iter().flatten()) {
+                    assert!(
+                        *is <= was + 0.01,
+                        "wall {yaw}, camera {down}, edges {level_out:?}: {was:.4} became {is:.4}"
+                    );
+                }
+            }
+        }
+    }
 }

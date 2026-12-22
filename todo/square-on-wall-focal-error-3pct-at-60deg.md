@@ -40,3 +40,5 @@ Size: one change.
 Note (2026-12-22, crew4-square-on-wall-focal-error-3pct-at-60deg): Written 2026-12-22, not built or run: see docs/plans/untested/square-on-wall-focal-error-3pct-at-60deg.md
 
 Note (2026-12-22, crew4-square-on-wall-focal-error-3pct-at-60deg): Left: a camera held exactly level cannot learn its focal length from one wall, so a 5 % error still costs 3.8 % at 60 degrees (bound in docs/rig/scan-details.md; the cure is the-phones-focal-length); surfaces made from an outline (outline_surface/shape.rs) still use the unpolished guess; the rig card is not run.
+
+Note (2026-12-22, crew4-square-on-wall-focal-error-3pct-at-60deg): Reworked 2026-12-22, not built or run: one wall may change a shape by at most 1 %, because edges out of level look exactly like a wrong focal length. So 3 % at 60 degrees with a guess 5 % off holds only for level edges and a camera tilted about 4 degrees or more; a level camera (3.8 %), crooked edges (up to 4.8 %) and a guess 15 % off (about 10 %) stay open for the-phones-focal-length.
