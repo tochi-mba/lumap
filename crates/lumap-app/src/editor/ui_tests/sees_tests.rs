@@ -11,7 +11,7 @@ use crate::editor::panels::Actions;
 use crate::editor::scan::{Kind, ScanSession};
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
-use lumap_core::project::{demo_project, LooksAt};
+use lumap_core::project::LooksAt;
 use lumap_sources::live_input::camera::{
     CameraInfo, ControlKind, FakeCamera, FakeControls, FrameFn,
 };
@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 /// The editor with one camera called `name` that shows a grey room.
 fn with_camera(name: &str) -> Harness<'static, LumapApp> {
     let camera = Arc::new(FakeCamera::solid(name, 64, 36, [40, 40, 40, 255]));
-    let mut h = harness(Editor::new(demo_project(), None));
+    let mut h = harness(Editor::new(demo_on_a_display(), None));
     let app = h.state_mut();
     app.camera = listed(CameraHub::new(camera as Arc<_>));
     app.editor.project.camera.device = name.into();
@@ -135,11 +135,8 @@ fn the_camera_card_says_whether_it_sees_the_wall_and_checks_it() {
     };
     h.state_mut().run_scan_action(&actions, Instant::now());
     h.run_steps(3);
-    // In the demo show no projector is on a display: there is nothing to look for.
-    if h.state().editor.scan_pattern.is_none() {
-        let said = h.state().panels.error.clone().unwrap();
-        assert!(said.contains("No projector is on a display"), "{said}");
-    }
+    let said = &h.state().panels.error;
+    assert!(h.state().editor.scan_pattern.is_some(), "{said:?}");
     h.state_mut().stop_sight();
     h.state_mut().panels.error = None;
 
@@ -175,7 +172,7 @@ fn that_can_be_set(name: &str) -> (Harness<'static, LumapApp>, Arc<FakeControls>
     });
     let camera = FakeCamera::new(vec![CameraInfo::new(name, name)], 20, frames)
         .with_controls(Arc::clone(&controls));
-    let mut h = harness(Editor::new(demo_project(), None));
+    let mut h = harness(Editor::new(demo_on_a_display(), None));
     let app = h.state_mut();
     app.camera = listed(CameraHub::new(Arc::new(camera) as Arc<_>));
     app.editor.project.camera.device = name.into();

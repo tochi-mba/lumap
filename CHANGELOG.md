@@ -47,7 +47,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Round, L-shaped and ragged things now get a true, level rectangle on their own wall, so pictures on them are not squeezed. lumap says when a shape is a guess, and things that touch are both kept.
 - A show somebody sent you can no longer make your computer call cameras or other addresses in your home when it opens: lumap asks once for each address, remembers your answer for every show on this computer, and shows "Waiting for you" until then. Your own network cameras wait for one yes after this update.
 - *Scan the room* is now at the top of Rig. It tells you how long it really takes, which camera it uses and why, and **Fit all to scan** lines up several surfaces in one step.
-- A scan can keep its photos (off unless you tick it), so a later lumap can read the same scan again without the projector. They stay on your computer, are left out of exports and *Save As*, and can be deleted with one press. When a scan reads too little to tell where the projector's light ends, the result now says so and what helps.
+- A scan can keep its photos (off unless you tick it), so a later lumap can read the same scan again without the projector. They stay on your computer, are left out of exports and *Save As*, and can be deleted. When a scan reads too little to tell where the projector's light ends, the result now says so and what helps.
 - lumap shows on the camera's picture that it sees your hand, which sign it makes and what to do when it does not, and *Try your hands* lets you practise without changing the show. The ring that follows a hand stays off the wall in a live show unless you turn it on.
 - Point a controller at the spot where it will stand and pull the trigger to place it, with no camera. One that has no place follows where you point.
 - *Borrow a Colour* now puts a ring of light on the wall: hold something colourful in it, and its colour floods the wall along the room's edges and settles into a soft pool.
@@ -248,6 +248,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- The buttons of a scan do what they say: after a moved camera you get *Scan again* and no *Re-align*, a scan that Blackout or a full disk ended no longer blames the camera, a projector on no display is refused with what to do, stopping says that nothing was kept, and kept photos are deleted only after a question.
 - While a scan runs, *Camera on* and the scan's window say that photos of your room are kept and where, instead of "Nothing is recorded." The switch that turns the camera off now has one name everywhere, and *Borrow a Colour* no longer says that a show runs after it has ended.
 - A locked surface now stays as it is: Fill the whole picture, Align, the Precise numbers, cut-outs, the arrow keys and Delete leave it alone and say *"wall-left is locked. Press L to unlock it."* Its card shows a padlock and **Unlock this surface**, and clicks and drags on the canvas go through it to what is under it. Its content, opacity, level and cues still change.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.

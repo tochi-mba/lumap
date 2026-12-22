@@ -109,6 +109,18 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
     app
 }
 
+/// The demo show with the projector `left` on the second display: one that is on no display is
+/// not scanned.
+fn demo_on_a_display() -> lumap_core::project::Project {
+    let mut show = demo_project();
+    show.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY2".into(),
+        x: 1920,
+        y: 0,
+    });
+    show
+}
+
 pub(super) fn harness(editor: Editor) -> Harness<'static, LumapApp> {
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(1400.0, 900.0))
@@ -357,6 +369,7 @@ mod room_edges_tests;
 mod room_fx_tests;
 mod room_safe_tests;
 mod scan_again_tests;
+mod scan_buttons_tests;
 mod scan_first_tests;
 mod scan_verdict_tests;
 mod scroll_bar_tests;

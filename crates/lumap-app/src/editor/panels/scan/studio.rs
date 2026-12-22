@@ -1,4 +1,4 @@
-//! Unified Room Calibration Studio UI: Quick Scan track + the "Check & fine-tune" checklist.
+//! Unified Room Calibration Studio UI: the scan + the "Check & fine-tune" checklist.
 
 use super::super::super::camera::CameraHub;
 use super::super::super::scan::{align, Kind, ScanSession};
@@ -16,6 +16,10 @@ pub const CHECKLIST: &str = "Check & fine-tune";
 /// scan results.
 pub const SHARPEN: &str = "Sharpen unsure spots";
 
+/// The button on the first tab that starts the scan. The Rig card behind the window has
+/// *Scan the room*, and no two buttons on screen may have one name.
+pub const START: &str = "Scan the room now";
+
 /// Track inside the Room Calibration Studio modal.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum StudioTab {
@@ -27,13 +31,13 @@ pub enum StudioTab {
 }
 
 /// Top header bar for Room Calibration Studio when idle or finished, letting users switch
-/// between `Quick Scan` and the checklist ([`CHECKLIST`]).
+/// between the scan and the checklist ([`CHECKLIST`]).
 pub(super) fn studio_tabs(ui: &mut egui::Ui, state: &mut PanelState) {
     ui.horizontal_wrapped(|ui| {
         ui.heading("Room Calibration Studio");
         ui.add_space(10.0);
         for (tab, label) in [
-            (StudioTab::QuickScan, "Quick Scan"),
+            (StudioTab::QuickScan, "Scan"),
             (StudioTab::Verify, CHECKLIST),
         ] {
             let active = state.scan_ui.tab == tab;
@@ -71,10 +75,10 @@ fn quick_scan_idle(
 ) {
     let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
     let device = preflight::in_use(editor, &names);
-    let why = super::super::steps::camera::why_not(editor.show_mode, &device, hub.looking());
+    let why = super::super::steps::camera::why_not(editor, &device, hub.looking());
     ui.horizontal_wrapped(|ui| {
         let words = why.unwrap_or_default();
-        if crate::theme::primary_button_enabled(ui, why.is_none(), "Start Quick Scan", words)
+        if crate::theme::primary_button_enabled(ui, why.is_none(), START, words)
             .on_hover_text("Keep the camera and projectors still while lumap scans the wall")
             .clicked()
         {
@@ -94,10 +98,10 @@ fn quick_scan_idle(
     ui.label(
         RichText::new(if ready_count == 0 {
             let time = super::super::steps::camera::time_each(editor, &device);
-            format!("Quick Scan learns your room. For each projector it takes {time}.")
+            format!("The scan learns your room. For each projector it takes {time}.")
         } else {
             format!(
-                "{scans} ready. Start a fresh Quick Scan, or open \
+                "{scans} ready. Scan again after moving anything, or open \
                  {CHECKLIST} to check drift, edges, position and glare.",
                 scans = count(ready_count, "projector scan")
             )
@@ -129,12 +133,12 @@ pub(super) fn verify_tab(
         crate::theme::empty_state(
             ui,
             "No room scan yet",
-            "Run a Quick Scan first so drift, alignment, position, glare, and unsure-spot \
+            "Scan the room first so drift, alignment, position, glare, and unsure-spot \
              checks know where each projector lands.",
         );
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            if crate::theme::primary_button(ui, "Go to Quick Scan").clicked() {
+            if crate::theme::primary_button(ui, "Go to the scan").clicked() {
                 state.scan_ui.tab = StudioTab::QuickScan;
             }
             if ui.button("Close").clicked() {

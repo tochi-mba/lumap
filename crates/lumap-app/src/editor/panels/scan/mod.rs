@@ -8,6 +8,7 @@
 mod adjust;
 mod done;
 pub mod done_menu;
+mod ends;
 pub(crate) mod mapped;
 mod meters;
 pub mod place_by_light;
@@ -73,8 +74,8 @@ pub struct ScanUi {
     pub tab: StudioTab,
 }
 
-/// The scan sheet: the unified Room Calibration Studio modal (Quick Scan,
-/// progress stage, results, and the "Check & fine-tune" checklist).
+/// The scan sheet: the unified Room Calibration Studio modal (the scan,
+/// its progress stage, results, and the "Check & fine-tune" checklist).
 #[allow(clippy::too_many_arguments)]
 pub fn sheet(
     ctx: &egui::Context,
@@ -182,7 +183,13 @@ fn sheet_body(
             extra_cameras(ui, session);
             if progress.phase == Phase::Showing {
                 ui.add_space(6.0);
-                if ui.button("Stop scanning").clicked() {
+                let stop = ui.button("Stop scanning");
+                let stop = if progress.of > 1 {
+                    stop.on_hover_text(ends::STOP_LOSES_ALL)
+                } else {
+                    stop
+                };
+                if stop.clicked() {
                     actions.scan_cancel = true;
                 }
             }
@@ -208,52 +215,10 @@ fn sheet_body(
             }
         }
         Phase::Failed(why) => {
-            let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
-            let in_use = hub
-                .resolve_kept(&editor.project.camera.main_camera())
-                .unwrap_or_default();
-            let health = hub.health(&in_use);
-            if let Some(rec) = preflight::after_scan(&health, why, !names.is_empty()) {
-                preflight::recovery_card(ui, &rec, &names, &in_use, editor, hub, actions);
-            } else {
-                ui.label(RichText::new(why).color(crate::theme::LIVE));
-            }
-            done::camera_told(ui, session);
-            if !editor.scans.ready().is_empty() {
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new("Your previous room scan is still saved and active.")
-                        .color(crate::theme::SIGNAL)
-                        .small(),
-                );
-            }
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Try again").clicked() {
-                    actions.scan = Some((session.kind, None));
-                }
-                if session.kind != Kind::Drift
-                    && ui
-                        .button("Try again carefully (slower, for daylight)")
-                        .clicked()
-                {
-                    actions.scan_careful = true;
-                    actions.scan = Some((session.kind, None));
-                }
-                if ui.button("Close").clicked() {
-                    actions.scan_close = true;
-                }
-            });
+            ends::failed(ui, editor, hub, session, why, skipped, actions);
         }
         Phase::Cancelled => {
-            ui.label("Stopped.");
-            if !editor.scans.ready().is_empty() {
-                ui.label(
-                    RichText::new("Your previous room scan is still saved and active.")
-                        .color(crate::theme::SIGNAL)
-                        .small(),
-                );
-            }
+            ends::stopped(ui, editor, session);
             if ui.button("Close").clicked() {
                 actions.scan_close = true;
             }

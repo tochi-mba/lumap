@@ -227,7 +227,7 @@ fn a_scan_started_before_its_camera_is_ready_waits_for_it() {
 fn a_careful_scan_is_chosen_beside_scan_the_room_and_goes_with_the_next_scan() {
     let _settings = settings_guard();
     let camera = camera("Camera for a careful scan (ui test)");
-    let mut h = harness(Editor::new(demo_project(), None));
+    let mut h = harness(Editor::new(demo_on_a_display(), None));
     h.state_mut().camera = listed(CameraHub::new(Arc::clone(&camera) as Arc<_>));
     workspace(&mut h, "Rig");
     assert!(h.query_by_label("Scan the room").is_some());
@@ -572,8 +572,10 @@ fn optical_scan_active_warm_grace_studio_modal_and_quick_snow() {
     assert!(h.state().panels.scan_sheet);
     assert!(h.query_by_label("Sharpen unsure spots").is_some());
     assert!(h.query_by_label("Check glare").is_some());
-    click(&mut h, "Quick Scan");
-    assert!(h.query_by_label("Start Quick Scan").is_some());
+    click(&mut h, "Scan");
+    assert!(h
+        .query_by_label(crate::editor::panels::scan::studio::START)
+        .is_some());
     click(&mut h, crate::editor::panels::scan::studio::CHECKLIST);
     assert!(h.query_by_label("Sharpen unsure spots").is_some());
     h.key_press(Key::Escape);
@@ -629,7 +631,9 @@ fn the_camera_card_has_one_way_into_the_checks_and_one_locate_row() {
     click(&mut h, CHECK_AND_FINE_TUNE);
     assert!(h.state().panels.scan_sheet);
     assert_eq!(h.state().panels.scan_ui.tab, StudioTab::QuickScan);
-    assert!(h.query_by_label("Start Quick Scan").is_some());
+    assert!(h
+        .query_by_label(crate::editor::panels::scan::studio::START)
+        .is_some());
     h.key_press(Key::Escape);
     settle(&mut h);
     assert!(!h.state().panels.scan_sheet);

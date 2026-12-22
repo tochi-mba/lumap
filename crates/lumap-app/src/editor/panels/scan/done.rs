@@ -5,7 +5,7 @@
 
 use super::super::super::scan::map_room::{self, Place};
 use super::super::super::scan::verdict::{self, Judged, Verdict};
-use super::super::super::scan::{reveal, Kind, ScanData, ScanSession, CAMERA_MOVED};
+use super::super::super::scan::{reveal, Kind, ScanData, ScanSession};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::{caption, fit, inked, mapped, pane, spots, texture, uv, verdict_ui, ScanUi};
@@ -64,7 +64,7 @@ pub(super) fn show(
         ui.add(egui::Label::new(RichText::new(lost).color(crate::theme::WARNING).small()).wrap());
     }
     if session.kind == Kind::Drift {
-        drift(ui, session, actions);
+        super::ends::drift(ui, editor, session, actions);
         return;
     }
     let scanned: Vec<String> = session
@@ -893,37 +893,6 @@ fn facts(
         about.took,
     );
     did
-}
-
-/// What a drift check found.
-fn drift(ui: &mut egui::Ui, session: &ScanSession, actions: &mut Actions) {
-    let reports = session.drifts();
-    for d in reports {
-        let text = if d.camera_moved > CAMERA_MOVED {
-            format!(
-                "{}: the camera moved since the scan. Scan again.",
-                d.projector
-            )
-        } else if d.mean < 2.0 {
-            format!("{}: where it was scanned.", d.projector)
-        } else {
-            format!("{}: moved {:.0} px since its scan.", d.projector, d.mean)
-        };
-        ui.label(text);
-    }
-    for problem in session.problems() {
-        ui.label(RichText::new(problem).color(LIVE));
-    }
-    ui.horizontal(|ui| {
-        if reports.iter().any(|d| d.mean >= 2.0)
-            && crate::theme::primary_button(ui, "Re-align").clicked()
-        {
-            actions.scan = Some((Kind::Realign, None));
-        }
-        if ui.button("Close").clicked() {
-            actions.scan_close = true;
-        }
-    });
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 const FREEZE: Duration = Duration::from_secs(10);
 
 /// The editor on Design with `hub` as its cameras, no camera picked (the show uses the first
-/// one) and the Calibration Studio open on its Quick Scan track, where Pre-Flight is. Design
+/// one) and the Calibration Studio open on its Scan tab, where Pre-Flight is. Design
 /// shows no camera card of its own, so the recovery row is the studio's only one.
 fn studio(hub: CameraHub) -> Harness<'static, LumapApp> {
     let mut h = harness(Editor::new(demo_project(), None));

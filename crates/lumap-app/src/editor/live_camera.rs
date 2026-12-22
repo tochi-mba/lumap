@@ -420,6 +420,13 @@ impl LumapApp {
             self.panels.error = Some("Finish the current scan first.".into());
             return;
         }
+        // A show, a Blackout or a camera that is not there is said first, by `start_scan`.
+        if self.scan_refused().is_none() && self.camera_device().is_some() {
+            if let Some(why) = projector.as_deref().and_then(|id| self.no_display(id)) {
+                self.panels.error = Some(why);
+                return;
+            }
+        }
         if self.scan_waits(kind, projector.as_deref()) {
             self.wait_for_spot(actions.scan_spot.clone());
             return;

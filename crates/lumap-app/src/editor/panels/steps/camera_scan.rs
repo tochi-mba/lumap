@@ -27,11 +27,23 @@ pub(super) struct Cameras<'a> {
     pub(super) looking: bool,
 }
 
-/// Why a scan cannot start now, in words: a show runs, or there is no camera (`device` is
-/// empty) yet or at all.
-pub(crate) fn why_not(show_mode: bool, device: &str, looking: bool) -> Option<&'static str> {
-    if show_mode {
+/// Why nothing may light the wall for a scan now, in words: a show runs, or Blackout is on.
+pub(crate) fn wall_taken(editor: &Editor) -> Option<&'static str> {
+    if editor.show_mode {
         Some("Leave show mode to scan.")
+    } else if editor.project.blackout {
+        Some("Blackout is on: turn it off to scan.")
+    } else {
+        None
+    }
+}
+
+/// Why a scan cannot start now, in words: the wall is taken, or there is no camera (`device` is
+/// empty) yet or at all.
+pub(crate) fn why_not(editor: &Editor, device: &str, looking: bool) -> Option<&'static str> {
+    let taken = wall_taken(editor);
+    if taken.is_some() {
+        taken
     } else if !device.is_empty() {
         None
     } else if looking {
@@ -56,7 +68,7 @@ pub(super) fn section(
         .filter(|o| editor.scans.get(&o.id).is_some())
         .count();
     let placed = outputs.iter().any(|o| o.enabled && o.placement.is_some());
-    let why = why_not(editor.show_mode, cameras.device, cameras.looking);
+    let why = why_not(editor, cameras.device, cameras.looking);
     ui.horizontal_wrapped(|ui| {
         let words = why.unwrap_or_default();
         if crate::theme::primary_button_enabled(ui, why.is_none(), SCAN, words)

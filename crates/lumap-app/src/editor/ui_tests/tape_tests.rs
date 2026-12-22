@@ -1,10 +1,12 @@
 //! Keeping a scan's photos through the real UI: the choice beside *Scan carefully* is off until
 //! made and says what it means, the photos kept are listed with a button that reads the scan
-//! again and one that deletes them, and both are greyed with their reason when they cannot work.
+//! again and one that deletes them once it has asked, and both are greyed with their reason when
+//! they cannot work.
 
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use crate::editor::panels::confirm_delete;
 use crate::editor::panels::scan::tape_ui::{Ask, DELETE, KEEP, PRIVATE, READ};
 use egui_kittest::kittest::NodeT;
 use lumap_session::scan::session::REREAD_IN_SHOW;
@@ -145,7 +147,7 @@ fn kept_photos_are_read_again_with_nothing_on_the_wall() {
 }
 
 #[test]
-fn one_press_deletes_the_photos_and_leaves_the_scan() {
+fn the_photos_are_deleted_only_after_a_question_and_the_scan_stays() {
     let _settings = settings_guard();
     let dir = tempfile::tempdir().unwrap();
     let scan = plant(dir.path());
@@ -153,6 +155,15 @@ fn one_press_deletes_the_photos_and_leaves_the_scan() {
     let delete = format!("{DELETE}: left");
     wait_for(&mut h, &delete);
     click(&mut h, &delete);
+    let question = "Delete the photos of left?";
+    assert!(h.query_by_label(question).is_some());
+    click(&mut h, confirm_delete::CANCEL);
+    assert!(h.query_by_label(question).is_none());
+    assert!(scan.join(FOLDER).join("tape.toml").is_file(), "kept");
+
+    click(&mut h, &delete);
+    click(&mut h, confirm_delete::DELETE);
+    assert!(h.query_by_label(question).is_none());
     assert!(!scan.join(FOLDER).exists());
     assert!(scan.join("scan.toml").is_file());
     let status = &h.state().editor.status;

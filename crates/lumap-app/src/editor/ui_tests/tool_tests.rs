@@ -96,6 +96,7 @@ fn a_scan_takes_a_tool_off_first_and_nothing_of_it_is_on_the_wall() {
     let (mut h, wall) = demo();
     let camera = Arc::new(FakeCamera::solid(name, 64, 36, [40, 40, 40, 255]));
     h.state_mut().camera = listed(CameraHub::new(camera as Arc<_>));
+    h.state_mut().editor.project = demo_on_a_display();
     h.state_mut().editor.project.camera.device = name.into();
     design_library(&mut h);
     click(&mut h, "Checker");

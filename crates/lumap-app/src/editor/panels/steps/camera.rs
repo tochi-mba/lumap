@@ -20,7 +20,7 @@ pub const CHECK_AND_FINE_TUNE: &str = "Check & fine-tune...";
 pub const MORE: &str = "More for this camera";
 
 pub(crate) use super::camera_aim::paint_aim_overlay;
-pub(crate) use super::camera_scan::{time_each, why_not};
+pub(crate) use super::camera_scan::{time_each, wall_taken, why_not};
 
 pub use super::camera_slots::CamerasUiState;
 

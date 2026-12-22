@@ -84,16 +84,21 @@ pub fn recovery_for(health: &Health, has_devices: bool, device: &str) -> Option<
 }
 
 /// The recovery box after a scan that ended with `why`: the camera's own trouble first, and
-/// what ended the scan where the camera has none.
+/// what ended the scan where the camera has none. `None` when it was not the camera that ended
+/// it (a Blackout, a show, a full disk): opening the camera again would not help.
 #[must_use]
 pub fn after_scan(health: &Health, why: &str, has_devices: bool) -> Option<CameraRecovery> {
-    if health.reason.is_trouble() {
-        return recovery(health, has_devices);
-    }
     let ended = Health {
         reason: Reason::of(why),
         detail: why.to_string(),
     };
+    // What a scan says of its camera in its own words has it at the head of a sentence.
+    if ended.reason == Reason::Other && !why.contains("The camera") {
+        return None;
+    }
+    if health.reason.is_trouble() {
+        return recovery(health, has_devices);
+    }
     let mut told = recovery(&ended, has_devices)?;
     if ended.reason == Reason::Other {
         told.headline = "The scan could not finish".into();
@@ -404,7 +409,7 @@ mod tests {
 
     #[test]
     fn a_scan_that_failed_blames_the_camera_only_when_it_was_the_camera() {
-        let why = "No projector light was seen on the wall";
+        let why = "The camera did not see left's light go on and off.";
         let told = after_scan(&health(Reason::Good), why, true).unwrap();
         assert_eq!(told.headline, "The scan could not finish");
         assert_eq!(told.detail, why);
@@ -416,5 +421,13 @@ mod tests {
         );
         let told = after_scan(&health(Reason::Good), &why, true).unwrap();
         assert_eq!(told.reason, Some(Reason::PhonePaused));
+        for why in [
+            "Blackout is on, so the scan stopped. The previous calibration is unchanged.",
+            "Show mode started, so the scan stopped.",
+            "Decoding a scan failed.",
+        ] {
+            assert_eq!(after_scan(&health(Reason::Good), why, true), None, "{why}");
+            assert_eq!(after_scan(&health(Reason::Frozen), why, true), None);
+        }
     }
 }

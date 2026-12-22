@@ -83,7 +83,7 @@ fn a_scan_starts_with_one_click_from_the_studio() {
     click(&mut h, CHECK_AND_FINE_TUNE);
     assert!(h.state().panels.scan_sheet);
     assert!(h.query_all_by_label_contains("Step 0").next().is_none());
-    click(&mut h, "Start Quick Scan");
+    click(&mut h, crate::editor::panels::scan::studio::START);
     assert!(h.state().scan_session().is_some());
     click(&mut h, "Stop scanning");
     click(&mut h, "Close");
@@ -160,7 +160,7 @@ fn two_cameras(small: &str, large: &str) -> (Harness<'static, LumapApp>, Wall) {
     let wall = Wall::default();
     let cameras = vec![sees_wall(small, 0.5, &wall), sees_wall(large, 0.85, &wall)];
     let size = [1400.0, LAPTOP];
-    let mut h = on_rig(Editor::new(demo_project(), None), cameras, size);
+    let mut h = on_rig(Editor::new(demo_on_a_display(), None), cameras, size);
     h.state_mut().settings.prove_camera = true;
     h.run_steps(2);
     (h, wall)

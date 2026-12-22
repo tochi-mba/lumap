@@ -93,8 +93,8 @@ the room effects and the Light Bridge use where it stands.
 **Where.** *Locate* on the card of each lamp finds that one. One button for all of them is over the
 cards, on the camera card, in the scan results and on the Light Bridge: *Locate controller* with no
 lamp chosen, *Locate the lamp* with one, *Locate all lamps* with more, and *Cancel locate* while it
-runs. *Also locate controller light* on the camera card and in *Quick Scan* does it right after a
-scan. With several lamps, see [Controllers as lamps](../ambient/controller-lamps.md).
+runs. *Also locate controller light* on the camera card and on the Studio's *Scan* tab does it right
+after a scan. With several lamps, see [Controllers as lamps](../ambient/controller-lamps.md).
 
 **What can go wrong.** The button is greyed out until the controller is on, and while a show runs.
 When the camera did not see its light, the card says so: turn the light bar toward the camera and

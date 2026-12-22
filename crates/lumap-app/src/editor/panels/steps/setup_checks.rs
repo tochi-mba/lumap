@@ -50,12 +50,13 @@ fn glare_spot_words(kind: GlareKind, surface: Option<&str>, peak: f32) -> String
 }
 
 /// Renders `"Did it move?"`, `"Scan this projector"`, `"Check glare"`, and anything the
-/// glare check found with one-click fixes.
+/// glare check found with one-click fixes. `taken` is why no scan may light the wall now.
 pub(super) fn section(
     ui: &mut egui::Ui,
     state: &PanelState,
     id: &str,
     scanned: bool,
+    taken: Option<&str>,
     actions: &mut Actions,
 ) {
     crate::theme::section_header(ui, "Wall checks");
@@ -69,8 +70,9 @@ pub(super) fn section(
             actions.check_placed_one = Some(id.to_string());
         }
         if ui
-            .button("Scan this projector")
+            .add_enabled(taken.is_none(), egui::Button::new("Scan this projector"))
             .on_hover_text("Run a room scan for this projector only")
+            .on_disabled_hover_text(taken.unwrap_or_default())
             .clicked()
         {
             actions.scan = Some((Kind::Full, Some(id.to_string())));

@@ -463,6 +463,7 @@ fn rank_slid_off(input: &DiagInput<'_>, out: &mut Vec<DiagnosisCandidate>) {
         );
     }
     if let Some(drift) = input.drift {
+        // With the camera elsewhere a re-align would move every surface wrongly.
         if drift.iter().any(|d| d.camera_moved > CAMERA_MOVED) {
             push_unique(
                 out,
@@ -470,8 +471,7 @@ fn rank_slid_off(input: &DiagInput<'_>, out: &mut Vec<DiagnosisCandidate>) {
                 "The camera moved too far since the scan; scan the room again.",
                 LooksWrongFix::Rescan,
             );
-        }
-        if let Some(d) = drift.iter().find(|d| d.mean >= 2.0) {
+        } else if let Some(d) = drift.iter().find(|d| d.mean >= 2.0) {
             push_unique(
                 out,
                 "drift_moved",
@@ -814,6 +814,30 @@ mod tests {
         assert_eq!(ranked[0].fix, LooksWrongFix::Realign);
         assert!(ranked.len() >= 3);
         assert_ne!(ranked[1].code, ranked[0].code);
+    }
+
+    #[test]
+    fn a_camera_that_moved_far_is_answered_with_a_scan_and_never_a_realign() {
+        let mut e = Editor::new(demo_project(), None);
+        e.scans
+            .put(crate::editor::wall::tests::leaning_scan("left"));
+        let (free, watch, glare) = (Vec::new(), Watch::default(), HashMap::new());
+        let fixes = |camera_moved: f64| -> Vec<LooksWrongFix> {
+            let drift = [crate::editor::scan::DriftReport {
+                projector: "left".into(),
+                mean: 9.0,
+                max: 12.0,
+                camera_moved,
+            }];
+            let mut input = base_input(&e, &free, &[], &watch, &glare);
+            input.drift = Some(&drift);
+            let ranked = diagnose_symptom(&input, Symptom::SlidOff);
+            ranked.into_iter().map(|c| c.fix).collect()
+        };
+        let far = fixes(CAMERA_MOVED * 2.0);
+        assert!(far.contains(&LooksWrongFix::Rescan));
+        assert!(!far.contains(&LooksWrongFix::Realign));
+        assert!(fixes(0.0).contains(&LooksWrongFix::Realign));
     }
 
     #[test]

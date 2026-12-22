@@ -140,7 +140,7 @@ fn responsive_steps_and_dialogs_fit_800x500_900x640_1024x680() {
 fn scan_adjust_modal_shows_full_camera_pane_and_controls_without_crushing() {
     let _settings = settings_guard();
     for (w, h_px) in [(1280.0, 720.0), (900.0, 600.0)] {
-        let mut h = harness_sized(Editor::new(demo_project(), None), w, h_px);
+        let mut h = harness_sized(Editor::new(demo_on_a_display(), None), w, h_px);
         let actions = crate::editor::panels::Actions {
             scan: Some((crate::editor::scan::Kind::Full, Some("left".into()))),
             ..Default::default()

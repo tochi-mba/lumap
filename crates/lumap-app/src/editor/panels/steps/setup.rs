@@ -239,7 +239,14 @@ pub fn projector_inspector(
     edge_blending_section(ui, editor, id, &output, scanned, actions);
     calibration_section(ui, editor, id, &output);
 
-    super::setup_checks::section(ui, state, id, scanned, actions);
+    super::setup_checks::section(
+        ui,
+        state,
+        id,
+        scanned,
+        super::camera::wall_taken(editor),
+        actions,
+    );
 
     ui.add_space(6.0);
     super::super::studio_section(

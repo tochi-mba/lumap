@@ -29,12 +29,14 @@ size of its map (the files of two scans mixed) is not loaded, and the status say
 differs; a colour photo (`camera.png`) of another size is only set aside, and the scan loads
 shown by its white picture. If the camera changes its picture size during a scan, that
 projector's scan stops and says so, and its previous scan is kept. Blackout keeps the stripes off
-the wall, so pressing it during a scan stops the scan, and the previous calibration is unchanged. At its end the scan also picks
+the wall, so pressing it during a scan stops the scan, and the previous calibration is unchanged. While it is
+on, the scan buttons are grey and say so. If you press *Stop scanning* with several projectors,
+nothing of that scan is kept, also not of the projectors that were done. At its end the scan also picks
 about two dozen well-read, matte places on the wall and keeps them in `scan.toml`: after a bump,
 *Put it back* shows dots on them and puts the picture back from two photos (see
 [Check the alignment](alignment.md#when-the-projector-is-bumped)).
 Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on its checklist
-(before any scan, on Quick Scan): *Check projector drift*, *Check
+(before any scan, on *Scan*): *Check projector drift*, *Check
 alignment of all surfaces*, *Did it move?*, *Check glare* and *Sharpen unsure spots*, each with a line on
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
 results, the controller card, the Light Bridge): *Located*, *Placed by you*, *Not placed yet* or
@@ -261,7 +263,7 @@ are, with two buttons:
 - **Read this scan again** makes a new scan from them, with nothing on the wall. You see what it would
   move before anything changes, as after any scan, and Undo brings the old scan back.
 - **Delete the photos** deletes every photo kept of that projector, from earlier scans too. The scans
-  stay. This cannot be undone.
+  stay. lumap asks first, because this cannot be undone.
 
 If the disk is full or too slow, lumap gives the photos up, says so in the result, and the scan goes on.
 More in [How a scan works](scan-details.md#photos-kept-with-a-scan).

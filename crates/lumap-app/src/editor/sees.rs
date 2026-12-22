@@ -85,6 +85,29 @@ impl LumapApp {
             .collect()
     }
 
+    /// Why projector `id` alone cannot be scanned, in words: it is on no display, so its stripes
+    /// would show in a window on this screen, where the camera cannot see them.
+    pub(super) fn no_display(&self, id: &str) -> Option<String> {
+        let unplaced = self.editor.unplaced_projectors(&self.monitors);
+        unplaced.iter().any(|u| u == id).then(|| {
+            let which = format!("{id} is not on a display");
+            self.pick_a_display(&which, "pick its Display")
+        })
+    }
+
+    /// What to do about a projector on no display: `which` says who, and `pick` what to pick once
+    /// there is one.
+    pub(super) fn pick_a_display(&self, which: &str, pick: &str) -> String {
+        if self.monitors.len() <= 1 {
+            format!(
+                "{which}, and lumap finds only one. Plug in the projector and set Windows to \
+                 Extend (Win+P). Then {pick} in Rig, and scan."
+            )
+        } else {
+            format!("{which}. In Rig, {pick}, then scan.")
+        }
+    }
+
     /// Checks what `cameras` see, or every camera that should see the wall.
     pub(crate) fn check_sight(&mut self, camera: Option<&str>) -> Result<(), String> {
         if self.editor.show_mode {

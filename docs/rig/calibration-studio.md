@@ -9,13 +9,13 @@ One window for scanning and for the checks you run after a scan.
 ## The Calibration Studio
 
 **What it is.** One window for scanning and for the checks you run after a scan. It has two
-tabs: *Quick Scan* and *Check & fine-tune*.
+tabs: *Scan* and *Check & fine-tune*.
 
 **Where.** At the top of Rig: *Check & fine-tune...* beside *Scan the room*, or
 right-click the *Camera* card and choose *Open the Calibration Studio*. Before any projector is scanned it
-opens on *Quick Scan*; after, on the checklist.
+opens on *Scan*; after, on the checklist.
 
-On *Quick Scan*, *Start Quick Scan* comes first: one click runs the same scan as *Scan the room*.
+On *Scan*, *Scan the room now* comes first: one click runs the same scan as *Scan the room*.
 Under it stands the camera's state (*camera ready*, *starting the camera*, or what is wrong), and,
 only when that is so, that no projector is on a display yet. *Turn the camera's picture* unfolds
 the buttons that turn it. When the camera has a problem a box says which (*No camera detected*, *Camera feed is frozen*, *Camera is
@@ -23,12 +23,14 @@ busy in another app*, *Phone or Wi-Fi camera looks offline*, *Camera could not s
 *Retry camera*, a camera switch, and *Manual 4-corner pin* to skip the camera and drag corners by
 hand.
 
-*Check & fine-tune* needs a scan (without one it says *No room scan yet* and offers *Go to Quick
-Scan*). With several scanned projectors, pick one under *Projector:*. The first four take
+*Check & fine-tune* needs a scan (without one it says *No room scan yet* and offers *Go to the
+scan*). With several scanned projectors, pick one under *Projector:*. The first four take
 seconds and change nothing; *Sharpen unsure spots* takes minutes and makes the scan finer:
 
 - *Check projector drift*: a two-second check that each projector is still where it was
-  scanned. Use it when the picture slid off its surfaces.
+  scanned. Use it when the picture slid off its surfaces. If a projector moved it offers
+  *Re-align*. If the camera moved it offers *Scan again*, because a re-align needs the camera where
+  it stood.
 - *Check alignment of all surfaces*: projects every outline and measures each side against the
   real edge. The sheet is described in [Check the alignment](alignment.md).
 - *Did it move?*: shows white and black on the chosen projector to confirm it is where the

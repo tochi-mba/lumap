@@ -204,6 +204,13 @@ linked to this computer, then scan again.*
 4. With no camera at all (*No camera detected*), you can still map by hand: **Manual 4-corner
    pin**.
 
+### The scan says a projector is not on a display
+
+*left is not on a display* means that lumap has nowhere to show the stripes for that projector.
+
+1. If lumap finds only one display, plug in the projector and set Windows to *Extend* (`Win+P`).
+2. In Rig, pick the projector's *Display*, then scan.
+
 ### The scan says "Scan again"
 
 The sentence beside it names the one thing to change:

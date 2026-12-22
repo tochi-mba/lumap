@@ -262,7 +262,7 @@ impl LumapApp {
 
     /// Why no scan may start now, whatever else is going on: a live show, or a Blackout (a
     /// scan lights the wall the top bar says is dark).
-    fn scan_refused(&self) -> Option<&'static str> {
+    pub(super) fn scan_refused(&self) -> Option<&'static str> {
         if self.editor.show_mode {
             Some("Leave show mode to scan.")
         } else if self.editor.project.blackout {
@@ -358,9 +358,8 @@ impl LumapApp {
         if ids.is_empty() {
             return Err(match kind {
                 Kind::Full if !unplaced.is_empty() => {
-                    "No projector is on a display yet. In Rig, pick each projector's Display, \
-                     then scan."
-                        .into()
+                    let which = "No projector is on a display yet";
+                    self.pick_a_display(which, "pick each projector's Display")
                 }
                 Kind::Full => "There is no projector to scan.".into(),
                 Kind::Drift | Kind::Realign => "No projector has a scan yet.".into(),
@@ -682,6 +681,8 @@ impl LumapApp {
         }
         scan::align::sheet::sheet(ctx, &mut self.live.align, actions);
         panels::steps::sees::window(ctx, &self.panels, actions);
+        let show_mode = self.editor.show_mode;
+        panels::scan::tape_ui::ask_first(ctx, &mut self.panels.tapes, show_mode, actions);
     }
 
     /// Before anything looks through a camera: its pictures come out upright, with the exposure

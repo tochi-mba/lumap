@@ -5,7 +5,7 @@
 //! Nothing here decides anything about the scan itself, with one exception: a camera that has
 //! been aimed well for a moment starts the framing check again by itself, once a projector.
 
-use super::{Phase, ScanSession};
+use super::{DriftReport, Phase, ScanSession};
 use crate::camera::{self, CameraHub};
 use crate::scan::preview::Preview;
 use crate::scan::verdict::Checked;
@@ -206,6 +206,19 @@ impl ScanSession {
     #[doc(hidden)]
     pub fn check_for_test(&mut self, checked: Checked) {
         self.story.checked.push(checked);
+    }
+
+    /// Lands `reports` as what this finished drift check found, for headless UI tests.
+    #[doc(hidden)]
+    pub fn drift_for_test(&mut self, reports: Vec<DriftReport>) {
+        self.drifts = reports;
+        self.phase = Phase::Done;
+    }
+
+    /// Puts the scan at its projector number `at`, from 0, for headless UI tests of stopping it.
+    #[doc(hidden)]
+    pub fn reach_for_test(&mut self, at: usize) {
+        self.current = at;
     }
 
     /// Cumulative sub-4 px camera shift correction applied to later photos, in camera pixels.

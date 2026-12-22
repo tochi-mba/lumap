@@ -141,5 +141,5 @@ says so. `cargo xtask check-docs` fails on the ones marked "checked".
 | Go live | The button that checks the show and enters show mode | |
 | LIVE LOCK | The bar across the top in show mode | |
 | room spot | A saved room calibration you can bring back | "mapping file" in prose (the file is a `.lumap-map.toml`) |
-| scan | Calibrating projectors through the camera | "room scan" and "Quick Scan" only when quoting a label |
+| scan | Calibrating projectors through the camera | "room scan" only when quoting a label |
 | phone remote | The page a phone opens from the QR code | "Phone Remote" capitalised in prose, "companion app" |

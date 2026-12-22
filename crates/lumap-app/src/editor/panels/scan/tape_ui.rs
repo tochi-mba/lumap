@@ -1,10 +1,11 @@
 //! Keeping a scan's photos (see `lumap_session::scan::tape`): the choice beside the scan's own
 //! options, what it means for the person's room, and what is kept, with a button that reads the
-//! scan again from it and one that deletes it.
+//! scan again from it and one that deletes it, once a question is answered.
 
 use super::super::super::scan::tape::{self, Kept, Shelf};
 use super::super::super::scan::ScanSession;
 use super::super::super::Editor;
+use super::super::confirm_delete::{Answer, ConfirmDelete};
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::words::count;
@@ -32,6 +33,8 @@ pub struct Tapes {
     /// Why there is no room for them, when there is none, from when the choice was made.
     no_room: Option<String>,
     shelf: Shelf,
+    /// The projector whose photos are to be deleted, and the question that waits for its answer.
+    asking: Option<(String, ConfirmDelete)>,
 }
 
 impl Tapes {
@@ -105,12 +108,43 @@ pub(in crate::editor::panels) fn kept(
         })
         .collect();
     let named = editor.project.outputs.len() > 1;
+    let mut asked = None;
     for (id, kept) in rows {
-        row(ui, id, kept, named, editor.show_mode, actions);
+        if row(ui, id, kept, named, editor.show_mode, actions) {
+            let title = format!("Delete the photos of {id}?");
+            let what = format!(
+                "{} of this scan, and any kept with its earlier scans",
+                count(kept.photos, "photo")
+            );
+            asked = Some((id.to_string(), ConfirmDelete::new(title, what, kept.bytes)));
+        }
+    }
+    if asked.is_some() {
+        state.tapes.asking = asked;
     }
 }
 
-/// One projector's photos.
+/// The question before the photos are deleted. Once a frame: the photos can be listed twice, on
+/// the card and in the window over it.
+pub(in crate::editor) fn ask_first(
+    ctx: &egui::Context,
+    tapes: &mut Tapes,
+    show_mode: bool,
+    actions: &mut Actions,
+) {
+    let Some((id, question)) = &mut tapes.asking else {
+        return;
+    };
+    let Some(answer) = question.show(ctx, show_mode.then_some(NOT_IN_SHOW)) else {
+        return;
+    };
+    if matches!(answer, Answer::Delete { .. }) {
+        actions.tape = Some(Ask::Delete(id.clone()));
+    }
+    tapes.asking = None;
+}
+
+/// One projector's photos. True when they are to be deleted, which is asked about first.
 fn row(
     ui: &mut egui::Ui,
     id: &str,
@@ -118,7 +152,7 @@ fn row(
     named: bool,
     show_mode: bool,
     actions: &mut Actions,
-) {
+) -> bool {
     let (said, read, delete) = if named {
         (
             format!("Photos kept of {id}: {}", kept.size()),
@@ -153,18 +187,15 @@ fn row(
         {
             actions.tape = Some(Ask::Read(id.to_string()));
         }
-        if ui
-            .add_enabled(!show_mode, egui::Button::new(delete).small())
+        ui.add_enabled(!show_mode, egui::Button::new(delete).small())
             .on_hover_text(format!(
                 "Deletes every photo kept of {id} in this show, from earlier scans too. The scans \
                  stay as they are. This cannot be undone."
             ))
             .on_disabled_hover_text(NOT_IN_SHOW)
             .clicked()
-        {
-            actions.tape = Some(Ask::Delete(id.to_string()));
-        }
-    });
+    })
+    .inner
 }
 
 /// While a scan runs: that its photos are being kept, or why they are not.
