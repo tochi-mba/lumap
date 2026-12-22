@@ -12,9 +12,36 @@ use eframe::egui::{self, RichText, Stroke};
 use lumap_core::cammap::CamKey;
 use lumap_core::geom::Vec2;
 use lumap_core::midimap::MidiMode;
-use lumap_core::project::{LooksAt, Zone};
+use lumap_core::project::{LooksAt, Zone, ZoneKind};
 use lumap_session::hand_point::meant;
 use lumap_session::plain_words::address;
+
+/// Whether the zone `id` is where somebody sleeps, for a room that falls asleep on it.
+fn bed(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+    let mut bed = editor.project.camera.zone_is_bed(id);
+    let row = ui
+        .push_id(("zone-bed", id), |ui| {
+            ui.checkbox(&mut bed, "This is the bed")
+        })
+        .inner
+        .on_hover_text(
+            "The room falls asleep when somebody lies still here (Evening wind-down, Sleep after \
+             stillness).",
+        );
+    let name = format!("Zone {id} is the bed");
+    row.widget_info(move || {
+        egui::WidgetInfo::selected(egui::Role::CheckBox, true, bed, name.clone())
+    });
+    if row.changed() {
+        let kind = if bed { ZoneKind::Bed } else { ZoneKind::Other };
+        let id = id.to_string();
+        editor.edit_named("Say which zone is the bed", move |p| {
+            if let Some(zone) = p.camera.zones.iter_mut().find(|z| z.id == id) {
+                zone.kind = kind;
+            }
+        });
+    }
+}
 
 /// The Camera card.
 #[allow(clippy::too_many_lines)]
@@ -86,6 +113,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 }
             });
         });
+        bed(ui, editor, &z.id);
         // A meter someone can see is worth watching its zone for.
         if ui.is_rect_visible(row.response.rect) {
             state.camera_meters = true;

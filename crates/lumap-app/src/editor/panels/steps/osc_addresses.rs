@@ -173,6 +173,12 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/ambient/night 1",
     ),
     command(
+        "/ambient/night/movement_wakes",
+        "Movement wakes the room at night: a dim Path Light for somebody who moves while the room sleeps",
+        "0 or 1",
+        "/ambient/night/movement_wakes 1",
+    ),
+    command(
         "/ambient/quiet",
         "0 lifts the quiet hours for tonight, 1 keeps them again",
         "0 or 1",

@@ -901,7 +901,8 @@ pub use ambient::{
 };
 pub use camera::{
     redact_url, strip_url_credentials, Brush, CameraKind, CameraRole, CameraSetup, CameraSlot,
-    PaintInput, RoomEffect, ScanLayer, WifiCamProtocol, Zone, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
+    PaintInput, RoomEffect, ScanLayer, WifiCamProtocol, Zone, ZoneKind, ACTIONCAM_ADDRESS,
+    EXPOSURE_LIMIT,
 };
 pub use camera_looks::LooksAt;
 pub use clockface::ClockFace;

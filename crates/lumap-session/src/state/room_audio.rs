@@ -197,7 +197,6 @@ struct RoomAudioRuntime {
     mixed: Option<Arc<MixedAudioOut>>,
     piece_schedulers: HashMap<String, PieceAudioScheduler>,
     timer_run_secs: HashMap<String, (u32, f64)>,
-    fired_pins: HashMap<String, u64>,
     chime_flashes: Vec<ChimeFlash>,
     gyro_voice: Option<GyroVoiceHandle>,
     soundboard_voices: HashMap<String, SoundboardVoiceHandle>,
@@ -216,7 +215,6 @@ impl Default for RoomAudioRuntime {
             mixed: None,
             piece_schedulers: HashMap::new(),
             timer_run_secs: HashMap::new(),
-            fired_pins: HashMap::new(),
             chime_flashes: Vec::new(),
             gyro_voice: None,
             soundboard_voices: HashMap::new(),
@@ -621,16 +619,10 @@ impl Editor {
             let Some(due) = pin.timer_due_unix else {
                 continue;
             };
-            if pin.dismissed || now_unix < due {
+            // Once on this computer, and never into a room asleep in the night (`night_kept.rs`).
+            if pin.dismissed || now_unix < due || !self.pin_may_ring(&pin.id, due, now_s) {
                 continue;
             }
-            let already = with_audio_rt(self.session_id, |rt| rt.fired_pins.get(&pin.id).copied());
-            if already == Some(due) {
-                continue;
-            }
-            with_audio_rt_mut(self.session_id, |rt| {
-                rt.fired_pins.insert(pin.id.clone(), due);
-            });
             let mut pin_cfg =
                 PieceAudioConfig::from_preset(lumap_core::piece_audio::PieceAudioPreset::ZenBowl);
             pin_cfg.timer_cues.memory_pin_countdown_chime = true;

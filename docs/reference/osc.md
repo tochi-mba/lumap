@@ -59,6 +59,7 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/ambient/override` | Take the room over from its own rules, or hand it back | 0 or 1 | `/ambient/override 1` | no |
 | `/ambient/resume` | Hand the room back to its own rules | nothing, or 1; 0 is ignored | `/ambient/resume 1` | no |
 | `/ambient/night` | Toggle Evening wind-down warm-amber filter and brightness ceiling | 0 or 1 | `/ambient/night 1` | no |
+| `/ambient/night/movement_wakes` | Movement wakes the room at night: a dim Path Light for somebody who moves while the room sleeps | 0 or 1 | `/ambient/night/movement_wakes 1` | no |
 | `/ambient/quiet` | 0 lifts the quiet hours for tonight, 1 keeps them again | 0 or 1 | `/ambient/quiet 0` | no |
 | `/ambient/friends` | 1 says friends are here: only names of apps on the wall; only a person at the computer or on the phone turns it off | 1 | `/ambient/friends 1` | no |
 | `/ambient/follower/pin` | Pin all follower screens onto their current wall, or unpin to resume following | 0 or 1 | `/ambient/follower/pin 1` | no |

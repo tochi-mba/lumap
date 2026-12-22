@@ -43,6 +43,10 @@ pub struct NightModeConfig {
     /// When the room is kept quiet: nothing bright, nothing loud ([`crate::quiet`]).
     #[serde(default, skip_serializing_if = "crate::quiet::QuietHours::is_default")]
     pub quiet: crate::quiet::QuietHours,
+    /// *Movement wakes the room at night*: somebody moving in a room that sleeps in its night
+    /// hours gets a dim Path Light. Off, the room stays dark. Never the whole wall.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub movement_wakes: bool,
 }
 
 fn default_start_hour() -> u8 {
@@ -78,6 +82,7 @@ impl Default for NightModeConfig {
             orientation_sliver: false,
             ramp_minutes: default_ramp_minutes(),
             quiet: crate::quiet::QuietHours::default(),
+            movement_wakes: false,
         }
     }
 }
@@ -153,7 +158,28 @@ impl NightModeConfig {
             orientation_sliver: self.orientation_sliver,
             ramp_minutes: self.ramp_minutes.min(180),
             quiet: self.quiet.sanitised(),
+            movement_wakes: self.movement_wakes,
         }
+    }
+
+    /// True at local `hour` inside the night's hours, from `start_hour` to `end_hour`, whether
+    /// or not the schedule dims the room then: when a room that fell asleep stays asleep.
+    #[must_use]
+    pub fn in_night_hours(&self, hour: f64) -> bool {
+        self.hours_to_morning(hour).is_some()
+    }
+
+    /// Hours from local `hour` to the morning (`end_hour`), `None` outside the night's hours.
+    #[must_use]
+    pub fn hours_to_morning(&self, hour: f64) -> Option<f64> {
+        if !hour.is_finite() {
+            return None;
+        }
+        let s = self.sanitised();
+        let (start, end) = (f64::from(s.start_hour), f64::from(s.end_hour));
+        let span = (end - start).rem_euclid(24.0);
+        let elapsed = (hour.rem_euclid(24.0) - start).rem_euclid(24.0);
+        (elapsed < span).then(|| span - elapsed)
     }
 
     /// Smoothly interpolated wind-down strength (`0.0..=1.0`) at local `hour` (`0.0..24.0`).
@@ -269,9 +295,29 @@ mod tests {
             orientation_sliver: true,
             ramp_minutes: 45,
             quiet: crate::quiet::QuietHours::default(),
+            movement_wakes: true,
         };
         let toml_text = toml::to_string_pretty(&p).unwrap();
         let parsed: Project = toml::from_str(&toml_text).unwrap();
         assert_eq!(parsed.night_mode, p.night_mode);
+        assert!(toml_text.contains("movement_wakes = true"));
+    }
+
+    #[test]
+    fn the_night_has_hours_and_a_morning_whether_or_not_it_dims() {
+        let cfg = NightModeConfig::default();
+        assert!(!cfg.movement_wakes, "movement leaves a sleeping room dark");
+        assert!(!toml::to_string(&cfg).unwrap().contains("movement_wakes"));
+        assert!(cfg.in_night_hours(23.0) && cfg.in_night_hours(3.0));
+        assert!(cfg.in_night_hours(21.0) && !cfg.in_night_hours(7.0));
+        assert!(!cfg.in_night_hours(14.0) && !cfg.in_night_hours(f64::NAN));
+        assert_eq!(cfg.hours_to_morning(3.0), Some(4.0));
+        assert_eq!(cfg.hours_to_morning(23.5), Some(7.5));
+        assert_eq!(cfg.hours_to_morning(12.0), None);
+        let never = NightModeConfig {
+            start_hour: 7,
+            ..Default::default()
+        };
+        assert!(!never.in_night_hours(3.0), "no hours, no night");
     }
 }

@@ -104,6 +104,13 @@ struct NightRuntime {
     scene_mix: f64,
     /// How many times a person has done something on the phone ([`Editor::phone_touches`]).
     phone_touches: u64,
+    /// Asleep in the night, and kept asleep until then (seconds since 1970): see `night_kept.rs`.
+    asleep_until: Option<f64>,
+    /// Seconds the room takes to come back from the sleep it last woke from.
+    wake_secs: f64,
+    /// The countdown pins that have rung, read from this computer's file when first asked, and
+    /// the show they are of.
+    rung: Option<(String, std::collections::BTreeMap<String, u64>)>,
 }
 
 /// What the night does to the ambient scene alone.
@@ -310,13 +317,15 @@ impl Editor {
         next
     }
 
-    /// Wakes the room smoothly from stillness sleep blackout.
+    /// Wakes the room smoothly from stillness sleep blackout: a person asked.
     pub fn wake_from_sleep(&mut self, now: f64) {
+        let mut out = kept::Decided::default();
         with_night_mut(self.session_id, |rt| {
-            rt.still_since = None;
-            rt.asleep = false;
+            rt.wake(kept::Awake::Somebody, &mut out);
+            rt.wake_secs = WAKE_FADE_SECS;
             rt.last_tick = Some(now);
         });
+        self.night_decided(out, now);
         self.invalidate_frame_scenes();
     }
 
@@ -400,14 +409,15 @@ impl Editor {
         let cfg = self.project.night_mode.sanitised();
         let appearance = cfg.appearance(hour);
         let active_zone = self.follower_active_zone();
-        let in_bed_zone = active_zone.as_deref().is_some_and(|z| {
-            let zl = z.to_ascii_lowercase();
-            zl.contains("bed") || zl.contains("sleep")
-        });
-        let in_non_bed_zone = active_zone.as_deref().is_some_and(|z| {
-            let zl = z.to_ascii_lowercase();
-            !zl.is_empty() && !zl.contains("bed") && !zl.contains("sleep")
-        });
+        // The bed is the zone that says it is one; an old show's is the one named so.
+        let camera = &self.project.camera;
+        let in_bed_zone = active_zone
+            .as_deref()
+            .is_some_and(|z| camera.zone_is_bed(z));
+        let in_non_bed_zone = active_zone
+            .as_deref()
+            .is_some_and(|z| !z.is_empty() && !camera.zone_is_bed(z));
+        let hours = self.night_hours(&cfg);
         let someone_moving = self.presence.seeing_someone || !self.hand_cursor.is_empty();
         // A show on the wall is a room awake: it never falls asleep under one, and its
         // stillness is counted again from the show's end.
@@ -422,6 +432,7 @@ impl Editor {
             && !in_non_bed_zone
             && (appearance.is_active() || in_bed_zone);
 
+        let mut out = kept::Decided::default();
         let (status, moved) = with_night_mut(self.session_id, |rt| {
             let dt = rt.last_tick.map_or(0.0, |prev| (now - prev).max(0.0));
             rt.last_tick = Some(now);
@@ -453,9 +464,27 @@ impl Editor {
                 rt.show_hold = (rt.show_hold - dt.min(0.5) / NIGHT_RETURN_SECS).max(0.0);
             }
 
-            if !allow_sleep || someone_moving || touched || show_has_wall {
-                rt.still_since = None;
-                rt.asleep = false;
+            rt.morning_came(hours.utc, &mut out);
+            // A room asleep in the night stays asleep: through a restart, and through somebody
+            // turning over in bed or crossing the room. A person at the controls wakes it.
+            let held = rt.held(hours.utc) && cfg.sleep_after_minutes > 0;
+            let stirring = someone_moving || in_non_bed_zone;
+            if touched {
+                // Also while the morning comes up: somebody at the controls does not wait for it.
+                rt.wake_secs = WAKE_FADE_SECS;
+            }
+            if touched || show_has_wall || (stirring && !held) {
+                rt.wake(kept::Awake::Somebody, &mut out);
+            } else if held {
+                out.glow = stirring && hours.movement_wakes;
+            } else if !allow_sleep {
+                // Sleep switched off is somebody's doing; the hours ending is the morning.
+                let why = if cfg.sleep_after_minutes == 0 {
+                    kept::Awake::Somebody
+                } else {
+                    kept::Awake::Hours
+                };
+                rt.wake(why, &mut out);
             } else {
                 let since = *rt.still_since.get_or_insert(now);
                 let target_secs = f64::from(cfg.sleep_after_minutes) * 60.0;
@@ -463,6 +492,8 @@ impl Editor {
                     rt.asleep = true;
                 }
             }
+
+            rt.hold_until_morning(hours, &mut out);
 
             if rt.asleep {
                 let since = rt.still_since.unwrap_or(now);
@@ -478,7 +509,11 @@ impl Editor {
                     rt.sleep_fade = rt.sleep_fade.max(target_fade);
                 }
             } else if rt.sleep_fade > 0.0 {
-                let step = if dt > 0.0 { dt / WAKE_FADE_SECS } else { 0.0 };
+                let step = if dt > 0.0 {
+                    dt / rt.wake_fade_secs()
+                } else {
+                    0.0
+                };
                 rt.sleep_fade = (rt.sleep_fade - step).max(0.0);
             }
 
@@ -509,6 +544,7 @@ impl Editor {
         if moved {
             self.invalidate_frame_scenes();
         }
+        self.night_decided(out, now);
         self.tick_quiet(now);
         self.tick_notice_manners();
         status
@@ -895,6 +931,9 @@ fn compute_path_light_level(rt: &NightRuntime, now: f64) -> f32 {
     let env = s(fade_in).min(s(fade_out)) as f32;
     (cap * env).clamp(0.0, PATH_LIGHT_MAX_LUM)
 }
+
+#[path = "night_kept.rs"]
+pub mod kept;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

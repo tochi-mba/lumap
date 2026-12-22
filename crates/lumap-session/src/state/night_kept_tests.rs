@@ -1,0 +1,420 @@
+//! The night that outlives a restart, in a room started the way the computer starts it, on a
+//! clock held by the test: a restart at 3 am, somebody turning over in bed, the morning.
+
+use super::FILE_NAME;
+use crate::state::Editor;
+use lumap_core::geom::Vec2;
+use lumap_core::memory_pins::SpatialMemoryPin;
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::project::{demo_project, Piece, Zone, ZoneKind};
+use lumap_sources::live_input::camera::FakeCamera;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+const HOUR: f64 = 3600.0;
+
+/// A room's show file and this computer's settings folder, which a restart keeps.
+struct Room {
+    _dir: tempfile::TempDir,
+    show: PathBuf,
+    settings: PathBuf,
+    output: String,
+}
+
+/// A saved show with an ambient piece that is up all day and all night, Evening wind-down from
+/// 21:00 to 7:00 and sleep after a minute of stillness, and a countdown that was due at 20:00.
+fn room() -> Room {
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("room.lumap.toml");
+    let settings = dir.path().join("settings");
+    let mut p = demo_project();
+    let (surface, source) = (p.surfaces[0].id.clone(), p.sources[0].id.clone());
+    let output = p.surfaces[0].output.clone();
+    p.ambient.pieces = vec![Piece::new("glow", &surface, &source)];
+    p.ambient.enabled = true;
+    p.ambient.fade_seconds = 1.0;
+    p.night_mode.schedule_enabled = true;
+    p.night_mode.sleep_after_minutes = 1;
+    p.memory_pins.pins.push(SpatialMemoryPin {
+        id: "tea".into(),
+        surface_id: surface,
+        timer_due_unix: Some(due()),
+        ..SpatialMemoryPin::default()
+    });
+    p.save(&show).unwrap();
+    Room {
+        _dir: dir,
+        show,
+        settings,
+        output,
+    }
+}
+
+/// Midnight of the day a held clock reads its time on.
+fn midnight() -> f64 {
+    (lumap_sources::timepiece::FIXED_DATE_UNIX.div_euclid(86_400) * 86_400) as f64
+}
+
+/// 20:00 on the evening the tests start in.
+fn due() -> u64 {
+    (midnight() + 20.0 * HOUR) as u64
+}
+
+impl Room {
+    /// lumap starts by itself with the clock at `hour` (over 24 is the next day) and runs its
+    /// first ten seconds.
+    fn start(&self, hour: f64) -> Editor {
+        let nobody = Arc::new(FakeCamera::stepped(
+            Vec::new(),
+            Arc::new(|_| lumap_sources::Frame::solid(4, 4, [255; 4])),
+        ));
+        let mut e = Editor::open_in(&self.show, nobody, Some(self.settings.clone())).unwrap();
+        e.fixed_clock_secs = Some(hour * HOUR);
+        e.start_up();
+        assert!(e.show_mode, "a room started with the computer is live");
+        run(&mut e, 0.0, 10.0);
+        e
+    }
+
+    /// The room of [`Self::start`] at 23:00 after nobody moved for three minutes: asleep.
+    fn asleep_at_eleven(&self) -> Editor {
+        let mut e = self.start(23.0);
+        assert!(!e.night_status().asleep, "awake at first");
+        assert!(light(&mut e, &self.output) > 0.2, "and the scene is up");
+        run(&mut e, 10.0, 200.0);
+        assert!(
+            e.night_status().asleep,
+            "a minute of stillness in the night"
+        );
+        assert_eq!(
+            light(&mut e, &self.output),
+            0.0,
+            "asleep, the wall is black"
+        );
+        e
+    }
+}
+
+/// Runs the room from `from` to `to` seconds on the app's clock, two frames a second.
+fn run(e: &mut Editor, from: f64, to: f64) {
+    let mut t = from;
+    while t <= to {
+        e.sources.set_time(t);
+        e.tick_show(t);
+        t += 0.5;
+    }
+}
+
+/// How much light the wall gets, 0 to 1: Master as the night leaves it, nothing under Blackout.
+fn light(e: &mut Editor, output: &str) -> f64 {
+    let scene = crate::helpers::scene_for_companion(e, output, false).unwrap();
+    if scene.post.blackout {
+        0.0
+    } else {
+        scene.post.master
+    }
+}
+
+/// [`run`], with the wall black on every frame of it.
+fn black_all_the_way(e: &mut Editor, output: &str, from: f64, to: f64) {
+    let mut t = from;
+    while t <= to {
+        run(e, t, t);
+        assert_eq!(light(e, output), 0.0, "black at {t} s");
+        t += 0.5;
+    }
+}
+
+fn kept(room: &Room) -> String {
+    std::fs::read_to_string(room.settings.join(FILE_NAME)).unwrap_or_default()
+}
+
+#[test]
+fn a_restart_at_3_am_leaves_a_sleeping_room_black() {
+    let room = room();
+    let e = room.asleep_at_eleven();
+    assert_eq!(e.asleep_until_line().as_deref(), Some("Asleep until 7:00"));
+    assert!(kept(&room).contains("asleep_until"), "{}", kept(&room));
+    let show = std::fs::read_to_string(&room.show).unwrap();
+    assert!(!show.contains("asleep"), "never in the show");
+    drop(e);
+
+    // Windows installs an update and starts the computer again.
+    let mut e = room.start(27.0);
+    assert!(e.night_status().asleep, "it was asleep: it is asleep");
+    assert!(e.status.contains("Asleep until 7:00"), "{}", e.status);
+    assert_eq!(light(&mut e, &room.output), 0.0);
+    drop(e);
+    // From its very first frame, and again the next time.
+    let nobody = Arc::new(FakeCamera::stepped(
+        Vec::new(),
+        Arc::new(|_| lumap_sources::Frame::solid(4, 4, [255; 4])),
+    ));
+    let mut e = Editor::open_in(&room.show, nobody, Some(room.settings.clone())).unwrap();
+    e.fixed_clock_secs = Some(28.0 * HOUR);
+    e.start_up();
+    black_all_the_way(&mut e, &room.output, 0.0, 30.0);
+
+    // Somebody at the controls wakes it, in a moment, and a restart then finds a room awake.
+    e.person_touched();
+    run(&mut e, 30.5, 34.0);
+    assert!(!e.night_status().asleep);
+    assert!(light(&mut e, &room.output) > 0.2, "awake in two seconds");
+    assert_eq!(e.asleep_until_line(), None);
+    assert!(!kept(&room).contains("asleep_until"), "{}", kept(&room));
+    drop(e);
+    let mut e = room.start(28.5);
+    assert!(!e.night_status().asleep);
+    assert!(light(&mut e, &room.output) > 0.2, "the evening's dim scene");
+}
+
+#[test]
+fn a_restart_by_the_watchdog_leaves_a_sleeping_room_black_too() {
+    let room = room();
+    drop(room.asleep_at_eleven());
+    let nobody = Arc::new(FakeCamera::stepped(
+        Vec::new(),
+        Arc::new(|_| lumap_sources::Frame::solid(4, 4, [255; 4])),
+    ));
+    let mut e = Editor::open_in(&room.show, nobody, Some(room.settings.clone())).unwrap();
+    e.fixed_clock_secs = Some(27.0 * HOUR);
+    let resumed = crate::resume::Resumed {
+        show: true,
+        ..crate::resume::Resumed::default()
+    };
+    crate::resume::resume(&mut e, &resumed);
+    resumed.go_live(&mut e);
+    assert!(e.show_mode);
+    assert!(e.status.contains("Asleep until 7:00"), "{}", e.status);
+    black_all_the_way(&mut e, &room.output, 0.0, 30.0);
+    assert!(e.night_status().asleep);
+}
+
+#[test]
+fn a_room_that_was_awake_starts_awake_and_an_old_night_is_not_believed() {
+    let room = room();
+    let mut e = room.start(3.0);
+    assert!(!e.night_status().asleep);
+    assert!(light(&mut e, &room.output) > 0.2);
+    assert!(!e.stay_asleep_after_restart(), "nothing kept");
+    drop(e);
+
+    // A night that ended while the computer was off, and one a wrong clock wrote.
+    for until in [midnight() + 2.0 * HOUR, midnight() + 90.0 * HOUR] {
+        let key = crate::consents::show_key(&room.show);
+        std::fs::create_dir_all(&room.settings).unwrap();
+        let text = format!("[shows.{key:?}]\nasleep_until = {}\n", until as u64);
+        std::fs::write(room.settings.join(FILE_NAME), text).unwrap();
+        let mut e = room.start(3.0);
+        assert!(!e.night_status().asleep, "until {until}");
+        assert!(light(&mut e, &room.output) > 0.2);
+        assert!(!kept(&room).contains("asleep_until"), "and it is forgotten");
+    }
+
+    // A show never saved has no night to keep, and nothing is written for it.
+    let mut e = Editor::new(demo_project(), None);
+    assert!(!e.stay_asleep_after_restart());
+    assert!(e.pin_may_ring("tea", 5, 10.0) && !e.pin_may_ring("tea", 5, 11.0));
+}
+
+fn control(e: &mut Editor, address: &str, value: ParamValue, now: f64) -> bool {
+    let address = ParamAddress::parse(address).unwrap();
+    e.handle_control(&ParamPatch { address, value }, now)
+}
+
+#[test]
+fn turning_over_in_bed_leaves_the_wall_black_and_the_switch_gives_only_a_dim_light() {
+    let room = room();
+    let mut e = room.asleep_at_eleven();
+    assert!(!e.project.night_mode.movement_wakes, "off unless asked for");
+
+    // Somebody turns over, then gets up and crosses the room.
+    e.presence.seeing_someone = true;
+    black_all_the_way(&mut e, &room.output, 200.5, 215.0);
+    e.enter_follower_zone("desk", 215.0);
+    black_all_the_way(&mut e, &room.output, 215.5, 230.0);
+    assert!(e.night_status().asleep);
+    assert_eq!(e.path_light_level(230.0), 0.0, "no light nobody asked for");
+
+    // *Movement wakes the room at night*: a dim Path Light, never the wall.
+    assert!(control(
+        &mut e,
+        "/ambient/night/movement_wakes",
+        ParamValue::Bool(true),
+        230.0
+    ));
+    assert!(e.project.night_mode.movement_wakes);
+    run(&mut e, 230.5, 240.0);
+    assert!(e.night_status().asleep, "the room sleeps on");
+    let glow = light(&mut e, &room.output);
+    assert!(
+        glow > 0.05 && glow <= 0.12,
+        "a dim light to walk by: {glow}"
+    );
+
+    // Nobody moves any more: the light goes out by itself.
+    e.presence.seeing_someone = false;
+    e.leave_follower_zone(240.0);
+    run(&mut e, 240.5, 320.0);
+    assert_eq!(light(&mut e, &room.output), 0.0);
+    assert!(e.night_status().asleep);
+
+    // By day movement wakes a room that fell asleep, as it always did.
+    assert!(control(
+        &mut e,
+        "/ambient/night/movement_wakes",
+        ParamValue::Bool(false),
+        320.0
+    ));
+    e.fixed_clock_secs = Some(31.0 * HOUR);
+    run(&mut e, 320.5, 400.0);
+    assert!(!e.night_status().asleep, "the morning came");
+}
+
+#[test]
+fn the_morning_comes_up_over_a_minute() {
+    let room = room();
+    let mut e = room.asleep_at_eleven();
+    e.fixed_clock_secs = Some(30.99 * HOUR);
+    black_all_the_way(&mut e, &room.output, 200.5, 210.0);
+
+    // 7:00: the hours are over.
+    e.fixed_clock_secs = Some(31.0 * HOUR);
+    run(&mut e, 210.5, 212.5);
+    let st = e.night_status();
+    assert!(!st.asleep, "awake");
+    assert!(st.sleep_fade > 0.9, "and not there in two seconds");
+    let early = light(&mut e, &room.output);
+    assert!(early < 0.1, "barely any light yet: {early}");
+    run(&mut e, 213.0, 240.0);
+    let half = light(&mut e, &room.output);
+    assert!(
+        (0.3..0.7).contains(&half),
+        "half way at half a minute: {half}"
+    );
+    run(&mut e, 240.5, 272.0);
+    assert_eq!(e.night_status().sleep_fade, 0.0);
+    assert!(
+        light(&mut e, &room.output) > 0.99,
+        "all of it after a minute"
+    );
+    assert_eq!(e.asleep_until(), None);
+    assert!(!kept(&room).contains("asleep_until"), "{}", kept(&room));
+}
+
+#[test]
+fn a_countdown_due_in_the_night_waits_for_the_morning_and_rings_once() {
+    let room = room();
+    let late = midnight() + 23.0 * HOUR;
+    let e = room.asleep_at_eleven();
+    assert!(
+        !e.pin_may_ring("tea", due(), late),
+        "not into a sleeping room"
+    );
+    drop(e);
+
+    // Restarted in the night, twice: it stays silent.
+    for hour in [26.0, 27.0] {
+        let e = room.start(hour);
+        assert!(e.night_status().asleep);
+        assert!(!e.pin_may_ring("tea", due(), midnight() + hour * HOUR));
+    }
+
+    // The morning: it rings, once.
+    let mut e = room.start(30.99);
+    e.fixed_clock_secs = Some(31.0 * HOUR);
+    run(&mut e, 10.5, 12.0);
+    let morning = midnight() + 31.0 * HOUR;
+    assert!(e.pin_may_ring("tea", due(), morning));
+    assert!(!e.pin_may_ring("tea", due(), morning + 1.0));
+    drop(e);
+
+    // And not again however often lumap starts; a countdown set anew does.
+    let e = room.start(36.0);
+    assert!(
+        !e.pin_may_ring("tea", due(), morning + 5.0 * HOUR),
+        "it rang"
+    );
+    assert!(e.pin_may_ring("tea", due() + 60, morning + 5.0 * HOUR));
+    assert!(kept(&room).contains("tea"), "{}", kept(&room));
+    // A pin that is gone is forgotten the next time one rings.
+    let mut e = e;
+    e.project.memory_pins.pins[0].id = "eggs".into();
+    assert!(e.pin_may_ring("eggs", 7, morning));
+    assert!(!kept(&room).contains("tea"), "{}", kept(&room));
+}
+
+fn zone(id: &str, kind: ZoneKind) -> Zone {
+    let mut zone = Zone::rect(id, Vec2::new(0.1, 0.1), Vec2::new(0.5, 0.5));
+    zone.kind = kind;
+    zone
+}
+
+#[test]
+fn a_countdown_overdue_in_the_night_waits_in_a_room_awake_too() {
+    let room = room();
+    let e = room.start(27.0);
+    assert!(!e.night_status().asleep, "nobody slept");
+    let at_three = midnight() + 27.0 * HOUR;
+    assert!(
+        !e.pin_may_ring("tea", due(), at_three),
+        "hours late, at 3 am"
+    );
+    let set_now = at_three as u64;
+    assert!(e.pin_may_ring("eggs", set_now, at_three + 1.0), "on time");
+    assert!(e.pin_may_ring("tea", due(), midnight() + 31.0 * HOUR));
+}
+
+#[test]
+fn somebody_at_the_controls_does_not_wait_for_the_slow_morning() {
+    let room = room();
+    let mut e = room.asleep_at_eleven();
+    e.fixed_clock_secs = Some(31.0 * HOUR);
+    run(&mut e, 200.5, 205.0);
+    // Movement leaves the morning its minute.
+    e.presence.seeing_someone = true;
+    run(&mut e, 205.5, 210.0);
+    assert!(e.night_status().sleep_fade > 0.7);
+    e.person_touched();
+    run(&mut e, 210.5, 214.0);
+    assert_eq!(e.night_status().sleep_fade, 0.0);
+}
+
+/// True when somebody lying still in the zone `id` for two minutes puts the room to sleep.
+fn sleeps_in(id: &str, kind: ZoneKind) -> bool {
+    let mut e = Editor::new(demo_project(), None);
+    e.project.camera.zones.push(zone(id, kind));
+    e.edit_night_mode("Configure sleep", |cfg| cfg.sleep_after_minutes = 1);
+    e.enter_follower_zone(id, 0.0);
+    e.tick_night_mode(0.0, Some(14.0));
+    e.tick_night_mode(120.0, Some(14.0)).asleep
+}
+
+#[test]
+fn the_bed_is_a_kind_of_zone_and_an_old_show_goes_by_the_name() {
+    assert!(sleeps_in("lit", ZoneKind::Bed), "a bed in any language");
+    assert!(
+        !sleeps_in("bedside table", ZoneKind::Other),
+        "said not to be"
+    );
+    assert!(sleeps_in("bed", ZoneKind::Unsaid), "an old show");
+    assert!(!sleeps_in("sofa", ZoneKind::Unsaid));
+}
+
+#[test]
+fn a_night_file_that_cannot_be_read_or_written_costs_nothing() {
+    let room = room();
+    std::fs::create_dir_all(&room.settings).unwrap();
+    std::fs::write(room.settings.join(FILE_NAME), "not toml [").unwrap();
+    let e = room.asleep_at_eleven();
+    assert!(kept(&room).contains("asleep_until"), "written over");
+    drop(e);
+    // A folder where the file should be: nothing can be kept, and the room runs on.
+    let file: &Path = &room.settings.join(FILE_NAME);
+    std::fs::remove_file(file).unwrap();
+    std::fs::create_dir_all(file.join("in the way")).unwrap();
+    let mut e = room.start(23.0);
+    run(&mut e, 10.0, 200.0);
+    assert!(e.night_status().asleep);
+    assert_eq!(light(&mut e, &room.output), 0.0);
+}

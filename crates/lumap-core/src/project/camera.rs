@@ -40,6 +40,14 @@ pub struct CameraSetup {
 }
 
 impl CameraSetup {
+    /// True when the zone with the id `zone` is where somebody sleeps: the zone says so
+    /// ([`ZoneKind::Bed`]), or, in a show whose zones say nothing, its id does.
+    #[must_use]
+    pub fn zone_is_bed(&self, zone: &str) -> bool {
+        let kind = self.zones.iter().find(|z| z.id == zone).map(|z| z.kind);
+        kind.unwrap_or_default().is_bed(zone)
+    }
+
     /// Nothing chosen or drawn: left out of saved project files.
     pub fn is_empty(&self) -> bool {
         self.device.is_empty()
@@ -127,6 +135,45 @@ pub struct Zone {
     /// How easily it triggers: `1` is normal, higher fires on smaller movements.
     #[serde(default = "one")]
     pub sensitivity: f64,
+    /// What the zone is of, when that matters (the bed).
+    #[serde(default, skip_serializing_if = "ZoneKind::is_unsaid")]
+    pub kind: ZoneKind,
+}
+
+/// What a camera zone is of. The room sleeps on somebody lying still in the bed, and the bed is
+/// the zone that says so, whatever it is called and in whatever language.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ZoneKind {
+    /// Nobody said: a show from before zones had kinds. Its bed is the zone with "bed" or
+    /// "sleep" in its id.
+    #[default]
+    Unsaid,
+    /// Where somebody sleeps.
+    Bed,
+    /// Any other part of the room, whatever it is called.
+    Other,
+}
+
+impl ZoneKind {
+    /// True for [`Self::Unsaid`], which is not written to the file.
+    #[must_use]
+    pub fn is_unsaid(&self) -> bool {
+        *self == Self::Unsaid
+    }
+
+    /// True when a zone of this kind with the id `id` is where somebody sleeps.
+    #[must_use]
+    pub fn is_bed(self, id: &str) -> bool {
+        match self {
+            Self::Bed => true,
+            Self::Other => false,
+            Self::Unsaid => {
+                let id = id.to_ascii_lowercase();
+                id.contains("bed") || id.contains("sleep")
+            }
+        }
+    }
 }
 
 fn one() -> f64 {
@@ -140,6 +187,7 @@ impl Zone {
             id: id.to_string(),
             points: vec![min, Vec2::new(max.x, min.y), max, Vec2::new(min.x, max.y)],
             sensitivity: 1.0,
+            kind: ZoneKind::Unsaid,
         }
     }
 
@@ -549,6 +597,27 @@ impl Brush {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bed_is_the_zone_that_says_so_and_an_old_show_goes_by_the_name() {
+        let mut cam = CameraSetup::default();
+        let corners = (Vec2::new(0.1, 0.1), Vec2::new(0.5, 0.5));
+        cam.zones = ["lit", "bedside table", "old bed", "sofa"]
+            .map(|id| Zone::rect(id, corners.0, corners.1))
+            .to_vec();
+        cam.zones[0].kind = ZoneKind::Bed;
+        cam.zones[1].kind = ZoneKind::Other;
+        assert!(cam.zone_is_bed("lit"), "a bed by its kind, in any language");
+        assert!(!cam.zone_is_bed("bedside table"), "said not to be one");
+        assert!(cam.zone_is_bed("old bed"), "an old show: by its name");
+        assert!(cam.zone_is_bed("Sleep corner"), "and one set by hand");
+        assert!(!cam.zone_is_bed("sofa"));
+        let text = toml::to_string(&cam.zones[0]).unwrap();
+        assert!(text.contains("kind = \"bed\""), "{text}");
+        let old = toml::to_string(&cam.zones[2]).unwrap();
+        assert!(!old.contains("kind"), "nothing said, nothing written");
+        assert_eq!(toml::from_str::<Zone>(&old).unwrap().kind, ZoneKind::Unsaid);
+    }
 
     #[test]
     fn zones_check_their_corners_and_setups_know_when_they_are_empty() {

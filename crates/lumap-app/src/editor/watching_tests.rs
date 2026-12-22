@@ -74,6 +74,7 @@ fn the_desk_draws_while_the_wall_is_watched() {
             Vec2::new(1.0, 1.0),
         ],
         sensitivity: 1.0,
+        kind: lumap_core::project::ZoneKind::Unsaid,
     });
     app.room.sync(&mut app.editor, None);
     until(&mut app, false, |a| a.live.desk.is_some());

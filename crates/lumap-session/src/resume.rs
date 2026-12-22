@@ -39,6 +39,16 @@ impl Resumed {
         let clock = editor.sources.time();
         // Before the cue, so the wall is never lit for a frame it was not lit before.
         self.put_back_the_light(editor, clock);
+        // A room that slept when lumap stopped answering had no cue on the wall. It sleeps on,
+        // under its ambient scene: without one the wall would be a show's, which wakes a room.
+        if self.cue.is_none() && editor.stay_asleep_after_restart() {
+            editor.ambient.show();
+            let until = editor
+                .asleep_until_line()
+                .unwrap_or_else(|| "Asleep".into());
+            editor.status = format!("{said} {until}: the wall stays dark.");
+            return;
+        }
         if let Some(cue) = &self.cue {
             let index = editor.project.cues.iter().position(|c| c.id == *cue);
             match index {

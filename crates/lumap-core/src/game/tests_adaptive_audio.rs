@@ -36,6 +36,7 @@ fn layout_profile_extracts_primary_left_to_right_neighbors_and_zones() {
             Vec2::new(0.1, 0.6),
         ],
         sensitivity: 1.0,
+        kind: crate::project::ZoneKind::Unsaid,
     });
 
     let kit = build_stage_kit(&p);

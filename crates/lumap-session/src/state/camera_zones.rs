@@ -67,6 +67,7 @@ mod tests {
                 Vec2::new(0.0, 1.0),
             ],
             sensitivity: 1.0,
+            kind: lumap_core::project::ZoneKind::Unsaid,
         });
         let key = CamKey::Zone {
             zone: "door".into(),

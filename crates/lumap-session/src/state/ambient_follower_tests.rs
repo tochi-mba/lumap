@@ -112,6 +112,7 @@ fn dwell_prevents_jitter_on_brief_zone_glance() {
             Vec2::new(0.0, 1.0),
         ],
         sensitivity: 1.0,
+        kind: lumap_core::project::ZoneKind::Unsaid,
     });
     let id = e.add_follower_slot("Primary", "grid");
     e.edit_followers("Set dwell", |cfg| cfg.dwell_ms = 500);

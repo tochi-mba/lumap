@@ -18,3 +18,5 @@ Audit 2026-12-22 (the room that runs all week), read from the code, not run. Blo
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22 (list audit C21): the 2 AM bedside path light of vision-ir-dark-room-presence-and-hands and camera-ir-night-vision-detection-and-role fires only when 'Movement wakes the room at night' is on.
+
+Note (2026-12-22, worktree-agent-a90e0e0f35f613d56): Written 2026-12-22, not built or run: see docs/plans/untested/night-a-restart-does-not-wake-the-room.md

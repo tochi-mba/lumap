@@ -19,7 +19,8 @@ watched all the time, in show mode too.
 ### Zones and gestures
 
 **Where.** Perform, the **Control** tab, the *Camera* card. *Add a zone*, or drag across the camera picture.
-Each zone has a meter and a *Sensitivity* value; *Delete zone* removes it. While a hand is seen,
+Each zone has a meter and a *Sensitivity* value; *Delete zone* removes it. *This is the bed* tells the room
+where somebody sleeps ([Asleep until the morning](../ambient/day-parts.md#when-a-show-has-the-wall)). While a hand is seen,
 *Gestures* lists what it is doing: Pinch, Open hand, Fist, Swipe left, Swipe right, Thumbs up,
 Point. On the card's picture each hand has its points, its number and the sign it makes, with a line
 that fills while you hold it. *Try your hands* lets you practise the signs without starting

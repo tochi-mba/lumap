@@ -20,6 +20,10 @@ and the room comes back on its own:
 - **Live, with the ambient scene up.** Show mode at once and the ambient scene on the wall,
   even if the room switch is *Off*, until the first GO. A show with no ambient scene goes
   live as it is.
+- **Asleep stays asleep.** A room that had fallen asleep for the night comes back dark and stays
+  dark until the morning (the end of Evening wind-down's hours), so an update in the middle of the
+  night never lights the wall. It is remembered on this computer, not in the show. Touching a
+  control wakes it. See [When a show has the wall](day-parts.md#when-a-show-has-the-wall).
 - **Each projector on its display.** Every enabled output opens on the display it was placed
   on. A projector often wakes after Windows has signed in: until its display is there the
   window waits, closed, and lumap looks for the display every two seconds and opens the window
