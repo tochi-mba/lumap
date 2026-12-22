@@ -406,6 +406,8 @@ fn a_ticked_show_of_a_setlist_a_person_plays_is_filmed() {
     h.state_mut().panels.playlist.playlist.add_entry(entry);
     h.state_mut()
         .run_playlist_action(PlaylistAction::PlayFrom(0), Instant::now());
+    let said = h.state().editor.status.clone();
+    assert!(said.contains("being recorded through the camera"), "{said}");
     until(&mut h, Phase::Recording);
     assert_eq!(fake.starts().len(), 1);
     h.state_mut()
@@ -428,6 +430,32 @@ fn every_live_show_films_one_a_person_took_live() {
     assert_eq!(fake.starts().len(), 1);
     h.state_mut().editor.exit_show_mode();
     until(&mut h, Phase::Off);
+}
+
+/// The notice that stays until it is closed says that the show is not filmed.
+fn notice_says_not_filmed(h: &Ui) -> bool {
+    let notice = h.state().panels.error.as_deref();
+    notice.is_some_and(|said| said.contains(SHOW_NOT_FILMED))
+}
+
+/// The lab ends a person's show and takes one live before a frame has seen the end of it.
+#[test]
+fn the_film_of_a_persons_show_ends_when_a_program_takes_the_next_live_in_the_same_frame() {
+    let _settings = settings_guard();
+    let (mut h, fake, _dir) = show_step("camera for a show in one frame (askers)");
+    h.state_mut().settings.record_policy = RecordPolicy::EveryLiveShow;
+    h.state_mut().editor.enter_show_mode_by(Asker::Hand);
+    until(&mut h, Phase::Recording);
+    lab(&mut h, &Action::LeaveLive);
+    lab(&mut h, &Action::GoLive);
+    h.run_steps(1);
+    assert!(h.state().editor.show_mode);
+    assert_ne!(h.state().record.phase(), Phase::Recording, "it goes on");
+    assert!(notice_says_not_filmed(&h));
+    until(&mut h, Phase::Off);
+    h.run_steps(3);
+    assert!(!h.state().record.active());
+    assert_eq!(fake.starts().len(), 1);
 }
 
 /// What takes a show live without a person.
@@ -459,12 +487,15 @@ fn every_live_show_does_not_film_one_that_nobody_took_live_and_says_so_once() {
         h.state_mut().editor.status = "something else".into();
         h.run_steps(5);
         assert!(!h.state().editor.status.contains(SHOW_NOT_FILMED), "{how}");
+        // The notice stays, whatever wrote over the status line.
+        assert!(notice_says_not_filmed(&h), "{how}");
         assert!(!h.state().record.active(), "{how}");
         assert!(h.state().live.record_next.is_none(), "{how}");
         assert!(fake.starts().is_empty(), "{how}");
         // R films it.
         h.key_press(Key::R);
         until(&mut h, Phase::Recording);
+        assert!(!notice_says_not_filmed(&h), "{how}: it is filmed now");
         // A person takes the next one live: that one films by itself again.
         h.state_mut().editor.exit_show_mode();
         h.run_steps(1);

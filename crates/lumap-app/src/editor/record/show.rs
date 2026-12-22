@@ -4,9 +4,9 @@
 //! before it is still being finished or because no camera is there, waits and begins as soon as
 //! it can, and says afterwards how much of the show it missed.
 
-use super::{Allowed, Blocked, By, Late, MayStart, NO_CAMERA_YET};
+use super::{Allowed, Blocked, By, Late, MayStart, Phase, NO_CAMERA_YET};
 use crate::editor::LumapApp;
-use lumap_core::recording::may_start;
+use lumap_core::recording::{may_start, SHOW_NOT_FILMED};
 use std::time::{Duration, Instant};
 
 /// How often the cameras are listed again while a show waits for one: a list is a program run,
@@ -31,7 +31,8 @@ fn passes(why: Option<Blocked>) -> bool {
 
 impl LumapApp {
     /// A film of every live show a person took live begins and ends with the show. One that a
-    /// program took live is not filmed, and that is said once.
+    /// program took live is not filmed, and a notice says so. A show that ended and one that a
+    /// program took live within one frame look like one show here: the person's film ends too.
     pub(super) fn follow_show(&mut self, every_show: bool, now: Instant) {
         let live = self.editor.show_mode;
         let changed = live != self.live.was_live;
@@ -39,24 +40,52 @@ impl LumapApp {
         if changed && live && every_show {
             match may_start(self.editor.live_show_asker()) {
                 Ok(may) => self.record_show(may, now),
-                Err(why) => {
-                    let said = self.editor.status.trim_end_matches('.');
-                    self.editor.status = if said.is_empty() {
-                        why.into()
-                    } else {
-                        format!("{said}. {why}")
-                    };
-                }
+                Err(why) => self.say_not_filmed(why),
             }
         } else if changed && !live && self.record.by() == Some(By::Show) {
             self.record_ask(Allowed::Stop, now);
+        } else if live
+            && self.record.by() == Some(By::Show)
+            && self.record.phase() != Phase::Finishing
+        {
+            if let Err(why) = may_start(self.editor.live_show_asker()) {
+                self.record_ask(Allowed::Stop, now);
+                self.say_not_filmed(why);
+            }
+        }
+        if changed && !live {
+            self.take_back_not_filmed();
         }
         // One that never began is over with its show, or when it is no longer asked for.
         let next = self.live.record_next.as_ref();
         let waits = next.is_some_and(|(_, may)| may.ends_with_its_show());
-        if waits && !(live && every_show) {
+        let a_persons = may_start(self.editor.live_show_asker()).is_ok();
+        if waits && !(live && every_show && a_persons) {
             if let Some(missed) = self.forget_next_recording() {
                 self.editor.status = missed;
+            }
+        }
+    }
+
+    /// Says that this show is not filmed, on the status line and in the notice that stays until
+    /// it is closed: something later in the same frame may write over the status line.
+    fn say_not_filmed(&mut self, why: &str) {
+        let after = |said: &str| match said.trim_end_matches('.') {
+            "" => why.to_string(),
+            said => format!("{said}. {why}"),
+        };
+        self.editor.status = after(&self.editor.status);
+        let notice = after(self.editor.problem.as_deref().unwrap_or_default());
+        self.editor.problem = Some(notice);
+    }
+
+    /// Takes [`SHOW_NOT_FILMED`] out of the notice again: the show is filmed now, or is over.
+    /// Whatever else the notice says stays.
+    pub(super) fn take_back_not_filmed(&mut self) {
+        for notice in [&mut self.editor.problem, &mut self.panels.error] {
+            if let Some(said) = notice.take_if(|said| said.contains(SHOW_NOT_FILMED)) {
+                let rest = said.replace(SHOW_NOT_FILMED, "");
+                *notice = Some(rest.trim().to_string()).filter(|rest| !rest.is_empty());
             }
         }
     }

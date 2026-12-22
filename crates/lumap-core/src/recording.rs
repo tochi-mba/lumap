@@ -114,8 +114,8 @@ pub const CAMERA_DOES_NOT_START: &str = "A move or a hand sign cannot start a re
      it to /record/stop";
 
 /// Said when a show goes live that *Every live show* does not film, as nobody took it live.
-pub const SHOW_NOT_FILMED: &str = "This show is not being filmed, because nobody at the computer \
-                                   started it. Press R to film it.";
+pub const SHOW_NOT_FILMED: &str = "This show is not being filmed, because nobody pressed Go live. \
+                                   Press R to film it.";
 
 /// Leave to start a recording, given by [`may_start`] and by nothing else. The recorder takes
 /// it, so each one starts one recording at most.

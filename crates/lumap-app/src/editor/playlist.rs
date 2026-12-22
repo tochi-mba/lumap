@@ -456,14 +456,27 @@ impl LumapApp {
         let off = self.settings.record_policy == RecordPolicy::Off;
         // One that is being finished is followed by this show's own.
         let free = !self.record.active() || self.record.phase() == Phase::Finishing;
+        let mut film = String::new();
         if record && !off && free {
             // Without a camera it waits for one, and ends with this show all the same.
             if let Ok(may) = lumap_core::recording::may_start(Asker::Setlist) {
                 self.record_show(may, now);
+                // Said for every show: nobody may be there when it begins.
+                film = if self.record.active() && self.live.record_next.is_none() {
+                    ". This show is being recorded through the camera".into()
+                } else {
+                    format!(". {}", self.editor.status.trim_end_matches('.'))
+                };
             }
             self.live.playlist.active_recording = self.record.active() || self.show_waits();
+        } else if !free {
+            film = ". The recording goes on".into();
         }
-        let playing = format!("Playlist: playing {}{missed}", self.editor.project.name);
+        let missed = missed.trim_end_matches('.');
+        let playing = format!(
+            "Playlist: playing {}{missed}{film}",
+            self.editor.project.name
+        );
         self.editor.status = match opened.trim() {
             "" | "ready" => playing,
             opened => format!("{playing}. {opened}"),

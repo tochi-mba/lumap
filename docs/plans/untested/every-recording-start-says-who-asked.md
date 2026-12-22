@@ -147,3 +147,68 @@ The companion's own rights refuse it everything under `/record`, a stop too. Tha
 - `a-wall-button-can-start-a-recording` stays open: no press starts one and the reason is on this
   computer's status line, but a phone and a shortcut's address that press the button are still answered as
   if it ran, so *it says why where it was pressed* does not hold.
+
+## Second reading 2026-12-22
+
+By an agent who did not write it. Nothing compiled, no Rust test run; `node --test tests/remote/*.mjs`
+passes (229), rustfmt, `todo.py check` and `check_site.py` are clean.
+
+**The one door holds.** `MayStart` has a private field, no `Clone`, `Copy`, `Default`, serde or test
+helper, and `may_start` is its only maker. `Recorder::start` (one caller: `record_ask`) takes it by value
+and keeps it in the job. One may wait in `RecordDoor.asked` (one frame) or `live.record_next` (a film
+being finished, or no camera); it is taken out once. A waiting one could be spent on a program's show when
+the show ended and went live again within one frame: closed below.
+
+| Asker | Start and toggle | Stop | Where it begins, and whether it is true there |
+|---|---|---|---|
+| `Hand` | yes | yes | `record_key` (R, `handle_shortcuts`); **Record now**, **Record show**; the actors `Person`, `Palette`, `Shortcut`. True, but for a program that moves the mouse or types |
+| `JoinedPhone` | yes | yes | `run_asked_command` with `who`: set by the server only from the phone's own key (`caller_phone`). True |
+| `Midi` | yes | yes | `handle_midi_event`: the port, and the MIDI menu's own try. A program on a virtual port is taken for a hand |
+| `CoPilotApproved` | yes | yes | `service_tools`, after the card's yes; `param.set` is not read-only, so it always asks. True |
+| `Lab` | yes | yes | `recording`, and `param` with `/record/start`. True |
+| `Setlist` | yes | yes | `play_next_show`: a setlist begins only from the panels, never from OSC, a phone, MCP or a rule. True |
+| `LiveShow` by a person | yes | yes | `follow_show`; F10, **Go live now**, **Go live anyway**, the party's sheet. True |
+| `LiveShow` by nobody, `StartUp` | no | yes | |
+| `Link`, `Osc`, `Rule`, `WallButton`, `CameraLearn`, `Mcp`, `Unsaid` | no | yes | the wall button's other actions run as `Person`, but none of them is `/record` or Go live |
+| `Companion` | no | **no** | its rights refuse all of `/record`; older than this change |
+
+A joined phone of any role that may set `/record/` (Full, Show) is `JoinedPhone`; the bare Full token is
+`Link`, in the server and again in the editor.
+
+Fixed:
+
+- A person's *Every live show* film went on when a program ended the show and took the next one live
+  within one frame. It ends now, and one that still waited is let go. Test:
+  `the_film_of_a_persons_show_ends_when_a_program_takes_the_next_live_in_the_same_frame`.
+- *This show is not being filmed* is also in the notice that stays until it is closed
+  (`Editor::problem`), beside what a start already said there. It goes when the show is filmed or over.
+  It says "nobody pressed Go live": "nobody at the computer started it" was untrue after a yes on a
+  Co-Pilot card.
+- `play_next_show` wrote *Playlist: playing* over the line about the film. The line now says for each show
+  that it is recorded, that there is no camera, or that the recording goes on.
+- A shortcut's address that presses a wall button was counted as run, and *Shortcut: Film* was written
+  over the reason. It is `TargetFailed` now. Test:
+  `a_shortcut_to_a_wall_button_starts_no_recording_and_is_not_said_to_have_run`.
+- The guide says that MIDI is taken for a hand, that later ticked shows film with nobody there, and that
+  the companion is the exception to *anybody may stop*.
+
+Not right in the text above: the phone *page* is told why a wall button did nothing (its press carries an
+action id, and the refusal comes back in the `done` event). A request without one, and a shortcut's
+address, still get 200 before the editor has run anything.
+
+Not fixed: `the-companion-may-stop-a-recording` (new, priority 2), the HTTP answers
+(`a-wall-button-can-start-a-recording`), and any program that uses the mouse or the keyboard.
+
+`command_bus.rs` is at 1000 lines; the check refuses more than 1000, so it passes.
+
+For the lane, first:
+
+    cargo test -p lumap-core recording::
+    cargo test -p lumap-session recording_doors_tests
+    cargo test -p lumap-app recording_askers_tests
+    cargo test -p lumap-app record_
+    cargo test -p lumap-app playlist
+
+Most likely not to compile: `take_back_not_filmed` in `record/show.rs` (`take_if` over an array of two
+`&mut Option<String>`), the match guard in `RemoteRole::asked`, and the `&dyn Fn(&mut Ui, &str)` closures
+in `recording_askers_tests.rs`. Then `cargo xtask docs`.

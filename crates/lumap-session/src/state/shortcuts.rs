@@ -285,7 +285,21 @@ impl Editor {
                 self.wake_from_sleep(now_s);
                 true
             }
-            ShortcutTarget::TriggerWallButton(btn_id) => self.trigger_wall_button(btn_id, now_s),
+            // Not `trigger_wall_button`, which says only that the button is there: one that did
+            // nothing (it may not start a recording) must not be answered as if it ran.
+            ShortcutTarget::TriggerWallButton(btn_id) => {
+                let buttons = self.wall_buttons_config().buttons;
+                let Some(button) = buttons.into_iter().find(|b| b.id == *btn_id) else {
+                    return false;
+                };
+                match self.execute_wall_rule_action(&button.action, now_s) {
+                    Ok(()) => true,
+                    Err(why) => {
+                        self.status = why;
+                        false
+                    }
+                }
+            }
         }
     }
 

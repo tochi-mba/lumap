@@ -380,6 +380,7 @@ impl LumapApp {
                 plan.show = name;
             }
             if self.record.start(plan, may) {
+                self.take_back_not_filmed();
                 // Lights the projectors only when no show is on and the wall is not blacked out.
                 let dark = self.editor.project.blackout;
                 if self.settings.record_flash && !self.editor.show_mode && !dark {

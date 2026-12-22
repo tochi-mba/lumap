@@ -294,6 +294,28 @@ fn a_wall_button_pressed_on_the_wall_starts_no_recording_and_says_so() {
     }
 }
 
+/// A shortcut's address that presses such a button did not run it, and the reason stays on the
+/// status line.
+#[test]
+fn a_shortcut_to_a_wall_button_starts_no_recording_and_is_not_said_to_have_run() {
+    use crate::state::shortcuts::ShortcutReject;
+    use lumap_core::shortcuts::ShortcutTarget;
+    for (address, ask) in [("/record/start", None), ("/record/stop", Some(Ask::Stop))] {
+        let mut e = Editor::new(demo_project(), None);
+        let id = wall_button(&mut e, address, &ParamValue::Bool(true));
+        let target = ShortcutTarget::TriggerWallButton(id);
+        let sc = e.create_room_shortcut("Film", &target, None).unwrap();
+        let ran = e.trigger_room_shortcut(&sc.id, &sc.secret_token, 10_000);
+        assert_eq!(e.recording_asked(), ask, "{address}");
+        if ask.is_some() {
+            assert!(ran.is_ok(), "{address}: {ran:?}");
+        } else {
+            assert_eq!(ran, Err(ShortcutReject::TargetFailed), "{address}");
+            assert_eq!(e.status, BUTTON_DOES_NOT_START, "{address}");
+        }
+    }
+}
+
 /// **Test** on a zone does what somebody in the zone does, and says what it did not do.
 #[test]
 fn a_zones_test_starts_no_recording_and_says_so_and_may_stop_one() {

@@ -22,10 +22,13 @@ the running time is in the top bar and on the show-mode screen.
   the companion, a hand sign or a zone tied to it with Camera learn, a button on the wall and a phone that only holds a
   link do not: lumap says why. A step Claude proposes waits for your yes on its card. The lab, which runs only when you
   start lumap with it, may start one; the **REC** pill shows as always. To stop a recording, a program sends
-  `/record/stop`: that is not refused for who sent it. `/record/toggle` from a program does nothing, even while one runs.
+  `/record/stop`: that is refused to nobody but the companion. `/record/toggle` from a program does nothing, even while one runs.
+- **Two things to know.** lumap takes MIDI for a hand on a controller, so a program that sends MIDI to a port lumap
+  listens to can start a recording. A setlist you started films its later ticked shows too, with nobody there: the **REC** pill
+  and the status line say so for each.
 - **Every live show means one that you took live**, with **Go live**, `F10` or **Party now**. When lumap goes live by
   itself (it started with the computer or with `--show`, or came back after a crash) or the lab takes it live, the show
-  runs and nothing is filmed. The status line says so once; press `R` to film it.
+  runs and nothing is filmed. A note at the bottom says so and stays until you close it; press `R` to film the show.
 - **Only where the projectors show.** With a scan, the film is cut to the part of the
   camera's picture where the projectors show: around the visible surfaces as the scan places
   them in the camera's view (the projectors' light alone when no surface is mapped, which
