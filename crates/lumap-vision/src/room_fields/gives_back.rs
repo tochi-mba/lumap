@@ -9,6 +9,7 @@
 use crate::correspondence::{pixel_at, ProjectorMap};
 use crate::exposure::{quantile, CLIPPED};
 use crate::image::{Gray, Rgba};
+use lumap_core::borrow_colour::colour::to_linear;
 
 #[cfg(test)]
 #[path = "gives_back_tests.rs"]
@@ -89,14 +90,7 @@ struct Spot {
 /// The light behind each of a camera's 256 numbers, 0 to 1 (the sRGB curve, which photos and
 /// webcam pictures are stored in).
 fn light_of() -> [f32; 256] {
-    std::array::from_fn(|v| {
-        let c = v as f32 / 255.0;
-        if c <= 0.040_45 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    })
+    std::array::from_fn(|v| to_linear(v as f32 / 255.0))
 }
 
 fn is_burnt(p: [u8; 4]) -> bool {
