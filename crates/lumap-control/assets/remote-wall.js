@@ -892,50 +892,6 @@
     }
   }
 
-  function installStateHooks() {
-    if (globalScope.__lumapWallStateHooked) return;
-    globalScope.__lumapWallStateHooked = true;
-    state.room_surfaces = state.room_surfaces || [];
-    state.wall_items = state.wall_items || [];
-    state.phone_pointers = state.phone_pointers || [];
-    if (typeof globalScope.applyState === 'function') {
-      const origApplyState = globalScope.applyState;
-      globalScope.applyState = function wrappedApplyState(s) {
-        state.room_surfaces = (s && s.room_surfaces) || [];
-        state.wall_items = (s && s.wall_items) || [];
-        state.phone_pointers = (s && s.phone_pointers) || [];
-        if (s && s.sketch !== undefined) state.sketch = s.sketch;
-        if (s && s.soundboard !== undefined) state.soundboard = s.soundboard;
-        if (s && s.shortcuts !== undefined) state.shortcuts = s.shortcuts;
-        if (s && s.private_inbox !== undefined) state.private_inbox = s.private_inbox;
-        if (s && s.screens !== undefined) state.screens = s.screens;
-        if (s && s.allow_phone_pointer !== undefined) state.allow_phone_pointer = s.allow_phone_pointer;
-        if (s && s.allow_remote_keyboard !== undefined) state.allow_remote_keyboard = s.allow_remote_keyboard;
-        if (s && s.auto_locked !== undefined) state.auto_locked = s.auto_locked;
-        return origApplyState.call(this, s);
-      };
-    }
-    if (typeof globalScope.applyPatch === 'function') {
-      const origApplyPatch = globalScope.applyPatch;
-      globalScope.applyPatch = function wrappedApplyPatch(patch) {
-        const set = (patch && patch.set) || {};
-        if (Object.prototype.hasOwnProperty.call(set, 'room_surfaces')) state.room_surfaces = set.room_surfaces || [];
-        if (Object.prototype.hasOwnProperty.call(set, 'wall_items')) state.wall_items = set.wall_items || [];
-        if (Object.prototype.hasOwnProperty.call(set, 'phone_pointers')) state.phone_pointers = set.phone_pointers || [];
-        if (Object.prototype.hasOwnProperty.call(set, 'sketch')) state.sketch = set.sketch;
-        if (Object.prototype.hasOwnProperty.call(set, 'soundboard')) state.soundboard = set.soundboard;
-        if (Object.prototype.hasOwnProperty.call(set, 'shortcuts')) state.shortcuts = set.shortcuts;
-        if (Object.prototype.hasOwnProperty.call(set, 'private_inbox')) state.private_inbox = set.private_inbox;
-        if (Object.prototype.hasOwnProperty.call(set, 'screens')) state.screens = set.screens;
-        if (Object.prototype.hasOwnProperty.call(set, 'allow_phone_pointer')) state.allow_phone_pointer = set.allow_phone_pointer;
-        if (Object.prototype.hasOwnProperty.call(set, 'allow_remote_keyboard')) state.allow_remote_keyboard = set.allow_remote_keyboard;
-        if (Object.prototype.hasOwnProperty.call(set, 'auto_locked')) state.auto_locked = set.auto_locked;
-        return origApplyPatch.call(this, patch);
-      };
-    }
-  }
-  installStateHooks();
-
   const api = {
     openById(id) {
       const found = wallItems().find(it => it.id === id);

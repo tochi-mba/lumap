@@ -2,6 +2,7 @@
 // not, and never sends an old tap late (remote-link.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { fire, load, settle, showState } from './harness.mjs';
 
 const refused = h => h.net.replies.set('/api/state', { status: 401, body: { error: 'authentication required' } });
@@ -200,4 +201,23 @@ test('while lumap is out of reach a blackout is tried and its release is not', a
   await holdBlackout(h);
   assert.deepEqual(h.posts(), [], 'light that comes late is as bad as a late cue');
   assert.ok(h.toasts().includes('Not sent: waiting for lumap'));
+});
+
+test('the page keeps every part of the state lumap sends it, and drops it when it is locked out', async () => {
+  const wire = fs.readFileSync(new URL('../../crates/lumap-control/src/web/wire.rs', import.meta.url), 'utf8');
+  const from = wire.indexOf('fn wire_state_inner');
+  const sent = [...wire.slice(from, wire.indexOf('\n}', from)).matchAll(/^ {8}"([a-z_]+)":/gm)].map(m => m[1]);
+  assert.ok(sent.length > 30, `found only ${sent.join(', ')}`);
+  const h = load();
+  // The dock is a page of its own (remote-dock.js).
+  const kept = h.page('Object.keys(state).join()').split(',');
+  assert.deepEqual(sent.filter(key => key !== 'dock' && !kept.includes(key)), []);
+
+  const wall = { id: 'bed', name: 'Bed wall' };
+  await h.push('state', showState({ room_surfaces: [wall] }));
+  assert.equal(h.page('state.room_surfaces.length'), 1);
+  await h.push('patch', { set: { room_surfaces: [wall, { id: 'door', name: 'Door' }] } });
+  assert.equal(h.page('state.room_surfaces.length'), 2);
+  h.page('forgetState()');
+  assert.equal(h.page('state.room_surfaces.length'), 0);
 });
