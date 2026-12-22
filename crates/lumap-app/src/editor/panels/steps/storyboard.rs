@@ -8,7 +8,9 @@ use crate::editor::panels::steps::cue_menu;
 use crate::editor::panels::{draft_field, Actions, PanelState};
 use crate::editor::Editor;
 use crate::theme::icons::{paint_icon, Icon};
-use crate::theme::{interactive_pill, named, pill_tone, primary_button_wide, PillTone, TARGET};
+use crate::theme::{
+    interactive_pill, more, named, pill_tone, primary_button_wide, PillTone, TARGET,
+};
 use eframe::egui::{self, Color32, Key, Pos2, Rect, RichText, Sense, Stroke};
 use lumap_core::autoshow::is_made;
 use lumap_core::cues::{part_after, start_times, Cue};
@@ -430,6 +432,7 @@ fn card_title_row(
             }
             if !c.locked {
                 r.context_menu(|ui| cue_menu::cue(ui, editor, c.i, c.now));
+                cue_menu::move_keys(ui, editor, &r, c.i);
             }
         }
     });
@@ -602,6 +605,7 @@ fn card_actions_row(ui: &mut egui::Ui, editor: &mut Editor, c: &CardInfo<'_>) {
         {
             editor.delete_cue(c.i);
         }
+        more(ui, c.name, |ui| cue_menu::cue(ui, editor, c.i, c.now));
     });
 }
 

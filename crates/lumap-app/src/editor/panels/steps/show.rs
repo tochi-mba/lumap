@@ -473,6 +473,7 @@ fn card(
                 }
                 if !locked {
                     r.context_menu(|ui| super::cue_menu::cue(ui, editor, i, now));
+                    super::cue_menu::move_keys(ui, editor, &r, i);
                 }
                 if row.hits > 0 && !state.show_hits {
                     hits_toggle(ui, state, row, &cue_id, &name);
@@ -528,6 +529,12 @@ fn card(
                             editor.cue_go(i, now);
                         }
                     });
+                    // On the cue in hand, as in the list of surfaces.
+                    if selected && !locked {
+                        crate::theme::more(ui, &name, |ui| {
+                            super::cue_menu::cue(ui, editor, i, now);
+                        });
+                    }
                     if current {
                         crate::theme::pill_tone(ui, "live", crate::theme::PillTone::Signal);
                     }

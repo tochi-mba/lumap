@@ -311,6 +311,7 @@ mod hand_over_tests;
 mod hand_tests;
 mod handle_drag_tests;
 mod journey_tests;
+mod keyboard_tests;
 mod lab_batch3_tests;
 mod lab_guard_tests;
 mod lab_pill_tests;

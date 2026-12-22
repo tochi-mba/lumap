@@ -1,50 +1,44 @@
 ---
 id: focus-you-can-see-and-menus-without-a-mouse
-title: Keyboard: focus shows on bright and danger buttons, and nothing needs a right-click or a drag
+title: Keyboard: a More button for the menus that still need a right-click, Shift+F10, clearer borders and no text under 12 pt
 status: open
 priority: 2
 area: ui
-files: [crates/lumap-app/src/theme/primitives.rs, crates/lumap-app/src/theme/switches.rs, crates/lumap-app/src/editor/canvas.rs, crates/lumap-app/src/editor/panels/steps/storyboard.rs, crates/lumap-app/src/editor/panels/steps/cue_menu.rs]
+files: [crates/lumap-app/src/theme.rs, crates/lumap-app/src/theme/focus.rs, crates/lumap-app/src/theme/switches.rs, crates/lumap-app/src/editor/shortcuts.rs, crates/lumap-app/src/editor/panels/steps/storyboard.rs]
 depends: []
 added: 2026-12-22
 ---
-Audit 2026-12-22 (words and accessibility), read from the code, not run. primary_button, danger_button and pills override fill and stroke (theme/primitives.rs 89-90, 126-127), so a focused 'Delete for good' looks unfocused. Cue reordering is a 10 pt drag grip or a right-click menu (steps/storyboard.rs 626, steps/show.rs 316); about a dozen other menus are right-click only (theme::more is used in three places); the canvas has no accessible name (editor/canvas.rs 426). Control borders (LINE) are 1.36:1 against the panel; eighteen painted labels are 9 to 10.5 pt. Done: a focus ring on every branded widget; every context menu also opens from a 'more' button and the menu key; Alt+Up/Down move a cue; the canvas is named; borders reach 3:1; no text under 12 pt.
+From the audit of 2026-12-22 (words and accessibility). Written first, and still to be proved
+(docs/plans/untested/focus-you-can-see-and-menus-without-a-mouse.md): the focus ring on every
+widget (`theme/focus.rs`), the menu key for every right-click menu, Alt+Up and Alt+Down on a cue,
+the "..." of a cue in both views of Perform, and the canvas with a name and its handles under Tab.
 
-Added 2026-12-22 (to-do review).
+What is left, each a change of its own:
 
-Where it lives (seen by grep): `primary_button` and `danger_button` in
-`crates/lumap-app/src/theme/primitives.rs`; `more(ui, what, menu)` in
-`crates/lumap-app/src/theme/switches.rs`; `LINE` in `theme.rs`; "Move up" and "Move down"
-(`MOVE_UP`, `MOVE_DOWN`) in `crates/lumap-app/src/editor/panels/steps/cue_menu.rs`; the canvas in `crates/lumap-app/src/editor/canvas.rs`
-(no `widget_info` found by grep there); accessibility tests in `crates/lumap-app/src/editor/ui_tests/a11y_tests.rs`
-and `every_control_tests.rs`.
+1. "More" buttons. These menus open with a right-click or the menu key only, with nothing on
+   screen that says so: the parameter menus (`param_menu.rs`, `param_menu/colour.rs`), scan spots
+   and the finished scan's picture (`scan/spots.rs`, `scan/done.rs`), the empty cue list, songs
+   (`soundtrack.rs`), the setlist (`playlist.rs`), MIDI rows (`midi.rs`), camera zones
+   (`watch.rs`), rules (`rule_menu.rs`), lamps (`lamp_menu.rs`), the controller card
+   (`controller_menu.rs`), the companion (`companion_menu.rs`), masks and pins
+   (`mask_pin_menu.rs`), projector and camera cards (`rig_menus.rs`), ambient pieces
+   (`ambient/piece_menu.rs`), the canvas, the stage and Wall Sim. Use `theme::more`, named "More
+   for <thing>", with the same items. Some already have a button of another kind beside them:
+   look before adding one. Done: a test walks every place with a menu and finds the button.
+2. Shift+F10 as the second menu key. `F10` is read in `shortcuts.rs`, where an extra Shift is
+   ignored, so Shift+F10 with nothing focused opens the check before going live. That has to be
+   told apart there first; then `theme/focus.rs` takes Shift+F10 where it takes `Key::Menu`.
+3. The menu key for a chosen canvas handle. Choosing a handle takes the keyboard from the
+   canvas, so the key opens nothing then; it should open that corner's own menu.
+4. Borders and small text. `LINE` is 1.36 to 1 against the panel and has to reach 3 to 1 where it
+   is the edge of a control (a hairline between sections need not); eighteen painted labels are 9
+   to 10.5 pt and have to be 12. Both change every screenshot: rerun the ignored
+   `render_doc_screenshots` test and commit the pictures. A test for each beside `theme/tests.rs`.
+5. `handle_keyboard_nav` in `storyboard.rs` never does anything, read from the code: it gives up
+   whenever something has the keyboard, and then asks for a card that has it, by an id no card
+   has. Mend it (Up and Down go from card to card, Enter plays) or take it out.
 
-UI/UX (this task is one):
-- A focused button looks focused whatever its colour: a 2 px ring in the text colour with a
-  gap, the same on plain, primary, danger and pill widgets. Never signalled by colour change
-  alone.
-- Everything a right-click offers is also behind a small "More" button (`theme::more`, with
-  the accessible name "More for <thing>") and opens with the menu key and Shift+F10 when the
-  thing has the focus.
-- A cue moves with Alt+Up and Alt+Down; the status line says "Moved Cue 3 up", and it is one
-  undo step. The drag grip stays for the mouse.
-- The canvas has the accessible name "Canvas" and a description that says how to use it
-  without a mouse ("Tab moves between handles. Arrows move the selected one.").
-- Borders of controls reach 3 to 1 against the panel; no text is under 12 pt.
-- Changing `LINE` changes every screenshot: rerun the ignored `render_doc_screenshots` test
-  and commit the pictures. New keys go in the shortcut list the guide is made from.
-  `CHANGELOG.md` line.
-
-Done looks like, added: a UI test tabs to "Delete for good" (or any danger button) and
-compares its picture focused and unfocused; a test walks every place with a context menu and
-finds a "More" button with the same items; a test presses Alt+Down on a cue and reads the
-order; a contrast test for `LINE` and the smallest text size (beside `theme/tests.rs`).
-
-Split when taken:
-1. The focus ring on the branded widgets.
-2. "More" buttons and the menu key for every context menu; Alt+Up/Down for cues; the canvas
-   named.
-3. Border contrast and the 12 pt floor, with the pictures redone.
+Colours: Signal and live only (D8). The ring is in the text colour.
 
 ## Docs & ADRs to update
 
@@ -52,3 +46,5 @@ Split when taken:
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a04eb599aefed3a1e): Written 2026-12-22, not built or run: see docs/plans/untested/focus-you-can-see-and-menus-without-a-mouse.md

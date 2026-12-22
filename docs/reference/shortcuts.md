@@ -21,6 +21,7 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 | `M` | Ambient sound on and off |
 | `R` | Record the show (twice to stop when live) |
 | `E` | Big moment now: every room effect on the wall |
+| `Menu key` | Open the right-click menu of the button or row that has the keyboard |
 | `?` / `F1` | This list |
 
 ## Rig
@@ -56,6 +57,7 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 | Key | What it does |
 |---|---|
 | `Space` | GO: fade to the next cue |
+| `Alt+Up` / `Alt+Down` | Move the cue whose name has the keyboard up / down the list |
 | `F10` | Check the show and go live (again: go live) |
 | `Ctrl+Shift+M` | Open or close Wall Sim, the simulated wall |
 | `Escape` twice | Leave show mode |
