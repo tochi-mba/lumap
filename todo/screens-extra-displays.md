@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: rig
 files: [crates/lumap-session/src/displays.rs, crates/lumap-app/src/editor/displays.rs, crates/lumap-session/src/state/readiness.rs, crates/lumap-app/src/editor/panels/steps/setup.rs, crates/lumap-app/src/editor/canvas.rs, docs/rig/projectors.md, docs/plans/screens-on-surfaces.md]
-depends: [screens-behind-the-picture, projector-opens-on-the-right-display]
+depends: [screens-behind-the-picture]
 added: 2026-12-15
 ---
 

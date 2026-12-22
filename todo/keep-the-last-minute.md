@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: record
 files: [crates/lumap-app/src/editor/record/app.rs, crates/lumap-app/src/editor/shortcuts.rs, crates/lumap-sources/src/recorder/takes.rs]
-depends: [takes-shelf, recording-tells-the-truth]
+depends: [takes-shelf]
 added: 2026-12-15
 ---
 

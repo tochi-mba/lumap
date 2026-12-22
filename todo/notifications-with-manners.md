@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-session/src/state/notify.rs, crates/lumap-sources/src/live_input/notices.rs, crates/lumap-session/src/settings.rs]
-depends: [night-gate-and-quiet-hours]
+depends: []
 added: 2026-12-15
 ---
 

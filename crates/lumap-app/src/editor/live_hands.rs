@@ -307,10 +307,14 @@ impl LumapApp {
             .iter()
             .flat_map(|w| self.camera.users_of(w.device))
             .collect::<Vec<_>>();
+        // A Test shot holds a camera before any recording has begun.
+        let films = watched
+            .as_ref()
+            .is_some_and(|w| lumap_session::film_camera::holds(w.device));
         let leave = leave_alone(
             self.settings.set_camera_for_hands,
             self.optical_scan_active(),
-            self.record.wants_camera(),
+            self.record.wants_camera() || films,
             users,
         );
         let hub = &self.camera;
