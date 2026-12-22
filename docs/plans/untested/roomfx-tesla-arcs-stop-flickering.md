@@ -120,3 +120,9 @@ gets to its last line, and what it puts back is the copy it took. Run
 `room_fx_sheets` commands above for the pictures.
 
 `room.rs` is at 999 of 1000 lines.
+
+With `worktree-agent-acd4528e44497b3b2` (room-effect clocks): the writer's commit alone conflicted in
+`light_fx.rs` (the `Drive` literal) and `light_kit.rs` (the field, its default and beside `step`). Both
+branches now add the same `real_dt` lines and `git merge-tree` reports no conflict. After merging both,
+`Drive::real_step` can become `self.step().min(self.people_step())`, and `RoomArcs::watch` should take
+`drive.people_step()`, since a hand moves in real time.
