@@ -584,7 +584,7 @@ impl Editor {
         format!(", {line}")
     }
 
-    /// Plays `clip` at its place on the wall, as [`Self::play_surface_clip_anyway`] does, unless
+    /// Plays `clip` at its place on the wall, as `play_surface_clip_anyway` does, unless
     /// the room is kept silent.
     pub fn play_surface_clip(
         &mut self,

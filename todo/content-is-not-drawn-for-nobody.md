@@ -4,7 +4,7 @@ title: Pictures for a projector whose window is closed are not drawn
 status: open
 priority: 3
 area: render
-files: [crates/lumap-session/src/editor_ops.rs]
+files: [crates/lumap-session/src/state/editor_ops.rs]
 depends: []
 added: 2026-12-22
 ---

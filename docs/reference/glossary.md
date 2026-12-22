@@ -35,9 +35,9 @@ More about it: [The window](../get-started/window.md#rig).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [Projectors and displays](../rig/projectors.md), [Projector colour](../rig/colour.md), [Edge blending](../rig/edge-blending.md), [The camera](../rig/camera.md), [Check that a camera sees the wall](../rig/camera-check.md).
 
 <details>
-<summary>and 19 more</summary>
+<summary>and 20 more</summary>
 
-[Several cameras](../rig/several-cameras.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Wi-Fi cameras](../rig/action-camera.md), [Scan the room](../rig/scan.md), [The Calibration Studio](../rig/calibration-studio.md), [Check the alignment](../rig/alignment.md), [The canvas](../design/canvas.md), [The content library](../design/library.md), [The camera as content](../design/camera-as-content.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Zones and gestures](../interactive/zones-and-gestures.md), [Paint and grab with your hand](../interactive/hands.md), [Looks right from the audience's seat](../interactive/audience-view.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md).
+[Several cameras](../rig/several-cameras.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Wi-Fi cameras](../rig/action-camera.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [The Calibration Studio](../rig/calibration-studio.md), [Check the alignment](../rig/alignment.md), [The canvas](../design/canvas.md), [The content library](../design/library.md), [The camera as content](../design/camera-as-content.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Zones and gestures](../interactive/zones-and-gestures.md), [Paint and grab with your hand](../interactive/hands.md), [Looks right from the audience's seat](../interactive/audience-view.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -3113,12 +3113,12 @@ A page on your phone that runs the show. Scan the code in Perform's Control tab 
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [The camera](../rig/camera.md), [Check the alignment](../rig/alignment.md), [The content library](../design/library.md), [Widgets](../design/widgets.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [The camera](../rig/camera.md), [Wi-Fi cameras](../rig/action-camera.md), [Check the alignment](../rig/alignment.md), [The content library](../design/library.md).
 
 <details>
-<summary>and 28 more</summary>
+<summary>and 29 more</summary>
 
-[Room and studio widgets](../design/room-widgets.md), [Style packs](../design/style-packs.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [Notifications on the wall](../ambient/notifications.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [AI Companion](../interactive/companion.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The Perform console](../perform/console.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [TouchDesigner, step by step](../developers/touchdesigner.md), [The companion API](../developers/companion.md), [MCP](../developers/mcp.md).
+[Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Style packs](../design/style-packs.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [Notifications on the wall](../ambient/notifications.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [AI Companion](../interactive/companion.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The Perform console](../perform/console.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [TouchDesigner, step by step](../developers/touchdesigner.md), [The companion API](../developers/companion.md), [MCP](../developers/mcp.md).
 
 </details>
 
@@ -3874,7 +3874,7 @@ Checks what is stopping the picture without a camera, or lets you pick what you 
 
 More about it: [Scan the room](../rig/scan.md#it-looks-wrong).
 
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [How a scan works](../rig/scan-details.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## Perform
 

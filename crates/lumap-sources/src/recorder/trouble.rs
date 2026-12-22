@@ -1,7 +1,7 @@
 //! What is wrong with a film while it is being made.
 //!
 //! A film that plays is not yet a film of the show: the camera may repeat one picture, send none
-//! of the room, send too few, or look at something other than the wall. [`Watch`] looks at what
+//! of the room, send too few, or look at something other than the wall. `Watch` looks at what
 //! each slot of the film is filled with, says what is wrong now, so that whoever records hears of
 //! it while it can still be put right, and keeps a [`Mark`] for each time and place.
 //!
@@ -145,6 +145,7 @@ pub fn said(marks: &[Mark], trouble: Trouble) -> Option<String> {
 
 /// What the writer knows of the camera in one round.
 #[derive(Debug, Clone, Copy, Default)]
+#[allow(clippy::struct_excessive_bools)] // four things that are each true or not
 pub(super) struct Seen {
     /// There is no stream to film.
     pub gone: bool,
@@ -336,6 +337,7 @@ mod tests {
         }
     }
 
+    #[allow(clippy::unnecessary_wraps)] // the shape `run` asks for
     fn moving(slot: u64) -> Option<u8> {
         Some(60 + (slot % 100) as u8)
     }

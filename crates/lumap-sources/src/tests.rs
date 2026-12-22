@@ -731,7 +731,7 @@ fn another_room_light_draws_only_what_it_changes_again() {
     set.poll();
     let wall = Arc::clone(set.frame("wall").unwrap());
     assert!(set.frame("quote").is_some());
-    set.set_room_light(Some(crate::room_light::LightAdaptation::for_luma(0.9)));
+    set.set_room_light(Some(room_light::LightAdaptation::for_luma(0.9)));
     assert!(Arc::ptr_eq(&wall, set.frame("wall").unwrap()));
     assert!(set.frame("quote").is_none(), "drawn again at the next poll");
 }

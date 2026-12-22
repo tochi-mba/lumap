@@ -127,6 +127,7 @@ impl Blocked {
 
 /// What the panels show of the recorder.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // each says one thing of the recorder
 pub struct View {
     /// What it is doing.
     pub phase: Phase,

@@ -481,7 +481,11 @@ or <strong>Rotate right</strong> (and <strong>Mirror</strong> if needed). See <a
 <ol>
 <li><strong>Password prompt (<code>Needs the Wi-Fi password printed on the camera</code>):</strong> Some camera hotspots (<code>ZC_M11_*</code> and similar body cameras) require WPA2 authentication. Click <strong>Use 12345678</strong> (the most common printed default) or type the password printed on the camera, then click <strong>Connect</strong>.</li>
 <li><strong><code>Camera didn't expose a standard stream</code> (for example port 8899):</strong> Many budget Wi-Fi cameras use a proprietary encrypted mobile-app protocol instead of standard RTSP or MJPEG. Click <strong>Copy probe report</strong> to save the port details, try <strong>Enter custom RTSP/HTTP URL manually</strong> if you know the camera's URL, plug the camera in over USB PC-Cam/Webcam mode if supported, or use your phone via <strong>Use my phone</strong>.</li>
-<li><strong>ONVIF or RTSP login (<code>Camera asked for a username and password</code>):</strong> Open the <strong>Network camera / URL</strong> tab under <strong>Wi-Fi cameras</strong> (or <strong>Edit / Re-test</strong> on the camera's row) and enter the session-only <strong>Username</strong> and <strong>Password</strong>.</li>
+<li><strong>ONVIF or RTSP login (<code>Camera asked for a username and password</code>):</strong> Open the <strong>Network camera / URL</strong> tab under <strong>Wi-Fi cameras</strong> (or <strong>Edit / Re-test</strong> on the camera's row) and enter the <strong>Username</strong> and <strong>Password</strong>. Tick <strong>Remember it on this computer</strong> to type it only once.<ul>
+<li>The row says <em>needs its password</em> when the camera did not take the one lumap has. lumap does not send it again by itself: type the right one and press <strong>Use this password</strong>.</li>
+<li>When this computer's password store did not give lumap the password, sign in to the computer as the person who saved it, then press the retry button on the camera's row, or type the password again. See <a href="../rig/action-camera.html#the-password-of-a-network-camera">the password of a network camera</a>.</li>
+</ul>
+</li>
 <li><strong>Offline after setup:</strong> Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi. See <a href="../rig/action-camera.html">Wi-Fi cameras</a>.</li>
 </ol>
 <h2 id="control">Control <a class="heading-link" href="#control" aria-label="Link to: Control"><span aria-hidden="true">#</span></a></h2>

@@ -182,6 +182,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#camera-hotspot-wi-fi">Camera hotspot (Wi-Fi)</a></li>
           <li class="level-2"><a href="#network-camera--url">Network camera / URL</a></li>
+          <li class="level-2"><a href="#the-password-of-a-network-camera">The password of a network camera</a></li>
           <li class="level-2"><a href="#action-cameras-over-wi-fi">Action cameras over Wi-Fi</a></li>
           <li class="level-3"><a href="#what-this-camera-is-like">What this camera is like</a></li>
         </ul>
@@ -207,8 +208,36 @@
 <h2 id="network-camera--url">Network camera / URL <a class="heading-link" href="#network-camera--url" aria-label="Link to: Network camera / URL"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li><strong>Find cameras on this network:</strong> Runs ONVIF discovery on your LAN and lists cameras with <strong>Use this</strong> and <strong>Test</strong> buttons. It only follows addresses on the networks this computer is on, asks at most 16 cameras for their stream within about five seconds, and never sends a password.</li>
-<li><strong>Manual URL &amp; credentials:</strong> Enter a <strong>Stream URL</strong> (<code>rtsp://...</code> or <code>http://...</code>), choose a <strong>Protocol</strong> (<em>Auto</em>, <em>RTSP</em>, <em>HTTP MJPEG</em>, <em>JPEG Snapshot</em>, <em>Novatek RTSP</em>, <em>Viidure RTSP</em>, <em>Generalplus ActionCam</em>), optional <strong>Username</strong> and <strong>Password</strong> (kept in memory for this session only, never saved), and an optional <strong>Wi-Fi adapter</strong> bind. lumap sends the password only to the camera's own address: a wake-up address in a show file that points at another computer is called without it, an address written in a way two programs could read as two different computers (a <code>#</code> or a second <code>@</code> before the path, a backslash or a space in the address, or an <a class="term" data-term="ip-address" href="../perform/control.html#osc">IP address</a> written as one long number) is refused, and lumap's own picture readers do not follow a camera that sends them on to another address. An <code>https://</code> or RTSP stream is decoded by <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>, which is given the password in the address; if that camera sends ffmpeg on to another address, what ffmpeg does with it is up to ffmpeg.</li>
+<li><strong>Manual URL &amp; credentials:</strong> Enter a <strong>Stream URL</strong> (<code>rtsp://...</code> or <code>http://...</code>), choose a <strong>Protocol</strong> (<em>Auto</em>, <em>RTSP</em>, <em>HTTP MJPEG</em>, <em>JPEG Snapshot</em>, <em>Novatek RTSP</em>, <em>Viidure RTSP</em>, <em>Generalplus ActionCam</em>), optional <strong>Username</strong> and <strong>Password</strong> (kept until lumap closes, or <a href="#the-password-of-a-network-camera">remembered</a>), and an optional <strong>Wi-Fi adapter</strong> bind. lumap sends the password only to the camera's own address: a wake-up address in a show file that points at another computer is called without it, an address written in a way two programs could read as two different computers (a <code>#</code> or a second <code>@</code> before the path, a backslash or a space in the address, or an <a class="term" data-term="ip-address" href="../perform/control.html#osc">IP address</a> written as one long number) is refused, and lumap's own picture readers do not follow a camera that sends them on to another address. An <code>https://</code> or RTSP stream is decoded by <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>, which is given the password in the address. Before that, lumap asks an <code>rtsp://</code> camera without the password whether it sends callers on to another address, and does not open one that does. A camera that only does so after it has the password, and an <code>https://</code> or <code>rtsps://</code> one, is not caught by this.</li>
 <li>Use <strong>Auto-probe IP</strong> or <strong>Test stream</strong> to verify a 1-frame preview before clicking <strong>Add camera</strong>.</li>
+</ul>
+<h2 id="the-password-of-a-network-camera">The password of a network camera <a class="heading-link" href="#the-password-of-a-network-camera" aria-label="Link to: The password of a network camera"><span aria-hidden="true">#</span></a></h2>
+<p>Type it once and tick <strong>Remember it on this computer</strong>. The camera then opens by itself the next
+time lumap starts, in a room that starts with the computer too. The tick is off at first, because
+the computer may not be only yours. Without it, lumap has the password until it closes.</p>
+<ul>
+<li><strong>Where it is kept:</strong> in the computer's own password store: Credential Manager on Windows, the
+Keychain on a Mac, the Secret Service on Linux. It is never in the show, a settings file, a log
+or the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>. <code>this-computer.toml</code> in the settings folder lists only the addresses that
+have one.</li>
+<li><strong>Where it is sent:</strong> to the one address it was typed for (<code>rtsp</code> or <code>http</code>, the computer and
+the port), and only after somebody here
+<a href="camera.html#a-camera-at-an-address-waits-for-your-yes">said yes to that address</a>. Cameras at the
+same address, such as those of one recorder, share it.</li>
+<li><strong>When the camera refuses it:</strong> lumap sends it once and stops, because many cameras lock after a
+few wrong ones. The camera's row says <em>needs its password</em> and has the boxes to type it again,
+with <strong>Use this password</strong>. <strong>Try it again</strong> sends the same one once more, for a camera that was
+only starting. Both work during a show.</li>
+<li><strong>When the store does not take it:</strong> lumap says so, and the password works until lumap closes.</li>
+<li><strong>To take it back:</strong> press <strong>Forget password</strong> on the camera's row. Taking a camera off the list
+keeps its password, so that undo brings back a camera that works; the addresses still
+remembered are under the list of cameras, each with <strong>Forget password</strong>. Undo never brings back
+a forgotten password. During a show, forgetting waits until the show is over. A picture that
+runs goes on until the camera is opened again.</li>
+<li><strong>What it does not do:</strong> an address is only an address. On another network, another device may
+answer at it, and an <code>http://</code> camera is told the password unencrypted. While an <code>rtsp://</code> or
+<code>https://</code> picture runs, other programs you run on this computer can read the password from
+<a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a>'s command line.</li>
 </ul>
 <h2 id="action-cameras-over-wi-fi">Action cameras over Wi-Fi <a class="heading-link" href="#action-cameras-over-wi-fi" aria-label="Link to: Action cameras over Wi-Fi"><span aria-hidden="true">#</span></a></h2>
 <p>A Generalplus / Sightline action camera (<code>ActionCam_*</code>, <code>Sightline_*</code>) makes its own Wi-Fi network and answers at <code>192.168.100.1</code>. Because two such cameras answer at the same address, connect them on separate Wi-Fi adapters; lumap binds each stream to its <code>adapter</code> (<code>adapter</code> in the show file). If both cameras give their adapters the exact same IPv4 address and gateway, lumap tells you so instead of showing the wrong camera: disconnect one adapter and connect it again, or give it an address of its own in Windows.</p>
@@ -234,7 +263,7 @@
             <a class="prev" rel="prev" href="beam-dimming.html"><span>Previous</span>When somebody stands in the beam</a>
             <a class="next" rel="next" href="scan.html"><span>Next</span>Scan the room</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/action-camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Wi-Fi%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Faction-camera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/action-camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Wi-Fi%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Faction-camera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

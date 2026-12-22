@@ -252,7 +252,7 @@ impl Editor {
         self.edit_night_mode_as(commit, "Edit evening wind-down", f)
     }
 
-    pub(super) fn edit_night_mode_as(
+    pub(in crate::state) fn edit_night_mode_as(
         &mut self,
         commit: bool,
         label: &str,
@@ -728,7 +728,7 @@ impl Editor {
     /// A built-in game nobody has paused with input in the last [`GAME_PLAYED_SECS`], or,
     /// live, a Spout game on the wall (lumap cannot see who plays one). A game left on with
     /// nobody playing is not a show.
-    pub(super) fn game_is_being_played(&self) -> bool {
+    pub(in crate::state) fn game_is_being_played(&self) -> bool {
         let played = self.builtin_game_active()
             && !self.game.paused
             && self

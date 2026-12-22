@@ -40,7 +40,7 @@ impl CameraHub {
         let Some(w) = self.wanted.iter_mut().find(|w| w.camera.device() == device) else {
             return false;
         };
-        if !w.camera.stream().is_some_and(|s| s.error().is_none()) {
+        if w.camera.stream().is_none_or(|s| s.error().is_some()) {
             return false;
         }
         w.camera.stop(RESIZED);

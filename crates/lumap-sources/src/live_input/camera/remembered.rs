@@ -425,7 +425,7 @@ pub fn try_password_again(scope: u64, device: &str) {
 pub fn ask_store_again(scope: u64, device: &str) {
     let places = places_of(scope, device);
     with(scope, |k| {
-        k.silent.retain(|place, _| !places.contains(place))
+        k.silent.retain(|place, _| !places.contains(place));
     });
 }
 
