@@ -61,9 +61,6 @@ impl GeneratorKind {
             Self::Scan | Self::Wireframe => 0.6,
             // It crosses four fifths of a cell of its noise a second: a hill and a dip are two.
             Self::Noise => 0.4,
-            // Each flame sways about once in four seconds and its edge passes a place twice.
-            // Held at speed 2, no place on one brightens more than three times a second.
-            Self::FlameOrgan => 1.5,
             // The fastest wave in each goes two radians a second.
             Self::Plasma | Self::GridPulse => 2.0 / TURN,
             _ => return None,

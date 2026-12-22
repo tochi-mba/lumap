@@ -53,26 +53,29 @@ fn how_many(c: &Canvas) -> usize {
 }
 
 /// How far up flame `k` burns at time `t` when nothing tells it to: nothing for most of its
-/// turn, then a lick to a height of its own. It eases up and down over more than two seconds
-/// and is a pilot light again at both ends of its turn, so nothing jumps from one to the next.
+/// turn, then a lick to a height of its own. It takes five seconds up and five down and is a
+/// pilot light again at both ends of its turn, so nothing jumps from one to the next. At speed
+/// 10, the fastest there is, that is half a second up, and never twice in a second.
 fn lick(k: usize, t: f64) -> f64 {
     let k = k as i64;
-    let span = 10.0 + 6.0 * hash(k, 61, 1);
+    let span = 14.0 + 6.0 * hash(k, 61, 1);
     let turn = t / span + hash(k, 67, 2);
     let nth = turn.floor();
     let into = (turn - nth) * span;
     let height = 0.4 + 0.6 * hash(k, 71, nth as i64);
-    smoothstep(0.0, 2.4, into) * smoothstep(6.4, 3.2, into) * height
+    smoothstep(0.0, 5.0, into) * smoothstep(10.0, 5.0, into) * height
 }
 
 /// Flame `k` of `n` at time `t`, burning `up` (0 its pilot light, 1 as tall as it goes).
 ///
-/// Everything about it that moves by itself turns with one slow sway of its own, 1.2 to 1.7
-/// radians a second, so a place on its edge brightens at most twice in a sway.
+/// Everything about it that moves by itself turns with one slow sway of its own, 0.3 to 0.4
+/// radians a second, so a place on its edge brightens at most twice in a sway. That is what
+/// keeps it from flashing: at speed 10, the fastest there is, a sway still takes more than a
+/// second and a half. Make it no faster and no wider without counting again (the last test).
 fn flame(k: usize, n: usize, t: f64, up: f64, c: &Canvas) -> Flame {
     let cell = c.ax / n as f64;
     let id = k as i64;
-    let sway = TAU * hash(id, 73, 3) + t * (1.2 + 0.5 * hash(id, 79, 4));
+    let sway = TAU * hash(id, 73, 3) + t * (0.3 + 0.1 * hash(id, 79, 4));
     let grown = up.clamp(0.0, 1.0);
     let pilot = (0.7 * cell).min(0.3 * c.ay);
     let most = (7.0 * cell).min(0.9 * c.ay);
@@ -81,8 +84,8 @@ fn flame(k: usize, n: usize, t: f64, up: f64, c: &Canvas) -> Flame {
         x: (k as f64 + 0.5) * cell - 0.5 * c.ax,
         tall: pilot + (most - pilot) * grown * (0.94 + 0.06 * sway.sin()),
         wide: cell * (0.24 + 0.12 * grown),
-        lean: 0.22 * stir * sway.sin(),
-        curl: 0.07 * stir,
+        lean: 0.12 * stir * sway.sin(),
+        curl: 0.04 * stir,
         sway,
         grown,
     }
@@ -276,15 +279,15 @@ mod tests {
 
     #[test]
     fn a_flame_licks_up_and_sinks_slowly_and_the_same_moment_is_the_same_picture() {
-        // At the fastest the look runs, two seconds of its time a second, sixty frames a second.
-        let step = 2.0 / 60.0;
+        // At the fastest the look runs, ten seconds of its time a second, sixty frames a second.
+        let step = 10.0 / 60.0;
         let mut highest = 0.0_f64;
         for k in 0..16 {
             for i in 0..3000 {
                 let t = f64::from(i) * step;
                 let (now, next) = (lick(k, t), lick(k, t + step));
                 assert!((0.0..=1.0).contains(&now));
-                assert!((next - now).abs() < 0.03, "flame {k} jumps at {t} s");
+                assert!((next - now).abs() < 0.06, "flame {k} jumps at {t} s");
                 highest = highest.max(now);
             }
         }
@@ -321,7 +324,7 @@ mod tests {
     }
 
     /// The most times any one pixel brightens by a tenth of full light or more within a second,
-    /// over ten seconds of the pictures `draw` gives, thirty a second.
+    /// over twenty seconds of the pictures `draw` gives, thirty a second.
     fn most_rises(mut draw: impl FnMut(f64) -> Frame) -> usize {
         let first = draw(0.0);
         // For each pixel: its last dip or peak, whether it is on its way up, and its rises.
@@ -330,7 +333,7 @@ mod tests {
             .chunks_exact(4)
             .map(|p| (light(p), false, Vec::new()))
             .collect();
-        for i in 1..300_u32 {
+        for i in 1..600_u32 {
             let f = draw(f64::from(i) / 30.0);
             for (p, (turned, rising, rises)) in f.rgba.chunks_exact(4).zip(&mut seen) {
                 let v = light(p);
@@ -350,7 +353,7 @@ mod tests {
         }
         seen.iter()
             .flat_map(|(_, _, rises)| {
-                rises.iter().map(|from| {
+                rises.iter().map(move |from| {
                     rises
                         .iter()
                         .filter(|i| (*from..from + 30).contains(i))
@@ -362,16 +365,18 @@ mod tests {
     }
 
     #[test]
-    fn no_place_on_a_flame_brightens_more_than_three_times_a_second_at_any_speed() {
-        assert_eq!(KIND.fastest_safe_speed(), 2.0);
+    fn no_place_on_a_flame_brightens_more_than_twice_a_second_at_any_speed() {
+        // It needs no holding back: this is the fastest any address may run it.
+        assert_eq!(KIND.fastest_safe_speed(), 10.0);
         for (w, h) in [(150, 36), (64, 64), (40, 90)] {
             let mut g = GeneratorSource::new(KIND, 10.0, WHITE);
             g.size = (w, h);
             let n = most_rises(|t| (*g.frame(t).unwrap()).clone());
-            assert!(n <= 3, "{n} times a second at {w}x{h}");
+            // Three is the limit; the look keeps one below it.
+            assert!((1..=2).contains(&n), "{n} times a second at {w}x{h}");
         }
-        // Run as fast as it is set it would, so the count above sees what it is for.
-        let n = most_rises(|t| render_sized(KIND, t * 10.0, WHITE, 150, 36));
-        assert!(n > 3, "{n} times a second at speed 10, not held");
+        // Four times faster than it can be run it would flash, so the count sees what it is for.
+        let n = most_rises(|t| render_sized(KIND, t * 40.0, WHITE, 150, 36));
+        assert!(n > 3, "{n} times a second at speed 40");
     }
 }
