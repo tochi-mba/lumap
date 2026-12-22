@@ -9,7 +9,6 @@ use eframe::egui::{self, RichText};
 use lumap_core::project::Surface;
 use lumap_core::warp::{BezierMesh, WarpKind};
 pub use lumap_session::fit_surfaces::Fit;
-use lumap_session::fit_surfaces::REACH;
 
 /// The menu that fits a four-corner surface to what the scan saw.
 pub const FIT_MENU: &str = "Fit to scan";
@@ -30,7 +29,7 @@ pub const FIT_ITEMS: [(Fit, &str, &str); 4] = [
     (
         Fit::SnapToEdges,
         "Snap to edges",
-        "Pull each side of this surface onto the strongest edge near it in the scan",
+        "Move each side to its edge in the scan's photo. A side stays where the photo does not tell",
     ),
     (
         Fit::MakeLevel,
@@ -202,8 +201,8 @@ fn fit_to_scan(
     };
     match fit {
         Fit::SnapToEdges => {
-            if let Err(why) = editor.snap_surface_to_edges(id, REACH) {
-                state.error = Some(why);
+            if let Err(why) = editor.snap_surface_to_edges(id, None) {
+                editor.problem(why);
             }
         }
         Fit::MakeLevel => {

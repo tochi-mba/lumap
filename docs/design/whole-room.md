@@ -37,11 +37,22 @@ it, then *Make a surface* or *Cut it out of* the selected surface. The strip of 
 the found areas and the *How sharp it will look* pill are stacked in the canvas's top-left corner,
 so none covers another. *Hands* appears beside *Edit on the wall* while that is on: pinch near a
 corner on the wall to grab it, and [*Try your hands*](../interactive/hands.md) shows whether the camera sees you. A quad surface's inspector also offers the *Fit to scan* menu:
-*Snap to edges* (pulls each side onto the strongest edge in the white scan photo), *Make level*
+*Snap to edges* (moves each side to its own edge in the scan's photo, see below), *Make level*
 (squares a tilted rectangle to real horizontal and vertical on the scanned wall), *Square to
 the object* (a rectangle on the wall itself from its straight edges, also as *Square, with a
 checkerboard* so you can see on the wall that its squares come out square), and *Square as I see
 it* (a rectangle in the camera's view, for surfaces meant to look square from the sofa). With several
-surfaces chosen, *Fit all to scan* does it to all of them in one step. The inspector warns whenever an
+surfaces chosen, *Fit all to scan* does it to all of them in one step.
+
+*Snap to edges* looks along the whole of each side for a straight edge near it. It moves a side only
+when the photo shows which edge is meant, and says what it did: "Moved 3 sides. Left the top: no
+clear edge there." A side also stays when two edges are as likely (a door and its frame), when the
+photo is burnt out or stops there, when the scan read too little, and when the other sides fit
+already. "Already on the edges" means there is nothing to do. One Undo takes it back. The camera
+cannot place an edge finer than about one of its own pixels: with a camera far away that is several
+projector pixels, so do the last bit with the arrow keys, or press *Look closer* first. The same item is in
+the menu of a right-click on the surface.
+
+The inspector warns whenever an
 unreached shadow sits right beside one of the surface's edges
 (`/lab/scan/<id>/unreached.png`).

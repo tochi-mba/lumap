@@ -3,6 +3,19 @@ use super::*;
 use lumap_core::warp::Quad;
 use lumap_vision::{Gray, Rgba};
 
+/// Camera points carried through `plane` to the projector's picture, 0 to 1.
+fn corners_to_norm(
+    plane: &lumap_core::geom::Homography,
+    cam: [Vec2; 4],
+    pw: f64,
+    ph: f64,
+) -> [[f64; 2]; 4] {
+    cam.map(|c| {
+        let p = plane.map(c).unwrap();
+        [p.x / pw, p.y / ph]
+    })
+}
+
 fn surface(output: &str, x0: f64, x1: f64) -> Surface {
     let mut s = lumap_core::project::demo_project().surfaces[0].clone();
     s.output = output.into();
@@ -177,12 +190,10 @@ fn snap_surface_to_edges_pulls_outline_3px_off_back_to_edge() {
     ];
     let mut s = s0;
     s.warp = WarpKind::Quad(Quad {
-        corners: corners_to_norm(&plane, rough_cam, pw, ph)
-            .unwrap()
-            .map(|[x, y]| Vec2::new(x, y)),
+        corners: corners_to_norm(&plane, rough_cam, pw, ph).map(|[x, y]| Vec2::new(x, y)),
     });
 
-    let snapped_norm = snap_surface_to_edges(&scan, &s, 8.0).unwrap();
+    let snapped_norm = snap_surface_to_edges(&scan, &s, Some(8.0)).unwrap().corners;
     let snapped_cam: [Vec2; 4] =
         snapped_norm.map(|[x, y]| plane.unmap(Vec2::new(x * pw, y * ph)).unwrap());
     let truth = [

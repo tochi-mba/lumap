@@ -6,6 +6,7 @@ use super::canvas::{CanvasView, Tool};
 use super::panels::missing::{self, Press, Step, Waiting, Want};
 use super::panels::scan::{place_by_light, StudioTab};
 use super::panels::steps::map_views::{apply_choice, SeenFrom};
+use super::panels::steps::surface_shape::Fit;
 use super::panels::steps::{content, map, pet_ledge, roomview};
 use super::panels::{Actions, DesignTab};
 use super::scan::{align, Kind};
@@ -200,7 +201,14 @@ impl LumapApp {
             Want::LayOverRoom(pick) => roomview::lay(editor, &pick),
             Want::SnapLedge(source) => pet_ledge::walk_longest(editor, &source),
             Want::Fit(surfaces, fit) => {
-                if let Err(e) = editor.fit_surfaces(&surfaces, fit) {
+                // One surface says what became of each of its sides.
+                let done = match surfaces.as_slice() {
+                    [one] if fit == Fit::SnapToEdges => {
+                        editor.snap_surface_to_edges(one, None).map(|_| ())
+                    }
+                    _ => editor.fit_surfaces(&surfaces, fit).map(|_| ()),
+                };
+                if let Err(e) = done {
                     editor.problem(e);
                 }
             }

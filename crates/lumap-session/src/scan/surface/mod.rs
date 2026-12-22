@@ -3,6 +3,10 @@
 //! stays with the projector black (a surface that stays dark in daylight keeps a picture's
 //! contrast by day).
 
+mod snapping;
+
+pub use snapping::{snap_surface_to_edges, EdgeSnap};
+
 use super::ScanData;
 use lumap_core::geom::Vec2;
 use lumap_core::project::Surface;
@@ -364,114 +368,6 @@ fn quad_corners_px(scan: &ScanData, surface: &Surface) -> Option<([Vec2; 4], f64
     }
     let px = q.corners.map(|c| Vec2::new(c.x * pw, c.y * ph));
     Some((px, pw, ph))
-}
-
-fn corners_to_norm(
-    plane: &lumap_core::geom::Homography,
-    cam: [Vec2; 4],
-    pw: f64,
-    ph: f64,
-) -> Option<[[f64; 2]; 4]> {
-    let mut out = [[0.0_f64; 2]; 4];
-    for (slot, c) in out.iter_mut().zip(cam) {
-        let p = plane.map(c).filter(|p| p.is_finite())?;
-        *slot = [p.x / pw, p.y / ph];
-    }
-    Some(out)
-}
-
-fn line_intersection(a1: Vec2, d1: Vec2, a2: Vec2, d2: Vec2) -> Option<Vec2> {
-    let denom = d1.cross(d2);
-    if denom.abs() < 1e-6 || !denom.is_finite() {
-        return None;
-    }
-    let t = (a2 - a1).cross(d2) / denom;
-    let pt = a1 + d1.scale(t);
-    pt.is_finite().then_some(pt)
-}
-
-/// Snaps each side of a corner-pinned quad surface onto the strongest image edge in `scan.white`
-/// within `reach` camera pixels, moving each side linearly so straight mouldings stay crisp.
-pub fn snap_surface_to_edges(
-    scan: &ScanData,
-    surface: &Surface,
-    reach: f64,
-) -> Option<[[f64; 2]; 4]> {
-    let (corners_px, pw, ph) = quad_corners_px(scan, surface)?;
-    let (plane, seen_cam, _) = lumap_vision::square::seen(&scan.map, corners_px)?;
-    let white_rgba = lumap_vision::Rgba::from_gray(&scan.white);
-    let snapped = lumap_vision::outline::snap_outline(
-        &white_rgba,
-        &seen_cam,
-        reach,
-        lumap_vision::outline::Step::Either,
-    );
-    if snapped.found == 0 || snapped.points.is_empty() {
-        return None;
-    }
-    let area2: f64 = (0..4)
-        .map(|i| seen_cam[i].cross(seen_cam[(i + 1) % 4]))
-        .sum();
-    let side_sign = if area2 < 0.0 { -1.0 } else { 1.0 };
-
-    let mut side_dirs = [Vec2::default(); 4];
-    let mut side_normals = [Vec2::default(); 4];
-    let mut side_lens = [0.0_f64; 4];
-    for i in 0..4 {
-        let edge = seen_cam[(i + 1) % 4] - seen_cam[i];
-        let len = edge.length();
-        if len < 1e-6 || !len.is_finite() {
-            return None;
-        }
-        side_lens[i] = len;
-        side_dirs[i] = edge.scale(1.0 / len);
-        side_normals[i] = Vec2::new(edge.y, -edge.x).scale(side_sign / len);
-    }
-
-    let mut side_offsets: [Vec<f64>; 4] = Default::default();
-    for q in &snapped.points {
-        let mut best: Option<(usize, f64, f64)> = None;
-        for i in 0..4 {
-            let rel = *q - seen_cam[i];
-            let t = rel.dot(side_dirs[i]) / side_lens[i];
-            if !(0.12..=0.88).contains(&t) {
-                continue;
-            }
-            let signed_d = rel.dot(side_normals[i]);
-            let abs_d = signed_d.abs();
-            if abs_d <= reach.clamp(1.0, lumap_vision::outline::FARTHEST) + 1.0
-                && best.is_none_or(|(_, bd, _)| abs_d < bd)
-            {
-                best = Some((i, abs_d, signed_d));
-            }
-        }
-        if let Some((i, _, signed_d)) = best {
-            side_offsets[i].push(signed_d);
-        }
-    }
-
-    let mut shifted_pts = [Vec2::default(); 4];
-    for i in 0..4 {
-        let shift = if side_offsets[i].is_empty() {
-            0.0
-        } else {
-            side_offsets[i].sort_by(f64::total_cmp);
-            side_offsets[i][side_offsets[i].len() / 2]
-        };
-        shifted_pts[i] = seen_cam[i] + side_normals[i].scale(shift);
-    }
-
-    let mut cam_corners = [Vec2::default(); 4];
-    for i in 0..4 {
-        let prev = (i + 3) % 4;
-        cam_corners[i] = line_intersection(
-            shifted_pts[prev],
-            side_dirs[prev],
-            shifted_pts[i],
-            side_dirs[i],
-        )?;
-    }
-    corners_to_norm(&plane, cam_corners, pw, ph)
 }
 
 /// Finds the room-wide `up` and per-face `level` plane under `scan`'s full-size white photo

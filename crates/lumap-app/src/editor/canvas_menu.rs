@@ -8,6 +8,7 @@ use super::handles::{self, Handle, Mapping, GRAB_RADIUS};
 use super::panels::missing::{self, Step, Want};
 use super::panels::steps::map_actions::{curve_toggled, surface_context_menu};
 use super::panels::steps::map_views::{apply_choice, SeenFrom};
+use super::panels::steps::surface_shape::{Fit, FIT_ITEMS, FIT_NEEDS_SCAN};
 use super::panels::Actions;
 use super::scan::ScanData;
 use super::{AlignOp, Editor, Selection};
@@ -295,6 +296,7 @@ fn surface_menu(
             ui.close();
         }
     }
+    snap_item(ui, editor, id, &s);
     camera_items(ui, editor, actions, id, &s.output);
     if ui
         .button(COPY)
@@ -315,6 +317,37 @@ pub fn bend(editor: &mut Editor, id: &str) {
     if let Some(w) = warp.and_then(|w| curve_toggled(&w, 2, 2)) {
         editor.set_warp(id, w);
         editor.commit();
+    }
+}
+
+/// *Snap to edges*, in the words of the inspector's *Fit to scan* menu.
+fn snap_item(ui: &mut egui::Ui, editor: &mut Editor, id: &str, s: &Surface) {
+    let Some((_, label, hint)) = FIT_ITEMS.iter().find(|(f, _, _)| *f == Fit::SnapToEdges) else {
+        return;
+    };
+    let why_not = if editor.show_mode {
+        Some("Leave show mode to change the surfaces.")
+    } else if s.locked {
+        Some("Unlock it first (L).")
+    } else if matches!(s.warp, WarpKind::Bezier(_)) {
+        Some("Only four-corner surfaces snap to edges.")
+    } else if editor.scans.get(&s.output).is_none() {
+        Some(FIT_NEEDS_SCAN)
+    } else {
+        None
+    };
+    let r = missing::waiting(
+        ui,
+        why_not.is_none(),
+        egui::Button::new(*label),
+        why_not.unwrap_or_default(),
+    )
+    .on_hover_text(*hint);
+    if r.clicked() {
+        if let Err(why) = editor.snap_surface_to_edges(id, None) {
+            editor.problem(why);
+        }
+        ui.close();
     }
 }
 
@@ -352,6 +385,7 @@ fn camera_items(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions, id: &
     }
     if !scanned {
         let wants = vec![
+            Want::Fit(vec![id.to_string()], Fit::SnapToEdges),
             Want::LookCloser(id.to_string()),
             Want::CheckOnWall(id.to_string()),
         ];
