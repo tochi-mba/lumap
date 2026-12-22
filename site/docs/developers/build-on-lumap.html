@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="What you can make with lumap, and which page to open for it.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Build on lumap - lumap docs - REX Technologies">
+  <meta property="og:description" content="What you can make with lumap, and which page to open for it.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/developers/build-on-lumap.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/developers/build-on-lumap.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Build on lumap - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details open><summary>Developers</summary><ul>
+            <li><a href="build-on-lumap.html" aria-current="page">Build on lumap</a></li>
+            <li><a href="game-kit.html">The game kit</a></li>
+            <li><a href="unity.html">Unity, step by step</a></li>
+            <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="film-kit.html">The film kit</a></li>
+            <li><a href="companion.html">The companion API</a></li>
+            <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="mcp.html">MCP</a></li>
+            <li><a href="lab.html">The lab</a></li>
+            <li><a href="logs.html">The logs</a></li>
+            <li><a href="shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#what-do-you-want-to-make">What do you want to make?</a></li>
+          <li class="level-2"><a href="#which-door-is-which">Which door is which?</a></li>
+          <li class="level-2"><a href="#send-one-message">Send one message</a></li>
+          <li class="level-2"><a href="#when-something-is-wrong">When something is wrong</a></li>
+          <li class="level-2"><a href="#add-something-to-lumap">Add something to lumap</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">Build on lumap</li></ol></nav>
+<h1 id="build-on-lumap">Build on lumap</h1>
+<p>What you can make with lumap, and which page to open for it.</p>
+<p>These pages are for people who write games, scripts or tools, or who want an AI of their own on the wall.
+To use lumap itself, start with <a href="../get-started/first-light.html">First light</a>; no page here is needed for that.</p>
+<p>Map a room, or open the practice wall, before you begin: everything here draws on, or asks about, the
+surfaces of the show that is open.</p>
+<h2 id="what-do-you-want-to-make">What do you want to make? <a class="heading-link" href="#what-do-you-want-to-make" aria-label="Link to: What do you want to make?"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What do you want to make?"><table class="api-table">
+<thead><tr><th scope="col">You want</th><th scope="col">Open</th><th scope="col">You need</th></tr></thead>
+<tbody>
+<tr><td>A game on the wall</td><td><a href="game-kit.html">The game kit</a></td><td>A game engine</td></tr>
+<tr><td>The same, in Unity</td><td><a href="unity.html">Unity, step by step</a></td><td>Unity, and Windows for the live picture</td></tr>
+<tr><td>Live pictures from TouchDesigner</td><td><a href="touchdesigner.html">TouchDesigner, step by step</a></td><td>TouchDesigner, and Windows for the live picture</td></tr>
+<tr><td>A film that fits the room</td><td><a href="film-kit.html">The film kit</a></td><td>Blender, After Effects, DaVinci Resolve or Premiere</td></tr>
+<tr><td>An AI character of your own on the wall</td><td><a href="companion.html">The companion API</a></td><td>Anything that can send a web request</td></tr>
+<tr><td>The same, from a few lines of script</td><td><a href="companion-clients.html">Companion clients for Python and Node</a></td><td>Python or Node</td></tr>
+<tr><td>An AI app that uses lumap as a tool</td><td><a class="term" data-term="mcp" href="mcp.html">MCP</a></td><td>An AI app that speaks MCP</td></tr>
+<tr><td>A button box, <a class="term" data-term="qlab" href="../perform/control.html#osc">QLab</a> or a MIDI controller that runs the show</td><td><a href="../perform/control.html">Control from other apps</a></td><td>The other program or controller</td></tr>
+<tr><td>A script that sends one value or one message</td><td><a href="../reference/osc.html">OSC addresses</a>, or <a href="../interactive/phone-remote.html">the phone remote's API</a></td><td>Anything that can send OSC or a web request</td></tr>
+<tr><td>A script that drives the whole editor, the scan and the camera</td><td><a href="lab.html">The lab</a></td><td>Python, on the same computer</td></tr>
+<tr><td>Pictures of a show without opening a window</td><td><a href="../reference/cli.html">Command line</a></td><td>A terminal</td></tr>
+<tr><td>To write a show file yourself</td><td><a href="../reference/project-file.html">The project file</a></td><td>A text editor</td></tr>
+</tbody></table></div>
+<p>You may not need any of it. <a href="../interactive/room-games.html">The built-in room games</a> are ready to play, and
+<a class="term" data-term="make-your-own-game" href="../interactive/own-game.html">Make your own game</a> builds one from a sentence, with no code.</p>
+<h2 id="which-door-is-which">Which door is which? <a class="heading-link" href="#which-door-is-which" aria-label="Link to: Which door is which?"><span aria-hidden="true">#</span></a></h2>
+<p>lumap has four main ways in. Each is shut until you open it, except <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, which listens on this computer from
+the start. A phone remote you started comes back on with lumap until you stop it, and MCP with it.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Which door is which?"><table class="api-table">
+<thead><tr><th scope="col">Door</th><th scope="col">Who can reach it</th><th scope="col">What it can do</th><th scope="col">How it knows you</th></tr></thead>
+<tbody>
+<tr><td>OSC, port 9000</td><td>This computer, or your network if you allow it</td><td>Values, <a class="term" data-term="cue" href="../perform/cues.html">cues</a>, recording, games, notifications, the companion</td><td>It does not: anything that can reach the port is obeyed</td></tr>
+<tr><td>The <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>, port 8080</td><td>Your network</td><td>What the phone page does, and the companion's routes</td><td>A token for each kind of link</td></tr>
+<tr><td><a class="term" data-term="mcp" href="mcp.html">MCP</a></td><td>As the phone remote</td><td>What the key's profile allows</td><td>A key for each profile</td></tr>
+<tr><td>The lab</td><td>This computer only</td><td>The whole editor, the scan and the camera</td><td>A new <a class="term" data-term="token" href="lab.html">token</a> each time lumap starts</td></tr>
+</tbody></table></div>
+<p>A <a class="term" data-term="webhook" href="../ambient/automations.html#let-another-service-start-a-rule">webhook</a> you make in lumap also comes in through the phone remote's port, with
+<a href="../ambient/smart-home.html#let-another-service-start-a-rule">a secret of its own</a>.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> treat a token or a key like a password, and never put one in a file you share. Scripts reach the
+phone remote and MCP over plain <code>http</code>, which others on the same network could read: use a network that is
+yours, and <code>127.0.0.1</code> when the script runs on this computer. Let OSC in from other devices only on such a
+network too.</p>
+</div>
+<h2 id="send-one-message">Send one message <a class="heading-link" href="#send-one-message" aria-label="Link to: Send one message"><span aria-hidden="true">#</span></a></h2>
+<p>Press <strong>Start remote</strong> on the <strong>Phone remote</strong> card. Under <em>Who is this link for?</em> choose <em><a class="term" data-term="room-remote" href="../interactive/phone-remote.html">Room remote</a></em>, which
+is enough for this and cannot run the cues, and copy its link. Your token is what stands between <code>token=</code> and
+<code>&amp;role=</code>. Put it in place of <code>&lt;token&gt;</code>:</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="curl http://127.0.0.1:8080/api/notify \&#10;  -H &quot;Authorization: Bearer &lt;token&gt;&quot; \&#10;  -H &quot;Content-Type: application/json&quot; \&#10;  -d '{&quot;topic&quot;: &quot;doorbell&quot;, &quot;title&quot;: &quot;Front gate&quot;}'">Copy</button><pre tabindex="0"><code class="language-sh">curl http://127.0.0.1:8080/api/notify \
+  -H &quot;Authorization: Bearer &lt;token&gt;&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;topic&quot;: &quot;doorbell&quot;, &quot;title&quot;: &quot;Front gate&quot;}'</code></pre></div>
+<p>Send the <a class="term" data-term="token" href="lab.html">token</a> in the header, as here, and not in the address: addresses are kept in logs and histories.</p>
+<p>The answer is <code>{&quot;ok&quot;: true}</code>, and your <a class="term" data-term="automation" href="../ambient/automations.html">automations</a> and
+<a href="../ambient/notice-banner.html">notice banners</a> hear it. The same over <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> is <code>/notify/doorbell &quot;Front gate&quot;</code>.</p>
+<h2 id="when-something-is-wrong">When something is wrong <a class="heading-link" href="#when-something-is-wrong" aria-label="Link to: When something is wrong"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><a href="logs.html">The logs</a> say how a run ended, what was slow and what the first error was.</li>
+<li><a href="../reference/platforms.html">Platforms</a> says what works on Windows, macOS and Linux.</li>
+<li><a href="../reference/troubleshooting.html">Troubleshooting</a> is for the wall, the camera and the picture.</li>
+</ul>
+<h2 id="add-something-to-lumap">Add something to lumap <a class="heading-link" href="#add-something-to-lumap" aria-label="Link to: Add something to lumap"><span aria-hidden="true">#</span></a></h2>
+<p><a href="shelf.html">The Shelf</a> is the page of the website for things to add to lumap, and says how to write one down.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="../reference/osc.html">OSC addresses</a><span>Every message lumap answers and sends, with its range and an example.</span></li>
+            <li><a href="../reference/cli.html">Command line</a><span>Everything lumap does without its window, and the options for starting it.</span></li>
+            <li><a href="../reference/project-file.html">The project file</a><span>What is in a .lumap.toml file, and the smallest one that works.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="../reference/whats-new/0-12.html"><span>Previous</span>What's new in lumap 0.12</a>
+            <a class="next" rel="next" href="game-kit.html"><span>Next</span>The game kit</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/build-on-lumap.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Build%20on%20lumap&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fbuild-on-lumap.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

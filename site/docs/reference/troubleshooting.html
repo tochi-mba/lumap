@@ -174,10 +174,11 @@
             <li><a href="whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -581,7 +582,9 @@ that: wait, or scan the code, which needs no PIN.</p>
 <p>The editor shows the file's name and the reason. <em>project schema 5 is newer than this build
 supports</em> means the show was saved by a newer lumap: update lumap.</p>
 <ol>
-<li>Run <code>lumap validate show.lumap.toml</code> in a terminal: it lists what is wrong, with the line.</li>
+<li>Run <code>lumap validate show.lumap.toml</code> in a terminal. When the file cannot be read, it says where
+and why, as <code>show.lumap.toml:14:9: ...</code> (line 14, column 9). When it can be read, it lists what
+is wrong by the name of the surface, projector, content or <a class="term" data-term="cue" href="../perform/cues.html">cue</a>, without a line.</li>
 <li>A show saved by an older lumap is upgraded when it opens; <code>lumap migrate show.lumap.toml</code>
 rewrites the file in the current format.</li>
 </ol>

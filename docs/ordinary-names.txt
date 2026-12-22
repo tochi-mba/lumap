@@ -1923,7 +1923,6 @@ Sides of the light
 Signal
 Signs
 Silent
-Simple
 Simple thresholds
 Simulate focus blur
 Simulate room washout
