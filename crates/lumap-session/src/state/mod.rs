@@ -886,6 +886,7 @@ pub mod phone_pointer;
 pub mod phones;
 pub mod player_seats;
 pub mod private_here;
+pub mod quiet;
 mod readiness;
 mod rebuild_song;
 pub mod reconcile;

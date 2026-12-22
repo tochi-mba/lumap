@@ -25,6 +25,7 @@ pub(super) mod piece_audio;
 pub mod piece_menu;
 mod pieces;
 mod presence;
+mod quiet;
 mod room_canvas;
 mod snapshots;
 mod studio;

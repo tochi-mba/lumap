@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [automations.md, ../design/status-and-now-playing.md]
 ---
 # Notifications on the wall
@@ -100,3 +100,6 @@ lumap may hold a list: opening it asks once whether to add those names to this c
 none of them counts until you tick the box and save. A message whose words say
 "security code", "urgent" or "fire" is still personal unless its source is on that list, so a
 one-time code is never projected for the room to read.
+
+At night a notification is held to a glow; see [Quiet hours](room-switch.md#quiet-hours). A safety
+alert, or the one thing you let through there, comes as it does by day.

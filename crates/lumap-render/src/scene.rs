@@ -17,6 +17,8 @@ use std::sync::{Arc, OnceLock};
 
 #[path = "night_filter.rs"]
 pub mod night_filter;
+#[path = "quiet_hold.rs"]
+mod quiet_hold;
 
 /// Default subdivision per Bezier patch.
 pub const DEFAULT_MESH_DENSITY: u32 = 16;

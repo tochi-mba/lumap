@@ -51,6 +51,11 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                 theme::pill_tone(ui, &quiet, PillTone::Neutral).on_hover_text(
                     "The companion was hushed and stays silent until this time or until called.",
                 );
+            } else if let Some(quiet) = editor.voice_quiet_words() {
+                theme::pill_tone(ui, &quiet, PillTone::Neutral).on_hover_text(
+                    "The companion answers in writing for now. Lift it for tonight, under Room, \
+                     gives it its voice back.",
+                );
             }
         });
 

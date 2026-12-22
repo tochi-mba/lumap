@@ -167,18 +167,11 @@ impl Editor {
     /// A check somebody asks for (*Check position*, the go-live check) does not come here.
     #[must_use]
     pub fn check_waits(&self) -> Option<&'static str> {
-        use lumap_core::presence::PresenceState;
         if !self.project.ambient.check_position {
             return Some("it is switched off");
         }
-        if self.project.blackout {
-            return Some("the wall is blacked out");
-        }
-        if matches!(
-            self.presence_state(),
-            PresenceState::Resting | PresenceState::Dark
-        ) {
-            return Some("the room rests");
+        if let Some(why) = self.white_check_held_by() {
+            return Some(why);
         }
         // The clock on the wall, not an hour that is only being looked at.
         let Some(hour) = self.known_hour() else {
@@ -204,11 +197,14 @@ impl Editor {
         // Every five minutes of the next day, on the clock's own marks.
         let first = (self.known_hour()? * 12.0).floor();
         let night = lumap_core::project::day_part("night")?.hours;
+        let quiet = self.quiet_hours();
         let sun = self.today_sun();
         (1..=288)
             .map(|step| ((first + f64::from(step)) / 12.0).rem_euclid(24.0))
             .find(|hour| {
-                !night.holds(*hour) && self.project.ambient_drawable_at_with_sun(Some(*hour), sun)
+                !night.holds(*hour)
+                    && !quiet.holds(Some(*hour))
+                    && self.project.ambient_drawable_at_with_sun(Some(*hour), sun)
             })
             .map(|hour| (hour + WATCH_EVERY.as_secs_f64() / 3600.0).rem_euclid(24.0))
     }

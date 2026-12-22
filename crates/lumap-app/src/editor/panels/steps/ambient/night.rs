@@ -106,6 +106,8 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
             .show(ui, |ui| {
                 schedule_section(ui, editor);
             });
+
+        super::quiet::settings(ui, editor);
     });
 }
 

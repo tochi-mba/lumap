@@ -1020,10 +1020,12 @@ Let external AI override view filters
 Let it fill its whole surface again
 Let it go
 Let phones move the pointer
+Let through
 Letters rise
 Letters text
 Level
 LibraryState
+Lift it for tonight
 Light
 Light (R)
 Light and dark
@@ -1521,9 +1523,13 @@ Puts the pattern on the wall
 Puts this camera's picture away
 Quick fade
 Quiet after hour
+Quiet again
 Quiet below
 Quiet for an hour
+Quiet from
 Quiet hours active window
+Quiet to
+Quiet while the room sleeps
 Quit without saving
 R1 / RB
 Radius
@@ -1689,6 +1695,7 @@ Rule name
 Run during show
 Running order
 Safety alert sources
+Safety alerts only
 Same as the canvas
 Saturday
 Save

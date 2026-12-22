@@ -308,8 +308,15 @@ pub(super) fn draw_wall_toast(
     text: &str,
     accent: [u8; 3],
     alpha: f32,
+    light: f32,
 ) {
     let a = (alpha.clamp(0.0, 1.0) * 235.0).round() as u8;
+    // In quiet hours the words and the edge are dimmed; the pill stays black behind them.
+    let lit = |[r, g, b]: [u8; 3]| {
+        let [r, g, b] = [r, g, b].map(|c| (f32::from(c) * light.clamp(0.0, 1.0)).round() as u8);
+        egui::Color32::from_rgba_unmultiplied(r, g, b, a)
+    };
+    let words = lit([245, 245, 248]);
     if a == 0 || rect.width() < 80.0 {
         return;
     }
@@ -320,12 +327,7 @@ pub(super) fn draw_wall_toast(
     let max_text_w = (rect.width() * 0.72 - pad.x * 2.0)
         .min(max_w - pad.x * 2.0)
         .max(40.0);
-    let galley = painter.layout(
-        text.to_string(),
-        font,
-        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
-        max_text_w,
-    );
+    let galley = painter.layout(text.to_string(), font, words, max_text_w);
     let box_size = galley.size() + pad * 2.0;
     let pill = egui::Rect::from_center_size(
         egui::pos2(
@@ -342,17 +344,10 @@ pub(super) fn draw_wall_toast(
     painter.rect_stroke(
         pill,
         egui::CornerRadius::same(12),
-        egui::Stroke::new(
-            2.0,
-            egui::Color32::from_rgba_unmultiplied(accent[0], accent[1], accent[2], a),
-        ),
+        egui::Stroke::new(2.0, lit(accent)),
         egui::StrokeKind::Inside,
     );
-    painter.galley(
-        pill.min + pad,
-        galley,
-        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
-    );
+    painter.galley(pill.min + pad, galley, words);
 }
 
 /// Renders a low-contrast calm indicator dot in the top-right corner during Focus Mode.

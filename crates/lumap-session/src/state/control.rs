@@ -99,6 +99,7 @@ impl Editor {
                 self.ambient_control(verb, &patch.value, now)
             }
             ["ambient", "night"] => self.night_osc_control(&patch.value, now),
+            ["ambient", "quiet"] => self.quiet_osc_control(&patch.value),
             ["ambient", "focus"] => {
                 if let Some(on) = patch.value.as_bool() {
                     self.set_focus_enabled(on)

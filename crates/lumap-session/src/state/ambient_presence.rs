@@ -314,7 +314,14 @@ pub fn takes_over(address: &str) -> bool {
     let first = rest.split('/').next().unwrap_or_default();
     !matches!(
         first,
-        "presence" | "resume" | "override" | "sound" | "sound_level" | "active" | "check_position"
+        "presence"
+            | "resume"
+            | "override"
+            | "sound"
+            | "sound_level"
+            | "active"
+            | "check_position"
+            | "quiet"
     )
 }
 
@@ -564,6 +571,7 @@ impl Editor {
     /// wait starts again. A rule's own changes are not a hand, and with no automation to hold
     /// off there is nothing to override. Returns whether it holds.
     pub fn take_over(&mut self, why: &str) -> bool {
+        self.scene_asked_for_by_hand();
         self.take_over_from_why(why)
     }
 

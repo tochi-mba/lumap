@@ -252,7 +252,7 @@ impl Editor {
         self.edit_night_mode_as(commit, "Edit evening wind-down", f)
     }
 
-    fn edit_night_mode_as(
+    pub(super) fn edit_night_mode_as(
         &mut self,
         commit: bool,
         label: &str,
@@ -457,9 +457,8 @@ impl Editor {
                 rt.asleep = false;
             } else {
                 let since = *rt.still_since.get_or_insert(now);
-                let still_secs = (now - since).max(0.0);
                 let target_secs = f64::from(cfg.sleep_after_minutes) * 60.0;
-                if still_secs >= target_secs {
+                if (now - since).max(0.0) >= target_secs {
                     rt.asleep = true;
                 }
             }
@@ -509,6 +508,7 @@ impl Editor {
         if moved {
             self.invalidate_frame_scenes();
         }
+        self.tick_quiet(now);
         status
     }
 
@@ -728,7 +728,7 @@ impl Editor {
     /// A built-in game nobody has paused with input in the last [`GAME_PLAYED_SECS`], or,
     /// live, a Spout game on the wall (lumap cannot see who plays one). A game left on with
     /// nobody playing is not a show.
-    fn game_is_being_played(&self) -> bool {
+    pub(super) fn game_is_being_played(&self) -> bool {
         let played = self.builtin_game_active()
             && !self.game.paused
             && self

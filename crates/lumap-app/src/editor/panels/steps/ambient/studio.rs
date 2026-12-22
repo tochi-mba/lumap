@@ -48,6 +48,7 @@ pub(super) fn room_switch(ui: &mut egui::Ui, editor: &mut Editor) {
         ui.label(RichText::new(why).small().color(crate::theme::MUTED))
             .on_hover_text("Off brings the show's picture back.");
     }
+    super::quiet::line(ui, editor);
     super::presence::override_line(ui, editor);
 }
 

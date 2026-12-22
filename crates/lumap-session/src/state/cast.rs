@@ -468,7 +468,8 @@ impl Editor {
             self.night_status().active,
             self.is_focus_active(),
         );
-        self.status = format!("Cast: {label} -> {surface_id}");
+        let held = self.cast_held_words();
+        self.status = format!("Cast: {label} -> {surface_id}{held}");
     }
 
     /// Executes a validated Phone Cast HTTP route action on session state.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [atmospheres.md, pieces.md, presence.md]
 ---
 # The ambient scene
@@ -40,6 +40,41 @@ for this hour, every piece hidden or *Ambient brightness* at 0, the wall is dark
 says why. *Off* brings the show's picture back; to keep that picture as a background, add it to
 the scene with **Use what is on the wall**.
 
+## Quiet hours
+
+Between 23:00 and 7:00 nothing bright and nothing loud comes by itself, so a doorbell rule or a
+photo sent from a phone does not light a dark bedroom white. **Quiet hours** is on in every show,
+also in one you made before there were any. The switch and its two times, *Quiet from* and
+*Quiet to*, are on the **Evening wind-down** card in the Ambient workspace.
+
+| What comes | In the quiet hours |
+|---|---|
+| A rule's flash, a notification, the companion's card, something cast to the wall | Held to about the brightness the wall already has, and never over it. On a black wall it is a faint glow |
+| A controller's or a lamp's flash | Dim, and steady instead of blinking |
+| Sounds, a controller's buzz, the companion's voice | Off. The companion answers in writing |
+| The check that lights the wall white | Waits until the hours are over |
+| A safety alert | As it is, unless you blacked the wall out |
+
+- **It says so.** The line under the room's switch says until when it is quiet, and what was held last. The
+  thing itself says so too: a rule's line in Automations ends with "held to a glow: quiet until
+  7:00", and so does the status line after a cast.
+- **Lift it for tonight**, beside that line, brings everything back until the hours end; the next
+  night is quiet again. **Quiet again** takes it back. From a controller or a phone it is
+  `/ambient/quiet`, 0 to lift it and 1 to keep it.
+- **One thing may come as it is.** *Let through* offers the doorbell and whatever else your rules and
+  outside calls listen for.
+- **Safety alerts are never held.** They are the sources you list in *Safety alert sources* under **Focus / Do Not Disturb**.
+  Nothing is one until you list it, not even a message that says "fire".
+- **A show has the room.** Nothing is held while one runs, while a game is played, or while the scene
+  stays on after you pressed *On Now* during the hours. A scene left on since the evening does not count, or the bedroom would never be quiet.
+- **A sleeping room is quiet.** That is at any hour, also at noon. A safety alert, or the one thing you let
+  through, wakes it.
+- In the morning the light comes back over a minute. A countdown you set still rings, and a sound
+  that already plays all the time, such as rain, plays on: the evening wind-down makes that softer.
+
+The two times go by the clock on the wall, over midnight and when the clocks change. While lumap does
+not know the local time, no hours are kept, and the line says so.
+
 ## If the projector is knocked
 
 lumap never lights your room white by itself unless you ask for it. Tick *Check that the
@@ -48,7 +83,7 @@ about every ten minutes, it lights the whole wall white and then black for a few
 the camera looks whether the picture still lands where it was scanned.
 
 It waits while the wall is blacked out, while the room rests or is dark, between 23:00 and 5:00,
-and while the scene draws nothing. The line under the tick says why, and when the next check
+in the [quiet hours](#quiet-hours) (also when you lifted them), and while the scene draws nothing. The line under the tick says why, and when the next check
 comes if the hour is what it waits for. A slide of up to 20 pixels is put right by itself; a bigger one
 asks you to **Re-fit**, **Redesign** or **Ignore**.
 

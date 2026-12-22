@@ -326,6 +326,10 @@ impl Editor {
             notices::push_picture(&notice.topic, &title, &notice.body, picture);
         }
         self.tell_about_notice(origin, route, &notice, &title, fired);
+        if route.wall && !downgrade {
+            let held = self.notice_goes_up(&notice.topic, now_s);
+            self.status.push_str(&held);
+        }
         Some(fired)
     }
 
@@ -414,6 +418,8 @@ pub enum WallToastDisplay {
         accent: [u8; 3],
         /// Opacity `0..=255`.
         alpha_byte: u8,
+        /// How bright its words and edge are, `0..=255`: less than all of it in quiet hours.
+        light_byte: u8,
     },
     /// Calm low-contrast corner indicator dot during Focus.
     CalmDot(SoftToastIndicator),
@@ -696,6 +702,7 @@ impl Editor {
             now,
             now + Duration::from_millis(ms),
         ));
+        self.topic_toast_shown(now, topic);
         WallToastOutcome::Banner
     }
 
@@ -707,6 +714,7 @@ impl Editor {
                 text: text.to_string(),
                 accent,
                 alpha_byte: (alpha.clamp(0.0, 1.0) * 255.0).round() as u8,
+                light_byte: (self.toast_light().clamp(0.0, 1.0) * 255.0).round() as u8,
             };
         }
         if let Some(dot) = self.focus_toast_indicator() {

@@ -480,6 +480,7 @@ pub fn show_output_windows(
                             text,
                             accent,
                             alpha_byte,
+                            light_byte,
                         } => {
                             draw_wall_toast(
                                 ui.painter(),
@@ -487,6 +488,7 @@ pub fn show_output_windows(
                                 &text,
                                 accent,
                                 f32::from(alpha_byte) / 255.0,
+                                f32::from(light_byte) / 255.0,
                             );
                             ui.ctx().request_repaint_after(Duration::from_millis(16));
                         }

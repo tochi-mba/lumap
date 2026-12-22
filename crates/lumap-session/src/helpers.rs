@@ -1,5 +1,6 @@
 //! Desktop integration, monitor geometry and scene helpers.
 use super::{Editor, MonitorInfo};
+use crate::state::quiet::HeldLook;
 use lumap_core::project::Project;
 
 /// Points the video decoder at a user-chosen ffmpeg binary (empty restores the PATH lookup).
@@ -132,22 +133,15 @@ fn scene_at(
         None => editor.effective_project_for_night(),
     };
     let base: &Project = base_storage.as_ref().unwrap_or(&editor.project);
-    let with_comp = (include_self && editor.companion_active_on(output)).then(|| {
-        let face = base.with_companion(
-            output,
-            editor.companion.position,
-            editor.companion.screen_size,
-        );
-        match editor.companion_bubble_rect(output) {
-            Some(rect) => face.with_companion_bubble(output, rect),
-            None => face,
-        }
-    });
+    let with_comp = (include_self && editor.companion_active_on(output))
+        .then(|| companion_project(editor, base, output));
     let project: &Project = with_comp.as_ref().unwrap_or(base);
     // A rule's surface flash is drawn into the scene itself, so it lands on the surface's
     // real pixels in every view that shows this output.
-    let flashes = editor.active_surface_flashes(editor.sources.time());
-    let chime_flashes = editor.active_chime_flashes();
+    let now_s = editor.sources.time();
+    let flashes = editor.surface_flashes_now(now_s);
+    let held = editor.held_look(now_s);
+    let read_wall = held.is_some() && preview.is_none() && editor.wall_read_is_due(output, now_s);
     let mut scene = lumap_render::Scene::build_with(
         project,
         output,
@@ -160,14 +154,13 @@ fn scene_at(
     if let Some((light, warmth)) = editor.crossing_scene_night().filter(|_| preview.is_none()) {
         scene.lay_night_on_ambient(light, warmth);
     }
-    add_scene_flashes(
-        &mut scene,
-        project,
-        flashes,
-        chime_flashes,
-        &mut editor.mask_cache,
-    );
-    let now_s = editor.sources.time();
+    let wall = read_wall.then(|| HeldLook::read(&scene, project));
+    if let Some(held) = held {
+        held.lay_on(&mut scene, project);
+    }
+    for flash in &flashes {
+        flash.light_up(&mut scene, project, &mut editor.mask_cache);
+    }
     let grab = editor.grab_preview_state();
     let sketches = editor.active_sketch_strokes(None, now_s);
     let sliver_cfg = (night_status.asleep && editor.project.night_mode.orientation_sliver)
@@ -185,8 +178,24 @@ fn scene_at(
         night_status.asleep,
         &mut scene,
     );
+    if let Some(light) = wall {
+        editor.wall_was_read(output, now_s, light);
+    }
     editor.redact_scene_for_screens(&mut scene, false, false);
     Some(scene)
+}
+
+/// `base` with the companion's face on `output`, and its bubble when that stands apart.
+fn companion_project(editor: &Editor, base: &Project, output: &str) -> Project {
+    let face = base.with_companion(
+        output,
+        editor.companion.position,
+        editor.companion.screen_size,
+    );
+    match editor.companion_bubble_rect(output) {
+        Some(rect) => face.with_companion_bubble(output, rect),
+        None => face,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -226,28 +235,6 @@ fn ambient_look_project(
         proj.with_ambient_look(look, hour, sun, presence)
     } else {
         editor.project.with_ambient_look(look, hour, sun, presence)
-    }
-}
-
-fn add_scene_flashes(
-    scene: &mut lumap_render::Scene,
-    project: &Project,
-    flashes: Vec<(String, [u8; 3], f64)>,
-    chimes: Vec<(String, [u8; 3], f32)>,
-    cache: &mut lumap_render::scene::MaskCache,
-) {
-    for (surface, rgb, strength) in flashes
-        .into_iter()
-        .chain(chimes.into_iter().map(|(s, c, a)| (s, c, f64::from(a))))
-    {
-        scene.add_flash(
-            project,
-            &surface,
-            rgb,
-            strength,
-            lumap_render::scene::DEFAULT_MESH_DENSITY,
-            cache,
-        );
     }
 }
 

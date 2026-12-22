@@ -367,6 +367,9 @@ impl Editor {
         if self.companion.tell.is_quiet() {
             return "Quiet mode on. Nothing is spoken aloud.";
         }
+        if self.voice_quiet_words().is_some() {
+            return "The room is quiet now: answers are written on the wall, not spoken.";
+        }
         match self.companion_listener() {
             Listener::OutsideAi => {
                 "Everyday room requests run on this computer. Things I don't know go to your connected AI."
