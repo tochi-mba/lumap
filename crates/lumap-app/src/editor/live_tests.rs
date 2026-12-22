@@ -373,3 +373,51 @@ fn hands_off_leaves_the_camera_running_for_a_zone() {
     let fired = |app: &LumapApp| app.editor.rules.engine.last_fired("visitor").is_some();
     run_until(&mut app, &fake, "the zone never fired", fired);
 }
+
+#[test]
+fn hands_off_lets_go_of_what_a_sign_holds_but_never_lights_the_wall() {
+    let mut app = app();
+    let fist = || CamKey::Gesture {
+        gesture: Gesture::Fist,
+    };
+    let door = CamKey::Zone {
+        zone: "door".into(),
+    };
+    let map = &mut app.editor.project.camera.map;
+    map.learn(fist(), "/show/blackout", MidiMode::Switch);
+    map.learn(fist(), "/music/outside", MidiMode::Switch);
+    map.learn(door, "/show/blackout", MidiMode::Switch);
+    app.editor.show_mode = true;
+    let report = |fist: f64, door: f64| Seen {
+        zones: vec![("door".into(), door)],
+        gestures: vec![GestureReading {
+            gesture: Gesture::Fist,
+            value: fist,
+        }],
+        ..Seen::default()
+    };
+    app.camera_events(&report(1.0, 0.0));
+    assert!(app.editor.project.blackout && app.editor.project.outside_music);
+
+    // Hands off while the fist is held: the rest is let go, the wall stays dark.
+    assert!(app.editor.toggle_hands(0.0));
+    app.camera_events(&report(1.0, 0.0));
+    assert!(!app.editor.project.outside_music);
+    assert!(app.editor.project.blackout);
+    app.camera_events(&report(0.0, 0.0));
+    assert!(app.editor.project.blackout, "opened later, it says nothing");
+
+    // Hands on again with no sign made: still dark, until a person ends it.
+    assert!(app.editor.toggle_hands(1.0));
+    app.camera_events(&report(0.0, 0.0));
+    assert!(app.editor.project.blackout);
+    assert!(app.editor.toggle_blackout(2.0));
+    assert!(!app.editor.project.blackout);
+
+    // A zone is not a hand: it holds and ends a blackout as before, hands off or on.
+    assert!(app.editor.toggle_hands(3.0));
+    app.camera_events(&report(0.0, 1.0));
+    assert!(app.editor.project.blackout);
+    app.camera_events(&report(0.0, 0.0));
+    assert!(!app.editor.project.blackout);
+}

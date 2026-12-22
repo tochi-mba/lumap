@@ -288,10 +288,21 @@ impl LumapApp {
         self.live.previous = events;
     }
 
-    /// Sends what Camera learn has tied to the zones and gestures that changed.
+    /// Sends what Camera learn has tied to the zones and gestures that changed. Once hands are
+    /// off, a sign is only ever let go, and that must not light a wall somebody wanted dark: a
+    /// blackout stays until a person ends it.
     fn send_camera_patches(&mut self, events: &[CamEvent], pressed: &[CamEvent], clock: f64) {
         let map = &self.editor.project.camera.map;
-        for patch in map.patches(&self.live.previous, events, pressed) {
+        let patches = if self.editor.hands_on() {
+            map.patches(&self.live.previous, events, pressed)
+        } else {
+            let mut map = map.clone();
+            map.mappings.retain(|m| {
+                !(matches!(m.key, CamKey::Gesture { .. }) && m.address == "/show/blackout")
+            });
+            map.patches(&self.live.previous, events, pressed)
+        };
+        for patch in patches {
             self.editor.handle_control(&patch, clock);
         }
     }
