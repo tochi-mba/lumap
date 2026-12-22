@@ -176,3 +176,64 @@ Three ways these could still lose work:
 2. `Left::write` deletes the copy once the file is written, also when the file refused one of the
    changes (a projector renamed on another computer meanwhile): `put_in` only logs that.
 3. A level set by hand to just what some cue stores counts as the cue's, and goes unasked.
+
+## Last reading 2026-12-22
+
+Read only: nothing was compiled or run. **STOP**: a live change the show's file refuses is lost without
+a word, and these commits brought it in. For a builder who works test-first with real runs.
+
+1. The show that is open: `write_own_kept` (`keep.rs`), `if show == self.project ||
+   self.nobody_edited()`, new in 4350804a. When a projector was renamed in the file elsewhere,
+   `put_in` only logs the refused change. The file is then not the show that is open, so before these
+   commits `dirty` stayed, closing asked and the copy stayed. Now `nobody_edited` looks at `in_file`,
+   the file as it was in memory, which takes the change: `dirty` goes, closing asks nothing, and
+   `drop_autosave` deletes the copy.
+2. A show that left the wall: `Left::write` (`left_shows.rs`), new in 4350804a, deletes the copy after
+   the file is written, and `write_left` then drops the show from the list. Nothing is said.
+
+Wanted: `put_in` says what was refused; with anything refused nothing is deleted, and it is said.
+The fault with empty files in the plan of `opened-safety-copy-is-autosaved-somewhere` is in this
+change's `Left::write` too.
+
+What `nobody_edited` answers, live and with something changed (`in_file` is known). Who moved the value
+is not asked anywhere; a cue, a hand and a controller are the same to it.
+
+| Differs from the file | Some cue stores the address | It is what a cue stores | Kept as live (`/output/`, ambient, rules) | Edited |
+| --- | --- | --- | --- | --- |
+| no | any | any | any | no |
+| yes | any | any | yes | no: it is written by itself |
+| yes | no | - | no | **yes** (Master, Blackout too) |
+| yes | yes | no | no | **yes** |
+| yes | yes | yes | no | no |
+
+- With edits from before the show, `in_file` is empty: always edited. Outside a show `dirty` decides.
+- A new cue, a cue's values changed, a source swapped, a rename, typed text: edited, as the whole show
+  is compared. A surface moved by hand: edited, unless it stands exactly where some cue stores it.
+- An edit undone to what the file holds: not edited; done again: edited.
+- The last row holds the named case, a hand-set level equal to a cue's. The cue holds that value and
+  the file keeps the cue, so no value is gone; what the level was at rest is not asked about.
+
+How it knows that a file was saved since: no time, no counter, no hash. `saved_by_hand` is called by the
+save itself, in this lumap, and compares paths. So the 2 seconds of a FAT stick cannot matter. It does
+not see a save by another window or computer, nor one under another spelling of the path (upper and
+lower case on Windows, a link). There `Left::write` reads the file anew and changes only what waited:
+that one projector setting, the ambient scene or the rules can go over a newer one, unsaid.
+
+Also found, able to wait:
+
+- "The playlist stopped. What was changed in this show is in a safety copy" (`playlist.rs`) asks only
+  whether any copy exists: untrue when that is an earlier evening's and this one was kept nowhere.
+- A copy the person recovered and saved, or discarded, is written again at the end of the session
+  (`write_left`: edited, and its copy is not there): old work is offered once more. Nothing is lost.
+- After a show that ends with levels where a cue left them, `dirty` is off though the window differs
+  from the file, and `in_file` is that window at the next show, not the file.
+- When the 20 names are used up in the night, only the log says so until the session ends. No copy is
+  deleted to make room. Noted on `show-kept-nowhere-can-be-saved-elsewhere`.
+
+Changed: the notice named only a second close; a second *Install and restart* loses the same work, and
+it says so now. The updater's own rules hold: during a show or with a projector window open the
+install is still refused in `Updater::request`.
+
+Compiler: nothing found that would not build (`nobody_edited`, `saved_by_hand`, `go_on_from`, `offered`
+and every caller were read); no platform `cfg` was added. The tests of the second reader can fail and
+go through the real way out; none uses mode bits or file times. None has a file that refuses a change.

@@ -300,8 +300,8 @@ impl Editor {
                 "What was changed in {} is not kept anywhere: neither the show's folder nor \
                  lumap's own folder can be written (or the disk is full, or 20 older safety \
                  copies of the show are there). Bring the folder back or make room, then close \
-                 lumap: it tries again first. If it still cannot, closing once more closes lumap \
-                 and those changes are lost.",
+                 lumap: it tries again first. If it still cannot, closing once more, or \
+                 installing an update, closes lumap and those changes are lost.",
                 nowhere.join(", ")
             ));
         }

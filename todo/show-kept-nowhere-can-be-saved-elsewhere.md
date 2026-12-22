@@ -16,3 +16,5 @@ Found 2026-12-22 by the second reader of playlist-keeps-live-changes-when-the-fo
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, last-reader-a023): Last reading 2026-12-22, by reading: each round in which a hand sets Master, Blackout or a level no cue stores takes a safety copy name of its own (state/left_shows.rs leave_the_wall), so a playlist all night on a dead folder reaches 20 sooner. From then on only the log says so (keep_unsaved in state/session.rs); the person is told when the session ends (say_left). No copy is deleted.

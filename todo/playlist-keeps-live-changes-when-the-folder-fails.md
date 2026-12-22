@@ -18,3 +18,5 @@ Decided and found 2026-12-22, by reading, not run. autosave-failing-does-not-ret
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, worktree-agent-a023d2264b495b5d9): Written 2026-12-22, not built or run: see docs/plans/untested/playlist-keeps-live-changes-when-the-folder-fails.md. The merge of two rounds in the parked commits was not taken.
+
+Note (2026-12-22, last-reader-a023): Last reading 2026-12-22: STOP. A live change the show's file refuses (a projector renamed there on another computer) is lost without a word: put_in only logs it, then write_own_kept (state/keep.rs, the 'or nobody_edited' condition) clears dirty and deletes the copy, and Left::write (state/left_shows.rs) deletes the copy of a show that left the wall. New in 4350804a. Test first: rename the output in the file while live, for both paths. Also skip empty files in both loops over written_places. See the plan, Last reading.

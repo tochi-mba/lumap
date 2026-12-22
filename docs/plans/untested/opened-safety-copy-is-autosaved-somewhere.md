@@ -127,3 +127,37 @@ Three ways this could still lose work:
 2. Save over a file changed on another computer: only an earlier version holds that one, and none
    does when the version could not be made (`save-asks-when-the-file-changed-underneath`).
 3. All 20 names taken, then a crash before Save As: the edits were in memory only, though it was said.
+
+## Last reading 2026-12-22
+
+Read only: nothing was compiled or run. **STOP**: one fault in 012ed162, for a builder who works
+test-first with real runs.
+
+An empty file that only holds a name is passed over by `offered`, but not by the two loops that put
+live changes into every copy: `put_live_into_autosaves` (`state/keep.rs`) and `Left::write`
+(`state/left_shows.rs`). Both take any `is_file()`. An empty file reads as a show with nothing in it
+(`migrate` starts one without a version at 0), and `save_keeping_mark` writes that show back, without
+a mark. So:
+
+- Left by a power cut: after the next live change the empty file is a whole file with an empty show in
+  it, the newest of all, and is offered before the older good copy. *Recover* and then *Save* puts an
+  empty show in the file (the old one stays as an earlier version).
+- Another window between taking its name and renaming its copy over it: when this window's write
+  lands after that rename, the other's new copy is replaced by an empty show.
+
+Rare (the time of one flushed write), but it is work replaced without a word, and no plan named it.
+
+How a new name is taken (`write_new_safety_copy`):
+
+- "Already there", or any error while something stands under that name: the next name is tried.
+- Any other error with nothing under the name (no permission, the folder gone, a full disk): it stops
+  at once. The words then name all the reasons, "or", and not the 20 copies alone.
+- The copy is written to a temporary file, flushed and renamed over the taken name, so a half copy
+  never stands under a real name. One that does not parse is logged and passed over, and hides none.
+- A rename that is refused (another program holds the file for a moment): the empty file is removed,
+  and that try has kept nothing. An autosave tries again after 5 seconds, then longer; a live change
+  again when the next one settles, when the show leaves the wall, and when the session ends. If the
+  removal is refused too, the empty file keeps its name for good and is one of the 20.
+
+Compiler: nothing found that would not build. The tests can fail, use no mode bits, and hold when two
+file times are equal (the later name wins).

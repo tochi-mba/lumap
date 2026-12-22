@@ -18,3 +18,5 @@ Found 2026-12-22 by the agent that merged a-show-that-will-not-open-says-so with
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, worktree-agent-a023d2264b495b5d9): Written 2026-12-22, not built or run: see docs/plans/untested/opened-safety-copy-is-autosaved-somewhere.md
+
+Note (2026-12-22, last-reader-a023): Last reading 2026-12-22: STOP. An empty file that only holds a name (write_new_safety_copy) is taken for a show by put_live_into_autosaves (state/keep.rs) and Left::write (state/left_shows.rs): it is written back as a show with nothing in it, offered before the older good copy, or put over another window's copy just made. Test first: an empty second copy, a live change, then what is offered. See the plan, Last reading.
