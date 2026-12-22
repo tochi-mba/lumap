@@ -30,6 +30,7 @@ show that uses the look, as with every look added before it.
 - `the_mist_creeps_back_and_it_starts_again_without_a_jump`
 - `the_dial_is_the_minutes_the_mist_takes_to_come_back`
 - `moving_the_dial_starts_it_again_from_plain_mist`
+- `dragging_the_dial_end_to_end_in_a_second_is_no_flash`
 - `music_fills_the_bead_and_a_beat_alone_changes_nothing`
 - `it_draws_the_same_picture_twice_and_fits_any_shape` (determinism and size)
 
@@ -122,7 +123,10 @@ Changed:
 - `STILL` is eight `TimedLayer`s picked by the size, so surfaces of different shapes and a Library
   tile seldom make each other work the mist out again. New logic, one line.
 - `dial_sets_its_length` names this look: a moved dial starts it again from plain mist instead of
-  cutting to an unrelated moment. New test for it.
+  cutting to an unrelated moment. It begins calmly: still mist, 0.8 s before the finger comes.
+  Two new tests: one move, and a drag end to end in a second, three minutes in, at speed 10. The
+  rises are counted a pixel at a time (`most_rises`, taken out of the full-speed test), which is
+  stricter than `flash_tests.rs`: the mist alone never reaches that test's threshold.
 
 The four checks:
 

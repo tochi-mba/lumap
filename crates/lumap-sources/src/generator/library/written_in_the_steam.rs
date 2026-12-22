@@ -377,6 +377,19 @@ mod tests {
         render_sized(KIND, t, WHITE, w, h)
     }
 
+    /// The look as a project holds it, white, at this speed and with its dial here.
+    fn dialled(speed: f32, dial: f32) -> SourceKind {
+        SourceKind::Generator {
+            pattern: KIND,
+            speed,
+            color: WHITE,
+            audio_reactive: false,
+            beats_per_cycle: None,
+            dial: Some(dial),
+            restart_token: 0,
+        }
+    }
+
     /// The red of the pixel a point of the square measure falls in.
     fn seen(f: &Frame, c: &Canvas, p: Point) -> u8 {
         let x = (p.0 / c.ax + 0.5) * f64::from(c.w);
@@ -473,27 +486,17 @@ mod tests {
         assert!((2_000..15_000).contains(&black), "{black} black pixels");
     }
 
-    #[test]
-    fn no_point_brightens_more_than_three_times_a_second_at_full_speed() {
-        // All of the writing and every drop, ten times as fast, under music that swells, looked
-        // at 120 times a second. A rise is a tenth of full brightness up from the last low.
-        const RATE: usize = 120;
+    /// The most times any one pixel brightens within one second, over `n` pictures `rate` to
+    /// the second. A rise is a tenth of full brightness up from the last low.
+    fn most_rises(rate: usize, n: usize, mut picture: impl FnMut(usize) -> Arc<Frame>) -> usize {
         const STEP: u8 = 26;
-        let size = 64_usize;
-        let mut low = vec![u8::MAX; size * size];
-        let mut high = vec![0_u8; size * size];
-        let mut rising = vec![false; size * size];
-        let mut rises: Vec<Vec<usize>> = vec![Vec::new(); size * size];
-        for n in 0..RATE * 7 / 2 {
-            let now = n as f64 / RATE as f64;
-            let pulse = AudioPulse {
-                env: 0.8,
-                bass: (0.5 + 0.5 * (4.0 * PI * now).sin()) as f32,
-                beat_phase: 0.0,
-                beat_hit: if n % 40 < 8 { 1.0 } else { 0.0 },
-            };
-            let f = render_live(KIND, now * 10.0, WHITE, size as u32, size as u32, pulse);
-            for (i, p) in f.rgba.chunks_exact(4).enumerate() {
+        let pixels = picture(0).rgba.len() / 4;
+        let mut low = vec![u8::MAX; pixels];
+        let mut high = vec![0_u8; pixels];
+        let mut rising = vec![false; pixels];
+        let mut rises: Vec<Vec<usize>> = vec![Vec::new(); pixels];
+        for n in 0..n {
+            for (i, p) in picture(n).rgba.chunks_exact(4).enumerate() {
                 let v = p[0];
                 if rising[i] {
                     high[i] = high[i].max(v);
@@ -509,13 +512,50 @@ mod tests {
                 }
             }
         }
-        assert!(rises.iter().any(|r| !r.is_empty()), "the bead is seen");
-        for r in &rises {
-            for (k, from) in r.iter().enumerate() {
-                let within = r[k..].iter().filter(|n| **n < from + RATE).count();
-                assert!(within <= 3, "{within} rises in a second");
+        let within = |r: &[usize]| r.iter().filter(|n| **n < r[0] + rate).count();
+        rises
+            .iter()
+            .flat_map(|r| (0..r.len()).map(move |k| within(&r[k..])))
+            .max()
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn no_point_brightens_more_than_three_times_a_second_at_full_speed() {
+        // All of the writing and every drop, ten times as fast, under music that swells, looked
+        // at 120 times a second.
+        const RATE: usize = 120;
+        let most = most_rises(RATE, RATE * 7 / 2, |n| {
+            let now = n as f64 / RATE as f64;
+            let pulse = AudioPulse {
+                env: 0.8,
+                bass: (0.5 + 0.5 * (4.0 * PI * now).sin()) as f32,
+                beat_phase: 0.0,
+                beat_hit: if n % 40 < 8 { 1.0 } else { 0.0 },
+            };
+            Arc::new(render_live(KIND, now * 10.0, WHITE, 64, 64, pulse))
+        });
+        assert!((1..=3).contains(&most), "{most} rises in a second");
+    }
+
+    #[test]
+    fn dragging_the_dial_end_to_end_in_a_second_is_no_flash() {
+        // Three minutes into a show at full speed, with the drawings up: the dial goes from one
+        // end to the other in a second, then is left alone for two while it draws again.
+        const RATE: usize = 60;
+        let mut g = GeneratorSource::new(KIND, 10.0, WHITE);
+        g.size = (64, 64);
+        let before = g.frame(180.0).unwrap();
+        let most = most_rises(RATE, 3 * RATE, |n| {
+            if n == 0 {
+                return Arc::clone(&before);
             }
-        }
+            let dial = (n - 1) as f32 / (RATE - 2) as f32;
+            FrameSource::configure(&mut g, &dialled(10.0, dial.min(1.0)));
+            g.frame(180.0 + n as f64 / RATE as f64).unwrap()
+        });
+        // The lines close once, at the first step; a jump at every step would be four or more.
+        assert!((1..=3).contains(&most), "{most} rises in a second");
     }
 
     #[test]
@@ -559,20 +599,11 @@ mod tests {
     fn moving_the_dial_starts_it_again_from_plain_mist() {
         let mut g = GeneratorSource::new(KIND, 1.0, WHITE);
         assert_eq!(*g.frame(100.0).unwrap(), at(100.0, 256, 256));
-        let dialled = SourceKind::Generator {
-            pattern: KIND,
-            speed: 1.0,
-            color: WHITE,
-            audio_reactive: false,
-            beats_per_cycle: None,
-            dial: Some(1.0),
-            restart_token: 0,
-        };
-        FrameSource::configure(&mut g, &dialled);
+        FrameSource::configure(&mut g, &dialled(1.0, 1.0));
         let plain = at(0.0, 256, 256);
         assert_eq!(*g.frame(100.0).unwrap(), plain);
         // Told the same again, as it is every frame of a show, it runs on.
-        FrameSource::configure(&mut g, &dialled);
+        FrameSource::configure(&mut g, &dialled(1.0, 1.0));
         assert_ne!(*g.frame(110.0).unwrap(), plain);
     }
 
