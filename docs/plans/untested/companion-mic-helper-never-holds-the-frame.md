@@ -115,3 +115,36 @@ Not confirmed by reading: a helper that never goes keeps the microphone unusable
 closed; that is the safe side and is what the line says.
 
 Verdict: ready for the lane, with doubts (muting on Windows is only seen on the rig)
+
+## Independent last reading
+
+Read 2026-12-22 by someone who wrote none of it. No code changed, nothing built or run except rustfmt
+and `todo.py check` (both clean).
+
+- **As a compiler.** The trait has two implementors in the workspace, `SystemMicStt` (has `fault`) and
+  `FakeMicStt` in `lumap-core` (uses the default `None`). No `take_fault` is left. The tuple assignment is
+  of type `()` like the other arms, `ending` there is a copied pair of bools so nothing is borrowed, and the
+  arms cover every case. `EarEvent` reaches the app's test through `companion_mic`'s `pub use`.
+- **Does the frame wait?** No. The frame takes only `Link::shared`, which the helper's thread never holds
+  over a start, a write, a flush or a wait; the ender uses `try_lock`; starting, writing, waiting and
+  `EarProcess::drop` are on the helper's thread. An ender that finds the lock held loses nothing: the thread
+  then sees `closed` and ends the process itself.
+- **Can `lingers` or `given_up` stick?** No. `look` runs every frame, muted too, and clears `lingers` with
+  `ending` once the thread is through. While `ending` is set none is started, so `stop` cannot overwrite
+  it. `given_up` goes in any frame in which the helper should not run (Mute, companion off, Private, a
+  show that pauses it). If both stood, the card goes from "did not close" to "stopped answering", which
+  is right.
+- **Can the card say only "muted" while the helper may listen?** Yes, in two cases, both now in
+  `todo/a-muted-microphone-says-what-still-listens.md`:
+  1. for up to 20 s after muting, before the line comes (the second reading says so; what is heard then
+     is dropped);
+  2. with a `LUMAP_STT_CMD` that is a wrapper (a shell or `.cmd` file): only the wrapper is ended and
+     watched, so the card says nothing for good and unmuting starts a second. As before this change, but
+     "never shown only as muted" and "never two" hold only for a helper that is one process.
+- The standing line is on the card under *More*, *Voice & Senses*; the status line says it once.
+
+For the lane: `cargo nextest run -p lumap-session companion_mic`,
+`cargo nextest run -p lumap-core privacy` and
+`cargo nextest run -p lumap-app b_still_blacks_out_while_the_microphone_helper_is_stuck`.
+
+Verdict: ready for the lane, with doubts (muting on Windows is tried on the rig; the two cases above wait on their to-do)
