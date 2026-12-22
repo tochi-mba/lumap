@@ -3,7 +3,9 @@ use crate::editor::panels::steps::arcade_banner::{EXIT, MUTE_SFX, PAUSE, PAUSED_
 use crate::editor::panels::steps::game::{
     CONNECT_OWN_GAME, DEV_SECTION, SPOUT_TOGGLE, STREAM_VISION,
 };
-use crate::editor::panels::steps::game_dev_ui::{AUTO_SYNC, CLEAR_MONITOR, OSC_MONITOR};
+use crate::editor::panels::steps::game_dev_ui::{
+    AUTO_SYNC, CLEAR_MONITOR, HEAR_OTHERS, OSC_MONITOR,
+};
 use crate::editor::panels::steps::game_kit::{
     role_label, GAME_KIT, KIT_CLOSE, KIT_DEPTH, KIT_EXPORT, KIT_HDRP, KIT_PHOTO, KIT_PHOTO_ASK,
     KIT_PHOTO_NO, KIT_PHOTO_YES, KIT_TITLE, KIT_TOUCHDESIGNER,
@@ -113,6 +115,38 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_ki
     assert!(!h.state().editor.project.game.stream_vision);
     click(&mut h, "Fallback to Ambient when game closes");
     assert!(!h.state().editor.project.game.fallback_to_ambient);
+}
+
+#[test]
+fn the_developers_fold_turns_on_the_beat_of_other_programs_and_says_when_one_blocks_it() {
+    use lumap_sources::live_input::system_sound::{FakeSystemSound, SoundState};
+    const SONGS_ONLY: &str = "Games get the beat of lumap's songs only";
+    const BLOCKED: &str = "so the game gets no beat from it";
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    if h.query_by_label(GAME_KIT).is_none() {
+        click(&mut h, DEV_SECTION);
+    }
+    assert!(h.query_by_label_contains(SONGS_ONLY).is_some());
+    click(&mut h, HEAR_OTHERS);
+    assert!(h.state().editor.project.outside_music);
+    // From here a fake stands in for the computer's sound. (Put in before the press, the frames
+    // with the switch off would close it.)
+    let sound = FakeSystemSound::new(48_000);
+    h.state_mut()
+        .editor
+        .sources
+        .listen_outside_sound(Box::new(sound.clone()));
+    settle(&mut h);
+    assert!(h.query_by_label_contains(SONGS_ONLY).is_none());
+    assert!(h.query_by_label(HEAR_OTHERS).is_none());
+    assert!(h.query_by_label_contains(BLOCKED).is_none());
+
+    sound.set_state(SoundState::Refused);
+    h.state_mut().editor.hear_music(std::time::Instant::now());
+    settle(&mut h);
+    assert!(h.query_by_label_contains(BLOCKED).is_some());
 }
 
 #[test]

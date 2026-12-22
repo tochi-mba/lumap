@@ -127,7 +127,17 @@ walls, or multi-projector wrap-around rooms without hardcoding surface IDs:
 - **Live OSC audio-reactivity & layout updates (Vision OSC port):**
   - `/lumap/stage/layout`: live stage summary emitted whenever the room layout or speaker count changes.
   - `/lumap/stage/audio/beat`, `/lumap/stage/audio/energy`, `/lumap/stage/audio/bands`: throttled
-    normalized floats (`[low, mid, high]` for bands) while music or ambient audio plays.
+    normalized floats (`[low, mid, high]` for bands) while music or ambient audio plays, at most
+    30 times a second. When it stops, each is sent once as 0.
+  - `/lumap/stage/audio/heard`: sent with them. 0 is lumap's own sound: its beats come from a song
+    that lumap has listened to from start to end. 1 is the music of another program, such as
+    Spotify or a browser: lumap guesses those beats as it hears them, so they are less sure and
+    come a little late. How late has not been measured.
+
+  Other programs count only while *React to any music this computer plays* is on (the music card in
+  Perform, or **Listen to other programs** under *For game developers*). The game gets the beat and
+  the loudness, never the sound. lumap's own song wins while it plays. An app that does not let its
+  sound be heard gives no beat; the card says so.
   - `/lumap/stage/audio/pointer/<n>`: controller gyro pointer ray audio feedback (`[pan, gain, freq_hz, angle_deg, trigger]`).
   - `/lumap/stage/audio/mix`: spatial mix guidance `[pan, gain, lowpass_hz, fl, fr, rl, rr, center, lfe]`.
 - **Room-speaker SFX trigger (`/game/sound/place`):** sends `<cue> <x> <y> <gain>` (or comma-separated)

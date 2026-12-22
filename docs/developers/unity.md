@@ -79,6 +79,14 @@ visionOsc.onHandMoved.AddListener((pos, pinching) => {
 });
 ```
 
+## The beat of the music
+
+lumap sends the beat and the loudness of the music to the *Vision OSC port* (9001 at first), so
+your game can pulse with the room: `/lumap/stage/audio/beat`, `energy` and `bands`. Read them with
+the OSC receiver you use. For Spotify, a browser or any other program, press **Listen to other
+programs** under **For game developers**; `/lumap/stage/audio/heard` is then 1, because those beats
+are guessed as they are heard. See [the audio bus](game-kit.md#spatial-audio-and-vision-osc-audio-bus).
+
 ## Rumble and light in one line
 
 Press **Start listening** on the OSC card in Perform first (port 9000).

@@ -3,6 +3,7 @@
 //! OSC monitor.
 
 use super::super::super::Editor;
+use super::soundtrack::OUTSIDE_MUSIC;
 use eframe::egui::{self, RichText};
 use lumap_session::state::game_dev::OscDir;
 use std::time::Instant;
@@ -11,6 +12,8 @@ use std::time::Instant;
 pub const FOUND_SENDERS: &str = "Found Spout senders";
 /// Keeps `stage.json` in the last export folder in step with the room.
 pub const AUTO_SYNC: &str = "Auto-sync stage.json";
+/// Turns the show's `outside_music` switch on from here, for the beat of other programs.
+pub const HEAR_OTHERS: &str = "Listen to other programs";
 /// The list of what works of a game of one's own.
 pub const CHECK_MY_GAME: &str = "Check my game";
 /// The OSC monitor's fold.
@@ -98,6 +101,38 @@ pub fn auto_sync(ui: &mut egui::Ui, editor: &mut Editor) {
         .changed()
     {
         editor.set_stage_auto_sync(on);
+    }
+}
+
+/// Whose music the game gets the beat of: the way to other programs' while the show does not
+/// listen to them, and why there is no beat when one of them blocks being heard.
+pub fn music_for_games(ui: &mut egui::Ui, editor: &mut Editor) {
+    if !editor.project.outside_music {
+        ui.label(
+            RichText::new(format!(
+                "Games get the beat of lumap's songs only. Turn on '{OUTSIDE_MUSIC}' for \
+                 Spotify and others."
+            ))
+            .weak()
+            .small(),
+        );
+        if ui
+            .add_enabled(!editor.show_mode, egui::Button::new(HEAR_OTHERS))
+            .on_hover_text(
+                "lumap listens to what this computer plays. The game gets its beat and loudness, \
+                 never the sound. Turn it off again on the music card in Perform.",
+            )
+            .on_disabled_hover_text("The show is locked live: unlock it to change this.")
+            .clicked()
+        {
+            editor.set_outside_music(true);
+        }
+    } else if let Some(notice) = editor.outside_music_notice() {
+        ui.label(
+            RichText::new(format!("{notice}, so the game gets no beat from it."))
+                .color(crate::theme::WARNING)
+                .small(),
+        );
     }
 }
 

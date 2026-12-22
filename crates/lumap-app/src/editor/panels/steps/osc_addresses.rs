@@ -660,13 +660,13 @@ pub const VISION_OSC: &[Osc] = &[
     ),
     command(
         "/lumap/stage/audio/beat",
-        "The beat of the song that plays, when lumap has listened to that song",
+        "The beat of the song that plays, when lumap has listened to that song, or of music lumap hears another program play",
         "1 on the beat, down to 0 in a quarter of a second",
         "/lumap/stage/audio/beat 0.8",
     ),
     command(
         "/lumap/stage/audio/energy",
-        "How loud the show's songs or the ambient sound are now",
+        "How loud the show's songs, the ambient sound or the music of another program are now",
         "0 to 1",
         "/lumap/stage/audio/energy 0.6",
     ),
@@ -675,6 +675,12 @@ pub const VISION_OSC: &[Osc] = &[
         "How loud the low, middle and high notes are now",
         "low, middle, high, each 0 to 1",
         "/lumap/stage/audio/bands 0.8 0.5 0.3",
+    ),
+    command(
+        "/lumap/stage/audio/heard",
+        "Whether that sound is another program's, whose beats are guessed as they are heard, or lumap's own",
+        "1 for another program, 0 for lumap's own sound or none",
+        "/lumap/stage/audio/heard 1",
     ),
     command(
         "/lumap/player/<seat>/here",

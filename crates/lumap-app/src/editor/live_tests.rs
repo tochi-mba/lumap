@@ -287,3 +287,88 @@ fn a_sent_show_s_game_sends_nothing_to_another_computer_before_a_yes() {
     let n = heard.recv(&mut buf).unwrap();
     assert!(buf[..n].starts_with(b"/lumap/stage/hand"));
 }
+
+#[test]
+fn a_game_gets_the_beat_of_another_program_s_music_and_is_told_when_it_stops() {
+    use lumap_sources::live_input::now_playing::{Direct, FakeMedia, MediaReading};
+    let mut app = app();
+    let game = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+    let port = game.local_addr().unwrap().port();
+    app.editor.edit(move |p| {
+        p.game.enabled = true;
+        p.game.osc_port = port;
+        p.outside_music = true;
+    });
+    let reader = Arc::new(FakeMedia::new(MediaReading::default()));
+    app.editor
+        .sources
+        .listen_outside_with(Box::new(Direct::new(reader.clone())));
+    let t0 = Instant::now();
+    // One frame at 60 a second with the outside meter at `peak`: what went to the game's port.
+    let mut frame = |k: u32, peak: f32| -> Vec<(String, String)> {
+        let at = t0 + Duration::from_secs_f64(f64::from(k) / 60.0);
+        reader.set(MediaReading {
+            peak,
+            ..MediaReading::default()
+        });
+        app.editor.hear_music(at);
+        app.editor.game.dev.monitor.clear();
+        app.stream_game_vision(&Seen {
+            at: Some(at),
+            ..Seen::default()
+        });
+        let lines = app.editor.game.dev.monitor.lines();
+        lines
+            .filter_map(|l| {
+                let what = l.address.strip_prefix("/lumap/stage/audio/")?;
+                Some((what.to_string(), l.args.clone()))
+            })
+            .collect()
+    };
+
+    // A beat every half second for four seconds, and no song in lumap.
+    let (mut beats, mut was) = (Vec::new(), 0.0_f32);
+    for k in 0..241 {
+        let on_beat = k > 0 && k % 30 == 0;
+        for (what, value) in frame(k, if on_beat { 0.8 } else { 0.1 }) {
+            match what.as_str() {
+                "beat" => {
+                    let now: f32 = value.parse().unwrap();
+                    if now > was + 0.5 {
+                        beats.push(f64::from(k) / 60.0);
+                    }
+                    was = now;
+                }
+                "energy" => assert!(value.parse::<f32>().unwrap() > 0.0),
+                "heard" => assert_eq!(value, "1.000", "it says the beat is a heard one"),
+                _ => {}
+            }
+        }
+    }
+    // Perhaps one as the music starts, then each within the two frames between messages.
+    beats.retain(|at| *at > 0.25);
+    assert!((7..=8).contains(&beats.len()), "{beats:?}");
+    for at in &beats {
+        let late = at - (at * 2.0).floor() / 2.0;
+        assert!(late < 0.05, "{beats:?}");
+    }
+
+    // It stops: zeros once, then nothing more.
+    let mut stopped = Vec::new();
+    for k in 241..260 {
+        stopped.extend(frame(k, 0.0));
+    }
+    let zeros = [
+        ("beat", "0.000"),
+        ("energy", "0.000"),
+        ("bands", "0.000 0.000 0.000"),
+        ("heard", "0.000"),
+    ];
+    assert_eq!(stopped, zeros.map(|(a, b)| (a.to_string(), b.to_string())));
+
+    // And it did go out: the game's own socket has the first of it.
+    game.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut buf = [0u8; 256];
+    let n = game.recv(&mut buf).unwrap();
+    assert!(buf[..n].starts_with(b"/lumap/"));
+}
