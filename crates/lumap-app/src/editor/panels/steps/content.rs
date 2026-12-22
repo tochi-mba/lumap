@@ -17,9 +17,10 @@ use eframe::egui::{self, RichText};
 use lumap_core::illusion::{IllusionConfig, IllusionShape};
 use lumap_core::looks::LOOKS;
 use lumap_core::pet::PetConfig;
-use lumap_core::project::{Brush, PaintInput, RoomEffect, Source, SourceKind, TestPattern};
+use lumap_core::project::{Brush, PaintInput, RoomEffect, Source, SourceKind};
 use lumap_session::state::tool_stage::ToolKind;
 use lumap_sources::borrow_colour_src::{is_borrow_colour_source, mark_borrow_colour_source};
+use lumap_sources::cards::Card;
 use lumap_sources::last_light_src::mark_last_light_source;
 use lumap_sources::solid_soft::{SolidLightSettings, DEFAULT_SOFT_EDGE_PCT, DEFAULT_WARMTH_K};
 use std::collections::HashMap;
@@ -74,8 +75,8 @@ pub enum Tile {
     Source(String),
     /// A built-in live widget.
     Widget(WidgetPreset),
-    /// A Set up calibration test pattern.
-    Pattern(TestPattern),
+    /// A Set up card. It goes over the show, on a projector or a surface, and never into it.
+    Card(Card),
     /// Plain white light (3000 K, 15 % soft edge).
     White,
     /// A Light solid preset (`index` into `SOLID_PRESETS`).
@@ -120,7 +121,7 @@ pub enum Filter {
     Media,
     /// Soft-edged White, coloured solids, and Last Light.
     Light,
-    /// Calibration test patterns opened pixel-for-pixel on the Tool stage.
+    /// The Set up cards, shown over the show.
     SetUp,
 }
 
@@ -134,7 +135,7 @@ pub struct LibraryState {
     /// The All view shows every look by category, not only the best twelve.
     pub more_looks: bool,
     pub(super) previews: HashMap<usize, (f64, egui::TextureHandle)>,
-    pub(super) patterns: HashMap<&'static str, egui::TextureHandle>,
+    pub(super) cards: HashMap<Card, egui::TextureHandle>,
     pub(super) widgets: HashMap<WidgetPreset, egui::TextureHandle>,
     pub(super) budget: usize,
     pub(super) paused: bool,
@@ -170,14 +171,6 @@ impl std::fmt::Debug for LibraryState {
     }
 }
 
-/// The test patterns offered in Set up, with their names.
-pub const PATTERNS: [(&str, TestPattern); 4] = [
-    ("Grid", TestPattern::Grid),
-    ("Colour bars", TestPattern::Bars),
-    ("Checker", TestPattern::Checker),
-    ("Grey ramp", TestPattern::Ramp),
-];
-
 /// Puts a tile on one surface as a single undo step.
 pub fn apply_tile(editor: &mut Editor, tile: &Tile, surface: &str) {
     apply_tile_to_surfaces(editor, tile, &[surface.to_string()]);
@@ -188,7 +181,6 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
     let projector = || editor.project.surface(sid).map(|s| s.output.clone());
     Some(match tile {
         Tile::Widget(preset) => preset.source_kind(&editor.project, sid),
-        Tile::Pattern(pattern) => SourceKind::TestPattern { pattern: *pattern },
         Tile::White => SourceKind::Solid { color: [1.0; 4] },
         Tile::SolidLight(i) => SourceKind::Solid {
             color: SOLID_PRESETS.get(*i).map_or([1.0; 4], |p| p.2),
@@ -225,7 +217,12 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         Tile::Camera => SourceKind::Camera {
             device: String::new(),
         },
-        Tile::Look(_) | Tile::Source(_) | Tile::Screen | Tile::HiddenStrip | Tile::SnowDome => {
+        Tile::Look(_)
+        | Tile::Source(_)
+        | Tile::Screen
+        | Tile::HiddenStrip
+        | Tile::SnowDome
+        | Tile::Card(_) => {
             return None;
         }
     })
@@ -748,20 +745,20 @@ fn render_creatures_section(
     (true, clicked)
 }
 
-/// Puts tile `t` where the line at the top says, or takes it off again; Set up patterns open
-/// pixel-for-pixel on the Tool stage without modifying the show.
+/// Puts tile `t` where the line at the top says, or takes it off again; a Set up card goes
+/// over the show on the projector and changes nothing in it.
 pub(super) fn press_tile(
     editor: &mut Editor,
     canvas: &CanvasState,
     library: &mut LibraryState,
     t: Tile,
 ) {
-    if let Tile::Pattern(pattern) = t {
+    if let Tile::Card(card) = t {
         let preferred = super::map::current_projector(editor, canvas);
         let projector = super::room::target_projector(editor, preferred.as_deref());
         match projector {
             Some(projector) => {
-                editor.toggle_tool_stage(&projector, ToolKind::Pattern(pattern));
+                editor.toggle_tool_stage(&projector, ToolKind::Card(card));
             }
             None => editor.problem("Add a projector in Rig first."),
         }

@@ -68,6 +68,7 @@ pub mod own_game;
 pub mod pad_card;
 pub mod pad_more;
 pub mod pads_ui;
+pub mod patterns;
 pub mod pet_canvas;
 pub mod pet_illusion_ui;
 pub mod pet_ledge;

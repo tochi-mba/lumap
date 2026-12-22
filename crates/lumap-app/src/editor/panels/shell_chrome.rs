@@ -144,6 +144,7 @@ pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.fix_wall(fix);
         }
     }
+    super::steps::patterns::card_buttons(ui, editor);
     last_night_note(ui, editor);
 }
 

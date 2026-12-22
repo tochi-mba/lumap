@@ -170,7 +170,7 @@ To copy the address of something on screen, right-click its slider and choose **
 
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
-| `/tool_stage/button` | Take the Set up tool off the wall | back | `/tool_stage/button back` | no |
+| `/tool_stage/button` | Take the Set up card off the wall, or put the next one up in its place | back, next | `/tool_stage/button back` | no |
 
 ## /lumap
 

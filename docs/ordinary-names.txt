@@ -1,6 +1,11 @@
 # a value: a choice in a list, a state, a number, a colour, a day
 # another product, or a word of everyday computing
 # says what it does where it stands: a button, a field, a heading, a short message
+Next card
+On the whole projector
+Put it on the selected surface only
+Put it on the whole projector
+The card fills the projector's picture
 # Studio layout and file recovery
 # studio layout and reading preferences
 + Add
@@ -44,7 +49,6 @@ A second camera
 A short tap on both motors
 A show is running
 A surface shown or hidden
-A tile's menu
 Above
 Accent colour
 Access token (kept on this computer)

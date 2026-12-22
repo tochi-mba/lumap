@@ -6,15 +6,16 @@ use super::super::super::handles::{contains, handles, Mapping};
 use super::super::super::{Editor, Selection};
 use super::super::{describe, Actions, PanelState};
 use super::content::{
-    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, PATTERNS,
-    SOLID_PRESETS, SPOUT_FOLD,
+    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, SOLID_PRESETS,
+    SPOUT_FOLD,
 };
 pub(super) use super::content_features::{draw_scope_tag, filters, more_looks_toggle};
-use super::content_previews::pattern_preview;
+use super::content_previews::card_preview;
 use super::library_menu::LibraryMenu;
 use eframe::egui::{self, RichText, Stroke};
-use lumap_core::project::{SourceKind, TestPattern, OWN_SOURCE};
+use lumap_core::project::{SourceKind, OWN_SOURCE};
 use lumap_session::state::tool_stage::ToolKind;
+use lumap_sources::cards::Card;
 #[cfg(test)]
 use lumap_sources::solid_soft::SolidLightSettings;
 use std::sync::Arc;
@@ -167,7 +168,7 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 /// Renders the **Light** group (White, soft-edged warm solids, Last Light) and **Set up** group
-/// (Grid, Colour bars, Checker, Grey ramp on the Tool stage).
+/// (the four cards, over the show).
 pub(super) fn render_light_and_setup(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -188,7 +189,7 @@ pub(super) fn render_light_and_setup(
         }
     }
     if matches!(filter, Filter::All | Filter::SetUp) {
-        let (s, c) = render_setup_group(ui, editor, state, canvas, query, menu);
+        let (s, c) = render_setup_group(ui, editor, state, query, menu);
         shown |= s;
         if c.is_some() {
             clicked = c;
@@ -333,44 +334,35 @@ fn render_setup_group(
     ui: &mut egui::Ui,
     editor: &Editor,
     state: &mut PanelState,
-    _canvas: &CanvasState,
     query: &str,
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
-    let pats: Vec<(&str, TestPattern)> = PATTERNS
+    let cards: Vec<Card> = Card::ALL
         .into_iter()
-        .filter(|(name, _)| matches_query(query, name, "set up tool pattern calibration"))
+        .filter(|card| matches_query(query, card.question(), card.found_by()))
         .collect();
-    if pats.is_empty() {
+    if cards.is_empty() {
         return (false, None);
     }
     let mut clicked = None;
-    crate::theme::section_header(ui, &format!("Set up ({})", pats.len()));
+    crate::theme::section_header(ui, &format!("Set up ({})", cards.len()));
     grid(ui, |ui| {
-        for (name, p) in pats {
+        for card in cards {
             let lib = &mut state.library;
-            let active = editor
-                .tool_up()
-                .is_some_and(|up| up.kind == ToolKind::Pattern(p));
-            let r = super::content::add_tagged_tile(
+            super::content::add_tagged_tile(
                 ui,
                 editor,
                 menu,
                 &mut clicked,
-                Tile::Pattern(p),
-                name,
-                "Opens pixel-for-pixel on the Tool stage over the show (whole projector)",
+                Tile::Card(card),
+                card.question(),
+                &format!(
+                    "{} It goes over your show and changes nothing in it.",
+                    card.about()
+                ),
                 TAG_WHOLE_PROJECTOR,
-                |ctx| Some((pattern_preview(ctx, lib, name, p).id(), (96, 54))),
+                |ctx| Some((card_preview(ctx, lib, card).id(), (96, 54))),
             );
-            if active {
-                ui.painter().rect_stroke(
-                    r.rect,
-                    8.0,
-                    Stroke::new(2.0, crate::theme::SIGNAL),
-                    egui::StrokeKind::Inside,
-                );
-            }
         }
     });
     (true, clicked)
@@ -669,7 +661,7 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
         egui::DragAndDrop::payload::<Tile>(ctx).as_deref(),
         Some(Tile::Room(_) | Tile::Paint(_))
     ) {
-        drop_whole_room_effect(ctx, editor, canvas, rect, pos);
+        drop_whole(ctx, editor, canvas, rect, pos);
         return;
     }
     let sid = if canvas.is_room() {
@@ -710,6 +702,10 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
             })
             .map(|s| (s.id.clone(), s.warp.clone()))
         else {
+            // Beside every surface a card goes on the projector's whole picture.
+            if dragged_card(ctx) {
+                drop_whole(ctx, editor, canvas, rect, pos);
+            }
             return;
         };
         let outline = surface_outline(&map, &warp);
@@ -731,7 +727,13 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
     };
     if ctx.input(|i| i.pointer.any_released()) {
         if let Some(tile) = egui::DragAndDrop::take_payload::<Tile>(ctx) {
-            apply_tile(editor, &Arc::unwrap_or_clone(tile), &sid);
+            match Arc::unwrap_or_clone(tile) {
+                // Over the show, in the surface's shape: what the surface shows stays its own.
+                Tile::Card(card) => {
+                    editor.enter_tool_on_surface(&sid, ToolKind::Card(card));
+                }
+                tile => apply_tile(editor, &tile, &sid),
+            }
             editor.selection = Selection::Surface {
                 id: sid,
                 mask: None,
@@ -741,7 +743,17 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
     }
 }
 
-fn drop_whole_room_effect(
+/// Whether what is being dragged is a Set up card.
+fn dragged_card(ctx: &egui::Context) -> bool {
+    matches!(
+        egui::DragAndDrop::payload::<Tile>(ctx).as_deref(),
+        Some(Tile::Card(_))
+    )
+}
+
+/// A room effect, paint or a Set up card held over the canvas: the whole of it lights up, and
+/// letting go puts it there.
+fn drop_whole(
     ctx: &egui::Context,
     editor: &mut Editor,
     canvas: &CanvasState,
@@ -764,7 +776,11 @@ fn drop_whole_room_effect(
     painter.text(
         rect.left_top() + egui::vec2(12.0, 28.0),
         egui::Align2::LEFT_TOP,
-        "WHOLE ROOM · drop to apply",
+        if dragged_card(ctx) {
+            "WHOLE PROJECTOR · drop to put it up"
+        } else {
+            "WHOLE ROOM · drop to apply"
+        },
         egui::FontId::proportional(12.0),
         crate::theme::SIGNAL,
     );
@@ -775,6 +791,10 @@ fn drop_whole_room_effect(
                 let res = match *tile {
                     Tile::Room(e) => Some(super::room::apply_room_effect(editor, &proj, e)),
                     Tile::Paint(i) => Some(super::room::apply_paint_effect(editor, &proj, i)),
+                    Tile::Card(card) => {
+                        editor.enter_tool_stage(&proj, ToolKind::Card(card));
+                        None
+                    }
                     _ => None,
                 };
                 if let Some(Err(e)) = res {
@@ -791,10 +811,10 @@ mod tests {
     use super::*;
     use crate::editor::panels::steps::content::{press_tile, targets, LibraryState};
     use lumap_core::looks::LOOKS;
-    use lumap_core::project::{demo_project, TestPattern};
+    use lumap_core::project::demo_project;
 
     #[test]
-    fn tiles_put_looks_media_patterns_and_white_on_a_surface() {
+    fn tiles_put_looks_media_and_white_on_a_surface_and_never_a_card() {
         let mut e = Editor::new(demo_project(), None);
         let anniversary = LOOKS
             .iter()
@@ -816,14 +836,16 @@ mod tests {
                 .as_deref(),
             Some("bars")
         );
+        // A card is never content, whichever way it comes.
+        let show = e.project.clone();
+        for card in Card::ALL {
+            apply_tile(&mut e, &Tile::Card(card), "wall-left");
+            assert_eq!(e.project, show, "{card:?}");
+        }
         let before = e.project.sources.len();
-        apply_tile(&mut e, &Tile::Pattern(TestPattern::Grid), "wall-left");
-        assert_eq!(e.project.sources.len(), before, "the demo's grid is reused");
-        apply_tile(&mut e, &Tile::Pattern(TestPattern::Checker), "wall-left");
-        assert_eq!(e.project.sources.len(), before + 1);
         apply_tile(&mut e, &Tile::White, "wall-right");
         apply_tile(&mut e, &Tile::White, "logo");
-        assert_eq!(e.project.sources.len(), before + 2, "one white, shared");
+        assert_eq!(e.project.sources.len(), before + 1, "one white, shared");
         apply_tile(&mut e, &Tile::Look(usize::MAX), "wall-left");
         assert_eq!(Filter::default(), Filter::All);
         assert!(format!("{:?}", LibraryState::default()).contains("All"));
@@ -852,12 +874,12 @@ mod tests {
         let before_project = e.project.clone();
         let before_undo = e.history.undo_len();
 
-        press_tile(&mut e, &canvas, &mut lib, Tile::Pattern(TestPattern::Grid));
+        press_tile(&mut e, &canvas, &mut lib, Tile::Card(Card::Straight));
         assert!(e.scan_pattern.is_some());
         assert_eq!(e.project, before_project);
         assert_eq!(e.history.undo_len(), before_undo);
 
-        press_tile(&mut e, &canvas, &mut lib, Tile::Pattern(TestPattern::Grid));
+        press_tile(&mut e, &canvas, &mut lib, Tile::Card(Card::Straight));
         assert!(e.scan_pattern.is_none());
         assert_eq!(e.project, before_project);
         assert_eq!(e.history.undo_len(), before_undo);

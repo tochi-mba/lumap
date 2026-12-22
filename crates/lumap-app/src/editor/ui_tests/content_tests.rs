@@ -54,16 +54,16 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
         "{}",
         source_of(&h, "logo")
     );
-    // Checker is a Set up Tool stage overlay: first click opens it without overwriting "logo",
+    // A Set up card goes over the show: first click opens it without overwriting "logo",
     // second click closes it cleanly.
     tool_tests::windows_apart(&h.ctx);
-    click(&mut h, "Checker");
+    click(&mut h, "Is it sharp?");
     assert!(h.state().editor.tool_stage_active());
     assert!(
         source_of(&h, "logo").starts_with("solid")
             || source_of(&h, "logo").starts_with("light-white")
     );
-    click(&mut h, "Checker");
+    click(&mut h, "Is it sharp?");
     assert!(!h.state().editor.tool_stage_active());
     // One undo puts the look back before White.
     click(&mut h, "Undo");
@@ -112,22 +112,22 @@ fn filters_narrow_the_library() {
     assert!(h.query_by_label("Romance (2)").is_some());
     click(&mut h, "Looks");
     assert!(h.query_by_label("Anniversary").is_some());
-    assert!(h.query_by_label("Grey ramp").is_none());
+    assert!(h.query_by_label("Is it sharp?").is_none());
     assert!(
         h.query_by_label("Set up").is_some(),
         "the chip is still there"
     );
     click(&mut h, "Set up");
-    assert!(h.query_by_label("Grey ramp").is_some());
+    assert!(h.query_by_label("Is it sharp?").is_some());
     assert!(h.query_by_label("Anniversary").is_none());
     click(&mut h, "Light");
     assert!(h.query_by_label("White").is_some());
-    assert!(h.query_by_label("Grey ramp").is_none());
+    assert!(h.query_by_label("Is it sharp?").is_none());
     click(&mut h, "Project Media");
     assert!(h.query_by_label("In this show").is_some());
-    assert!(h.query_by_label("Grey ramp").is_none());
+    assert!(h.query_by_label("Is it sharp?").is_none());
     click(&mut h, "All");
-    assert!(h.query_by_label("Grey ramp").is_some());
+    assert!(h.query_by_label("Is it sharp?").is_some());
 }
 
 #[test]
@@ -149,6 +149,22 @@ fn dragging_a_tile_onto_a_surface_on_the_canvas_puts_it_there() {
         },
         "the surface that took it is selected"
     );
+}
+
+#[test]
+fn a_card_dragged_onto_a_surface_is_shown_there_and_the_surface_keeps_its_content() {
+    let _settings = settings_guard();
+    let mut h = on_content();
+    tool_tests::windows_apart(&h.ctx);
+    let show = h.state().editor.project.clone();
+    let target = h.state().canvas.last_rect.unwrap().center();
+    h.get_by_label("Is it sharp?").scroll_to_me();
+    settle(&mut h);
+    let tile = h.get_by_label("Is it sharp?").rect().center();
+    drag(&mut h, tile, target);
+    let up = h.state().editor.tool_up().cloned().unwrap();
+    assert_eq!(up.surface.as_deref(), Some("wall-left"));
+    assert_eq!(h.state().editor.project, show);
 }
 
 #[test]

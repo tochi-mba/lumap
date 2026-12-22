@@ -340,6 +340,10 @@ fn popover_wall_actions(
         }
         if test_r.clicked() {
             let next = (!test_card_on).then_some(Overlay::Grid);
+            // A card covers every projector: the grid takes its place.
+            if next.is_some() {
+                editor.exit_tool_stage();
+            }
             let ids: Vec<String> = editor
                 .project
                 .outputs
@@ -377,6 +381,8 @@ fn popover_wall_actions(
             state.output_popover_open = false;
         }
     });
+    ui.add_space(4.0);
+    super::steps::patterns::card_row(ui, editor);
 }
 
 fn full_frame_preview(output: &str, words: &str) -> PressPreview {
@@ -608,6 +614,10 @@ mod tests {
         assert!(h.query_by_label("Turn the wall on").is_some());
         assert!(h.query_by_label("Flash the names").is_some());
         assert!(h.query_by_label("Test picture").is_some());
+        assert!(h.query_by_label("Test cards, on projector left").is_some());
+        for card in lumap_sources::cards::Card::ALL {
+            assert!(h.query_by_label(card.question()).is_some(), "{card:?}");
+        }
         assert!(h.query_by_label("Hold the wall").is_some());
         assert!(h.query_by_label(PUSH).is_some());
         assert!(h.query_by_label("Practice wall").is_some());

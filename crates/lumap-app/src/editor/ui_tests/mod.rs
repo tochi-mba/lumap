@@ -552,7 +552,7 @@ fn setup_cards_list_projectors_and_add_or_create_them() {
         Some(lumap_core::project::Overlay::Grid)
     );
     // The list has closed again, so a Grid still on screen is the pill on the card.
-    assert!(h.query_by_label("Crosshair").is_none());
+    assert!(h.query_by_label("Grey steps").is_none());
     assert!(
         h.query_all_by_label("Grid").count() >= 1,
         "the card shows the test pattern"

@@ -5,7 +5,8 @@ use super::content::{LibraryState, Tile, PREVIEW_EVERY, TILE};
 use crate::editor::ghost_overlay::Destination;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use lumap_core::looks::LOOKS;
-use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect, TestPattern};
+use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect};
+use lumap_sources::cards::{self, Card};
 
 /// Height of a tile's name strip: room for a name wrapped onto two lines.
 const NAME_STRIP: f32 = 36.0;
@@ -442,20 +443,19 @@ pub fn look_preview(
     Some(tex)
 }
 
-/// A test pattern's cached static preview texture.
-pub fn pattern_preview(
+/// A Set up card's cached picture, without its sentences: they could not be read this small.
+pub fn card_preview(
     ctx: &egui::Context,
     lib: &mut LibraryState,
-    name: &'static str,
-    p: TestPattern,
+    card: Card,
 ) -> egui::TextureHandle {
-    lib.patterns
-        .entry(name)
+    lib.cards
+        .entry(card)
         .or_insert_with(|| {
-            let frame = lumap_sources::pattern::generate(p, 96, 54);
+            let frame = cards::preview(card, 192, 108);
             ctx.load_texture(
-                format!("pattern-preview-{name}"),
-                downscale(&frame, 96),
+                format!("card-preview-{card:?}"),
+                downscale(&frame, 192),
                 egui::TextureOptions::LINEAR,
             )
         })

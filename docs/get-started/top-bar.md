@@ -26,7 +26,7 @@ On the right, from the edge inwards:
 - The **output pill**: `Output: Off`, `PREVIEW WINDOW` (projector windows open but not
   full screen on a display), `LIVE: Disp 2`, `HOLDING WALL`, `DISCONNECTED` (a projector's display
   is unplugged) or `BLACKOUT`. Click it for *Output & Wall Routing*: *Show on wall* / *Close
-  projectors*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold the wall* (press it
+  projectors*, *Rescan displays*, *Flash the names*, *Test picture*, the four test cards, *Hold the wall* (press it
   again to let the wall follow you), *Send to the wall* (greyed out until you hold the wall), *Blackout*, *Simulated wall*,
   the list of displays to put a projector on, and *Open Stage view*.
 - **Blackout** (*End blackout* while the wall is black, `B`).
@@ -57,7 +57,7 @@ Above the canvas, in every workspace, one line says **what is on the wall and wh
 cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*,
 *The wall is dark: no piece is set for this hour.*, *Nothing is on the wall. No
 projector window is open.* Beside it are the buttons that change it: *End blackout*, *Turn up
-Master*, *Take the pattern off*, *Take it off* (a Set up pattern), *Hide ambient*, *Stop game mode*, or *Send to the wall* and *Let it follow again* while the wall is held. **Send to the wall** replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
+Master*, *Take the pattern off*, *Take it off* and *Next card* (a Set up card), *Hide ambient*, *Stop game mode*, or *Send to the wall* and *Let it follow again* while the wall is held. **Send to the wall** replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
 many more there are. A live show has the same line under **LIVE LOCK**, and the phone remote at the
 top of its page. If you are editing and the wall does not change, look here first.
 
@@ -75,8 +75,12 @@ the status bar confirms that the new picture is held.
 ## Test picture
 
 *Test picture*, in the output pill, puts an alignment grid on every projector at once, so you can
-focus them and see where they reach. Choose it again to take the grid away. It never changes your
-show.
+see where they reach. Choose it again to take the grid away.
+
+Under it are the four test cards, for one projector at a time: *Is it straight?*, *Is it sharp?*,
+*Dark and bright?* and *Are the colours right?* The line above them says which projector. Each says
+on the wall what good looks like and what to press
+([Test cards and test patterns](../rig/test-patterns.md)).
 
 ## Command palette
 
