@@ -22,9 +22,9 @@ const OCCASIONS: &[Occasion] = &[
         effects: &["Shadow monsters", "Shadow portals"],
     },
     Occasion {
-        words: &["christmas", "xmas", "festive", "advent"],
+        words: &["christmas", "xmas", "festive", "advent", "sleigh", "bauble", "icicle"],
         looks: &["Lantern attic village", "Frost crystal", "Hearth embers", "Candlelight"],
-        effects: &["Snow that settles"],
+        effects: &["Christmas room", "Snow that settles"],
     },
     Occasion {
         words: &["snow", "snowy", "snowflake"],
@@ -34,7 +34,7 @@ const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["winter", "ice", "icy", "frozen", "cold"],
         looks: &["Frost crystal", "Northern lights"],
-        effects: &["Snow that settles"],
+        effects: &["Snow that settles", "Christmas room"],
     },
     Occasion {
         words: &["birthday", "celebration"],

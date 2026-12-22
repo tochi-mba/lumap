@@ -504,6 +504,8 @@ fn room_slug(effect: RoomEffect) -> &'static str {
         RoomEffect::ShadowVines => "shadow-vines",
         RoomEffect::AcousticRipples => "acoustic-ripples",
         RoomEffect::Fireflies => "fireflies",
+        // Festive
+        RoomEffect::ChristmasRoom => "christmas-room",
     }
 }
 

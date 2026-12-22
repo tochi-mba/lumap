@@ -242,11 +242,15 @@ pub enum RoomEffect {
     AcousticRipples,
     /// Fireflies perch on the ledges and come to flash together.
     Fireflies,
+
+    // Festive
+    /// The room dresses itself for Christmas in light.
+    ChristmasRoom,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -263,6 +267,8 @@ impl RoomEffect {
         Self::ShadowVines,
         Self::AcousticRipples,
         Self::Fireflies,
+        // Festive
+        Self::ChristmasRoom,
     ];
 
     /// What the library calls it.
@@ -284,6 +290,8 @@ impl RoomEffect {
             Self::ShadowVines => "Bioluminescent overgrowth",
             Self::AcousticRipples => "Room wave tank",
             Self::Fireflies => "Perching fireflies",
+            // Festive
+            Self::ChristmasRoom => "Christmas room",
         }
     }
 
@@ -308,6 +316,8 @@ impl RoomEffect {
             Self::Waterfall | Self::AcousticRipples => [0.2, 0.65, 1.0, 1.0],
             Self::ShadowVines => [0.1, 1.0, 0.65, 1.0],
             Self::Fireflies => [1.0, 0.78, 0.25, 1.0],
+            // Festive
+            Self::ChristmasRoom => [1.0, 0.94, 0.86, 1.0],
         }
     }
 
@@ -330,6 +340,8 @@ impl RoomEffect {
             Self::ShadowVines => "Glowing vines creep out of the room's shadows and bloom.",
             Self::AcousticRipples => "Waves ripple across the wall and bounce off its edges.",
             Self::Fireflies => "Fireflies settle on ledges and learn to flash together.",
+            // Festive
+            Self::ChristmasRoom => "Lights, garlands, snow and a tree dress your own shelves.",
         }
     }
 
@@ -370,7 +382,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::ChristmasRoom => true,
         }
     }
 
@@ -401,7 +414,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::ChristmasRoom => true,
         }
     }
 
@@ -425,7 +439,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::ChristmasRoom => true,
         }
     }
 
@@ -483,6 +498,13 @@ impl RoomEffect {
                 ScanLayer::Features,
                 ScanLayer::Clutter,
                 ScanLayer::Albedo,
+            ],
+            // Festive
+            Self::ChristmasRoom => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Unreached,
+                ScanLayer::Clutter,
             ],
         }
     }
@@ -699,7 +721,7 @@ mod tests {
             RoomEffect::AcousticRipples,
             RoomEffect::Fireflies,
         ];
-        assert_eq!(&RoomEffect::ALL[11..], &nature);
+        assert_eq!(&RoomEffect::ALL[11..15], &nature);
         for e in nature {
             // They work with no camera at all; the camera only joins in when asked.
             assert!(!e.needs_camera() && e.uses_live_camera_bonus(), "{e:?}");
