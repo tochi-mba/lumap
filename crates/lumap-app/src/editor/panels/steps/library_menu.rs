@@ -322,6 +322,24 @@ impl LibraryMenu {
         }
     }
 
+    /// Where tile `tile` is on now, as its badge says it, or `None` when it is not.
+    fn where_on(&self, editor: &Editor, tile: &Tile) -> Option<String> {
+        if let Tile::Card(card) = tile {
+            let up = editor
+                .tool_up()
+                .filter(|up| up.kind == ToolKind::Card(*card))?;
+            let place = up.surface.as_ref().unwrap_or(&up.projector);
+            return Some(format!("on {place} now"));
+        }
+        let on = self.on.as_ref() == Some(tile)
+            || (matches!(tile, Tile::HiddenStrip) && self.hidden_strip_on)
+            || (matches!(tile, Tile::SnowDome) && self.snow_dome_on);
+        on.then(|| match &self.on_surface {
+            Some(surface) => format!("on {surface} now"),
+            None => "on now".to_string(),
+        })
+    }
+
     /// Gives tile `r`, called `name`, its menu: by a right-click, and from a "..." on the tile
     /// while the pointer or the keyboard is on it, or while the tile is on.
     pub fn attach(
@@ -332,20 +350,10 @@ impl LibraryMenu {
         tile: &Tile,
         name: &str,
     ) {
-        let card = editor
-            .tool_up()
-            .filter(|up| matches!((tile, up.kind), (Tile::Card(t), ToolKind::Card(u)) if *t == u));
-        let on = self.on.as_ref() == Some(tile)
-            || card.is_some()
-            || (matches!(tile, Tile::HiddenStrip) && self.hidden_strip_on)
-            || (matches!(tile, Tile::SnowDome) && self.snow_dome_on);
+        let status = self.where_on(editor, tile);
+        let on = status.is_some();
         crate::theme::says_on(r, on);
-        if on {
-            let place = card.map(|up| up.surface.as_ref().unwrap_or(&up.projector));
-            let status = match place.or(self.on_surface.as_ref()) {
-                Some(place) => format!("on {place} now"),
-                None => "on now".to_string(),
-            };
+        if let Some(status) = status {
             let painter = r.ctx.layer_painter(r.layer_id);
             painter.rect_stroke(
                 r.rect,

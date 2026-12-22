@@ -85,7 +85,7 @@ impl Drawn {
         let shrink = (f64::from(BENT_SIDE) / f64::from(longest)).min(1.0);
         let side = |v: u32| ((f64::from(v) * shrink).round() as u32).max(1);
         let (width, height) = (side(self.size.0), side(self.size.1));
-        let (across, down) = lumap_sources::shape::pixels_across(&on.warp, (width, height));
+        let (across, down) = lumap_sources::pixels_across(&on.warp, (width, height));
         let pixels = |v: f64| (v.round() as u32).clamp(1, BENT_SIDE * 2);
         let card = cards::draw(
             self.card,

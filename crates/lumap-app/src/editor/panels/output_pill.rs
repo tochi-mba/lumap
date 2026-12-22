@@ -340,10 +340,6 @@ fn popover_wall_actions(
         }
         if test_r.clicked() {
             let next = (!test_card_on).then_some(Overlay::Grid);
-            // A card covers every projector: the grid takes its place.
-            if next.is_some() {
-                editor.exit_tool_stage();
-            }
             let ids: Vec<String> = editor
                 .project
                 .outputs

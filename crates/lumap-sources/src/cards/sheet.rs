@@ -120,6 +120,9 @@ pub(super) struct Sheet {
     pub h: u32,
     rgb: Vec<Rgb>,
     font: Option<FontRef<'static>>,
+    /// What was said on it, and how high its capitals are.
+    #[cfg(test)]
+    pub said: Vec<(Role, f64)>,
 }
 
 /// How much of a pixel something covers whose edge is `inside` pixels beyond its middle.
@@ -297,6 +300,8 @@ impl Sheet {
             h,
             rgb: vec![[0; 3]; w as usize * h as usize],
             font: crate::banner::layout::font(),
+            #[cfg(test)]
+            said: Vec::new(),
         }
     }
 
@@ -452,6 +457,8 @@ impl Sheet {
 
     /// Draws a block from `top`: from `x` on (`align` 0) or about it (0.5).
     pub(super) fn say(&mut self, block: &Block, (x, top): (f64, f64), align: f64) {
+        #[cfg(test)]
+        self.said.extend(block.said.iter().map(|s| (s.role, s.cap)));
         for said in &block.said {
             for (i, line) in said.lines.iter().enumerate() {
                 let y = top + said.top + said.cap * said.role.step() * i as f64;

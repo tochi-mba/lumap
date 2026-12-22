@@ -173,7 +173,6 @@ pub(super) fn render_light_and_setup(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
-    canvas: &CanvasState,
     query: &str,
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {

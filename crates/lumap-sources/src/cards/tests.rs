@@ -1,8 +1,8 @@
 //! The cards at every shape of place: whole-pixel lines, the same on both sides of the middle, a
 //! black ground, words that can be read, and every square and bar there.
 
-use super::draw::{cell, lines_along, STEPS};
-use super::sheet::{Area, Role, Sheet, Sizes};
+use super::drawing::{cell, lines_along, STEPS};
+use super::sheet::{Area, Sizes};
 use super::*;
 use std::collections::HashSet;
 
@@ -209,27 +209,33 @@ fn one_pixel_lines_are_one_pixel_and_a_bent_card_has_none() {
 }
 
 #[test]
-fn a_question_is_a_twelfth_of_the_height_and_its_answer_is_there_to_read() {
-    let sheet = Sheet::new(8, 8);
+fn a_question_is_a_twelfth_of_the_height_and_every_card_says_all_it_has_to() {
+    let read = |card, w, h, surface| drawn(card, &on(w, h, surface)).said;
+    let cap = |said: &[(Role, f64)], role| {
+        let found = said.iter().find(|s| s.0 == role);
+        found.map(|s| s.1).unwrap_or_default()
+    };
     for card in Card::ALL {
-        let place = on(1920, 1080, None);
-        let good = good(card, &place, Some((2, 4)));
-        let said = [
-            (Role::Question, card.question()),
-            (Role::Good, good.as_str()),
-        ];
-        let sizes = Sizes {
-            question: 90.0,
-            most: 34.8,
-            least: 18.0,
-        };
-        // The narrowest box a wall gives them is inside the circle and between the stars.
-        let block = sheet.fit(&said[..1], Area::new(0.0, 0.0, 1240.0, 160.0), sizes);
-        let cap = block.cap(Role::Question).unwrap();
-        assert!(cap > 80.0, "{card:?}: {cap}");
-        let block = sheet.fit(&said, Area::new(0.0, 0.0, 1240.0, 290.0), sizes);
-        assert!(block.cap(Role::Good).unwrap() > 25.0, "{card:?}");
-        assert!(block.height <= 290.0 && block.width <= 1240.0);
+        for (w, h) in [(1920, 1080), (1024, 768), (1366, 768)] {
+            let said = read(card, w, h, None);
+            let high = f64::from(h);
+            let question = cap(&said, Role::Question);
+            assert!(
+                question >= high / 12.0 - 0.01,
+                "{card:?} {w}x{h}: {question}"
+            );
+            for role in [Role::Good, Role::IfNot] {
+                let words = cap(&said, role);
+                assert!(words >= high / 50.0, "{card:?} {w}x{h} {role:?}: {words}");
+            }
+        }
+        // A door and a shelf say all of it too, as large as they can.
+        for (w, h) in [(400, 1000), (1000, 300)] {
+            let said = read(card, w, h, Some("door"));
+            for role in [Role::Question, Role::Where, Role::Good, Role::IfNot] {
+                assert!(cap(&said, role) >= 5.5, "{card:?} {w}x{h} {role:?}");
+            }
+        }
     }
 }
 

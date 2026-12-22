@@ -7,12 +7,12 @@
 //! moves, and the same place always gives the same picture. They are not content: what a show
 //! saves is a [`TestPattern`](lumap_core::project::TestPattern), which is drawn as it always was.
 
-mod draw;
+mod drawing;
 mod sheet;
 
 use crate::Frame;
-use draw::Plan;
-use sheet::Role;
+use drawing::Plan;
+use sheet::{Role, Sheet};
 
 /// A card, named by the question it answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -127,6 +127,10 @@ pub struct Place<'a> {
 /// `card` drawn for `place`.
 #[must_use]
 pub fn draw(card: Card, place: &Place<'_>) -> Frame {
+    drawn(card, place).into_frame()
+}
+
+fn drawn(card: Card, place: &Place<'_>) -> Sheet {
     let plan = Plan::new(place.width, place.height, place.surface.is_some());
     let whole = plan.lines_told();
     let said = [
@@ -139,14 +143,14 @@ pub fn draw(card: Card, place: &Place<'_>) -> Frame {
         .map(|text| (Role::IfNot, *text))
         .collect();
     let said: Vec<(Role, &str)> = said.iter().map(|(role, t)| (*role, t.as_str())).collect();
-    draw::card(card, &plan, &said, &if_not).into_frame()
+    drawing::card(card, &plan, &said, &if_not)
 }
 
 /// `card` with no words but the names in the picture, for a small preview of it.
 #[must_use]
 pub fn preview(card: Card, width: u32, height: u32) -> Frame {
     let plan = Plan::new(width, height, false);
-    draw::card(card, &plan, &[], &[]).into_frame()
+    drawing::card(card, &plan, &[], &[]).into_frame()
 }
 
 fn where_it_is(place: &Place<'_>) -> String {
@@ -205,6 +209,5 @@ fn if_not(card: Card, place: &Place<'_>) -> &'static [&'static str] {
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
 #[allow(clippy::unwrap_used)]
 mod tests;

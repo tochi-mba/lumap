@@ -530,7 +530,7 @@ pub fn open_source_with(
 }
 
 mod shape;
-pub use shape::{shown_aspect, size_at_aspect};
+pub use shape::{pixels_across, shown_aspect, size_at_aspect};
 mod source_set;
 mod source_set_late;
 mod source_set_sync;

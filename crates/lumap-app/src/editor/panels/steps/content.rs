@@ -626,9 +626,7 @@ fn render_library_scroll(
                     ));
                 }
                 if matches!(filter, Filter::All | Filter::Light | Filter::SetUp) {
-                    take(render_light_and_setup(
-                        ui, editor, state, canvas, query, menu,
-                    ));
+                    take(render_light_and_setup(ui, editor, state, query, menu));
                 }
             }
             if !shown && !query.is_empty() {

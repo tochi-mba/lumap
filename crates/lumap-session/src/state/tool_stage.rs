@@ -8,8 +8,8 @@
 //! first, and it comes down by itself when nobody has been at the controls for [`LEFT_ALONE`].
 
 use super::stage::WallOwner;
-use super::tool_card::Drawn;
 use super::Editor;
+use card_picture::Drawn;
 use lumap_core::command::Actor;
 use lumap_sources::cards::Card;
 use lumap_sources::Frame;
@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 
 /// How long a tool stays up with nobody at the controls.
 pub const LEFT_ALONE: Duration = Duration::from_mins(20);
+
+#[path = "tool_card.rs"]
+mod card_picture;
 
 /// How long a corner, a size or a colour is left alone before the card is drawn again for it.
 const SETTLED: Duration = Duration::from_millis(150);

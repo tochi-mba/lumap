@@ -911,7 +911,6 @@ pub mod spatial_menu;
 pub mod stage;
 pub mod stick_rest;
 pub mod text_places;
-mod tool_card;
 pub mod tool_stage;
 pub mod try_out;
 mod wall_check;
