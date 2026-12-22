@@ -349,17 +349,19 @@ lumap assumes a usual phone's (0.70 of the width of a 16:9 picture) and squares 
 that. Two walkaround spots with a map each can measure it, when they were made from almost the same place
 with the camera turned a little between them (about 5 degrees) and the projector left alone: how
 the picture stretches as the camera turns depends on the focal length. The line under the room map
-then ends in *The two scans did measure how wide this camera sees, to about 1 %*. The number is
-said there and not used yet: surfaces are still squared with the usual phone's.
+then ends in *The two scans also show how wide this camera sees, if it made both and the projector
+and the zoom did not change*. The number is not used yet: surfaces are still squared with the usual
+phone's.
 
 The two scans are paired through the projector's pixels, and only the two camera pictures are
 compared, so keystone and "screen fit" do not matter. The fit starts from ten places and gives an
 answer only when no other start fits as well with another focal length. It says nothing about the lens:
 
 - on one flat wall, where every focal length fits;
-- when the projector moved or the zoom changed between the scans (the scans themselves are still
-  used), or the two pictures are not of one size, which counts as another camera;
-- when the error would be over 3 %. Turning the camera and moving it the same way (to the side and
+- when the projector clearly moved or the zoom clearly changed between the scans (the scans
+  themselves are still used), or the two pictures are not of one size, which counts as another
+  camera. A small change can slip through and give a wrong width, so no per cent is shown;
+- when the error would be over about 3 %. Turning the camera and moving it the same way (to the side and
   sideways) tells little; turn it and move it a few centimetres up or down.
 
 ## Things that touch

@@ -10,7 +10,9 @@
 //! much like a camera that moved, and a zoom much like a step forward: either gives a wrong focal
 //! length with hardly any misfit to show for it. So the projector's shift and the change of
 //! zoom are unknowns too. Clearly not nought, the pair is refused; hard to tell from nought, the
-//! focal length's error grows until it is no answer.
+//! focal length's error mostly grows until it is no answer. Not always: in a simulation about one
+//! pair in eight whose projector had moved 3 to 10 pixels still gave an answer, and about one in
+//! four of those answers was further off than its [`Focal::percent`], at worst by 19 %.
 
 use super::directions::CameraIntrinsics;
 use crate::depth::{add3, norm3, scale3};
@@ -72,7 +74,8 @@ const SPOILERS: usize = 6;
 pub struct Focal {
     /// The focal length.
     pub px: f64,
-    /// Its error, one sigma.
+    /// Its error, one sigma, if one camera made both scans and neither the projector nor the
+    /// zoom changed between them: it does not cover a change that slipped through.
     pub error: f64,
 }
 

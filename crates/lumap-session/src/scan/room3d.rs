@@ -37,10 +37,11 @@ impl Room3d {
             Self::NotKnown(why) => {
                 let said = format!("Drawn flat: {}.", why.says());
                 match why {
-                    NotKnown::SameSpot(Some(lens)) => format!(
-                        "{said} The two scans did measure how wide this camera sees, to about \
-                         {:.0} %.",
-                        lens.percent()
+                    // No per cent: a projector that moved a little can slip through, and then
+                    // the lens is further off than its error says.
+                    NotKnown::SameSpot(Some(_)) => format!(
+                        "{said} The two scans also show how wide this camera sees, if it made \
+                         both and the projector and the zoom did not change."
                     ),
                     _ => said,
                 }
@@ -320,6 +321,7 @@ mod tests {
         let said = Room3d::NotKnown(NotKnown::SameSpot(Some(lens))).says();
         assert!(said.contains("Drawn flat"), "{said}");
         assert!(said.contains("how wide this camera sees"), "{said}");
+        assert!(!said.contains('%'), "{said}");
 
         let smaller = beside_a_box(side, [0.01, 0.028], (320, 180));
         let other = from_maps(&first, &smaller).err();

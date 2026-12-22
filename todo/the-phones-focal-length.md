@@ -16,6 +16,10 @@ keeps it or uses it.
 
 What is left, in this order:
 
+0. **Refuse a moved projector better, before anything keeps or uses the number.** The second
+   reading's simulation (last point of the list below) found answers up to 19 % off with a stated
+   error of 1 %. Until that is mended no per cent is shown on screen, and steps 1, 3 and 5 must
+   not trust the error.
 1. **Keep it with the scan.** An optional `focal` (px, error, where from) in `ScanInfo`
    (crates/lumap-session/src/scan/data.rs), serde default, so `scan.toml` gains a field. That is a
    saved file: build and review it, do not write it first. `reorient.rs` turns it along (a cut
@@ -53,6 +57,12 @@ Found out on 2026-12-22 in a small simulation (numpy, not lumap's code; [sim]):
   error of 3 % (one sigma; the code stops at 1.5 %), about six in ten pairs gave an
   answer, half of them within 0.7 %. One in ten to one in eight pairs with a moved projector still
   gave one, mostly within 2 % and at worst 5 % off: small noise is what protects.
+- The second reading put the code's own limits (1.5 %) through 200 random pairs of each kind.
+  Nothing moved: 102 answers, 2 further off than their stated per cent, at worst 2.8 %. Projector
+  moved 3, 5 and 10 px: 36, 21 and 14 answers, of which 5, 6 and 5 further off than stated, at
+  worst 19 %, 6 % and 9 %. Zoom 2 % and 5 %: 7 answers, 3 too far off, and 1, too far off. Two
+  other cameras: none. `UNSURE` at 0.007 with `MISFIT` at 1.0 and `CHANGED` at 1.5 left 1 bad
+  answer of 13 there, and 50 answers where nothing moved: a hint, chosen on the same pairs.
 - One flat wall fits any focal length while the fit claims 0.2 %; it is refused beforehand.
 - A turn to the side with a move to the side says little (3 to 6 %); a move up or down says a lot.
 
