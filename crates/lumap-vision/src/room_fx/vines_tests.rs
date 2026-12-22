@@ -4,7 +4,7 @@ use super::*;
 use crate::image::Gray;
 use crate::room_features::FeatureKind;
 use crate::room_fx::nature::fixture::{clear_is_black, feature, fields, lit};
-use crate::room_fx::Lamps;
+use crate::room_fx::{Lamp, Lamps};
 
 const DT: f32 = 1.0 / 30.0;
 
@@ -135,4 +135,110 @@ fn people_shed_pollen_and_nothing_grows_once_it_is_running() {
         vines.spores().1 > 0,
         "people brushing the vines shed pollen"
     );
+}
+
+#[test]
+fn shoots_end_in_flowers_that_do_not_crowd() {
+    let f = fields((240, 180), None, None, None, &[]);
+    let people = Gray::new(240, 180);
+    let drive = Drive::quiet(&f, &people, 0.75);
+    let picture = || {
+        let mut vines = ShadowVines::new(&f, 3);
+        let mut out = Rgba::default();
+        for _ in 0..240 {
+            vines.step(&drive, DT);
+            vines.render(&mut out, [0.1, 1.0, 0.65, 1.0], &drive);
+        }
+        let places: Vec<[f32; 2]> = vines.flowers().map(|(p, _)| p).collect();
+        assert!(places.len() >= 10, "{}", places.len());
+        for (i, a) in places.iter().enumerate() {
+            for b in &places[..i] {
+                assert!((a[0] - b[0]).hypot(a[1] - b[1]) >= 5.0, "{a:?} on {b:?}");
+            }
+        }
+        out
+    };
+    let out = picture();
+    assert_eq!(out, picture(), "the same seed, the same plant");
+    // Pink flowers on a green plant.
+    let count = |is: fn(&[u8]) -> bool| {
+        let lit = out.data.chunks_exact(4).filter(|p| p[3] > 80);
+        lit.filter(|p| is(p)).count()
+    };
+    assert!(count(|p| p[0] > 150 && p[1] < 120) > 20);
+    assert!(count(|p| p[1] > 120 && p[0] < 100) > 20);
+}
+
+#[test]
+fn a_wave_of_bloom_goes_through_the_flowers_now_and_then() {
+    let f = fields((240, 180), None, None, None, &[]);
+    let people = Gray::new(240, 180);
+    let drive = Drive::quiet(&f, &people, 0.75);
+    let mut vines = ShadowVines::new(&f, 3);
+    let burst = |vines: &ShadowVines| vines.flowers.iter().filter(|f| f.burst > 0.0).count();
+    for _ in 0..440 {
+        vines.step(&drive, DT);
+    }
+    assert_eq!(burst(&vines), 0, "not before 15 seconds");
+    for _ in 0..300 {
+        vines.step(&drive, DT);
+    }
+    assert!(burst(&vines) > 8, "{}", burst(&vines));
+}
+
+#[test]
+fn a_beat_runs_up_the_stems_and_shakes_pollen_at_the_default_reaction() {
+    let f = fields((240, 180), None, None, None, &[]);
+    let people = Gray::new(240, 180);
+    let quiet = Drive::quiet(&f, &people, 0.75);
+    let mut vines = ShadowVines::new(&f, 3);
+    for _ in 0..200 {
+        vines.step(&quiet, DT);
+    }
+    let shed = vines.spores().1;
+    let beat = Drive {
+        raw_beat: 1.0,
+        beat: 0.5,
+        ..quiet
+    };
+    vines.step(&beat, DT);
+    assert!(vines.spores().1 >= shed + 6);
+    assert!(vines.beat_at.0 > 0.0 && vines.beat_at.1 > 0.5);
+}
+
+#[test]
+fn it_flowers_for_each_lamp_and_a_pull_bursts_only_those() {
+    let f = fields((240, 180), None, None, None, &[]);
+    let people = Gray::new(240, 180);
+    let with = |trigger: f32| Drive {
+        lamps: [
+            (0, [60.0, 110.0], [1.0, 0.0, 0.0]),
+            (1, [180.0, 110.0], [0.0, 0.0, 1.0]),
+        ]
+        .into_iter()
+        .map(|(number, pos, rgb)| Lamp {
+            number,
+            pos,
+            rgb,
+            trigger: if number == 1 { trigger } else { 0.0 },
+            held: 0.0,
+        })
+        .collect(),
+        ..Drive::quiet(&f, &people, 1.0)
+    };
+    let mut vines = ShadowVines::new(&f, 3);
+    for _ in 0..360 {
+        vines.step(&with(0.0), DT);
+    }
+    let of = |vines: &ShadowVines, n: u8| vines.flowers().filter(|(_, l)| *l == Some(n)).count();
+    assert!(of(&vines, 0) > 1 && of(&vines, 1) > 1);
+    let red = vines.flowers.iter().find(|f| f.lamp == 0).unwrap();
+    let tone = red.tone.unwrap();
+    assert!(tone[0] > tone[2]);
+    assert_eq!(vines.take_touches(), 0);
+    vines.step(&with(1.0), DT);
+    assert_eq!(vines.take_touches(), 0b10);
+    for f in &vines.flowers {
+        assert_eq!(f.burst > 0.0, f.lamp == 1, "only the pulled one's");
+    }
 }

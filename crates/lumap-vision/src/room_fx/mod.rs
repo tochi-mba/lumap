@@ -21,12 +21,15 @@ pub use topography::{Ground, Topography};
 // Physics and nature
 pub mod fireflies;
 pub mod nature;
+mod nature_kit;
 pub mod ripples;
+pub mod snow;
 pub mod vines;
 pub mod waterfall;
 
 pub use fireflies::Fireflies;
 pub use nature::{apply_clutter_mask, Drive};
 pub use ripples::AcousticRipples;
+pub use snow::Snowfall;
 pub use vines::ShadowVines;
 pub use waterfall::Waterfall;

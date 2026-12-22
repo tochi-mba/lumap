@@ -385,7 +385,6 @@ impl RoomEffect {
             | Self::Letters
             | Self::ShadowFill
             | Self::ShadowMonsters
-            | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
             // Light and relief, physics and nature.
@@ -396,7 +395,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::Snow => true,
         }
     }
 
@@ -409,18 +409,18 @@ impl RoomEffect {
             | Self::Letters
             | Self::ShadowFill
             | Self::ShadowMonsters
-            | Self::Snow
             | Self::Bounce
             | Self::MarbleRun
             | Self::ShadowPortals => false,
-            // A lamp, a beacon, a wave's origin; a fountain, a sun, a subwoofer, a lantern.
+            // A lamp, a beacon, a wave's origin; a fountain, a sun, a subwoofer, a lantern, a gust.
             Self::Topography
             | Self::RoomArcs
             | Self::Kintsugi
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::Snow => true,
         }
     }
 
@@ -604,9 +604,10 @@ mod tests {
     #[test]
     fn every_effect_says_what_it_draws_from_and_answers_to() {
         for e in FIRST_SEVEN {
-            // The first seven take nothing from sound or the controller, and none of them
-            // treats the camera as an extra: they need it, or never look.
-            assert!(!e.uses_audio() && !e.uses_controller());
+            // Of the first seven only snow moves with sound and the controller, and none of
+            // them treats the camera as an extra: they need it, or never look.
+            assert_eq!(e.uses_audio(), e == RoomEffect::Snow, "{e:?}");
+            assert_eq!(e.uses_controller(), e == RoomEffect::Snow, "{e:?}");
             assert!(!e.uses_live_camera_bonus());
             // So a show's camera reaction changes nothing about who watches the camera.
             assert_eq!(e.watches_camera(true), e.needs_camera());

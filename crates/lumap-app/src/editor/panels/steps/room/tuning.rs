@@ -13,7 +13,7 @@ use lumap_core::midimap::MidiMode;
 use lumap_core::project::{RoomEffect, RoomTuning, SourceKind};
 
 /// Whether `effect` reads its tuning: one that answers to sound, the controller or the camera
-/// as an extra. The first seven draw the same whatever it says, so they do not show it.
+/// as an extra. The others draw the same whatever it says, so they do not show it.
 pub(super) fn reads_tuning(effect: RoomEffect) -> bool {
     effect.uses_audio() || effect.uses_controller() || effect.uses_live_camera_bonus()
 }
@@ -168,8 +168,9 @@ mod tests {
     #[test]
     fn only_the_effects_that_read_their_tuning_show_it() {
         assert!(!reads_tuning(RoomEffect::Trace));
-        assert!(!reads_tuning(RoomEffect::Snow));
+        assert!(!reads_tuning(RoomEffect::Bounce));
         for e in [
+            RoomEffect::Snow,
             RoomEffect::Topography,
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,

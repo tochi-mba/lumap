@@ -122,7 +122,7 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         [0; 4],
         "the monsters' corner is dark too"
     );
-    // The physics effects have no use for a backdrop.
+    // Snow has no use for a backdrop.
     let snow = second(RoomEffect::Snow, [1.0; 4], &watched);
     assert_eq!((snow.width, snow.height), (640, 360));
 }
@@ -368,7 +368,7 @@ fn physics_effects_run_on_the_scan_s_solids_and_feel_a_shadow() {
         sim_pointer: Some(([0.5, 0.3], false)),
         ..Inputs::default()
     };
-    for effect in [RoomEffect::Snow, RoomEffect::Bounce, RoomEffect::MarbleRun] {
+    for effect in [RoomEffect::Bounce, RoomEffect::MarbleRun] {
         let mut state = State::default();
         let mut frame = render(&room_kind(effect), &inputs, &mut state, 1.0 / 30.0, 0.0, 0);
         for i in 1..30 {

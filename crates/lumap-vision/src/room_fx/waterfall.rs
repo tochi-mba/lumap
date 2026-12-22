@@ -1,60 +1,59 @@
-//! Cascade and pool: water rains down the wall, pools on every level ledge and lip the scan
-//! found, runs along it and spills off its ends, and over its front when it is full.
+//! Cascade and pool: sheets of water fall down the wall from ledge to ledge. Each level ledge
+//! and lip the scan found holds a pool; what runs over its front falls as a sheet to the next
+//! ledge under it, or off the bottom of the picture. The sheets part, thicken and wander by
+//! themselves, their streaks draw out as they gather speed, and they foam where they leave a
+//! ledge and where they land. On a wall with no ledges the water makes steps of its own.
 //!
-//! Each level rail holds a row of cells, a one-dimensional shallow pool whose depth evens out
-//! by diffusion (explicit, below its stability limit). Water leaves a pool's ends the way it
-//! leaves a tank through a hole, at Torricelli's speed `sqrt(2 g h)`, and a pool deeper than it
-//! can hold pours the excess over its front. What leaves becomes droplets in a fixed pool of
-//! [`DROPS`]: they fall under gravity, bounce off people's shoulders and hands, land in the
-//! pools below, and every located lamp is a fountain whose trigger throws it higher.
-//! A beat sends a surge of foam through every pool.
+//! Every twenty seconds or so (on the bar, with music) a flood comes down: ledge after ledge
+//! overflows along its whole length. A beat sends a band of white water down every fall. Water
+//! parts round a located lamp and carries its colour on downstream, into the pools and out of
+//! them again; its trigger throws a fountain up, in a shape of its own. People's shadows
+//! stop the water: it breaks on heads and shoulders and leaves them dry below.
+//!
+//! What falls is a function of how long ago it left its ledge, so it speeds up as water does,
+//! and a sheet costs a look-up or two a pixel.
 
+use super::fx_kit::{ease_out, light_edges_near, Afterglow, BigMoments};
 use super::nature::{share, Drive};
+use super::nature_kit::{along, bit, dot, lamp_tone, mix, shade, vec, Grain, Pulls};
 use super::MAX_LAMPS;
 use crate::image::Rgba;
-use crate::paint::light;
+use crate::paint::light::{self, Bloom};
 use crate::physics::rng::Rng;
 use crate::room_fields::RoomFields;
-use lumap_core::geom::Vec2;
 
 /// The most droplets alive at once.
-pub const DROPS: usize = 2200;
-/// The most pools (level rails) simulated.
-const MAX_POOLS: usize = 16;
+pub const DROPS: usize = 1400;
+/// The most pools simulated, the unseen one over the top of the picture among them.
+const MAX_POOLS: usize = 18;
 /// The most cells over every pool together.
-const MAX_CELLS: usize = 2048;
+const MAX_CELLS: usize = 4096;
 /// How wide a pool's cell is, in pixels.
 const CELL_PX: f32 = 3.0;
-/// Gravity, in pixels a second squared.
-const GRAVITY: f32 = 260.0;
-/// How deep a pool can get, in pixels, before it pours over its front.
-const CAPACITY: f32 = 6.0;
-/// How far a cell's depth evens out with its neighbour's each substep: under one half, the
-/// limit past which explicit diffusion rings.
-const DIFFUSE: f32 = 0.24;
-/// How much of Torricelli's flow leaves through a pool's open end (its discharge share).
-const SPILL_K: f32 = 0.5;
-/// How much water one droplet carries, in square pixels (a cell holds `CELL_PX` a pixel of
-/// depth).
-const DROP_MASS: f32 = 2.0;
-/// How fast a pool dries, a share a second, so one nothing feeds empties in the end.
-const EVAPORATE: f32 = 0.02;
-/// How long a droplet lives at most, in seconds.
-const DROP_LIFE: f32 = 8.0;
-/// A droplet bounces back off a person with this share of its speed.
-const BOUNCE: f32 = 0.6;
-/// Raindrops a second at full intensity, with no sound.
-const RAIN: f32 = 200.0;
-/// How much depth a full beat adds to every pool, in pixels a second.
-const SURGE: f32 = 6.0;
+/// Gravity, in 360ths of the frame's height a second squared.
+const GRAVITY: f32 = 430.0;
+/// How deep a full pool is, in 360ths of the height.
+const FULL: f32 = 5.0;
+/// The least and most seconds between two floods, and how long one runs.
+const FLOOD_EVERY: (f32, f32) = (17.0, 24.0);
+const FLOOD: f32 = 3.2;
+/// How long the flood and a beat's white water take from the top of the picture to its foot.
+const FLOOD_FALLS: f32 = 1.1;
+const BEAT_FALLS: f32 = 0.85;
+/// How far the water stands off a lamp, in 360ths of the height.
+const PARTS: f32 = 15.0;
+/// The most beats on their way down at once.
+const BEATS: usize = 6;
+/// No cell.
+const NONE: u32 = u32::MAX;
 
-/// Where a droplet came from: how it is drawn.
+/// Where a droplet came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DropKind {
-    /// Rain from the top of the wall.
+    /// Fine rain from the top of the wall.
     Rain,
-    /// Poured off a pool's end or over its front.
-    Spill,
+    /// Thrown up where a sheet lands or breaks on somebody.
+    Splash,
     /// Thrown up by a lamp's fountain.
     Fountain,
 }
@@ -63,27 +62,52 @@ pub enum DropKind {
 struct Drop {
     p: [f32; 2],
     v: [f32; 2],
-    age: f32,
+    left: f32,
     kind: DropKind,
-    /// Which lamp in the picture threw it up (a fountain's).
-    from: usize,
+    /// The colour a lamp gave it.
+    tone: Option<[f32; 3]>,
 }
 
-/// One level rail's pool.
+/// One pool, a row of cells.
 #[derive(Debug, Clone, Copy)]
 struct Pool {
-    /// The left end, on the rail, in pixels.
+    /// The left end, in pixels.
     x0: f32,
-    /// The rail's height.
+    /// The ledge's height.
     y: f32,
-    /// Its first cell in the shared depths.
+    /// Its first cell.
     start: usize,
-    /// How many cells it has.
     len: usize,
-    /// Water owed to droplets off its left end, its right end and its front.
-    owed: [f32; 3],
-    /// The foam on it, 0 to 1.
-    foam: f32,
+    /// How full it is, 0 to 1.
+    level: f32,
+    /// Not drawn itself: what feeds the wall from over the picture.
+    unseen: bool,
+}
+
+/// One stretch of a pool, [`CELL_PX`] wide.
+#[derive(Debug, Clone, Copy)]
+struct Cell {
+    /// How much runs over the front here, 0 to 1.
+    flow: f32,
+    /// The surface over the pool's level and how fast it moves, in pixels.
+    wave: f32,
+    speed: f32,
+    /// A lamp's colour in the water, and how much of it.
+    dye: [f32; 3],
+    dyed: f32,
+    /// Where what falls from here lands: the height, and the cell there.
+    lands: f32,
+    into: u32,
+}
+
+/// What a fall looks like `n` pixels under where it left.
+#[derive(Debug, Clone, Copy)]
+struct Fall {
+    /// Seconds since it left.
+    took: f32,
+    /// The foam of the lip, and how much of the sheet is left as it spreads.
+    lip: f32,
+    thin: f32,
 }
 
 /// The Cascade and pool simulation.
@@ -91,48 +115,142 @@ struct Pool {
 pub struct Waterfall {
     width: u32,
     height: u32,
+    /// Pixels to a 360th of the frame's height.
+    unit: f32,
     pools: Vec<Pool>,
-    depth: Vec<f32>,
+    cells: Vec<Cell>,
+    falls: Vec<Fall>,
     drops: Vec<Drop>,
+    grain: Grain,
     rng: Rng,
+    time: f32,
     rain_owed: f32,
     fountain_owed: [f32; MAX_LAMPS],
-    /// Droplets poured off pools so far.
-    spilled: u64,
+    /// Seconds since the last beats, and how big each was.
+    beats: [(f32, f32); BEATS],
+    beat_was: f32,
+    moments: BigMoments,
+    pulls: Pulls,
+    touched: u32,
+    glow: Afterglow,
+    bloom: Bloom,
+}
+
+/// The ledges water stands on: `(left, right, height)` of the scan's level rails, or a few
+/// steps across the wall when there are none.
+fn steps_of(fields: &RoomFields) -> Vec<(f32, f32, f32)> {
+    let (w, h) = (fields.width as f32, fields.height as f32);
+    let level = fields.anchors.rails().filter(|r| r.is_level());
+    let mut out: Vec<_> = level
+        .map(|r| {
+            let (x0, x1) = (r.a[0].min(r.b[0]), r.a[0].max(r.b[0]));
+            (x0, x1, f32::midpoint(r.a[1], r.b[1]))
+        })
+        .filter(|(x0, x1, _)| x1 - x0 >= 3.0 * CELL_PX)
+        .take(MAX_POOLS - 1)
+        .collect();
+    if out.is_empty() {
+        out = [
+            (0.16, 0.60, 0.24),
+            (0.46, 0.88, 0.45),
+            (0.12, 0.54, 0.64),
+            (0.05, 0.95, 0.90),
+        ]
+        .into_iter()
+        .map(|(a, b, y)| (a * w, b * w, y * h))
+        .collect();
+    }
+    out.sort_by(|a, b| a.2.total_cmp(&b.2));
+    out
 }
 
 impl Waterfall {
-    /// A dry wall of `fields`' size, with a pool on every level rail the scan found.
+    /// Water over `fields`, already running: a pool on every level rail the scan found.
     #[must_use]
     pub fn new(fields: &RoomFields, seed: u64) -> Self {
-        let mut pools = Vec::with_capacity(MAX_POOLS);
-        let mut cells = 0;
-        for rail in fields.anchors.rails().filter(|r| r.is_level()) {
-            let (x0, x1) = (rail.a[0].min(rail.b[0]), rail.a[0].max(rail.b[0]));
-            let len = ((x1 - x0) / CELL_PX).floor() as usize;
-            if len < 2 || pools.len() == MAX_POOLS || cells + len > MAX_CELLS {
-                continue;
+        let (w, h) = (fields.width.max(1), fields.height.max(1));
+        let unit = h as f32 / 360.0;
+        let mut pools: Vec<Pool> = Vec::with_capacity(MAX_POOLS);
+        let mut start = 0;
+        let over = (0.0, w as f32, 0.0);
+        for (k, (x0, x1, y)) in std::iter::once(over).chain(steps_of(fields)).enumerate() {
+            let len = ((x1 - x0) / CELL_PX).ceil().max(1.0) as usize;
+            if start + len > MAX_CELLS {
+                break;
             }
             pools.push(Pool {
                 x0,
-                y: f32::midpoint(rail.a[1], rail.b[1]),
-                start: cells,
+                y,
+                start,
                 len,
-                owed: [0.0; 3],
-                foam: 0.0,
+                level: 0.4,
+                unseen: k == 0,
             });
-            cells += len;
+            start += len;
         }
+        let mut cells = Vec::with_capacity(start);
+        for (k, pool) in pools.iter().enumerate() {
+            for i in 0..pool.len {
+                let x = pool.x0 + (i as f32 + 0.5) * CELL_PX;
+                // The next ledge down that is under it, and not a hand's breadth under.
+                let under = pools[k + 1..].iter().find(|p| {
+                    let across = x - p.x0;
+                    across >= 0.0 && across < p.len as f32 * CELL_PX && p.y > pool.y + 6.0 * unit
+                });
+                let (lands, into) = under.map_or((h as f32, NONE), |p| {
+                    let i = ((x - p.x0) / CELL_PX) as usize;
+                    (p.y - FULL * 0.5 * unit, (p.start + i.min(p.len - 1)) as u32)
+                });
+                cells.push(Cell {
+                    flow: 0.0,
+                    wave: 0.0,
+                    speed: 0.0,
+                    dye: [1.0; 3],
+                    dyed: 0.0,
+                    lands,
+                    into,
+                });
+            }
+        }
+        let falls = (0..=h)
+            .map(|n| Fall {
+                took: (2.0 * n as f32 / (GRAVITY * unit)).sqrt(),
+                lip: (-(n as f32) / (3.5 * unit)).exp(),
+                thin: 1.0 / (1.0 + n as f32 / (420.0 * unit)),
+            })
+            .collect();
         Self {
-            width: fields.width,
-            height: fields.height,
+            width: w,
+            height: h,
+            unit,
             pools,
-            depth: vec![0.0; cells],
+            cells,
+            falls,
             drops: Vec::with_capacity(DROPS),
+            grain: Grain::new(seed ^ 0xfa11),
             rng: Rng::new(seed),
+            time: 0.0,
             rain_owed: 0.0,
             fountain_owed: [0.0; MAX_LAMPS],
-            spilled: 0,
+            beats: [(f32::INFINITY, 0.0); BEATS],
+            beat_was: 0.0,
+            moments: BigMoments::new(seed, FLOOD_EVERY.0, FLOOD_EVERY.1),
+            pulls: Pulls::default(),
+            touched: 0,
+            glow: Afterglow::new(w, h),
+            bloom: Bloom::default(),
+        }
+    }
+
+    /// How hard the flood runs at height `y`, 0 to 1.
+    fn flood(&self, y: f32) -> f32 {
+        let since = self.moments.since() - y / self.height as f32 * FLOOD_FALLS;
+        if since <= 0.0 {
+            0.0
+        } else if since < FLOOD {
+            ease_out(since / 0.35)
+        } else {
+            (-(since - FLOOD) / 0.6).exp()
         }
     }
 
@@ -142,107 +260,224 @@ impl Waterfall {
             return;
         }
         let dt = dt.min(0.1);
-        self.rain(drive, dt);
-        self.fountain(drive, dt);
-        self.move_drops(drive, dt);
-        let substeps = ((dt * 120.0).round() as usize).clamp(1, 8);
-        for _ in 0..substeps {
-            self.even_out();
+        self.time += dt;
+        self.glow.fade(dt, 0.5);
+        for (since, _) in &mut self.beats {
+            *since += dt;
         }
-        let surge = share(drive.beat) * SURGE * dt;
-        for i in 0..self.pools.len() {
-            self.spill(i, surge, dt);
+        if drive.hit() > 0.6 && self.beat_was <= 0.6 {
+            self.beats.rotate_right(1);
+            self.beats[0] = (0.0, 0.35 + 0.65 * share(drive.beat));
+        }
+        self.beat_was = drive.hit();
+        if self.moments.step(dt, drive.hit()) {
+            self.touched |= drive.lamps.iter().map(bit).fold(0, |a, b| a | b);
+        }
+        for k in 0..self.pools.len() {
+            self.run(k, drive, dt);
+            self.settle(k, dt);
+        }
+        self.rain(drive, dt);
+        self.fountains(drive, dt);
+        self.move_drops(drive, dt);
+    }
+
+    /// How much runs over each stretch of pool `k`, and what lands under it.
+    fn run(&mut self, k: usize, drive: &Drive<'_>, dt: f32) {
+        let mut pool = self.pools[k];
+        let (u, t) = (self.unit, self.time);
+        let flood = self.flood(pool.y);
+        let more = 0.10 * drive.strength() + 0.14 * share(drive.audio);
+        // The wall's own supply is thinner than what the ledges gather.
+        let least = if pool.unseen { 0.66 } else { 0.60 } - more;
+        let full = 0.45 + 0.3 * drive.strength() + 0.25 * flood;
+        pool.level += (full - pool.level) * (1.5 * dt).min(1.0);
+        let ease = ((1.4 + 5.0 * flood) * dt).min(1.0);
+        for i in 0..pool.len {
+            let x = pool.x0 + (i as f32 + 0.5) * CELL_PX;
+            let mut c = self.cells[pool.start + i];
+            let own = self.grain.at(x / (21.0 * u) + 40.0 * k as f32, t * 0.07);
+            let mut want = light::smoothstep(f64::from(least), f64::from(least) + 0.2, own.into());
+            if !pool.unseen {
+                // It always runs off the ends.
+                let end = i.min(pool.len - 1 - i) as f32 * CELL_PX;
+                want = want.max(f64::from(0.85 * share(1.4 - end / (7.0 * u))));
+            }
+            let mut want = (want as f32).max(flood * (0.62 + 0.5 * own));
+            for lamp in drive.lamps.iter() {
+                let off = (x - lamp.pos[0]).abs() / (2.1 * PARTS * u);
+                if off < 1.0 && lamp.pos[1] > pool.y && lamp.pos[1] < c.lands + 4.0 * u {
+                    want = want.max(share(1.5 - 1.5 * off * off));
+                    self.dye(c.into, lamp_tone(lamp), 2.5 * dt);
+                }
+                let by = (lamp.pos[1] - pool.y).abs() < 12.0 * u;
+                if by && off < 1.0 && !pool.unseen {
+                    self.dye((pool.start + i) as u32, lamp_tone(lamp), 2.5 * dt);
+                }
+            }
+            c.dye = self.cells[pool.start + i].dye;
+            c.dyed = self.cells[pool.start + i].dyed;
+            c.flow += (want - c.flow) * ease;
+            self.cells[pool.start + i] = c;
+            if c.flow > 0.1 {
+                if c.into != NONE {
+                    if c.dyed > 0.02 {
+                        self.dye(c.into, c.dye, 1.6 * c.flow * c.dyed * dt);
+                    }
+                    let knock = (self.rng.unit() as f32 - 0.5) * 260.0 * u * c.flow * dt;
+                    self.cells[c.into as usize].speed += knock;
+                }
+                self.splash(x, c, dt);
+            }
+        }
+        self.pools[k] = pool;
+        // Somewhere along the ledge the wet edge catches the light.
+        if !pool.unseen {
+            let at = pool.x0 + self.rng.unit() as f32 * pool.len as f32 * CELL_PX;
+            let lit = [0.55, 0.8, 1.0, 0.22 + 0.6 * flood];
+            light_edges_near(
+                &mut self.glow,
+                drive.fields,
+                [at, pool.y],
+                lit,
+                (16.0 + 22.0 * flood) * u,
+                9.0 * u,
+            );
         }
     }
 
-    /// Raindrops from the top, most of them over the pools.
+    /// Lets `by` of the colour `tone` into cell `into`.
+    fn dye(&mut self, into: u32, tone: [f32; 3], by: f32) {
+        if let Some(c) = self.cells.get_mut(into as usize) {
+            let by = share(by);
+            c.dye = mix(c.dye, tone, share(by / (c.dyed + by).max(1e-3)));
+            c.dyed = (c.dyed + by).min(1.0);
+        }
+    }
+
+    /// Droplets thrown up where the sheet `c` over `x` lands.
+    fn splash(&mut self, x: f32, c: Cell, dt: f32) {
+        let u = self.unit;
+        let lands = c.lands < self.height as f32;
+        if !lands || (self.rng.unit() as f32) > 2.6 * c.flow * dt {
+            return;
+        }
+        let (a, b) = (self.rng.unit() as f32, self.rng.unit() as f32);
+        self.push(Drop {
+            p: [x, c.lands - 1.0],
+            v: [(a - 0.5) * 90.0 * u, -(35.0 + 75.0 * b) * u],
+            left: 0.7,
+            kind: DropKind::Splash,
+            tone: (c.dyed > 0.3).then_some(c.dye),
+        });
+    }
+
+    /// The surface of pool `k` rocks, and what is dissolved in it spreads and clears.
+    fn settle(&mut self, k: usize, dt: f32) {
+        let pool = self.pools[k];
+        let cells = &mut self.cells[pool.start..pool.start + pool.len];
+        let last = cells.len() - 1;
+        let spread = (5.0 * dt).min(0.25);
+        for i in 0..=last {
+            let (a, b) = (cells[i.saturating_sub(1)], cells[(i + 1).min(last)]);
+            let c = &mut cells[i];
+            c.speed += (a.wave + b.wave - 2.0 * c.wave) * 260.0 * dt - c.wave * 30.0 * dt;
+            c.speed *= 1.0 - (2.5 * dt).min(1.0);
+            let near = if a.dyed > b.dyed { a } else { b };
+            if near.dyed > c.dyed {
+                let by = (near.dyed - c.dyed) * spread;
+                c.dye = mix(c.dye, near.dye, share(by / (c.dyed + by).max(1e-3)));
+                c.dyed += by;
+            }
+            c.dyed *= 1.0 - (0.35 * dt).min(1.0);
+        }
+        let most = 2.2 * self.unit;
+        for c in cells {
+            c.wave = (c.wave + c.speed * dt).clamp(-most, most);
+        }
+    }
+
+    /// A little fine rain, so the air is never empty.
     fn rain(&mut self, drive: &Drive<'_>, dt: f32) {
-        let rate = RAIN * (0.2 + 0.8 * drive.strength()) * (1.0 + share(drive.audio));
-        self.rain_owed = (self.rain_owed + rate * dt).min(64.0);
+        let rate = 34.0 * (0.3 + 0.7 * drive.strength()) * (1.0 + share(drive.audio));
+        self.rain_owed = (self.rain_owed + rate * dt).min(32.0);
         while self.rain_owed >= 1.0 {
             self.rain_owed -= 1.0;
-            let x = if !self.pools.is_empty() && self.rng.unit() < 0.75 {
-                let pool = self.pools[(self.rng.next_u64() % self.pools.len() as u64) as usize];
-                pool.x0 + self.rng.unit() as f32 * pool.len as f32 * CELL_PX
-            } else {
-                self.rng.unit() as f32 * self.width as f32
-            };
+            let x = self.rng.unit() as f32 * self.width as f32;
             self.push(Drop {
                 p: [x, -1.0],
-                v: [0.0, 20.0],
-                age: 0.0,
+                v: [0.0, 90.0 * self.unit],
+                left: 4.0,
                 kind: DropKind::Rain,
-                from: 0,
+                tone: None,
             });
         }
     }
 
-    /// Each lamp's fountain: water thrown up from where it stands, higher and faster while its
-    /// trigger is pulled. Past two lamps they share the same water.
-    fn fountain(&mut self, drive: &Drive<'_>, dt: f32) {
+    /// Each lamp's fountain: a little while it stands, high while its trigger is pulled, and
+    /// a burst when it is. Narrow, wide, or two jets, by the lamp's number.
+    fn fountains(&mut self, drive: &Drive<'_>, dt: f32) {
+        let pulled = self.pulls.step(&drive.lamps);
         self.fountain_owed[drive.lamps.len()..].fill(0.0);
-        let each = (2.0 / drive.lamps.len().max(1) as f32).min(1.0);
+        let each = (3.0 / drive.lamps.len().max(1) as f32).min(1.0);
         for (i, lamp) in drive.lamps.iter().enumerate() {
             let push = share(lamp.trigger);
-            let more = 120.0 * (0.3 + push) * each * dt;
-            self.fountain_owed[i] = (self.fountain_owed[i] + more).min(64.0);
-            let rise = self.height as f32 * (0.25 + 0.35 * push);
-            let speed = (2.0 * GRAVITY * rise).sqrt();
+            self.fountain_owed[i] += (14.0 + 190.0 * push) * each * dt;
+            if pulled[i] {
+                self.fountain_owed[i] += 90.0 * each;
+                self.touched |= bit(lamp);
+            }
+            let rise = self.height as f32 * (0.10 + 0.36 * push);
+            let speed = (2.0 * GRAVITY * self.unit * rise).sqrt();
             while self.fountain_owed[i] >= 1.0 {
                 self.fountain_owed[i] -= 1.0;
-                let spread = (self.rng.unit() as f32 - 0.5) * 0.5;
+                let (a, b) = (self.rng.unit() as f32 - 0.5, self.rng.unit() as f32);
+                let lean = match lamp.number % 3 {
+                    0 => 0.24 * a,
+                    1 => 1.5 * a,
+                    _ => 0.12 * a + if b < 0.5 { 0.42 } else { -0.42 },
+                };
+                let speed = speed * (0.6 + 0.4 * self.rng.unit() as f32);
                 self.push(Drop {
                     p: lamp.pos,
-                    v: [speed * spread, -speed * (1.0 - spread.abs())],
-                    age: 0.0,
+                    v: [speed * lean, -speed * (1.0 - 0.3 * lean.abs())],
+                    left: 3.0,
                     kind: DropKind::Fountain,
-                    from: i,
+                    tone: Some(lamp_tone(lamp)),
                 });
             }
         }
     }
 
-    /// Adds a droplet unless the pool of them is full.
-    fn push(&mut self, drop: Drop) -> bool {
+    /// Adds a droplet unless there are too many.
+    fn push(&mut self, drop: Drop) {
         if self.drops.len() < DROPS {
             self.drops.push(drop);
-            true
-        } else {
-            false
         }
     }
 
-    /// Falls, bounces off people and lands in the pools.
+    /// Droplets fall, bounce off people, and join the pool they land in.
     fn move_drops(&mut self, drive: &Drive<'_>, dt: f32) {
-        let (w, h) = (self.width as f32, self.height as f32);
+        let (h, u) = (self.height as f32, self.unit);
         let mut i = 0;
         while i < self.drops.len() {
             let mut d = self.drops[i];
-            d.age += dt;
-            d.v[1] += GRAVITY * dt;
-            let drag = 1.0 - 0.3 * dt;
-            d.v = [d.v[0] * drag, d.v[1] * drag];
-            let before = d.p;
+            d.left -= dt;
+            d.v[1] += GRAVITY * u * dt;
+            let was = d.p;
             d.p = [d.p[0] + d.v[0] * dt, d.p[1] + d.v[1] * dt];
             if let Some(n) = drive.away_from_people(d.p, 3.0) {
                 let into = d.v[0] * n[0] + d.v[1] * n[1];
                 if into < 0.0 {
-                    let k = (1.0 + BOUNCE) * into;
-                    d.v = [d.v[0] - k * n[0], d.v[1] - k * n[1]];
+                    d.v = [d.v[0] - 1.6 * into * n[0], d.v[1] - 1.6 * into * n[1]];
                 }
                 if drive.person_at(d.p) {
                     d.p = [d.p[0] + n[0] * 1.5, d.p[1] + n[1] * 1.5];
                 }
             }
-            let landed = d.v[1] > 0.0 && self.land(before, d.p);
-            let gone = landed
-                || d.age > DROP_LIFE
-                || d.p[1] > h + 2.0
-                || d.p[0] < -2.0
-                || d.p[0] > w + 2.0
-                || !d.p[0].is_finite()
-                || !d.p[1].is_finite();
-            if gone {
+            let landed = d.v[1] > 0.0 && self.land(was, &d);
+            let real = d.p[0].is_finite() && d.p[1].is_finite();
+            if landed || !real || d.left <= 0.0 || d.p[1] > h + 2.0 {
                 self.drops.swap_remove(i);
             } else {
                 self.drops[i] = d;
@@ -251,157 +486,278 @@ impl Waterfall {
         }
     }
 
-    /// Whether a droplet falling from `a` to `b` crosses a pool's rail; if so its water joins
-    /// that pool.
-    fn land(&mut self, a: [f32; 2], b: [f32; 2]) -> bool {
-        for pool in &self.pools {
-            if a[1] <= pool.y && b[1] >= pool.y {
-                let t = (pool.y - a[1]) / (b[1] - a[1]).max(1e-6);
-                let x = a[0] + (b[0] - a[0]) * t;
-                let cell = ((x - pool.x0) / CELL_PX).floor();
-                if cell >= 0.0 && (cell as usize) < pool.len {
-                    self.depth[pool.start + cell as usize] += DROP_MASS / CELL_PX;
-                    return true;
+    /// Whether a droplet that was at `was` crossed a pool; if so it rocks it and dyes it.
+    fn land(&mut self, was: [f32; 2], d: &Drop) -> bool {
+        for k in 0..self.pools.len() {
+            let pool = self.pools[k];
+            if pool.unseen || was[1] > pool.y || d.p[1] < pool.y {
+                continue;
+            }
+            let cell = ((d.p[0] - pool.x0) / CELL_PX).floor();
+            if cell >= 0.0 && (cell as usize) < pool.len {
+                let i = pool.start + cell as usize;
+                self.cells[i].speed += 14.0 * self.unit;
+                if let Some(tone) = d.tone {
+                    self.dye(i as u32, tone, 0.12);
                 }
+                return true;
             }
         }
         false
     }
 
-    /// One substep of the pools evening out: water runs from each cell to a shallower
-    /// neighbour. Conserves the water exactly.
-    fn even_out(&mut self) {
-        for pool in &self.pools {
-            let cells = &mut self.depth[pool.start..pool.start + pool.len];
-            for i in 0..cells.len() - 1 {
-                let flow = DIFFUSE * (cells[i] - cells[i + 1]);
-                cells[i] -= flow;
-                cells[i + 1] += flow;
-            }
-        }
-    }
-
-    /// Pours pool `i`'s water off its ends (Torricelli) and over its front (past capacity),
-    /// adds a beat's `surge` and lets it dry a little.
-    fn spill(&mut self, i: usize, surge: f32, dt: f32) {
-        let mut pool = self.pools[i];
-        let dry = 1.0 - EVAPORATE * dt;
-        let mut over = 0.0;
-        let mut over_at = 0.0;
-        for (k, d) in self.depth[pool.start..pool.start + pool.len]
-            .iter_mut()
-            .enumerate()
-        {
-            *d = (*d + surge) * dry;
-            if *d > CAPACITY {
-                over += (*d - CAPACITY) * CELL_PX;
-                over_at = pool.x0 + (k as f32 + 0.5) * CELL_PX;
-                *d = CAPACITY;
-            }
-        }
-        pool.owed[2] += over;
-        let mut speed = 0.0f32;
-        for (end, cell) in [(0usize, pool.start), (1, pool.start + pool.len - 1)] {
-            let d = self.depth[cell].max(0.0);
-            let v = (2.0 * GRAVITY * d).sqrt();
-            let out = (SPILL_K * d * v * dt).min(d * CELL_PX * 0.9);
-            self.depth[cell] -= out / CELL_PX;
-            pool.owed[end] += out;
-            speed = speed.max(v);
-        }
-        pool.foam = (pool.foam * (1.0 - 3.0 * dt)).max(surge / (SURGE * dt).max(1e-6));
-        let right = pool.x0 + pool.len as f32 * CELL_PX;
-        let lip = pool.y - 1.0;
-        let pours = [
-            ([pool.x0 - 0.5, lip], [-0.6 * speed, -4.0]),
-            ([right + 0.5, lip], [0.6 * speed, -4.0]),
-            ([over_at, pool.y + 0.5], [0.0, 10.0]),
-        ];
-        for (k, (p, v)) in pours.into_iter().enumerate() {
-            while pool.owed[k] >= DROP_MASS {
-                pool.owed[k] -= DROP_MASS;
-                let jitter = (self.rng.unit() as f32 - 0.5) * 6.0;
-                let poured = self.push(Drop {
-                    p,
-                    v: [v[0] + jitter, v[1]],
-                    age: 0.0,
-                    kind: DropKind::Spill,
-                    from: 0,
-                });
-                if poured {
-                    self.spilled += 1;
-                } else {
-                    // No droplet free: the water runs off unseen.
-                    pool.owed[k] = pool.owed[k].min(DROP_MASS);
-                    break;
-                }
-            }
-        }
-        self.pools[i] = pool;
-    }
-
-    /// Draws the pools and the droplets in `color` onto true black.
-    pub fn render(&self, out: &mut Rgba, color: [f32; 4], drive: &Drive<'_>) {
+    /// Draws the water in `color` onto true black.
+    pub fn render(&mut self, out: &mut Rgba, color: [f32; 4], drive: &Drive<'_>) {
         light::begin(out, self.width, self.height);
         let (rgb, alpha) = light::split(color);
         let alpha = alpha * (0.45 + 0.55 * drive.strength());
+        let people = drive.people;
+        let there = (people.width, people.height) == (self.width, self.height)
+            && people.is_consistent()
+            && people.data.iter().any(|v| *v > 0);
         for pool in &self.pools {
-            for (k, d) in self.depth[pool.start..pool.start + pool.len]
-                .iter()
-                .enumerate()
-            {
-                if *d < 0.05 {
+            self.draw_sheet(out, pool, rgb, alpha, drive, there);
+        }
+        self.glow.draw(out);
+        for pool in self.pools.iter().filter(|p| !p.unseen) {
+            self.draw_pool(out, pool, rgb, alpha);
+        }
+        self.draw_drops(out, rgb, alpha);
+        self.draw_lamps(out, alpha, drive);
+        self.bloom.finish(out, 0.9);
+    }
+
+    /// The sheet that falls from `pool`, column by column.
+    fn draw_sheet(
+        &self,
+        out: &mut Rgba,
+        pool: &Pool,
+        rgb: [f32; 3],
+        alpha: f32,
+        drive: &Drive<'_>,
+        people: bool,
+    ) {
+        let from = pool.x0.max(0.0) as usize;
+        let to = ((pool.x0 + pool.len as f32 * CELL_PX) as usize).min(self.width as usize);
+        let deep = shade(rgb);
+        for x in from..to {
+            let at = x as f32 + 0.5;
+            let i = (((at - pool.x0) / CELL_PX) as usize).min(pool.len - 1);
+            let c = self.cells[pool.start + i];
+            let lit = Lit {
+                pool,
+                rgb,
+                deep,
+                alpha: if pool.unseen { alpha * 0.8 } else { alpha },
+            };
+            let bend = Bend::over(drive, at, pool.y, c.lands, self.unit);
+            if c.flow < 0.01 && !bend.any() {
+                continue;
+            }
+            let top = pool.y.max(0.0) as usize;
+            let mut foot = (c.lands as usize).min(self.height as usize);
+            let mut dry = false;
+            if people {
+                let stands = (top..foot).find(|y| drive.people.get(x as u32, *y as u32) > 0);
+                dry = stands.is_some();
+                foot = stands.unwrap_or(foot);
+            }
+            // Where nothing catches it there is no foam: it falls out of the picture.
+            let foams = dry || c.into != NONE;
+            self.draw_column(out, x, (top, foot), foams, &lit, &bend);
+        }
+    }
+
+    /// One column of a sheet, from pixel row `top` to `foot`.
+    fn draw_column(
+        &self,
+        out: &mut Rgba,
+        x: usize,
+        (top, foot): (usize, usize),
+        foams: bool,
+        lit: &Lit<'_>,
+        bend: &Bend,
+    ) {
+        let (u, t) = (self.unit, self.time);
+        let at = x as f32 + 0.5;
+        let straight = self.flow_at(lit.pool, at);
+        // Two depths of streaks: fine ones a pixel or two wide, broad ones behind them.
+        let (fine, broad) = (self.grain.line(x as i64), at / (5.5 * u));
+        let k = broad.floor();
+        let blend = broad - k;
+        let (a, b) = (
+            self.grain.line(k as i64 + 91),
+            self.grain.line(k as i64 + 92),
+        );
+        for y in top..foot {
+            let fall = self.falls[y - top];
+            let (mut flow, mut tone, mut dyed) = straight;
+            let mut rim = 0.0;
+            if bend.any() {
+                let Some(warped) = bend.at(at, y as f32 + 0.5, u) else {
                     continue;
+                };
+                if (warped.x - at).abs() > 0.3 {
+                    (flow, tone, dyed) = self.flow_at(lit.pool, warped.x);
                 }
-                let x0 = (pool.x0 + k as f32 * CELL_PX).floor() as i64;
-                let top = pool.y - d.min(CAPACITY);
-                let fill = 0.45 + 0.55 * (d / CAPACITY).min(1.0);
-                for x in x0..x0 + CELL_PX as i64 {
-                    let mut y = top.floor() as i64;
-                    while (y as f32) < pool.y {
-                        let crest = if (y as f32) < top + 1.0 {
-                            0.4 + 0.6 * pool.foam
-                        } else {
-                            0.0
-                        };
-                        light::blend(out, x, y, light::tint(rgb, alpha * fill, crest));
-                        y += 1;
-                    }
+                rim = warped.rim;
+                tone = mix(
+                    tone,
+                    warped.tone,
+                    share(warped.dye / (dyed + warped.dye).max(1e-3)),
+                );
+                dyed = dyed.max(warped.dye);
+            }
+            if flow < 0.015 {
+                continue;
+            }
+            let when = fall.took - t;
+            let back = along(a, when * 7.0) * (1.0 - blend) + along(b, when * 7.0) * blend;
+            let front = along(fine, when * 13.0);
+            let streak = (front * (0.45 + back) - 0.52).max(0.0) * 1.9;
+            let foam = if foams {
+                (-((foot - y) as f32) / (6.0 * u)).exp() * (0.35 + 0.65 * front)
+            } else {
+                0.0
+            };
+            let white = self.white_water(y as f32);
+            let body = (0.10 + 0.42 * back * back) * fall.thin;
+            let bright = flow * (body + streak * fall.thin + 0.5 * fall.lip + 0.75 * foam)
+                + flow * white * (0.25 + 0.75 * front)
+                + 0.7 * rim * flow;
+            let hot = 0.75 * streak + 0.45 * fall.lip + 0.6 * foam + 0.6 * white + 0.5 * rim;
+            // Deep blue where the water is thin, its own colour where it is thick.
+            let own = mix(lit.deep, lit.rgb, share(0.25 + 1.3 * back * flow));
+            let tone = mix(own, tone, 0.92 * dyed);
+            let px = light::tint(tone, lit.alpha * bright, hot * 0.75);
+            light::blend(out, x as i64, y as i64, px);
+        }
+    }
+
+    /// How much of the beats' white water is at height `y`.
+    fn white_water(&self, y: f32) -> f32 {
+        let down = y / self.height as f32 * BEAT_FALLS;
+        let mut sum = 0.0;
+        for (since, size) in self.beats {
+            let off = (since - down) / 0.055;
+            if off.abs() < 2.5 {
+                sum += size * (-off * off).exp();
+            }
+        }
+        sum
+    }
+
+    /// The flow over `pool` at `x`, and the colour in it and how much.
+    fn flow_at(&self, pool: &Pool, x: f32) -> (f32, [f32; 3], f32) {
+        let along = (x - pool.x0) / CELL_PX - 0.5;
+        if along < -0.5 || along > pool.len as f32 - 0.5 {
+            return (0.0, [1.0; 3], 0.0);
+        }
+        let i = along.max(0.0) as usize;
+        let t = (along - i as f32).clamp(0.0, 1.0);
+        let a = &self.cells[pool.start + i];
+        let b = &self.cells[pool.start + (i + 1).min(pool.len - 1)];
+        let of = |a: f32, b: f32| a + (b - a) * t;
+        (of(a.flow, b.flow), mix(a.dye, b.dye, t), of(a.dyed, b.dyed))
+    }
+
+    /// The pool itself: deep water with a bright skin that rocks, and light moving in it.
+    fn draw_pool(&self, out: &mut Rgba, pool: &Pool, rgb: [f32; 3], alpha: f32) {
+        let (u, t) = (self.unit, self.time);
+        let to = ((pool.x0 + pool.len as f32 * CELL_PX) as usize).min(self.width as usize);
+        for x in pool.x0.max(0.0) as usize..to {
+            let at = x as f32 + 0.5;
+            let i = (((at - pool.x0) / CELL_PX) as usize).min(pool.len - 1);
+            let c = &self.cells[pool.start + i];
+            let next = &self.cells[pool.start + (i + 1).min(pool.len - 1)];
+            let part = ((at - pool.x0) / CELL_PX).fract();
+            let wave = c.wave + (next.wave - c.wave) * part;
+            let end = i.min(pool.len - 1 - i) as f32 * CELL_PX;
+            let round = share(0.45 + end / (6.0 * u)).sqrt();
+            let deep = ((FULL * u * pool.level + wave) * round).max(1.0);
+            let top = pool.y - deep;
+            let tone = mix(rgb, c.dye, 0.92 * c.dyed);
+            let glint = self.grain.at(at / (7.0 * u) + t * 0.9, t * 0.8 + pool.y);
+            let glint = (glint * 1.5 - 0.72).max(0.0);
+            for y in top.floor() as i64..pool.y.ceil() as i64 + 1 {
+                let under = y as f32 + 0.5 - top;
+                let cover = share(under + 0.5);
+                let skin = (-(under - 0.6).powi(2) / 1.3).exp();
+                let body = 0.42 + 0.5 * glint;
+                let bright = cover * (body + 0.55 * skin + 0.25 * c.flow);
+                let hot = 0.5 * skin + 0.5 * glint + 0.2 * c.flow;
+                light::blend(out, x as i64, y, light::tint(tone, alpha * bright, hot));
+            }
+        }
+    }
+
+    fn draw_drops(&self, out: &mut Rgba, rgb: [f32; 3], alpha: f32) {
+        for d in &self.drops {
+            let tone = d.tone.unwrap_or(rgb);
+            match d.kind {
+                DropKind::Splash => {
+                    let lit = alpha * share(d.left * 3.0) * 0.9;
+                    dot(out, d.p, light::tint(tone, lit, 0.55));
+                }
+                DropKind::Rain | DropKind::Fountain => {
+                    let (long, bright, hot) = if d.kind == DropKind::Rain {
+                        (0.035, 0.3, 0.1)
+                    } else {
+                        (0.028, 0.95, 0.35)
+                    };
+                    let back = [d.p[0] - d.v[0] * long, d.p[1] - d.v[1] * long];
+                    let wide = f64::from(0.9 * self.unit.max(0.8));
+                    light::segment(out, vec(back), vec(d.p), wide + 1.0, true, |r, k| {
+                        let lit = alpha * bright * light::glow(r, wide) * (0.2 + 0.8 * k as f32);
+                        light::tint(tone, lit, hot)
+                    });
                 }
             }
         }
-        for d in &self.drops {
-            let (white, tone) = match d.kind {
-                DropKind::Rain => (0.15, rgb),
-                DropKind::Spill => (0.45, rgb),
-                DropKind::Fountain => {
-                    let lamp = drive.lamps.get(d.from).map_or(rgb, |l| l.rgb);
-                    (0.3, mix(rgb, lamp, 0.5))
-                }
-            };
-            let a = Vec2::new(f64::from(d.p[0]), f64::from(d.p[1]));
-            let tail = Vec2::new(f64::from(d.v[0]), f64::from(d.v[1])) * 0.025;
-            light::segment(out, a - tail, a, 1.0, true, |dist, u| {
-                light::tint(
-                    tone,
-                    alpha * light::disc(dist, 0.9) * (0.35 + 0.65 * u as f32),
-                    white,
-                )
+    }
+
+    /// The light a lamp gives the wet wall round it.
+    fn draw_lamps(&self, out: &mut Rgba, alpha: f32, drive: &Drive<'_>) {
+        for lamp in drive.lamps.iter() {
+            let tone = lamp_tone(lamp);
+            let held = share(lamp.trigger);
+            let [r, g, b] = tone;
+            let lit = [r, g, b, alpha * (0.5 + 0.4 * held)];
+            let (reach, fall) = (80.0 * self.unit, 32.0 * self.unit);
+            light_edges_near(out, drive.fields, lamp.pos, lit, reach, fall);
+            let reach = f64::from((30.0 + 16.0 * held) * self.unit);
+            light::radial_add(out, vec(lamp.pos), reach, |d, _| {
+                let k = light::glow(d, reach * 0.45) * (1.0 - (d / reach) as f32);
+                light::tint(tone, alpha * (0.22 + 0.3 * held) * k, 0.0)
             });
         }
-        light::finish(out);
+    }
+
+    /// The lamps something happened to since this was last asked, a bit each by their number:
+    /// what a rumble answers to. Here, a fountain that bursts and a flood that comes.
+    pub fn take_touches(&mut self) -> u32 {
+        std::mem::take(&mut self.touched)
     }
 
     /// How much water the pools hold, in square pixels.
     #[must_use]
     pub fn pooled(&self) -> f32 {
-        self.depth.iter().sum::<f32>() * CELL_PX
+        let seen = self.pools.iter().filter(|p| !p.unseen);
+        seen.map(|p| p.level * FULL * self.unit * p.len as f32 * CELL_PX)
+            .sum()
     }
 
     /// How many pools there are.
     #[must_use]
     pub fn pools(&self) -> usize {
-        self.pools.len()
+        self.pools.iter().filter(|p| !p.unseen).count()
+    }
+
+    /// How much runs over the front of the pools, as a share of all that could.
+    #[must_use]
+    pub fn running(&self) -> f32 {
+        let all: f32 = self.cells.iter().map(|c| c.flow).sum();
+        all / self.cells.len().max(1) as f32
     }
 
     /// Every droplet's position and where it came from.
@@ -409,26 +765,112 @@ impl Waterfall {
         self.drops.iter().map(|d| (d.p, d.kind))
     }
 
-    /// How many droplets have poured off the pools.
-    #[must_use]
-    pub fn spilled(&self) -> u64 {
-        self.spilled
-    }
-
     /// The capacities of every buffer: unchanged from one frame to the next once running.
     #[must_use]
-    pub fn capacities(&self) -> [usize; 3] {
+    pub fn capacities(&self) -> [usize; 5] {
         [
             self.pools.capacity(),
-            self.depth.capacity(),
+            self.cells.capacity(),
             self.drops.capacity(),
+            self.glow.capacity(),
+            self.bloom.capacity(),
         ]
     }
 }
 
-/// `a` toward `b` by `t`.
-fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
-    std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t)
+/// What a sheet is drawn with.
+struct Lit<'a> {
+    pool: &'a Pool,
+    rgb: [f32; 3],
+    deep: [f32; 3],
+    alpha: f32,
+}
+
+/// One lamp as water meets it.
+#[derive(Debug, Clone, Copy, Default)]
+struct Stone {
+    at: [f32; 2],
+    r: f32,
+    tone: [f32; 3],
+}
+
+/// The lamps the water in one column has to go round.
+struct Bend {
+    list: [Stone; MAX_LAMPS],
+    len: usize,
+}
+
+/// Where the water at a pixel came down from, the bright rim of water piling up on a lamp, and
+/// the lamps' colour it carries.
+struct Warped {
+    x: f32,
+    rim: f32,
+    tone: [f32; 3],
+    dye: f32,
+}
+
+impl Bend {
+    /// Those near column `x` that stand in what falls from `top` to `foot`.
+    fn over(drive: &Drive<'_>, x: f32, top: f32, foot: f32, unit: f32) -> Self {
+        let mut out = Self {
+            list: [Stone::default(); MAX_LAMPS],
+            len: 0,
+        };
+        for lamp in drive.lamps.iter() {
+            let r = PARTS * unit * (1.0 + 0.5 * share(lamp.trigger));
+            let there = lamp.pos[1] > top - r && lamp.pos[1] < foot + r;
+            if there && (x - lamp.pos[0]).abs() < 5.0 * r {
+                out.list[out.len] = Stone {
+                    at: lamp.pos,
+                    r,
+                    tone: lamp_tone(lamp),
+                };
+                out.len += 1;
+            }
+        }
+        out
+    }
+
+    fn any(&self) -> bool {
+        self.len > 0
+    }
+
+    /// The water at `(x, y)`; `None` where a lamp keeps the wall dry.
+    fn at(&self, x: f32, y: f32, unit: f32) -> Option<Warped> {
+        let mut out = Warped {
+            x,
+            rim: 0.0,
+            tone: [1.0; 3],
+            dye: 0.0,
+        };
+        for s in &self.list[..self.len] {
+            let (dx, dy) = (x - s.at[0], y - s.at[1]);
+            // The lee side is drawn out: water takes a while to close again.
+            let along = if dy > 0.0 { dy * 0.36 } else { dy };
+            let far = dx * dx + along * along;
+            let r2 = s.r * s.r;
+            if far < r2 {
+                return None;
+            }
+            // The streamlines of water going round a round post.
+            out.x -= dx * r2 / far;
+            let off = far.sqrt() - s.r;
+            let piles = share(1.0 - dy / (2.2 * s.r));
+            out.rim += (-off / (2.4 * unit)).exp() * piles;
+            let wide = 1.5 * s.r + 0.16 * dy.max(0.0);
+            let down = if dy > 0.0 {
+                (-dy / (260.0 * unit)).exp()
+            } else {
+                (dy / (0.8 * s.r)).exp()
+            };
+            let dye = (-(dx / wide).powi(2)).exp() * down;
+            if dye > 0.01 {
+                out.tone = mix(out.tone, s.tone, dye / (out.dye + dye));
+                out.dye = (out.dye + dye).min(1.0);
+            }
+        }
+        Some(out)
+    }
 }
 
 #[cfg(test)]
