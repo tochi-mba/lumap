@@ -148,3 +148,26 @@ Most likely to be rejected by a build: `[const { TimedLayer::new() }; SIZES]` in
 clippy over the closures in `draw`.
 
 Verdict: ready for the proving lane.
+
+## Third reading
+
+Read 2026-12-22 by someone who wrote none of it: the second reader's lines, up to 569abed. Nothing
+built or run. No code changed.
+
+- `STILL`: `TimedLayer::new` is a `const fn` over `Mutex::new(None)`, and the type is `Sync`. An
+  inline `const` repeated in an array has been stable since Rust 1.79. The index is a `usize`.
+- Two sizes in the same place: `TimedLayer::get` compares the width and height and works the mist
+  out again when they differ, under its lock, and hands back its own `Arc`. A layer of the wrong
+  size cannot come out, so neither can an index past its end. The price is time only.
+- The dial: both tests go through `FrameSource::configure`. Without the `matches!` in
+  `dial_sets_its_length` both would fail. For the drag, the lines' brightness was worked out by a
+  small Python copy of the formula: 4 or 5 rises in the second, against the 3 allowed.
+- `most_rises`: the `within` closure holds only a shared borrow, so it is `Copy` and may be moved
+  into the inner closure of `flat_map`.
+- `render` (dial `None`) and `render_dialled` at the default both come to 4 minutes.
+
+Left: a dial moved in steps under a second apart at a high speed can show the first bead again at
+each step. It is far under a hundredth of the picture, so not a flash as `flash_tests.rs` counts
+one, but no test covers it.
+
+Verdict: ready for the proving lane.
