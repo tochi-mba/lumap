@@ -457,8 +457,11 @@ impl Editor {
             return format!("{what} in the Library. Drag from there onto a surface.");
         };
         let mut said = if each {
-            let mut said = format!("{} on {}.", put.len(), count(put.len(), "surface"));
-            let rest = taken - put.len();
+            // One file to a surface: as many files are up as surfaces show them.
+            let up = put.len();
+            let are = if up == 1 { "is" } else { "are" };
+            let mut said = format!("{} {are} on {}.", count(up, "file"), count(up, "surface"));
+            let rest = taken - up;
             match rest {
                 0 => {}
                 1 => said += " The other one is in the Library.",
