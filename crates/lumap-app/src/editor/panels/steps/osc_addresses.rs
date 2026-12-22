@@ -930,5 +930,6 @@ pub const VISION_OSC: &[Osc] = &[
 ];
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 #[path = "osc_addresses_tests.rs"]
 mod tests;

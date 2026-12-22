@@ -336,7 +336,7 @@ impl OscServer {
     /// Takes every message refused since the last call: an address that cannot be read, a
     /// value that is not a number, text or on/off, a packet that is not OSC.
     pub fn drain_refused(&self) -> Vec<OscRefusal> {
-        self.refused.try_iter().collect()
+        self.refused.try_iter().take(REFUSALS_KEPT).collect()
     }
 
     /// Blocks up to `timeout` for the next patch.

@@ -372,7 +372,9 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         h.query_all_by_label(said).count() >= 1,
         "the card says what was refused"
     );
-    assert_eq!(h.state().editor.status, said);
+    // After what the line said already, never instead of it.
+    let status = &h.state().editor.status;
+    assert!(status.ends_with(said), "{status}");
     click(&mut h, OSC_STOP);
     assert!(h.state().editor.osc.is_none());
     assert_eq!(h.state().settings.osc_port, 0);

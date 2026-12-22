@@ -5,7 +5,9 @@
 //! functions [`ANSWERS`] names, and the arms written as one word where the function is handed
 //! the last part alone. A name in an arm (`id`, `what`) stands for any word, so
 //! `["piece", id, what]` asks only that some `/ambient/piece/<id>/...` is listed: the words an
-//! inner `match what` goes on to name are not seen here. Widgets, clocks, pets and the other
+//! inner `match what` goes on to name are not seen here. Nor are the arms of a function that is
+//! not in [`ANSWERS`]: an arm that hands `rest` to a new one only asks that something under its
+//! first words is listed, so add the new function to that list. Widgets, clocks, pets and the other
 //! kinds of content with settings of their own answer through their own code, which the page
 //! says it does not list.
 
@@ -175,7 +177,7 @@ fn parts(inside: &str) -> Vec<Part> {
 /// The lists of parts a line's arm names: `["a", b] | ["c"] =>`, `(["a"], Kind { .. }) =>`
 /// and `if let (["a"], Kind { .. }) =`.
 fn lists(line: &str) -> Vec<Vec<Part>> {
-    let line = line.trim();
+    let line = line.trim().trim_start_matches("| ");
     if !(line.starts_with('[') || line.starts_with("([") || line.starts_with("if let ([")) {
         return Vec::new();
     }
@@ -191,7 +193,7 @@ fn lists(line: &str) -> Vec<Vec<Part>> {
 
 /// A one-word arm: `"start" | "stop" =>`.
 fn one_word(line: &str) -> Option<Part> {
-    let line = line.trim();
+    let line = line.trim().trim_start_matches("| ");
     let (pattern, _) = line.split_once("=>")?;
     let all_words = pattern
         .split('|')
@@ -272,10 +274,11 @@ fn named(answers: &Answers) -> (Vec<Vec<Option<String>>>, Vec<Vec<Option<String>
 }
 
 fn shown(address: &[Option<String>]) -> String {
-    address
+    let parts: Vec<&str> = address
         .iter()
-        .map(|p| format!("/{}", p.as_deref().unwrap_or("<any>")))
-        .collect()
+        .map(|p| p.as_deref().unwrap_or("<any>"))
+        .collect();
+    format!("/{}", parts.join("/"))
 }
 
 /// Whether the table's `row` is `address`, or (`start`) begins with it. A word of the code
@@ -353,6 +356,8 @@ fn answer(segs: &[&str]) -> bool {
             true
         }
         ["notify"] | ["notify", _] => true,
+        ["paint", "clear"]
+        | ["paint", "wipe"] => true,
         ["surface", id, rest @ ..] => {
             match rest {
                 ["crop", axis] => true,
@@ -380,6 +385,8 @@ fn answer(segs: &[&str]) -> bool {
             "/x/ambient/off",
             "/x/notify",
             "/x/notify/<any>",
+            "/x/paint/clear",
+            "/x/paint/wipe",
             "/x/surface/<any>/crop/<any>",
         ]
     );

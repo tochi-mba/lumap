@@ -195,6 +195,8 @@ impl Editor {
                 address: to,
                 value: ParamValue::Text(why.to_string()),
             });
+            // Answered: `/lumap/error` does not say it a second time.
+            self.bus.osc_refused.answered = true;
         }
         false
     }

@@ -4,6 +4,8 @@
 use super::editor_ops::{OSC_PER_FRAME, OSC_WAITING_MAX};
 use super::Editor;
 use lumap_core::params::{ParamPatch, ParamValue};
+use lumap_core::project::SourceKind;
+use lumap_core::words::count;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -33,6 +35,10 @@ enum Urgency {
     /// GO, Back, stop, pause, resume and GO of one cue: in the frame it arrives, in its place
     /// among what that frame runs.
     Transport,
+    /// `/cue/seek` to a number: in line with the transport, so a GO sent after a jump never runs
+    /// before it. A slider sends many, so of several with no other transport message between
+    /// them only the newest runs, and a STOP never waits behind a scrub.
+    Seek,
     /// Everything else: [`OSC_PER_FRAME`] a frame, in order.
     Plain,
 }
@@ -46,37 +52,57 @@ fn urgency(patch: &ParamPatch) -> Urgency {
         }
         (Some("cue"), Some("go" | "back" | "stop" | "pause" | "resume"), None, _)
         | (Some("cue"), Some(_), Some("go"), 3) => Urgency::Transport,
+        (Some("cue"), Some("seek"), None, _) if matches!(patch.value, ParamValue::Number(_)) => {
+            Urgency::Seek
+        }
         _ => Urgency::Plain,
     }
 }
 
 /// Takes what this frame runs out of `waiting`, in the order it runs: the newest blackout
 /// message first (an older one in the same frame is superseded by it), then the rest in the
-/// order they came, the transport's all the way to the back of the queue and at most
-/// [`OSC_PER_FRAME`] of each kind. What stays is trimmed to [`OSC_WAITING_MAX`], the oldest
-/// fader values first; the number let go is returned with the frame's messages.
+/// order they came, the transport's (seeks with it, in one line that is never reordered) all the
+/// way to the back of the queue and at most [`OSC_PER_FRAME`] of each kind. So the last blackout
+/// message of a frame decides whether it ends black: on, then off, ends lit. What stays is
+/// trimmed to [`OSC_WAITING_MAX`], the oldest fader values first; the number let go is returned
+/// with the frame's messages.
 fn take_for_frame(waiting: &mut VecDeque<ParamPatch>) -> (Vec<ParamPatch>, usize) {
     let all = std::mem::take(waiting);
     let newest_blackout = all.iter().rposition(|p| urgency(p) == Urgency::Blackout);
     let mut run = Vec::new();
+    let mut blackout = None;
     let (mut plain, mut transport) = (0, 0);
+    // Where in `run` the newest transport message is, while it is a seek.
+    let mut seek_at: Option<usize> = None;
     for (i, patch) in all.into_iter().enumerate() {
         match urgency(&patch) {
             Urgency::Blackout => {
                 if Some(i) == newest_blackout {
-                    run.insert(0, patch);
+                    blackout = Some(patch);
                 }
             }
-            Urgency::Transport if transport < OSC_PER_FRAME => {
-                transport += 1;
-                run.push(patch);
+            kind @ (Urgency::Transport | Urgency::Seek) => {
+                let seek = kind == Urgency::Seek;
+                if let Some(at) = seek_at.filter(|_| seek) {
+                    run[at] = patch;
+                } else if transport < OSC_PER_FRAME {
+                    transport += 1;
+                    seek_at = seek.then_some(run.len());
+                    run.push(patch);
+                } else {
+                    seek_at = None;
+                    waiting.push_back(patch);
+                }
             }
             Urgency::Plain if plain < OSC_PER_FRAME => {
                 plain += 1;
                 run.push(patch);
             }
-            _ => waiting.push_back(patch),
+            Urgency::Plain => waiting.push_back(patch),
         }
+    }
+    if let Some(patch) = blackout {
+        run.insert(0, patch);
     }
     let mut extra = waiting.len().saturating_sub(OSC_WAITING_MAX);
     let let_go = extra;
@@ -99,14 +125,28 @@ pub struct Refused {
     total: u64,
     /// The sentence for the newest one.
     last: Option<String>,
-    /// What the newest one put on the status line itself, shown there instead of [`Self::line`].
-    own_words: Option<String>,
+    /// The newest one gave its own reason on the status line, so [`Self::line`] is not put there.
+    on_line: bool,
+    /// The newest one was answered already, on `/lumap/refused` (the game messages').
+    pub(super) answered: bool,
+    /// How many were never run, because they came faster than lumap could run them.
+    let_go: usize,
     /// How many have not been said yet.
     unsaid: u64,
     /// When the last sentence went out.
     said_at: Option<Instant>,
-    /// The sentence last put on the status line, and when.
-    shown: Option<(String, Instant)>,
+    /// What was last put on the status line.
+    shown: Option<Shown>,
+}
+
+/// A refusal on the status line.
+#[derive(Debug)]
+struct Shown {
+    /// Why the message was refused.
+    sentence: String,
+    /// The words on the line: the sentence with the count, or the command's own.
+    words: String,
+    at: Instant,
 }
 
 impl Refused {
@@ -133,11 +173,30 @@ impl Refused {
         })
     }
 
-    fn note(&mut self, why: String) {
+    /// How many messages were let go in this run without being run, as a sentence; `None` when
+    /// none was.
+    #[must_use]
+    pub fn let_go_line(&self) -> Option<String> {
+        (self.let_go > 0).then(|| {
+            format!(
+                "{} let go: they came faster than lumap could run them",
+                count(self.let_go, "OSC message")
+            )
+        })
+    }
+
+    /// Whether a refusal waits for its turn to be said: a frame has to come for it.
+    #[must_use]
+    pub fn waits(&self) -> bool {
+        self.unsaid > 0
+    }
+
+    fn note(&mut self, why: &str) {
         self.total += 1;
         self.unsaid += 1;
-        self.last = Some(clipped(&why));
-        self.own_words = None;
+        self.last = Some(clipped(why));
+        self.on_line = false;
+        self.answered = false;
     }
 }
 
@@ -160,12 +219,13 @@ fn kind(value: &ParamValue) -> &'static str {
     }
 }
 
+/// The value a message carried, as a refusal quotes it: of a text only its first letters.
 fn said(value: &ParamValue) -> String {
     match value {
         ParamValue::Bool(true) => "on".into(),
         ParamValue::Bool(false) => "off".into(),
         ParamValue::Number(n) => format!("the number {n}"),
-        ParamValue::Text(t) => format!("the text \"{t}\""),
+        ParamValue::Text(t) => format!("the text \"{}\"", super::game::switch::quoted(t)),
     }
 }
 
@@ -173,22 +233,24 @@ impl Editor {
     /// Applies pending OSC patches directly (no undo: live control is not an edit).
     ///
     /// A blackout message runs first, in the frame it arrives, whatever else is waiting, and is
-    /// never let go. GO, Back, stop, pause and resume run in the frame they arrive too. Of the
-    /// rest a frame runs at most `OSC_PER_FRAME`; the others wait, in order, for the next
-    /// frames (see [`super::command_bus::CommandBus::osc_waiting`]), so a flood from a
-    /// controller cannot hold a frame up. Past `OSC_WAITING_MAX` waiting, the oldest of those
-    /// are let go.
+    /// never let go. GO, Back, stop, pause, resume and seek run in the frame they arrive too, in
+    /// the order they were sent, at most `OSC_PER_FRAME`. Of the rest a frame runs as many; the
+    /// others wait, in order, for the next frames (see
+    /// [`super::command_bus::CommandBus::osc_waiting`]). That bounds how many a frame runs, not
+    /// how long they take. Past `OSC_WAITING_MAX` waiting, the oldest of those are let go.
     ///
-    /// A message lumap refuses is counted and answered (see [`Self::say_osc_refusals`]).
+    /// A message lumap refuses is counted and answered (see `say_osc_refusals`).
     pub fn poll_osc(&mut self) -> usize {
         let Some(osc) = &self.osc else { return 0 };
         let unread = osc.drain_refused();
         self.bus.osc_waiting.extend(osc.drain());
         for refusal in unread {
-            self.bus.osc_refused.note(refusal.why);
+            self.bus.osc_refused.note(&refusal.why);
         }
         let (patches, let_go) = take_for_frame(&mut self.bus.osc_waiting);
         if let_go > 0 {
+            let refused = &mut self.bus.osc_refused;
+            refused.let_go = refused.let_go.saturating_add(let_go);
             log::warn!("OSC came in faster than lumap could run it: let {let_go} old messages go");
         }
         let now = self.sources.time();
@@ -214,7 +276,7 @@ impl Editor {
             return match self.handle_osc_screens_cover(&patch.value, now) {
                 Ok(changed) => changed,
                 Err(why) => {
-                    self.bus.osc_refused.note(format!("{address}: {why}"));
+                    self.bus.osc_refused.note(&format!("{address}: {why}"));
                     false
                 }
             };
@@ -225,7 +287,8 @@ impl Editor {
         };
         let env = lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Osc, cmd);
         // What refuses it may say why on the status line, once for every message. Those words are
-        // the reason, and they are put back at the pace of `say_osc_refusals`.
+        // the reason; what stood there before is put back, and they go beside it.
+        self.bus.osc_refused.answered = false;
         let status = std::mem::take(&mut self.status);
         match self.dispatch(env, now) {
             Ok(outcome) => {
@@ -237,11 +300,70 @@ impl Editor {
             Err(why) => {
                 let own = std::mem::replace(&mut self.status, status);
                 let own = (!own.is_empty()).then_some(own);
+                let silent = own.is_none() && why == format!("Refused {}", patch.address);
+                if silent && self.is_so_already(patch) {
+                    return false;
+                }
                 let sentence = self.osc_refusal_sentence(patch, own.as_ref().unwrap_or(&why));
-                self.bus.osc_refused.note(sentence);
-                self.bus.osc_refused.own_words = own;
+                let answered = self.bus.osc_refused.answered;
+                self.bus.osc_refused.note(&sentence);
+                self.bus.osc_refused.answered = answered;
+                if let Some(words) = own {
+                    self.bus.osc_refused.on_line = true;
+                    self.show_osc_refusal(clipped(&sentence), words, Instant::now());
+                }
                 false
             }
+        }
+    }
+
+    /// Whether what `patch` asks for is so already. Those commands say only that nothing
+    /// changed, and a controller that sends its state again has made no mistake.
+    fn is_so_already(&self, patch: &ParamPatch) -> bool {
+        let segs: Vec<&str> = patch
+            .address
+            .segments()
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let on = patch.value.as_bool();
+        match segs.as_slice() {
+            ["ambient", "focus"] => on == Some(self.is_focus_active()),
+            ["ambient", "grab"] => {
+                let on = match &patch.value {
+                    ParamValue::Bool(b) => *b,
+                    ParamValue::Number(n) => *n >= 0.5,
+                    ParamValue::Text(_) => return false,
+                };
+                on == self.grab_config().enabled
+            }
+            ["ambient" | "lumap", "follower", "pin"] => {
+                let slots = &self.project.followers.slots;
+                match on {
+                    Some(true) => {
+                        !slots.is_empty() && slots.iter().all(|s| s.pinned_surface.is_some())
+                    }
+                    Some(false) => !self.any_follower_pinned(),
+                    None => false,
+                }
+            }
+            ["ambient" | "lumap", "follower", id, "pin"] => {
+                let pinned = self.project.followers.slot(id);
+                on.is_some() && pinned.map(|s| s.pinned_surface.is_some()) == on
+            }
+            ["cue", "pause"] => self.show_paused(),
+            ["cue", "resume"] => self.show_running() && !self.show_paused(),
+            // Nothing is painted there.
+            ["paint", id, "clear"] => self
+                .project
+                .source(id)
+                .is_some_and(|s| matches!(s.kind, SourceKind::Paint { .. })),
+            // No tool is up.
+            ["tool_stage", "button"] => matches!(
+                &patch.value,
+                ParamValue::Text(t) if t.trim().eq_ignore_ascii_case("back")
+            ),
+            _ => self.project.get_param(&patch.address).as_ref() == Some(&patch.value),
         }
     }
 
@@ -266,22 +388,24 @@ impl Editor {
                 format!("{address} cannot take {sent}: it takes {takes}")
             };
         }
-        if super::control::is_never_an_edit(&address) || address.starts_with("/lumap/") {
+        if super::control::is_never_an_edit(&address)
+            || address.starts_with("/lumap/")
+            || address.starts_with("/tool_stage/")
+        {
             // These answer only that nothing happened, so every reason there is gets named.
             format!(
-                "{address} did nothing: it was so already, it cannot be done now or with that \
-                 value, or there is no such address"
+                "{address} did nothing: it cannot be done now or with that value, or there is no \
+                 such address"
             )
         } else {
             format!("{address} is not an address lumap knows")
         }
     }
 
-    /// Says the refusals not said yet, at most once in [`REFUSALS_SAID_EVERY`]: one line on the
-    /// status line (what refused it said there, else the count and the newest in words) and the
-    /// same sentence to the address changes are sent back to, on [`OSC_ERROR_ADDRESS`], with the
-    /// count after it. The status line is left alone while the sentence is the one it was given less than
-    /// [`SAME_REFUSAL_SHOWN_EVERY`] ago.
+    /// Says the refusals not said yet, at most once in [`REFUSALS_SAID_EVERY`] whoever sent
+    /// them: the count and the newest in words on the status line (unless that one gave its own
+    /// reason there), and the sentence with the count to the address changes are sent back to
+    /// and nowhere else, on [`OSC_ERROR_ADDRESS`] (unless it was answered on `/lumap/refused`).
     pub(crate) fn say_osc_refusals(&mut self, at: Instant) {
         let refused = &mut self.bus.osc_refused;
         let due = refused
@@ -295,21 +419,38 @@ impl Editor {
         let (Some(line), Some(last)) = (refused.line(), refused.last.clone()) else {
             return;
         };
-        let own_words = refused.own_words.clone();
+        let (on_line, answered) = (refused.on_line, refused.answered);
         let total = i32::try_from(refused.total).unwrap_or(i32::MAX);
-        let shown_lately = refused.shown.as_ref().is_some_and(|(sentence, when)| {
-            *sentence == last && at.saturating_duration_since(*when) < SAME_REFUSAL_SHOWN_EVERY
-        });
-        if !shown_lately {
-            refused.shown = Some((last.clone(), at));
-        }
         log::info!("{line}");
-        if let Some(feedback) = &self.feedback {
+        if let Some(feedback) = self.feedback.as_ref().filter(|_| !answered) {
             feedback.send_text_and_count(OSC_ERROR_ADDRESS, &last, total);
         }
-        if !shown_lately {
-            self.status = own_words.unwrap_or(line);
+        if !on_line {
+            self.show_osc_refusal(last, line, at);
         }
+    }
+
+    /// Puts `words` on the status line, in place of the refusal that stands there and otherwise
+    /// after what it says: a message from the network never takes away words it did not put
+    /// there (a save that failed). Left alone while the same `sentence` was put there less than
+    /// [`SAME_REFUSAL_SHOWN_EVERY`] ago.
+    fn show_osc_refusal(&mut self, sentence: String, words: String, at: Instant) {
+        let before = match self.bus.osc_refused.shown.take() {
+            Some(s)
+                if s.sentence == sentence
+                    && at.saturating_duration_since(s.at) < SAME_REFUSAL_SHOWN_EVERY =>
+            {
+                self.bus.osc_refused.shown = Some(s);
+                return;
+            }
+            before => before.map(|s| s.words),
+        };
+        self.say_instead(before.as_deref(), &words);
+        self.bus.osc_refused.shown = Some(Shown {
+            sentence,
+            words,
+            at,
+        });
     }
 }
 

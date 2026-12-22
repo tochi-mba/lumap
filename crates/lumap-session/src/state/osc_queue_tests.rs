@@ -94,6 +94,13 @@ fn a_blackout_behind_a_flood_of_faders_lands_in_the_next_frame() {
         OSC_WAITING_MAX,
         "the oldest faders went"
     );
+    let let_go = sent - OSC_PER_FRAME - OSC_WAITING_MAX;
+    assert_eq!(
+        e.bus.osc_refused().let_go_line(),
+        Some(format!(
+            "{let_go} OSC messages let go: they came faster than lumap could run them"
+        ))
+    );
     // And it stays black while the rest of the flood runs out.
     for _ in 0..200 {
         e.poll_osc();
@@ -292,7 +299,9 @@ fn a_refused_message_is_counted_said_and_answered_at_most_once_a_second() {
     e.say_osc_refusals(Instant::now() + REFUSALS_SAID_EVERY);
     assert_eq!(
         e.status,
-        "4 OSC messages refused. Last: /surfce/logo/opacity is not an address lumap knows"
+        "something else 4 OSC messages refused. Last: /surfce/logo/opacity is not an address \
+         lumap knows",
+        "after what was there, never instead of it"
     );
     assert_eq!(
         next_error(&listener).unwrap(),
@@ -322,7 +331,8 @@ fn a_refused_message_is_counted_said_and_answered_at_most_once_a_second() {
     e.poll_osc();
     e.say_osc_refusals(Instant::now() + 2 * SAME_REFUSAL_SHOWN_EVERY);
     assert!(
-        e.status.starts_with("6 OSC messages refused."),
+        e.status
+            .starts_with("something else 6 OSC messages refused."),
         "{}",
         e.status
     );
@@ -406,8 +416,101 @@ fn a_number_out_of_range_and_a_very_long_text_are_said_in_one_short_line() {
         last.starts_with("/show/master cannot take the text"),
         "{last}"
     );
-    assert!(last.ends_with("...") && !last.contains('\n'), "{last}");
+    let quoted = format!("\"{}\": it takes a number", "loud".repeat(8));
+    assert!(last.ends_with(&quoted), "32 letters of it: {last}");
+    // An address may be as long as a packet.
+    let address = format!("/{}", "a".repeat(400));
+    client.send_to(&rosc_packet(&address, 1.0), addr).unwrap();
+    wait_for(&mut e, 1);
+    e.poll_osc();
+    let last = e.bus.osc_refused().last().unwrap();
+    assert!(last.starts_with("/aaa") && last.ends_with("a..."), "{last}");
     assert_eq!(last.chars().count(), REFUSAL_LETTERS + 3);
+}
+
+#[test]
+fn a_flood_of_wrong_messages_never_takes_a_failed_save_off_the_status_line() {
+    let (mut e, client, addr) = osc_editor();
+    e.status = "autosave failed: the disk is full".into();
+    for i in 0..5_u32 {
+        // Back gives its own reason on the line; the other is put there with the count.
+        client.send_to(&message("/cue/back", None), addr).unwrap();
+        client
+            .send_to(&rosc_packet(&format!("/surfce/w{i}/opacity"), 0.5), addr)
+            .unwrap();
+        wait_for(&mut e, 2);
+        e.poll_osc();
+        e.say_osc_refusals(Instant::now() + REFUSALS_SAID_EVERY * (2 * i + 2));
+        assert!(
+            e.status.starts_with("autosave failed: the disk is full"),
+            "{}",
+            e.status
+        );
+    }
+    assert_eq!(e.bus.osc_refused().total(), 10);
+    assert!(e.status.contains("/surfce/w4/opacity"), "{}", e.status);
+    assert!(e.status.chars().count() < 200, "one refusal: {}", e.status);
+}
+
+#[test]
+fn a_controller_that_sends_its_state_again_is_not_refused() {
+    let (mut e, client, addr) = osc_editor();
+    e.set_focus_enabled(false);
+    for (address, value) in [
+        ("/ambient/focus", 1.0),
+        ("/ambient/focus", 1.0),
+        ("/show/master", 0.5),
+        ("/show/master", 0.5),
+        ("/ambient/grab", 0.0),
+        ("/ambient/grab", 0.0),
+    ] {
+        client.send_to(&rosc_packet(address, value), addr).unwrap();
+        wait_for(&mut e, 1);
+        e.poll_osc();
+        assert_eq!(e.bus.osc_refused().last(), None, "{address}");
+    }
+    assert!(e.is_focus_active());
+    assert_eq!(e.bus.osc_refused().total(), 0);
+    e.set_focus_enabled(false);
+    // Nothing runs, so there is nothing to pause: that is still said.
+    client.send_to(&message("/cue/pause", None), addr).unwrap();
+    wait_for(&mut e, 1);
+    e.poll_osc();
+    assert_eq!(e.bus.osc_refused().total(), 1);
+}
+
+#[test]
+fn a_go_never_runs_before_the_seek_sent_ahead_of_it() {
+    let patch = |addr: &str, value: f64| ParamPatch {
+        address: lumap_core::params::ParamAddress::parse(addr).unwrap(),
+        value: ParamValue::Number(value),
+    };
+    // Behind more faders than a frame runs.
+    let mut waiting: VecDeque<ParamPatch> = (0..2 * OSC_PER_FRAME)
+        .map(|_| patch("/show/master", 0.5))
+        .collect();
+    waiting.extend((0..200_u32).map(|i| patch("/cue/seek", f64::from(i))));
+    waiting.push_back(patch("/cue/go", 1.0));
+    waiting.push_back(patch("/cue/seek", 7.0));
+    waiting.push_back(patch("/cue/stop", 1.0));
+    let (run, let_go) = take_for_frame(&mut waiting);
+    let line: Vec<(String, ParamValue)> = run
+        .iter()
+        .filter(|p| urgency(p) != Urgency::Plain)
+        .map(|p| (p.address.to_string(), p.value.clone()))
+        .collect();
+    assert_eq!(
+        line,
+        [
+            ("/cue/seek", 199.0),
+            ("/cue/go", 1.0),
+            ("/cue/seek", 7.0),
+            ("/cue/stop", 1.0)
+        ]
+        .map(|(a, v)| (a.to_string(), ParamValue::Number(v))),
+        "a scrub is its newest place, and the order is the one sent"
+    );
+    assert_eq!((let_go, waiting.len()), (0, OSC_PER_FRAME));
 }
 
 #[test]
