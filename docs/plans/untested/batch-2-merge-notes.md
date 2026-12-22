@@ -277,3 +277,36 @@ Can wait, for the to-do list (nothing here is new with the merge):
 Most likely not to compile: `write_show` (`said`, a closure whose argument type is inferred, used in two places);
 `put_live_into_autosaves` (`auto` moved into `autosave_adopted` in one arm of a match on a call that borrowed
 it); `make_way_for_autosave` (`take().zip(went)` with the nested pattern).
+
+## Lint reading 2026-12-22
+
+Read against the lint gates only, from `bb2517df` to `00122e82`. **No cargo was run**: only `rustfmt --check` on
+every changed Rust file, `scripts/todo.py check`, `scripts/check_site.py` and searches of the added lines.
+
+Fixed (no change in what the code does):
+
+- `docs/plans/todo-list-consistency-2026-12-22.md:333`: the one em dash in the tree (`check-em-dashes`).
+- `crates/lumap-core/src/project/save.rs:24` (`SAVE_TRIES`), `crates/lumap-session/src/state/session.rs:245`
+  (`own_copies`) and `:664` (`make_way_for_autosave`), `crates/lumap-vision/src/room_fx/arcs.rs:227`
+  (`HAND_SURE`) and `:417` (`GAP`): the docs of a public item linked to one that is not exported
+  (`rustdoc::private_intra_doc_links`). Now plain code.
+- `crates/lumap-control/src/web/links_tests.rs:131`: `super::` on a name the glob import has (`unused_qualifications`).
+- `crates/lumap-session/src/room/light_fx.rs:297`: `from_secs(3600)` is `from_hours(1)`
+  (`clippy::duration_suboptimal_units`).
+- `crates/lumap-vision/src/room_fx/arcs_tests.rs:210` to `:212`: `i % n == 0` on a `usize` is `is_multiple_of`
+  (`clippy::manual_is_multiple_of`). Probable, not certain: the lint passes over a type it is not sure of.
+
+Left for the lane: no lint was found that needs a real code change. The generated pages (`cargo xtask reference`,
+`cargo xtask docs`) were not made again or compared, as that needs a build.
+
+Could not be judged without a compiler:
+
+- `clippy::too_many_lines`: `a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role`
+  (`crates/lumap-control/src/web/sync_tests.rs:313`) counts 100 lines by a script, and 100 is the most allowed.
+- `clippy::type_complexity`: the return type of `named` in
+  `crates/lumap-app/src/editor/panels/steps/osc_addresses_tests.rs`, about 290 of 300 by hand.
+- `clippy::nonminimal_bool`: `!settled && !(ending && ...)` in `crates/lumap-session/src/state/keep.rs:142`. The same
+  shape stands in `film_try.rs:247`, so it was left.
+- `clippy::explicit_auto_deref`: `&mut **src` in `crates/lumap-sources/src/source_set.rs:284`, the only one in that crate.
+- Unused imports and dead code were looked for by name only: a trait import or a name used in another place
+  under the same spelling is not caught. What does not compile hides every lint after it.

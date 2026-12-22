@@ -242,7 +242,7 @@ impl Editor {
 
     /// Takes the autosaves holding this editor's edits, to give them up: the one it keeps them
     /// in (`None` when it has none, or when another window or lumap has written over it since,
-    /// as that is their work) and every other copy of its work (see [`Self::own_copies`]). None of
+    /// as that is their work) and every other copy of its work (see `own_copies`). None of
     /// them is deleted while the show's own file does not open: they may be all there is of it.
     pub fn give_up_autosaves(&mut self) -> GivenUp {
         let autosaved = self.autosaved.take().filter(|a| self.wrote_autosave(a));
@@ -661,7 +661,7 @@ impl Editor {
 
     /// Keeps the autosave just brought back ([`Self::recover`]) as it is until the show is saved:
     /// for a show whose own file does not open, it is the only good copy. This editor's own
-    /// autosaves then never go over it: it is set aside first ([`Self::make_way_for_autosave`]).
+    /// autosaves then never go over it: it is set aside first (`make_way_for_autosave`).
     pub fn hold_opened_autosave(&mut self) {
         self.autosaved = None;
         // With what it held when it was brought back: written over since, it is newer work.

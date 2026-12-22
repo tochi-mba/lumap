@@ -294,7 +294,7 @@ mod tests {
         };
         let k = kind(RoomEffect::RoomArcs, tuning);
         // Far from the clock any other test's threads go by.
-        let start = Instant::now() + Duration::from_secs(3600);
+        let start = Instant::now() + Duration::from_hours(1);
         let mut states = [State::default(), State::default()];
         let (mut glow, mut rising) = ([0.0f32; 2], [false; 2]);
         // The pictures on which either's light turns up, and how often each one's did.

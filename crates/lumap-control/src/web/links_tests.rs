@@ -128,7 +128,7 @@ fn a_lesser_link_never_replaces_the_cookie_a_phone_already_has() {
 fn a_remembered_phone_keeps_its_long_cookie_when_it_scans_a_code() {
     let server = RemoteServer::bind(0).unwrap();
     server.publish(show("Links", 1.0));
-    let (phone, guest_phone, _) = super::guest_phone_and_waiting_owner(&server);
+    let (phone, guest_phone, _) = guest_phone_and_waiting_owner(&server);
     assert_eq!(phone.role, RemoteRole::Guest);
 
     // The wall's guest code is its own role: nothing is set, so the 180-day cookie stays.

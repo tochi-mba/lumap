@@ -224,7 +224,7 @@ impl RoomArcs {
     }
 
     /// The raised hand a bolt may go to: the smoothed top of whoever stands in the light, once
-    /// it has been there for [`HAND_SURE`] seconds.
+    /// it has been there for `HAND_SURE` seconds.
     #[must_use]
     pub fn hand(&self) -> Option<[f32; 2]> {
         self.hand.filter(|_| self.hand_seen >= HAND_SURE)
@@ -414,7 +414,7 @@ impl RoomArcs {
 
     /// Moves one frame on: what glows fades, the light goes up if it is time (more often and
     /// brighter the stronger the effect, the louder the room and the harder a trigger is
-    /// pulled, never more than once in [`GAP`] seconds, and not at all at intensity 0 in a
+    /// pulled, never more than once in `GAP` seconds, and not at all at intensity 0 in a
     /// silent room), and the frame is drawn into `out`.
     pub fn render(&mut self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>) {
         self.render_when(out, fields, drive, || true);

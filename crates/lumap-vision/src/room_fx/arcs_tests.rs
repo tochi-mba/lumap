@@ -207,9 +207,9 @@ fn it_never_flashes_more_than_three_times_a_second_however_hard_it_is_driven() {
     // The same, hammered: a trigger pulled and a big moment asked for on every other frame,
     // the sound jumping about.
     let hammered = |i: usize| Drive {
-        audio: if i % 3 == 0 { 1.0 } else { 0.2 },
-        raw_beat: if i % 2 == 0 { CALLED } else { 0.9 },
-        trigger: if i % 2 == 0 { 1.0 } else { 0.0 },
+        audio: if i.is_multiple_of(3) { 1.0 } else { 0.2 },
+        raw_beat: if i.is_multiple_of(2) { CALLED } else { 0.9 },
+        trigger: if i.is_multiple_of(2) { 1.0 } else { 0.0 },
         ..full
     };
     // And the sliders with it: the intensity and the colour jump, as a message can make them.

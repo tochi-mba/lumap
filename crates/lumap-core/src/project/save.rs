@@ -21,7 +21,7 @@ impl Project {
     /// Saves atomically: writes a sibling temp file, flushes, then renames over the target so a
     /// crash mid-write can never leave a truncated project behind.
     ///
-    /// A rename that fails is tried [`SAVE_TRIES`] times with a short wait between: the file is
+    /// A rename that fails is tried `SAVE_TRIES` times with a short wait between: the file is
     /// often only held for a moment by a program that syncs or scans it. A folder that cannot
     /// be written fails at once, before anything is renamed.
     pub fn save(&self, path: &Path) -> Result<(), ProjectError> {
