@@ -14,6 +14,7 @@
 //! - [`soundtrack`]: the songs a show plays along its cue list, and when each one sounds.
 //! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
 //! - [`beatmap`]: what was heard in the songs, kept so the show can be made again.
+//! - [`made`]: the one saved form of a look, effect, mask, game or Wall app somebody made.
 //! - [`camview`]: the camera's picture cropped, turned and flipped upright.
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
 //! - [`mapping`]: reusable projector placements, surface warps, masks and scans ("room spots").
@@ -55,6 +56,7 @@ pub mod last_light;
 pub mod levels;
 pub mod light_bridge;
 pub mod looks;
+pub mod made;
 pub mod mapping;
 pub mod mask;
 pub mod memory_pins;
