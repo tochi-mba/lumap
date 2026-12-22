@@ -141,3 +141,91 @@ written. `during_a_show_a_picture_stays_on_the_display_it_is_on` passes on the b
 
 Most likely not to compile: the closure given to `position` in `last_display`; the or-pattern in
 `find_all`; `open_ones(&spoken_for)`. The pages in `site/docs` need `cargo xtask docs`.
+
+## Last reading 2026-12-22
+
+**STOP.** Read only: not built, not run. No code changed. In three rows of the table a show with a
+mark lights a display that does not carry it, live and without a press on the live bar.
+
+### The table, from the code
+
+"Own" is a display with the show's mark (model and connection). "On" is the display the book last
+recorded for the projector (`last_on`). Rows are tried from the top.
+
+| Live | Mark | Helper | Displays | Outcome |
+| --- | --- | --- | --- | --- |
+| yes | yes | any | own is there and known | lights its own, but see C |
+| yes | any | reading | "on" is still there | lights "on"; see A and B |
+| yes | any | reading, first frame too | "on" is gone, or nothing recorded | dark, no question until the reading ends |
+| yes | any | answered or none | "on" is the display found by model, place or name | stays there; see A and B |
+| yes | yes | answered | same model on another connection, or another one with its size in its place | dark, asks (or stays "on" another display) |
+| yes | yes | none, or silent on that display | one has its name, or its place and size | dark, asks |
+| yes | yes | any, reading over | nothing fits, another display is free | dark, asks with the free one |
+| yes | yes | any, reading over | nothing fits, none free, or only the editor's | dark, says unplugged |
+| yes | no | answered or none | name, place or size fits, and it came during the show | dark, asks |
+| yes | no | answered or none | the same, and it was there before | lights it (accepted) |
+| yes | never placed | any | party, reading over, one is free | lights the first free one (accepted) |
+| yes | never placed | any | no party | on no display: a small window, as before |
+| yes | any | never asked (macOS, Linux) | name, or place and size | lights it: names decide there |
+| no | any | reading | place, with name or size, fits | lights it |
+| no | any | over | own, then model, then place and size, then name | lights it, asks after |
+
+### Rows that break the rule
+
+**A. Go live pressed while a new display is being read.** Outside a show another monitor comes with
+the projector's old name in another place, so it is dark. `settle.rs` 474-476 clears `came`, as no
+show runs. Go live within the reading: `last_display` (`settle.rs` 205) finds the old name, not in
+`came`, and `unless_live` (232-234) lights it. An answer darkens it after 2 to 3 s. With no answer it
+stays lit (242). Smallest change: do not clear `came` while `looking`.
+
+**B. Placed is taken for lit.** Outside a show `settle.rs` 505-511 records every projector that has a
+place, with its window open or not. Tonight another monitor of the projector's size is in its place;
+no projector window was opened, so nothing asked (`asks` looks at open ones only). Go live opens the
+windows (`windows_at_go_live`), 242 says "already on it", and the picture is on that monitor. The
+question comes after. The same when Go live is pressed during the reading. This is the likeliest of
+the three. Smallest change: outside a show, record only projectors in `open_outputs`. If the lead
+holds that pressing Go live is the person's choice, B is accepted and must be written down.
+
+**C. The own display is found, and another one is lit.** `settle_on` (`settle.rs` 300-307) writes the
+new place only when the name changed. `placed_on_index` (`displays.rs` 107, 117) then chooses again
+with `best_fit`: name alone ranks 4, place and size rank 3. So when the projector comes back with its
+name, in another place and another size, and another display has its old place and size, the picture
+goes there. Two projectors side by side can do it: one comes back at 1280x720 on the far side, and
+both pictures land on the other. The base has this too. Smallest change: `settle_on` always writes
+the place the display has now.
+
+Each needs a test that fails first. None is there.
+
+### The accepted cases
+
+All five of the second reading's list are as the code has them. They are noted on
+`show-stop-save-and-crash` with their places. The desktop after a replug is a new to-do,
+`a-display-that-appears-live-is-covered-at-once`.
+
+### When a show ends
+
+The held projector's window opens on the other display by itself, also after "Leave it": full screen,
+always on top. In it: the show's picture, with whatever the show has on the wall (a screen it shares,
+a notice), and, as *Edit on the wall* is on by default, the outlines and handles. Never the editor's
+window. One case covers the editor's own screen: a show with a mark, no answer at all, and the
+editor's display with the projector's name and place (`by_name` takes it before it asks whether a
+projector belongs there). Outside a show, so it can wait.
+
+### The helper, and state over time
+
+- On a thread; the frame only looks in a channel; the child is ended after 20 s
+  (`device_status::output`). No `cfg` for a platform in `settle.rs`, `book.rs` or `displays.rs`.
+- No answer never names a display. It is taken as "nothing known", and a marked show is held then,
+  except through A and B.
+- A press wins over a late answer: `place_output_even_live` drops the old mark and records the
+  display, and the answer only marks the one chosen.
+- Two reads: `changed` drops the first receiver, so its answer goes nowhere. A display unplugged
+  during its read: the same, and it is asked again. A list with no display at all is ignored.
+- An answer that leaves out a display that came during the show darkens its picture and asks.
+
+### As compiler, and the tests
+
+Nothing found that would not compile; `rustfmt --check` is clean on every file. The three added tests
+can each fail without their fix: at the 2560x1440 case, at "it is not known yet", and, for the party,
+when `place_the_party` settles outside the show. `live_safety_tests.rs` never has the displays read
+(`in_use` is false), so `settle_displays` returns at once: it holds as written, by reading.
