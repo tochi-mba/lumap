@@ -13,8 +13,8 @@ pub const EXAMPLES: &[(&str, &str, &str)] = &[
     ),
     (
         "render",
-        "lumap render show.lumap.toml --out frames",
-        "Write one picture per projector into the folder frames.",
+        "lumap render show.lumap.toml --cue 3 --out frames",
+        "Write one picture per projector into the folder frames, each showing the third cue.",
     ),
     (
         "validate",

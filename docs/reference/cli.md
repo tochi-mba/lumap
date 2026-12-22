@@ -6,6 +6,8 @@ related: [project-file.md, ../developers/lab.md]
 
 Everything lumap does without its window, and the options for starting it. Type `lumap --help`, or `lumap <command> --help`, for the same text. On Windows, open a terminal in the folder lumap is installed in, or type the whole path to `lumap.exe`.
 
+A Windows terminal does not show what lumap says by itself. Send it through `more` to read it: `lumap validate show.lumap.toml 2>&1 | more`.
+
 ## lumap
 
 lumap: projection mapping editor, show player and headless CLI.
@@ -68,24 +70,27 @@ lumap render [OPTIONS] <PROJECT>
 | `--size <SIZE>` | Render size as `WxH`; defaults to the output's own size | - |
 | `--software` | Use the CPU reference renderer instead of the GPU | - |
 | `--ambient` | Render the ambient scene (what the room shows between shows) instead of the show. Set `LUMAP_CLOCK_TIME=10:10:30` for a clock that does not move | - |
+| `--cue <CUE>` | Render the show as it stands once this cue has faded in, the cues before it gone first. Give its number in the list (1 is the first), its id or its name | - |
+| `--at <SECONDS>` | Render the show this many seconds after the first GO (for example 12.5). A cue that waits for GO stays up, and films are not wound on. Give this or --cue, not both | - |
 
-Example: Write one picture per projector into the folder frames.
+Example: Write one picture per projector into the folder frames, each showing the third cue.
 
 ```text
-lumap render show.lumap.toml --out frames
+lumap render show.lumap.toml --cue 3 --out frames
 ```
 
 ## lumap validate
 
-Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors.
+Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors, 2 when the file does not open; then the line and column that stop it are said.
 
 ```text
-lumap validate <PROJECT>
+lumap validate [OPTIONS] <PROJECT>
 ```
 
 | Option | What it does | If you leave it out |
 |---|---|---|
 | `<PROJECT>` | Project file | you must give it |
+| `--json` | Print one JSON object a line for each thing found (`severity`, `file`, `line`, `column`, `field`, `message`; null when not known) and nothing else | - |
 
 Example: Say what is wrong with a show, before the audience does.
 

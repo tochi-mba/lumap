@@ -2,10 +2,11 @@
 
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
+use crate::{cli_faults, cli_moment};
 use anyhow::{bail, Context};
 use clap::Args;
 use lumap_core::private_parts::PrivateParts;
-use lumap_core::project::{demo_project, Project, SourceKind};
+use lumap_core::project::{demo_project, Project, ProjectError, SourceKind};
 use lumap_core::words::count;
 use lumap_render::gpu::{GpuContext, GpuRenderer};
 use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
@@ -45,8 +46,16 @@ pub struct RenderArgs {
     pub software: bool,
     /// Render the ambient scene (what the room shows between shows) instead of the show.
     /// Set `LUMAP_CLOCK_TIME=10:10:30` for a clock that does not move.
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["cue", "at"])]
     pub ambient: bool,
+    /// Render the show as it stands once this cue has faded in, the cues before it gone first.
+    /// Give its number in the list (1 is the first), its id or its name.
+    #[arg(long)]
+    pub cue: Option<String>,
+    /// Render the show this many seconds after the first GO (for example 12.5). A cue that waits
+    /// for GO stays up, and films are not wound on. Give this or --cue, not both.
+    #[arg(long, value_name = "SECONDS", value_parser = cli_moment::parse_seconds, conflicts_with = "cue")]
+    pub at: Option<f64>,
 }
 
 /// Parses `1920x1080`.
@@ -79,32 +88,63 @@ fn load_repaired(path: &Path) -> anyhow::Result<(Project, Vec<String>)> {
 
 /// `lumap validate`. What opening puts right (a number past its range, an id of yours under
 /// the made show's prefix) is printed as a warning: the editor opens such a file and says the
-/// same, so it does not fail validation on its own.
-pub fn validate(path: &Path) -> anyhow::Result<ExitCode> {
-    let (project, mut repaired) = load_repaired(path)?;
+/// same, so it does not fail validation on its own. With `json`, each thing found is one line
+/// of JSON and there is no summary.
+pub fn validate(path: &Path, json: bool) -> anyhow::Result<ExitCode> {
+    let (project, mut repaired) = match Project::load_repaired(path) {
+        Ok(opened) => opened,
+        Err(why) => return Err(does_not_open(path, json, why)),
+    };
     repaired.extend(files_elsewhere(&project));
-    for sentence in &repaired {
-        println!("warning: {sentence}");
-    }
     let issues = project.validate();
-    for issue in &issues {
-        println!("{issue}");
+    let warnings = repaired.iter().map(|sentence| (false, sentence));
+    for (error, message) in warnings.chain(issues.iter().map(|i| (i.error, &i.message))) {
+        let severity = if error { "error" } else { "warning" };
+        if json {
+            println!("{}", cli_faults::json_line(severity, path, message, None));
+        } else {
+            println!("{severity}: {message}");
+        }
     }
     let errors = issues.iter().filter(|i| i.error).count();
-    println!(
-        "{}: {sources}, {outputs}, {surfaces}; {errors}, {warnings}",
-        path.display(),
-        sources = count(project.sources.len(), "source"),
-        outputs = count(project.outputs.len(), "output"),
-        surfaces = count(project.surfaces.len(), "surface"),
-        errors = count(errors, "error"),
-        warnings = count(issues.len() - errors + repaired.len(), "warning")
-    );
+    if !json {
+        println!(
+            "{}: {sources}, {outputs}, {surfaces}; {errors}, {warnings}",
+            path.display(),
+            sources = count(project.sources.len(), "source"),
+            outputs = count(project.outputs.len(), "output"),
+            surfaces = count(project.surfaces.len(), "surface"),
+            errors = count(errors, "error"),
+            warnings = count(issues.len() - errors + repaired.len(), "warning")
+        );
+    }
     Ok(if errors == 0 {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
     })
+}
+
+/// The error `lumap validate` ends with for a file that does not open: `file:line:col: what is
+/// wrong` when the place is known. With `json` it is said on stdout too, as every other fault.
+fn does_not_open(path: &Path, json: bool, why: ProjectError) -> anyhow::Error {
+    let fault = match &why {
+        ProjectError::Parse(said) => std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| cli_faults::find(&text, said)),
+        _ => None,
+    };
+    if json {
+        let message = fault
+            .as_ref()
+            .map_or_else(|| why.to_string(), |f| f.what.clone());
+        let line = cli_faults::json_line("error", path, message.trim_end(), fault.as_ref());
+        println!("{line}");
+    }
+    match fault {
+        Some(f) => anyhow::anyhow!("{}:{}:{}: {}", path.display(), f.line, f.column, f.what),
+        None => anyhow::Error::new(why).context(format!("loading {}", path.display())),
+    }
 }
 
 /// A sentence for each file `project` names that lumap will not open, because it is on another
@@ -384,6 +424,14 @@ fn render_project(
         }
         project = project.with_ambient(1.0);
     }
+    if let Some(cue) = &args.cue {
+        cli_moment::to_cue(&mut project, cue)?;
+    }
+    if let Some(seconds) = args.at {
+        if let Some(waits) = cli_moment::to_second(&mut project, seconds)? {
+            eprintln!("warning: {waits}, so that is what second {seconds} shows");
+        }
+    }
     let (mut sources, errors) = SourceSet::open(&project, base_dir);
     for e in &errors {
         eprintln!("warning: {e}");
@@ -398,6 +446,9 @@ fn render_project(
     // soft light, a Last Light or a Borrow a Colour piece reads its settings from the project
     // here, and would otherwise draw as a plain flat colour.
     sources.sync(&project);
+    if let Some(seconds) = args.at {
+        sources.set_time(seconds);
+    }
     lumap_sources::live_input::localtime::wait_ready(FILE_WAIT);
     sources.poll();
     wait_for_widget_files(&mut sources);
@@ -792,7 +843,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sent.lumap.toml");
         project.save(&path).unwrap();
-        let ended = validate(&path).unwrap();
+        let ended = validate(&path, false).unwrap();
         assert_eq!(format!("{ended:?}"), format!("{:?}", ExitCode::SUCCESS));
         // Nor do the pictures made for a game engine from it need them.
         export_stage(&path, &dir.path().join("kit"), false, false).unwrap();
@@ -825,6 +876,8 @@ mod tests {
             size: Some((320, 180)),
             software: true,
             ambient: false,
+            cue: None,
+            at: None,
         };
         render_project(project, dir.path(), &args).unwrap();
         let img = image::open(&out).unwrap().to_rgb8();

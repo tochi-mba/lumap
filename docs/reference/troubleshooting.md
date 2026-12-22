@@ -376,7 +376,8 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
 The editor shows the file's name and the reason. *project schema 5 is newer than this build
 supports* means the show was saved by a newer lumap: update lumap.
 
-1. Run `lumap validate show.lumap.toml` in a terminal: it lists what is wrong, with the line.
+1. Run `lumap validate show.lumap.toml` in a terminal: it lists what is wrong. For a
+   file that cannot be read it says the line and column that stop it.
 2. A show saved by an older lumap is upgraded when it opens; `lumap migrate show.lumap.toml`
    rewrites the file in the current format.
 

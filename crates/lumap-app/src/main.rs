@@ -9,8 +9,10 @@
 
 mod cli;
 mod cli_assistant;
+mod cli_faults;
 mod cli_help;
 mod cli_logs;
+mod cli_moment;
 mod cli_scans;
 mod editor;
 mod logging;
@@ -127,10 +129,15 @@ enum Command {
     },
     /// Render outputs to PNG files without opening a window.
     Render(cli::RenderArgs),
-    /// Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors.
+    /// Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors,
+    /// 2 when the file does not open; then the line and column that stop it are said.
     Validate {
         /// Project file.
         project: PathBuf,
+        /// Print one JSON object a line for each thing found (`severity`, `file`, `line`, `column`,
+        /// `field`, `message`; null when not known) and nothing else.
+        #[arg(long)]
+        json: bool,
     },
     /// Rewrite a project file in the current schema, as lumap opens it, saying what it put right.
     /// A show that holds a smart home access token, a home address or safety alert sources is not
@@ -390,7 +397,7 @@ fn main() -> ExitCode {
             resumed,
         }),
         Some(Command::Render(render)) => cli::render(&render),
-        Some(Command::Validate { project }) => cli::validate(&project),
+        Some(Command::Validate { project, json }) => cli::validate(&project, json),
         Some(Command::Migrate { project, out }) => cli::migrate(&project, out.as_deref()),
         Some(Command::New { path, force, look }) => cli::new_project(&path, force, look.as_deref()),
         Some(Command::Looks) => cli::list_looks(),

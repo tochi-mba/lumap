@@ -11,6 +11,9 @@ read. You can read it, keep it under version control and write it with a
 script. Media paths are stored relative to the file when possible, so a folder with the show and its
 media can be moved.
 
+lumap rewrites this file when you save, so comments you wrote in it (lines that start with `#`) are
+lost. Keep a copy if you need them.
+
 The smallest useful show is one thing to see, one projector, and one surface that shows it:
 
 ```toml
