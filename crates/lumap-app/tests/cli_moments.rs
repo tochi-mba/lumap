@@ -175,11 +175,10 @@ fn validate_says_the_line_and_column_that_stop_a_file() {
     assert!(said.contains("broken.lumap.toml:2:"), "{said}");
     let said = refused(WRONG_VALUE);
     assert!(
-        said.contains(
-            "broken.lumap.toml:7:11: surfaces.opacity must be a number, not string \"high\""
-        ),
+        said.contains("broken.lumap.toml:7:11: surfaces.opacity must be a number, not string"),
         "{said}"
     );
+    assert!(!said.contains("high"), "the value is not quoted: {said}");
 }
 
 #[test]

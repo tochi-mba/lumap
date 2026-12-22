@@ -347,8 +347,8 @@ fn cli_page() -> anyhow::Result<String> {
         "Everything lumap does without its window, and the options for starting it. Type ",
         "`lumap --help`, or `lumap <command> --help`, for the same text. On Windows, open a ",
         "terminal in the folder lumap is installed in, or type the whole path to `lumap.exe`.\n\n",
-        "A Windows terminal does not show what lumap says by itself. Send it through `more` to ",
-        "read it: `lumap validate show.lumap.toml 2>&1 | more`.\n",
+        "On Windows, a terminal does not show what lumap prints yet (to-do ",
+        "`cli-speaks-on-windows`).\n",
     ));
     for (path, mut command) in all_commands() {
         command_section(&mut out, &mut command, &path)?;

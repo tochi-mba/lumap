@@ -48,7 +48,7 @@ pub struct RenderArgs {
     /// Set `LUMAP_CLOCK_TIME=10:10:30` for a clock that does not move.
     #[arg(long, conflicts_with_all = ["cue", "at"])]
     pub ambient: bool,
-    /// Render the show as it stands once this cue has faded in, the cues before it gone first.
+    /// Render the show as it stands once this cue has faded in, every cue before it played in order.
     /// Give its number in the list (1 is the first), its id or its name.
     #[arg(long)]
     pub cue: Option<String>,
@@ -129,21 +129,25 @@ pub fn validate(path: &Path, json: bool) -> anyhow::Result<ExitCode> {
 /// wrong` when the place is known. With `json` it is said on stdout too, as every other fault.
 fn does_not_open(path: &Path, json: bool, why: ProjectError) -> anyhow::Error {
     let fault = match &why {
-        ProjectError::Parse(said) => std::fs::read_to_string(path)
+        ProjectError::Parse(_) => std::fs::read_to_string(path)
             .ok()
-            .and_then(|text| cli_faults::find(&text, said)),
+            .and_then(|text| cli_faults::find(&text)),
         _ => None,
     };
+    let message = match (&fault, &why) {
+        (Some(fault), _) => fault.what.clone(),
+        (None, ProjectError::Parse(said)) => cli_faults::without_value(said),
+        (None, _) => why.to_string(),
+    };
     if json {
-        let message = fault
-            .as_ref()
-            .map_or_else(|| why.to_string(), |f| f.what.clone());
-        let line = cli_faults::json_line("error", path, message.trim_end(), fault.as_ref());
+        let line = cli_faults::json_line("error", path, &message, fault.as_ref());
         println!("{line}");
     }
-    match fault {
-        Some(f) => anyhow::anyhow!("{}:{}:{}: {}", path.display(), f.line, f.column, f.what),
-        None => anyhow::Error::new(why).context(format!("loading {}", path.display())),
+    let place = path.display();
+    match (fault, why) {
+        (Some(f), _) => anyhow::anyhow!("{place}:{}:{}: {message}", f.line, f.column),
+        (None, ProjectError::Parse(_)) => anyhow::anyhow!("loading {place}: {message}"),
+        (None, why) => anyhow::Error::new(why).context(format!("loading {place}")),
     }
 }
 

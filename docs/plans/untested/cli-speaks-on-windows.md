@@ -38,8 +38,8 @@ The tests that were there: `cargo nextest run -p lumap-app --all-features --test
 ## To check by hand in the app
 
 - `lumap render show.lumap.toml --cue 2 --out frames` against the same cue in the editor.
-- On Windows, in cmd and in PowerShell: `lumap validate show.lumap.toml 2>&1 | more` prints. The
-  command page now says it does; if it does not, take the sentence out.
+- On Windows, in cmd and in PowerShell: does `lumap validate show.lumap.toml 2>&1 | more` print?
+  The command page no longer says so (second reading): nobody has tried it.
 
 ## To check on the real rig
 
@@ -51,8 +51,8 @@ Nothing: no light, camera or projector window is touched.
   ever reads a wrong value without failing there, the place is not known and the old message is
   given. For a wrong value inside a tagged content (`[[sources]]`) serde keeps the value first,
   so the line is likely the content's header, not the value's own.
-- The field's name comes from comparing two messages of the `toml` crate (0.9.12); when they
-  differ, the sentence says "this value" and the line is still right.
+- The field's name is what the `toml` crate (0.9.12) prints for the error itself once its input is
+  taken away; if a later version words that differently, the sentence says "this value".
 - The old widget files with two `kind` lines are read with the second renamed: a fault on that
   very line is told two columns too far right.
 - `--cue 3` plays cues 1 to 3 in order, as a show does. Clicking cue 3 in the editor applies only
@@ -73,3 +73,33 @@ Nothing: no light, camera or projector window is touched.
   wait; else the crate to look at is `win32console` (not checked). The to-do has both.
 - Films at `--at`; a line for faults that `Project::validate` finds; `schema_version = 2` in the
   examples and docs; `docs/developers/build.md`; xtask naming a missing tool.
+
+## Second reading 2026-12-22
+
+Read against the source as a compiler and an engineer; nothing built or run (rustfmt only).
+
+Fixed:
+
+- **Values were quoted.** `bearer_token = 1234` was told as `not integer `1234``, on the terminal and,
+  through `run.ended`, in the log. Now only the kind is said (`must be a string, not integer`), for
+  wrong types, values out of range, unknown choices and lumap's own checks, also where no line is
+  known (a file without `schema_version`).
+- **A wrong field could be named.** The field was taken from what opening said, if both messages were
+  equal. Opening reads tables by name and the text is read in its own order, so two fields with
+  the same wrong value gave one's line and the other's name. It now comes from the one error.
+- The `2>&1 | more` sentence is out of `cli_page` and `docs/reference/cli.md`; both say that a
+  terminal on Windows does not show the output yet, with this to-do's id.
+- `--cue`'s help says every cue before it is played in order.
+
+Checked, nothing found: names, types and borrows of `cli_moment.rs` against `CueRunner`; exit codes
+(0 no errors, 1 errors in a show that opens, 2 does not open or bad arguments) and where each is said
+(findings on stdout; a file that does not open on stderr, and on stdout too with `--json`).
+
+Not decided by reading: a wrong value inside `[[sources]]` may be told at its table's header.
+Other commands (`render`, `migrate`) still print the parser's own message, with the value: that is
+the other change's to fix.
+
+For the lane, first: `cargo nextest run -p lumap-app --all-features -E 'test(/cli_faults/) + test(/docs_reference/)'`,
+then `--test cli_moments --test cli`. Most likely to fail: `set_input` and `parts` in
+`cli_faults::find`; the two matches in `cli.rs` `does_not_open`; the exact sentences in
+`a_wrong_value_is_told_by_its_kind_and_never_quoted`. `cargo xtask docs` is still to be run.

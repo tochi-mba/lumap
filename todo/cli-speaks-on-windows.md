@@ -14,10 +14,11 @@ Audit 2026-12-22 (the show programmer and developer). `lumap render --cue` and `
 What is left, each a change of its own:
 
 1. **The CLI prints in a Windows terminal.** `crates/lumap-app/src/main.rs` line 8 sets the GUI
-   subsystem, so a terminal gives lumap no console and does not wait for it either; output that
-   is piped or sent to a file does arrive (docs/reference/cli.md says to use `2>&1 | more`
-   until then). Attaching needs the Win32 call `AttachConsole`. Nothing in Cargo.lock offers it
-   as a safe function (`windows` and `windows-sys` have it as `unsafe`, and the workspace
+   subsystem, so a terminal gives lumap no console and does not wait for it either. A
+   program that reads lumap through a pipe gets its output (`tests/cli.rs` does, on Windows CI);
+   `2>&1 | more` typed in a terminal has not been tried, so docs/reference/cli.md says only that
+   a terminal shows nothing yet. Attaching needs the Win32 call `AttachConsole`. Nothing in
+   Cargo.lock offers it as a safe function (`windows` and `windows-sys` have it as `unsafe`, and the workspace
    forbids unsafe code). Two ways, the lead's choice:
    - a second, console-subsystem binary installed as `lumap.com` beside `lumap.exe`: Windows
      picks `.com` before `.exe` when somebody types `lumap`. It starts `lumap.exe` with its
@@ -29,7 +30,7 @@ What is left, each a change of its own:
      `crates/lumap-sources/src/live_input/os.rs`. The terminal's prompt still comes back
      before lumap has finished.
    Done: on Windows CI `lumap validate` started in a console prints into it, and a double-click
-   opens no console window. Take the `more` sentence out of `cli_page` in
+   opens no console window. Take the sentence that nothing is shown out of `cli_page` in
    `crates/lumap-app/src/editor/docs_reference.rs` and docs/reference/cli.md.
 2. **Films at `--at`.** A film is not wound on to the second asked for (the render does not wait
    for its pictures). `SourceSet::seek` and `buffering_among` are where to start.

@@ -6,7 +6,7 @@ related: [project-file.md, ../developers/lab.md]
 
 Everything lumap does without its window, and the options for starting it. Type `lumap --help`, or `lumap <command> --help`, for the same text. On Windows, open a terminal in the folder lumap is installed in, or type the whole path to `lumap.exe`.
 
-A Windows terminal does not show what lumap says by itself. Send it through `more` to read it: `lumap validate show.lumap.toml 2>&1 | more`.
+On Windows, a terminal does not show what lumap prints yet (to-do `cli-speaks-on-windows`).
 
 ## lumap
 
@@ -70,7 +70,7 @@ lumap render [OPTIONS] <PROJECT>
 | `--size <SIZE>` | Render size as `WxH`; defaults to the output's own size | - |
 | `--software` | Use the CPU reference renderer instead of the GPU | - |
 | `--ambient` | Render the ambient scene (what the room shows between shows) instead of the show. Set `LUMAP_CLOCK_TIME=10:10:30` for a clock that does not move | - |
-| `--cue <CUE>` | Render the show as it stands once this cue has faded in, the cues before it gone first. Give its number in the list (1 is the first), its id or its name | - |
+| `--cue <CUE>` | Render the show as it stands once this cue has faded in, every cue before it played in order. Give its number in the list (1 is the first), its id or its name | - |
 | `--at <SECONDS>` | Render the show this many seconds after the first GO (for example 12.5). A cue that waits for GO stays up, and films are not wound on. Give this or --cue, not both | - |
 
 Example: Write one picture per projector into the folder frames, each showing the third cue.
