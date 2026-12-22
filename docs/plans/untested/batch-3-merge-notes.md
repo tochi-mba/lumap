@@ -1,12 +1,54 @@
 # Batch 3: merge notes for the proving lane
 
-Branch `integrate-3`, from `00122e82` (the end of batch 2). **Nothing here was built, checked by cargo or
-run in Rust.** What ran after the last merge: `todo.py check` (well formed, 530 tasks), `check_site.py`
-(passed) and `rustfmt --check` on the 17 Rust files the two merges touch (clean). No page file came in, so
-the page tests were not run.
+Branch `integrate-3`, from `00122e82` (the end of batch 2). Five changes; the batch is closed. **Nothing here
+was built, checked by cargo or run in Rust.** What ran after the last merge: `todo.py check` (well formed,
+533 tasks), `check_site.py` (passed), the site and remote page tests (`node --test`: 284 pass, 0 fail), the
+Python site tests (39, `OK`), and `rustfmt --check` on the 58 Rust files the merges touch (clean).
 
-No file the merges touch is over 1000 lines. The longest: `state/control.rs` 964, `osc_addresses.rs` 935,
-`ui_tests/camera_tests.rs` 930.
+No source file is over 1000 lines. The longest the merges touch: `editor/frame_actions.rs` 984,
+`lumap-control/src/mcp.rs` 973, `lumap-core/src/project/mod.rs` 969, `state/control.rs` 964.
+
+**Read number 3 first**: it is the one merge where Rust conflicted, and one line in it is the merger's own.
+
+## First, right after merging the pull request's tip: a hand edit in `shortcuts.rs`
+
+The lead's Escape fix is not in this branch. It comes with the pull request's next push. **Git may not conflict,
+and what it makes is wrong all the same**: an early `return` in the lead's older text drops a Space or F10 pressed
+in the same frame. So after that merge open `crates/lumap-app/src/editor/shortcuts.rs`, `handle_shortcuts`, and
+make it read so, whatever git made. (If the edit is forgotten, the test named below fails at its GO.)
+
+- `let mut k = ctx.input_mut(|i| read_keys(i, typing, game_active, sheet));` (`mut`, and the fourth argument
+  `sheet` from this batch);
+- no `is_any_open` block inside `if k.escape {`;
+- between `restore_focus` and `match active_modal`:
+
+```rust
+        if sheet {
+            // Nothing behind a sheet answers a key: Delete, Space, R and M are for the sheet or
+            // for nobody.
+            return;
+        }
+        if k.escape && egui::Popup::is_any_open(ctx) {
+            // An open menu or list is on top of everything else. `read_keys` took the key, so
+            // egui never sees it and would leave the menu open. Only the Escape is used up: a B,
+            // Space or F10 of the same frame still counts.
+            egui::Popup::close_all(ctx);
+            k.escape = false;
+        }
+        if k.escape {
+            if panels::dialogs::help_topics::is_sheet_open(ctx) {
+                panels::dialogs::help_topics::close_sheet(ctx);
+                restore_focus(ctx);
+                return;
+            }
+            // ... unchanged from here
+```
+
+The lead says their side now reads `let mut k = ...;` and, before `if k.escape {`,
+`if k.escape && egui::Popup::is_any_open(ctx) { egui::Popup::close_all(ctx); k.escape = false; }` with no
+`return`. That is the same as the text above, so what is left to check is `sheet` as the fourth argument, that
+`if sheet { return; }` comes before the popup block, and that the block is there once. The test is
+`an_escape_that_closes_a_menu_takes_no_other_key_of_its_frame_with_it`.
 
 **Not in this batch: `night-a-restart-does-not-wake-the-room`.** The camera branch was built on top of it
 (`b4fab8d5` merges `aa42789c`). See 2.
@@ -62,9 +104,72 @@ No file the merges touch is over 1000 lines. The longest: `state/control.rs` 964
   - `cargo xtask docs` (three guides and the glossary)
   - `cargo clippy -p lumap-sources -p lumap-session -p lumap-app --all-features --all-targets -- -D warnings`
 
+## 3. blackout-always-works (with the Escape and `C` half of keys-dead-c-and-sheets-that-eat-escape): `76aecbe6`
+
+- The branch carries only its own eight commits. **Never-written-first class** (Blackout, live keys): the plan asks
+  for a build, the tests and a second agent's review before it lands. Its readings were by reading only.
+- Conflicts, each resolved with both plans read:
+  - `CHANGELOG.md`, `todo/keys-that-act-in-a-live-show.md`: all lines and notes kept.
+  - `editor/mod.rs`: batch 2's change 5 moved `first_show` to `opening.rs`; this branch changed one word in it.
+    The old function stays out. **The merger's own line:** `opening.rs`, `first_show`, the `new_show` arm now makes
+    `Project::new_show()` (was `Project::default()`), which is what this branch did at the old place.
+  - `editor/shortcuts.rs`, the start page's keys: this branch's text (`if self.panels.home && !live`, GO under a
+    dialog before it), with change 5's `&& self.not_opened.take().is_none()` put into its Escape line.
+  - `ui_tests/newer_file_tests.rs`: change 5's two tests and this branch's one, all kept.
+- Read together: `could_not_save` opens the *file is left as it is* sheet in the same `panels.newer_file`, so the
+  new rule for sheets covers it too. `open_autosave_of` and `open_earlier_of` keep `Project::default()`: what they
+  open brings its own guard.
+- Least sure of: a show started from outside while the card about a file that did not open is up. The start page
+  stays set under the live show, so the card is there again afterwards. By reading; no test.
+- Most likely not to compile: `blackout_key.rs` (the closure in `heed` changes `heard` and reads `now`; the tests'
+  `run_ui`), `heed` inside the window closure in `outputs.rs`, `consume_press` (the pattern inside `retain`), the
+  closures given to `darkens_with_focus_on`.
+- Run, in this order:
+  - `cargo check -p lumap-app --all-features --all-targets`
+  - `WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features --no-fail-fast -E 'test(/blackout_key|live_safety|sheet_keys|scan_again|live_space_b|shortcut|projector_window|hold_the_keys|holds_the_keys|film_kit|wall_sim|not_opened|newer_file/)'`
+  - the long command under "Tests written" in `blackout-always-works.md`
+  - `cargo clippy -p lumap-app -p lumap-core -p lumap-session --all-features --all-targets -- -D warnings`
+  - `cargo xtask docs`
+
+## 4. keyboard-to-the-companion-says-who-typed and companion-picture-ends-by-itself: `43f8c457`
+
+- The branch carries its own four commits and the phone-links change (`016a1124`), which is in batch 2 already.
+- **For the rows:** the picture's promise ("nobody has asked in the last 30 seconds") is fully true only together
+  with the fourth crew's `companion-view-waits-for-a-person`. **Both must be in before any release.**
+- Conflicts: `CHANGELOG.md` only (all lines kept). `lumap-control/src/web`, `mcp.rs` and the session files it
+  touches are the branch's, byte for byte.
+- Silent clashes: none found. The phone test of 3 posts to `/api/param` with the token in a header, which this
+  change does not touch.
+- Least sure of: nothing in the merge. Most likely not to compile: `companion_view_tests.rs` (`wake.attach`),
+  `companion.rs` (`&mut slot` of a guard to `drop_ended_view`), `mcp_route.rs` (the new argument),
+  `keyboard_companion_tests.rs` (`let InviteOutcome::Granted { .. } = ... else`), the `TrackpadKeyboard` arm in
+  `companion_rights.rs`, the guard in `roles.rs`.
+- Run, in this order:
+  - `cargo check -p lumap-core -p lumap-control -p lumap-session --all-features --tests`
+  - `cargo nextest run -p lumap-control --all-features -E 'test(/companion_view_tests/)'`
+  - `cargo nextest run -p lumap-session --all-features -E 'test(/keyboard_companion_tests/)'`
+  - `cargo nextest run -p lumap-core -E 'test(a_yes_and_a_no_are_whole_answers)'`
+  - `cargo nextest run -p lumap-control -p lumap-session --all-features`
+  - `cargo nextest run -p lumap-app --all-features -E 'test(live_http_remote_roundtrip)'`
+  - `cargo clippy -p lumap-core -p lumap-control -p lumap-session --all-features --all-targets -- -D warnings`
+  - `node --test tests/remote/*.test.mjs`, `cargo xtask docs`
+
+## 5. slider-tests-flaky-on-macos: `0aa2cefe`
+
+- **Not second-read**: nobody but its writer has read it. Low danger by the lead's word: a test helper
+  (`content_drawn`) that waits for the content thread, and a small fix of the app in `panels/inspectors.rs`.
+- The branch carries only its own commit. Conflicts: `CHANGELOG.md` only (all lines kept).
+- Silent clashes: none found (`ui_tests/mod.rs` gains a function here and module lines from the others).
+- Least sure of: that this is what failed on macOS. The to-do stays open until macOS has shown it.
+- Run, in this order:
+  - `cargo nextest run -p lumap-app --all-features -E 'test(/slider_tests/)'`
+  - `cargo clippy -p lumap-app --all-features --all-targets -- -D warnings`
+  - on a macOS runner, on purpose only: the same tests with `--stress-count 50`, on the commit before it too
+
 ## The whole batch, in order
 
-1. `cargo check --workspace --all-features --tests`
-2. The tests of 1, then of 2.
-3. `cargo xtask reference`, `cargo xtask docs`, commit what they make.
-4. `cargo xtask ci`
+1. Merge the pull request's tip, then the hand edit in `shortcuts.rs` at the top of this file.
+2. `cargo check --workspace --all-features --all-targets`
+3. The tests of 1 to 5, in that order.
+4. `cargo xtask reference`, `cargo xtask docs`, commit what they make.
+5. `cargo xtask ci`
