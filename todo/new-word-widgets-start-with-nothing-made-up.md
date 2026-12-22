@@ -27,7 +27,7 @@ Done looks like:
 - Saved shows keep their words (`text` is in the file; do not touch `default_text`, the words of an
   old file with no `text`, without saying what happens to them).
 - Shows saved by the first versions (12 and 13 December 2026) hold two older samples: the note "Write a
-  quick note from Phone Remote" and the weather "14 C · Clear local sky (offline)". They, and today's
+  quick note from Phone Remote" and the weather "14 C (a middle dot) Clear local sky (offline)". They, and today's
   samples in shows saved since, are still drawn after this: decide whether to clear them on opening.
   The to-do sample has never had other words.
 - Then the sample check in `todo_words` (crates/lumap-sources/src/widget/words.rs) has no more to
