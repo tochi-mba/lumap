@@ -1,5 +1,6 @@
 //! The door that counts to Christmas: how many shutters are open on a day, that every number
-//! can be read, that nothing cuts at the hour or at midnight, and that nothing flashes.
+//! can be read, that nothing cuts at the hour or at midnight, and that nothing flashes,
+//! whatever the music does.
 
 use super::super::super::helpers::{render_tuned, Tuning};
 use super::super::super::{render_live, render_sized};
@@ -151,7 +152,12 @@ fn it_draws_at_any_shape_the_same_each_time_with_black_between_and_no_white() {
                     }
                     let parts = || f.rgba.chunks_exact(4).flat_map(|p| p[..3].iter().copied());
                     let brightest = parts().max().unwrap();
-                    assert!((60..=235).contains(&brightest), "{brightest} at {w}x{h}");
+                    // It starts dim, but not black.
+                    let least = if t > 0.0 { 60 } else { 8 };
+                    assert!(
+                        (least..=235).contains(&brightest),
+                        "{brightest} at {w}x{h}, {t} s"
+                    );
                     let mean = parts().map(f64::from).sum::<f64>() / f64::from(3 * w * h);
                     assert!(mean < 120.0, "{mean} at {w}x{h}, {t} s, the {day}th");
                     let black = f.rgba.chunks_exact(4).filter(|p| p[..3] == [0; 3]).count();
@@ -210,48 +216,81 @@ fn most_rises(frames: &[Frame]) -> usize {
     worst
 }
 
-/// `seconds` of the look from its start at `speed`, on the 15th from `from` seconds after
-/// midnight, with a loud song at 170 beats a minute or none.
-fn run(speed: f64, from: f64, seconds: usize, music: bool) -> Vec<Frame> {
+/// What the music is doing at picture `i`.
+type Music = fn(usize) -> AudioPulse;
+
+/// A loud song at 210 beats a minute, the fastest lumap hears.
+fn fast_song(i: usize) -> AudioPulse {
+    let phase = (i as f64 / RATE as f64 * 210.0 / 60.0).fract();
+    AudioPulse {
+        env: 0.8,
+        bass: 0.6,
+        beat_phase: phase as f32,
+        beat_hit: (-phase * 60.0 / 210.0 / 0.14).exp() as f32,
+    }
+}
+
+/// No song: loud on a beat, loud off it, and nothing, two pictures of each.
+fn wild(i: usize) -> AudioPulse {
+    let level = if i / 2 % 3 == 2 { 0.0 } else { 1.0 };
+    AudioPulse {
+        env: level,
+        bass: level,
+        beat_phase: 0.0,
+        beat_hit: if i / 2 % 3 == 0 { 1.0 } else { 0.0 },
+    }
+}
+
+/// `seconds` of the look from `begin` on its own clock at `speed`, on the 15th from `from`
+/// seconds after midnight.
+fn run(speed: f64, begin: f64, from: f64, seconds: usize, music: Music) -> Vec<Frame> {
     (0..seconds * RATE)
         .map(|i| {
             let now = i as f64 / RATE as f64;
-            let phase = (now * 170.0 / 60.0).fract();
-            let pulse = if music {
-                AudioPulse {
-                    env: 0.8,
-                    bass: 0.6,
-                    beat_phase: phase as f32,
-                    beat_hit: (-phase * 60.0 / 170.0 / 0.14).exp() as f32,
-                }
-            } else {
-                AudioPulse::QUIET
-            };
             let tuning = Tuning {
                 dial: None,
                 hour: Some(on(12, 15, from + now)),
             };
-            render_tuned(KIND, now * speed, WHITE, 60, 120, pulse, tuning)
+            render_tuned(KIND, begin + now * speed, WHITE, 60, 120, music(i), tuning)
         })
         .collect()
 }
 
 #[test]
-fn no_place_gets_brighter_more_than_three_times_a_second() {
+fn no_place_gets_brighter_more_than_twice_a_second() {
+    // The rule is three; the look is drawn to keep one in hand.
     let six = 18.0 * 3600.0;
+    let songs: [(&str, Music); 3] = [
+        ("silence", |_| AudioPulse::QUIET),
+        ("a fast song", fast_song),
+        ("nonsense", wild),
+    ];
     for speed in [1.0, 4.0, 10.0] {
-        for music in [false, true] {
+        for (name, music) in songs {
             // Started in the middle of an hour, and at every stage of the striking of one.
-            for from in [EVENING, six, six + 2.0, six + 3.6, six + 7.0] {
-                let n = most_rises(&run(speed, from, 4, music));
-                assert!(n <= 3, "{n} at speed {speed} from {from}, music {music}");
+            for from in [EVENING, six, six + 1.0, six + 2.0, six + 3.6, six + 7.0] {
+                let n = most_rises(&run(speed, 0.0, from, 3, music));
+                assert!(
+                    (1..=2).contains(&n),
+                    "{n} at speed {speed} from {from}, {name}"
+                );
             }
         }
-        let striking = most_rises(&run(speed, six - 1.0, 12, false));
+        let striking = most_rises(&run(speed, 60.0, six - 1.0, 11, wild));
         assert!(
-            (1..=3).contains(&striking),
+            (1..=2).contains(&striking),
             "{striking} as the hour strikes"
         );
+    }
+}
+
+#[test]
+fn no_music_makes_the_open_scenes_flash() {
+    // Minutes in, nothing else moves at speed 0: whatever the pulse does is not one rise.
+    for music in [fast_song as Music, wild] {
+        let frames = run(0.0, 300.0, EVENING, 3, music);
+        assert!(frames.windows(2).any(|w| w[0] != w[1]), "it does answer");
+        assert_eq!(most_rises(&frames), 0);
     }
 }
 
@@ -311,7 +350,7 @@ fn it_comes_up_softly_and_the_open_scenes_swell_on_the_beat() {
     let sum = |f: &Frame| lum(f).iter().sum::<f64>();
     let start = render_sized(KIND, 0.0, WHITE, 90, 180);
     let up = render_sized(KIND, 1.6, WHITE, 90, 180);
-    assert!(sum(&start) > 0.0 && sum(&start) < 0.5 * sum(&up));
+    assert!(sum(&start) > 0.0 && sum(&start) < 0.1 * sum(&up));
     let between = AudioPulse {
         env: 0.8,
         bass: 0.6,
@@ -331,13 +370,17 @@ fn it_comes_up_softly_and_the_open_scenes_swell_on_the_beat() {
 
 #[test]
 fn a_size_drawn_before_is_not_worked_out_again() {
-    // Sizes no other test draws at, so nothing else asks for them meanwhile.
+    let mut kept = Vec::new();
     let c = Canvas::new(37, 53);
-    let first = Sheet::new(&c);
-    let kept = sheet(&c);
-    assert_eq!((kept.w, kept.h, kept.grid), (first.w, first.h, first.grid));
+    let first = kept_in(&mut kept, &c);
+    assert_eq!((first.w, first.h, first.grid), (37, 53, Grid::of(&c)));
+    let other = kept_in(&mut kept, &Canvas::new(53, 37));
+    assert_eq!((other.w, other.h), (53, 37));
+    assert!(Arc::ptr_eq(&first, &kept_in(&mut kept, &c)));
+    // Many sizes one after another: only the last few are kept.
     for i in 0..12 {
-        let _ = sheet(&Canvas::new(38 + i, 53));
+        let _ = kept_in(&mut kept, &Canvas::new(38 + i, 53));
+        assert!(kept.len() <= KEPT);
     }
-    assert!(SHEETS.lock().unwrap().len() <= KEPT);
+    assert!(!Arc::ptr_eq(&first, &kept_in(&mut kept, &c)));
 }

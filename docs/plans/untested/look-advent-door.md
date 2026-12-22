@@ -29,8 +29,10 @@ tests' numbers; that copy is not the Rust, so it proves nothing about the Rust.
   three pixels or more, a number on every shutter.
 - `it_draws_at_any_shape_the_same_each_time_with_black_between_and_no_white`: size, determinism,
   nothing over 235 of 255, mean under 120, black between and round the shutters.
-- `no_place_gets_brighter_more_than_three_times_a_second`: every pixel, speeds 1, 4 and 10, with
-  and without a 170 beat song, started at each stage of the hour striking.
+- `no_place_gets_brighter_more_than_twice_a_second`: every pixel, speeds 1, 4 and 10, silent, with
+  a song of 210 beats a minute and with a pulse that jumps every other picture, started at each
+  stage of the hour striking.
+- `no_music_makes_the_open_scenes_flash`: held still, neither of those makes one counted rise.
 - `dragging_the_lamp_from_end_to_end_does_not_flash`
 - `nothing_cuts_at_the_hour_or_at_midnight`
 - `it_comes_up_softly_and_the_open_scenes_swell_on_the_beat`
@@ -44,13 +46,7 @@ tests' numbers; that copy is not the Rust, so it proves nothing about the Rust.
 
 Existing tests that loop over every look or kind, and why this one should pass:
 - `flash_tests.rs`, `no_generator_flashes_more_than_three_times_a_second_at_any_speed`: by
-  construction. At speed 10 a place brightens once as the picture comes up, once for the knock on
-  its half of the edge and once as the shutter uncovers it. The number has gone before the
-  shutter turns, and the slats run across, so nothing sweeps past a place. The scenes breathe
-  about 1.1 times a second at speed 10. The beat joins only once the start is over, and while
-  music plays the breathing stops. The hour's knocks keep the clock's time, over a second apart.
-  It is the pump every look has, so it rises once a beat: above 180 beats a minute it would pass
-  three, as it would for every look.
+  construction, without a limit in project/flashing.rs; see the second reading below.
 - `wall_tests.rs`, `no_look_jumps_where_its_loop_comes_round` (12 s and 20 s: only slow breathing)
   and the last check of `a_scene_from_a_tall_photograph_is_drawn_tall` (256 by 256).
 - `generator/mod.rs`: deterministic, animates (1.25 s against 2.3 s: still coming up at the
@@ -59,7 +55,7 @@ Existing tests that loop over every look or kind, and why this one should pass:
 - `generator/looks.rs` and `illusions.rs`: they count the looks in `library/`.
 - lumap-core `flashing.rs` (no rate of its own, so any speed), `looks_tests.rs`,
   `occasions_tests.rs` (the blurb says no occasion's word), `project/tests.rs`, `dial_tests.rs`.
-- `parity_all_content.rs`: it draws at 0 s, which is why the look starts at 35 % and not black.
+- `parity_all_content.rs`: it draws at 0 s, which is why the look starts at 6 % and not black.
 
 ## Line for the looks page
 
@@ -71,8 +67,8 @@ every day of December, today's knocking from the inside before it opens.
 - Glossary (`docs/terms.json`): "Advent door", "A look: twenty-four numbered shutters, one more of
   them open every day from 1 to 24 December."
 - Dial label for the names list: "Lamp warmth".
-- `crates/lumap-core/src/looks/occasions.rs`, the christmas occasion's `looks`: add
-  `"Advent door"`. Not needed for any test; without it, searching "christmas" does not find it.
+- (Done in the second reading: "Advent door" is in the christmas list of
+  `crates/lumap-core/src/looks/occasions.rs`.)
 - CHANGELOG: "New look: Advent door".
 - The counts (59 to 60 looks, 63 to 64 kinds) and the generated docs.
 
@@ -81,14 +77,14 @@ every day of December, today's knocking from the inside before it opens.
 - The tile in Design, Library: 24 shutters at 88 by 46 points. The digits are only just readable
   there; the to-do hoped for four or six shutters on the tile.
 - Lamp warmth, dragged end to end: the light goes from cool to amber with no jump.
-- Start again: the shutter closes, knocks twice and opens. The restart itself is a cut to the
-  look at 35 %, as for any look that is started again.
+- Start again: the picture cuts down to nearly dark and comes up with today's shutter shut; two
+  knocks leave it ajar, then it opens.
 - Set the clock to 23:59:50 on 30 November, 14, 24 and 25 December and watch midnight.
 
 ## To check on the real rig
 
 - Read every number from the sofa on the real door.
-- Whether the knocks are seen: each lifts one corner of the shutter by an eighth of its width.
+- Whether the knocks are seen: each leaves one corner of the shutter ajar by an eighth of its width.
 - Whether the scenes are bright enough beside the painted shutters.
 - Frame time in a release build (the to-do's 600 frames at 960x540); nothing was measured.
 
@@ -98,11 +94,11 @@ every day of December, today's knocking from the inside before it opens.
   `draw`, and pedantic clippy on the scene functions.
 - `SHEETS` is a process-wide list of the last four sizes. More than four sizes drawn at once would
   work a sheet out every frame. The lock is held while a sheet is made.
-- The knock is a gap that opens and closes with light in it. The shutter's face does not shake,
-  because moving strokes would brighten places again and again.
+- The knock is a gap that jumps ajar with light in it and stays. The shutter's face does not
+  shake, because moving strokes would brighten places again and again.
 - A held hour (an hour held on the wall for a photograph) exactly on the hour draws today's
   shutter open; one held within eight seconds after the hour would draw it shut.
-- At speed 0 from its first frame it stays at 35 % brightness with today's shutter shut.
+- At speed 0 from its first frame it stays at 6 % brightness with today's shutter shut.
 - UI test: `Lamp warmth` and `Start again` are looked for with `query_all_by_label`, as
   `content_tests.rs` does for `Animation speed`.
 
@@ -114,3 +110,64 @@ every day of December, today's knocking from the inside before it opens.
 - More than eight scenes; they come round three times in other colours.
 - The look at a render through `lumap render`, the frame times, and the docs line and changelog.
 - The lead's note asks which surfaces this look owns at Christmas: one door or cupboard front.
+
+## Second reading
+
+By an agent that did not write it, on 2026-12-22. Read, not built or run. The whole diff was read
+as a compiler and as an engineer, with every test that loops over the looks or the kinds.
+
+What was wrong, and is changed (new logic, so a third agent should read it):
+
+- `advent_door.rs`, `knock`, `at_the_start`, `on_the_hour`, `shutters`: a place at today's edge
+  brightened three times in a second at speed 10 (picture up, knock, opening). The look is not told
+  its speed, so real-time gaps cannot be drawn. Instead what brightens never goes back: a knock
+  leaves the shutter ajar, and the opening takes over from there (`draw`, the larger of the two and
+  not their sum).
+- `swell` replaces `beat`: breath and beat are mixed into one range of 6 % of the scenes' light.
+  Before, the beat took 30 % away between beats, and a song over 180 beats a minute passed three
+  rises a second. Tomorrow's lamp no longer hears the music and flickers once in 18 seconds.
+- `FIRST` is 0.06, not 0.35: starting again cuts down, never up. `parity_all_content.rs` needs 20
+  pixels with a part over 4 of 255; the numbers are 14 there.
+- `Shutter::glow`: found with a copy in Python. Started in the second after an hour strikes, at
+  speed 10, today's shutter opened, shut and lit up again: three. The glow now comes with the first
+  knock and not as the hour shuts the shutter.
+- `kept_in` split from `sheet`, so the test of the kept sizes can prove that one is reused; it could
+  not fail before.
+- Tests: at most two rises where three were allowed, at 210 beats a minute and with a nonsense
+  pulse. The brightest pixel at 0 s is now asked to be 8 of 255 or more, not 60, since it starts dim.
+- `occasions.rs`: "Advent door" is found by christmas.
+
+The four checks:
+
+1. FLASH: at most two rises of 12 of 255 in any second, for any one pixel. Ways to rise: the picture
+   coming up; then today's shutter uncovering a place, once. The breath and the music together move
+   a pixel by at most 0.06 x 0.6 x 255 = 9 (mean of its colours), under what is counted and under a
+   tenth of full light, whatever the pulse. A throwaway copy in Python (60 by 120, every pixel;
+   plain blocks for the numbers, and the palest and a dark plain colour for the scenes) gave 2 at
+   the most: speeds 1, 4 and 10, silent and with a pulse that jumps every other picture, started
+   every quarter second from just before an hour to nine seconds after; also across midnight, and at
+   60 pictures a second. With the music alone it counted none. The copy is not the Rust.
+2. WHITE: no part of a pixel over 0.92 (235 of 255), black between and round the shutters, asserted.
+3. EASING: comes up from 6 % over 1.5 s of the look. The hour shuts one shutter over 3 s; midnight
+   changes over 8 s. There is no loop.
+4. LOOPS: every test over all looks or kinds was read against it; none should fail.
+
+The hour: only today's shutter answers it. Told late, held or put back, that one shutter cuts once.
+On the 25th all of them swing shut over eight seconds; were the hour told late there, they would cut
+shut once, which is a fall. A wrong date put right changes many shutters in one picture, once.
+
+The kept sheets: four at most, about 2.4 MB each at the size a look is drawn, behind one lock that
+a panic cannot jam. More than four sizes on show at once would draw right but slowly.
+
+Risks left:
+
+- Start again pressed three times in a second, at a speed near 10, is three or more rises: the
+  look comes up in 0.15 s there. Nothing in this file can see that; the output limiter can.
+- The beat is now gentle (the picture's light changes by about 2.6 %). The test asks for 2 %; the
+  copy gave 2.6 % with an average scene, so that number is the likeliest to need a look.
+- A look put on a wall runs from the show's clock, as every look does: it knocks and opens after
+  Start again, on the hour, and at the start of a show.
+- What a build is most likely to reject: a pedantic lint in the scene functions, or the closure in
+  the list of songs in the flash test.
+
+Verdict: not to be merged until a third agent has read the new logic; then ready for the proving lane.

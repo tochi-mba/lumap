@@ -23,7 +23,7 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["christmas", "xmas", "festive", "advent"],
-        looks: &["Lantern attic village", "Frost crystal", "Hearth embers", "Candlelight"],
+        looks: &["Lantern attic village", "Frost crystal", "Hearth embers", "Candlelight", "Advent door"],
         effects: &["Snow that settles"],
     },
     Occasion {

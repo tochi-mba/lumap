@@ -1,17 +1,18 @@
 //! *Advent door*: twenty-four painted shutters, and one more is open every day of December.
-//! The days gone by stand open on a small lamplit scene; today's knocks from the inside and
-//! swings open a few seconds after the look starts, and again on every hour; tomorrow's lets a
-//! crack of light out. Outside the twenty-four days every shutter is shut and one peeps.
+//! The days gone by stand open on a small lamplit scene; today's is knocked ajar from the inside
+//! and swings open a few seconds after the look starts, and again on every hour; tomorrow's lets
+//! a crack of light out. Outside the twenty-four days every shutter is shut and one peeps.
 //!
 //! Told nothing (a preview, a render) it draws the fifteenth: some open and some shut.
 //!
-//! Safe by how it is drawn. A place gets brighter at most this often in any second, even with
-//! the look at speed 10: once as the picture comes up, once for the one knock that lifts its
-//! part of the shutter's edge (the two knocks lift different halves), and once as the shutter
-//! uncovers it. The number is gone before the shutter moves, so no stroke sweeps past a place.
-//! The scenes breathe about once in nine seconds, and swell on the beat (the same dip between
-//! beats every look has) only once the start is over. The knocks of the hour keep the clock's
-//! time, whatever the speed, more than a second apart.
+//! Safe by how it is drawn. The look is told its own time and not its speed, which may be ten,
+//! so nothing here counts on a wait: what brightens only ever goes on brightening. The picture
+//! comes up once from a few hundredths of its light. Each knock leaves today's shutter a little
+//! further ajar, and opening it uncovers more, so a place it hides goes from dark to light once
+//! after the picture is up; its number is gone before it turns, so no stroke sweeps past a place.
+//! The breath of the scenes and the beat share one swell of [`SWELL`] of their light, too little
+//! to be a flash whatever the music does from one picture to the next. The knocks of the hour
+//! keep the clock's time, whatever the speed.
 //!
 //! What it costs: everything that does not change is worked out once for a size (a [`Sheet`]);
 //! a frame looks each pixel up and mixes two colours.
@@ -54,16 +55,17 @@ const WARM: [f64; 3] = [1.0, 0.62, 0.24];
 /// The most any part of any pixel is ever given: nothing is full white.
 const MOST: f64 = 0.92;
 
-/// How far a knock lifts today's shutter, how far tomorrow's stands off, and how far one peeps
-/// when it is not December, as shares of the shutter's width. The numbers end short of all.
+/// How far the knocks leave today's shutter ajar, how far tomorrow's stands off, and how far one
+/// peeps when it is not December, as shares of the shutter's width. The numbers end short of all.
 const KNOCK: f64 = 0.12;
 const CRACK: f64 = 0.05;
 const PEEP: f64 = 0.09;
 /// The lamp's glow in a gap, on top of what is behind the shutter.
 const GLOW: f64 = 0.45;
 
-/// How bright the picture is as it starts, and when it is all there (seconds of the look).
-const FIRST: f64 = 0.35;
+/// How bright the picture is as it starts, dim enough that starting again is no flash, and when
+/// it is all there (seconds of the look).
+const FIRST: f64 = 0.06;
 const UP: f64 = 1.5;
 /// When today's shutter opens after the look starts, and how long it takes.
 const OPENS: f64 = 5.0;
@@ -73,8 +75,13 @@ const HOUR_SHUTS: f64 = 3.0;
 const HOUR_OPENS: f64 = 7.6;
 /// How long the things that change with the date take after midnight, in seconds.
 const SETTLES: f64 = 8.0;
-/// How long one breath of the scenes takes, and how long one peep does.
+/// How much of the open scenes' light comes and goes, with their breath and with the music
+/// together: under a twentieth of full light even on the palest part of a scene.
+const SWELL: f64 = 0.06;
+/// How long one breath of the scenes takes, how long the lamp behind tomorrow's shutter takes to
+/// flicker once, and how long one peep does.
 const BREATH: f64 = 9.0;
+const FLICKER: f64 = 18.0;
 const PEEPS: f64 = 12.0;
 
 /// The numbers' digits, three cells across and five down, each row's left cell the high bit.
@@ -202,7 +209,14 @@ static SHEETS: Mutex<Vec<Arc<Sheet>>> = Mutex::new(Vec::new());
 
 /// The sheet for canvas `c`, worked out only when none of its size is kept.
 fn sheet(c: &Canvas) -> Arc<Sheet> {
-    let mut kept = SHEETS.lock().unwrap_or_else(PoisonError::into_inner);
+    kept_in(
+        &mut SHEETS.lock().unwrap_or_else(PoisonError::into_inner),
+        c,
+    )
+}
+
+/// The sheet for canvas `c` out of `kept`, put there (in place of the oldest) if it is not.
+fn kept_in(kept: &mut Vec<Arc<Sheet>>, c: &Canvas) -> Arc<Sheet> {
     if let Some(found) = kept.iter().find(|s| (s.w, s.h) == (c.w, c.h)) {
         return Arc::clone(found);
     }
@@ -459,6 +473,8 @@ struct Shutter {
     lower: f64,
     /// How bright the lamp behind it is.
     lamp: f64,
+    /// How much of the lamp's glow is in its gap: gone as it turns, whatever this says.
+    glow: f64,
 }
 
 impl Shutter {
@@ -478,13 +494,14 @@ impl Shutter {
     }
 }
 
-/// One knock from inside, `since` seconds after it began: quickly out and slowly back.
+/// One knock from inside, `since` seconds after it began: the shutter jumps ajar, 0 to 1, and
+/// stays there. It never falls back: a gap that opened and shut would be a light going on and off.
 fn knock(since: f64) -> f64 {
-    smoothstep(0.0, 0.15, since) * smoothstep(0.7, 0.15, since)
+    smoothstep(0.0, 0.15, since)
 }
 
-/// How far today's shutter is open `t` seconds after the look started, and how hard its upper
-/// and its lower half are knocked.
+/// How far today's shutter is open `t` seconds after the look started, and how far the knocks
+/// have left its upper and its lower half ajar.
 fn at_the_start(t: f64) -> (f64, f64, f64) {
     (
         ((t - OPENS) / SWINGS).clamp(0.0, 1.0),
@@ -493,8 +510,8 @@ fn at_the_start(t: f64) -> (f64, f64, f64) {
     )
 }
 
-/// The same `seconds` after midnight: every hour it shuts, knocks and opens again. At midnight
-/// it was shut already.
+/// The same `seconds` after midnight: every hour it shuts, is knocked and opens again. At
+/// midnight it was shut already.
 fn on_the_hour(seconds: f64) -> (f64, f64, f64) {
     let since = seconds.rem_euclid(3600.0);
     let open = if since >= HOUR_OPENS {
@@ -504,8 +521,8 @@ fn on_the_hour(seconds: f64) -> (f64, f64, f64) {
     } else {
         1.0 - (since / HOUR_SHUTS).min(1.0)
     };
-    // The upper half is knocked twice, 2.4 seconds apart.
-    let upper = knock(since - 4.0).max(knock(since - 6.4));
+    // The upper half is knocked twice, 2.4 seconds apart, half as far each time.
+    let upper = 0.5 * (knock(since - 4.0) + knock(since - 6.4));
     (open, upper, knock(since - 5.2))
 }
 
@@ -514,10 +531,15 @@ fn day_of((_, month, day): (i32, u32, u32)) -> Option<u32> {
     (month == 12 && (1..=24).contains(&day)).then_some(day)
 }
 
-/// How much of the scenes' light the music leaves: the dip between beats, once the start is
-/// over.
-fn beat(t: f64, pulse: AudioPulse) -> f64 {
-    1.0 - smoothstep(10.0, 14.0, t) * (1.0 - f64::from(pulse.pump()))
+/// How bright the lamp behind the open shutter of day `n` is: it breathes, and once the start is
+/// over it keeps the time of the music that plays instead. Always from `1 - SWELL` to 1: the two
+/// are mixed, never added, so no music can move it further.
+fn swell(n: u32, t: f64, pulse: AudioPulse) -> f64 {
+    let breath = 0.5 + 0.5 * (TAU * t / BREATH + f64::from(n) * 1.9).sin();
+    let playing = f64::from((2.0 * pulse.env.max(pulse.bass)).clamp(0.0, 1.0));
+    let beat = f64::from(pulse.beat_hit.clamp(0.0, 1.0));
+    let level = breath + (beat - breath) * playing * smoothstep(10.0, 14.0, t);
+    1.0 - SWELL * (1.0 - level)
 }
 
 /// How every shutter stands at `t` seconds of the look and `hour`, place by place.
@@ -525,21 +547,18 @@ fn shutters(t: f64, pulse: AudioPulse, hour: Option<ShowHour>) -> [Shutter; SHUT
     let day = hour.map_or(Some(UNTOLD_DAY), |h| day_of(h.date));
     // What midnight changed eases in after it.
     let settled = hour.map_or(1.0, |h| smoothstep(0.0, SETTLES, h.seconds));
-    // While music plays the scenes keep its time alone.
-    let presence = f64::from((2.0 * pulse.env.max(pulse.bass)).min(1.0));
-    let breath = |n: u32| 0.06 * (1.0 - presence) * (TAU * t / BREATH + f64::from(n) * 1.9).sin();
-    let past = |n: u32| (0.94 + breath(n)) * beat(t, pulse);
     let (first, first_up, first_low) = at_the_start(t);
-    let (again, again_up, again_low) = hour.map_or((1.0, 0.0, 0.0), |h| on_the_hour(h.seconds));
-    let open = first.min(again);
-    // Nothing knocks on a shutter that stands open.
-    let lift = KNOCK * (1.0 - open);
+    let (again, again_up, again_low) = hour.map_or((1.0, 1.0, 1.0), |h| on_the_hour(h.seconds));
+    let knocked = first_up.min(again_up);
     let today = Shutter {
-        open,
+        open: first.min(again),
         crack: CRACK * (1.0 - settled),
-        upper: lift * first_up.max(again_up),
-        lower: lift * first_low.max(again_low),
+        upper: KNOCK * knocked,
+        lower: KNOCK * first_low.min(again_low),
         lamp: 1.0,
+        // It comes with the first knock, never as the hour shuts the shutter: started just
+        // after an hour it would light up, dim and light up again.
+        glow: knocked.max(1.0 - settled),
     };
     // On the 25th they all swing shut just after midnight.
     let closing = hour.map_or(0.0, |h| {
@@ -560,20 +579,22 @@ fn shutters(t: f64, pulse: AudioPulse, hour: Option<ShowHour>) -> [Shutter; SHUT
         match day {
             Some(d) if n < d => Shutter {
                 open: 1.0,
-                lamp: past(n),
+                lamp: swell(n, t, pulse),
                 ..Shutter::default()
             },
             Some(d) if n == d => today,
             Some(d) if n == d + 1 => Shutter {
                 crack: CRACK * settled,
-                lamp: 0.85 + 2.0 * breath(n),
+                lamp: 0.85 + 0.1 * (TAU * t / FLICKER).sin(),
+                glow: 1.0,
                 ..Shutter::default()
             },
             Some(_) => Shutter::default(),
             None => Shutter {
                 open: closing,
                 crack: if cell == peeping { peep } else { 0.0 },
-                lamp: past(n),
+                lamp: swell(n, t, pulse),
+                glow: 1.0 - closing,
                 ..Shutter::default()
             },
         }
@@ -636,14 +657,15 @@ pub(super) fn draw(
                 *part *= 1.0 + k * l;
             }
         }
-        // How far across it still reaches; what is behind shows past that.
+        // How far across it still reaches; what is behind shows past that. The further of ajar
+        // and turned, not their sum: as it goes from one to the other nothing covers up again.
         let lift = door.crack
             + door.upper * smoothstep(0.5, 0.15, r)
             + door.lower * smoothstep(0.5, 0.85, r);
-        let reach = 1.0 - 0.9 * swing - lift;
+        let reach = 1.0 - lift.max(0.9 * swing);
         let behind = 1.0 - cover(reach - s, soft);
         if behind > 0.0 {
-            let glow = GLOW * (1.0 - swing);
+            let glow = GLOW * door.glow * (1.0 - swing);
             let lit =
                 std::array::from_fn(|i| (f64::from(spot.scene[i]) + glow) * lamp[i] * door.lamp);
             over(&mut rgb, lit, behind);
