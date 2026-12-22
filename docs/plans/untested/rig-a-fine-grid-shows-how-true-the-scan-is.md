@@ -64,3 +64,48 @@ pixels that belong on it.
 
 - Building it, running the tests, and seeing it on a wall.
 - "The phone names it": the phone names no Set up pattern today, so nothing was added there.
+
+## Second reading
+
+2026-12-22, by a reader who did not write it. Read, not built; no test run. **Verdict: ready to build.**
+
+What was checked against the source:
+
+- **How it goes up.** `Editor::toggle_tool_stage` has one caller outside tests,
+  `content::press_tile`. It is reached by the tile, by `Ctrl+K` (`put_found`), and by *Put it on the
+  wall*, the offer after a scan started from the tile's own button, which needs its own press
+  (`missing_go::go_back_and_do`). Nothing puts it up by itself. OSC, MIDI, cues and the phone cannot
+  raise it; `/tool_stage/button back` can only take it off. The lab has no request that names it, but it
+  can click the tile as it can click anything. All of this is the same as for *Grid*, except that the
+  lab's *ShowPattern* and the Rig's *Test pattern* list have a grid of their own and not this one.
+- **How it comes off.** All through `exit_tool_stage`: *Take it off* (`fix_wall`), `Esc`
+  (`press_escape`; `shortcuts.rs` on the home page), the second press (`toggle_tool_stage`), a scan
+  (`free_the_wall`), going live (`enter_show_mode`), 20 minutes (`tick_tool_stage`). New in
+  `tick_tool_stage`: the scan replaced, undone (`ScanStore::sync` drops it) or being turned.
+- **Blackout and the live show.** The projector window draws the picture only when not blacked out
+  (`outputs.rs`, `scan.as_ref().filter(|_| !blackout)` before `paint_pattern`), whatever the tool.
+  `enter_tool_stage` refuses in show mode before it looks at which tool it is. Same code as *Grid*.
+- **Light.** One still picture, lines of 200 on black. Worked out by hand at 1920 by 1080: mean 28.5
+  beside about 38 to 42 for *Grid*.
+- **No panic.** `reading` answers `None` outside the map and for a short `filled`; every way a scan's
+  map is made (`invert`, `warp_projector_map`, `reorient`) keeps it as long as its size says. An empty
+  map draws one black pixel. A map of another size is refused before (`OTHER_SIZE`).
+- **Length.** `content.rs` is 996 lines of 1000: 13 added, 7 taken out, 6 more than before.
+- **Tests.** The two in `tool_tests.rs` click the real Library and cannot pass without the tile. The
+  step in the scan is 6 pixels where the wall's plane allows 1.9, so the fit cannot follow it.
+- Not of the never-written-first kind: Blackout, the live keys and saving are used, not changed.
+
+Fixed here:
+
+- `it_is_no_brighter_than_the_grid_pattern`: the peak was compared with *Grid*'s, which is 255 (its
+  border), so it could not fail. It now asks for exactly 200. The mean could already fail.
+- `docs/reference/whats-new/0-16.md`: a line under `## New in 0.16.1`. Run `cargo xtask docs`.
+
+Doubts, each a to-do:
+
+- `rig-the-fine-grid-freezes-the-app-while-it-is-worked-out`: the press holds the UI thread, which also
+  draws the projector windows. `from_fn_scoped` uses at most 4 threads, not all cores as said above.
+  The same arithmetic in a small program took 0.35 to 0.4 s at 4K on a 4-core cloud machine, and 1.6 s
+  when the scan has a lens. Never in a live show.
+- `rig-ctrl-k-asks-the-shown-projector-about-the-fine-grid`: `library_list.rs` `everything` asks the
+  first scanned projector, the press goes to the shown one. No test drives this tile through `Ctrl+K`.

@@ -182,7 +182,9 @@ mod tests {
         let fine = grid(|x, y| Some((x, y)));
         let coarse = lumap_sources::pattern::generate(TestPattern::Grid, SIZE.0, SIZE.1);
         let peak = |f: &Frame| f.rgba.chunks_exact(4).map(|p| p[0]).max().unwrap();
-        assert!(peak(&fine) <= peak(&coarse));
+        // The Grid pattern's own lines are 200; its border and circle are brighter.
+        assert_eq!(peak(&fine), 200);
+        assert!(peak(&fine) < peak(&coarse));
         let (fine, coarse) = (mean(&fine), mean(&coarse));
         assert!(fine > 5.0 && fine < coarse, "{fine} beside {coarse}");
     }
