@@ -318,8 +318,8 @@ impl AcousticRipples {
     /// Raises a round bump `amp` high in the colour `rgb` at `at` (in cells).
     fn bump(&mut self, at: [f32; 2], amp: f32, rgb: [f32; 3]) {
         let (mut u, mut prev) = (std::mem::take(&mut self.u), std::mem::take(&mut self.prev));
-        self.round(at, 7.0, |i, d| {
-            let high = amp * (-(d[0] * d[0] + d[1] * d[1]) / 6.0).exp();
+        self.round(at, 9.0, |i, d| {
+            let high = amp * (-(d[0] * d[0] + d[1] * d[1]) / 10.0).exp();
             for c in 0..3 {
                 for field in [&mut u[c][i], &mut prev[c][i]] {
                     *field = (*field + high * rgb[c]).clamp(-CLAMP, CLAMP);
