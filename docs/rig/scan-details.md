@@ -237,7 +237,9 @@ reads it from the scan.
   camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
   the bend from it, as before. That bend is refused, and the lens called unknown, when the fit
   still misses by more than 3 times the readings' own error (never less than 1.5 camera pixels, or
-  0.15 % of the picture's width): a room with depth is not a bent lens.
+  0.15 % of the picture's width): a room with depth is not a bent lens. It is refused as well when
+  it leaves more than four fifths of the misfit, however coarse the readings are, and when the
+  room is not flat and most of it lies off the wall the bend was fitted to.
 - Relief: under the rule every reading becomes one number `k`, how far it stands off a
   reference plane, with an error from its band. `k` is linear on every flat face, so a box face,
   a door or a frame parallel to the wall each come out as one even tone. Near the point where the projector's lines
@@ -263,6 +265,31 @@ infinity. Near-upright lines across the room share one *up* ray; non-upright lin
 (at least 3 lines or 25 % of the face's width, within 3 degrees of square to *up*) give that face's
 *level* ray and plane normal `n = K^-1 v_level x K^-1 v_up`, used by *Square to the object* and
 *Make level* (`square_on_wall` / `level_on_wall`).
+
+## Evening out the camera's exposure
+
+A camera that sets its own exposure turns it down when the projector goes white and up when it
+goes black, by a factor of two and more within one scan. Before anything is compared, every photo
+is divided by its own gain (black is 1). `exposure::solve` finds the gains from one rule: a pattern
+and its inverse together give every place the same light as white and black together do.
+
+- It compares tiles, 90 along the picture's shorter side, and not pixels. A tile with a burnt
+  pixel in a photo is left out of that photo only.
+- Every place counts, lit or not. No unlit corner has to be found first, so a projection that
+  fills the picture works too, and light that bounces does no harm.
+- Stripes finer than a tile make a pattern and its inverse look alike. For those the two photos
+  are taken as equally bright, once 64 parts of the picture agree on it.
+- In a dark room the black photo holds almost nothing to compare. The other photos' gains among
+  themselves still hold, and `Exposure::spread` says how far off black may be against them. A
+  spread over 0.10 means: do not lean on white minus black.
+
+Before the stripes are taken there are only the white and the black photo.
+`exposure::anchor_white_gain` then reads the gain from the picture's border, where the projector
+does not reach, and gives no answer when the border is lit as well or too dark. Bounced light
+makes it a few percent high, up to a third with a strong projector in a dim room.
+
+What this cannot mend is a phone that treats parts of one picture differently, as some do to lift
+shadows: one number for a photo is then only right on average.
 
 ## Reading sub-pixel positions from grey values
 
