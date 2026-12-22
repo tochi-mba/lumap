@@ -119,6 +119,7 @@ pub(super) fn render(
         people: tuning.camera_react.then_some(frame.shadow),
         t: fx.clock,
         dt,
+        pace,
     };
     match frame.effect {
         RoomEffect::Topography => fx

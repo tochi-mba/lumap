@@ -40,6 +40,9 @@ pub struct Drive<'a> {
     pub t: f64,
     /// Seconds since the last frame, on the effect's own clock.
     pub dt: f64,
+    /// How many of the effect's own seconds pass in a real one: the source's speed. What must
+    /// hold for the eye whatever the speed is counted in [`Drive::real_step`].
+    pub pace: f64,
 }
 
 impl Default for Drive<'_> {
@@ -55,6 +58,7 @@ impl Default for Drive<'_> {
             people: None,
             t: 0.0,
             dt: 0.0,
+            pace: 1.0,
         }
     }
 }
@@ -92,6 +96,16 @@ impl Drive<'_> {
             self.dt.clamp(0.0, 1.0) as f32
         } else {
             0.0
+        }
+    }
+
+    /// [`Drive::step`] in real seconds where the effect runs fast; one that runs slow keeps
+    /// its own, slower time.
+    pub(crate) fn real_step(&self) -> f32 {
+        if self.dt.is_finite() && self.pace > 1.0 {
+            (self.dt / self.pace).clamp(0.0, 1.0) as f32
+        } else {
+            self.step()
         }
     }
 
@@ -249,6 +263,14 @@ mod tests {
         };
         assert_eq!(odd.step(), 0.0);
         assert_eq!(odd.clock(), 0.0);
+        assert_eq!(odd.real_step(), 0.0);
+        let at = |pace: f64| Drive {
+            dt: 0.5 * pace,
+            pace,
+            ..Drive::default()
+        };
+        assert_eq!(at(4.0).real_step(), 0.5);
+        assert_eq!(at(0.5).real_step(), 0.25);
         assert_eq!(unit(f32::NAN), 0.0);
         assert_eq!(unit(4.0), 1.0);
         let (mut a, mut b) = (Rng::new(7), Rng::new(7));
