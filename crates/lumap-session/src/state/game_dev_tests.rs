@@ -196,6 +196,16 @@ fn a_picture_of_the_room_goes_into_the_kit_only_when_asked_and_the_status_says_s
         "{}",
         e.status
     );
+    // Left out the next time: the one from before stays, and the status says so.
+    let before = std::fs::read(dir.path().join("room.jpg")).unwrap();
+    e.export_game_kit(dir.path(), KitPacks::ALL).unwrap();
+    assert!(
+        e.status
+            .contains("An earlier room.jpg is still in that folder"),
+        "{}",
+        e.status
+    );
+    assert_eq!(std::fs::read(dir.path().join("room.jpg")).unwrap(), before);
     // One camera saw the room, so there is no depth to give.
     let depth = KitPacks {
         room_depth: true,

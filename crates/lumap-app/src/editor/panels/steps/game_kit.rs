@@ -6,6 +6,7 @@ pub mod film_kit;
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
+use crate::editor::web_page_ui::refuse_all_but_a_person;
 use eframe::egui::{self, RichText};
 use lumap_core::game::{infer_surface_role, SURFACE_ROLES};
 use lumap_session::scan::room3d::Room3d;
@@ -195,7 +196,8 @@ fn room_pictures(ui: &mut egui::Ui, packs: &mut KitPacks, scans: &[RoomScan]) {
 }
 
 /// Asks before the photo of somebody's room goes into a folder they may pass on: `Some(true)`
-/// puts it in, `Some(false)` exports without it. No has the keyboard when it `begins`.
+/// puts it in, `Some(false)` exports without it. No has the keyboard when it `begins`. A yes
+/// is a person's alone: the lab, or a phone that has the pointer, is refused.
 fn photo_question(ui: &mut egui::Ui, begins: bool) -> Option<bool> {
     let mut answer = None;
     ui.label(RichText::new(KIT_PHOTO_ASK).family(crate::theme::strong_family()));
@@ -208,7 +210,7 @@ fn photo_question(ui: &mut egui::Ui, begins: bool) -> Option<bool> {
         if no.clicked() {
             answer = Some(false);
         }
-        if ui.button(KIT_PHOTO_YES).clicked() {
+        if ui.button(KIT_PHOTO_YES).clicked() && !refuse_all_but_a_person(ui.ctx()) {
             answer = Some(true);
         }
     });

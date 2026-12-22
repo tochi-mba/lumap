@@ -108,3 +108,30 @@ left edge at 4 hundredths, past the red strip of 3.
 3. `docs/ordinary-names.txt` and the site's pages, as the writer says.
 
 Verdict: ready for the lane, with doubts (writes over a person's own `room.jpg` or `depth.png`; an earlier photo stays after "Leave it out" without a word on screen; the lab can press "Put it in")
+
+## Rework after the second reading
+
+Written 2026-12-22. Not built, not run. Two of the three doubts are answered:
+
+- **An earlier photo.** `Editor::export_game_kit` (`state/game_dev.rs`): when the photo is not in this
+  export and the folder has a `room.jpg`, the status line ends with "An earlier room.jpg is still in
+  that folder: if it shows your room, delete it before you give the kit to anyone". The file is not
+  touched. lumap cannot tell its own `room.jpg` from a person's, so the words say "if".
+- **The lab.** *Put it in* goes through `refuse_all_but_a_person`, the check the show's own questions
+  use (`panels/steps/game_kit.rs`): the lab is refused and told so, and so is a phone that has the
+  pointer. *Leave it out* stays the lab's to press.
+
+Not changed: an export with the photo still writes over a file called `room.jpg`, and one with the
+depth picture over `depth.png`. That is for the lead to decide.
+
+Tests:
+
+- `a_picture_of_the_room_goes_into_the_kit_only_when_asked_and_the_status_says_so` (longer)
+  - `cargo nextest run -p lumap-session a_picture_of_the_room_goes_into_the_kit`
+- `the_lab_cannot_put_the_photo_of_the_room_in_a_kit`
+  - `cargo nextest run -p lumap-app the_lab_cannot_put_the_photo`
+
+To check by hand: the longer status line can be read whole on a small laptop screen.
+
+Least sure of: the lab test sets a person's last press to a minute ago so that the lab is not held up,
+and expects the lab to reach a button inside the dialog.

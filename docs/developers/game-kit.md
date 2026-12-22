@@ -62,7 +62,8 @@ draw them again.
 - **`room.jpg`** is the photo the scan took, seen from the projector. It is black where the camera
   saw nothing. It is a picture of your home, and anyone you give the kit to can see it, so lumap
   asks before every export and *Leave it out* is the answer Enter gives. An earlier `room.jpg` in
-  the same folder stays there until you delete it.
+  the same folder stays there until you delete it; the line at the bottom of the window says so after
+  an export without the photo.
 
 Without a scan neither box can be ticked. The depth picture also needs a scan from two places at
 once (a second camera); the dialog says what is missing. Two spots of a walkaround do not count yet.

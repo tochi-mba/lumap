@@ -474,6 +474,46 @@ fn the_lab_cannot_let_a_game_have_what_other_programs_play() {
 }
 
 #[test]
+fn the_lab_cannot_put_the_photo_of_the_room_in_a_kit() {
+    use crate::editor::panels::steps::game::DEV_SECTION;
+    use crate::editor::panels::steps::game_kit::{
+        GAME_KIT, KIT_EXPORT, KIT_PHOTO, KIT_PHOTO_ASK, KIT_PHOTO_YES,
+    };
+    let _settings = super::settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = lab(Editor::new(demo_project(), None));
+    h.state_mut().panels.dialogs = Box::new(super::FakeDialogs {
+        folder: Some(dir.path().to_path_buf()),
+        ..super::FakeDialogs::default()
+    });
+    let scan = lumap_session::scan::leaning_scan("left");
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    super::workspace(&mut h, "Interactive");
+    if h.query_by_label(GAME_KIT).is_none() {
+        super::click(&mut h, DEV_SECTION);
+    }
+    super::click(&mut h, GAME_KIT);
+    super::click(&mut h, KIT_PHOTO);
+    super::click(&mut h, KIT_EXPORT);
+    assert!(h.query_by_label(KIT_PHOTO_ASK).is_some());
+    person(&h, |p| {
+        p.person_at = ago(60);
+        p.pressed_at = ago(60);
+    });
+    assert!(matches!(
+        ask_patiently(&mut h, LabRequest::UiTree),
+        Reply::Json(_)
+    ));
+    only_a_person_may(&mut h, KIT_PHOTO_YES);
+    assert!(h.query_by_label(KIT_PHOTO_ASK).is_some(), "still asked");
+    assert!(!dir.path().join("stage.json").exists());
+
+    super::click(&mut h, KIT_PHOTO_YES);
+    assert!(dir.path().join("room.jpg").is_file());
+}
+
+#[test]
 fn a_start_straight_into_the_show_leaves_a_notice_of_what_waits() {
     let dir = tempfile::tempdir().unwrap();
     super::config_dir();
