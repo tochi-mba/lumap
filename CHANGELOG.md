@@ -239,6 +239,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A *Now playing* panel no longer listens to the computer's sound by itself: lumap listens only while **React to any music this computer plays** is on, as the switch says, and with it off the panel's bars follow the loudness alone. Pausing the music no longer makes lumap say, for a moment, that the app hides its sound.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".

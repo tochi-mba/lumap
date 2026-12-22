@@ -700,4 +700,98 @@ mod tests {
         assert!((k.bpm - 180.0 / 1.82).abs() < 1e-2, "{k:?}");
         assert_eq!(known_beat(&song, 3.5, 0.0).unwrap().in_bar, 1);
     }
+
+    /// `secs` seconds of a song at `bpm` as another app plays it, 48 000 samples a second: a
+    /// falling kick on every beat, a steady voice, and a hat half way between the beats.
+    fn other_app_s_song(bpm: f64, secs: u32) -> Vec<f32> {
+        use std::f64::consts::TAU;
+        let every = 60.0 / bpm;
+        (0..secs * 48_000)
+            .map(|i| {
+                let t = f64::from(i) / 48_000.0;
+                let beat = t % every;
+                let hz = 48.0 + 87.0 * (-beat * 35.0).exp();
+                let kick = 0.55 * (-beat * 22.0).exp() * (TAU * hz * beat).sin();
+                let voice = 0.1 * (TAU * 440.0 * t).sin();
+                let hat = (t + every / 2.0) % every;
+                let hat = 0.2 * (-hat * 55.0).exp() * (TAU * 9_000.0 * t).sin();
+                (kick + voice + hat) as f32
+            })
+            .collect()
+    }
+
+    #[test]
+    fn another_app_s_song_beats_the_looks_and_the_room_on_time_with_its_bass_and_hats_apart() {
+        use lumap_sources::live_input::system_sound::{FakeSystemSound, SoundState};
+        use std::time::{Duration, Instant};
+
+        // The way the app goes: the show's switch on, one `hear_music` a frame, then the room.
+        for bpm in [90.0, 128.0, 174.0] {
+            let every = 60.0 / bpm;
+            let mut e = crate::Editor::new(lumap_core::project::demo_project(), None);
+            let sound = FakeSystemSound::new(48_000);
+            assert!(e.set_outside_music(true));
+            e.sources.listen_outside_sound(Box::new(sound.clone()));
+            let mut room = super::super::Runtime::default();
+            let t0 = Instant::now();
+            let (mut looks_was, mut room_was) = (0.0, 0.0);
+            let (mut looks, mut rooms) = (Vec::new(), Vec::new());
+            // The loudest the kick's bands and the hats' are, on the beat and half way.
+            let (mut on, mut off) = ([0.0_f32; 2], [0.0_f32; 2]);
+            for (k, heard) in other_app_s_song(bpm, 14).chunks(800).enumerate() {
+                sound.push(heard, SoundState::Playing);
+                // Those 800 samples are a sixtieth of a second, heard once they have sounded.
+                let t = (k + 1) as f64 / 60.0;
+                let now = t0 + Duration::from_secs_f64(t);
+                e.hear_music(now);
+                let hit = e.sources.audio_pulse().beat_hit;
+                let live = room.listen(&e, now);
+                if t > 5.0 {
+                    if hit > looks_was + 0.3 {
+                        looks.push(t);
+                    }
+                    if live.beat_pulse > room_was + 0.3 {
+                        rooms.push(t);
+                    }
+                    let bands = e.last_outside.bands.unwrap();
+                    let most = |b: &[f32]| b.iter().copied().fold(0.0, f32::max);
+                    let place = (t % every) / every;
+                    let side = if (0.1..0.3).contains(&place) {
+                        Some(&mut on)
+                    } else if (0.6..0.8).contains(&place) {
+                        Some(&mut off)
+                    } else {
+                        None
+                    };
+                    if let Some(side) = side {
+                        side[0] = side[0].max(most(&bands[..3]));
+                        side[1] = side[1].max(most(&bands[13..]));
+                    }
+                }
+                (looks_was, room_was) = (hit, live.beat_pulse);
+            }
+            // 35 ms is what the live ear is held to; the wall adds the frame it is drawn in.
+            let late = 0.035 + 1.0 / 60.0;
+            for (who, beats) in [("looks", &looks), ("room", &rooms)] {
+                let due = (9.0 / every) as usize;
+                assert!(
+                    beats.len() + 1 >= due,
+                    "{bpm} {who}: {} of {due}",
+                    beats.len()
+                );
+                assert!(beats.len() <= due + 2, "{bpm} {who}: {}", beats.len());
+                for t in beats {
+                    let off = (t / every - (t / every).round()).abs() * every;
+                    assert!(
+                        off <= late,
+                        "{bpm} {who}: a beat at {t:.3} s, {off:.3} s off"
+                    );
+                }
+            }
+            let place = e.sources.song_place().unwrap();
+            assert!((place.bpm - bpm).abs() < 1.0, "{bpm}: {}", place.bpm);
+            assert!(on[0] > off[0] + 0.1, "{bpm}: the kick: {on:?} {off:?}");
+            assert!(off[1] > on[1] + 0.1, "{bpm}: the hats: {on:?} {off:?}");
+        }
+    }
 }
