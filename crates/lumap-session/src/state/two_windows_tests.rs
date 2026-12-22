@@ -295,6 +295,24 @@ fn the_timer_never_writes_over_the_autosave_that_was_opened() {
 }
 
 #[test]
+fn a_window_that_goes_on_in_the_autosave_that_was_opened_keeps_its_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut e) = opened_autosave(dir.path());
+    let beside = autosave::autosave_path(&path);
+    let by = autosave::written_by(&beside).unwrap();
+    e.keep_unsaved();
+    // The window that wrote it is still open, and writes its newer work under the same mark.
+    let mut theirs = demo_project();
+    theirs.name = "theirs, newer".into();
+    autosave::write(&theirs, &beside, &by).unwrap();
+    e.keep_unsaved();
+    let aside = autosave::other_path(&path, 1);
+    assert_eq!(Project::load(&aside).unwrap().name, "theirs, newer");
+    e.save().unwrap();
+    assert_eq!(Project::load(&aside).unwrap().name, "theirs, newer");
+}
+
+#[test]
 fn an_opened_autosave_that_cannot_be_set_aside_is_left_and_it_is_said() {
     let dir = tempfile::tempdir().unwrap();
     let (path, mut e) = opened_autosave(dir.path());

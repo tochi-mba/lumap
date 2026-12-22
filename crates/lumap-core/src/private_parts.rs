@@ -52,6 +52,26 @@ pub fn parse_words(text: &str, why: &toml::de::Error) -> String {
     format!("line {line}: {}", why.message())
 }
 
+/// Why a file that is TOML is not a show: a value of the wrong kind, and where. The value itself
+/// is not said, as it may be a token typed without its quotes or a password in the wrong place.
+#[must_use]
+pub fn misfit_words(why: &toml::de::Error) -> String {
+    let message = why.message();
+    let without = ["invalid type: ", "invalid value: ", "unknown variant "]
+        .into_iter()
+        .find_map(|what| {
+            let (value, expected) = message.strip_prefix(what)?.rsplit_once(", expected ")?;
+            // "string \"secret\"" and "integer `1234`": only the kind stays.
+            let kind = value.split(['"', '`']).next().unwrap_or_default();
+            let said = format!("{what}{kind}");
+            Some(format!("{}, expected {expected}", said.trim_end()))
+        });
+    match without {
+        Some(without) => why.to_string().replace(message, &without),
+        None => why.to_string(),
+    }
+}
+
 /// What [`Project::take_private`] took out.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct PrivateParts {
@@ -242,6 +262,26 @@ safety_sources = ["Smoke alarm", "Messages"]
         }
         let plain = words("name = \"a\"\nwall = [left\n");
         assert!(plain.contains("wall = [left"), "{plain}");
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_kind_is_not_quoted() {
+        let target = "schema_version = 2\n[[smart_home.targets]]\nid = \"ha\"\n";
+        for (line, said) in [
+            (
+                "bearer_token = 48151623\n",
+                "invalid type: integer, expected",
+            ),
+            (
+                "is_home_assistant = \"48151623, expected \\\"x\"\n",
+                "invalid type: string, expected",
+            ),
+        ] {
+            let why = Project::from_toml(&format!("{target}{line}")).unwrap_err();
+            let why = why.to_string();
+            assert!(why.contains(said), "{why}");
+            assert!(!why.contains("48151623"), "{why}");
+        }
     }
 
     #[test]

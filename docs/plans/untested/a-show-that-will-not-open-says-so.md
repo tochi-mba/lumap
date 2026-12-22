@@ -73,15 +73,13 @@ Decided by the lead and written in (not built, not run; nobody else has read thi
   `Before::keep_around` (`versions.rs`) refuses, for the app, a live show and `lumap migrate`/`new`
   alike; the app then offers *Save as a copy* (`newer_file.rs`, `Ask::Left`), and a live show goes
   on in a copy beside it. This covers *Save and drop them* and Save As onto such a file too (Save
-  As says it as an error, without the question). A healthy file another program holds for a moment
-  counts as one that does not open: Save is refused until it can be read.
+  As says it as an error, without the question). A file that cannot be read just now is another
+  matter: see the third reading.
 - **The timer never writes over the autosave that was opened.** `hold_opened_autosave` makes it
   nobody's to write over; the first timed autosave moves it to `<show>.other.autosave` with
   `autosave::keep_aside`, the code that does so when an earlier version is opened. If it cannot be
   moved, the timed autosave is skipped and the status line says why. A save deletes it.
 - Where the next Save writes: on the to-do `a-recent-show-that-will-not-open-is-marked`.
-
-Still open: `doc.try_into()` errors in `repair.rs` may quote one wrongly typed value.
 
 Judged by reading, for the lane to prove: the `way_out` closure should compile (`first` is not used
 after it); the one-time focus depends on the first frame; `Editor::recover` before `adopt_services`
@@ -100,3 +98,48 @@ opening); `private_parts.rs`, the new test's line numbers, which rest on where `
 
 After the lead's decisions, look here first too: `make_way_for_autosave` (the tuple pattern that
 borrows `self.autosave_opened` mutably) and `looked_at` in `versions.rs`.
+
+## Third reading 2026-12-22 (only 537c713e, by somebody who did not write it; not built, not run)
+
+Fixed:
+- **A healthy show another program holds is no longer met as one that does not open.** `Before`
+  tells "could not be read" (`held`) from "read, and does not open" (`must`). A held file is looked
+  at again for up to 150 ms (never during a show), then saved the ordinary way: the plain error when
+  it cannot be written, the "no earlier version" note when it can. The strict rule holds for a file
+  that cannot be read only when this editor was opened from the card
+  (`Editor::file_did_not_open`, set by `hold_opened_autosave` and `open_newest_version`, cleared by
+  a save).
+- **A save could delete another window's newer work.** The window that wrote the opened autosave may
+  still be open. Its next autosave has the same mark and takes the set-aside copy's place, and the
+  mark was all a save looked at. The text is compared now (`drop_opened_autosave`).
+- A wrongly typed value is no longer quoted (`private_parts::misfit_words`): `bearer_token = 1234`
+  was said with its number. The kind and the place are still said.
+
+Every way to write a show's file, and its rule:
+- Save, Ctrl+S, the save on quit or before another show, *Save and drop them*, Save As, the save
+  during a show, the end of a party, *Put it back*, the lab's Save (a phone's or the co-pilot's
+  "save" is that one too), the command line's co-pilot: all go through `write_show`, so the rule above. Only the first four offer *Save as a copy*; the others
+  say the refusal, whose words name that way out.
+- `lumap migrate` and `lumap new --force`: `Before::keep_around` in `cli.rs`, the same rule; they
+  have no editor, so a file that cannot be read takes the ordinary path.
+- What was changed live (`write_kept`): the file is loaded first, and one that does not load is not
+  written.
+- The autosave, going live, the watchdog's and last night's snapshots: never write the
+  show's file.
+
+The kept copy is in `<show>.history` beside the show, under a name nothing there has (`free_name`),
+flushed and renamed before the save runs; the same text is not kept twice.
+
+`state/session.rs` was changed in `make_way_for_autosave`, `hold_opened_autosave` and
+`drop_opened_autosave` only.
+
+Not decided by reading: going live while the autosave cannot be set aside says nothing of it (the
+"show mode" line covers it), as before this to-do for another window's autosave.
+
+Run first, after the `cargo check` above:
+1. `cargo nextest run -p lumap-core --all-features -E 'test(/private_parts|malformed/)'`
+2. `cargo nextest run -p lumap-session --all-features -E 'test(/versions|two_windows|newer_file/)'`
+3. `cargo nextest run -p lumap-app --all-features -E 'test(/newer_file_tests|not_opened_tests/)'`
+
+Most likely to fail: `misfit_words` (how `toml` words a wrong type); the tests that put a folder in
+the file's place, on Windows; `make_way_for_autosave` (`take().zip(went)`).

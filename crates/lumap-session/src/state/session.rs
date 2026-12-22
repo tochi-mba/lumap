@@ -300,8 +300,9 @@ impl Editor {
         let opened = self.is_opened_autosave(auto);
         if auto.is_file() && !self.wrote_autosave(auto) {
             let went = autosave::keep_aside(&path);
-            if let (true, Some(aside), Some((at, _))) = (opened, went, &mut self.autosave_opened) {
-                *at = aside;
+            if opened && !auto.is_file() {
+                let held = self.autosave_opened.take().zip(went);
+                self.autosave_opened = held.map(|((_, text), aside)| (aside, text));
             }
         }
         let clear = !auto.is_file() || self.wrote_autosave(auto);
@@ -632,7 +633,12 @@ impl Editor {
     /// autosaves then never go over it: it is set aside first ([`Self::make_way_for_autosave`]).
     pub fn hold_opened_autosave(&mut self) {
         self.autosaved = None;
-        self.autosave_opened = self.autosave_adopted.take();
+        let adopted = self.autosave_adopted.take();
+        self.autosave_opened = adopted.map(|(at, _)| {
+            let text = std::fs::read_to_string(&at).ok();
+            (at, text)
+        });
+        self.file_did_not_open = true;
     }
 
     /// True when `auto` is the autosave held by [`Self::hold_opened_autosave`].
@@ -641,11 +647,13 @@ impl Editor {
         opened.is_some_and(|(at, _)| at == auto)
     }
 
-    /// Deletes the autosave that was opened, now that the show is saved, unless somebody has
-    /// written over it since.
+    /// Deletes the autosave that was opened, now that the show is saved, unless it holds
+    /// anything else by now: the window that wrote it may still be open and go on in it, under
+    /// the same mark.
     fn drop_opened_autosave(&mut self) {
-        if let Some((at, mark)) = self.autosave_opened.take() {
-            if at.is_file() && autosave::written_by(&at) == mark {
+        self.file_did_not_open = false;
+        if let Some((at, Some(held))) = self.autosave_opened.take() {
+            if std::fs::read_to_string(&at).is_ok_and(|now| now == held) {
                 autosave::remove(&at);
             }
         }

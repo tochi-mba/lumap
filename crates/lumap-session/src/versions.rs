@@ -11,7 +11,8 @@
 //! What is promised, as this is people's own work:
 //! - A copy is written whole or not at all: a file beside it first, then renamed.
 //! - A copy that cannot be made never stops a save, and is said ([`NO_COPY`]). But for one: a file
-//!   that does not open is never written over before a copy of it is kept ([`NEVER_OVER`]).
+//!   that does not open is never written over before a copy of it is kept ([`NEVER_OVER`]). One
+//!   that opened and cannot be read just now (another program holds it) is no such file.
 //! - Nothing is kept, listed or deleted through a link: the folder is a real one beside the show.
 //! - The copies say whose they are. A show saved over another's file starts a list of its own;
 //!   the other's stay, listed apart, as those of the show the file held before.
@@ -575,6 +576,8 @@ pub struct Before {
     arrives: bool,
     /// The file is there and does not open: it is not written over before a copy is kept.
     must: bool,
+    /// The file is there and could not be read, which says nothing of whether it opens.
+    held: bool,
 }
 
 impl Before {
@@ -588,6 +591,7 @@ impl Before {
         let at = saved
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(now, |d| d.as_secs().min(now));
+        let mut held = false;
         let (text, opens) = match std::fs::read(show) {
             // What is saved again as it is leaves nothing behind.
             Ok(old) if old == new.as_bytes() => (Ok(None), true),
@@ -596,7 +600,11 @@ impl Before {
                 (fit.map(Some), opens)
             }
             Err(e) if e.kind() == ErrorKind::NotFound => (Ok(None), true),
-            Err(e) => (Err(format!("{} ({})", in_words(&e), show.display())), false),
+            Err(e) => {
+                held = true;
+                let why = format!("{} could not be read first: {e}", show.display());
+                (Err(why), true)
+            }
         };
         Self {
             store,
@@ -604,7 +612,23 @@ impl Before {
             at,
             arrives,
             must: !opens,
+            held,
         }
+    }
+
+    /// True when the file is there and could not be read: another program may hold it for a
+    /// moment.
+    #[must_use]
+    pub fn is_held(&self) -> bool {
+        self.held
+    }
+
+    /// What was read here, of a file known not to have opened when it was last tried: while it
+    /// cannot be read, it counts as one that still does not open.
+    #[must_use]
+    pub fn did_not_open(mut self) -> Self {
+        self.must |= self.held;
+        self
     }
 
     /// True when the file does not open: [`Self::keep_around`] then never writes over it before

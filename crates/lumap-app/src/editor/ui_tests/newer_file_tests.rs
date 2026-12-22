@@ -108,3 +108,29 @@ fn a_file_that_does_not_open_and_cannot_be_copied_is_left_and_a_copy_is_offered(
     assert!(copy.is_file() && !h.state().editor.dirty);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
 }
+
+#[test]
+fn a_healthy_show_that_is_held_for_a_moment_asks_nothing() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("show.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let mut h = harness(Editor::open(&path).unwrap());
+    h.state_mut().editor.edit(|p| p.name = "Friday".into());
+    // Something that cannot be read or written over is in its place.
+    let away = dir.path().join("away.lumap.toml");
+    std::fs::rename(&path, &away).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    std::fs::write(path.join("x"), "x").unwrap();
+    h.state_mut().save();
+    assert_eq!(h.state().panels.newer_file, None);
+    assert!(h.state_mut().panels.error.take().is_some());
+    std::fs::remove_dir_all(&path).unwrap();
+    std::fs::rename(&away, &path).unwrap();
+    h.state_mut().save();
+    assert_eq!(h.state().panels.error, None);
+    assert_eq!(
+        lumap_core::project::Project::load(&path).unwrap().name,
+        "Friday"
+    );
+}

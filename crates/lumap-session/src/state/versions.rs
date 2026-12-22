@@ -12,6 +12,7 @@ use lumap_sources::live_input::camera::CameraBackend;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 /// Said when a version is to be put back during a show.
 pub const NOT_LIVE: &str = "Leave the show first: nothing is put back while it is on the wall.";
@@ -102,14 +103,26 @@ impl Editor {
     /// Writes `project` to `path` as the show's file, after a copy of what that file holds now.
     /// A copy that cannot be made is said and stops nothing, but for a file that does not open:
     /// that one is not written over without a copy. During a show the copy is made on a thread,
-    /// from what was read before the file was written, but for such a file.
+    /// from what was read before the file was written, but for such a file. A file that cannot be
+    /// read is looked at again for a moment, never during a show; it counts as one that does not
+    /// open only when it did not open for this editor.
     pub(super) fn write_show(&self, path: &Path, project: &Project) -> Result<(), String> {
         let file = self.for_the_file(project);
         let new = file.to_toml().map_err(|e| e.to_string())?;
         // The same file under another spelling is no other show's.
         let open = self.path.as_deref();
         let arrives = open.is_none_or(|open| !versions::one_file(open, path));
-        let before = Before::read(path, &new, arrives);
+        let mut before = Before::read(path, &new, arrives);
+        for wait in [25, 50, 75] {
+            if self.show_mode || !before.is_held() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(wait));
+            before = Before::read(path, &new, arrives);
+        }
+        if self.file_did_not_open && !arrives {
+            before = before.did_not_open();
+        }
         let kept = self.kept.versions.clone();
         if self.show_mode && !before.must_be_kept() {
             file.save(path).map_err(|e| e.to_string())?;
@@ -186,6 +199,7 @@ impl Editor {
         let (project, when, repaired) = versions::newest_that_reads(path)?;
         let mut editor = Self::with_cameras(project, Some(path.to_path_buf()), cameras);
         editor.dirty = true;
+        editor.file_did_not_open = true;
         let name = path.file_name().unwrap_or(path.as_os_str());
         let mut said = vec![format!(
             "This is the show as it was {}. {} was not changed: save to put this in its place. \

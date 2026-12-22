@@ -371,6 +371,33 @@ fn a_save_that_works_at_the_second_try_still_leaves_a_copy() {
 }
 
 #[test]
+fn a_file_that_cannot_be_read_just_now_is_no_file_that_does_not_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("gala.lumap.toml");
+    // A folder in its place: there, and it cannot be read.
+    std::fs::create_dir(&show).unwrap();
+    let before = Before::read(&show, "name = \"new\"\n", false);
+    assert!(before.is_held() && !before.must_be_kept());
+    let made = before.keep_around(|| {
+        std::fs::remove_dir(&show)
+            .and_then(|()| std::fs::write(&show, "name = \"new\"\n"))
+            .map_err(|e| e.to_string())
+    });
+    // It is saved, and that nothing was kept is still told.
+    assert!(made.unwrap().is_err());
+    assert_eq!(std::fs::read_to_string(&show).unwrap(), "name = \"new\"\n");
+    // Known not to open, it is left.
+    let known = before.did_not_open();
+    assert!(known.must_be_kept());
+    let refused = known.keep_around(|| panic!("nothing is written"));
+    assert!(refused.unwrap_err().starts_with(NEVER_OVER));
+    // One that reads and opens is never taken for one that does not.
+    demo_project().save(&show).unwrap();
+    let healthy = Before::read(&show, "name = \"new\"\n", false).did_not_open();
+    assert!(!healthy.is_held() && !healthy.must_be_kept());
+}
+
+#[test]
 fn the_newest_version_that_reads_is_found_for_a_show_whose_file_will_not_open() {
     let dir = tempfile::tempdir().unwrap();
     let show = dir.path().join("gala.lumap.toml");
