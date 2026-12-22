@@ -611,7 +611,7 @@ pub fn show_output_windows(
                     child_go = super::shortcuts::projector_go(i, editor.show_mode);
                 }
             });
-            super::blackout_key::heed(ui.ctx(), editor);
+            super::blackout_key::heed(ui.ctx(), editor, now);
             // A backend without native viewports embeds the output as an egui window; its
             // rect inside the editor is still a useful "position" for the placement button.
             outer = if class == egui::ViewportClass::Immediate {

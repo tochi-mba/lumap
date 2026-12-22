@@ -122,7 +122,7 @@ and egui_kittest 0.37.0 were read in the cargo registry for what the keys really
   is let go in another program, the next `B` may be ignored once when it would lift a blackout.
 - It lives in `crates/lumap-app/src/editor/blackout_key.rs` (`heed`), which the editor's window, the
   projector windows and the Practice wall window call. What it remembers is in egui's own memory,
-  not in the show. The time is `editor.sources.time()`, which its tests set.
+  not in the show. The time is real time since the third reading (it was the show clock).
 - Paths. Through `heed`, so held: `B` in those three windows, and a `B` the lab sends as a key.
   Not held: a phone, OSC, MIDI and a rule (`Editor::dispatch`, `SetParam`, `handle_control`); the
   Blackout buttons (`toggle_blackout` or the command bus); a home shortcut (`toggle_blackout`,
@@ -134,31 +134,7 @@ and egui_kittest 0.37.0 were read in the cargo registry for what the keys really
 
 ### Escape: how this joins the uncommitted change in the main checkout
 
-That change puts "an open menu or list closes first" at the top of `if k.escape`. Keep both blocks,
-this branch's first:
-
-```rust
-        if sheet {
-            // Nothing behind a sheet answers a key: Delete, Space, R and M are for the sheet or
-            // for nobody.
-            return;
-        }
-        if k.escape {
-            // An open menu or list is on top of everything else. `read_keys` took the key, so
-            // egui never sees it and would leave the menu open.
-            if egui::Popup::is_any_open(ctx) {
-                egui::Popup::close_all(ctx);
-                return;
-            }
-            if panels::dialogs::help_topics::is_sheet_open(ctx) {
-                // ... unchanged from here
-```
-
-The order a person sees is still menu, sheet, dialog, show. With a sheet open `read_keys` leaves
-Escape alone, so egui closes a list inside the sheet itself, and `Modal::should_close` refuses while
-a popup is open; the next Escape closes the sheet. The live Blackout block stays above both, so a
-menu closing in the same frame cannot swallow B. In a live show an Escape that closes a menu does
-not count towards the two that leave.
+Replaced by "The merged text of `shortcuts.rs`" in the third reading, at the end of this file.
 
 ### For the lane
 
@@ -177,3 +153,123 @@ reads the events, and the tests' `run_ui` borrows `self.editor` beside `self.ctx
 inside the window closure in `outputs.rs`; `consume_press` in `shortcuts.rs` (the pattern inside
 `retain`). Most likely to fail when run: the number box test, which finds
 the box as a `SpinButton` called *Master*.
+
+## Third reading 2026-12-22
+
+Read only: nothing was compiled or run except `rustfmt --check` and a trial `git merge-file`. egui,
+egui-winit and egui_kittest 0.37.0 and winit 0.30 were read in the cargo registry.
+
+### Found and fixed
+
+1. **The 0.3 s ran on the show clock, which can stand still.** `AvSync::held_source_time` freezes
+   `sources.time()` while a film or a song is waited for: up to 2 s after GO, up to 8 s in a stall. A
+   wall darkened then could not be lit with `B` until the wait ended. `heed` now takes the frame's
+   `Instant`. The test helper `later` really waits 0.4 s, as moving the show clock no longer counts.
+2. **Two presses in one slow frame, on a dark wall, ended lit.** Taken one by one the first lifts and
+   the second darkens, so by the rule it stays dark. Now it does.
+3. **A held key let go in the first frame of the window that took the focus lifted the blackout**: the
+   key-up later in that frame wiped out that the key was down. It is now asked at the press.
+
+### Which focused widgets stop B
+
+`typing` is `egui_wants_keyboard_input()`, which is `memory.focused().is_some()`: any focused widget.
+No egui widget takes a `B` out of the events (a button only looks for Space and Enter, a slider and a
+number box take arrows, a modal takes Escape, `TextEdit` reads without removing). What stops it is
+`read_keys`, which returns early.
+
+| Window | Before this branch | On this branch, live |
+|---|---|---|
+| Editor | dead with **any** focused widget: button, switch, slider, checkbox, combo box, number box, selectable label, link, text field | none stops it |
+| Projector | none stopped it (`consume_key`, focus not asked) | none stops it |
+| Practice wall, own window | `B` was never read there, focus or not | none stops it |
+
+Outside a live show nothing changed: a focused widget still keeps `B`.
+
+**Text fields a person can reach live: two**, *Spot name* and *Placement reminder* in *Save room
+spot*. That dialog is not closed when a phone, OSC or a timer starts a show, and `live_frame` draws it
+once Help or the closing question is opened. `B` darkens there and its letter is not typed; left as it
+was found, for the lead. Everything else that is typed in live is a number: *Master*, *Music level*,
+*Ambient level*. Cue names are locked, and the film kit's boxes are closed when a show starts.
+
+### The key-up that is never heard
+
+- **It cannot delay or stop a darkening.** `held_on`, the 0.3 s and the two-presses rule meet in one
+  expression, `stays_dark`, which needs `project.blackout` to be true already. On a lit wall it is
+  false whatever is remembered, and the press darkens in the frame it arrives in.
+- **Light can always be got back.** Normal case: a second `B`, 0.3 s or more after the wall went dark.
+- **Key-up lost once** (B down, then Alt+Tab, let go in the other program): back in lumap the first
+  `B` is taken for the held key and does nothing; its own key-up is heard, and the second `B` lifts.
+- **Worst case: key-ups never come at all** (a macro tool that sends only key-downs, or B jammed
+  down). `B` never lifts. *End blackout* on the live console does, at once, and so do a phone, OSC and
+  MIDI. With the closing question open, answer it first: it covers the button.
+- **A key that bounces on every press** ends dark on every press, by the lead's rule: use the button.
+
+What can still stop a darkening is older than this rule and not part of it: egui marks a key-down
+whose key-up it never heard, with the focus kept, as a repeat, and a repeat is not a press. So after
+such a macro tool darkened and the *button* lifted, its next `B` is dead until a key-up or a change of
+focus. Counting repeats on a lit wall would cure it and make a held `B` undo its own lifting. Ctrl+B
+is not Blackout either, as before.
+
+### Paths and state
+
+Only `shortcuts.rs`, `outputs.rs` and `wall_sim.rs` call `heed`. A phone, OSC and MIDI go through
+`handle_control`, rules through `dispatch` and `SetParam`, the buttons and home shortcuts through
+`toggle_blackout`: none is held. `heed` keeps its state with `insert_temp`, which is never written to
+disk; the show file holds `blackout` itself, as before.
+
+Blackout does silence the songs (`toggle_blackout` and `/show/blackout` call `sync_music_mute`), where
+decision D3 says they play on. Not changed; noted in `todo/keys-that-act-in-a-live-show.md`.
+
+### The merged text of `shortcuts.rs`
+
+**Git will not conflict**: one unchanged line stands between the two changes (tried with
+`git merge-file`). What it makes is wrong all the same: its `return` drops a Space or F10 pressed in
+the same frame, and outside a live show a `B`. Live, `B` is safe either way, as `heed` runs first.
+
+After the merge, change `let k = ctx.input_mut(|i| read_keys(i, typing, game_active, sheet));` to
+`let mut k = ...`, take the `is_any_open` block out of `if k.escape {`, and end with:
+
+```rust
+        if sheet {
+            // Nothing behind a sheet answers a key: Delete, Space, R and M are for the sheet or
+            // for nobody.
+            return;
+        }
+        if k.escape && egui::Popup::is_any_open(ctx) {
+            // An open menu or list is on top of everything else. `read_keys` took the key, so
+            // egui never sees it and would leave the menu open. Only the Escape is used up: a B,
+            // Space or F10 of the same frame still counts.
+            egui::Popup::close_all(ctx);
+            k.escape = false;
+        }
+        if k.escape {
+            if panels::dialogs::help_topics::is_sheet_open(ctx) {
+                panels::dialogs::help_topics::close_sheet(ctx);
+                restore_focus(ctx);
+                return;
+            }
+            // ... unchanged from here
+```
+
+`an_escape_that_closes_a_menu_takes_no_other_key_of_its_frame_with_it` passes with this text and must
+fail, at its GO, with the text git makes. An Escape that closes a *dialog* still drops a Space of its
+frame, on this branch and before it; never a live `B`.
+
+### Tests
+
+- New in `blackout_key.rs`: the show clock that waits, the key-up never heard; two presses in one frame
+  from dark, in the bounce test. New in `live_safety_tests.rs`: a button, slider, combo box, number box
+  and checkbox focused; the shared frame above; a projector window and the Practice wall's own window,
+  through `show_output_windows` and `show_wall_sim`, with egui's windows drawn as `hand_tests.rs` does.
+- Each fails without the change it is for, by reading, with one exception: the projector window heard
+  `B` before this branch too, so that test guards the call and shows no fault.
+- The four places that wait (three in `live_safety_tests.rs`, one in `scan_again_tests.rs`) lost no
+  assertion. They still press `B` twice and still want the light back.
+- By hand still: real focus moving between real windows, with `B` held.
+
+Most likely to fail to compile: the closures given to `darkens_with_focus_on`; the renderer closure in
+`other_windows_hear_b`. Most likely to fail when run: the combo box and checkbox, found by role alone.
+
+```
+WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features --no-fail-fast -E 'test(/blackout_key|live_safety|scan_again|wall_sim/)'
+```

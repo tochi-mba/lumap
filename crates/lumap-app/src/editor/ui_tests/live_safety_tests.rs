@@ -124,9 +124,9 @@ pub(super) fn hold_key(h: &mut Harness<'static, LumapApp>, key: Key, times: usiz
     h.run_steps(1);
 }
 
-/// Lets the show clock run past the time in which `B` does not bring the light back.
+/// Waits out the time in which `B` does not bring the light back, which is real time.
 pub(super) fn later(h: &mut Harness<'static, LumapApp>) {
-    h.state_mut().started -= std::time::Duration::from_millis(400);
+    std::thread::sleep(std::time::Duration::from_millis(400));
     h.run_steps(1);
 }
 
@@ -215,6 +215,147 @@ fn blackout_works_live_while_a_button_or_a_number_box_has_the_keyboard() {
     settle(&mut h);
     assert!(!h.state().editor.project.blackout, "a number box");
     assert_eq!(h.state().editor.project.master, master);
+}
+
+/// Presses `B` on a lit wall with the control `find` picks holding the keyboard.
+fn darkens_with_focus_on(
+    h: &mut Harness<'static, LumapApp>,
+    what: &str,
+    find: impl Fn(&Harness<'static, LumapApp>),
+) {
+    h.state_mut().editor.project.blackout = false;
+    settle(h);
+    find(h);
+    settle(h);
+    assert!(h.ctx.egui_wants_keyboard_input(), "{what} has the keyboard");
+    assert!(!h.state().editor.project.blackout);
+    h.key_press(Key::B);
+    settle(h);
+    assert!(h.state().editor.project.blackout, "{what}");
+}
+
+#[test]
+fn blackout_darkens_live_whichever_kind_of_control_has_the_keyboard() {
+    let _settings = settings_guard();
+    let mut h = live_with_three_cues();
+    darkens_with_focus_on(&mut h, "a button", |h| {
+        h.get_by_label("Unlock editor").focus();
+    });
+    for (what, role) in [
+        ("a slider", Role::Slider),
+        ("a combo box", Role::ComboBox),
+        ("a number", Role::SpinButton),
+    ] {
+        darkens_with_focus_on(&mut h, what, |h| {
+            h.query_all_by_role(role).next().unwrap().focus();
+        });
+    }
+    // The console's switches are buttons; its one real checkbox is in this question.
+    h.state_mut().panels.live_close_open = true;
+    settle(&mut h);
+    darkens_with_focus_on(&mut h, "a checkbox", |h| {
+        h.query_all_by_role(Role::CheckBox).next().unwrap().focus();
+    });
+    assert!(h.state().panels.live_close_open);
+}
+
+#[test]
+fn an_escape_that_closes_a_menu_takes_no_other_key_of_its_frame_with_it() {
+    let _settings = settings_guard();
+    let mut h = live_with_three_cues();
+    egui::Popup::open_id(&h.ctx, egui::Id::unique("a menu of this test"));
+    // Straight into the input: queued events get a frame each.
+    for key in [Key::Escape, Key::B, Key::Space] {
+        h.input_mut().events.push(egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        });
+    }
+    h.step();
+    assert!(h.state().editor.project.blackout, "B");
+    assert_eq!(h.state().editor.cues.current, Some(0), "GO");
+}
+
+/// Has windows of their own drawn as Windows draws them, and gives each of them a `B`. The
+/// window that is drawn around them hears nothing.
+fn other_windows_hear_b() -> egui::Context {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    ctx.set_embed_viewports(false);
+    egui::Context::set_immediate_viewport_renderer(|ctx, mut viewport| {
+        let id = viewport.ids.this;
+        let b = |pressed| egui::Event::Key {
+            key: Key::B,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let mut raw = egui::RawInput {
+            viewport_id: id,
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 720.0),
+            )),
+            events: vec![b(true), b(false)],
+            ..egui::RawInput::default()
+        };
+        let info = egui::ViewportInfo {
+            parent: Some(viewport.ids.parent),
+            native_pixels_per_point: Some(1.0),
+            ..egui::ViewportInfo::default()
+        };
+        raw.viewports.insert(id, info);
+        let mut out = ctx.run_ui(raw, |ui| (viewport.viewport_ui_cb)(ui));
+        out.textures_delta.clear();
+    });
+    ctx
+}
+
+#[test]
+fn a_projector_window_in_front_hears_blackout() {
+    let ctx = other_windows_hear_b();
+    let mut editor = Editor::new(demo_project(), None);
+    editor.show_mode = true;
+    editor.open_outputs = vec!["left".into()];
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::editor::outputs::show_output_windows(
+            ui.ctx(),
+            &mut editor,
+            &monitors(),
+            wgpu::TextureFormat::Rgba8Unorm,
+            &mut std::collections::HashMap::new(),
+            false,
+            0,
+        );
+    });
+    out.textures_delta.clear();
+    assert!(editor.project.blackout);
+}
+
+#[test]
+fn the_practice_wall_in_a_window_of_its_own_hears_blackout_in_a_live_show() {
+    use crate::settings::{WallSimHost, WallSimSettings};
+    let _settings = settings_guard();
+    for live in [true, false] {
+        let ctx = other_windows_hear_b();
+        let mut app = app(Editor::new(demo_project(), None));
+        app.editor.show_mode = live;
+        app.wall_sim.open = true;
+        app.settings.wall_sim = WallSimSettings {
+            host: WallSimHost::DetachedViewport,
+            ..WallSimSettings::default()
+        };
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut actions = crate::editor::panels::Actions::default();
+            app.show_wall_sim(ui.ctx(), std::time::Instant::now(), &mut actions);
+        });
+        out.textures_delta.clear();
+        assert_eq!(app.editor.project.blackout, live);
+    }
 }
 
 #[test]

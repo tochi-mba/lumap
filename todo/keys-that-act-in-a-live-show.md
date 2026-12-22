@@ -35,3 +35,5 @@ It touches the same file as todo/keys-dead-c-and-sheets-that-eat-escape.md and t
 - CHANGELOG.md if a person would notice; the page that describes it.
 
 Note (2026-12-22, worktree-agent-a1df391ffb497ee8b): older code still differs from decision D3: M mutes only ambient sound and saves it, Blackout takes the music down, R restarts a game at once
+
+Note (2026-12-22, worktree-agent-a1df391ffb497ee8b): Confirmed by reading: today Blackout silences the songs (toggle_blackout and /show/blackout call sync_music_mute in crates/lumap-session/src/state/), and the ambient sound goes with it. Decision D3 says Blackout darkens the wall and the music keeps playing; Stop the show silences it. Left for this task to change, with the test and the guide.

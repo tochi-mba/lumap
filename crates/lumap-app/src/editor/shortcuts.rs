@@ -223,7 +223,7 @@ impl LumapApp {
         if self.editor.show_mode {
             // Before every way out below: whatever is open, asked or focused, the wall can go
             // dark. `typing` is true of a focused button and a number box too.
-            super::blackout_key::heed(ctx, &mut self.editor);
+            super::blackout_key::heed(ctx, &mut self.editor, now);
         }
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active, sheet));
         let paste = ctx.input(|i| self.files.paste_keys.heard(i, now));
