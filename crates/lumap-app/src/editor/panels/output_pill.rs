@@ -183,6 +183,23 @@ pub fn target_output_for_assignment(editor: &Editor, monitors: &[MonitorInfo]) -
         .map(|o| o.id.clone())
 }
 
+/// What the pill says in a window `vp_w` points wide, where a display's long name is cut short.
+#[must_use]
+pub fn pill_words(status: &OutputStatus, vp_w: f32) -> String {
+    let most = if vp_w < crate::theme::TIGHT_BAR {
+        10
+    } else {
+        18
+    };
+    match status {
+        OutputStatus::LiveFullscreen(display) if display.chars().count() > most => {
+            let start: String = display.chars().take(most - 3).collect();
+            format!("LIVE: {start}...")
+        }
+        _ => status.label(),
+    }
+}
+
 /// Renders the top-bar Output Status Pill and the Monitor Picker popover.
 pub fn pill_and_popover(
     ui: &mut egui::Ui,
@@ -195,15 +212,7 @@ pub fn pill_and_popover(
 ) {
     let status = classify(editor, monitors);
     let label = status.label();
-    let compact = if let OutputStatus::LiveFullscreen(display) = &status {
-        if display.chars().count() > 18 {
-            format!("LIVE: {}...", display.chars().take(15).collect::<String>())
-        } else {
-            label.clone()
-        }
-    } else {
-        label.clone()
-    };
+    let compact = pill_words(&status, vp_w);
     let pill_r = interactive_pill(ui, &compact, status.tone())
         .on_hover_text(format!("{label}\n{}", status.hint()));
     hint_on_hover(&mut state.info_hint, &pill_r, status.hint());

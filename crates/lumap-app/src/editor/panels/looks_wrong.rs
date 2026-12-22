@@ -109,125 +109,125 @@ pub fn window(
         .open(&mut open)
         .default_width(width)
         .max_width(width)
-        .default_height(vp.height())
-        .vscroll(true)
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {
-            let show_free = !free_issues.is_empty()
-                && !state.looks_wrong.force_picker
-                && state.looks_wrong.selected.is_none();
-            if show_free {
-                let idx = state.looks_wrong.attempt.min(free_issues.len() - 1);
-                let issue = &free_issues[idx];
-                let fix = LooksWrongFix::Free(issue.fix.clone());
-                let more_free = idx + 1 < free_issues.len();
-                let outcome = diagnosis_card(
-                    ui,
-                    None,
-                    &issue.sentence,
-                    &fix.label(),
-                    true,
-                    Some("Pick what you see"),
-                );
-                if outcome.primary_clicked {
-                    fix_to_apply = Some(fix);
-                }
-                if outcome.did_not_help_clicked {
-                    if more_free {
-                        state.looks_wrong.attempt += 1;
-                    } else {
+            crate::theme::sheet_words(ui, 0.0, |ui| {
+                let show_free = !free_issues.is_empty()
+                    && !state.looks_wrong.force_picker
+                    && state.looks_wrong.selected.is_none();
+                if show_free {
+                    let idx = state.looks_wrong.attempt.min(free_issues.len() - 1);
+                    let issue = &free_issues[idx];
+                    let fix = LooksWrongFix::Free(issue.fix.clone());
+                    let more_free = idx + 1 < free_issues.len();
+                    let outcome = diagnosis_card(
+                        ui,
+                        None,
+                        &issue.sentence,
+                        &fix.label(),
+                        true,
+                        Some("Pick what you see"),
+                    );
+                    if outcome.primary_clicked {
+                        fix_to_apply = Some(fix);
+                    }
+                    if outcome.did_not_help_clicked {
+                        if more_free {
+                            state.looks_wrong.attempt += 1;
+                        } else {
+                            state.looks_wrong.force_picker = true;
+                            state.looks_wrong.attempt = 0;
+                        }
+                    }
+                    if outcome.secondary_clicked {
                         state.looks_wrong.force_picker = true;
                         state.looks_wrong.attempt = 0;
                     }
+                    return;
                 }
-                if outcome.secondary_clicked {
-                    state.looks_wrong.force_picker = true;
-                    state.looks_wrong.attempt = 0;
-                }
-                return;
-            }
 
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Pick what you see")
-                        .family(crate::theme::strong_family())
-                        .color(TEXT),
-                );
-                if !free_issues.is_empty() && ui.small_button("Show quick check").clicked() {
-                    state.looks_wrong.force_picker = false;
-                    state.looks_wrong.selected = None;
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("Pick what you see")
+                            .family(crate::theme::strong_family())
+                            .color(TEXT),
+                    );
+                    if !free_issues.is_empty() && ui.small_button("Show quick check").clicked() {
+                        state.looks_wrong.force_picker = false;
+                        state.looks_wrong.selected = None;
+                        state.looks_wrong.attempt = 0;
+                    }
+                });
+                ui.add_space(4.0);
+
+                if let Some(sym) = draw::six_cards_grid(ui, state.looks_wrong.selected) {
+                    state.looks_wrong.selected = Some(sym);
                     state.looks_wrong.attempt = 0;
+                    maybe_start_matching_check(editor, state, lctx, sym, actions);
+                }
+
+                let Some(sym) = state.looks_wrong.selected else {
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(
+                            "Click the picture that looks closest to your wall; the other drawings stay here if you want to try another.",
+                        )
+                        .weak()
+                        .small(),
+                    );
+                    ui.add_space(4.0);
+                    if ui.button("Close").clicked() {
+                        close_now = true;
+                    }
+                    return;
+                };
+
+                state.want_camera = true;
+                let cam_dev = resolved_camera(editor, lctx.hub);
+                let cam_health = cam_dev.as_deref().map(|d| lctx.hub.health(d));
+                let cam_cmp = live_expectation_comparison(ui, editor, state);
+                let input = DiagInput {
+                    editor,
+                    free_issues: &free_issues,
+                    placed_reports: lctx.placed,
+                    drift: lctx.drift,
+                    moved: lctx.moved,
+                    glare_reports: &state.glare_reports,
+                    camera_device: cam_dev.as_deref(),
+                    camera_health: cam_health.as_ref(),
+                    cam_cmp: cam_cmp.as_ref(),
+                };
+                let candidates = diagnose_symptom(&input, sym);
+                if candidates.is_empty() {
+                    return;
+                }
+                let idx = state.looks_wrong.attempt.min(candidates.len() - 1);
+                let cand = &candidates[idx];
+                let status_note = if lctx.placed_checking {
+                    Some("Checking projector position through the camera...")
+                } else if cam_cmp.is_some() {
+                    Some("Checked against the live camera view.")
+                } else {
+                    None
+                };
+
+                ui.add_space(8.0);
+                let outcome = diagnosis_card(
+                    ui,
+                    status_note,
+                    &cand.sentence,
+                    &cand.fix.label(),
+                    idx + 1 < candidates.len(),
+                    None,
+                );
+                if outcome.primary_clicked {
+                    fix_to_apply = Some(cand.fix.clone());
+                }
+                if outcome.did_not_help_clicked && idx + 1 < candidates.len() {
+                    state.looks_wrong.attempt += 1;
                 }
             });
-            ui.add_space(4.0);
-
-            if let Some(sym) = draw::six_cards_grid(ui, state.looks_wrong.selected) {
-                state.looks_wrong.selected = Some(sym);
-                state.looks_wrong.attempt = 0;
-                maybe_start_matching_check(editor, state, lctx, sym, actions);
-            }
-
-            let Some(sym) = state.looks_wrong.selected else {
-                ui.add_space(6.0);
-                ui.label(
-                    RichText::new(
-                        "Click the picture that looks closest to your wall; the other drawings stay here if you want to try another.",
-                    )
-                    .weak()
-                    .small(),
-                );
-                ui.add_space(4.0);
-                if ui.button("Close").clicked() {
-                    close_now = true;
-                }
-                return;
-            };
-
-            state.want_camera = true;
-            let cam_dev = resolved_camera(editor, lctx.hub);
-            let cam_health = cam_dev.as_deref().map(|d| lctx.hub.health(d));
-            let cam_cmp = live_expectation_comparison(ui, editor, state);
-            let input = DiagInput {
-                editor,
-                free_issues: &free_issues,
-                placed_reports: lctx.placed,
-                drift: lctx.drift,
-                moved: lctx.moved,
-                glare_reports: &state.glare_reports,
-                camera_device: cam_dev.as_deref(),
-                camera_health: cam_health.as_ref(),
-                cam_cmp: cam_cmp.as_ref(),
-            };
-            let candidates = diagnose_symptom(&input, sym);
-            if candidates.is_empty() {
-                return;
-            }
-            let idx = state.looks_wrong.attempt.min(candidates.len() - 1);
-            let cand = &candidates[idx];
-            let status_note = if lctx.placed_checking {
-                Some("Checking projector position through the camera...")
-            } else if cam_cmp.is_some() {
-                Some("Checked against the live camera view.")
-            } else {
-                None
-            };
-
-            ui.add_space(8.0);
-            let outcome = diagnosis_card(
-                ui,
-                status_note,
-                &cand.sentence,
-                &cand.fix.label(),
-                idx + 1 < candidates.len(),
-                None,
-            );
-            if outcome.primary_clicked {
-                fix_to_apply = Some(cand.fix.clone());
-            }
-            if outcome.did_not_help_clicked && idx + 1 < candidates.len() {
-                state.looks_wrong.attempt += 1;
-            }
         });
 
     if !open || close_now {

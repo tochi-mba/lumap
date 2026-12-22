@@ -284,3 +284,60 @@ fn larger_text_can_be_made_smaller_again_on_a_small_laptop() {
     h.run_steps(4);
     in_view(&h, LAPTOP_LARGER_TEXT, "Settings", &["Text size"]);
 }
+
+#[test]
+fn blackout_takes_a_click_at_its_left_edge_in_the_narrowest_bar() {
+    let _settings = settings_guard();
+    for size in [SMALLEST, LAPTOP_LARGER_TEXT] {
+        let mut h = sized(size);
+        for black in [true, false] {
+            let words = if black { "Blackout" } else { END_BLACKOUT };
+            let button = h
+                .query_all_by_label(words)
+                .map(|n| n.rect())
+                .find(|r| r.center().y < 40.0)
+                .unwrap();
+            // What is cut off on the screen takes no click.
+            click_at(&mut h, button.left_center() + egui::vec2(3.0, 0.0));
+            let now = h.state().editor.project.blackout;
+            assert_eq!(now, black, "{words} at {button:?} in {size:?}");
+        }
+    }
+}
+
+#[test]
+fn it_looks_wrong_is_no_taller_than_what_it_says() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.looks_wrong.open_fresh();
+    h.run_steps(4);
+    let window = h
+        .get_by_role_and_label(Role::Window, "It looks wrong")
+        .rect();
+    assert!(window.height() < 800.0, "{window:?} in a window of 900");
+}
+
+#[test]
+fn larger_text_never_asks_for_a_window_wider_than_the_display() {
+    let _settings = settings_guard();
+    let ctx = egui::Context::default();
+    let mut app = app(Editor::new(demo_project(), None));
+    app.settings.text_size = crate::settings::TextSize::Larger;
+    let mut told = Vec::new();
+    for _ in 0..5 {
+        let mut input = egui::RawInput::default();
+        let info = input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
+        info.native_pixels_per_point = Some(2.0);
+        // As eframe does it: in points of the text size of the frame before.
+        info.monitor_size = Some(egui::Vec2::from(LAPTOP) / ctx.zoom_factor());
+        let out = ctx.run_ui(input, |ui| app.size_the_text(ui.ctx()));
+        for command in &out.viewport_output[&egui::ViewportId::ROOT].commands {
+            if let egui::ViewportCommand::MinInnerSize(size) = command {
+                told.push(size.x * ctx.zoom_factor());
+            }
+        }
+    }
+    assert!(!told.is_empty(), "the smallest size is told");
+    assert!(told.iter().all(|w| *w <= LAPTOP[0] + 0.5), "{told:?}");
+    assert!(told.last().unwrap() > &SMALLEST[0], "{told:?}");
+}

@@ -40,7 +40,10 @@ On the right, from the edge inwards:
   hover when it is greyed out.
 
 As the window narrows these last items go, the last-listed first. The command palette, Settings
-and the Co-Pilot stay in **Menu**, which has *Show more tools* too once the bar has no room for it; Undo (`Ctrl+Z`), Redo (`Ctrl+Y`) and Blackout (`B`) keep
+and the Co-Pilot stay in **Menu**, which has *Show more tools* too once the bar has no room for it. In a window under
+760 points wide the workspace tabs scroll sideways when they do not fit, so that **Menu**, **Go live**,
+the output pill and **Blackout** stay whole, and the workspace's *?* is in *Menu > Help* only.
+Undo (`Ctrl+Z`), Redo (`Ctrl+Y`) and Blackout (`B`) keep
 their keys.
 
 Above the canvas, **Wall Sim** opens the [simulated wall](wall-sim.md) (`Ctrl+Shift+M`).

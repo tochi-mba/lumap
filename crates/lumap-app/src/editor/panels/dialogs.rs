@@ -261,7 +261,7 @@ pub fn dialogs(
         let mut close = false;
         let vp = ctx.content_rect();
         let max_w = (vp.width() - 48.0).clamp(280.0, 420.0);
-        let max_scroll_h = (vp.height() - 180.0).clamp(160.0, 420.0);
+        let max_scroll_h = (vp.height() - 180.0).clamp(80.0, 420.0);
         let mut submit_mapping = false;
         let modal = egui::Modal::new(egui::Id::unique("lumap-save-mapping"))
             .frame(crate::theme::modal_frame())

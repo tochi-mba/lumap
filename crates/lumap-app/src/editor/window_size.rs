@@ -113,27 +113,19 @@ pub fn fit(cc: &eframe::CreationContext<'_>, last: Option<WindowSize>) {
 }
 
 /// Watches the window's size, to remember the one it was last given.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct SizeWatch {
     /// The size it has now, and since when.
     now: Option<(WindowSize, Instant)>,
     /// The text size the windows were last given.
     text: TextSize,
-    /// The smallest size the window was last given, in points of its display.
+    /// How much larger the text was in the last frame.
+    zoom: f32,
+    /// The smallest size the window was last given, in pixels.
     least: [u32; 2],
 }
 
-impl Default for SizeWatch {
-    fn default() -> Self {
-        Self {
-            now: None,
-            text: TextSize::default(),
-            least: whole(SMALLEST.map(f64::from)),
-        }
-    }
-}
-
-/// A size in whole points.
+/// A size in whole pixels.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a window's size
 fn whole(size: [f64; 2]) -> [u32; 2] {
     size.map(|s| s.round() as u32)
@@ -191,13 +183,20 @@ impl LumapApp {
             self.window_size.text = size;
             ctx.set_zoom_factor(size.zoom());
         }
-        // The new text size counts from the next frame on, and only then can the size be told.
-        let zoom = f64::from(ctx.zoom_factor());
+        // The new text size counts from the next frame on, and the display's size in points
+        // follows a frame after that: told sooner, the window could be made wider than it.
+        let zoom = ctx.zoom_factor();
+        if (self.window_size.zoom - zoom).abs() > f32::EPSILON {
+            self.window_size.zoom = zoom;
+            ctx.request_repaint();
+            return;
+        }
         let display = ctx.input(|i| i.viewport().monitor_size);
         let least = display.map_or(SMALLEST.map(f64::from), |d| {
-            smallest([d.x, d.y].map(f64::from), zoom)
+            smallest([d.x, d.y].map(f64::from), f64::from(zoom))
         });
-        let now = whole(least.map(|side| side * zoom));
+        // In pixels, which are other ones on a display scaled otherwise.
+        let now = whole(least.map(|side| side * f64::from(ctx.pixels_per_point())));
         if self.window_size.least != now {
             self.window_size.least = now;
             let [width, height] = least.map(|side| side as f32);

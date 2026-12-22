@@ -170,40 +170,22 @@ pub fn top_bar(
                     );
                     ui.add_space(4.0);
                 }
-                for ws in Workspace::ALL {
-                    let current = state.workspace == ws;
-                    let done = ws.done(readiness);
-                    let extra = if done {
-                        format!(
-                            "Press {} or Ctrl+{} to open {}. Set up.",
-                            ws.number(),
-                            ws.number(),
-                            ws.label()
-                        )
-                    } else {
-                        format!(
-                            "Press {} or Ctrl+{} to open {}.",
-                            ws.number(),
-                            ws.number(),
-                            ws.label()
-                        )
-                    };
-                    let r = super::with_term_extra(
-                        crate::theme::workspace_tab(ui, ws.label(), current, done),
-                        ws.label(),
-                        &extra,
+                if vp_w >= crate::theme::TIGHT_BAR {
+                    workspace_tabs(ui, state, readiness);
+                    super::dialogs::help_topics::workspace_help_button(
+                        ui,
+                        state.workspace,
+                        editor.show_mode,
+                        !editor.open_outputs.is_empty(),
                     );
-                    hint_on_hover(&mut state.info_hint, &r, ws.hint());
-                    if r.clicked() {
-                        state.workspace = ws;
-                    }
+                } else {
+                    // The tabs give way to the live buttons, and scroll. Help is in the Menu.
+                    let room = ui.available_width() - live_room(ui, vp_w, editor, monitors);
+                    egui::ScrollArea::horizontal()
+                        .id_salt("lumap-top-tabs")
+                        .max_width(room.max(64.0))
+                        .show(ui, |ui| workspace_tabs(ui, state, readiness));
                 }
-                super::dialogs::help_topics::workspace_help_button(
-                    ui,
-                    state.workspace,
-                    editor.show_mode,
-                    !editor.open_outputs.is_empty(),
-                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // The controls fill from the right towards the tabs. Nothing they draw
                     // may reach past their own strip onto a tab, whatever the window's width.
@@ -222,6 +204,52 @@ pub fn top_bar(
                 });
             });
         });
+}
+
+/// The five workspace tabs.
+fn workspace_tabs(ui: &mut egui::Ui, state: &mut PanelState, readiness: &Readiness) {
+    for ws in Workspace::ALL {
+        let current = state.workspace == ws;
+        let done = ws.done(readiness);
+        let extra = if done {
+            format!(
+                "Press {} or Ctrl+{} to open {}. Set up.",
+                ws.number(),
+                ws.number(),
+                ws.label()
+            )
+        } else {
+            format!(
+                "Press {} or Ctrl+{} to open {}.",
+                ws.number(),
+                ws.number(),
+                ws.label()
+            )
+        };
+        let r = super::with_term_extra(
+            crate::theme::workspace_tab(ui, ws.label(), current, done),
+            ws.label(),
+            &extra,
+        );
+        hint_on_hover(&mut state.info_hint, &r, ws.hint());
+        if r.clicked() {
+            state.workspace = ws;
+        }
+    }
+}
+
+/// What a narrow bar keeps whole beside its tabs: the Menu, Go live, what is on the wall, and
+/// Blackout.
+fn live_room(ui: &egui::Ui, vp_w: f32, editor: &Editor, monitors: &[MonitorInfo]) -> f32 {
+    let blackout = if editor.project.blackout {
+        END_BLACKOUT
+    } else {
+        "Blackout"
+    };
+    let status = super::output_pill::classify(editor, monitors);
+    let pill = super::output_pill::pill_words(&status, vp_w);
+    let labels = ["Menu", "Go live", blackout, pill.as_str()];
+    labels.iter().map(|label| button_room(ui, label)).sum()
 }
 
 /// The width a button with this label takes in the bar, with the gap to the next item.
