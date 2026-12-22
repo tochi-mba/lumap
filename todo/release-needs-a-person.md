@@ -18,7 +18,8 @@ What is left:
 1. The owner's, in the repository's settings (steps in owner-decisions-2026-12-22): make the
    `release` environment with the owner as required reviewer. Then watch one release wait for
    approval, and check the updater finds it and its `.sha256`.
-2. A second agent, who did not write it, reads the workflow change.
+2. The owner deletes the seven old runs that could still publish by themselves (listed in
+   owner-decisions-2026-12-22).
 3. Still to write, for the owner to read: a `CODEOWNERS` file for `.github/`, `installer/`,
    `deny.toml`, `Cargo.*`, `CLAUDE.md`, `.claude/` (the owner then turns on code owner review in
    branch protection).

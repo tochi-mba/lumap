@@ -448,7 +448,13 @@ jobs:
             echo "::error::The version typed in is not the one in Cargo.toml ($version). Nothing was published."
             exit 1
           fi
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+          # `gh release create` works on a draft until every file is up, so a run that dies half way
+          # leaves a draft that only people who can write here see.
+          if draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null); then
+            if [ "$draft" = "true" ]; then
+              echo "::error::$tag is on the Releases page as a draft, not public. If a release run that stopped half way left it, delete the draft there and start the release again."
+              exit 1
+            fi
             echo "::error::$tag is already released; bump the version in Cargo.toml to publish again."
             exit 1
           fi

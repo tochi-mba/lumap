@@ -161,7 +161,8 @@ both, and that it is yours to give.
 3. Put the new version in `site/index.html`, then run `cargo xtask docs` and commit what it writes.
    `cargo xtask check-site-docs` fails until the site names the version of `Cargo.toml` and the
    What's new page exists.
-4. Merge to `main`. That publishes nothing. Do not push a `vX.Y.Z` tag by hand: the release makes
+4. Merge to `main`. That publishes no release, but the website goes live at once and names the new
+   version while its download button still gives the older one, so do step 5 soon. Do not push a `vX.Y.Z` tag by hand: the release makes
    it, and refuses a tag that is already there.
 5. When the owner wants the release out: on GitHub, **Actions** > **Build lumap** > **Run
    workflow**, branch `main`, type the version exactly as `Cargo.toml` has it (`0.17.0`, no `v`),
@@ -172,6 +173,11 @@ both, and that it is yours to give.
    deployments**, tick `release`, **Approve and deploy**. It publishes the GitHub Release
    `vX.Y.Z` with the installer, the portable zip and a `.sha256` for each, which the updater needs.
    A wrong version, or one that is already released, stops there and publishes nothing.
+   A run that dies while it uploads can leave a draft release that visitors do not see: delete the
+   draft on the Releases page, then do step 5 again.
+
+Never re-run a run on `main` from before the merge that brought in these steps: a re-run uses the
+workflow file of its own commit, and those published by themselves when they went green.
 
 The waiting in step 6 is a setting, not something the workflow can enforce: under **Settings** >
 **Environments** > `release`, the owner has to be a required reviewer. Without that GitHub makes

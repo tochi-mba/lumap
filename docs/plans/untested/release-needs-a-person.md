@@ -22,7 +22,9 @@ the typed version is the only guard.
 
 ## Tests written (name, and the exact command that runs them)
 
-No test file. What was run, 2026-12-22:
+`tests/site/test_release_publish.py`, added by the second reading. CI's Website job and `cargo xtask
+ci` run it with the rest of that folder: `python3 -m unittest discover -s tests/site -p "test_*.py"`.
+What the writer ran before it existed, 2026-12-22:
 
 - `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"`, and the same for
   `release.yml`: both load. `actionlint` is not installed here, so it was not run.
@@ -83,3 +85,88 @@ Nothing on the wall. On the show computer: an older installed lumap finds 0.17.0
 The owner's settings, the second reading, `CODEOWNERS`, and build split from publish in
 `release.yml` and `pages.yml`. No page of `docs/nav.json` changed, so the generated site pages
 need nothing for this.
+
+## Second reading 2026-12-22
+
+By an agent that did not write the change. Nothing ran on GitHub; no release, run or setting was
+touched.
+
+### Looked up in GitHub's documentation
+
+- `inputs` exists only in a run started by hand or a reusable workflow, and a property that does not
+  exist is an empty string. `inputs` is allowed in the top-level `concurrency`. So on a push, a pull
+  request and the merge queue the group is the old one and `cancel-in-progress` is true, as before.
+  The page does not show this exact case; it follows from those three sentences.
+  <https://docs.github.com/en/actions/reference/workflows-and-actions/contexts>,
+  <https://docs.github.com/en/actions/reference/workflows-and-actions/expressions>
+- `github.event.repository.fork`: GitHub's page for the `workflow_dispatch` event lists only
+  `inputs`, `ref` and `workflow`, not `repository`. The example payload kept by octokit has
+  `repository.fork: false`. Were it missing, the job would still run here, and a fork would only not
+  be stopped from releasing to itself.
+  <https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_dispatch>,
+  <https://github.com/octokit/webhooks/blob/main/payload-examples/api.github.com/workflow_dispatch/payload.json>
+- A missing environment is created by the run, and "will not have any protection rules or secrets
+  configured". As the writer said.
+  <https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments>
+
+No assumption was wrong, so the workflow's conditions stay as written.
+
+### Every way the publish job could run without a person typing the version
+
+- Push, merge, pull request, merge queue: stopped by the `if:`. A schedule, a tag and
+  `workflow_call` are not in the file's `on:`.
+- A program: anybody or anything with write access, an agent included, can start the run through
+  the API and send the version. Only the environment's reviewer stands in the way, and a program
+  that holds the owner's own sign-in may be able to approve that too.
+- Somebody with write access can change a workflow on a branch of their own; nothing here stops
+  that.
+- A re-run of a release run keeps the version typed the first time. It asks the reviewer again and
+  is refused if the release or the tag exists.
+- **A re-run of an old run on main is not covered.** It uses the old commit's workflow file, which
+  has no typed version and no environment, and GitHub allows it for 30 days
+  (<https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs>).
+  What still protects: it must go green, and the old script stops when that version already has a
+  release. All old runs that are green now are for released versions or are past the 30 days. Seven
+  that are not green are for versions never released: 0.16.0 (runs 50656650101, 50541511603,
+  50537749519, 50534076662, 50525118341, 50411812256) and 0.11.0 (49127781261). The old script also
+  passes `--latest`, so one going green after 0.17.0 is out would put the older version on the
+  website's button. The cure is the owner's: delete those seven runs. The last can be re-run until
+  about 2027-01-19.
+- Until this change is on main, a green push to main still publishes 0.16.0 by itself.
+
+### Half a release
+
+`gh release create` with files makes a draft, uploads, then publishes
+(<https://cli.github.com/manual/gh_release_create>). If an upload fails, gh's source shows it trying
+to delete the draft; if the machine dies, the draft can stay. GitHub's latest release is never a
+draft (<https://docs.github.com/en/rest/releases/releases>), so the website and the updater keep
+giving the older version. The new run was refused with "already released", which was not true of a
+draft. It now says that it is a draft and to delete it and start again. It does not delete it by
+itself: a person may have written it.
+
+### What a visitor gets between the merge and the release
+
+The page's What's new card and the docs name the new version. The button says "Download for
+Windows"; `site/app.js` asks GitHub for the latest release, so the button gives the older installer
+and the line under it says the older version and its size (without scripts, the fixed link gives the
+same older installer and no version is shown). Nothing is broken, but the page describes things the
+download does not have. That is so today: main says 0.16.0 and the newest release is 0.15.0.
+CONTRIBUTING now says to release soon after the merge.
+
+### Checked and left as it was
+
+`needs`, `permissions` (only `contents: write`, only on this job), the uploaded files and both
+`.sha256` files are unchanged. The typed value reaches the shell only as `$ASKED`, quoted; the
+publish script has no `${{ }}` in it. The other `${{ }}` in `run:` lines are the version from
+Cargo.toml, a matrix value and the run's number, none of them typed. Both files load as YAML, and
+actionlint 1.7.12 with shellcheck finds nothing in either.
+
+Release runs share one group: GitHub keeps one waiting behind the one that runs, so a third started
+meanwhile replaces the second, which had not begun to publish.
+
+### For the lane
+
+No Rust changed, so nothing can fail to compile. Run
+`python3 -m unittest discover -s tests/site -p "test_*.py"` first (32 passed here on Linux). Most
+likely to surprise: the first real release run (does it wait for approval), `gh release view
+--json isDraft` seeing a draft with the job's token, and `git ls-remote` without credentials.
