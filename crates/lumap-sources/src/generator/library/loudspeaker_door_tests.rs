@@ -166,8 +166,8 @@ fn no_place_changes_by_a_tenth_of_full_light_whatever_the_music_does() {
 
 #[test]
 fn a_beat_is_an_eased_swell_and_never_a_step() {
-    // The fastest beats the pulse gives, three a second, at 60 frames a second: what is left of
-    // a beat jumps to 1 on each, and the swell goes on from rest.
+    // Three beats a second at 60 frames a second: what is left of a beat jumps to 1 on each,
+    // and the swell goes on from rest.
     let mut before = 0.0;
     let mut furthest = 0.0_f64;
     for i in 0..120_u32 {
@@ -180,6 +180,10 @@ fn a_beat_is_an_eased_swell_and_never_a_step() {
     }
     assert!(furthest > 0.99, "it does come out: {furthest}");
     assert_eq!(swell(0.0), 0.0, "no beat, no push");
+    // The outside music's ear, hurrying 180 beats a minute by its most (18 %), beats a little
+    // sooner than that: next to nothing is cut off.
+    let hurried = swell((-1.0_f64 / 3.0 / 1.18 / BEAT_TAU).exp());
+    assert!(hurried < 0.05, "cut off at {hurried}");
     // So the picture is the same just before a beat and on it, and the bare level, which
     // jumps with every sound, moves nothing.
     for (w, h) in SHAPES {

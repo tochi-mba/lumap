@@ -76,7 +76,7 @@ Changed: `cargo nextest run -p lumap-core looks project::tests`.
 
 - Library, Looks, Party: the tile reads as a speaker at 96 px, and has the music badge.
 - On a door, a shelf front and a square: three, two and one speaker, round, whole.
-- With a song: the big cone follows the bass, the small ones the level, the ribbons lift. Without:
+- With a song: the big cone moves with the bass and the beat, the small ones less, the ribbons lift. Without:
   a lamp, and a small jump every two and a half minutes or so.
 - Does the pushed cone look pushed out, or only differently lit? That is the whole look.
 - Frame time in a release build at 960x540.
@@ -162,3 +162,36 @@ What is left:
   The `&dyn Fn` casts read as sound.
 
 Verdict: ready for the proving lane, once a third agent has read `swell`, `travel` and the two new tests.
+
+## Third reading
+
+Read, not built or run: the second reader's commit (8a163d4) against the source, and nothing else
+of the change again. The numbers below come from a few lines of arithmetic outside the repository.
+
+- **`swell`.** The time since the beat comes from `beat_hit` alone, as `-0.15 ln(hit)`, never from
+  `beat_phase`. Every place that fills `beat_hit` (`PulseFollower::hear`, its branch above 180 beats
+  a minute, `LiveEar::snapshot`) lets it fall with the same 0.15 s, so the seconds are right at any
+  tempo and with none known. It is 0 at hit 1, 1 at 0.1 s, 0 from 0.3 s and at hit 0, and smooth
+  between. The most it moves in one frame of 60 a second is 0.24 (the test allows 0.3).
+- **No raw path.** `env` and `beat_phase` reach no pixel; `beat_hit` only through `swell`.
+- **The dial.** 0.6 of 0 to 1 is in range, its label is ASCII, its place in the list is that of `ALL`.
+  `render` and `render_dialled` at the default both draw at `f64::from(0.6_f32)`: the same frame.
+- **The two new tests.** With raw `beat_hit` back in `cabinet`, the frame on the beat and the one a
+  third of a second on both differ from rest, so the first fails; with `env` back, its loud moment
+  fails. A dial that is ignored fails the second.
+- **The gap between beats: the second reading was wrong in part.** `BEAT_GAP_LEAST` holds for lumap's
+  own players, a listened song and the outside level meter (all through `PulseFollower::hear`), and
+  for `LiveEar` above 180 beats a minute. At 180 or less `follow_with_live` passes `LiveEar`'s
+  `beat_hit` on ungated. Its clock may hurry by 18 % (0.28 s between beats at 180), and where it
+  snaps to a new tempo a beat may follow another at any distance. A cone caught on its way then
+  drops to rest in one frame. A song joined or moved to in the middle of a beat starts a swell
+  part way, too. No flash comes of it: by the constants no place changes by more than about 0.091
+  of full light over the whole range, whatever the timing.
+- Fixed: the comment on `OUT` and `BACK` that promised the gap, the test's comment that did, one
+  more assert (what a hurried beat cuts off is under 0.05), and the line above on what to look for
+  with a song, which still had the small cones follow the level.
+
+What is left: the ungated beat is `pulse.rs`'s to mend, for every look that rises with
+`beat_hit`, and is not mended here. The pixel test is close to its limit (0.091 of 0.1).
+
+Verdict: ready for the proving lane.

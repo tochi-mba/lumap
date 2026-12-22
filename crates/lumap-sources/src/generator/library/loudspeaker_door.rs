@@ -69,8 +69,10 @@ const JOLT_EVERY: f64 = 150.0;
 
 /// How fast `AudioPulse::beat_hit` dies away, in seconds: as every ear that fills it does.
 const BEAT_TAU: f64 = 0.15;
-/// When a thump is furthest out and when it is back at rest, in seconds after its beat. The
-/// pulse never gives two beats within a third of a second, so each starts from rest.
+/// When a thump is furthest out and when it is back at rest, in seconds after its beat. Beats
+/// are as a rule a third of a second apart or more, so each starts from rest. Music heard from
+/// outside lumap can bring one sooner (`LiveEar`, finding its place in the song): the cone then
+/// drops to rest at once, still by less than a flash, as nothing here relies on the gap for that.
 const OUT: f64 = 0.1;
 const BACK: f64 = 0.3;
 
