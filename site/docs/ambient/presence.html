@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
+            <li><a href="first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="room-switch.html">The ambient scene</a></li>
+            <li><a href="room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="atmospheres.html">Atmospheres</a></li>
             <li><a href="pieces.html">Pieces and the room canvas</a></li>
             <li><a href="day-parts.html">Parts of the day</a></li>
+            <li><a href="last-light.html">Last Light and the night</a></li>
             <li><a href="sound.html">Ambient sound</a></li>
             <li><a href="notifications.html">Notifications on the wall</a></li>
+            <li><a href="notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="room-lamp.html">The room lamp</a></li>
             <li><a href="controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="automations.html">Automations</a></li>
+            <li><a href="automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="smart-home.html">Connect your smart home</a></li>
             <li><a href="presence.html" aria-current="page">Presence and the manual override</a></li>
+            <li><a href="position-check.html">If the projector is knocked</a></li>
             <li><a href="after-a-restart.html">Keep the room running</a></li>
             <li><a href="power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -183,129 +194,125 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#presence">Presence</a></li>
+          <li class="level-3"><a href="#what-the-badge-says">What the badge says</a></li>
+          <li class="level-3"><a href="#when-the-camera-drops-out">When the camera drops out</a></li>
           <li class="level-3"><a href="#empty-room-rules">Empty-room rules</a></li>
           <li class="level-3"><a href="#when-somebody-stands-in-front-of-the-projector">When somebody stands in front of the projector</a></li>
           <li class="level-2"><a href="#the-manual-override">The manual override</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
           <li class="level-2"><a href="#addresses">Addresses</a></li>
+          <li class="level-2"><a href="#related">Related</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Presence and the manual override</li></ol></nav>
 <h1 id="presence-and-the-manual-override">Presence and the manual override</h1>
 <p>The room notices when somebody is there, and you can overrule it.</p>
-<p>The <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> can follow who is in the room, the way a smart home's motion sensor runs its
-lights, and it never fights a person who changes the room by hand.</p>
+<p><strong>Presence</strong> dims the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> in an empty room and brings it back when you walk in, like a light with a
+motion sensor. It never fights a person: when you change the room by hand, it waits.</p>
 <h2 id="presence">Presence <a class="heading-link" href="#presence" aria-label="Link to: Presence"><span aria-hidden="true">#</span></a></h2>
-<p>On the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> card, under the room switch, tick <em>Wake on camera motion</em>. lumap watches the
-camera it already has open (the one on <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s <strong>Camera</strong> card; it never opens a second stream) for motion over
-the whole picture, and the badge beside the switch says what it decided:</p>
+<p><strong>Before you start:</strong> you need an <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> and a <a href="../rig/camera.html">camera</a> that sees the
+room. Presence uses the camera you already have. It looks for movement, and nothing leaves this computer.</p>
+<ol>
+<li>In the <strong>Ambient</strong> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, under <strong>Room behaviors</strong>, turn on <em>Wake on camera motion</em>.</li>
+<li>On the room's switch, choose <em>Auto Between Shows</em>. <em>On Now</em> and <em>Off</em> are choices by hand, and presence
+does not change those.</li>
+<li>Walk through the room. The badge beside <em>Wake on camera motion</em> should read <em>Presence: Active</em>, and
+<strong>I see someone</strong> comes up.</li>
+<li>If it misses you, pick <strong>More sensitive</strong>. If it wakes for nothing, pick the less sensitive choice beside it.</li>
+</ol>
+<h3 id="what-the-badge-says">What the badge says <a class="heading-link" href="#what-the-badge-says" aria-label="Link to: What the badge says"><span aria-hidden="true">#</span></a></h3>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What the badge says"><table class="api-table">
+<thead><tr><th scope="col">Badge</th><th scope="col">What it means</th><th scope="col">What the wall does</th></tr></thead>
+<tbody>
+<tr><td><em>Presence: Active</em></td><td>Somebody is there</td><td>As bright as you set it</td></tr>
+<tr><td><em>Presence: Greeting</em></td><td>Somebody just walked in</td><td>Straight to full, and then it settles</td></tr>
+<tr><td><em>Presence: Resting</em></td><td>Nobody has moved for 3 minutes</td><td>Only the clocks stay, dim. With no clock, everything stays as a dim glow. Sounds stop</td></tr>
+<tr><td><em>Presence: Dark</em></td><td>Nobody for 15 minutes</td><td>The pieces are off, but for a faint glow so that the camera can still see</td></tr>
+<tr><td><em>Presence: Cannot see</em></td><td>The camera's picture is too dark to tell</td><td>It stays as it was</td></tr>
+<tr><td><em>Presence: Manual only</em></td><td>There is no camera picture</td><td>As bright as you set it. You run the room by hand</td></tr>
+</tbody></table></div>
+<p>A hand the camera follows, a controller in use and a touch on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> count as somebody too.</p>
+<p><em>Presence fine tuning</em> has the times and levels: <em>Rest after quiet</em>, <em>Dark after quiet</em>, <em>Resting brightness</em>,
+<em>Greeting pulse</em> and more.</p>
+<h3 id="when-the-camera-drops-out">When the camera drops out <a class="heading-link" href="#when-the-camera-drops-out" aria-label="Link to: When the camera drops out"><span aria-hidden="true">#</span></a></h3>
+<p>A gap in the camera's pictures is never somebody coming or going.</p>
 <ul>
-<li><strong>Presence: Active</strong>: somebody is there; the scene is as bright as it is set.</li>
-<li><strong>Presence: Greeting</strong>: somebody just walked into a resting or dark room. The scene comes
-straight up to full for the <em>Greeting pulse</em> and then settles, so the room answers at once.</li>
-<li><strong>Presence: Resting</strong>: nobody has moved for <em>Rest after quiet</em>. Only the clocks stay, at
-<em>Resting brightness</em> (a scene with no clock rests as a dim glow of everything). Its sounds
-go quiet with it.</li>
-<li><strong>Presence: Dark</strong>: nobody for <em>Dark after quiet</em>. The pieces go black (the show under them
-stays away) to save the lamp, and the <a class="term" data-term="room-lamp" href="room-lamp.html">room lamp</a> follows, keeping a faint floor glow (6%) so the
-camera can still see whoever walks in.</li>
-<li><strong>Presence: Cannot see</strong>: the camera view is too dark or unavailable to judge presence. The
-room holds its last state instead of going dark by mistake.</li>
-<li><strong>Presence: Manual only</strong>: there is no fresh camera picture (none is set up, it would not
-open, or its pictures stopped coming for three seconds, as a phone webcam's do). With no
-camera at all, presence decides nothing: the scene stays as bright as it is set and the room
-is run by hand. Pictures that stop after presence has had some are a gap, below.</li>
+<li><strong>At first:</strong> the room stays as it was, and the quiet time stands still.</li>
+<li><strong>After 30 seconds:</strong> the scene is drawn as bright as you set it, so that a lost camera never leaves you in
+the dark.</li>
+<li><strong>When the pictures come back:</strong> lumap waits three seconds before it reads them, because a camera that is
+finding its <a class="term" data-term="exposure" href="../rig/action-camera.html">exposure</a> shows movement nobody made.</li>
 </ul>
-<p>When a scan is on the wall, presence subtracts lumap's own projected picture before looking for
-people, and estimates the <a class="term" data-term="phone-camera" href="../rig/phone-camera.html">phone camera</a>'s <a class="term" data-term="exposure" href="../rig/action-camera.html">exposure</a> per frame, so a moving look or blinking clock
-never wakes an empty room. An active hand, controller, or <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> tap also shows <strong>I see
-someone</strong> beside the badge and keeps the room awake. Pick <strong>Less sensitive</strong>, <strong>Normal</strong>, or
-<strong>More sensitive</strong> directly on the card, or open <em>Presence fine tuning</em> for the individual timings and
-thresholds.</p>
-<p>A scan or a position check needs the camera for itself. Presence then holds still: the quiet time
-goes on from where it was once the camera looks at the room again.</p>
-<p>A gap in the camera's pictures (a phone webcam that <a class="term" data-term="lag" href="../rig/several-cameras.html">lags</a> or freezes, a network camera that
-reconnects) is never somebody arriving or leaving. While the pictures are away the room is
-unknown: presence holds what it last knew, and neither the quiet time nor the empty minutes
-count on. The first three seconds of pictures after a gap are not read, because a camera finding
-its exposure shows motion nobody made. After that somebody who came in meanwhile wakes the room
-as usual, once they have been seen for <em>Wake after motion for</em>. If the pictures stay away for
-30 seconds the scene is drawn as bright as it is set, so a room is never left dark by a camera
-that has gone, but presence still holds its state and the rules hear nothing until the camera is
-back.</p>
-<p>lumap waits a moment before it believes a change, so a flicker never wakes a dark room and someone
-sitting still is not dimmed on: waking needs motion over <em>Wake threshold</em> that lasts <em>Wake after
-motion for</em>; once awake, motion over the lower <em>Stay threshold</em> keeps the room awake.
-<em>Presence fade</em> is how long each change takes.</p>
-<p>Presence decides what <em><a class="term" data-term="auto-between-shows" href="room-switch.html#the-switch">Auto Between Shows</a></em> does as people come and go. <em>On Now</em> and <em>Off</em> are
-choices by hand (below), and a running show always has the wall.</p>
+<p>A scan or a position check borrows the camera. Presence waits, and goes on from where it was.</p>
 <h3 id="empty-room-rules">Empty-room rules <a class="heading-link" href="#empty-room-rules" aria-label="Link to: Empty-room rules"><span aria-hidden="true">#</span></a></h3>
-<p>While presence sees the room, every whole minute nobody is seen sends <em>Room empty</em> to the
-rules, so a rule <em>Room empty 60 min</em> fires once per empty spell, an hour after the last
-person left (and again only after someone has come and gone).</p>
+<p>A rule can wait for <em>Room empty</em> for some minutes, or for <em>Someone comes in</em>. A rule for <em>Room empty 60 min</em> runs
+once, an hour after the last person left, and again only after somebody has come and gone. See <a class="term" data-term="automation" href="automations.html#triggers">Automations</a>.</p>
 <h3 id="when-somebody-stands-in-front-of-the-projector">When somebody stands in front of the projector <a class="heading-link" href="#when-somebody-stands-in-front-of-the-projector" aria-label="Link to: When somebody stands in front of the projector"><span aria-hidden="true">#</span></a></h3>
-<p>Presence never turns the projector's light off a person. A second camera can: see <a href="../rig/beam-dimming.html">When somebody
-stands in the beam</a>.</p>
+<p>Presence never turns the projector's light off a person. A second camera can: see
+<a href="../rig/beam-dimming.html">When somebody stands in the beam</a>.</p>
 <h2 id="the-manual-override">The manual override <a class="heading-link" href="#the-manual-override" aria-label="Link to: The manual override"><span aria-hidden="true">#</span></a></h2>
-<p>These are the room changed by hand: <em><a class="term" data-term="on-now" href="room-switch.html#the-switch">On Now</a></em> or <em>Off</em> on the room switch, <em>Ambient
-brightness</em>, an <a class="term" data-term="atmosphere" href="atmospheres.html">Atmosphere</a>, a piece's opacity or visibility from a controller, and the
-phone remote's <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> button. Each starts a manual override (only when something
-automatic watches the scene: presence, pieces with hours of the day, or a rule with an ambient
-action). While it holds, the line under the switch shows <em>Manual override active</em> and
-<em>Yours until Evening</em> (naming whichever part of the day comes next), along with three choices
-for when it ends:</p>
+<p>When you change the room yourself, your change wins for a while. That is a <strong>manual override</strong>. It starts when
+you press <em><a class="term" data-term="on-now" href="room-switch.html#the-switch">On Now</a></em> or <em>Off</em>, move the scene's brightness, choose an <a class="term" data-term="atmosphere" href="atmospheres.html">atmosphere</a>, or change a piece from a
+controller or the phone. It happens only if something automatic is watching: presence, a piece with hours, or a
+rule that changes the scene.</p>
+<p>You should see <em>Manual override active</em> under the switch, with <em>Yours until Evening</em> or whichever part
+of the day comes next. Choose how it ends:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The manual override"><table class="api-table">
+<thead><tr><th scope="col">Choice</th><th scope="col">It ends</th></tr></thead>
+<tbody>
+<tr><td><em>Until Evening</em> (or the next part of the day)</td><td>When the scene next changes. If that is under 30 minutes away, it waits for the one after</td></tr>
+<tr><td><em>For 2 hours</em></td><td>After two hours</td></tr>
+<tr><td><em>Until I say</em></td><td>When you press <strong>Resume Auto</strong></td></tr>
+</tbody></table></div>
+<p>All three also end when presence has seen an empty room for 10 minutes. <em>Override ends after empty</em>, in
+<em>Presence fine tuning</em>, sets how long, and 0 turns that off.</p>
+<p><strong>Resume Auto</strong> ends it at once. It puts the brightness back and sets the switch to <em><a class="term" data-term="auto-between-shows" href="room-switch.html#the-switch">Auto Between Shows</a></em>.</p>
+<p>While it holds, presence does not dim the room and rules may not change the scene. If you only moved the
+brightness, the day goes on: at dusk the evening's pieces still come. It lasts through a restart of lumap,
+unless its time ran out meanwhile.</p>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><em>Until Evening</em> (the default): ends by itself at the next part of the day where the scene
-changes (or the next part of the day for an all-day scene). If that next change is under
-30 minutes away, it holds until the part after instead.</li>
-<li><em>For 2 hours</em>: holds the change for two hours, then returns to <em><a class="term" data-term="auto-between-shows" href="room-switch.html#the-switch">Auto Between Shows</a></em>.</li>
-<li><em>Until I say</em>: keeps the override until you release it or the room is empty.</li>
+<li><strong>The badge says Manual only:</strong> no camera picture. Pick a camera in <strong><a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a></strong>, or see
+<a href="../reference/troubleshooting.html#starting-the-camera-never-ends">&quot;Starting the camera&quot; never ends</a>.</li>
+<li><strong>The badge says Cannot see:</strong> the room is too dark for the camera. Leave a small light on, or raise
+<em>Resting brightness</em>.</li>
+<li><strong>The room goes dim while you sit still:</strong> make <em>Rest after quiet</em> longer, or pick <strong>More sensitive</strong>.</li>
+<li><strong>The room does nothing by itself:</strong> look for <em>Manual override active</em>, and press <strong><a class="term" data-term="manual-override" href="#the-manual-override">Resume Auto</a></strong>.</li>
 </ul>
-<p>While an override holds:</p>
-<ul>
-<li>presence stops dimming, resting or darkening (it keeps watching underneath);</li>
-<li>rules may not change the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> (their attempts are refused and logged);</li>
-<li>the room clock never freezes: a bare touch of <em>Ambient brightness</em> changes only the
-brightness and lets the day's pieces keep moving (so dimming the wall at noon never skips
-the evening), whereas <em>On Now</em>, an atmosphere, or a piece edit pins the pieces chosen at
-that moment while the clock keeps running underneath.</li>
-</ul>
-<p>It ends early with <strong>Resume Auto</strong> (beside the line, on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s Room tab, which also
-shows the line and what presence sees, <code>/ambient/resume</code>, or the switch set back to
-<em>Auto Between Shows</em>), which also restores any brightness held by hand and puts the switch back
-on <em>Auto Between Shows</em>; or by itself once presence has seen an empty room for <em>Override ends
-after empty</em> (0 skips empty-room early end). The active override and its end choice are kept
-across restarts in <code>ambient-override.toml</code> beside <code>ambient-room.toml</code>, so relaunching lumap
-does not undo it (and if its end time passed while lumap was closed, <a class="term" data-term="automation" href="automations.html">automation</a> resumes on
-launch).</p>
 <h2 id="addresses">Addresses <a class="heading-link" href="#addresses" aria-label="Link to: Addresses"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Addresses"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">Value</th></tr></thead>
 <tbody>
 <tr><td><code>/ambient/presence/enabled</code></td><td>on or off</td></tr>
-<tr><td><code>/ambient/presence/motion_threshold</code>, <code>stay_threshold</code></td><td>0 to 0.5 (wake and stay thresholds)</td></tr>
-<tr><td><code>/ambient/presence/wake_secs</code></td><td>seconds of motion before waking</td></tr>
+<tr><td><code>/ambient/presence/motion_threshold</code>, <code>stay_threshold</code></td><td>0 to 0.5: the movement that wakes the room, and that keeps it awake</td></tr>
+<tr><td><code>/ambient/presence/wake_secs</code></td><td>seconds of movement before it wakes</td></tr>
 <tr><td><code>/ambient/presence/rest_after_secs</code>, <code>dark_after_secs</code></td><td>seconds of quiet</td></tr>
 <tr><td><code>/ambient/presence/rest_level</code></td><td>resting brightness, 0.05 to 0.9</td></tr>
 <tr><td><code>/ambient/presence/fade_secs</code>, <code>greet_secs</code></td><td>seconds</td></tr>
 <tr><td><code>/ambient/presence/override_expiry_secs</code></td><td>seconds of empty room; 0 never</td></tr>
 <tr><td><code>/ambient/resume</code></td><td><a class="term" data-term="manual-override" href="#the-manual-override">Resume Auto</a> (a 0 is ignored)</td></tr>
-<tr><td><code>/ambient/override</code></td><td>1 takes the room over, 0 resumes</td></tr>
+<tr><td><code>/ambient/override</code></td><td>1 takes the room over, 0 gives it back</td></tr>
 </tbody></table></div>
-<p><a class="term" data-term="osc-feedback" href="../perform/control.html#osc">OSC feedback</a> sends <code>/ambient/presence/state</code> (<code>active</code>, <code>greeting</code>, <code>resting</code>, <code>dark</code>) when it
-changes and <code>/ambient/override</code> (1 or 0) when the override starts or ends. The settings are
-kept with the scene in the show and in <code>ambient-room.toml</code>.</p>
+<p>lumap sends <code>/ambient/presence/state</code> (<code>active</code>, <code>greeting</code>, <code>resting</code>, <code>dark</code>) when it changes, and
+<code>/ambient/override</code> (1 or 0) when the override starts or ends.</p>
+<h2 id="related">Related <a class="heading-link" href="#related" aria-label="Link to: Related"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><a href="room-switch.html">The ambient scene</a></li>
+<li><a href="automation-recipes.html#wake-the-room-when-someone-walks-in">Wake the room when someone walks in</a></li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="room-switch.html">The ambient scene</a><span>Leave something good on the wall when no show runs, and say when it plays.</span></li>
             <li><a href="automations.html">Automations</a><span>When something happens, do something: rules for the room.</span></li>
+            <li><a href="../rig/camera.html">The camera</a><span>Choose a camera, turn its picture the right way up, and know where its pictures go.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="automations.html"><span>Previous</span>Automations</a>
-            <a class="next" rel="next" href="after-a-restart.html"><span>Next</span>Keep the room running</a>
+            <a class="prev" rel="prev" href="smart-home.html"><span>Previous</span>Connect your smart home</a>
+            <a class="next" rel="next" href="position-check.html"><span>Next</span>If the projector is knocked</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/presence.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Presence%20and%20the%20manual%20override&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpresence.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/presence.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Presence%20and%20the%20manual%20override&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpresence.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

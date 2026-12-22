@@ -31,7 +31,7 @@ string instrument.
    it, and the space above the line is farther away.
 3. Drag the dot sideways along the wall, and up to send the sound away.
 
-**You should hear** the sound move, when the scene is on the wall and its sounds are on.
+You should hear the sound move, when the scene is on the wall and its sounds are on.
 
 - The grey dots are the other sounds of the same projector, each with the name of its piece.
 - Near the middle of the piece the dot stays on the piece and moves with it from then on. *Back to the piece* does

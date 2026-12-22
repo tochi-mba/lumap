@@ -186,9 +186,9 @@ More about it: [The window](../get-started/window.md#design).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [How a scan works](../rig/scan-details.md), [Check the alignment](../rig/alignment.md), [Surfaces](../design/surfaces.md), [Curved surfaces](../design/bezier-mesh.md), [Masks and pins](../design/masks-and-pins.md).
 
 <details>
-<summary>and 11 more</summary>
+<summary>and 12 more</summary>
 
-[Align, lock and order](../design/align-lock-order.md), [The whole room](../design/whole-room.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [Pieces and the room canvas](../ambient/pieces.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Align, lock and order](../design/align-lock-order.md), [The whole room](../design/whole-room.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [Pieces and the room canvas](../ambient/pieces.md), [The show maker](../perform/show-maker.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2197,7 +2197,7 @@ Also: room canvas.
 
 More about it: [Pieces and the room canvas](../ambient/pieces.md#the-room-canvas).
 
-Used on: [Make the room look good when nothing is on](../ambient/first-evening.md), [The ambient scene](../ambient/room-switch.md), [Atmospheres](../ambient/atmospheres.md), [Parts of the day](../ambient/day-parts.md), [Notifications on the wall](../ambient/notifications.md).
+Used on: [Make the room look good when nothing is on](../ambient/first-evening.md), [The ambient scene](../ambient/room-switch.md), [Atmospheres](../ambient/atmospheres.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [Notifications on the wall](../ambient/notifications.md).
 
 ### Backdrop
 
@@ -2467,6 +2467,14 @@ More about it: [Ambient sound](../ambient/sound.md).
 
 Used on: [What the room can do by itself](../ambient/room-behaviors.md).
 
+### From here...
+
+Opens a small picture of the room where you drag the sound of a piece along the wall or farther away, set its place as two numbers, or put it back on its piece.
+
+Also: Sound across, Sound far away, Back to the piece.
+
+More about it: [Ambient sound](../ambient/sound.md).
+
 ### drone
 
 One long, steady note under everything else. The tanpura is an Indian string instrument that plays it.
@@ -2701,6 +2709,14 @@ A built-in game played to the beat of the music.
 More about it: [The room games, one by one](../interactive/each-game.md#beat-catch).
 
 Used on: [The built-in room games](../interactive/room-games.md), [A game night](../interactive/game-night.md), [What's new in lumap 0.15](whats-new/0-15.md).
+
+### Pass it on
+
+A built-in game for one controller: hand it round while it ticks, and whoever has it at the bang is out.
+
+More about it: [The room games, one by one](../interactive/each-game.md#pass-it-on).
+
+Used on: [Controllers](../rig/controllers.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md).
 
 ### Mote Fetch
 
@@ -3004,12 +3020,12 @@ The locked state you run a show in: every projector is open, nothing can be edit
 
 More about it: [Go live](../perform/go-live.md).
 
-Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Projectors and displays](../rig/projectors.md), [The camera](../rig/camera.md), [The canvas](../design/canvas.md), [Screens and windows](../design/screens.md).
+Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Projectors and displays](../rig/projectors.md), [The camera](../rig/camera.md), [Check the alignment](../rig/alignment.md), [The canvas](../design/canvas.md).
 
 <details>
-<summary>and 14 more</summary>
+<summary>and 15 more</summary>
 
-[Atmospheres](../ambient/atmospheres.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [The go-live check](../perform/go-live-check.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md), [Platforms](platforms.md).
+[Screens and windows](../design/screens.md), [Atmospheres](../ambient/atmospheres.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [The go-live check](../perform/go-live-check.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md), [Platforms](platforms.md).
 
 </details>
 
@@ -3927,7 +3943,7 @@ Checks what is stopping the picture without a camera, or lets you pick what you 
 
 More about it: [Scan the room](../rig/scan.md#it-looks-wrong).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [How a scan works](../rig/scan-details.md), [The Calibration Studio](../rig/calibration-studio.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [How a scan works](../rig/scan-details.md), [The Calibration Studio](../rig/calibration-studio.md), [Check the alignment](../rig/alignment.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## Perform
 

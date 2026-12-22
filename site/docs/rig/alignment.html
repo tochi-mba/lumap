@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,116 +193,145 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#what-does-not-fit-the-wall">What does not fit the wall</a></li>
+          <li class="level-2"><a href="#check-and-correct">Check and correct</a></li>
           <li class="level-2"><a href="#when-the-projector-is-bumped">When the projector is bumped</a></li>
           <li class="level-2"><a href="#when-the-projector-moves-later">When the projector moves later</a></li>
+          <li class="level-2"><a href="#what-does-not-fit-the-wall">What does not fit the wall</a></li>
           <li class="level-2"><a href="#before-going-live">Before going live</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Check the alignment</li></ol></nav>
 <h1 id="check-the-alignment">Check the alignment</h1>
-<p>Measure how well the picture sits on the real edges, and put it right.</p>
-<p><strong>Check the alignment</strong> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> and Design: <em>Check alignment of all surfaces</em> with nothing
-selected, or <em>Check alignment</em> in a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>). Each surface's outline
-goes up on its projector as a thin line over plain grey, and the camera photographs the wall
-with the lines and without. For every side lumap finds the object's real edge in the grey photo
-and measures, sample by sample along the side, how far the line landed from it in camera
-pixels (+ is outside the object). A straight side gives an offset at each end, so a line that
-landed slanted is straightened and not only moved; a curved outline (a <a class="term" data-term="mask" href="../design/masks-and-pins.html">mask</a> of many points, a
-<a class="term" data-term="bezier-mesh" href="../design/bezier-mesh.html">Bezier mesh</a>'s edge) is measured point by point. The <em>Alignment check</em> sheet shows the photo
-with every side drawn on it: signal within the tolerance (1 camera pixel), the live colour
-when off, grey when not measured, each labelled with its offset, and a list of every side with
-its offset or why it was not measured: along the projector's own frame, outside what the scan
-saw, too short, no edge found, no line seen, or over-exposed (dim the room or the grey). Those
-sides are never counted as aligned. <em>Apply corrections</em> moves the corners (or the mask points,
-or the mesh's edge) by what was measured, carried into projector pixels by the scan, as one
-undo step; <em>Check again</em> measures afresh; <em>Apply and check until aligned</em> repeats both until
-every side is within the tolerance, three rounds at most. A check belongs to the surfaces as they
-were when it was made: if one has changed since (its mask or mesh edited, a corner moved, an undo,
-the surface deleted or another show opened), <em>Apply corrections</em> moves nothing, says so on the
-status line and drops the old check, and <em>Check again</em> measures the surfaces as they are now. Outlines that share an edge are
-photographed separately. A wide lens bends straight edges in the picture: lumap takes the bend
-the room scan measured out of it first. It needs the projectors' windows open, a room scan and the camera, and
-waits while a show is running.</p>
-<h2 id="what-does-not-fit-the-wall">What does not fit the wall <a class="heading-link" href="#what-does-not-fit-the-wall" aria-label="Link to: What does not fit the wall"><span aria-hidden="true">#</span></a></h2>
-<p>Under <em>Verify &amp; refine</em> a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> lists, in the warning colour, what its projector shows
-that does not fit the scanned wall: light across a step or into a blend's soft edge, <a class="term" data-term="glare" href="calibration-studio.html">glare</a> on pale
-paint, hard edges that miss the room's, lines too thin for the focus. It is advice, and the same the
-Go live check gives.</p>
+<p><strong>Check the alignment</strong> to measure how well the picture sits on the real edges, and put it right.</p>
+<p><strong>Before you start:</strong> a <a href="scan.html">room scan</a>, a camera that has not moved since, and the projectors' windows open. No show is
+running.</p>
+<h2 id="check-and-correct">Check and correct <a class="heading-link" href="#check-and-correct" aria-label="Link to: Check and correct"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> or Design, with nothing selected, press <strong>Check alignment of all surfaces</strong>. For one surface, select it and press
+<strong>Check alignment</strong> in its inspector.</li>
+<li>Step out of the light while the outlines go up on the wall.</li>
+<li>Read the <strong>Alignment check</strong> sheet. The photo shows every side, and the list says how far each one is off.</li>
+<li>Press <strong>Apply corrections</strong>. It is one undo step.</li>
+<li>Press <strong>Check again</strong>.</li>
+</ol>
+<p><strong>Apply and check until aligned</strong> does the last two for you, three times at most.</p>
+<p><strong>You should see:</strong> <em>Every side is within 1.0 px.</em></p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Check and correct"><table class="api-table">
+<thead><tr><th scope="col">In the list</th><th scope="col">What it means</th></tr></thead>
+<tbody>
+<tr><td>A number with +</td><td>The line landed outside the object, by that many camera pixels</td></tr>
+<tr><td>A number with -</td><td>The line landed inside it</td></tr>
+<tr><td>Two numbers</td><td>The two ends of a side that is slanted</td></tr>
+<tr><td><em>not measured</em>, with a reason</td><td>lumap could not tell. It never counts as aligned</td></tr>
+</tbody></table></div>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>Many sides are not measured: dim the room, and check that the camera sees the whole surface.</li>
+<li><strong>Apply corrections</strong> moved nothing: a surface has changed since the check. Press <strong>Check again</strong>.</li>
+<li>Every side is off by much the same: the projector or the camera was bumped. Read on.</li>
+</ul>
+<details>
+<summary>How it works</summary>
+<p>Each surface's outline goes up on its projector as a thin line over plain grey, and the camera photographs the wall with the
+lines and without. For every side lumap finds the object's real edge in the grey photo and measures, sample by sample along
+the side, how far the line landed from it in camera pixels. A straight side gives an offset at each end, so a line that landed
+slanted is straightened and not only moved. A curved outline (a <a class="term" data-term="mask" href="../design/masks-and-pins.html">mask</a> of many points, a <a class="term" data-term="bezier-mesh" href="../design/bezier-mesh.html">Bezier mesh</a>'s edge) is measured point by
+point. Outlines that share an edge are photographed separately. A wide lens bends straight edges in the picture: lumap takes
+out the bend that the room scan measured first.</p>
+<p>A side is not measured along the projector's own frame, outside what the scan saw, when it is too short, when no edge is found
+or no line seen, and when the photo is over-exposed.</p>
+<p><strong>Apply corrections</strong> moves the corners, the mask points or the mesh's edge by what was measured, carried into projector pixels
+by the scan. A check belongs to the surfaces as they were when it was made: if one has changed since (its mask or mesh edited, a
+corner moved, an undo, the surface deleted or another show opened), it moves nothing, says so on the status line and drops the
+old check.</p>
+</details>
 <h2 id="when-the-projector-is-bumped">When the projector is bumped <a class="heading-link" href="#when-the-projector-is-bumped" aria-label="Link to: When the projector is bumped"><span aria-hidden="true">#</span></a></h2>
-<p>Somebody knocks the projector, and every picture slides off its object. <em>Put it back</em> puts them
-back without a new scan: the projector shows about two dozen small dots, then the same dots dark,
-and the camera takes a photo of each. The dots sit on places the scan chose for it at its end
-(well read, matte, spread over every large surface). From where the dots landed lumap works out
-what moved:</p>
+<p>Somebody knocked the projector, and every picture slid off its object. You do not need a new scan.</p>
+<ol>
+<li>Stop the show if one runs, and lift the <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>.</li>
+<li>Press <strong>Put it back</strong>. It is on the bar <em>The projector was bumped. Put the picture back?</em>, on the live screen, behind
+<strong>Re-align</strong> in the go-live check, and on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> under &quot;Projector bumped?&quot;.</li>
+<li>Stay out of the light for two photos.</li>
+</ol>
+<p><strong>You should see:</strong> every picture on its object again. It is one step: <strong>Undo</strong> takes it back.</p>
+<p>What lumap does goes by what moved:</p>
 <ul>
-<li><strong>The projector</strong> (turned, zoomed or pushed a little): every surface of it moves by that much,
-every corner and every point of a <a class="term" data-term="bezier-mesh" href="../design/bezier-mesh.html">curved mesh</a>, so curves stay curved. It is one step:
-<strong>Undo</strong> takes it back, scan included, and <strong>Redo</strong> brings both again.</li>
-<li><strong>The camera</strong>: the surfaces stay; the scan is moved to where the camera is now. When the
-dots, the camera's move taken out, sit within a camera pixel of where the scan saw them, the
-projector has not moved and is left alone.</li>
-<li><strong>One object</strong> (only its dots disagree): nothing changes, and the message names the surface to
-fit again. lumap checks that a thing that moved is not taken for a bumped
-projector, but it can still be misled, most of all by something that fills a quarter of the
-picture or more: after moving that, scan again. If a repair looks wrong, <strong>Undo</strong> takes it back.</li>
-<li><strong>Nothing</strong> (under one camera pixel): nothing changes.</li>
+<li><strong>The projector</strong>, a little: moves all its surfaces along, curves too.</li>
+<li><strong>The camera</strong>: leaves the surfaces, and moves the scan to where the camera is now.</li>
+<li><strong>One object</strong>: changes nothing, and names the surface to fit again. lumap checks that a thing that moved is not
+taken for a bumped projector. It can still be misled, most of all by something that fills a quarter of the picture
+or more: after moving that, scan again. If a repair looks wrong, <strong>Undo</strong> takes it back.</li>
+<li><strong>Nothing</strong>, or less than one camera pixel: changes nothing.</li>
 </ul>
-<p>When the photos cannot tell (half the dots unread, somebody standing in most of the picture, a
-fit that is not clearly better than what is there, something big that moved or stands in the
-picture, a room so dim or plain that the camera's own move cannot be told, or a projector move larger or more slanted than a knock gives)
-nothing changes, and the message says why and to scan again. A scan made before lumap kept these places has them chosen from its own
-photos at the moment of the check, which works the same.</p>
-<p><em>Put it back</em> is on the bar <em>The projector was bumped. Put the picture back?</em>, beside the
-sentence of the position check when it found the projector moved, behind <strong><a class="term" data-term="re-align" href="#before-going-live">Re-align</a></strong> in the
-go-live check, at the top of the live screen, and on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> (<em>Projector bumped?</em>, for
-the full and show links). It runs only when you press it, never under <strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> (the dots are
-light) and never while a show is running (stop the show first). While something else has the
-wall (a scan, its <em>Review surface positions</em> sheet, <a class="term" data-term="place-by-light" href="several-cameras.html#place-by-light">Place by light</a>), the status line says what
-<em>Put it back</em> waits for, and the bar stays up until it starts; nothing else lights the wall
-meanwhile. When the photos could not tell, the go-live check's <strong>Re-align</strong> line offers <em>Scan
-again</em> instead.</p>
-<p><strong>Re-align</strong> in <a class="term" data-term="it-looks-wrong" href="scan.html#it-looks-wrong">It looks wrong</a> takes the same two photos, and the window
-stays open for the answer. When they could not tell, it says why and offers <strong>Scan again</strong>: that
-scans the projector and moves its surfaces to follow. The scan puts bright patterns on the wall, so
-it starts only when you press that button, never by itself, and not under <strong>Blackout</strong> or in <a class="term" data-term="show-mode" href="../perform/go-live.html">show
-mode</a>. While something else has the wall, <em>Re-align</em> says what, and does nothing later: press it
-again when the wall is free.</p>
-<p>A show that was saved before the repair is saved with it. If it had other changes nobody saved,
-lumap saves nothing by itself: the message ends <em>Save to keep it.</em>, and the repaired scan is
-kept in its folder when you save. Close without saving and the show and its scan are both as
-you last saved them.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>The message says that the photos cannot tell: <a href="scan.html">scan the room again</a>.</li>
+<li><strong><a class="term" data-term="re-align" href="#before-going-live">Re-align</a></strong> in <a class="term" data-term="it-looks-wrong" href="scan.html#it-looks-wrong">It looks wrong</a> takes the same two photos, and the window stays open for
+the answer. When they could not tell, it says why and offers <strong>Scan again</strong>: that scans the projector and moves
+its surfaces to follow. The scan puts bright patterns on the wall, so it starts only when you press that button,
+never by itself, and not under <strong>Blackout</strong> or in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>.</li>
+<li>While something else has the wall, <em>Re-align</em> says what, and does nothing later. Press it again when the wall is
+free.</li>
+<li><strong>Put it back</strong> does not start: the status line says what it waits for.</li>
+<li>The message ends <em>Save to keep it.</em>: your show had other changes. Save it.</li>
+</ul>
+<details>
+<summary>How it works</summary>
+<p>The projector shows about two dozen small dots, then the same dots dark, and the camera takes a photo of each. The dots sit on
+places the scan chose for it at its end: well read, matte, spread over every large surface. From where the dots landed lumap
+works out what moved. A scan made before lumap kept these places has them chosen from its own photos at that moment.</p>
+<p>When the dots, with the camera's own move taken out, sit within a camera pixel of where the scan saw them, the projector has not
+moved and is left alone.</p>
+<p>The photos cannot tell when half the dots are unread, when somebody stands in most of the picture, when a fit is not clearly
+better than what is there, when something big moved or stands in the picture, when the room is so dim or plain that the camera's own move cannot be told, and when the projector
+moved further or more slanted than a knock gives. Then nothing changes.</p>
+<p>It never runs under a blackout, because the dots are light, and nothing else lights the wall meanwhile.</p>
+<p>A show that was saved before the repair is saved with it. If it had other changes nobody saved, lumap saves nothing by itself, and
+the repaired scan is kept in its folder when you save. Close without saving, and the show and its scan are both as you last saved
+them.</p>
+</details>
 <h2 id="when-the-projector-moves-later">When the projector moves later <a class="heading-link" href="#when-the-projector-moves-later" aria-label="Link to: When the projector moves later"><span aria-hidden="true">#</span></a></h2>
-<p>While the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> is up and a camera is set, lumap checks one
-scanned projector every three minutes, with a short white and black picture. A slip of a few pixels
-is put right by itself, and a message says so. After a bigger move a bar asks <em>The projector was
-bumped. Put the picture back?</em>, with these choices:</p>
-<ul>
-<li><em>Put it back</em> takes the two photos above and puts every surface back where it belongs.</li>
-<li><em>Choose new places</em> offers a new place for each piece that no longer lands on its own face of
-the wall. You see the proposals first, on a sheet called <em>Redesign ambient layout</em>, each with
-how the new face compares in size and how sharp and flat the scan measured it; <em>Apply
-redesign</em> takes them, <em>Hand to lab</em> copies a note about the move for a script.</li>
-<li><em>Leave it where it is</em> leaves everything as it is.</li>
-</ul>
+<p>lumap can keep an eye on this while the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> is up. It never does so unless you ask:
+in <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a>, under <strong>Timing, style &amp; daylight</strong>, tick <strong>Check that the projector has not moved</strong>. About every ten minutes
+lumap then lights the whole wall white and then black for a few seconds, one scanned projector at a time, and the camera
+looks. It puts a slip of up to 20 pixels right by itself, and a message says so. When it waits is in
+<a href="../ambient/room-switch.html#if-the-projector-is-knocked">If the projector is knocked</a>.</p>
+<p>After a bigger move a bar asks what to do:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: When the projector moves later"><table class="api-table">
+<thead><tr><th scope="col">Press</th><th scope="col">When</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td><strong>Put it back</strong></td><td>The projector was knocked</td><td>Two photos, and every picture is back where it belongs</td></tr>
+<tr><td><strong>Choose new places</strong></td><td>The projector stays in its new place, and pieces no longer land on their own part of the wall</td><td>You see a new place for each piece on the sheet <strong>Redesign ambient layout</strong>, and nothing moves yet</td></tr>
+<tr><td><strong>Leave it where it is</strong></td><td>You like it as it is</td><td>Nothing moves, and the bar goes</td></tr>
+</tbody></table></div>
+<p>On the sheet, <strong>Apply redesign</strong> takes the new places and <strong>Cancel</strong> goes back to the bar. <strong>Hand to lab</strong> changes nothing on the wall. It
+closes the sheet, and the status line says how far the projector moved. It is meant for somebody who drives lumap with a program,
+through <a href="../developers/lab.html">the lab</a>. Everybody else can leave it alone.</p>
+<p>If something stays in the projector's light instead, such as a chair somebody moved, the bar offers <strong>Scan again</strong> and <strong>It stays there</strong>.</p>
+<h2 id="what-does-not-fit-the-wall">What does not fit the wall <a class="heading-link" href="#what-does-not-fit-the-wall" aria-label="Link to: What does not fit the wall"><span aria-hidden="true">#</span></a></h2>
+<p>Under <strong>Verify &amp; refine</strong> a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> lists, in the warning colour, what its projector shows that does not fit the scanned
+wall: light across a step or into a blend's soft edge, <a class="term" data-term="glare" href="calibration-studio.html">glare</a> on pale paint, hard edges that miss the room's, lines too thin for the
+focus. It is advice, and the same the <strong>Go live</strong> check gives.</p>
 <h2 id="before-going-live">Before going live <a class="heading-link" href="#before-going-live" aria-label="Link to: Before going live"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Before going live</strong> the check adds a camera line: <em>Check with the camera</em> tests that each
-projector is still where it was scanned; <em>Re-align</em> puts the picture of a bumped projector back
-with the two photos above; if they cannot tell, or the camera itself moved, <em>Scan again</em>. During
-a scan itself, a bump of 1 to 4 camera pixels is corrected automatically on the later photos; a
-bump under 1 px carries on, and a bump over 4 px starts the stripes over.</p>
+<p><strong>Before going live</strong> the check has a line for the camera:</p>
+<ol>
+<li>Press <strong>Check with the camera</strong>. It tests that each projector is still where it was scanned.</li>
+<li>If one has moved, press <strong>Re-align</strong>.</li>
+<li>If the photos cannot tell, or the camera itself moved, press <strong>Scan again</strong>.</li>
+</ol>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="calibration-studio.html">The Calibration Studio</a><span>One window for scanning and for the checks you run after a scan.</span></li>
+            <li><a href="scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
             <li><a href="../perform/go-live.html">Go live</a><span>Check the show, lock the editor and open the projectors.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="calibration-studio.html"><span>Previous</span>The Calibration Studio</a>
             <a class="next" rel="next" href="room-spots.html"><span>Next</span>Room spots</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/alignment.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Check%20the%20alignment&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Falignment.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/alignment.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Check%20the%20alignment&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Falignment.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

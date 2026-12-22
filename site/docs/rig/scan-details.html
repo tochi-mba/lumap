@@ -512,7 +512,7 @@ rule each time. A second term (k2), and a bend centre off the middle of the pict
 only when they lower the misfit by more than chance (an F-test at 1 %). When the photo has long
 straight edges, the k1 that makes them straightest is weighed with the light's: if the two
 differ by more than 3 errors, the edges win only when three or more of them lie in different
-parts of the picture.</li>
+parts of the picture. An extra camera's bend is checked the same way, on its own photo of the white.</li>
 <li>The gate: the rule is kept only when the middle reading lies within its own error of its
 line, and more than 10 % of the cells stand off the main plane by 3 errors. A flat wall, or a
 camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
@@ -641,7 +641,7 @@ shadows: one number for a photo is then only right on average.</p>
 <summary>How it works</summary>
 <p>After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines that position from
 the exposure-normalized pair differences <code>P_b/g_b - Q_b/h_b</code>. For each 32 px camera tile and axis,
-<code>focus::TileContrast</code> estimates the local Gaussian blur (from eight levels) from how fast contrast drops between
+<code>focus::TileContrast</code> estimates the local Gaussian blur (from levels under 0.2 px apart up to 4.5 px of blur, wider beyond) from how fast contrast drops between
 coarse and fine stripes, while local slope sets the width of a one-camera-pixel box.</p>
 <p>Quarter-pixel template correlation (<code>graycode_softread.rs</code>) scores switching, unclipped pairs weighted by <code>1 / noise^2</code> within <code>max(0.75 * band, 12)</code> projector px of the rough reading, then fits a parabola through the best three
 steps. A refined reading is kept only when its positive correlation exceeds <code>0.9</code>, no competing peak more than 4 px
