@@ -759,13 +759,34 @@ fn own_error(pairs: &[(Vec2, Vec2)], weights: &[f64]) -> f64 {
     (n / weight.max(1e-9)).sqrt() / spans
 }
 
-/// Whether bending the lens explains what the camera saw: the fit gains something, and what it
-/// leaves is what the readings are off by themselves (`own`, camera pixels, in a picture `dim`
-/// pixels wide). One that still misses by far more took a room with depth for a bent lens, and
-/// is refused: the lens stays unknown.
+/// The most of the misfit a bend may leave and still be what caused it: at 0.8 it has explained
+/// a good third of the squared error.
+const MOST_LEFT: f64 = 0.8;
+
+/// Whether bending the lens explains what the camera saw: the fit gains something, it takes away
+/// a fair share of the misfit, and what it leaves is what the readings are off by themselves
+/// (`own`, camera pixels, in a picture `dim` pixels wide). One that still misses by far more took
+/// a room with depth for a bent lens, and one that hardly changes the misfit measured nothing,
+/// however coarse the readings are. Both are refused: the lens stays unknown.
 fn explains(rms_before: f64, rms_after: f64, own: f64, dim: f64) -> bool {
     let most = (3.0 * own).max(1.5).max(dim * 0.0015);
-    rms_before - rms_after >= 0.12 && rms_after <= most
+    rms_before - rms_after >= 0.12 && rms_after <= MOST_LEFT * rms_before && rms_after <= most
+}
+
+/// The flat wall's fit for a room that is not flat and whose two-view fit failed. Its bend was
+/// fitted to the readings that lie on one plane, so it is kept only while they are most of the
+/// room (`off_plane` is the share that is not); otherwise the lens stays unknown.
+fn flat_fit_of_a_room(flat: LensFit, base: LensDistortion, off_plane: f64) -> LensFit {
+    if off_plane <= 0.5 {
+        return flat;
+    }
+    LensFit {
+        lens: base,
+        rms_after: flat.rms_before,
+        error: 0.0,
+        from: LensSource::Identity,
+        ..flat
+    }
 }
 
 fn fit_flat_wall_inner(corr: &Correspondence) -> Option<(LensFit, Homography)> {
@@ -874,10 +895,11 @@ pub fn fit_from_scan_with_photo(corr: &Correspondence, photo: Option<&Gray>) -> 
     let samples = extract_fine_samples(corr);
     let flat = fit_flat_wall_inner(corr);
     let mut fit = if let (Some(s), Some((ff, h_flat))) = (samples.as_ref(), flat.as_ref()) {
-        if off_plane_fraction_h(s, &ff.lens, h_flat) <= 0.10 {
+        let off_plane = off_plane_fraction_h(s, &ff.lens, h_flat);
+        if off_plane <= 0.10 {
             *ff
         } else {
-            fit_joint_room(s, base).unwrap_or(*ff)
+            fit_joint_room(s, base).unwrap_or_else(|| flat_fit_of_a_room(*ff, base, off_plane))
         }
     } else {
         samples

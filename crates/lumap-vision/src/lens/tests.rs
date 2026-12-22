@@ -240,6 +240,10 @@ fn a_bend_that_explains_nothing_is_refused() {
     assert!(explains(9.0, 1.1, 1.2, 1280.0));
     assert!(explains(9.0, 3.4, 1.2, 1280.0));
     assert!(!explains(1.0, 0.95, 1.2, 1280.0));
+    // The saved case with coarse readings, good to 12 pixels: 29.7 is within three times that,
+    // and the bend still took away a sixteenth of the misfit only.
+    assert!(!explains(31.7, 29.7, 12.0, 1280.0));
+    assert!(explains(31.7, 14.0, 12.0, 1280.0));
 
     // Readings good to one projector pixel, two of them to a camera pixel: half a pixel.
     let pairs: Vec<(Vec2, Vec2)> = (0..100)
@@ -262,4 +266,23 @@ fn a_bend_that_explains_nothing_is_refused() {
     if let Some((fit, _)) = fit_flat_wall_inner(&waves) {
         assert!(fit.lens.is_identity() || fit.rms_after <= 1.5, "{fit:?}");
     }
+}
+
+#[test]
+fn a_flat_fit_speaks_for_a_room_only_when_most_of_it_is_that_flat() {
+    let base = LensDistortion::identity(320, 180);
+    let flat = make_fit(
+        base.with_k1(-0.2),
+        (6.0, 1.0),
+        90,
+        0.02,
+        LensSource::FlatWall,
+        None,
+    );
+    // A box and a shelf before a wall: the wall's own bend still holds.
+    assert_eq!(flat_fit_of_a_room(flat, base, 0.3), flat);
+    // Most of the room lies elsewhere: the bend is one plane's, and the lens stays unknown.
+    let kept = flat_fit_of_a_room(flat, base, 0.7);
+    assert!(kept.lens.is_identity() && kept.from == LensSource::Identity);
+    assert!((kept.rms_after - 6.0).abs() < 1e-12 && kept.error == 0.0);
 }
