@@ -10,6 +10,8 @@ added: 2026-12-22
 ---
 Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, nothing was run.
 
+**Why priority 1.** Safety: at a party the most people, children too, stand in full light with nothing dimming it (D1 binds it).
+
 **What is true today.** A party is a show of its own. `room_of` in `party.rs` copies the room and `camera.view`, not `camera.views`; `beam_cameras` in `editor/beams.rs` needs a camera there with beam dimming on, so a party has none. `docs/perform/party.md` says it out loud: the party's show opens no camera. No code was found that carries over the show's Master or music volume; a new project starts both at full.
 
 **What a person meets.** The evening with the most people, children too, in front of the projector is the one where the light does not go off them. And a room set to half brightness and quiet music jumps to full of both.

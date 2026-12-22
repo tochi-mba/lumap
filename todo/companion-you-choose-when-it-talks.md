@@ -18,7 +18,7 @@ Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, n
 
 **UI/UX.** *When it talks*, a combo box with that label and the three texts as they are. The phone's companion page shows the same choice, for the owner's link only. Hush ("Quiet until ...") goes on winning over it. Words are spoken or shown in its bubble as now; the choice itself is never on the wall.
 
-**Owner decision.** D3: M still mutes everything. D10: it is the companion, never the Co-Pilot.
+**Owner decision.** The lead's rule of 2026-12-22 (a dead control goes now) does not reach this one: no control for it is on screen, so it is a thing to build. D3: M still mutes everything. D10: it is the companion, never the Co-Pilot.
 
 ## Docs & ADRs to update
 

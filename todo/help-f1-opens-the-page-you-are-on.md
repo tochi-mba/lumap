@@ -1,6 +1,6 @@
 ---
 id: help-f1-opens-the-page-you-are-on
-title: F1 opens the guide page for what is on screen
+title: F1 opens the guide page for what is on screen, and the live keys during a show
 status: open
 priority: 3
 area: docs
@@ -14,11 +14,11 @@ Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, n
 
 **What a person meets.** Somebody is stuck in Rig, presses F1 as in any program, and gets a table of keys.
 
-**Done looks like.** F1 opens the page of the workspace that is open, or of the card the keyboard is in when it has one, from the manual beside the app when it is there and online when not. The list of keys keeps a key of its own. A kittest presses F1 in each workspace and reads which page was asked for (through a fake opener). In a live show F1 does what `keys-that-act-in-a-live-show` says: the key list, and no browser. If the owner of that to-do prefers F1 as the key list everywhere, change the guide's sentence and close this.
+**Done looks like.** Outside a show F1 opens the help for the page the person is on: the page of the open workspace, or of the card the keyboard is in when it has one, from the manual beside the app when it is there and online when not. The list of keys stays reachable from the *Help* menu. In a live show F1 shows the list of live keys on the laptop and never opens a browser or a guide page. A kittest presses F1 in each workspace and reads which page was asked for (through a fake opener); another presses it in a live show, finds the list of live keys, and finds that the fake opener was never asked.
 
-**UI/UX.** The list of keys and the *Help* menu say the same: "F1: the guide page for this". The `?` buttons have an accessible name that says where they lead ("Help: Rig"). No browser window may open over a projector. The phone does not change.
+**UI/UX.** The *Help* menu says "F1: the guide page for this"; in a live show the list's title says that these are the keys that work now. The `?` buttons have an accessible name that says where they lead ("Help: Rig"). Outside a show with a projector window open, the guide opens on the laptop's screen, never over the projector. The phone does not change.
 
-**Owner decision.** none of D1 to D14 binds it.
+**Owner decision.** none of D1 to D14 binds it. The lead decided on 2026-12-22: live keys in a show, the page's help outside one. The lead says a live-keys change that has not landed yet already makes F1 list only the live keys in a show: check whether it is on main before starting, and keep that half as it is. `keys-that-act-in-a-live-show` is its to-do.
 
 ## Docs & ADRs to update
 

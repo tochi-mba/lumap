@@ -6,7 +6,7 @@ priority: 2
 area: controllers
 gear: [controller, projector, stereo-or-surround]
 session: party-multiplayer
-todos: [focus-you-can-see-and-menus-without-a-mouse]
+todos: [paint-recentre-the-controller, focus-you-can-see-and-menus-without-a-mouse]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -75,8 +75,8 @@ of the beam and do not look into the projector's lens.
 
 - Not built yet: a button to put the controller's aim back to the middle while painting, and
   the brush styles *Soft brush* and *Crisp pen*. The guide (Controllers, *Point at a wall*)
-  names both; the app has neither. *Recentre* exists only while placing a lamp. No to-do asks
-  for them.
+  names both; the app has neither. *Recentre* exists only while placing a lamp. To-do:
+  `paint-recentre-the-controller`.
 - Pointing a controller at the place where it will stand as a lamp has its own sheet:
   `point-a-controller-at-its-place`.
 - The to-dos this sheet named when it was written (`point-with-the-controller`,
