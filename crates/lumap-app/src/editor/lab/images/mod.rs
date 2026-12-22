@@ -343,7 +343,8 @@ fn scan_story(scan: &crate::editor::scan::ScanSession) -> Value {
         "reshoots": scan.reshoots(),
         "retaking": scan.retaking().map(lumap_session::scan::RepeatReason::words),
         "lag_ms": scan.lag().map(|l| l.as_millis()),
-        "aiming": scan.aim_view().map(|v| v.problems.is_empty()),
+        "aiming": scan.aim_view().map(lumap_vision::framing::Framing::good),
+        "dimmed": scan.dimmed(),
     })
 }
 

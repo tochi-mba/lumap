@@ -239,6 +239,48 @@ pub(super) fn still(previous: &[u8], now: &[u8], watch: Option<&Watch>) -> bool 
         && focus_change(previous, now, watch) < STEADY_FOCUS
 }
 
+/// How long the places that are not burnt must keep their brightness before a burnt picture
+/// counts as still: two frames of a camera lowering its exposure slowly look alike.
+pub(super) const HOLD: Duration = Duration::from_millis(500);
+/// The least a place brightens to count as lit by the projector.
+const ROSE: u8 = 24;
+/// How much the places that are not burnt may brighten or dim over [`HOLD`].
+const HELD: f64 = 0.03;
+
+/// The share of what lit up between two thumbnails that is burnt (pure white) in the second.
+/// 0 when too little lit up to tell.
+pub(super) fn burnt(before: &[u8], now: &[u8]) -> f64 {
+    let lit = || {
+        before
+            .iter()
+            .zip(now)
+            .filter(|(b, n)| n.saturating_sub(**b) >= ROSE)
+    };
+    let count = lit().count();
+    if count < WATCH_MIN {
+        return 0.0;
+    }
+    let white = lit()
+        .filter(|(_, n)| **n >= lumap_vision::framing::BURNT)
+        .count();
+    white as f64 / count as f64
+}
+
+/// Whether the places of two thumbnails that are neither burnt nor black kept their
+/// brightness. `None` when there are too few of them to tell.
+pub(super) fn rest_held(before: &[u8], now: &[u8]) -> Option<bool> {
+    let tells = |v: u8| (12..lumap_vision::framing::BURNT).contains(&v);
+    let (mut a, mut b, mut n) = (0_u32, 0_u32, 0_usize);
+    for (&x, &y) in before.iter().zip(now) {
+        if tells(x) && tells(y) {
+            a += u32::from(x);
+            b += u32::from(y);
+            n += 1;
+        }
+    }
+    (n >= WATCH_MIN).then(|| (f64::from(b) / f64::from(a) - 1.0).abs() < HELD)
+}
+
 /// How differently two thumbnails are lit, ignoring overall brightness: 1 minus their
 /// correlation (0 = the same picture, however bright; 1 = unrelated; up to 2 = inverted). Two
 /// flat pictures have no shape to compare, so their mean brightness difference decides.
@@ -694,6 +736,24 @@ mod tests {
         assert!(Tally::default()
             .summary(2, Duration::ZERO, &[])
             .contains("not measured"));
+    }
+
+    #[test]
+    fn a_burnt_wall_holds_still_only_when_the_rest_of_the_picture_does() {
+        // The right half of the room is lit pure white, the left half reads `rest`.
+        let picture = |wall: u8, rest: u8| {
+            let photo = Gray::from_fn(CW, CH, |x, _| if x >= CW / 2 { wall } else { rest });
+            thumbnail_of(&photo)
+        };
+        let before = picture(20, 40);
+        assert!(burnt(&before, &picture(255, 40)) > 0.99);
+        assert!(burnt(&before, &picture(200, 40)) < 0.01);
+        // White before the light came on: a window, not the projector.
+        assert!(burnt(&picture(255, 40), &picture(255, 40)) < 0.01);
+        let now = picture(255, 100);
+        assert_eq!(rest_held(&now, &picture(255, 101)), Some(true));
+        assert_eq!(rest_held(&now, &picture(255, 90)), Some(false));
+        assert_eq!(rest_held(&now, &picture(255, 4)), None, "too dark to tell");
     }
 
     #[test]

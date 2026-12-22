@@ -6,6 +6,7 @@ use super::{
     SETTLE, STALL, STEADY_FRAMES, STEADY_WAIT, WARM_UP, WHITE_WAIT,
 };
 use crate::scan::extra_cams::Moment;
+use lumap_vision::framing::{Framing, Problem};
 
 /// What the scan says when Blackout stops it.
 pub(crate) const BLACKOUT_STOPPED: &str =
@@ -141,7 +142,9 @@ impl ScanSession {
             return;
         }
         if !self.shown {
-            let gray = code.render(&pattern);
+            let mut gray = code.render(&pattern);
+            self.dimming.dim(&mut gray);
+            self.dimming.anchor = None;
             editor.scan_pattern = Some((id, Arc::new(gray_frame(&gray))));
             self.shown = true;
             self.shown_at = now;
@@ -177,6 +180,13 @@ impl ScanSession {
                     self.story.verify.closing_wb = None;
                     self.story.verify.closing_checked = true;
                     self.finish_projector(editor, &id, frames.len(), now);
+                    return;
+                }
+                let first_white =
+                    pattern == PatternFrame::White && self.story.verify.retaking_wb.is_none();
+                if first_white && self.dimming.unseen() {
+                    // Turned down too far for this camera to show it.
+                    self.retry_visibility(editor);
                     return;
                 }
                 // A picture with nothing behind it will not show the next try either.
@@ -255,28 +265,7 @@ impl ScanSession {
                 self.frame = 0;
                 self.shown = false;
             } else {
-                let retake_black = self
-                    .story
-                    .verify
-                    .retake_black
-                    .take()
-                    .or_else(|| self.black_gray.clone());
-                self.white_gray = Some(gray.clone());
-                if let (Some(rb), Some(f)) = (retake_black, self.framing.as_ref()) {
-                    self.story
-                        .verify
-                        .install_fresh_wb(&gray, &rb, resume_frame, &f.footprint);
-                    if let Some(d) = &mut self.decoder {
-                        d.add(0, &gray);
-                        d.add(1, &rb);
-                    }
-                    self.black_gray = Some(rb);
-                } else {
-                    self.story.verify.retaking_wb = None;
-                }
-                self.frame = resume_frame;
-                self.shown = false;
-                self.last_pattern = None;
+                self.retaken_white(editor, &photo, gray, resume_frame);
             }
             return;
         }
@@ -358,6 +347,8 @@ impl ScanSession {
             self.tally
                 .summary(count, now.duration_since(self.began), &self.lags)
         );
+        self.note_far(id);
+        self.dimming.next_projector();
         self.dispatch(editor, id);
         self.current += 1;
         self.code = None;
@@ -368,9 +359,10 @@ impl ScanSession {
         }
     }
 
-    /// Uses each photo beyond the decoder: white and black give the framing check (and may
-    /// pause the scan for the camera to be fixed); each stripe and its inverse sharpen the
-    /// preview. Returns true when the scan paused.
+    /// Uses each photo beyond the decoder: white and black give the framing check (which may
+    /// turn the projector's light down and start again, or pause the scan for the camera to be
+    /// fixed); each stripe and its inverse sharpen the preview. Returns true when the scan
+    /// started again or paused.
     pub(super) fn read(
         &mut self,
         editor: &mut Editor,
@@ -382,41 +374,13 @@ impl ScanSession {
         match pattern {
             PatternFrame::White => self.white_gray = Some(gray),
             PatternFrame::Black => {
+                let framing = self
+                    .white_gray
+                    .as_ref()
+                    .map(|white| lumap_vision::framing::check(white, &gray));
                 self.black_gray = Some(gray);
-                // A room so bright the stripes will be faint is scanned carefully from here on.
-                self.judge_light(now);
-                if let (Some(w), Some(b)) = (&self.white_gray, &self.black_gray) {
-                    let framing = lumap_vision::framing::check(w, b);
-                    self.story.verify.set_initial_wb(w, b, &framing.footprint);
-                    self.watch = Watch::from_footprint(&framing.footprint);
-                    self.detail = Detail::new(w, b, &framing.footprint);
-                    self.preview = self.code.as_ref().map(|code| {
-                        let colour = self.white_color.as_ref();
-                        crate::scan::preview::Preview::new(code, &framing.footprint, w, b, colour)
-                    });
-                    let advice: Vec<String> = framing
-                        .problems
-                        .iter()
-                        .map(lumap_vision::framing::Problem::advice)
-                        .collect();
-                    let blind = framing
-                        .problems
-                        .iter()
-                        .any(lumap_vision::framing::Problem::is_blocking);
-                    self.framing = Some(framing);
-                    if !advice.is_empty() && (!self.accept_framing || blind) {
-                        // Light the wall so the camera can be aimed by eye, and wait.
-                        let (w, h) = self
-                            .projectors
-                            .get(self.current)
-                            .map_or((1, 1), |(_, w, h)| (*w, *h));
-                        editor.scan_pattern =
-                            Some((id.to_string(), Arc::new(Frame::solid(w, h, [255; 4]))));
-                        self.accept_framing = self.accept_framing && !blind;
-                        self.frame = 0;
-                        self.phase = Phase::Adjust(advice);
-                        return true;
-                    }
+                if let Some(framing) = framing {
+                    return self.framed(editor, id, framing, now);
                 }
             }
             PatternFrame::Bit {
@@ -438,6 +402,58 @@ impl ScanSession {
             }
         }
         false
+    }
+
+    /// White and black are photographed and `framing` is what they show: turns a light that
+    /// burns the picture down and looks again, stops for the camera to be fixed, or goes on to
+    /// the stripes. Returns true when it does not go on.
+    fn framed(
+        &mut self,
+        editor: &mut Editor,
+        id: &str,
+        mut framing: Framing,
+        now: Instant,
+    ) -> bool {
+        if self.kind == Kind::Drift {
+            // A few seconds' look at where things are, with a camera that is not to be moved.
+            framing.problems.retain(|p| {
+                !matches!(p, Problem::Burnt(_) | Problem::Overlit(_) | Problem::Far(_))
+            });
+        }
+        if self.turn_light(editor, framing.burnt(), framing.faint()) {
+            self.framing = Some(framing);
+            return true;
+        }
+        // A room so bright the stripes will be faint is scanned carefully from here on.
+        self.judge_light(now);
+        let (Some(w), Some(b)) = (&self.white_gray, &self.black_gray) else {
+            return false;
+        };
+        self.story.verify.set_initial_wb(w, b, &framing.footprint);
+        self.watch = Watch::from_footprint(&framing.footprint);
+        self.detail = Detail::new(w, b, &framing.footprint);
+        self.preview = self.code.as_ref().map(|code| {
+            let colour = self.white_color.as_ref();
+            crate::scan::preview::Preview::new(code, &framing.footprint, w, b, colour)
+        });
+        let advice: Vec<String> = framing.problems.iter().map(Problem::advice).collect();
+        let blind = framing.problems.iter().any(Problem::is_blocking);
+        let good = framing.good();
+        self.framing = Some(framing);
+        if good || (self.accept_framing && !blind) {
+            return false;
+        }
+        // Light the wall so the camera can be aimed by eye, and wait.
+        let (w, h) = self
+            .projectors
+            .get(self.current)
+            .map_or((1, 1), |(_, w, h)| (*w, *h));
+        let v = self.dimming.level();
+        editor.scan_pattern = Some((id.to_string(), Arc::new(Frame::solid(w, h, [v, v, v, 255]))));
+        self.accept_framing = self.accept_framing && !blind;
+        self.frame = 0;
+        self.phase = Phase::Adjust(advice);
+        true
     }
 
     /// Decides, frame by frame, when the camera shows the pattern that is up and holds it still.
@@ -557,15 +573,20 @@ impl ScanSession {
             .previous
             .as_ref()
             .is_some_and(|p| sync::still(p, &small, watch));
+        let coming_down = pattern == PatternFrame::White && self.coming_down(&small, now);
         self.still = if steady_now { self.still + 1 } else { 0 };
         let faded_in = self
             .changed_at
             .is_some_and(|t| now.duration_since(t) >= AFTER_CHANGE);
-        let steady = faded_in && self.still >= STEADY_FRAMES;
+        let steady = faded_in && self.still >= STEADY_FRAMES && !coming_down;
         self.previous = Some(small);
         let settled = self
             .changed_at
             .is_some_and(|t| now.duration_since(t) >= STEADY_WAIT);
+        if coming_down && !settled {
+            // Frames taken so far are brighter than the ones to come.
+            self.collected.clear();
+        }
         if steady {
             Ready::Collect
         } else if settled {
@@ -583,6 +604,7 @@ impl ScanSession {
         self.current += 1;
         self.visibility_retries = 0;
         self.lead_sure = false;
+        self.dimming.next_projector();
         self.code = None;
         self.decoder = None;
         self.shown = false;

@@ -257,6 +257,8 @@ pub struct ScanSession {
     preview: Option<super::preview::Preview>,
     /// What the sheet tells of this projector's scan.
     story: story::Story,
+    /// The projector's light, turned down when it burns the camera's picture.
+    dimming: dimming::Dimming,
     workers: Vec<Receiver<WorkerResult>>,
     purpose: Purpose,
     scans: Vec<ScanData>,
@@ -359,6 +361,7 @@ impl ScanSession {
             last_pattern: None,
             preview: None,
             story: story::Story::default(),
+            dimming: dimming::Dimming::default(),
             workers: Vec::new(),
             purpose: Purpose::Room,
             scans: Vec::new(),
@@ -447,6 +450,7 @@ impl ScanSession {
             self.shown = false;
             self.framing = None;
             self.preview = None;
+            self.dimming.again();
         }
     }
 
@@ -628,6 +632,8 @@ pub mod careful;
 mod checks;
 #[path = "compare.rs"]
 mod compare;
+#[path = "dimming.rs"]
+mod dimming;
 #[path = "session_tick.rs"]
 mod session_tick;
 #[path = "story.rs"]

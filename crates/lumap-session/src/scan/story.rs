@@ -337,7 +337,7 @@ impl ScanSession {
             return;
         }
         let view = framing::check(&live, black);
-        let good = view.problems.is_empty();
+        let good = view.good();
         self.story.aim = Some(view);
         self.story.aims += 1;
         if !good {
@@ -356,11 +356,13 @@ impl ScanSession {
 
 /// Converts live [`Framing`] into an [`AimGuide`] with camera-perspective arrow and short words.
 fn guide_from_framing(view: &Framing) -> AimGuide {
-    if view.problems.is_empty() {
+    if view.good() {
         return AimGuide {
             kind: AimKind::GotIt,
             words: "Got it".into(),
-            detail: "Every projector edge is inside the camera's view.".into(),
+            detail: view
+                .far()
+                .unwrap_or_else(|| "Every projector edge is inside the camera's view.".to_string()),
             arrow: AimArrow::None,
             border_signal: true,
             squares: None,
@@ -371,7 +373,7 @@ fn guide_from_framing(view: &Framing) -> AimGuide {
             doubt: None,
         };
     }
-    let Some(first) = view.problems.first() else {
+    let Some(first) = view.problems.iter().find(|p| p.pauses()) else {
         return AimGuide::searching();
     };
     let (kind, arrow, words) = match first {
@@ -397,12 +399,17 @@ fn guide_from_framing(view: &Framing) -> AimGuide {
                 }
             }
         }
-        Problem::Small(_) => (AimKind::Guided, AimArrow::None, "Move closer".to_string()),
+        Problem::Small(_) | Problem::Far(_) => {
+            (AimKind::Guided, AimArrow::None, "Move closer".to_string())
+        }
         Problem::Blocked(_) => (
             AimKind::Guided,
             AimArrow::None,
             "Something in the light".to_string(),
         ),
+        Problem::Burnt(_) | Problem::Overlit(_) => {
+            (AimKind::Unsure, AimArrow::None, "Too bright".to_string())
+        }
         Problem::Dim | Problem::Washed(_) => {
             (AimKind::Unsure, AimArrow::None, "Cannot tell".to_string())
         }

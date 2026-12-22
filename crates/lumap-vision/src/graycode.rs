@@ -175,9 +175,10 @@ pub struct ScanStats {
 pub struct Scan {
     /// Decoded camera-to-projector correspondence map.
     pub correspondence: Correspondence,
-    /// Exposure-normalized camera image under solid white projection.
+    /// Camera image under solid white projection, at one exposure with `black` (see
+    /// [`crate::exposure::at_one_exposure`]).
     pub white: Gray,
-    /// Exposure-normalized camera image under solid black projection.
+    /// Camera image under solid black projection, at one exposure with `white`.
     pub black: Gray,
     /// Raw camera image under solid white projection (for highlight clipping checks).
     pub raw_white: Gray,
@@ -278,22 +279,9 @@ impl Decoder {
         let g_black = exposure.gains.get(1).copied().unwrap_or(1.0);
         let white_f32 = crate::exposure::divide_f32(&raw_white, g_white);
         let black_f32 = crate::exposure::divide_f32(&raw_black, g_black);
-        let white = Gray {
-            width: raw_white.width,
-            height: raw_white.height,
-            data: white_f32
-                .iter()
-                .map(|&v| v.round().clamp(0.0, 255.0) as u8)
-                .collect(),
-        };
-        let black = Gray {
-            width: raw_black.width,
-            height: raw_black.height,
-            data: black_f32
-                .iter()
-                .map(|&v| v.round().clamp(0.0, 255.0) as u8)
-                .collect(),
-        };
+        // The levels above are what is decoded, never cut. These two are the pictures kept.
+        let (white, black) =
+            crate::exposure::at_one_exposure(&raw_white, &raw_black, g_white, g_black);
         let photos_f32: Vec<Option<Vec<f32>>> = self
             .photos
             .iter()

@@ -173,6 +173,21 @@ impl Preview {
         }
     }
 
+    /// Takes the colours of a newer lit photo, the size of the first; one of another size is
+    /// left out.
+    pub fn recolour(&mut self, colour: &Rgba) {
+        let step = (colour.width / self.width.max(1)).max(1);
+        if (colour.width / step, colour.height / step) != (self.width, self.height) {
+            return;
+        }
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let i = (y * self.width + x) as usize;
+                self.cells[i].rgb = mean_colour(colour, x * step, y * step, step);
+            }
+        }
+    }
+
     /// Reads one stripe from photos of a pattern and its inverse (camera resolution).
     ///
     /// A cell the stripe's edge runs through is lit about as much by the pattern as by its

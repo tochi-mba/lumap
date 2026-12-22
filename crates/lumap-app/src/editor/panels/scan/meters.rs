@@ -7,7 +7,7 @@ use super::super::super::scan::{Pair, Phase, Progress, ScanSession, Stage};
 use super::spoken;
 use crate::theme::{INK, LINE, LIVE, MUTED, RAISED, SIGNAL, TEXT};
 use eframe::egui::{self, Rect, RichText, Stroke};
-use lumap_vision::framing::Light;
+use lumap_vision::framing::{Framing, Light};
 use lumap_vision::graycode::{Axis, PatternFrame};
 use std::time::Duration;
 
@@ -384,14 +384,26 @@ fn chips(ui: &mut egui::Ui, session: &ScanSession) {
             crate::theme::PillTone::Neutral
         };
         crate::theme::pill_tone(ui, light, tone).on_hover_text(why);
-        crate::theme::pill_tone(
+        let far = framing.far();
+        let fills = crate::theme::pill_tone(
             ui,
             &format!(
                 "fills {:.0}% of the camera's view",
                 framing.coverage * 100.0
             ),
-            crate::theme::PillTone::Neutral,
+            if far.is_some() {
+                crate::theme::PillTone::Warning
+            } else {
+                crate::theme::PillTone::Neutral
+            },
         );
+        if let Some(far) = far {
+            fills.on_hover_text(far);
+        }
+        if session.dimmed() {
+            crate::theme::pill_tone(ui, "light turned down", crate::theme::PillTone::Neutral)
+                .on_hover_text(DIMMED);
+        }
         if reshot > 0 {
             crate::theme::pill_tone(
                 ui,
@@ -406,6 +418,11 @@ fn chips(ui: &mut egui::Ui, session: &ScanSession) {
         }
     });
 }
+
+/// Said while the projector shows white and stripes at a lower level.
+const DIMMED: &str = "The wall came out pure white in the camera's photo, so lumap turned its own \
+                      light down and looks again. The room going darker is meant. Keep the camera \
+                      still.";
 
 /// What to do, or what the scan is waiting for, in a sentence.
 fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
@@ -434,6 +451,15 @@ fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
     }
     if let Some(why) = session.retaking() {
         return Some(why.retake_note());
+    }
+    if session.dimmed() && progress.frame < 2 {
+        return Some(DIMMED.into());
+    }
+    if let Some(far) = session.framing().and_then(Framing::far) {
+        return Some(format!(
+            "{far} This scan carries on as it is: keep the camera still and let it finish, or \
+             stop it, move the camera and scan again."
+        ));
     }
     Some(if session.framing().is_some() {
         "Keep the camera still and stay out of the light.".into()

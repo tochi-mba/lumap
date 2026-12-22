@@ -97,6 +97,9 @@ pub(super) fn show(
     for problem in session.problems() {
         ui.label(RichText::new(problem).color(LIVE));
     }
+    for note in session.notes() {
+        ui.add(egui::Label::new(RichText::new(note).weak()).wrap());
+    }
     if !skipped.is_empty() {
         ui.label(
             RichText::new(format!(

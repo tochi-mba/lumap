@@ -653,6 +653,7 @@ impl LumapApp {
                     "lag_ms": session.lag().map(|l| l.as_millis()),
                     "careful": session.carefully_scanned(),
                     "warnings": self.live.warnings,
+                    "notes": session.notes(),
                 }))
             }
             Phase::Failed(e) => {

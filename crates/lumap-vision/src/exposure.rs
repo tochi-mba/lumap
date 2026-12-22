@@ -209,6 +209,36 @@ pub fn divide_f32(raw: &Gray, gain: f64) -> Vec<f32> {
     raw.data.iter().map(|&v| f32::from(v) * inv).collect()
 }
 
+/// The white and the black photo at one exposure, as 8-bit pictures to keep. Dividing by the
+/// gains alone puts a wall the camera turned its exposure down for far above 255, and cut there
+/// it is one flat white. When anything would pass 255 both pictures are given at the lower of
+/// the two exposures instead: the white is then the photo as it was taken, the black is darker
+/// by as much, and every difference between two places is kept.
+#[must_use]
+pub fn at_one_exposure(
+    white: &Gray,
+    black: &Gray,
+    white_gain: f64,
+    black_gain: f64,
+) -> (Gray, Gray) {
+    let (w, b) = (divide_f32(white, white_gain), divide_f32(black, black_gain));
+    let top = w.iter().chain(&b).copied().fold(0.0f32, f32::max);
+    let scale = if top > 255.0 {
+        white_gain.min(black_gain) as f32
+    } else {
+        1.0
+    };
+    let kept = |photo: &Gray, levels: &[f32]| Gray {
+        width: photo.width,
+        height: photo.height,
+        data: levels
+            .iter()
+            .map(|&v| (v * scale).round().clamp(0.0, 255.0) as u8)
+            .collect(),
+    };
+    (kept(white, &w), kept(black, &b))
+}
+
 /// Selects up to `limit` lit, unclipped sample pixel indices deterministically.
 fn sample_lit_pixels(
     photos: &[Option<Gray>],
@@ -714,6 +744,43 @@ mod tests {
                 "photo {k}: got {got:.3}, want {rel_want:.3}"
             );
         }
+    }
+
+    #[test]
+    fn a_wall_the_camera_turned_down_for_keeps_its_differences() {
+        // The camera turns its exposure down to 0.4 for white. The wall is 200 to 560 levels
+        // bright at the black photo's exposure, so white reads 80 to 224 as photographed.
+        let (w, h) = (64, 48);
+        let mut gains = vec![0.45; 26];
+        (gains[0], gains[1]) = (0.4, 1.0);
+        let inside = |x: u32, y: u32| (12..52).contains(&x) && (8..40).contains(&y);
+        let (code, photos) = make_scan_photos(
+            w,
+            h,
+            |_, _| 40.0,
+            |x, y| inside(x, y).then(|| 160.0 + f64::from(x - 12) * 8.0),
+            &gains,
+        );
+        assert_eq!(code.frames().len(), photos.len());
+        let mut decoder = crate::graycode::Decoder::new(&code, w, h);
+        for (i, photo) in photos.iter().enumerate() {
+            if let Some(photo) = photo {
+                decoder.add(i, photo);
+            }
+        }
+        let scan = decoder.finish(&crate::graycode::DecodeSettings::default());
+        // Every place reads as it was photographed. Cut at 255, all from x = 20 on were alike.
+        assert_eq!(scan.white.data, scan.raw_white.data);
+        assert_eq!(scan.white.get(20, 20), 106);
+        assert_eq!(scan.white.get(50, 20), 202);
+        // Where the projector does not reach, white and black still agree.
+        let (white, black) = (scan.white.get(4, 4), scan.black.get(4, 4));
+        assert!(white.abs_diff(black) <= 2, "{white} and {black}");
+        // Nothing passes 255: the pictures are the photos divided by their gains, as before.
+        let dim = Gray::from_fn(4, 4, |x, _| 40 + x as u8 * 10);
+        let (white, black) = at_one_exposure(&dim, &dim, 0.5, 1.0);
+        assert_eq!(white.data[..4], [80, 100, 120, 140]);
+        assert_eq!(black.data, dim.data);
     }
 
     #[test]

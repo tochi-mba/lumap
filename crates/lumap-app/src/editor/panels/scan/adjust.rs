@@ -16,6 +16,9 @@ use std::time::Instant;
 /// The share of the camera's picture the dashed frame asks the projection to fill.
 const FILL: f32 = 0.7;
 
+/// Said when the picture is still burnt after lumap turned its own light down.
+const TRIED_DIMMER: &str = "lumap already turned its own light down, and that was not enough.";
+
 /// The projection's outline as textures, and the check of the view they came from.
 pub(super) struct Aim {
     /// Which check: [`ScanSession::aim_count`].
@@ -52,7 +55,7 @@ pub(super) fn show(
         None => state.scan_ui.aim = None,
     }
     let guide = session.aim_guide();
-    let good = view.is_some_and(|v| v.problems.is_empty());
+    let good = view.is_some_and(Framing::good);
     let avail_w = ui.available_width();
     let max_pic_h = (max_h - 150.0).clamp(180.0, 420.0);
     if avail_w >= 620.0 {
@@ -136,14 +139,27 @@ fn draw_guidance(
     for a in advice {
         ui.add(egui::Label::new(a).wrap());
     }
+    if session.dimming_failed() {
+        ui.add(egui::Label::new(TRIED_DIMMER).wrap());
+    }
+    // Advice is what the photos showed; the camera may have moved too far back since.
+    let far = session.aim_view().and_then(Framing::far);
+    if let Some(far) = far.filter(|_| !advice.iter().any(|a| a.starts_with("Come closer:"))) {
+        ui.add(egui::Label::new(far).wrap());
+    }
     legend(ui, session, good);
     ui.add_space(8.0);
     now(ui, session, good);
     ui.add(
         egui::Label::new(
-            RichText::new("The projector is lit white so you can see what the camera sees.")
-                .weak()
-                .small(),
+            RichText::new(if session.dimmed() {
+                "The projector is lit white, turned down on purpose, so you can see what the \
+                 camera sees."
+            } else {
+                "The projector is lit white so you can see what the camera sees."
+            })
+            .weak()
+            .small(),
         )
         .wrap(),
     );
@@ -213,7 +229,8 @@ fn legend(ui: &mut egui::Ui, session: &ScanSession, good: bool) {
             "Bar and arrow: the light runs off this side, turn the camera that way",
         );
     }
-    if view.problems.iter().any(|p| matches!(p, Problem::Small(_))) {
+    let small = |p: &Problem| matches!(p, Problem::Small(_) | Problem::Far(_));
+    if view.problems.iter().any(small) {
         swatch(
             ui,
             TEXT,
@@ -254,7 +271,7 @@ fn marks(painter: &egui::Painter, picture: Rect, view: &Framing) {
                     cut_off(painter, picture, *side);
                 }
             }
-            Problem::Small(_) => {
+            Problem::Small(_) | Problem::Far(_) => {
                 let frame = Rect::from_center_size(picture.center(), picture.size() * FILL);
                 let corners = [
                     frame.left_top(),
@@ -278,7 +295,12 @@ fn marks(painter: &egui::Painter, picture: Rect, view: &Framing) {
                     TEXT,
                 );
             }
-            Problem::Blind | Problem::Dim | Problem::Blocked(_) | Problem::Washed(_) => {}
+            Problem::Blind
+            | Problem::Dim
+            | Problem::Blocked(_)
+            | Problem::Washed(_)
+            | Problem::Burnt(_)
+            | Problem::Overlit(_) => {}
         }
     }
 }

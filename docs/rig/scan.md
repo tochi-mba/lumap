@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [scan-daylight.md, calibration-studio.md, alignment.md, ../design/picking-surfaces.md]
 ---
 # Scan the room
@@ -8,7 +8,8 @@ Let the camera find the wall, the doors and the boxes your projectors light.
 
 **Scan the room** (Rig ▸ *Camera*). Pick the camera, *Look through it* to aim it so
 every projector's picture is inside the frame, then *Scan the room*. Each projector in turn
-shows white, black and stripe patterns while the others stay black: about twenty seconds each.
+shows white, black and stripe patterns while the others stay black: one to three minutes each,
+longer with a camera that runs behind.
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
 one exposure before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`, `direct.png`,
@@ -43,12 +44,32 @@ powered on and on the same network, or open **Wi-Fi cameras** in the Studio to p
 ## Aiming the camera
 
 If the first two photos show a view that would spoil the scan (the
-projection runs off the picture, is tiny, or cannot be seen) the scan stops before the stripes
+projection runs off the picture, is tiny, comes out pure white, or cannot be seen) the scan stops before the stripes
 and the sheet becomes an aiming aid. The projector stays white; the projection's outline
 follows the camera as you move it, a bar and an arrow mark each side it runs off, and a dashed
 frame shows how much of the picture to fill. When the view has looked right for a second and a
 half the scan checks again by itself (once per projector; after that, *Check again*). *Scan
 anyway* scans with the view as it is.
+
+**When the wall comes out pure white.** Nothing can be read where a photo is
+[clipped](scan-details.md#how-the-scan-checks-itself), so lumap deals with that before the stripes:
+
+1. It waits up to three seconds for the camera to lower its exposure by itself.
+2. If more than 15 % of what the projector lights is still pure white, lumap turns its own light
+   down and looks again, at most three times. The room going darker is meant: the scan sheet
+   says so, and the stripes stay at that level. The next projector starts at full light.
+3. If that is not enough, the scan stops and says whose light it is. For the projector's own
+   light, turn the camera's exposure down, or put a lamp on so that the camera turns it down
+   itself. For the room's light, close the curtain, switch the lamp off, or turn the camera's
+   exposure down. A television or a lamp that is only a small part of the view does not count.
+
+If the light changes during the stripes and white is photographed again, the new photo replaces
+the old one everywhere, the colour picture of the wall too.
+
+**When the camera is far off.** If the light fills less than 30 % of the picture, edges come out
+coarse. lumap says *Come closer: the light fills only 20% of the picture...* while you aim, while it scans
+and once with the result. It never stops a scan for this, and it says nothing when the light
+already spans 70 % of the picture's width or height, because coming closer would cut it off.
 
 ## Review surface positions
 
@@ -139,7 +160,7 @@ The result says where it could not read the wall, as numbered spots. Point at on
 
 | Spot | What happened | What helps |
 |---|---|---|
-| *Too-bright* | The camera saw pure white. | Less camera exposure or projector brightness, then scan again. |
+| *Too-bright* | The camera saw pure white. | lumap already turned its light down if much of the wall was like this. Turn the camera's exposure down, then scan again. For one glossy thing, press *Sharpen unsure spots*. |
 | *Washed-out* | The room's light was stronger than the projector. | Close the curtains or dim the lights, then scan again. |
 | *Blurry* | The finest stripes were too soft to read. | Focus the projector or the camera, or press *Sharpen unsure spots*. |
 | *lit by bounced light* | Light bounced off a bright wall or object nearby and flipped wide stripes. | Aim the projector more straight on, cover the reflecting wall, or scan that area again on its own. |
