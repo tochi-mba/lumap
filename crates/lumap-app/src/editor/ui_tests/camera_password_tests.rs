@@ -14,7 +14,7 @@ use egui_kittest::kittest::Queryable;
 use lumap_core::project::{demo_project, CameraKind, CameraRole, CameraSlot, WifiCamProtocol};
 use lumap_sources::live_input::camera::{
     shared, use_store, ActionCamBackend, CameraBackend, CameraCredentials, CaptureSettings,
-    CompositeCameraBackend, FakeCamera, PasswordStore,
+    CompositeCameraBackend, DiscoveredLanCamera, FakeCamera, PasswordStore,
 };
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -168,6 +168,47 @@ fn a_refused_password_is_asked_for_once_and_the_right_one_is_remembered_and_forg
         app.editor.status == "lumap forgot the password of Porch."
     });
     assert!(!drawer.text().contains("made-up"));
+}
+
+#[test]
+fn a_password_typed_for_one_camera_is_not_taken_along_to_one_just_found() {
+    let _settings = settings_guard();
+    let (mut h, _drawer) = rig(None);
+    let wifi = &mut h.state_mut().panels.cameras_ui.wifi;
+    wifi.tools = WifiTools {
+        list_adapters: || Ok(Vec::new()),
+        ..WifiTools::default()
+    };
+    wifi.open_requested = true;
+    wifi.tab = WifiSetupTab::Network;
+    wifi.net_url = "rtsp://192.0.2.7/live".into();
+    wifi.net_password = RIGHT.into();
+    wifi.net_remember = true;
+    wifi.lan_cameras = Some(Ok(vec![DiscoveredLanCamera {
+        name: "Hall".into(),
+        host: "192.0.2.8".into(),
+        xaddr: "http://192.0.2.8/onvif/device_service".into(),
+        stream_url: Some("rtsp://192.0.2.8/live".into()),
+        needs_auth: true,
+    }]));
+    settle(&mut h);
+    assert!(h.state().panels.cameras_ui.wifi.net_remember);
+    click(&mut h, "Use this");
+    settle(&mut h);
+    let wifi = &mut h.state_mut().panels.cameras_ui.wifi;
+    assert_eq!(wifi.net_url, "rtsp://192.0.2.8/live");
+    assert!(wifi.net_password.is_empty() && !wifi.net_remember);
+
+    // Chosen first and typed after, it stays; taken out again, its tick goes with it.
+    wifi.net_password = RIGHT.into();
+    wifi.net_remember = true;
+    click(&mut h, "Use this");
+    settle(&mut h);
+    let wifi = &mut h.state_mut().panels.cameras_ui.wifi;
+    assert!(wifi.net_password == RIGHT && wifi.net_remember);
+    wifi.net_password.clear();
+    settle(&mut h);
+    assert!(!h.state().panels.cameras_ui.wifi.net_remember);
 }
 
 #[test]

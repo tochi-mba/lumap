@@ -14,7 +14,8 @@ use lumap_core::project::{
     redact_url, strip_url_credentials, CameraKind, CameraRole, WifiCamProtocol, ACTIONCAM_ADDRESS,
 };
 use lumap_sources::live_input::camera::{
-    set_stream_credentials, CameraCredentials, DiscoveredLanCamera, PortState, ProbeReport,
+    place_of, set_stream_credentials, CameraCredentials, DiscoveredLanCamera, PortState,
+    ProbeReport,
 };
 
 fn net_protocol_label(protocol: WifiCamProtocol) -> &'static str {
@@ -129,7 +130,18 @@ fn discovered_row(ui: &mut egui::Ui, w: &mut WifiUi, cam: &DiscoveredLanCamera) 
 }
 
 fn apply_discovered_camera(w: &mut WifiUi, cam: &DiscoveredLanCamera) {
-    w.net_url = cam.stream_url.clone().unwrap_or_else(|| cam.host.clone());
+    let url = cam.stream_url.clone().unwrap_or_else(|| cam.host.clone());
+    let before = w.net_url.trim();
+    let place = place_of(&url);
+    let same =
+        before == url || before == cam.host || (place.is_some() && place_of(before) == place);
+    if !before.is_empty() && !same {
+        // What was typed for another camera is not for one that made itself known just now.
+        w.net_password.clear();
+        w.show_net_password = false;
+        w.net_remember = false;
+    }
+    w.net_url = url;
     w.net_name.clone_from(&cam.name);
     w.net_protocol = if cam.stream_url.is_some() {
         WifiCamProtocol::Rtsp
@@ -190,6 +202,8 @@ fn render_url_form(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi) {
     } else {
         let typed = !w.net_password.is_empty()
             || parse_inline_creds(&w.net_url).is_some_and(|c| !c.password.is_empty());
+        // A tick is for the password it was set beside, not for the next one.
+        w.net_remember &= typed;
         camera_password::remember_tick(ui, &mut w.net_remember, typed, REMEMBER);
         ui.label(
             RichText::new(
