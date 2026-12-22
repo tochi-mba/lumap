@@ -193,7 +193,7 @@ fn ask(ui: &mut egui::Ui, key: &CamKey, others: &[&CamKey]) -> Option<Answer> {
         }
         if ui
             .button(DO_IT_AGAIN)
-            .on_hover_text("Forgets what it saw, and starts over")
+            .on_hover_text("Forgets what it saw, and starts over from the beginning")
             .clicked()
         {
             answer = Some(Answer::Again);

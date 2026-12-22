@@ -41,8 +41,8 @@ an address such as `/cue/go` under *Details: any camera address*. Press *Learn a
 2. Get ready. Nothing counts for three seconds, so you can let go of the mouse and step in front of
    the camera.
 3. Do it three times. Let go of the sign in between; walk out of a zone before you walk in again.
-4. lumap says what it saw: *I saw Open hand 3 times. Is that it?* Press *Yes, Open hand*, or pick one
-   of the others it saw (*No, it was Fist*), or *Do it again*. Nothing is tied to anything before you
+4. lumap says what it saw: *I saw Open hand 3 times. Is that it?* Press the button that says yes, or
+   the one that names another sign it saw, or *Do it again*. Nothing is tied to anything before you
    say so, and Undo takes it back.
 
 Nothing in the show answers a zone or a sign meanwhile. *Cancel camera learn* ends it, and so does
