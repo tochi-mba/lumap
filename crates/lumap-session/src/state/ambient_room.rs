@@ -8,7 +8,7 @@ use lumap_core::focus::{read_focus_config, write_focus_config, FocusConfig};
 use lumap_core::follower::FollowerConfig;
 use lumap_core::memory_pins::MemoryPinsConfig;
 use lumap_core::night::NightModeConfig;
-use lumap_core::project::{Ambient, Output, Project, Source, SourceKind, Surface, OWN_SOURCE};
+use lumap_core::project::{Ambient, Output, Project, Source, Surface, OWN_SOURCE};
 use lumap_core::spatial_menu::{
     read_spatial_menu_config, read_wall_buttons_config, write_spatial_menu_config,
     write_wall_buttons_config, SpatialMenuConfig, WallButtonsConfig,
@@ -113,11 +113,9 @@ fn push_unique_source(project: &Project, source_id: &str, sources: &mut Vec<Sour
         if !sources.iter().any(|s| s.id == src.id) {
             sources.push(src.clone());
         }
-        if let SourceKind::RoomView { content } = &src.kind {
-            if let Some(inner) = project.source(content) {
-                if !sources.iter().any(|s| s.id == inner.id) {
-                    sources.push(inner.clone());
-                }
+        for inner in project.sources.iter().filter(|s| src.kind.shows(&s.id)) {
+            if !sources.iter().any(|s| s.id == inner.id) {
+                sources.push(inner.clone());
             }
         }
     }
@@ -410,7 +408,7 @@ impl Editor {
 mod tests {
     use super::*;
     use crate::state::ambient::{Content, Put};
-    use lumap_core::project::{demo_project, ClockFace};
+    use lumap_core::project::{demo_project, ClockFace, SourceKind};
 
     fn put_clock(surface: &str, id: &str) -> Put {
         Put {

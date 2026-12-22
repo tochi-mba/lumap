@@ -5,12 +5,16 @@ use super::{Editor, Geometry, GeometryKind, SetGeometry};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Fit, SourceKind, Surface};
 
-/// True for what a camera or a phone took and lumap plays back: photos, films and sequences.
+/// True for what a camera or a phone took and lumap plays back: photos, films,
+/// sequences, and those that take turns.
 #[must_use]
 pub fn is_photo_or_film(kind: &SourceKind) -> bool {
     matches!(
         kind,
-        SourceKind::Image { .. } | SourceKind::Video { .. } | SourceKind::Sequence { .. }
+        SourceKind::Image { .. }
+            | SourceKind::Video { .. }
+            | SourceKind::Sequence { .. }
+            | SourceKind::Turns(_)
     )
 }
 

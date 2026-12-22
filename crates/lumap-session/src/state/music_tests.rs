@@ -3,6 +3,7 @@
 
 use super::super::jukebox::Jukebox;
 use super::super::showmaker::ShowMaker;
+use super::dropped::{Handed, LIVE};
 use super::*;
 use lumap_core::cues::Cue;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
@@ -284,7 +285,10 @@ fn dropped_songs_join_the_music_and_the_rest_becomes_content() {
     let (mut e, _out) = editor(0.0);
     let sources = e.project.sources.len();
     let dropped = ["One.MP3", "two.wav", "three.flac", "four.m4a", "five.ogg"].map(PathBuf::from);
-    assert_eq!(e.add_dropped(&dropped), (5, 0), "every one is a song");
+    let handed = Handed::sort(&dropped);
+    assert_eq!(handed.songs, dropped, "every one is a song");
+    assert!(handed.media.is_empty() && handed.refused.is_empty());
+    assert_eq!(e.add_songs(&handed.songs), 5);
     assert_eq!(e.project.sources.len(), sources, "none became content");
     settle(&mut e);
     let labels: Vec<String> = e
@@ -297,17 +301,21 @@ fn dropped_songs_join_the_music_and_the_rest_becomes_content() {
     assert_eq!(labels, ["One", "two", "three", "four", "five"]);
     assert_eq!(e.status, "Added 5 songs to the music.");
     // Mixed with pictures: each goes where it belongs, and nothing is called unsupported.
-    let mixed = ["photo.png", "six.mp3"].map(PathBuf::from);
-    assert_eq!(e.add_dropped(&mixed), (1, 1));
-    assert_eq!(e.project.sources.len(), sources + 1);
-    assert!(!e.status.contains("unsupported"), "{}", e.status);
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.png");
+    image::RgbaImage::new(2, 2).save(&photo).unwrap();
+    let mixed = Handed::sort(&[photo.clone(), PathBuf::from("six.mp3")]);
+    assert_eq!(mixed.media, [photo]);
+    assert_eq!(mixed.songs, [PathBuf::from("six.mp3")]);
+    assert_eq!(mixed.left_out(), None);
+    assert_eq!(e.add_songs(&mixed.songs), 1);
     settle(&mut e);
     assert_eq!(e.project.soundtrack.tracks.len(), 6);
-    assert_eq!(e.add_dropped(&[]), (0, 0));
-    // A live show is locked: the songs stay out, and the status line says why.
+    // A live show is locked: the songs stay out, and it says why.
     e.show_mode = true;
-    assert_eq!(e.add_dropped(&[PathBuf::from("late.mp3")]), (0, 0));
-    assert_eq!(e.status, "Unlock the editor to add songs to the music.");
+    assert!(!e.may_take_files());
+    assert_eq!(e.add_songs(&[PathBuf::from("late.mp3")]), 0);
+    assert_eq!(e.problem.as_deref(), Some(LIVE));
     assert_eq!(e.project.soundtrack.tracks.len(), 6);
 }
 

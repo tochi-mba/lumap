@@ -570,7 +570,7 @@ impl AmbientListing {
         };
         match found.as_slice() {
             [one] => Ok((*one).clone()),
-            [] => Err(self.nothing_called(name, kind)),
+            [] => Err(self.nothing_called(name, *kind)),
             many => Err(Unclear {
                 message: format!(
                     "\"{name}\" could be {}. Which one?",

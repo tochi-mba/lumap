@@ -77,6 +77,16 @@ kind = "solid"
 color = [0.0, 0.0, 0.0, 1.0]
 ```
 
+Other sources can take turns on one surface, with a soft change of 1.5 seconds between them:
+
+```toml
+[[sources]]
+id = "holiday"
+kind = "turns"
+of = ["beach", "forest", "film"]   # ids of other sources, not of another "turns"
+seconds = 8.0                      # each is up this long, 2 to 3600
+```
+
 Generator patterns (drawn on the CPU at about 256x256 pixels, in the shape of the surface
 that shows them, so keep them for soft, big shapes; what they do not light is true black):
 `plasma`, `noise`, `color_cycle`, `strobe`, `radar`, `grid_pulse` (classic); `edge_chase`,

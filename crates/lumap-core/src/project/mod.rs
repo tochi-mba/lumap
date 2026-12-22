@@ -57,6 +57,9 @@ pub use room_edge::{EdgeLook, RoomEdge, TakenOff};
 mod source_def;
 pub use source_def::{ScreenShare, ScreenShows, Source, SourceKind};
 
+pub mod turns;
+pub use turns::Turns;
+
 mod output;
 pub use output::{ColorAdjust, Output, Overlay, Placement};
 
@@ -466,14 +469,11 @@ impl Project {
         self.sources.iter().find(|s| s.id == id)
     }
 
-    /// True when a surface shows source `id`, or a room view shows it as its content: removing
-    /// it would leave them nothing to show.
+    /// True when a surface shows source `id`, or another source shows it as its content
+    /// ([`SourceKind::shows`]): removing it would leave them nothing to show.
     pub fn source_in_use(&self, id: &str) -> bool {
         self.surfaces.iter().any(|s| s.source == id)
-            || self
-                .sources
-                .iter()
-                .any(|s| matches!(&s.kind, SourceKind::RoomView { content } if content == id))
+            || self.sources.iter().any(|s| s.kind.shows(id))
     }
 
     /// Finds an output by id.

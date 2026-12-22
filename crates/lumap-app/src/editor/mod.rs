@@ -12,10 +12,10 @@ mod comeback;
 mod copilot;
 mod displays;
 pub mod docs_reference;
-mod dropped_files;
 #[cfg(test)]
 mod e2e_tests;
 mod event_loop;
+mod file_drop;
 mod flight;
 mod focus_view;
 mod follow_run;
@@ -319,8 +319,8 @@ pub struct LumapApp {
     settings: Settings,
     /// Set once the user confirmed quitting with unsaved changes.
     close_confirmed: bool,
-    /// Files are being dragged over the window.
-    drop_hover: bool,
+    /// Files that are being dragged in, pasted or asked about.
+    files: file_drop::FileDrop,
     /// Frame clock origin.
     started: Instant,
     /// Keeps lumap current, quietly.
@@ -426,7 +426,7 @@ impl LumapApp {
             window_size: window_size::SizeWatch::default(),
             settings: Settings::default(),
             close_confirmed: false,
-            drop_hover: false,
+            files: file_drop::FileDrop::default(),
             started: Instant::now(),
             updater: crate::update::Updater::new(),
             themed: false,
@@ -914,14 +914,10 @@ impl LumapApp {
 
     /// Add media files through the file dialog.
     pub fn add_media_dialog(&mut self) {
-        self.choose(
-            |d| d.pick_media(),
-            |app, files| {
-                if !files.is_empty() {
-                    app.editor.add_files(&files);
-                }
-            },
-        );
+        if !self.editor.may_take_files() {
+            return;
+        }
+        self.choose(|d| d.pick_media(), |app, files| app.take_picked(&files));
     }
 }
 

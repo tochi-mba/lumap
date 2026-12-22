@@ -253,8 +253,12 @@ impl Project {
         // A wall or room view that still shows a source keeps it: the editor refuses that
         // delete, and a delete never takes a wall away for its picture.
         for s in &mut self.sources {
-            if let SourceKind::RoomView { content } = &mut s.kind {
-                ids.hit(content);
+            match &mut s.kind {
+                SourceKind::RoomView { content } => {
+                    ids.hit(content);
+                }
+                SourceKind::Turns(turns) => turns.of.retain_mut(|of| !ids.hit(of)),
+                _ => {}
             }
         }
         for s in &mut self.surfaces {

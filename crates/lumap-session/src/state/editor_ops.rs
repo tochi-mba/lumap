@@ -152,6 +152,14 @@ impl Editor {
                     }
                 }
             }
+            // Pictures that take turns show the one that is up, and the next gets ready.
+            for s in &self.project.sources {
+                if matches!(s.kind, SourceKind::Turns(_)) && shown.contains(s.id.as_str()) {
+                    let turn = self.project.turn_at(&s.id, self.sources.time());
+                    shown.insert(turn.now);
+                    shown.extend(turn.next);
+                }
+            }
             if wait {
                 self.sources.poll_shown_now(|id| shown.contains(id));
             } else {

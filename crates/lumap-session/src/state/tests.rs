@@ -677,8 +677,10 @@ fn files_become_sources_and_pending_actions() {
     let mut e = editor();
     e.path = Some(dir.path().join("show.lumap.toml"));
     e.selection = Selection::Output("right".into());
-    assert_eq!(e.add_files(&[img.clone(), dir.path().join("notes.txt")]), 1);
-    assert!(e.status.contains("unsupported") || e.status.contains("Added"));
+    let (place, how) = (dropped::Place::Selected, dropped::Several::OneAfterAnother);
+    let files = [img.clone(), dir.path().join("notes.txt")];
+    assert_eq!(e.put_files(&files, &place, how), 1);
+    assert!(e.status.contains("photo-surface"), "{}", e.status);
     let src = e.project.source("photo").unwrap();
     assert_eq!(
         src.kind,
@@ -720,10 +722,17 @@ fn files_become_sources_and_pending_actions() {
     assert!(source_kind_for(Path::new("x.txt")).is_none());
     assert!(source_kind_for(Path::new("noext")).is_none());
     let mut empty = Editor::new(Project::default(), None);
-    assert_eq!(empty.add_files(&[img]), 1, "no output: source only");
+    assert_eq!(
+        empty.put_files(&[img], &place, how),
+        1,
+        "no output: source only"
+    );
     assert!(empty.project.surfaces.is_empty());
 
-    assert!(!e.request(Pending::Close), "add_files dirtied the project");
+    assert!(
+        !e.request(Pending::Close),
+        "the new files dirtied the project"
+    );
     e.pending = None;
     e.dirty = false;
     assert!(e.request(Pending::New));

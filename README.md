@@ -70,7 +70,7 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
    curved (**Bezier mesh**). Use **Stage view** (`T`), the *View* switcher's **Whole room**,
    **G** for grid, **S** for snapping, and **Suggest blends** in Rig. Put content on surfaces
    from the **Library** (*Looks*, *Widgets*, *Room FX*, *Creatures & 3D*, *Project Media*,
-   *Patterns & Solids*) or drop files on the window.
+   *Patterns & Solids*), or drag a photo or a film from a folder onto a surface.
 4. **Ambient** and **Interactive** hold what the room does between shows and the room games,
    creatures and the AI Companion. **Perform** stores cues (*Store this look*), plays the music,
    and holds the *Control* cards (keyboard, phone remote, OSC, camera, MIDI). **GO** is

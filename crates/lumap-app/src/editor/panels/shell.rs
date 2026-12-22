@@ -551,7 +551,7 @@ fn menu(
         ui.separator();
         menu_undo_redo(ui, editor);
         ui.separator();
-        menu_files(ui, &project_name, state, settings, actions);
+        menu_files(ui, editor, &project_name, state, settings, actions);
         ui.separator();
         menu_help(ui, editor, state);
         menu_tool_items(ui, state, actions);
@@ -589,6 +589,7 @@ fn menu_undo_redo(ui: &mut egui::Ui, editor: &mut Editor) {
 
 fn menu_files(
     ui: &mut egui::Ui,
+    editor: &Editor,
     project_name: &str,
     state: &mut PanelState,
     settings: &Settings,
@@ -646,8 +647,19 @@ fn menu_files(
     ui.separator();
     mappings_menu(ui, project_name, state, actions);
     ui.separator();
-    if ui.button("Add media…").clicked() {
+    let goes = super::file_sheet::goes_where(editor);
+    if ui.button("Add media…").on_hover_text(goes).clicked() {
         actions.add_media = true;
+        ui.close();
+    }
+    if ui
+        .button(super::file_sheet::PASTE)
+        .on_hover_text(
+            "Ctrl+V. What you copied last in another program goes on the selected surface.",
+        )
+        .clicked()
+    {
+        actions.paste = true;
         ui.close();
     }
 }

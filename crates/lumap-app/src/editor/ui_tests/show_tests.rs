@@ -560,7 +560,7 @@ fn dropped_files_become_sources_and_hover_shows_an_overlay() {
         mime: String::new(),
     });
     h.step();
-    assert!(h.state().drop_hover);
+    assert!(h.state().files.hovering());
     h.input_mut().hovered_files.clear();
     h.input_mut().dropped_files.push(Arc::new(TestDrop(img)));
     h.step();

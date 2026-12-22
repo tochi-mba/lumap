@@ -17,6 +17,7 @@ pub(crate) enum ActiveModal {
     GoLive,
     GameKit,
     DeleteRoom,
+    Files,
     ScanSheet,
     MovedWizard,
 }
@@ -85,6 +86,8 @@ impl LumapApp {
             Some(ActiveModal::GameKit)
         } else if self.panels.ask_delete_room.is_some() {
             Some(ActiveModal::DeleteRoom)
+        } else if self.files.ask.is_some() {
+            Some(ActiveModal::Files)
         } else if self.panels.scan_sheet && !self.editor.show_mode {
             Some(ActiveModal::ScanSheet)
         } else if self
@@ -167,6 +170,7 @@ impl LumapApp {
         }
         self.editor.game.sfx_route_note = self.live.game_sfx.route_note();
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
+        let paste = ctx.input(|i| self.files.paste_keys.heard(i, now));
         let live = self.editor.show_mode;
         let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
         let prev_modal_key = egui::Id::unique("lumap-was-modal-open");
@@ -243,6 +247,11 @@ impl LumapApp {
                 }
                 Some(ActiveModal::DeleteRoom) => {
                     self.panels.ask_delete_room = None;
+                    restore_focus(ctx);
+                    return;
+                }
+                Some(ActiveModal::Files) => {
+                    self.files.ask = None;
                     restore_focus(ctx);
                     return;
                 }
@@ -336,6 +345,9 @@ impl LumapApp {
         }
         if !typing && !live && k.redo {
             self.editor.redo();
+        }
+        if paste && !typing {
+            self.paste();
         }
         if k.save {
             self.save();

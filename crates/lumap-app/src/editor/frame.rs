@@ -423,10 +423,7 @@ impl LumapApp {
         panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, &mut actions, now);
         self.show_wall_sim(ctx, now, &mut actions);
         self.run_actions(actions, ctx);
-        self.drop_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
-        if self.drop_hover {
-            panels::drop_overlay(ctx);
-        }
+        panels::file_sheet::ask(ctx, &mut self.editor, &mut self.files.ask);
     }
 
     fn editor_workspace_panels(
@@ -481,6 +478,7 @@ impl LumapApp {
             }
         }
         let revision = self.panels.layout_revision;
+        self.files.canvas = None;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(crate::theme::CANVAS_BG))
             .show(ui, |ui| {
@@ -492,6 +490,7 @@ impl LumapApp {
                     actions,
                     ws,
                 );
+                self.files.canvas = (!optical).then(|| ui.available_rect_before_wrap());
                 if optical {
                     let avail = ui.available_rect_before_wrap();
                     self.canvas.last_rect = Some(avail);
@@ -792,6 +791,7 @@ impl LumapApp {
         } else {
             self.editor_frame(ui, &ctx, now, clock);
         }
+        self.file_overlay(&ctx);
         self.pace.done(pace::Part::Panels, Instant::now());
         self.part("the projector windows");
         // The edge pointed at in the library glows on the wall, unless the wall is needed.

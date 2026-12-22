@@ -141,9 +141,10 @@ impl Fit {
     #[must_use]
     pub fn for_content(kind: &SourceKind) -> Self {
         Self::of(match kind {
-            SourceKind::Image { .. } | SourceKind::Video { .. } | SourceKind::Sequence { .. } => {
-                FitMode::Fill
-            }
+            SourceKind::Image { .. }
+            | SourceKind::Video { .. }
+            | SourceKind::Sequence { .. }
+            | SourceKind::Turns(_) => FitMode::Fill,
             SourceKind::Spout { .. } | SourceKind::Camera { .. } | SourceKind::Screen(_) => {
                 FitMode::Whole
             }

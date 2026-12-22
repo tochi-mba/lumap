@@ -45,6 +45,7 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 | `G` / `S` | Grid / snapping (to edges, grid, and sibling surfaces) |
 | `Ctrl+A` | Select all visible unlocked surfaces on the projector |
 | `L` | Lock or unlock the selected surface |
+| `Ctrl+V` | Put a copied picture or copied files on the selected surface |
 | `Ctrl+[` / `Ctrl+]` | Send surface backward / bring forward (Shift: back / front) |
 | `Ctrl+D` | Duplicate the selected surfaces |
 | `Delete` / `Backspace` | Delete the selection (or active mask vertex) |

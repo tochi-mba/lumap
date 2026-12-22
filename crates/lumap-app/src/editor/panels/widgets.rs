@@ -2,7 +2,7 @@
 
 use super::super::Editor;
 use super::PanelState;
-use eframe::egui::{self, Color32};
+use eframe::egui;
 use lumap_core::project::{SourceKind, TestPattern};
 
 pub(in crate::editor::panels) fn describe(kind: &SourceKind) -> String {
@@ -56,6 +56,7 @@ pub(in crate::editor::panels) fn describe(kind: &SourceKind) -> String {
         SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
         SourceKind::Screen(s) => format!("screen {}", s.called),
         SourceKind::Widget(w) => format!("{} widget", w.kind.label()),
+        SourceKind::Turns(t) => format!("one after another: {}", t.of.join(", ")),
     }
 }
 
@@ -242,6 +243,10 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ),
             ("L", "Lock or unlock the selected surface"),
             (
+                "Ctrl+V",
+                "Put a copied picture or copied files on the selected surface",
+            ),
+            (
                 "Ctrl+[ / Ctrl+]",
                 "Send surface backward / bring forward (Shift: back / front)",
             ),
@@ -353,23 +358,6 @@ pub(in crate::editor) fn term_rich_label(
     term: &str,
 ) -> egui::Response {
     with_term_description(ui.label(text), term)
-}
-
-/// Overlay while files hover over the window.
-pub fn drop_overlay(ctx: &egui::Context) {
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Foreground,
-        egui::Id::unique("drop-overlay"),
-    ));
-    let rect = ctx.content_rect();
-    painter.rect_filled(rect, 0.0, Color32::from_black_alpha(140));
-    painter.text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "Drop to add to the show",
-        egui::FontId::new(28.0, crate::theme::strong_family()),
-        crate::theme::TEXT,
-    );
 }
 
 #[cfg(test)]

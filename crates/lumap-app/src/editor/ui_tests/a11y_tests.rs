@@ -141,7 +141,7 @@ fn every_control_has_a_name() {
 
 /// How many kinds of content there are. A new [`SourceKind`] fails to compile in [`slot`]
 /// until it is given a slot here and a sample in [`one_of_each_kind`].
-const KINDS: usize = 21;
+const KINDS: usize = 22;
 
 /// Each kind's place in [`one_of_each_kind`]: an exhaustive match, so no kind is forgotten.
 fn slot(kind: &SourceKind) -> usize {
@@ -167,6 +167,7 @@ fn slot(kind: &SourceKind) -> usize {
         SourceKind::Illusion(_) => 18,
         SourceKind::Widget(_) => 19,
         SourceKind::Screen(_) => 20,
+        SourceKind::Turns(_) => 21,
     }
 }
 
@@ -269,6 +270,11 @@ pub(super) fn one_of_each_kind() -> Vec<SourceKind> {
         SourceKind::Illusion(lumap_core::illusion::IllusionConfig::default()),
         SourceKind::Widget(WidgetConfig::default()),
         SourceKind::Screen(lumap_core::project::ScreenShare::default()),
+        SourceKind::Turns(lumap_core::project::Turns::new(
+            vec!["bars".into(), "grid".into()],
+            8.0,
+            0.0,
+        )),
     ]
 }
 

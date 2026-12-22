@@ -80,7 +80,8 @@ pub fn coach(
                             }
                         }
                         Workspace::Design => {
-                            if ui.button("Add your media…").clicked() {
+                            let goes = super::file_sheet::goes_where(editor);
+                            if ui.button("Add your media…").on_hover_text(goes).clicked() {
                                 actions.add_media = true;
                             }
                         }

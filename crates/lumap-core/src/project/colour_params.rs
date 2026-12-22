@@ -88,7 +88,8 @@ impl SourceKind {
             | Self::Sequence { .. }
             | Self::Camera { .. }
             | Self::RoomView { .. }
-            | Self::Screen(_) => None,
+            | Self::Screen(_)
+            | Self::Turns(_) => None,
         }
     }
 

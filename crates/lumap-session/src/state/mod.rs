@@ -851,6 +851,7 @@ mod control_room_ext;
 pub mod copilot_card;
 pub mod crowd;
 mod cue_edits;
+pub mod dropped;
 pub mod edge_glow;
 pub mod game;
 pub mod game_dev;

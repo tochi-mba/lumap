@@ -7,8 +7,9 @@ pub use crate::mask_raster::{MaskRaster, MASK_RESOLUTION};
 use crate::tile::FinishTile;
 use lumap_core::blend::EdgeBlend;
 use lumap_core::geom::Vec2;
+use lumap_core::project::turns::Turn;
 use lumap_core::project::{
-    BlendMode, ColorAdjust, Crop, Overlay, PictureEdge, Project, SourceKind,
+    BlendMode, ColorAdjust, Crop, Overlay, PictureEdge, Project, SourceKind, Surface,
 };
 use lumap_core::warp::{Quad, Warp, WarpError, WarpKind, WarpMesh};
 use lumap_sources::{Frame, SourceSet};
@@ -509,8 +510,10 @@ impl Scene {
                 },
                 _ => None,
             };
-            let Some(frame) = sources.frame(room.as_ref().map_or(s.source.as_str(), |r| r.0))
-            else {
+            // Pictures that take turns are drawn as whichever is up.
+            let shown = room.as_ref().map_or(s.source.as_str(), |r| r.0);
+            let turn = project.turn_at(shown, sources.time());
+            let Some(frame) = sources.frame(turn.now) else {
                 continue;
             };
             // A surface whose shape cannot be warped is left out, not the whole output.
@@ -532,11 +535,8 @@ impl Scene {
                 masked_slots.push(pending.len());
                 mask_sizes.push(sz);
             }
-            let source_id = room
-                .as_ref()
-                .map_or_else(|| s.source.clone(), |r| r.0.to_string());
             let source_map = s.source_quad.and_then(|q| cache.source_map(&s.id, q));
-            pending.push((s, mesh, frame, source_id, source_map));
+            pending.push((s, mesh, frame, turn, source_map));
         }
         fit_mask_budget(&mut mask_sizes, MASK_BUDGET_BYTES);
         let mut slot_sizes = vec![(1, 1); pending.len()];
@@ -544,13 +544,13 @@ impl Scene {
             slot_sizes[slot] = sz;
         }
         let mut draws = Vec::with_capacity(pending.len() + 1);
-        for ((s, mesh, frame, source_id, source_map), sz) in pending.into_iter().zip(slot_sizes) {
+        for ((s, mesh, frame, turn, source_map), sz) in pending.into_iter().zip(slot_sizes) {
             let placed = project.placed(s, (width, height), (frame.width, frame.height));
-            draws.push(SurfaceDraw {
+            let mut draw = SurfaceDraw {
                 id: s.id.clone(),
                 mesh,
                 frame: Arc::clone(frame),
-                source_id,
+                source_id: turn.now.to_string(),
                 opacity: s.opacity.clamp(0.0, 1.0),
                 level: s.level.clamp(0.0, 1.0),
                 tint: [1.0; 3],
@@ -559,7 +559,10 @@ impl Scene {
                 source_map,
                 edge: placed.edge,
                 mask: cache.get_sized(&s.id, &s.masks, sz),
-            });
+            };
+            let next = coming_in(project, sources, s, &turn, (width, height), &mut draw);
+            draws.push(draw);
+            draws.extend(next);
         }
         if let Some(kind) = output.overlay.filter(|_| overlays) {
             draws.push(SurfaceDraw {
@@ -590,6 +593,33 @@ impl Scene {
             tile: crate::tile::current(),
         })
     }
+}
+
+/// The picture that is coming in over `draw` on surface `s`, whose pictures take turns, while
+/// one changes into the next; `draw` goes down as it comes up.
+fn coming_in(
+    project: &Project,
+    sources: &SourceSet,
+    s: &Surface,
+    turn: &Turn<'_>,
+    output: (u32, u32),
+    draw: &mut SurfaceDraw,
+) -> Option<SurfaceDraw> {
+    let next = turn.next.filter(|_| turn.change > 0.0)?;
+    let frame = sources.frame(next)?;
+    let placed = project.placed(s, output, (frame.width, frame.height));
+    let over = SurfaceDraw {
+        // Its own name, so a renderer keeps the two apart.
+        id: format!("{}+next", s.id),
+        frame: Arc::clone(frame),
+        source_id: next.to_string(),
+        opacity: draw.opacity * turn.change,
+        crop: placed.crop,
+        edge: placed.edge,
+        ..draw.clone()
+    };
+    draw.opacity *= turn.hold(s.blend_mode == BlendMode::Normal);
+    Some(over)
 }
 
 impl Scene {
@@ -717,6 +747,11 @@ impl Scene {
 #[allow(clippy::unwrap_used)]
 #[path = "scene_warp_tests.rs"]
 mod warp_tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "scene_turns_tests.rs"]
+mod turns_tests;
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used)]

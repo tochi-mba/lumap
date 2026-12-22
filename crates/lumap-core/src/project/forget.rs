@@ -86,7 +86,7 @@ impl Project {
         let by_view = || {
             self.sources
                 .iter()
-                .any(|s| matches!(&s.kind, SourceKind::RoomView { content } if content == id))
+                .any(|s| s.kind.shows(id))
                 .then(|| self.outputs.first().map(|o| o.id.clone()))
                 .flatten()
         };

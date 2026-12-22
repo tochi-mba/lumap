@@ -5,6 +5,7 @@ use super::{panels, Editor, LumapApp, Pending};
 use eframe::egui;
 use lumap_core::project::Project;
 use lumap_core::words::count;
+use lumap_session::state::dropped::{Place, Several};
 use std::time::Instant;
 
 impl LumapApp {
@@ -72,10 +73,14 @@ impl LumapApp {
                 move |dialogs| dialogs.pick_folder(),
                 move |app, answer| {
                     if let Some(dir) = answer {
-                        app.editor.add_files(&[dir]);
+                        app.editor
+                            .put_files(&[dir], &Place::Selected, Several::OneAfterAnother);
                     }
                 },
             );
+        }
+        if actions.paste {
+            self.paste();
         }
         if actions.add_songs {
             self.choose(
@@ -103,13 +108,7 @@ impl LumapApp {
                 },
                 move |app, picked| {
                     if let Some(p) = picked {
-                        let rel = app.editor.relative_path(&p);
-                        app.editor.edit_source(&sid, |k| match k {
-                            lumap_core::project::SourceKind::Image { path }
-                            | lumap_core::project::SourceKind::Video { path, .. }
-                            | lumap_core::project::SourceKind::Sequence { path, .. } => *path = rel,
-                            _ => {}
-                        });
+                        app.editor.relink(&sid, &p);
                     }
                 },
             );

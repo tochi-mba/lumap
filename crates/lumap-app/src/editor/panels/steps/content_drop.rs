@@ -58,7 +58,8 @@ pub(super) fn header_add_menu(
     let before = editor.project.sources.len();
     let surface_selected = matches!(editor.selection, Selection::Surface { .. });
     let add = ui.menu_button("+ Add", |ui| {
-        if ui.button("Add media…").clicked() {
+        let goes = super::super::file_sheet::goes_where(editor);
+        if ui.button("Add media…").on_hover_text(goes).clicked() {
             actions.add_media = true;
             ui.close();
         }
@@ -426,7 +427,7 @@ pub(super) fn render_media_section(
         crate::theme::section_header(ui, "In this show");
         if media.is_empty() {
             ui.label(
-                RichText::new("No user media yet. Use + Add or drop video/images onto the window.")
+                RichText::new("Nothing of yours here yet. Drag a photo or a film from a folder onto a surface, or press Add media.")
                     .weak()
                     .small(),
             );
@@ -459,7 +460,8 @@ pub(super) fn render_media_section(
     missing_media(ui, editor, &media, actions);
     if query.is_empty() || show_cam || show_screen {
         ui.horizontal(|ui| {
-            if ui.button("Add media…").clicked() {
+            let goes = super::super::file_sheet::goes_where(editor);
+            if ui.button("Add media…").on_hover_text(goes).clicked() {
                 actions.add_media = true;
             }
             if ui.button("Add frame folder…").clicked() {
@@ -495,7 +497,9 @@ fn visible_media_frame(editor: &Editor, id: &str) -> Option<Arc<lumap_sources::F
     if covered_screen {
         None
     } else {
-        crate::editor::trouble_marks::preview(editor, id)
+        // Pictures that take turns are seen as whichever is up.
+        let up = editor.project.turn_at(id, editor.sources.time());
+        crate::editor::trouble_marks::preview(editor, up.now)
     }
 }
 
@@ -630,7 +634,11 @@ fn show_targets(ctx: &egui::Context, editor: &Editor, canvas: &CanvasState) {
     }
 }
 
-fn surface_outline(map: &Mapping, warp: &lumap_core::warp::WarpKind) -> Vec<egui::Pos2> {
+/// The outline of a surface of the shape `warp`, on the screen.
+pub(in crate::editor) fn surface_outline(
+    map: &Mapping,
+    warp: &lumap_core::warp::WarpKind,
+) -> Vec<egui::Pos2> {
     match warp {
         lumap_core::warp::WarpKind::Quad(_) => handles(warp, None)
             .into_iter()

@@ -426,6 +426,7 @@ public static class LumapInput {
     [DllImport("user32.dll", SetLastError=true)] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT pt);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
     [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
     [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr h);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool GetUserObjectInformationW(IntPtr h, int idx, byte[] buf, int len, out int need);
@@ -463,11 +464,23 @@ public static class LumapInput {
     }
 "#;
 
+    /// `PX` reads the pointer in the pixels of the displays. Without the awareness Windows
+    /// would give a scaled place on a scaled display, and lumap's own windows count in pixels.
+    const CS_PIXEL: &str = r#"
+    static string Pixel() {
+        IntPtr old = IntPtr.Zero;
+        try { old = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
+        try { POINT pt; return GetCursorPos(out pt) ? ("POS " + pt.X + " " + pt.Y) : "NONE"; }
+        finally { if (old != IntPtr.Zero) SetThreadDpiAwarenessContext(old); }
+    }
+"#;
+
     const CS_DISPATCH: &str = r#"
     public static string Handle(string line) {
         if (DeskState() != "DESK USER" && !line.StartsWith("Q") && !line.StartsWith("P")) return "SECURE";
         string[] p = line.Split(new[]{' '}, 3);
         if (p[0] == "Q") return DeskState();
+        if (p[0] == "PX") return Pixel();
         if (p[0] == "P") { POINT pt; return GetCursorPos(out pt) ? ("POS " + pt.X + " " + pt.Y) : "POS 0 0"; }
         if (p[0] == "M") {
             int dx = int.Parse(p[1]), dy = int.Parse(p[2]);
@@ -506,7 +519,7 @@ public static class LumapInput {
 
     pub(super) fn build_ps_script() -> String {
         format!(
-            "$ErrorActionPreference = 'Stop';\nAdd-Type -TypeDefinition @'\n{CS_TYPES}{CS_METHODS}{CS_DISPATCH}\n'@;\nwhile ($null -ne ($l = [Console]::In.ReadLine())) {{ [Console]::Out.WriteLine([LumapInput]::Handle($l)); [Console]::Out.Flush(); }}"
+            "$ErrorActionPreference = 'Stop';\nAdd-Type -TypeDefinition @'\n{CS_TYPES}{CS_METHODS}{CS_PIXEL}{CS_DISPATCH}\n'@;\nwhile ($null -ne ($l = [Console]::In.ReadLine())) {{ [Console]::Out.WriteLine([LumapInput]::Handle($l)); [Console]::Out.Flush(); }}"
         )
     }
 
@@ -643,6 +656,17 @@ impl OsInputInjector {
         self.link
             .as_ref()
             .map_or((0, 0), helper::HelperLink::injections)
+    }
+
+    /// Where the pointer is, in the pixels of the displays (as windows count them, however
+    /// Windows scales the displays), and a moment no later than it was read there. It is what
+    /// the helper said last, asked afresh with each call. It knows the pointer's place also
+    /// where a window does not hear of it: while a file is dragged from another program.
+    #[must_use]
+    pub fn pointer_pixel(&self) -> Option<((i32, i32), std::time::Instant)> {
+        self.link
+            .as_ref()
+            .and_then(helper::HelperLink::pointer_pixel)
     }
 }
 

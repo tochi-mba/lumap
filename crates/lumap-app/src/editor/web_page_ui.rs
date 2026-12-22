@@ -233,7 +233,15 @@ fn question(
                     }
                     for (text, yes) in yeses(q) {
                         let ready = read && !phone_hands;
-                        if ui.add_enabled(ready, egui::Button::new(text)).clicked() {
+                        if ui
+                            .add_enabled(ready, egui::Button::new(text))
+                            .on_disabled_hover_text(if phone_hands {
+                                PHONE_HANDS
+                            } else {
+                                "A moment, so that the question can be read first."
+                            })
+                            .clicked()
+                        {
                             answer = Some(yes);
                         }
                     }

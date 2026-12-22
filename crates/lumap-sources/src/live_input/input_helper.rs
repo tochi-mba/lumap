@@ -57,6 +57,8 @@ enum Ask {
     Inject(String),
     Desk,
     Cursor,
+    /// The pointer in the pixels of the displays, however Windows scales them.
+    Pixel,
 }
 
 impl Ask {
@@ -65,6 +67,7 @@ impl Ask {
             Self::Inject(line) => line,
             Self::Desk => "Q",
             Self::Cursor => "P",
+            Self::Pixel => "PX",
         }
     }
 }
@@ -73,6 +76,9 @@ impl Ask {
 struct Heard {
     desktop: DesktopSecurityState,
     cursor: Option<(i32, i32)>,
+    /// The pointer's pixel, and a moment no later than it was read.
+    pixel: Option<((i32, i32), Instant)>,
+    pixel_asked: bool,
     /// What went wrong with the last move or key, until one goes through.
     fault: Option<InjectOutcome>,
     /// Moves and keys that wait for the helper, the one it is at included.
@@ -120,6 +126,8 @@ impl HelperLink {
             heard: Arc::new(Mutex::new(Heard {
                 desktop: DesktopSecurityState::Unknown,
                 cursor: None,
+                pixel: None,
+                pixel_asked: false,
                 fault: None,
                 waiting: 0,
                 done: 0,
@@ -238,6 +246,24 @@ impl HelperLink {
         }
         cursor
     }
+
+    /// The pointer's pixel as the helper said it last and a moment no later than it was read,
+    /// asking it afresh. Never waits.
+    pub(super) fn pointer_pixel(&self) -> Option<((i32, i32), Instant)> {
+        if self.silent() {
+            return None;
+        }
+        let (pixel, ask) = {
+            let mut heard = self.heard();
+            let ask = !heard.pixel_asked;
+            heard.pixel_asked = true;
+            (heard.pixel, ask)
+        };
+        if ask && self.queue().is_none_or(|q| q.try_send(Ask::Pixel).is_err()) {
+            self.heard().pixel_asked = false;
+        }
+        pixel
+    }
 }
 
 fn lock(heard: &Mutex<Heard>) -> MutexGuard<'_, Heard> {
@@ -260,7 +286,8 @@ fn serve(start: &HelperStarter, asks: &Receiver<Ask>, heard: &Mutex<Heard>) {
     let mut helper: Option<Box<dyn LineHelper>> = None;
     let mut rest_until: Option<Instant> = None;
     for ask in asks {
-        lock(heard).busy_since = Some(Instant::now());
+        let asked = Instant::now();
+        lock(heard).busy_since = Some(asked);
         let reply = answer(start, &mut helper, &mut rest_until, heard, ask.line());
         let mut heard = lock(heard);
         heard.busy_since = None;
@@ -282,6 +309,13 @@ fn serve(start: &HelperStarter, asks: &Receiver<Ask>, heard: &Mutex<Heard>) {
             Ask::Cursor => {
                 heard.cursor_asked = false;
                 heard.cursor = reply.ok().and_then(|r| parse_cursor_reply(&r));
+            }
+            Ask::Pixel => {
+                heard.pixel_asked = false;
+                heard.pixel = reply
+                    .ok()
+                    .and_then(|r| parse_cursor_reply(&r))
+                    .map(|at| (at, asked));
             }
         }
     }
@@ -524,6 +558,20 @@ mod tests {
         // The next line starts a fresh helper, which answers.
         until(&Some((3, 4)), || inj.cursor_position());
         assert_eq!(starts.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn the_pointers_pixel_comes_with_a_moment_no_later_than_it_was_read() {
+        let (inj, start, sent, answers) = held();
+        assert_eq!(inj.pointer_pixel(), None);
+        start.send(()).unwrap();
+        assert_eq!(sent.recv().unwrap(), "PX");
+        // The helper has the line: whatever it answers was read before this answer was sent.
+        let answered = Instant::now();
+        answers.send("POS 1900 40".into()).unwrap();
+        until(&Some((1900, 40)), || inj.pointer_pixel().map(|(at, _)| at));
+        let (_, read) = inj.pointer_pixel().unwrap();
+        assert!(read <= answered);
     }
 
     #[test]

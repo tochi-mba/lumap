@@ -690,26 +690,6 @@ impl Editor {
         files.len()
     }
 
-    /// Takes files dropped on lumap: songs (by their extension) join the music, everything else
-    /// becomes content as [`Editor::add_files`] makes it. Returns how many songs were sent off
-    /// to be read and how many sources were added.
-    pub fn add_dropped(&mut self, files: &[PathBuf]) -> (usize, usize) {
-        let (songs, media): (Vec<PathBuf>, Vec<PathBuf>) = files
-            .iter()
-            .cloned()
-            .partition(|f| !f.is_dir() && lumap_sources::audio::is_song(f));
-        let added = if media.is_empty() {
-            0
-        } else {
-            self.add_files(&media)
-        };
-        let sent = self.add_songs(&songs);
-        if sent == 0 && !songs.is_empty() {
-            self.problem("Unlock the editor to add songs to the music.");
-        }
-        (sent, added)
-    }
-
     /// Edit the queue without stopping the transport or interrupting unchanged voices.
     pub(super) fn edit_soundtrack(
         &mut self,

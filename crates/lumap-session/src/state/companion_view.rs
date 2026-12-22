@@ -70,6 +70,10 @@ fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
                 W::PhotoFrame | W::TodoList | W::DayAgenda | W::MessageBoard
             ),
             S::RoomView { content } if depth < 4 => source_is_public(project, content, depth + 1),
+            S::Turns(turns) if depth < 4 => turns
+                .of
+                .iter()
+                .all(|of| source_is_public(project, of, depth + 1)),
             S::Paint { .. }
             | S::Image { .. }
             | S::Video { .. }
@@ -78,7 +82,8 @@ fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
             | S::Spout { .. }
             | S::Screen(_)
             | S::Notifications { .. }
-            | S::RoomView { .. } => false,
+            | S::RoomView { .. }
+            | S::Turns(_) => false,
         };
     }
     if matches!(

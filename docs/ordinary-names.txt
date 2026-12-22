@@ -2580,6 +2580,14 @@ Read more
 Projector Follow is checking the projector
 Smoke alarm, Doorbell
 
+# Files dropped, pasted or taking turns on a surface
+Add none of them
+Drop it to add it
+Each is up for
+One after another
+One on each surface
+Paste a picture or files
+
 # Web pages on a surface and windows used from a phone
 A phone asks
 Allow this phone

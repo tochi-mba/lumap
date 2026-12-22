@@ -242,6 +242,8 @@ pub enum SourceKind {
     Widget(WidgetConfig),
     /// A live window or display captured on this computer.
     Screen(ScreenShare),
+    /// Photos and films of the show, one after another on one surface.
+    Turns(super::Turns),
 }
 
 const fn default_screen_fps() -> u32 {
@@ -417,6 +419,7 @@ impl SourceKind {
             Self::Illusion(_) => "illusion",
             Self::Widget(_) => "widget",
             Self::Screen(_) => "screen",
+            Self::Turns(_) => "turns",
         }
     }
 

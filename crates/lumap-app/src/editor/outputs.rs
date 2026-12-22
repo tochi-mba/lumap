@@ -147,6 +147,8 @@ pub struct OutputUiState {
     pub embedded: bool,
     /// The window of its own it was last drawn in; `None` before that and while embedded.
     pub window: Option<egui::ViewportId>,
+    /// Files dragged over it.
+    pub files: super::file_drop::WindowFiles,
 }
 
 impl Default for OutputUiState {
@@ -167,6 +169,7 @@ impl Default for OutputUiState {
             focus_restored: false,
             embedded: false,
             window: None,
+            files: super::file_drop::WindowFiles::default(),
         }
     }
 }
@@ -532,6 +535,13 @@ pub fn show_output_windows(
                 };
                 ui.painter().rect_filled(rect, 0.0, colour);
                 ui.ctx().request_repaint();
+            }
+            // Drawn inside the editor's own window, its files are the editor's.
+            if class == egui::ViewportClass::Immediate {
+                state.files.read(ui, rect);
+                if scan.is_none() && !blackout {
+                    state.files.light(ui.painter(), editor, rect);
+                }
             }
             // Over everything the window draws on top of the scene (a reveal, a countdown, a
             // notice, a flash): none of it may light somebody in the beam either.

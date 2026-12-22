@@ -61,6 +61,17 @@ fn pixels_over(w: u32, h: u32, most: u64) -> Option<String> {
     })
 }
 
+/// The width and height of the PNG or JPEG at `path`, read from its start: nothing is decoded.
+pub fn photo_dimensions(path: &Path) -> Result<(u32, u32), SourceError> {
+    let fail = |e: String| SourceError::Image(path.to_path_buf(), e);
+    image::ImageReader::open(path)
+        .map_err(|e| fail(e.to_string()))?
+        .with_guessed_format()
+        .map_err(|e| fail(e.to_string()))?
+        .into_dimensions()
+        .map_err(|e| fail(e.to_string()))
+}
+
 /// Frames plus the time each one starts at.
 #[derive(Debug, Clone)]
 pub struct Clip {

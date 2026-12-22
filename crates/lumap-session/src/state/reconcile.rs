@@ -475,7 +475,11 @@ mod tests {
             paths.push(p);
         }
         e.selection = Selection::Output("left".into());
-        assert_eq!(e.add_files(&paths), 3);
+        let how = crate::state::dropped::Several::OneAfterAnother;
+        assert_eq!(
+            e.put_files(&paths, &crate::state::dropped::Place::Selected, how),
+            3
+        );
         assert_eq!(e.history.undo_len(), before_undo + 3);
         assert!(e.undo());
         assert_eq!(e.project.sources.len(), 2);

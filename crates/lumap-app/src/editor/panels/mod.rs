@@ -51,6 +51,8 @@ pub struct Actions {
     pub add_media: bool,
     /// Add an image-sequence folder through the dialog.
     pub add_folder: bool,
+    /// Put what was copied in another program on the selected surface.
+    pub paste: bool,
     /// Add songs to the show's music through the dialog.
     pub add_songs: bool,
     /// Create outputs for the detected monitors.
@@ -861,12 +863,12 @@ pub use status_bar::{status_bar, StatusBarCtx};
 
 mod widgets;
 pub(in crate::editor::panels) use widgets::{describe, draft_area, draft_field, rename_box};
-pub use widgets::{drop_overlay, KEYS_WHILE_TYPING, SHORTCUTS};
 #[allow(unused_imports)]
 pub(in crate::editor) use widgets::{
     term_description, term_goes_to, term_label, term_rich_label, with_term_description,
     with_term_extra,
 };
+pub use widgets::{KEYS_WHILE_TYPING, SHORTCUTS};
 
 /// Render a collapsible Studio-only tuning section (`Starter` hides or collapses low-frequency controls,
 /// `Studio` opens it inline by default). Users can still toggle the section manually in either mode.
@@ -958,6 +960,7 @@ pub use start::{start_page, StartPageCtx};
 pub mod confirm_delete;
 pub mod delete_room;
 pub mod dialogs;
+pub mod file_sheet;
 mod show_mode;
 mod status_bar;
 pub mod unused_scans;

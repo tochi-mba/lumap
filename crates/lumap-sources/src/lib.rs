@@ -59,6 +59,7 @@ pub mod still;
 pub mod style_pack;
 pub use late::Hold;
 pub mod timepiece;
+mod turns_src;
 pub mod video;
 pub mod voice;
 pub mod widget;
@@ -521,6 +522,7 @@ pub fn open_source_with(
             &source.id,
             share.clone(),
         )),
+        SourceKind::Turns(_) => Ok(Box::new(turns_src::TurnsSource::new())),
     }
 }
 
