@@ -17,6 +17,22 @@ maker puts aurora on it instead. The surface's inspector and Design's **Library*
 in red ("box is out of focus: no text or thin lines"), and also name a surface the scan read
 badly over (clipped, washed out by daylight, or soft); hover for the whole story.
 
+Every surface has a **part**, and its inspector says which: *Part in a made show: Star*.
+
+| Part | What gets it | What a made show does with it |
+|---|---|---|
+| Stage | The wall, or a big surface with none like it | Carries the big looks |
+| Star | A door, or else the biggest thing with a name of its own (*guitar*, *logo*) | Stays dark until the first big part, then comes in |
+| Chorus | Two or more of like size and shape | Smaller looks |
+| Line | Something long and thin: a shelf, an edge | Smaller looks |
+| Reading place | Something wide, and high enough for words | Smaller looks |
+| Spark | Any other small thing | Smaller looks |
+| Keep dark | A hidden surface, or one called *cables*, *switch* or *socket* | No looks at all |
+
+lumap tells the part from the surface's name, what you typed in **Also called**, its size and its
+shape. To change a part, change the name: call a box *the door* and it is the Star. A show you
+made before keeps what it has until you make it again.
+
 With songs in the Music card the show is a choreography. lumap listens to each song for its
 **tempo** (how fast it is, in beats per minute or **BPM**), its beats, its **bars** (groups of
 beats: four in most songs, three in a waltz) and how loud each stretch is. It follows a song that

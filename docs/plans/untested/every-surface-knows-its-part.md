@@ -1,0 +1,79 @@
+# every-surface-knows-its-part
+
+Written 2026-12-22. Not built, not run.
+
+## Files changed
+
+- `crates/lumap-core/src/autoshow/cast.rs` (new): the seven parts, the card, `surface_cards`, `cast_surfaces`.
+- `crates/lumap-core/src/autoshow/cast_tests.rs` (new).
+- `crates/lumap-core/src/autoshow/mod.rs`: `canvases` picks the main surface by part, `Stage::light` and
+  `Stage::hit` skip Keep dark and a waiting Star, `make` refuses a room that is all Keep dark.
+- `crates/lumap-session/src/state/surface_parts.rs` and `surface_parts_tests.rs` (new): the cards with what the scan
+  measured. `state/mod.rs`: one `mod` line.
+- `crates/lumap-session/src/scan/surface/mod.rs`: `TEXT_PX` is `pub`.
+- `crates/lumap-app/src/editor/panels/steps/map_inspector.rs`: the line "Part in a made show: ...".
+- `crates/lumap-app/src/editor/ui_tests/surface_inspector_tests.rs`: one test.
+- `docs/perform/show-maker.md`: the table of parts (the site pages need `cargo xtask docs`).
+- `todo/`: this to-do rewritten to what is left, and two split off.
+
+## Tests written
+
+`cargo nextest run -p lumap-core autoshow::cast`
+- `a_door_two_frames_and_a_box_get_the_same_parts_in_any_order`
+- `one_room_has_all_seven_parts`
+- `each_projector_has_its_stage_and_a_thing_with_a_name_is_the_star`
+- `a_name_that_says_where_a_thing_is_does_not_make_it_that_thing`
+- `hidden_and_cluttered_surfaces_are_kept_dark`
+- `a_scan_that_finds_no_room_for_words_takes_the_reading_place_back`
+- `a_card_measures_in_heights_of_the_picture`
+- `a_made_show_keeps_the_star_dark_until_the_first_big_part`
+- `a_door_that_is_the_biggest_thing_still_waits_and_another_carries_the_quiet_part`
+- `a_made_show_leaves_clutter_dark_and_turns_off_what_was_on_it`
+
+`cargo nextest run -p lumap-session surface_parts`
+- `a_scan_fills_in_the_card_and_without_one_it_stays_unsaid`
+- `clutter_the_scan_found_on_a_surface_keeps_it_dark`
+
+`cargo nextest run -p lumap-app the_inspector_says_the_part`
+- `the_inspector_says_the_part_a_surface_plays_and_a_name_changes_it`
+
+Existing tests this change could move: all of `autoshow::` in lumap-core, `music`, `new_show`, `party`, `beat` and
+`cue_edits` in lumap-session, `music_tests` and `cue_pictures` in lumap-app.
+
+## To check by hand in the app
+
+- Design, Surfaces, a surface: the line under "Also called" reads well, and its hover too.
+- Demo project, *Make the show*: the logo stays dark until the first loud scene, then comes in.
+- Add "cables" to a surface's "Also called" and make the show again: nothing is lit on it.
+
+## To check on the real rig
+
+- With a surface named "door": is holding the door back until the big part worth it on the wall?
+- Do the sizes that part Stage, Chorus, Line and Spark fit real rooms?
+
+## Least sure of
+
+- The limits at the top of `cast.rs` (0.2 of the picture is big, 5 to 1 is a line, 1.5 is alike, half under clutter
+  is dark) are guesses, tried on no real room.
+- The word lists are English. A dropped picture's surface may be named after its file, which can make it the Star.
+- *Make the show* now gives another show on the demo and on any room with a named thing. No existing test was seen
+  that needs the old one, but none was run.
+- `clutter_the_scan_found...` counts on a 192 by 108 px box holding a 48 px line of text on the made-up wall of
+  `beam_wall`; read from `text_bands`, not run.
+- What `surface_cards` costs with a scan ("a few milliseconds a surface") is the estimate in `text_bands.rs`.
+- If a door is all its projector has, it is lit from the start.
+
+## Left on the to-do
+
+- The show maker casts from the show file alone, not from the scan: `state/music.rs` is held by the second crew. In
+  `finish_show` it needs `let parts = self.surface_parts();` and `&parts` after `&soft` in
+  `autoshow::build_keeping(...)`, together with a `parts` argument in the core functions (see the to-do) and in the
+  calls in `state/rebuild_song.rs` and `state/new_show/party.rs`.
+- Split off as `light-walks-across-the-room`: the chase, one a beat. Left out on purpose: it is repeated flashes, so
+  the flash limit, which is never written-first.
+- Split off as `choose-a-surfaces-part`: changing a part with a click. Left out on purpose: it is kept in the show
+  file, which is never written-first.
+
+## Changelog line
+
+Every surface has a part (Stage, Star, Chorus, Line, Spark, Reading place or Keep dark), shown in its inspector: a made show keeps the Star, such as a door, dark until the first big part of the music, and puts no looks on what is best kept dark.

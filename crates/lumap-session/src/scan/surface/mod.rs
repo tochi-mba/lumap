@@ -473,7 +473,7 @@ pub struct TextRank {
 }
 
 /// The height a clock or a line of text needs to be worth a surface, projector pixels.
-const TEXT_PX: u32 = 48;
+pub const TEXT_PX: u32 = 48;
 
 /// Why a surface suits text or does not, in plain words.
 fn text_reason(seen: &Seen, washed: bool, fits: bool) -> String {
