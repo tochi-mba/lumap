@@ -6,7 +6,7 @@ priority: 2
 area: vision
 gear: [projector, phone]
 session: camera-and-scan
-todos: []
+todos: [room-caught-shadow-hold-still-ring, room-keep-your-shadow]
 added: 2026-12-20
 last_tested: ""
 ---
@@ -62,5 +62,6 @@ round to look into the lens.
 ## Where this stands
 
 - The to-do this sheet named when it was written, `catch-a-still-shadow`, is not in `todo/`
-  now; the feature is in the app. `wire-or-remove-what-nothing-reads` says that `caught_shadow`
-  has no caller: if step 3 fails, say so on that to-do.
+  now; the feature is in the app. `caught_shadow` in the code has no
+  caller yet; `room-caught-shadow-hold-still-ring` and `room-keep-your-shadow` build on it: if
+  step 3 fails, say so on the first of them.

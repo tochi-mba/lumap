@@ -6,7 +6,7 @@ priority: 2
 area: remote
 gear: [phone, projector, stereo-or-surround]
 session: phone-remote-sofa
-todos: [wire-or-remove-what-nothing-reads]
+todos: [remote-walk-the-room-loses-the-dead-chips]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -78,8 +78,8 @@ keep the volume moderate. Do not look into the projector's lens.
 - This sheet used to name *Wall Sketchpad*, *Laser Ink*, *Keep Sketch* and *Camera Palette
   Sampler*. On the phone they are **Draw on a wall**, **Fades away**, **Stays** and **Match
   object**.
-- `wire-or-remove-what-nothing-reads` says nothing reads the *Walk the Room* zone chip: if a
-  zone you pick there changes nothing, say so on that to-do.
+- Nothing reads the *Walk the Room* chips for the part of the room. Do not judge them: they are
+  being removed (to-do `remote-walk-the-room-loses-the-dead-chips`).
 - The to-dos this sheet named when it was written (`phone-wall-sketchpad-and-laser-ink`,
   `phone-camera-palette-sampler`, `phone-room-calibration-and-sound-walk`) are not in `todo/`
   now.
