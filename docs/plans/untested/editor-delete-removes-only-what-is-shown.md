@@ -69,3 +69,21 @@ For the lane, first: `cargo nextest run -p lumap-session --all-features -E 'test
 then `cargo nextest run -p lumap-app --all-features -E 'test(/delete_tests|core_tests|rig_menu_tests|live_keys/)'`.
 Most likely to fail: `delete_key::pressed` (`raw.events`), the borrows in `handles.rs` around the
 selected cut-out, and the new line's test in `delete_tests.rs`, which opens a window that is not real.
+
+## Last reading 2026-12-22
+
+**READY.** Read only: nothing was built or run.
+
+The question says "Its window is open now. It closes, and its wall goes dark." when the projector is in
+`open_outputs`, and nothing of it otherwise; the test looks for both.
+
+A projector cannot be deleted while a show is live. `delete_projector` and `ask_to_delete_projector` refuse
+with "Not during a show. Leave show mode first."; the question goes away by itself if the show starts
+while it is up; the Delete key is not read during a show (`handle_shortcuts` returns before
+`handle_design_shortcuts`); the lab's `delete` never answers the question. In Perform without a
+show, the key deletes nothing and says where it works.
+
+`raw.events` holds the repeat flags egui 0.37 worked out: `InputState::begin_pass` writes them into the
+events before it keeps them as `raw`.
+
+Nothing changed here.

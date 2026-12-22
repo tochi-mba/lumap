@@ -41,3 +41,7 @@ surfaces from the canvas menu.
   written for what exists; add the name apart from the id. An ADR is not expected.
 
 Note (2026-12-22, worktree-agent-a5cf9941b20a54db7): Written 2026-12-22, not built or run: see docs/plans/untested/editor-arrows-move-what-you-clicked.md
+
+Note (2026-12-22, worktree-agent-a5cf9941b20a54db7): Lead: F2 rename ships. A rename changes the id, so an outside OSC controller that sends to the old address stops working. Until names are apart from ids, the status line after a rename should name the new address (`/surface/<new>/...`); today `keep` in `crates/lumap-app/src/editor/panels/steps/rename_row.rs` and `rename_box` in `panels/widgets.rs` say nothing when a rename worked.
+
+Note (2026-12-22, worktree-agent-a5cf9941b20a54db7): Lead: whatever was copied last wins. NOT what the code does for text: with a surface copied earlier in lumap and plain text copied since in another program, Ctrl+V still pastes the old surface. The marker comparison in `surface_keys.rs` sees that the text is not `COPIED` and reads the system's clipboard, which answers `NOTHING` for text; then `settle_paste` in `crates/lumap-app/src/editor/file_drop.rs` pastes the surfaces whenever `menu.clipboard` is set (outside Windows too, where that read always fails). A picture or files copied since do win. Wanted: when the paste brought other text, no surface is pasted and the line says so, with a test that copies a surface and then pastes `Event::Paste("hello")`. One Ctrl+Z takes the unwanted copy back; a show is never touched.

@@ -68,3 +68,27 @@ For the lane, first: `cargo nextest run -p lumap-session --all-features -E 'test
 then `cargo nextest run -p lumap-app --all-features -E 'test(/canvas_zoom|canvas_tests|shortcut_tests|live_keys/)'`.
 Most likely to fail: `with_plugin` in `surface_keys.rs`, the focus in `rename_row.rs`
 (`f2_renames_in_the_list_...`), and the borrows of the canvas in `canvas_zoom.rs`.
+
+## Last reading 2026-12-22
+
+**READY.** Read only: nothing was built or run. One rule of the lead is not kept yet (below); it can wait.
+
+`with_plugin` exists in egui 0.37.0 (`src/context.rs`): `pub fn with_plugin<T: Plugin + 'static, R>(&self, f: impl
+FnOnce(&mut T) -> R) -> Option<R>`. `LabelSelectionState` is a public `Plugin` that every context
+registers, and `has_selection(&self) -> bool` is public. The call in `surface_keys.rs` fits.
+
+Keys during a show, read again: the arrows reach `nudge`, and `translate_selected_surfaces`, `set_warp` and
+`set_masks` refuse; `surface_keys` returns before Ctrl+C, F2, `+`, `-` and `=`; Ctrl+V goes to `paste`, which
+refuses; Escape drops a half-typed name and still counts towards leaving the show. `live_keys.rs`
+declares `+`, `-` and F2 as doing nothing, which is what the code does. In Perform without a show, F2 with a
+surface selected goes to Design to rename it; Ctrl+C there does nothing, without words.
+
+**Whatever was copied last wins: not for text.** A surface copied in lumap, then words copied in another
+program, then Ctrl+V: the old surface is pasted. `surface_keys` sees that the text is not its marker
+and reads the system's clipboard; that answers that there is no picture or file, and `settle_paste` in
+`file_drop.rs` then pastes the surfaces because some were copied once. Pictures and files copied
+since do win. Ctrl+Z takes the copy back, and a show is never touched. On the to-do, with the test it needs.
+
+A rename that worked says nothing about the new address: on the to-do, by the lead's decision.
+
+Changed: only the clippy `allow` on `surface_row` (`outliner.rs`), named in the lock's plan.

@@ -438,6 +438,7 @@ fn group_context_menu(ui: &mut egui::Ui, editor: &mut Editor, group: &SurfaceGro
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn surface_row(
     ui: &mut egui::Ui,
     editor: &mut Editor,
