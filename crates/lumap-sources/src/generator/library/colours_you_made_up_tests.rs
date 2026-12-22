@@ -176,17 +176,29 @@ fn nothing_is_near_white_and_nowhere_brightens_more_than_three_times_a_second() 
     let (c, stare) = (Canvas::new(WORDS_FROM, WORDS_FROM), 12.0);
     assert!(!lettering(&c).is_empty());
     let frames = (30.0 * 4.0 * round(stare) / 10.0) as usize;
-    let places = (c.w * c.h) as usize;
-    let mut low = vec![0.0; places];
-    let mut high = vec![0.0; places];
-    let mut rises = vec![Vec::new(); places];
-    for i in 0..frames {
+    let rises = rises((0..frames).map(|i| {
         let f = timed(i as f64 / 3.0, c, WHITE, stare);
         assert!(brightest(&f) < 230, "{} at picture {i}", brightest(&f));
+        Arc::new(f)
+    }));
+    // All but the soft edge brightens, so the count sees what it is there to count.
+    let brightened = rises.iter().filter(|r| !r.is_empty()).count();
+    assert!(brightened > rises.len() / 2, "{brightened} places");
+    let n = most_in_a_second(&rises);
+    assert!(n <= 3, "a place brightens {n} times in a second");
+}
+
+/// The pictures at which each place brightens, over pictures of one size: a rise is a tenth of
+/// full light up from the last dip, and is over when the light has come a tenth down again.
+fn rises(pictures: impl Iterator<Item = Arc<Frame>>) -> Vec<Vec<usize>> {
+    let (mut low, mut high, mut rises) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, f) in pictures.enumerate() {
+        let places = f.rgba.len() / 4;
+        low.resize(places, 0.0);
+        high.resize(places, 0.0);
+        rises.resize(places, Vec::new());
         for (k, p) in f.rgba.chunks_exact(4).enumerate() {
             let v = light([p[0], p[1], p[2], p[3]]);
-            // A rise is a tenth of full light up from the last dip; it is over when the light
-            // has come a tenth down again.
             if high[k] > 0.0 {
                 high[k] = f64::max(high[k], v);
                 if high[k] - v >= 0.1 {
@@ -201,16 +213,73 @@ fn nothing_is_near_white_and_nowhere_brightens_more_than_three_times_a_second() 
             }
         }
     }
-    // All but the soft edge brightens, so the count sees what it is there to count.
-    let brightened = rises.iter().filter(|r| !r.is_empty()).count();
-    assert!(brightened > rises.len() / 2, "{brightened} places");
-    for (k, r) in rises.iter().enumerate() {
-        for first in r {
-            let n = r
-                .iter()
-                .filter(|i| (*first..first + 30).contains(i))
-                .count();
-            assert!(n <= 3, "place {k} brightens {n} times in a second");
+    rises
+}
+
+/// The most rises any one place has in a second of thirty pictures.
+fn most_in_a_second(rises: &[Vec<usize>]) -> usize {
+    let from = |r: &[usize], first: usize| {
+        let second = first..first + 30;
+        r.iter().filter(|&i| second.contains(i)).count()
+    };
+    rises
+        .iter()
+        .flat_map(|r| r.iter().map(move |first| from(r, *first)))
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn dragging_the_staring_time_while_it_runs_does_not_flash() {
+    let c = Canvas::new(WORDS_FROM, WORDS_FROM);
+    let beginning = timed(0.0, c, WHITE, STARE);
+    // Ten minutes and an hour into the show, from one end to the other: in a second, a step
+    // every picture; and slowly at the fastest speed, a second of staring at each step, when
+    // the picture would have time to come up between two steps.
+    for (start, speed, steps, every) in [
+        (600.0, 1.0, 30, 1),
+        (3665.0, 1.0, 30, 1),
+        (3665.0, 10.0, 18, 6),
+    ] {
+        // A second before the drag, the drag, and three seconds after it.
+        let dragged = steps * every;
+        let dial = |i: usize| (i.saturating_sub(30) / every).min(steps) as f32 / steps as f32;
+        let time = |i: usize| start + i as f64 / 30.0;
+        let mut g = GeneratorSource::new(KIND, speed, WHITE).with_dial(Some(0.0), 0);
+        g.size = (c.w, c.h);
+        let mut set = lumap_core::looks::defaults_for(KIND);
+        let shown = rises((0..30 + dragged + 90).map(|i| {
+            if let SourceKind::Generator {
+                speed: s,
+                color,
+                dial: d,
+                ..
+            } = &mut set
+            {
+                (*s, *color, *d) = (speed, WHITE, Some(dial(i)));
+            }
+            FrameSource::configure(&mut g, &set);
+            let f = g.frame(time(i)).unwrap();
+            if (30 + every..=30 + dragged).contains(&i) {
+                // Nothing but the dot and the words, from the first step to the last.
+                assert_eq!(*f, beginning, "picture {i} from {start} s");
+            }
+            f
+        }));
+        let n = most_in_a_second(&shown);
+        assert!(
+            n <= 3,
+            "{n} times in a second from {start} s, speed {speed}"
+        );
+        // Once the dial has been still for a while it runs on from there.
+        assert_ne!(*g.frame(time(30 + dragged + 89)).unwrap(), beginning);
+        // Without starting again, the quick drag is the flashing this is here to stop.
+        if every == 1 {
+            let seconds = |i: usize| KIND.dial().unwrap().value(Some(dial(i)));
+            let cut =
+                rises((0..30 + dragged).map(|i| Arc::new(timed(time(i), c, WHITE, seconds(i)))));
+            let n = most_in_a_second(&cut);
+            assert!(n > 3, "{n} times in a second: the count sees no flash");
         }
     }
 }

@@ -200,3 +200,49 @@ to end in a second through `FrameSource::configure`, and counts the rises.
 Nothing found that should not compile. The likeliest trouble is a threshold in the look's own tests
 (over 40 greys, half the picture strongly coloured), and the time the flash test now takes: 366
 pictures of 120 by 120. `crew5/base` has since changed `library/mod.rs` too; git merges the two cleanly.
+
+## Third reading
+
+Read and changed on 2026-12-22 by a third reader. No cargo was run; the numbers below are from a
+throwaway Python copy of the sums, not from the Rust.
+
+**Verdict: ready for the proving lane.** The reason for "not ready" above is answered in the code
+and has a test; neither has been built or run.
+
+### What changed
+
+- `crates/lumap-core/src/project/generators.rs`, `dial_sets_its_length`: true for this look.
+  `GeneratorSource::configure` then starts the look again whenever its dial moves (from the base).
+- `crates/lumap-sources/src/generator/mod.rs`: `DIAL_SETTLES` (half a second) and the field
+  `dial_moved`. Such a look also **waits at its beginning until the dial has been still that long**.
+  Starting again alone was not enough: at speed 10 the picture comes up in a fifth of a second, so a
+  slow drag, five steps a second, let it up between steps and cut it away at each: 5 rises a second.
+  This serves every look that `dial_sets_its_length` names, so it belongs in the shared base.
+- `colours_you_made_up_tests.rs`: `dragging_the_staring_time_while_it_runs_does_not_flash`, and the
+  count of rises taken out of the older flash test into `rises` and `most_in_a_second` for both.
+
+### Why a drag is safe now
+
+- The beginning is the dot and the words in full and no picture. The first step of a drag cuts to it
+  once; until half a second after the last step every frame is that same picture, whatever the
+  dial says. Then the picture fades in: one rise.
+- The dot and words are **not** eased in from nothing, on purpose. They are what holds still
+  through a drag, and the look must show something at its first moment (its own test, and
+  `parity_all_content.rs`).
+- In the sums, at speeds 1, 3, 5 and 10, from 5 minutes to an hour in, with steps from every frame
+  to every 0.73 s: at most 2 rises a second. Before: up to 8.
+- The test drags end to end in one second at speed 1, ten minutes and an hour in, and slowly at
+  speed 10. It also draws the quick drag without starting again and asserts more than three, so the
+  count is shown to see the flash (7 and 5 in the sums). With `dial_sets_its_length` false it fails
+  at its first moved frame; without the wait the slow drag fails.
+
+### What a build may reject, and what is left
+
+- Nothing found that should not compile, in these lines or in the second reader's. The new test draws about
+  700 pictures of 120 by 120, which may be slow in a debug build.
+- The first step of a drag is still one cut, to the dot, as Start again is.
+- Start again itself has no such wait: pressed or sent over OSC four or more times a second at speed
+  10 it could still flash, and Tetris shares that path.
+- A fader that trembles by less than a second of staring still starts the look again each time: it
+  stays at the dot, dark and safe, until the fader is still.
+- `/source/<id>/dial` faded by a cue holds the look at the dot until the fade is over.

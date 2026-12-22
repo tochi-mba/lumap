@@ -151,7 +151,7 @@ impl GeneratorKind {
     /// from its beginning instead. A look named here must begin calmly.
     #[must_use]
     pub fn dial_sets_its_length(self) -> bool {
-        false
+        matches!(self, Self::ColoursYouMadeUp)
     }
 
     /// Whether the look has a beginning worth seeing again: Start again
