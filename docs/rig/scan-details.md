@@ -233,6 +233,22 @@ where bounced light flipped stripes in `glow.png`, beside its other files, so a 
 answers the same way and the close-up checks know where the glow was. A scan made before
 these files were kept judges by brightness, as it did then; scan again to get the new answer.
 
+## The numbers of a scan
+
+*Scan details*, beside a finished scan's picture, opens the numbers behind its
+[verdict](scan.md#good-usable-or-scan-again). Point at one to read what is good.
+
+| Number | What it is | Good |
+| --- | --- | --- |
+| Lit wall read | How much of the wall the projector lights the camera could read | 85 % or more; under 50 %, scan again |
+| Projector's light | How much brighter white is than black in the camera's picture, on average, of 255 levels | 12 or more |
+| Placed to within | How exactly a typical spot is known, in projector pixels across and down | Half a pixel is as fine as the stripes get |
+| Lens | How far the readings are off, in camera pixels, once the bend of the camera's lens is taken out | Less is better |
+| Stripe pairs that did not add up | A pattern and its opposite together should be as bright as white and black; these were not, even photographed again | None |
+
+*Placed to within* and the stripe pairs are known only while the results of the scan that
+measured them are open. The Claude assistant judges a scan by the same limits.
+
 ## What counts as an edge
 
 The projector's picture ends somewhere on the wall: past that line the camera read nothing.

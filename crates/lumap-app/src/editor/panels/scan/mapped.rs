@@ -49,16 +49,20 @@ pub(crate) fn use_button(
     };
     let can = tally.on > 0 && !editor.show_mode;
     let words = use_words(tally.on, on_which);
-    let pressed = if main {
-        theme::primary_button_enabled(ui, can, &words, why_not)
-    } else {
-        ui.add_enabled(can, egui::Button::new(words))
-            .on_disabled_hover_text(why_not)
-    };
-    pressed.on_hover_text(
+    button(ui, main, can, &words, why_not).on_hover_text(
         "Makes a surface on each one, all with the first content of your show. One Undo takes \
          them all away.",
     )
+}
+
+/// A button dimmed with the reason `why_not` when it cannot, bright when it is the `main` one.
+fn button(ui: &mut egui::Ui, main: bool, can: bool, words: &str, why_not: &str) -> egui::Response {
+    if main {
+        theme::primary_button_enabled(ui, can, words, why_not)
+    } else {
+        ui.add_enabled(can, egui::Button::new(words))
+            .on_disabled_hover_text(why_not)
+    }
 }
 
 /// Maps `projector`'s places that are on, and says why when it cannot.
@@ -120,12 +124,14 @@ pub(super) fn press(
 }
 
 /// The part of the finish sheet that makes the surfaces, for the projector whose results show.
-/// False when the scan has nothing for it to do, so another button is the main one.
+/// False when the scan has nothing for it to do, so another button is the main one. Its own
+/// main button is `bright` unless the scan had better be done again.
 pub(super) fn show(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     projector: Option<&str>,
     several: bool,
+    bright: bool,
     actions: &mut Actions,
 ) -> bool {
     let Some(projector) = projector.filter(|id| editor.scans.get(id).is_some()) else {
@@ -144,12 +150,12 @@ pub(super) fn show(
         ui.add(egui::Label::new(words).wrap());
     }
     if tally.on == 0 && tally.in_show > 0 {
-        next(ui, editor, projector, &places, actions);
+        next(ui, editor, projector, &places, bright, actions);
         return true;
     }
     ui.horizontal_wrapped(|ui| {
         let on_which = several.then_some(projector);
-        if use_button(ui, editor, tally, on_which, behind.is_empty()).clicked() {
+        if use_button(ui, editor, tally, on_which, bright && behind.is_empty()).clicked() {
             use_them(editor, projector, true);
         }
         let mut words = Vec::new();
@@ -172,6 +178,7 @@ fn next(
     editor: &mut Editor,
     projector: &str,
     places: &[Place],
+    bright: bool,
     actions: &mut Actions,
 ) {
     let mut mapped: Vec<String> = Vec::new();
@@ -189,7 +196,7 @@ fn next(
     }
     ui.add(egui::Label::new(words).wrap());
     ui.horizontal_wrapped(|ui| {
-        if theme::primary_button_enabled(ui, !editor.show_mode, DRESS, map_room::LIVE)
+        if button(ui, bright, !editor.show_mode, DRESS, map_room::LIVE)
             .on_hover_text(
                 "Goes to the Library in Design with these surfaces selected: what you pick goes \
                  on all of them.",

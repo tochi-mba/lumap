@@ -376,6 +376,18 @@ impl ScanSession {
                 .summary(count, now.duration_since(self.began), &self.lags)
         );
         self.note_far(id);
+        // The next projector's story starts over: what this one's says is kept for its verdict.
+        let verify = &self.story.verify;
+        self.checked.push(crate::scan::verdict::Checked {
+            projector: id.to_string(),
+            closing: verify.closing_check,
+            suspects: verify.suspect_pairs.clone(),
+            unchecked: verify.disabled,
+            placed: self
+                .preview
+                .as_ref()
+                .and_then(crate::scan::preview::Preview::precision),
+        });
         self.dimming.next_projector();
         self.dispatch(editor, id);
         self.current += 1;

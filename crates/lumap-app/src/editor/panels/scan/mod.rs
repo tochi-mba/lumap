@@ -18,6 +18,7 @@ mod spots;
 mod stage;
 pub mod studio;
 pub mod tape_ui;
+pub(crate) mod verdict_ui;
 pub mod walkaround_ui;
 pub use walkaround_ui::WalkDepth;
 

@@ -161,6 +161,26 @@ stand, so no scan moves them: the review names them when the picture moved.
 
 ## What it found
 
+### Good, Usable or Scan again
+
+The first line of the results is the scan verdict: a word with a shape beside it, and one
+sentence that says why and what to change.
+
+- **Good**: lumap read at least 85 % of the wall your projector lights and nothing went wrong.
+  Go on.
+- **Usable**: the scan works, but something is weak: holes in what was read, light that runs off
+  the camera's picture, faint light, or something that changed while it ran (the room's light, a
+  person in the beam). Go on, or put it right and press *Scan again*.
+- **Scan again**: the camera moved during the scan, or less than half of the lit wall was read,
+  or less than 15 % of the projector's picture. Change the one thing the sentence names and press
+  *Scan again*. *Use it anyway* goes on with what there is.
+
+With several projectors scanned, each has its own: pick a projector to see it. The numbers
+behind the word are under *Scan details*
+([what they mean](scan-details.md#the-numbers-of-a-scan)).
+
+### On the picture
+
 When the scan lands, the sheet shows the wall as the projector sees it with
 the room's edges glowing on it, the found surfaces drawing themselves in with their names, and
 everything standing off the wall shaded by how far it stands off (point at it for the distance

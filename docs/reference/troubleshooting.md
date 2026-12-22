@@ -204,6 +204,18 @@ linked to this computer, then scan again.*
 4. With no camera at all (*No camera detected*), you can still map by hand: **Manual 4-corner
    pin**.
 
+### The scan says "Scan again"
+
+The sentence beside it names the one thing to change:
+
+1. *The camera moved during the scan.* Stand it on something firm, not in a hand, and keep off
+   the table it stands on until the scan is done.
+2. *The camera is too far or too soft to see the fine stripes*, or it sees the light too small.
+   Move it closer, or turn a phone on its side, so the light fills its picture.
+3. *The room's own light washes the wall out.* Close the curtains or switch the lamp off.
+
+Then press *Scan again*. See [what the three words mean](../rig/scan.md#good-usable-or-scan-again).
+
 ### The camera card says "The computer did not say which cameras it has"
 
 lumap asks the computer for its cameras when Setup opens and when you press **Refresh**. A

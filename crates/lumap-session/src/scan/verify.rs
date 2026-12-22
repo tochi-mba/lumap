@@ -158,7 +158,7 @@ pub(super) struct VerifyState {
     pub(super) closing_checked: bool,
     /// Reason flagged by closing black/white vs first white/black, if any.
     pub(super) closing_check: Option<RepeatReason>,
-    /// Suspect pairs handed to the next stage.
+    /// The pairs that still failed after their repeats, for the scan's verdict.
     pub(super) suspect_pairs: Vec<SuspectPair>,
     /// Timestamped white/black baselines recorded during this projector scan.
     pub(super) baselines: Vec<BaselineSnapshot>,
@@ -393,6 +393,15 @@ impl VerifyState {
             return None;
         }
         let reason = if stats.edge_aligned {
+            // Measured like a pair's: a camera that moved less than a pixel has not moved.
+            let first = self.baselines.first().map(|b| &b.white);
+            let by = first
+                .and_then(|first| shift::estimate(first, white, SHIFT_REACH))
+                .filter(shift::Shift::sure);
+            if by.is_some_and(|by| by.distance() < SHIFT_CARRY_ON_PX) {
+                self.closing_check = None;
+                return None;
+            }
             RepeatReason::CameraMoved
         } else if stats.smooth_same_sign {
             RepeatReason::Daylight

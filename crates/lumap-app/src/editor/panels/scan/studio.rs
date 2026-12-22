@@ -355,11 +355,13 @@ pub(super) fn collapsible_diagnostics(
     ui: &mut egui::Ui,
     session: &ScanSession,
     scan: &crate::editor::scan::ScanData,
+    judged: &crate::editor::scan::verdict::Judged,
     focus_stats: Option<(f64, f64, f64)>,
     took: Option<f64>,
 ) {
     let (cw, ch, pw, ph) = done::diagnostic_sizes(scan);
     ui.collapsing("Scan details", |ui| {
+        super::verdict_ui::numbers(ui, scan, judged, session.checked(&scan.projector));
         if let Some((sharp, soft, blurred)) = focus_stats {
             ui.label(
                 RichText::new(format!(

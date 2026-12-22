@@ -40,6 +40,7 @@ pub mod unused;
 mod unused_back;
 mod unused_names;
 mod unused_removed;
+pub mod verdict;
 pub mod walkaround_store;
 mod whole;
 pub use lumap_vision::walkaround;

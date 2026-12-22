@@ -174,24 +174,9 @@ impl ScanSession {
         self.story.retake
     }
 
-    /// Stripe pairs that remained suspect after their allowed repeats, for the next stage.
-    pub fn suspect_pairs(&self) -> &[SuspectPair] {
-        &self.story.verify.suspect_pairs
-    }
-
     /// Cumulative sub-4 px camera shift correction applied to later photos, in camera pixels.
     pub fn camera_shift(&self) -> (f64, f64) {
         self.story.verify.camera_shift
-    }
-
-    /// True when over a third of pairs failed the sum-rule check and verification switched off.
-    pub fn verify_disabled(&self) -> bool {
-        self.story.verify.disabled
-    }
-
-    /// Why the closing white and black photos differed from the first, if they did.
-    pub fn closing_check(&self) -> Option<RepeatReason> {
-        self.story.verify.closing_check
     }
 
     /// White and black baseline snapshots captured during this projector scan, oldest first.
