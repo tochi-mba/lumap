@@ -248,7 +248,7 @@ pub fn matches(query: &str, look: &Look) -> bool {
 }
 
 /// Whether the room effect called `name`, described by `blurb`, is what `query` asks for, the
-/// way [`matches`] says it of a look.
+/// way [`matches()`] says it of a look.
 #[must_use]
 pub fn effect_matches(query: &str, name: &str, blurb: &str) -> bool {
     finds(query, name, "room effects", blurb, |o| o.effects)
