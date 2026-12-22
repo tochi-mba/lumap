@@ -77,9 +77,13 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
     assert_eq!(
         dials,
         [
+            GeneratorKind::ColoursYouMadeUp,
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
-            GeneratorKind::WindowLight
+            GeneratorKind::WrittenInTheSteam,
+            GeneratorKind::WindowLight,
+            GeneratorKind::TwoBirds,
+            GeneratorKind::LoudspeakerDoor
         ]
     );
     for kind in dials {
@@ -92,6 +96,19 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
     assert!(GeneratorKind::SunShafts.knows_the_hour());
     assert!(GeneratorKind::WindowLight.knows_the_hour());
     assert!(!GeneratorKind::Stars.knows_the_hour());
+}
+
+#[test]
+fn the_birds_evening_lasts_from_2_to_120_minutes_and_30_unset() {
+    let d = GeneratorKind::TwoBirds.dial().unwrap();
+    assert_eq!(d.label, "How long it takes (2 to 120 minutes)");
+    assert_eq!(d.value(None), 30.0);
+    assert_eq!(d.value(Some(0.0)), 2.0);
+    assert_eq!(d.value(Some(1.0)), 120.0);
+    assert!(GeneratorKind::TwoBirds.has_beginning());
+    // Moved while it runs it starts again; a count of stars does not.
+    assert!(GeneratorKind::TwoBirds.dial_sets_its_length());
+    assert!(!GeneratorKind::Stars.dial_sets_its_length());
 }
 
 #[test]

@@ -58,7 +58,7 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["valentine", "love", "romantic", "romance", "date"],
-        looks: &["Anniversary", "Candlelight", "Sky lanterns"],
+        looks: &["Anniversary", "Candlelight", "Sky lanterns", "Written in the steam"],
         effects: &[],
     },
     Occasion {

@@ -6,9 +6,9 @@ related: [room-effects.md, library.md, ../ambient/atmospheres.md]
 
 Ready-made moving pictures you put on a surface with one click.
 
-59 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
-category, in this order: *Scenes* (21), *Illusions* (7 optical illusions that hold from anywhere
-in the room), *Edges* (4), *Facade* (10), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (3)
+66 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
+category, in this order: *Scenes* (21), *Illusions* (9 optical illusions that hold from anywhere
+in the room), *Edges* (4), *Facade* (11), *Nature* (8), *Party* (5), *Romance* (3), *Seasonal* (3)
 and *Classic* (2).
 
 - In the **Library**, the *Looks* filter shows every category; the *All* view opens on
@@ -22,7 +22,7 @@ and *Classic* (2).
 
 A look becomes a generator source in the show, so its tint and speed change in the inspector like
 any source. *+ Add* > *Generator* adds a new one of its own by category, under the same names and
-with the look's own colour and speed: 63 patterns in 9 groups.
+with the look's own colour and speed: 70 patterns in 9 groups.
 
 ## Use a look
 
@@ -85,7 +85,7 @@ covers each look by itself. A film, or several looks laid over each other, can s
 *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*,
 *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, *Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
 *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
-bringing fifty-nine ready-to-use looks out of the box alongside click-or-drag *Widgets*.
+bringing sixty-six ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 
 ## Edges, walls, nature and the rest
 

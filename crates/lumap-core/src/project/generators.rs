@@ -117,6 +117,12 @@ impl GeneratorKind {
     #[must_use]
     pub fn dial(self) -> Option<Dial> {
         match self {
+            Self::ColoursYouMadeUp => Some(Dial {
+                label: "Staring time (12 to 30 s)",
+                range: (12.0, 30.0),
+                default: 8.0 / 18.0,
+                whole: true,
+            }),
             Self::Stars => Some(Dial {
                 label: "How many stars",
                 range: (0.0, 240.0),
@@ -135,8 +141,38 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: false,
             }),
+            Self::LoudspeakerDoor => Some(Dial {
+                label: "How far the cones move",
+                range: (0.0, 1.0),
+                default: 0.6,
+                whole: false,
+            }),
+            Self::WrittenInTheSteam => Some(Dial {
+                label: "Mist comes back after, in minutes",
+                range: (1.0, 15.0),
+                default: 3.0 / 14.0,
+                whole: true,
+            }),
+            Self::TwoBirds => Some(Dial {
+                label: "How long it takes (2 to 120 minutes)",
+                range: (2.0, 120.0),
+                default: 28.0 / 118.0,
+                whole: true,
+            }),
             _ => None,
         }
+    }
+
+    /// Whether the look's dial sets how long its round lasts (seconds to burn, minutes between
+    /// corners). Moving such a dial while the look runs would cut the picture to an unrelated
+    /// moment of another round at every step, which on a wall is a flash; the look starts again
+    /// from its beginning instead. A look named here must begin calmly.
+    #[must_use]
+    pub fn dial_sets_its_length(self) -> bool {
+        matches!(
+            self,
+            Self::WrittenInTheSteam | Self::TwoBirds | Self::ColoursYouMadeUp
+        )
     }
 
     /// Whether the look has a beginning worth seeing again: Start again
@@ -144,7 +180,7 @@ impl GeneratorKind {
     /// starts, and shows no Start again.
     #[must_use]
     pub fn has_beginning(self) -> bool {
-        matches!(self, Self::Blocks)
+        matches!(self, Self::Blocks | Self::TwoBirds | Self::ColoursYouMadeUp)
     }
 
     /// Whether the look draws for the hour of the show (seconds since midnight, the date,
@@ -155,7 +191,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 70] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -184,6 +220,8 @@ impl GeneratorKind {
         Self::SteppingFeet,
         Self::LilacChaser,
         Self::Waterfall,
+        Self::WheelsThatTurn,
+        Self::ColoursYouMadeUp,
         Self::Plasma,
         Self::Noise,
         Self::ColorCycle,
@@ -206,19 +244,24 @@ impl GeneratorKind {
         Self::Kaleidoscope,
         Self::Hearts,
         Self::Candle,
+        Self::WrittenInTheSteam,
         Self::TopoContour,
         Self::BauhausGrid,
         Self::SunShafts,
         Self::WindowLight,
         Self::CrtPhosphor,
         Self::KineticMoire,
+        Self::TheLift,
         Self::HearthEmbers,
         Self::SolarNebula,
         Self::InkFlow,
+        Self::TwoBirds,
         Self::LissajousLaser,
+        Self::LoudspeakerDoor,
         Self::CherryDrift,
         Self::AutumnLanterns,
         Self::FrostCrystal,
+        Self::MirrorBallSpots,
     ];
 
     /// Which menu group the kind belongs to.
@@ -251,7 +294,9 @@ impl GeneratorKind {
             | Self::KineticColumn
             | Self::SteppingFeet
             | Self::LilacChaser
-            | Self::Waterfall => GeneratorCategory::Illusions,
+            | Self::Waterfall
+            | Self::WheelsThatTurn
+            | Self::ColoursYouMadeUp => GeneratorCategory::Illusions,
             Self::Plasma
             | Self::Noise
             | Self::ColorCycle
@@ -270,16 +315,22 @@ impl GeneratorKind {
             | Self::SunShafts
             | Self::WindowLight
             | Self::CrtPhosphor
-            | Self::KineticMoire => GeneratorCategory::Facade,
+            | Self::KineticMoire
+            | Self::TheLift => GeneratorCategory::Facade,
             Self::Water
             | Self::Fire
             | Self::Aurora
             | Self::Stars
             | Self::HearthEmbers
             | Self::SolarNebula
-            | Self::InkFlow => GeneratorCategory::Nature,
-            Self::Disco | Self::Kaleidoscope | Self::LissajousLaser => GeneratorCategory::Party,
-            Self::Hearts | Self::Candle => GeneratorCategory::Romance,
+            | Self::InkFlow
+            | Self::TwoBirds => GeneratorCategory::Nature,
+            Self::Disco
+            | Self::Kaleidoscope
+            | Self::LissajousLaser
+            | Self::MirrorBallSpots
+            | Self::LoudspeakerDoor => GeneratorCategory::Party,
+            Self::Hearts | Self::Candle | Self::WrittenInTheSteam => GeneratorCategory::Romance,
             Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
                 GeneratorCategory::Seasonal
             }
@@ -318,6 +369,8 @@ impl GeneratorKind {
             Self::SteppingFeet => "Stepping feet",
             Self::LilacChaser => "Lilac chaser",
             Self::Waterfall => "Waterfall drift",
+            Self::WheelsThatTurn => "Wheels that turn",
+            Self::ColoursYouMadeUp => "Colours you made up",
             Self::Plasma => "Plasma",
             Self::Noise => "Noise",
             Self::ColorCycle => "Colour cycle",
@@ -339,6 +392,7 @@ impl GeneratorKind {
             Self::Kaleidoscope => "Kaleido",
             Self::Hearts => "Anniversary",
             Self::Candle => "Candlelight",
+            Self::WrittenInTheSteam => "Written in the steam",
             Self::TopoContour => "Topo contours",
             Self::BauhausGrid => "Bauhaus grid",
             Self::SunShafts => "Sun shafts",
@@ -346,13 +400,17 @@ impl GeneratorKind {
             Self::SomebodysInThere => "Somebody's in there",
             Self::CrtPhosphor => "CRT phosphor",
             Self::KineticMoire => "Kinetic moire",
+            Self::TheLift => "The lift",
             Self::HearthEmbers => "Hearth embers",
             Self::SolarNebula => "Solar nebula",
             Self::InkFlow => "Ink flow",
+            Self::TwoBirds => "Two birds on a wire",
             Self::LissajousLaser => "Laser lissajous",
+            Self::LoudspeakerDoor => "The door is a loudspeaker",
             Self::CherryDrift => "Cherry blossoms",
             Self::AutumnLanterns => "Sky lanterns",
             Self::FrostCrystal => "Frost crystal",
+            Self::MirrorBallSpots => "Mirror ball spots",
         }
     }
 }
