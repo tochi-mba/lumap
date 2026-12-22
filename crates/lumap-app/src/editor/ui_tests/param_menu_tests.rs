@@ -220,7 +220,7 @@ fn the_top_bars_blackout_and_output_pill_have_menus() {
     // The output pill reads BLACKOUT while the wall is black; lift it first.
     h.state_mut().editor.project.blackout = false;
     settle(&mut h);
-    h.get_by_label("Output: Off").click_secondary();
+    h.get_by_label("Wall: off").click_secondary();
     settle(&mut h);
     item(&mut h, IDENTIFY_ALL);
     assert!(h
@@ -228,7 +228,7 @@ fn the_top_bars_blackout_and_output_pill_have_menus() {
         .editor
         .identify_active(std::time::Instant::now()));
 
-    h.get_by_label("Output: Off").click_secondary();
+    h.get_by_label("Wall: off").click_secondary();
     settle(&mut h);
     item(&mut h, STAGE_LAYOUT);
     assert_eq!(h.state().panels.workspace.label(), "Rig");

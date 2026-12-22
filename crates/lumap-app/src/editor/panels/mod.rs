@@ -259,6 +259,8 @@ pub struct Actions {
     pub open_placed_outputs: bool,
     /// `open_path` is last night's show: open it and put last night back.
     pub continue_last_night: bool,
+    /// *Start fresh instead*: the last night saved at this time is not offered again.
+    pub hide_last_night: Option<u64>,
     /// Quick-launch Room Breaker from Welcome / Command Palette.
     pub quick_play_game: bool,
     /// Jump straight to Ambient setup (Step 4 -> Room).

@@ -82,6 +82,9 @@ pub fn card(
             |ui| card_body(ui, editor, hub, state, actions),
         )
         .response;
+    if std::mem::take(&mut state.cameras_ui.bring_card) {
+        menu.scroll_to_me(Some(egui::Align::Min));
+    }
     super::rig_menus::camera_card(&menu, editor, hub, state, actions);
 }
 

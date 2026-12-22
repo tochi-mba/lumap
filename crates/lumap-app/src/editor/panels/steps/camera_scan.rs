@@ -4,6 +4,7 @@
 use super::super::super::scan::{how_long, Kind};
 use super::super::super::Editor;
 use super::super::dialogs::help_topics::{card_help_button, CardHelp};
+use super::super::missing::{self, Step, Want};
 use super::super::scan::{tape_ui, StudioTab, CAREFULLY};
 use super::super::{Actions, PanelState};
 use super::camera::CHECK_AND_FINE_TUNE;
@@ -73,6 +74,15 @@ pub(super) fn section(
             !editor.open_outputs.is_empty(),
         );
     });
+    if total == 0 {
+        missing::row(
+            ui,
+            editor,
+            Step::AddProjector,
+            "scan with it",
+            vec![Want::ScanRoom],
+        );
+    }
     if let Some(missing) = editor.scan_missing() {
         ui.colored_label(crate::theme::LIVE, missing);
     }

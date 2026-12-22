@@ -21,8 +21,8 @@ If the folder is missing, skip this sheet (`python scripts/tryout.py skip select
 
 - Connect the bedroom projector at 1920x1080 and stereo/surround audio in a darkened room matching the saved `bedroom-desk` mapping.
 - Open `%USERPROFILE%\Documents\lumap-shows\selecta-showcase\selecta-showcase.lumap.toml` in lumap (or run `lumap show %USERPROFILE%\Documents\lumap-shows\selecta-showcase\selecta-showcase.lumap.toml`).
-- Check the output pill at the top right says `LIVE: Disp` and the projector's number before
-  you press **GO**. If it says `Output: Off`, press it and choose *Show on wall*.
+- Check the output pill at the top right says `Wall: on`, and the projector's number when you
+  hover it, before you press **GO**. If it says `Wall: off`, press it and choose *Show on wall*.
 - Nothing in the room moved since the `bedroom-desk` mapping was made. If the pictures sit
   beside their walls, press **It looks wrong** first.
 

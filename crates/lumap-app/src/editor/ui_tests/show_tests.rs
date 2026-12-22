@@ -373,7 +373,7 @@ fn the_top_bar_never_draws_over_the_step_tabs() {
         let controls: &[&str] = if w >= 1100.0 {
             &["Menu", "Undo", "Redo", "Identify", "Blackout", "Go live"]
         } else {
-            &["Menu", "Output: Off", "Go live"]
+            &["Menu", "Wall: off", "Go live"]
         };
         for control in controls {
             let r = h.get_by_label(control).rect();

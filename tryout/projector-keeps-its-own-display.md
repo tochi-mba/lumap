@@ -25,8 +25,8 @@ lens while you plug cables.
 ## Steps to try
 
 1. Close lumap, restart the computer, open the show, and press the output pill at the top
-   right, then *Show on wall*. *See:* the picture on the projector; the pill says `LIVE: Disp`
-   and a number.
+   right, then *Show on wall*. *See:* the picture on the projector; the pill says `Wall: on`,
+   and the display's number when you hover it.
 2. Turn the projector off with the show open. *See:* the pill says `DISCONNECTED`. Turn it on
    again. *See:* the picture comes back on the projector.
 3. Plug the projector into another socket, or through another adapter. *See:* a line above the

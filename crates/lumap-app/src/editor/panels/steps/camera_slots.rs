@@ -47,6 +47,9 @@ pub struct CamerasUiState {
     /// The main camera's picture is to be scrolled into view when it next shows: it has only
     /// just been asked for.
     pub bring_picture: bool,
+    /// The whole card is to be scrolled into view when it next shows: an error sent somebody
+    /// to it.
+    pub bring_card: bool,
     /// What to do about the black bars in the main camera's picture, when it has any.
     pub bars: Option<String>,
     /// Extra cameras being looked through, by slot id.

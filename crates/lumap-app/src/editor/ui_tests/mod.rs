@@ -276,6 +276,7 @@ pub(super) fn full_show() -> Editor {
 }
 
 mod a11y_tests;
+mod after_first_light_tests;
 mod align_tests;
 mod ambient_rule_menu_tests;
 mod ambient_tests;
