@@ -3,14 +3,19 @@
 //! Phones that overflow past player seats or tap **"Watch"** join the Crowd role:
 //! - One vote per phone per 10-second voting round (deduplicated via atomic `voted_round`).
 //! - At most one cheer per second per phone (enforced via atomic `last_cheer_ms` CAS).
+//! - No address keeps others out: when every place is taken, a new phone is given one that nobody
+//!   uses or one of an address that holds more than its share ([`CrowdAggregator::admit`]).
 //! - 10 Hz summary tick (`poll_10hz`) so 50+ voting phones add `< 1 ms` per editor frame.
 
 use super::roles::RemoteRole;
 use super::{ParsedWebRequest, FORBIDDEN};
 use lumap_core::arcade::crowd::{Choice, CrowdDecision, CrowdPrompt, CrowdVoteTally};
 use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
+use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::RwLock;
+use std::sync::{Mutex, PoisonError, RwLock};
 
 /// Maximum tracked crowd phones in the bounded lock-free slot table (power of 2).
 pub const MAX_CROWD_SLOTS: usize = 256;
@@ -20,6 +25,15 @@ pub const SUMMARY_TICK_MS: u64 = 100;
 
 /// Per-phone cheer cooldown in milliseconds (max 1 cheer/sec).
 pub const CHEER_COOLDOWN_MS: u64 = 1000;
+
+/// A place is quiet once its phone has let this many rounds end without voting, counting from the
+/// one it last voted in, and has not cheered for [`QUIET_CHEER_MS`]. A phone that comes back
+/// after losing a quiet place is given another, so a real voter who skips a few rounds loses
+/// nothing; one who fills the crowd must keep voting with every place to keep it full.
+const QUIET_ROUNDS: u64 = 3;
+
+/// See [`QUIET_ROUNDS`]: as long as those rounds take, 10 seconds each.
+const QUIET_CHEER_MS: u64 = 30_000;
 
 /// Result of submitting a vote for the current round.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,11 +168,36 @@ pub enum CrowdRouteAction {
         /// The leaving's place among the phone's numbered input.
         seq: Option<u64>,
     },
+    /// One of the others, with the address it came from: the web route wraps every action so
+    /// before it is queued, for [`CrowdAggregator::admit`].
+    From {
+        /// The phone's address. Phones behind one router share it.
+        address: IpAddr,
+        /// The action.
+        action: Box<CrowdRouteAction>,
+    },
+}
+
+impl CrowdRouteAction {
+    /// The phone that asks.
+    #[must_use]
+    pub fn phone_id(&self) -> &str {
+        match self {
+            Self::Vote { phone_id, .. }
+            | Self::Cheer { phone_id }
+            | Self::Watch { phone_id, .. } => phone_id,
+            Self::From { action, .. } => action.phone_id(),
+        }
+    }
 }
 
 struct CrowdPhoneSlot {
     key_hash: AtomicU64,
+    /// [`address_tag`] of the phone's address, 0 when nobody said it.
+    from: AtomicU64,
     voted_round: AtomicU64,
+    /// What it voted in `voted_round`, to take the vote back if its place is given away.
+    voted_for: AtomicU32,
     last_cheer_ms: AtomicU64,
     watching: AtomicBool,
 }
@@ -167,9 +206,38 @@ impl Default for CrowdPhoneSlot {
     fn default() -> Self {
         Self {
             key_hash: AtomicU64::new(0),
+            from: AtomicU64::new(0),
             voted_round: AtomicU64::new(0),
+            voted_for: AtomicU32::new(0),
             last_cheer_ms: AtomicU64::new(0),
             watching: AtomicBool::new(false),
+        }
+    }
+}
+
+/// How readily a place is given to a new phone when every place is taken, the most readily first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum PlaceUse {
+    /// It never voted or cheered.
+    Never,
+    /// It did, but not lately ([`QUIET_ROUNDS`]).
+    Quiet,
+    /// It votes or cheers now.
+    Busy,
+}
+
+impl CrowdPhoneSlot {
+    fn in_use(&self, round: u64, now_ms: u64) -> PlaceUse {
+        let voted = self.voted_round.load(Ordering::Acquire);
+        let cheered = self.last_cheer_ms.load(Ordering::Acquire);
+        if voted == 0 && cheered == 0 {
+            PlaceUse::Never
+        } else if voted.saturating_add(QUIET_ROUNDS) <= round
+            && cheered.saturating_add(QUIET_CHEER_MS) <= now_ms
+        {
+            PlaceUse::Quiet
+        } else {
+            PlaceUse::Busy
         }
     }
 }
@@ -184,6 +252,8 @@ pub struct CrowdAggregator {
     last_tick_ms: AtomicU64,
     prompt: RwLock<Option<CrowdPrompt>>,
     slots: Vec<CrowdPhoneSlot>,
+    /// Held while a place changes hands, so two new phones are not given the same one.
+    giving: Mutex<()>,
 }
 
 impl std::fmt::Debug for CrowdAggregator {
@@ -218,6 +288,18 @@ fn fnv1a_nonzero(text: &str) -> u64 {
     hash.max(1)
 }
 
+/// One less, never below 0.
+fn take_one(count: &AtomicU32) {
+    let _ = count.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+        Some(n.saturating_sub(1))
+    });
+}
+
+/// An address as the number a place keeps it by, never 0.
+fn address_tag(address: IpAddr) -> u64 {
+    fnv1a_nonzero(&address.to_string())
+}
+
 impl CrowdAggregator {
     /// Creates an empty, bounded aggregator ready for up to [`MAX_CROWD_SLOTS`] phones.
     #[must_use]
@@ -233,6 +315,7 @@ impl CrowdAggregator {
             last_tick_ms: AtomicU64::new(0),
             prompt: RwLock::new(None),
             slots,
+            giving: Mutex::new(()),
         }
     }
 
@@ -250,7 +333,9 @@ impl CrowdAggregator {
         }
         for slot in &self.slots {
             slot.key_hash.store(0, Ordering::Release);
+            slot.from.store(0, Ordering::Release);
             slot.voted_round.store(0, Ordering::Release);
+            slot.voted_for.store(0, Ordering::Release);
             slot.last_cheer_ms.store(0, Ordering::Release);
             slot.watching.store(false, Ordering::Release);
         }
@@ -319,6 +404,68 @@ impl CrowdAggregator {
         None
     }
 
+    /// Gives `phone_id`, at `address`, a place if it has none, before its vote, cheer or Watch is
+    /// recorded. Returns whether it has one.
+    ///
+    /// While a place is empty anybody gets it, however many phones share the address (a home
+    /// router's whole crowd). Once all [`MAX_CROWD_SLOTS`] are taken, a new phone gets the place
+    /// of a phone that never voted or cheered, then of one gone quiet, and then only of an
+    /// address that would still hold as many as the newcomer's. Within each, the address with
+    /// the most places gives one up first. So one phone naming ids without end ends up giving
+    /// its own places away, and a phone that votes keeps its place from its own address.
+    pub fn admit(&self, phone_id: &str, address: IpAddr) -> bool {
+        let from = address_tag(address);
+        if let Some(slot) = self.slot_for(phone_id) {
+            slot.from.store(from, Ordering::Release);
+            return true;
+        }
+        let trimmed = phone_id.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let _giving = self.giving.lock().unwrap_or_else(PoisonError::into_inner);
+        let round = self.round_id.load(Ordering::Acquire);
+        let now_ms = self.last_tick_ms.load(Ordering::Acquire);
+        let mut held: HashMap<u64, usize> = HashMap::new();
+        for slot in &self.slots {
+            *held.entry(slot.from.load(Ordering::Acquire)).or_default() += 1;
+        }
+        let holds = |tag: u64| held.get(&tag).copied().unwrap_or(0);
+        let mine = holds(from);
+        let given = self
+            .slots
+            .iter()
+            .map(|slot| {
+                let used = slot.in_use(round, now_ms);
+                (slot, used, holds(slot.from.load(Ordering::Acquire)))
+            })
+            .filter(|(_, used, theirs)| *used != PlaceUse::Busy || *theirs > mine + 1)
+            .min_by_key(|(_, used, theirs)| (*used, Reverse(*theirs)));
+        let Some((slot, _, _)) = given else {
+            return false;
+        };
+        self.empty(slot, round);
+        slot.from.store(from, Ordering::Release);
+        // Every place is taken, so a lookup never stops short of this one: it may hold any phone.
+        slot.key_hash
+            .store(fnv1a_nonzero(trimmed), Ordering::Release);
+        true
+    }
+
+    /// Forgets what the phone in `slot` did. A vote counts only while its phone has a place, or
+    /// phones taking turns in one place could vote without end in one round.
+    fn empty(&self, slot: &CrowdPhoneSlot, round: u64) {
+        Self::mark_watching(&self.watcher_count, slot, false);
+        let voted = slot.voted_round.swap(0, Ordering::AcqRel);
+        let choice = slot.voted_for.swap(0, Ordering::AcqRel) as usize;
+        if voted != 0 && voted == round {
+            if let Some(votes) = self.votes.get(choice) {
+                take_one(votes);
+            }
+        }
+        slot.last_cheer_ms.store(0, Ordering::Release);
+    }
+
     /// Records at most one vote per phone for `round_id` on `choice` (`0` or `1`).
     pub fn cast_vote(&self, phone_id: &str, round_id: u64, choice: usize) -> VoteResult {
         if choice >= 2 {
@@ -344,6 +491,7 @@ impl CrowdAggregator {
                 break;
             }
         }
+        slot.voted_for.store(choice as u32, Ordering::Release);
         if self.round_id.load(Ordering::Acquire) != round_id {
             return VoteResult::StaleRound;
         }
@@ -385,19 +533,20 @@ impl CrowdAggregator {
         let Some(slot) = self.slot_for(phone_id) else {
             return false;
         };
+        Self::mark_watching(&self.watcher_count, slot, watching);
+        true
+    }
+
+    /// Notes whether the phone in `slot` watches, and keeps `count` in step.
+    fn mark_watching(count: &AtomicU32, slot: &CrowdPhoneSlot, watching: bool) {
         let prev = slot.watching.swap(watching, Ordering::AcqRel);
         if prev != watching {
             if watching {
-                self.watcher_count.fetch_add(1, Ordering::Relaxed);
+                count.fetch_add(1, Ordering::Relaxed);
             } else {
-                let _ =
-                    self.watcher_count
-                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                            Some(n.saturating_sub(1))
-                        });
+                take_one(count);
             }
         }
-        true
     }
 
     /// True when `phone_id` is currently marked as watching in Crowd mode.

@@ -631,6 +631,7 @@ fn dispatch(
         body,
         &snapshot,
     );
+    batch7_routes::say_crowd_address(&mut parsed.commands, served.gate.peer(&request));
     batch7_routes::stamp_party(&mut parsed.commands, role, body, party);
     let (status, mime, text) =
         finish_parsed_dispatch(served, parsed, action_id, stream_id.as_deref());

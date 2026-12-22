@@ -582,6 +582,25 @@ fn said_party(body: &str) -> Option<u64> {
         .and_then(|v| v.get("party").and_then(serde_json::Value::as_u64))
 }
 
+/// Says which address each crowd action in `commands` came from, so one phone cannot use up the
+/// crowd ([`super::crowd::CrowdAggregator::admit`]). The other commands are left as they are.
+pub(super) fn say_crowd_address(
+    commands: &mut [super::RemoteCommand],
+    address: Option<std::net::IpAddr>,
+) {
+    let Some(address) = address else {
+        return;
+    };
+    for command in commands {
+        if let super::RemoteCommand::Crowd(action) = command {
+            *action = CrowdRouteAction::From {
+                address,
+                action: Box::new(action.clone()),
+            };
+        }
+    }
+}
+
 /// `command`, sent with `role`'s token, stamped with the party it belongs to ([`party_of`])
 /// in a [`super::RemoteCommand::OfParty`] when `role` is a party's link (a guest's or a
 /// player's, [`RemoteRole::ends_at_party`]); the owner's links are never stale, so theirs
@@ -690,12 +709,14 @@ fn dispatch_crowd_watch(
         ..
     }) = action
     {
-        let watch = super::RemoteCommand::Crowd(CrowdRouteAction::Watch {
+        let mut watch = [super::RemoteCommand::Crowd(CrowdRouteAction::Watch {
             phone_id,
             watching,
             seat_id: Some(code),
             seq,
-        });
+        })];
+        say_crowd_address(&mut watch, served.gate.peer(&request));
+        let [watch] = watch;
         let _ = served
             .tx
             .send(stamped(role, said_party(body), party_at, watch));

@@ -25,6 +25,9 @@ mod companion_view_tests;
 #[path = "pin_wait_tests.rs"]
 mod pin_wait_tests;
 
+#[path = "crowd_places_tests.rs"]
+mod crowd_places_tests;
+
 /// [`http`] as a phone at `ip`: through the door the https relay uses, which says the phone's
 /// address before the request, so a test can be many phones on any computer. `door` is the
 /// server's `tls_relay_port`.

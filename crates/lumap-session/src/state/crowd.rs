@@ -16,6 +16,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 /// Duration of one crowd voting round in milliseconds (10 seconds).
 const ROUND_MS: u64 = 10_000;
 
+/// What a phone is told when every place in the crowd is taken by phones that vote.
+const CROWD_FULL: &str = "The crowd is full for a moment. Try again in a few seconds.";
+
 /// Outcome of a single [`CrowdController::step`] tick.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CrowdTickOutcome {
@@ -302,6 +305,11 @@ impl Editor {
     ) -> Result<bool, String> {
         let agg = self.crowd_aggregator();
         match action {
+            CrowdRouteAction::From { address, action } => {
+                // With no place given, the action below finds the crowd full and says so.
+                agg.admit(action.phone_id(), address);
+                self.handle_crowd_route_action(*action, now_ms)
+            }
             CrowdRouteAction::Vote {
                 phone_id,
                 round_id,
@@ -314,7 +322,7 @@ impl Editor {
                 VoteResult::AlreadyVoted => Err("You already voted in this round.".into()),
                 VoteResult::StaleRound => Err("That voting round already ended.".into()),
                 VoteResult::InvalidChoice => Err("Choose one of the two options.".into()),
-                VoteResult::CapacityFull => Err("Crowd voting is full right now.".into()),
+                VoteResult::CapacityFull => Err(CROWD_FULL.into()),
             },
             CrowdRouteAction::Cheer { phone_id } => match agg.send_cheer(&phone_id, now_ms) {
                 CheerResult::Accepted => {
@@ -324,7 +332,7 @@ impl Editor {
                 CheerResult::RateLimited { .. } => {
                     Err("Wait a moment before cheering again.".into())
                 }
-                CheerResult::CapacityFull => Err("Crowd cheering is full right now.".into()),
+                CheerResult::CapacityFull => Err(CROWD_FULL.into()),
             },
             CrowdRouteAction::Watch {
                 phone_id,
@@ -339,7 +347,7 @@ impl Editor {
                     self.remote_dirty = true;
                     Ok(true)
                 } else {
-                    Err("Could not update watch mode.".into())
+                    Err(CROWD_FULL.into())
                 }
             }
         }

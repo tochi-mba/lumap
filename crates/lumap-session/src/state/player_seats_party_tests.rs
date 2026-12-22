@@ -590,3 +590,55 @@ fn input_sent_before_leave_game_and_heard_after_it_takes_no_seat() {
     send(&mut e, input, r#"{"steer":1,"seq":104}"#, 2.1);
     assert_eq!(e.phone_seat_map().len(), 1);
 }
+
+#[test]
+fn a_flood_of_made_up_phones_leaves_a_new_phones_vote_its_place() {
+    use lumap_control::web::crowd::{CrowdRouteAction, MAX_CROWD_SLOTS};
+    use lumap_core::arcade::crowd::{Choice, CrowdPrompt};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, _owner, game) = party_room(&dir);
+    let prompt = CrowdPrompt {
+        round_id: 1,
+        prompt: "Crowd vote".into(),
+        choices: [Choice::new("fast", "Fast"), Choice::new("slow", "Slow")],
+        seconds_left: 10.0,
+    };
+    // A script at one address has watched, as the web route queues it, under 300 ids, and
+    // voted with every place that gave it.
+    e.crowd_aggregator().start_round(1, prompt);
+    for i in 0..300 {
+        let phone_id = format!("made-up-{i}");
+        for action in [
+            CrowdRouteAction::Watch {
+                phone_id: phone_id.clone(),
+                watching: true,
+                seat_id: None,
+                seq: None,
+            },
+            CrowdRouteAction::Vote {
+                phone_id: phone_id.clone(),
+                round_id: 1,
+                choice: 1,
+            },
+        ] {
+            let sent = RemoteCommand::Crowd(CrowdRouteAction::From {
+                address: [192, 0, 2, 1].into(),
+                action: Box::new(action),
+            });
+            let _ = e.run_remote_command(sent, 1.0);
+        }
+    }
+    let votes = e.crowd_aggregator().snapshot().tally.votes;
+    assert_eq!(votes, [0, MAX_CROWD_SLOTS as u32], "one vote a place");
+
+    // A real phone watches and votes over the real socket, from another address.
+    let watch = post_as(&e, "/api/game/crowd/watch", &game, "", r#"{"watch":true}"#);
+    assert_eq!(status(&watch), 200, "{watch}");
+    let seat = seat_cookie(&watch);
+    let vote = r#"{"round_id":1,"choice":0}"#;
+    let resp = post_as(&e, "/api/game/crowd/vote", &game, &seat, vote);
+    assert_eq!(status(&resp), 200, "{resp}");
+    e.poll_remote(2.0);
+    let votes = e.crowd_aggregator().snapshot().tally.votes;
+    assert_eq!(votes, [1, MAX_CROWD_SLOTS as u32 - 1]);
+}
