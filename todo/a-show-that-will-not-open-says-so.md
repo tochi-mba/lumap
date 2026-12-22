@@ -60,3 +60,5 @@ Size: one change. A reviewer reads it: it touches how a show starts.
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, a-show-that-will-not-open-says-so): Written 2026-12-22, not built or run: see docs/plans/untested/a-show-that-will-not-open-says-so.md
+
+Note (2026-12-22, prove): From the second reading: file_did_not_open stays set when the person mends the file by hand, so saving then goes over the mended file (a copy is kept in the earlier versions) without a word that it had changed. An error written by lumap's own types (ControllerRole, ParamAddress, schema_version in migrate.rs) still quotes the wrong value; none of those is a place for a secret.

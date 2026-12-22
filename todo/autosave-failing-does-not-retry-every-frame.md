@@ -67,3 +67,5 @@ Size: one change.
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt` if "safety copy" is new there, and rebuild `site/`.
 - Architecture Decision Record (ADR / Plans): none expected.
 - Implementer note: rerun `render_doc_screenshots` if the card shows in a screenshot.
+
+Note (2026-12-22, prove): From the merge's reading, no test covers: an opened autosave in safety-copies being passed over by put_live_into_autosaves and not written over by keep_in_own_folder; and the single failed try, in a show, of a save over a file that does not open. The line above that nobody hears of the copy while the folder is away is true now only for a show opened from inside lumap: at the start of lumap the card offers it.
