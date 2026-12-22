@@ -123,7 +123,13 @@ impl Glow {
     /// Works out how much light from a lamp at `from` gets to each cell past the room's edges
     /// into `into`: the shadows of the shelves run away from the lamp, `long` pixels at most,
     /// taking up to `strength` of it.
-    pub fn shade(&mut self, into: Option<usize>, others: &mut [Vec<f32>], from: [f32; 2], how: [f32; 2]) {
+    pub fn shade(
+        &mut self,
+        into: Option<usize>,
+        others: &mut [Vec<f32>],
+        from: [f32; 2],
+        how: [f32; 2],
+    ) {
         let [strength, long] = how;
         let c = self.cell as f32;
         let (cols, rows) = (self.cols, self.rows);
@@ -202,6 +208,11 @@ impl Glow {
         }
     }
 
+    /// Blurs a grid of this size by a cell.
+    pub fn soften(&mut self, grid: &mut [f32]) {
+        soften(grid, &mut self.spare, self.cols);
+    }
+
     /// Writes on the paint with a light that went from `a` to `b`.
     pub fn write(&mut self, a: [f32; 2], b: [f32; 2], wide: f32, rgb: [f32; 3]) {
         if !a.iter().chain(&b).all(|v| v.is_finite()) {
@@ -242,7 +253,7 @@ fn fall(d2: f32) -> f32 {
 }
 
 /// Blurs a grid by a cell, through `spare`.
-pub(super) fn soften(grid: &mut [f32], spare: &mut [f32], cols: usize) {
+fn soften(grid: &mut [f32], spare: &mut [f32], cols: usize) {
     if cols < 3 || grid.len() != spare.len() || grid.len() < cols * 3 {
         return;
     }
@@ -349,14 +360,22 @@ impl Shades {
     /// Makes the table for a tint `rgb` shown `strength` strong, unless it holds it already.
     pub fn mix(&mut self, rgb: [f32; 3], strength: f32) {
         let want = [rgb[0], rgb[1], rgb[2], strength, 0.0];
-        if self.made.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-4) {
+        if self
+            .made
+            .iter()
+            .zip(want)
+            .all(|(a, b)| (a - b).abs() < 1e-4)
+        {
             return;
         }
         self.made = want;
         self.hot = rgb.map(|c| c * 0.35 + 0.65);
         self.flood = rgb.map(|c| c * 0.20 + 0.72);
         for (i, px) in self.table.iter_mut().enumerate() {
-            *px = straight(shade(rgb, i as f32 / (SHADES - 1) as f32 * BRIGHTEST), strength);
+            *px = straight(
+                shade(rgb, i as f32 / (SHADES - 1) as f32 * BRIGHTEST),
+                strength,
+            );
         }
     }
 
@@ -373,7 +392,7 @@ impl Shades {
 }
 
 /// The light of paint that glows `b` bright in the tint `rgb`.
-pub(super) fn shade(rgb: [f32; 3], b: f32) -> [f32; 3] {
+fn shade(rgb: [f32; 3], b: f32) -> [f32; 3] {
     let ramp = |a: f64, z: f64| smoothstep(a, z, f64::from(b)) as f32;
     let dim = (b / 0.30).clamp(0.0, 1.0).powf(1.3);
     let (up, hot) = (ramp(0.30, 0.90), ramp(0.88, 1.40));

@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 mod border_tests;
 pub mod fields;
 mod hand_pen;
+mod keep_shadow;
 pub mod light_fx;
 mod listening;
 pub mod moments;
@@ -537,7 +538,8 @@ fn render_room_effect(
         | RoomEffect::Waterfall
         | RoomEffect::ShadowVines
         | RoomEffect::AcousticRipples
-        | RoomEffect::Fireflies => {}
+        | RoomEffect::Fireflies
+        | RoomEffect::KeepShadow => {}
     }
 }
 
@@ -754,7 +756,7 @@ impl Runtime {
                     projector: p,
                     effect,
                     ..
-                } if p == projector && watches_shadows(kind) => {
+                } if p == projector && watches_shadows(kind) && !keep_shadow::steady(*effect) => {
                     Some((id.clone(), backlit(*effect)))
                 }
                 _ => None,
@@ -940,36 +942,26 @@ impl Runtime {
         let mut hands = false;
         let mut shadows = false;
         for (k, _) in self.attached.values() {
-            match k {
-                SourceKind::Paint {
-                    input: PaintInput::Light,
-                    ..
-                } => spot = true,
+            spot |= keep_shadow::torch_projector(k).is_some();
+            hands |= matches!(
+                k,
                 SourceKind::Paint {
                     input: PaintInput::Hand,
                     ..
-                } => hands = true,
-                room if watches_shadows(room) => shadows = true,
-                _ => {}
-            }
+                }
+            );
+            shadows |= watches_shadows(k);
         }
         (spot, hands, shadows)
     }
 
-    /// Projectors somebody paints on with a light: the ones whose picture the spot tracker is
+    /// Projectors a light may write on: the ones whose picture the spot tracker is
     /// told about (see [`brightest`]), so that it never follows the paint.
     pub fn spot_projectors(&self) -> Vec<String> {
         let mut out: Vec<String> = self
             .attached
             .values()
-            .filter_map(|(k, _)| match k {
-                SourceKind::Paint {
-                    projector,
-                    input: PaintInput::Light,
-                    ..
-                } => Some(projector.clone()),
-                _ => None,
-            })
+            .filter_map(|(k, _)| keep_shadow::torch_projector(k).cloned())
             .collect();
         out.sort();
         out.dedup();

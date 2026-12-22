@@ -152,6 +152,9 @@ fn stain(px: &mut [u8], inside: f32, reach: f32, ink: &Ink) {
         let t = ((inside + 1.2) / 2.4).min(1.0);
         let keep = 1.0 - t * t * (3.0 - 2.0 * t) * ink.dark;
         px[3] = (f32::from(px[3]) * keep) as u8;
+        if px[3] == 0 {
+            px.fill(0);
+        }
     } else {
         lift(px, inside, reach, ink);
     }
@@ -185,8 +188,16 @@ fn along(out: &mut Rgba, l: &Limb, more: f32, mut f: impl FnMut(&mut [u8], f32))
     let pad = l.r + more;
     let ab = [l.b[0] - l.a[0], l.b[1] - l.a[1]];
     let long = (ab[0] * ab[0] + ab[1] * ab[1]).max(1e-6);
-    let xs = span(l.a[0].min(l.b[0]) - pad, l.a[0].max(l.b[0]) + pad, out.width);
-    let ys = span(l.a[1].min(l.b[1]) - pad, l.a[1].max(l.b[1]) + pad, out.height);
+    let xs = span(
+        l.a[0].min(l.b[0]) - pad,
+        l.a[0].max(l.b[0]) + pad,
+        out.width,
+    );
+    let ys = span(
+        l.a[1].min(l.b[1]) - pad,
+        l.a[1].max(l.b[1]) + pad,
+        out.height,
+    );
     let stride = out.width as usize * 4;
     for y in ys {
         let dy = y as f32 + 0.5 - l.a[1];
@@ -327,8 +338,11 @@ pub(super) fn outline(
         out.body = (x - sw as f32 * 0.5) * scale / tall;
         let near = (0.02 * tall / scale).max(1.0);
         let cols = (x - near).max(0.0) as usize..((x + near) as usize + 1).min(sw);
-        let top = (0..sh).find(|y| cols.clone().any(|x| to[y * sw + x] > 128));
-        if let Some(top) = top {
+        // Up from the chest to where it ends: a hand held over a head is not the head.
+        let on = |y: usize| cols.clone().any(|x| to[y * sw + x] > 128);
+        let chest = (row(0.3)..row(0.6).min(sh)).find(|y| on(*y));
+        if let Some(chest) = chest {
+            let top = (0..chest).rev().find(|y| !on(*y)).map_or(0, |y| y + 1);
             out.head = ((top as f32 - row(0.0) as f32) * scale / tall).clamp(0.0, 0.6);
         }
     }
@@ -422,9 +436,7 @@ pub(super) fn draw_outline(out: &mut Rgba, o: &Outline, kept: &[u8], p: &Pose, i
                 continue;
             }
             let (u0, tu) = floor_in(u, sw);
-            let mix = |r: &[u8]| {
-                f32::from(r[u0]) + (f32::from(r[u0 + 1]) - f32::from(r[u0])) * tu
-            };
+            let mix = |r: &[u8]| f32::from(r[u0]) + (f32::from(r[u0 + 1]) - f32::from(r[u0])) * tu;
             let (a, b) = (mix(top), mix(bottom));
             let d = ((a + (b - a) * tv - 128.0) / FINE) * px - p.worn * p.tall;
             if d > -reach {
@@ -548,29 +560,45 @@ impl Who {
                 least = here;
             }
         }
-        // Each body's own columns first, then outward from them all at once.
+        // Each body's own middle first: the longest run down its columns, so that somebody
+        // else's arm over their head is not taken for theirs. Then outward from them all at
+        // once, no limb longer than its body is.
         let (first, bodies) = (self.count, &bodies[..found.max(1)]);
         self.count = (first + bodies.len()).min(MOST_SHAPES - 1);
         let number = |k: usize| (first + k).min(MOST_SHAPES - 2) as u8 + 1;
         let Self {
             of, stack, next, ..
         } = self;
+        let mut long = [0usize; MOST_CUTS];
         next.clear();
-        for &i in stack.iter() {
-            let x = i as usize % cols;
-            if let Some(k) = bodies.iter().position(|b| b.abs_diff(x) <= 2) {
-                of[i as usize] = number(k);
-                next.push(i);
+        for (k, body) in bodies.iter().enumerate() {
+            for x in body.saturating_sub(2)..=(body + 2).min(cols - 1) {
+                let run = longest_run(rows, |y| of[y * cols + x] == 254);
+                long[k] = long[k].max(run.len());
+                for y in run {
+                    of[y * cols + x] = number(k);
+                    next.push((y * cols + x) as u32);
+                }
             }
         }
-        let mut at = 0;
-        while at < next.len() {
-            let i = next[at] as usize;
-            at += 1;
-            for j in beside(i, cols, rows).into_iter().flatten() {
-                if of[j] == 254 {
-                    of[j] = of[i];
-                    next.push(j as u32);
+        for limited in [true, false] {
+            let (mut at, mut away, mut ring) = (0, 0, next.len());
+            while at < next.len() {
+                if at == ring {
+                    away += 1;
+                    ring = next.len();
+                }
+                let i = next[at] as usize;
+                at += 1;
+                let own = usize::from(of[i]).saturating_sub(first + 1);
+                if limited && away >= long[own.min(MOST_CUTS - 1)] {
+                    continue;
+                }
+                for j in beside(i, cols, rows).into_iter().flatten() {
+                    if of[j] == 254 {
+                        of[j] = of[i];
+                        next.push(j as u32);
+                    }
                 }
             }
         }
@@ -585,6 +613,21 @@ impl Who {
     pub fn capacity(&self) -> usize {
         self.of.capacity() + self.stack.capacity() + self.next.capacity() + self.across.capacity()
     }
+}
+
+/// The longest run of the first `n` numbers for which `on` is true.
+fn longest_run(n: usize, on: impl Fn(usize) -> bool) -> std::ops::Range<usize> {
+    let mut best = 0..0;
+    let mut from = 0;
+    for i in 0..=n {
+        if i == n || !on(i) {
+            if i - from > best.len() {
+                best = from..i;
+            }
+            from = i + 1;
+        }
+    }
+    best
 }
 
 /// The four cells beside `i`, those there are.

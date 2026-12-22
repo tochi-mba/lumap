@@ -30,3 +30,8 @@ pub use nature::{apply_clutter_mask, Drive};
 pub use ripples::AcousticRipples;
 pub use vines::ShadowVines;
 pub use waterfall::Waterfall;
+
+// Shadows that stay
+mod keep_shadow;
+
+pub use keep_shadow::{KeepShadow, Watch as ShadowWatch, APART_LEAST};

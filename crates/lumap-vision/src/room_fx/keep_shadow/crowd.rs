@@ -205,13 +205,13 @@ impl Crowd {
             left -= here;
             let long = rail.length().max(1.0);
             let apart = (0.075 * w).min((long - 0.03 * w).max(1.0) / here as f32);
-            let shift = if here % 2 == 0 { -0.5 } else { 0.0 };
+            let shift = if here.is_multiple_of(2) { -0.5 } else { 0.0 };
             for rank in 0..here {
                 let Some(f) = staying.next() else {
                     break;
                 };
                 let out = rank.div_ceil(2) as f32;
-                let side = if rank % 2 == 0 { -out } else { out };
+                let side = if rank.is_multiple_of(2) { -out } else { out };
                 f.home = rail.at(0.5 + (side + shift) * apart / long);
                 f.home[1] -= 1.0;
                 f.rank = rank;
@@ -249,7 +249,8 @@ impl Crowd {
                 }
             }
         }
-        self.figures.retain(|f| f.leaving.is_none_or(|t| t < LEAVES));
+        self.figures
+            .retain(|f| f.leaving.is_none_or(|t| t < LEAVES));
         let want = (self.in_line() as f32 * 0.5).min(1.0);
         self.lit += (want - self.lit) * (1.0 - (-dt / 1.2).exp());
     }
@@ -311,7 +312,7 @@ impl Crowd {
                 at,
                 tall,
                 wide,
-                flesh: shaped.powf(0.6),
+                flesh: 0.72 + 0.28 * shaped,
                 sway,
                 tilt,
                 hand,
@@ -319,7 +320,7 @@ impl Crowd {
                 scratch: 0.016 * (k * 21.0).sin(),
             });
             let ink = Ink {
-                dark: show.dark,
+                dark: show.dark * step(0.0, 0.4, shaped),
                 rim: 0.9 * shaped,
                 ..ink
             };
@@ -332,8 +333,19 @@ impl Crowd {
                 let j = f32::from(j);
                 let angle = -std::f32::consts::FRAC_PI_2 - way * (0.45 + 0.38 * j);
                 let on = (0.5 + 0.5 * (k * 21.0 + j * 2.0).sin() - 0.25).max(0.0) * show.dark;
-                let to = |r: f32| [head[0] + angle.cos() * r * tall, head[1] + angle.sin() * r * tall];
-                draw_mark(out, to(0.13), to(0.19), 0.007 * tall, show.hot.map(|c| c * on));
+                let to = |r: f32| {
+                    [
+                        head[0] + angle.cos() * r * tall,
+                        head[1] + angle.sin() * r * tall,
+                    ]
+                };
+                draw_mark(
+                    out,
+                    to(0.13),
+                    to(0.19),
+                    0.007 * tall,
+                    show.hot.map(|c| c * on),
+                );
             }
         }
     }
@@ -374,14 +386,22 @@ impl Crowd {
 
     /// The line is full: off along the ledge, smaller and fainter.
     fn draw_leaving(&self, out: &mut Rgba, f: &Figure, t: f32, show: &Show) {
-        let way = if f.slot[0] < 0.5 * self.size[0] { -1.0 } else { 1.0 };
+        let way = if f.slot[0] < 0.5 * self.size[0] {
+            -1.0
+        } else {
+            1.0
+        };
         let at = [f.slot[0] + way * t * 0.45 * f.small, f.slot[1]];
         let ink = Ink {
             dark: show.dark * (1.0 - step(LEAVES * 0.5, LEAVES, t)),
             rim: 0.6,
             hot: show.hot,
         };
-        draw_body(out, &walking(at, f.small, t * 2.6, way, step(0.0, 0.4, t)), &ink);
+        draw_body(
+            out,
+            &walking(at, f.small, t * 2.6, way, step(0.0, 0.4, t)),
+            &ink,
+        );
     }
 
     pub fn capacity(&self) -> usize {

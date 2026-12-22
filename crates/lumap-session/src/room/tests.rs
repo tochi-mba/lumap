@@ -535,6 +535,21 @@ fn handed(runtime: &Runtime, id: &str) -> Inputs {
 }
 
 #[test]
+fn kept_shadows_are_expected_by_the_camera_and_a_torch_may_write_on_their_wall() {
+    let mut editor = show_with(&[("keep", RoomEffect::KeepShadow), ("snow", RoomEffect::Snow)]);
+    let mut runtime = Runtime::default();
+    runtime.sync(&mut editor, None);
+    // It reads the shadows, and nothing it draws is left out of what the camera should see.
+    assert_eq!(runtime.shadow_projectors(), vec!["left".to_string()]);
+    assert_eq!(
+        runtime.shadow_watchers("left"),
+        vec![("snow".to_string(), false)]
+    );
+    assert_eq!(runtime.needs_camera(), (true, false, true));
+    assert_eq!(runtime.spot_projectors(), vec!["left".to_string()]);
+}
+
+#[test]
 fn the_runtime_names_the_shadow_watchers_and_hands_the_backlit_ones_a_backdrop() {
     let mut editor = show_with(&[
         ("fill", RoomEffect::ShadowFill),

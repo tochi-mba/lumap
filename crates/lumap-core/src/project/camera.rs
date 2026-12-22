@@ -242,15 +242,21 @@ pub enum RoomEffect {
     AcousticRipples,
     /// Fireflies perch on the ledges and come to flash together.
     Fireflies,
+
+    // Shadows that stay
+    /// The wall is glow paint: a ring closes, light fills it, and the shadows of whoever
+    /// stood there stay, get up and join a line.
+    KeepShadow,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
         Self::ShadowMonsters,
+        Self::KeepShadow,
         Self::Snow,
         Self::Bounce,
         Self::MarbleRun,
@@ -284,6 +290,7 @@ impl RoomEffect {
             Self::ShadowVines => "Bioluminescent overgrowth",
             Self::AcousticRipples => "Room wave tank",
             Self::Fireflies => "Perching fireflies",
+            Self::KeepShadow => "Keep your shadow",
         }
     }
 
@@ -308,6 +315,7 @@ impl RoomEffect {
             Self::Waterfall | Self::AcousticRipples => [0.2, 0.65, 1.0, 1.0],
             Self::ShadowVines => [0.1, 1.0, 0.65, 1.0],
             Self::Fireflies => [1.0, 0.78, 0.25, 1.0],
+            Self::KeepShadow => [0.25, 1.0, 0.5, 1.0],
         }
     }
 
@@ -330,6 +338,7 @@ impl RoomEffect {
             Self::ShadowVines => "Glowing vines creep out of the room's shadows and bloom.",
             Self::AcousticRipples => "Waves ripple across the wall and bounce off its edges.",
             Self::Fireflies => "Fireflies settle on ledges and learn to flash together.",
+            Self::KeepShadow => "Pose while a ring of light closes, and your shadow stays.",
         }
     }
 
@@ -342,6 +351,7 @@ impl RoomEffect {
             Self::Letters
                 | Self::ShadowFill
                 | Self::ShadowMonsters
+                | Self::KeepShadow
                 | Self::Snow
                 | Self::Bounce
                 | Self::MarbleRun
@@ -350,7 +360,7 @@ impl RoomEffect {
 
     /// Whether the live camera adds to it without being needed: it runs from the scan alone,
     /// with no camera plugged in, and answers to people in the room once a show turns its
-    /// camera reaction on. None of the first seven: each either needs the camera or never
+    /// camera reaction on. None of the first eight: each either needs the camera or never
     /// looks through it. An effect added here must say which it is.
     #[must_use]
     pub const fn uses_live_camera_bonus(self) -> bool {
@@ -359,6 +369,7 @@ impl RoomEffect {
             | Self::Letters
             | Self::ShadowFill
             | Self::ShadowMonsters
+            | Self::KeepShadow
             | Self::Snow
             | Self::Bounce
             | Self::MarbleRun => false,
@@ -401,7 +412,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::KeepShadow => true,
         }
     }
 
@@ -425,7 +437,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::KeepShadow => true,
         }
     }
 
@@ -438,7 +451,7 @@ impl RoomEffect {
         match self {
             Self::Trace => &[ScanLayer::Edges],
             Self::ShadowFill | Self::ShadowMonsters => &[],
-            Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => &[
+            Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun | Self::KeepShadow => &[
                 ScanLayer::Edges,
                 ScanLayer::Features,
                 ScanLayer::Steps,
@@ -699,7 +712,7 @@ mod tests {
             RoomEffect::AcousticRipples,
             RoomEffect::Fireflies,
         ];
-        assert_eq!(&RoomEffect::ALL[11..], &nature);
+        assert!(RoomEffect::ALL.ends_with(&nature));
         for e in nature {
             // They work with no camera at all; the camera only joins in when asked.
             assert!(!e.needs_camera() && e.uses_live_camera_bonus(), "{e:?}");
@@ -727,6 +740,18 @@ mod tests {
             assert_eq!(text.trim(), format!("effect = \"{name}\""));
             assert_eq!(toml::from_str::<Named>(&text).unwrap().effect, e);
         }
+    }
+
+    #[test]
+    fn keep_your_shadow_needs_the_camera_and_answers_to_lamps_and_music() {
+        let e = RoomEffect::KeepShadow;
+        assert!(e.needs_camera() && !e.uses_live_camera_bonus());
+        assert!(e.uses_audio() && e.uses_controller() && e.moment().is_some());
+        assert!(e.scan_tags().contains(&ScanLayer::Features), "the line");
+        assert!(e.scan_tags().contains(&ScanLayer::Clutter));
+        let text = toml::to_string(&Named { effect: e }).unwrap();
+        assert_eq!(text.trim(), "effect = \"keep_shadow\"");
+        assert_eq!(toml::from_str::<Named>(&text).unwrap().effect, e);
     }
 
     #[test]

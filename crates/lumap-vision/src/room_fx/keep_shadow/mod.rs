@@ -102,13 +102,6 @@ struct Round {
     r: f32,
 }
 
-/// The people in one frame's mask.
-#[derive(Debug, Clone, Copy)]
-struct Seen {
-    share: f32,
-    round: Round,
-}
-
 /// The lamp that crosses the wall: how far it is, from which side, and how high.
 #[derive(Debug, Clone, Copy)]
 struct Crossing {
@@ -161,6 +154,8 @@ pub struct KeepShadow {
     beat: f32,
     called: f32,
     surge: f32,
+    /// A moment that came while the wall was lit waits for it.
+    due: bool,
     /// Each lamp's splash, and where it and the torch last wrote.
     splash: [f32; MAX_LAMPS],
     pens: [Option<[f32; 2]>; MAX_LAMPS + 1],
@@ -220,6 +215,7 @@ impl KeepShadow {
             beat: f32::INFINITY,
             called: f32::INFINITY,
             surge: 0.0,
+            due: false,
             splash: [0.0; MAX_LAMPS],
             pens: [None; MAX_LAMPS + 1],
             rakes: vec![vec![1.0; cells]; SHADED],
@@ -240,7 +236,13 @@ impl KeepShadow {
 
     /// Moves it on by `dt` seconds of its own time.
     pub fn step(&mut self, drive: &Drive<'_>, dt: f32) {
-        let sane = |v: f32, most: f32| if v.is_finite() { v.clamp(0.0, most) } else { 0.0 };
+        let sane = |v: f32, most: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, most)
+            } else {
+                0.0
+            }
+        };
         let dt = sane(dt, 1.0);
         let real = sane(self.watch.real.unwrap_or(dt), 0.25);
         if dt <= 0.0 || self.w == 0 || self.h == 0 {
@@ -266,7 +268,9 @@ impl KeepShadow {
         if hit > 1.0 {
             self.called = 0.0;
         }
-        let due = self.moments.step(real, hit);
+        if self.moments.step(real, hit) && self.phase != Phase::Ring {
+            self.due = true;
+        }
         self.glow.give(dt);
         self.old_left *= (-dt / 90.0).exp();
         let seen = if self.watch.camera {
@@ -277,9 +281,13 @@ impl KeepShadow {
         self.meet(seen, real);
         self.light(drive, dt);
         self.cross(dt);
-        let quick = if real > 0.0 { (dt / real).clamp(0.5, 2.0) } else { 1.0 };
+        let quick = if real > 0.0 {
+            (dt / real).clamp(0.5, 2.0)
+        } else {
+            1.0
+        };
         match self.phase {
-            Phase::Rest => self.rest(due, on, drive.lamps.is_empty()),
+            Phase::Rest => self.rest(on, drive.lamps.is_empty()),
             Phase::Ring => self.close(seen, real * quick, on),
             Phase::Rise => {
                 self.at += real;
@@ -309,7 +317,7 @@ impl KeepShadow {
     }
 
     /// Counts how long somebody has been there, or has not.
-    fn meet(&mut self, seen: Option<Seen>, real: f32) {
+    fn meet(&mut self, seen: Option<Round>, real: f32) {
         if seen.is_some() {
             self.there += real;
             self.gone = 0.0;
@@ -320,11 +328,13 @@ impl KeepShadow {
 
     /// Between two poses: starts the ring when it is asked for, when somebody has stepped in,
     /// or when it is time and people are about; else the lamp crosses the room.
-    fn rest(&mut self, due: bool, on: bool, no_lamps: bool) {
-        let asked = due && self.called < CLOSES + 1.0;
+    fn rest(&mut self, on: bool, no_lamps: bool) {
+        let due = std::mem::take(&mut self.due);
+        let asked = due && self.called < LIT_MOST + CLOSES;
         let about = self.watch.camera && self.gone < GONE;
         // With music the ring starts on a beat, if one comes soon.
-        let ready = self.there >= STEPS_IN && (on || self.beat > 2.0 || self.there > STEPS_IN + 1.0);
+        let ready =
+            self.there >= STEPS_IN && (on || self.beat > 2.0 || self.there > STEPS_IN + 1.0);
         let stepped_in = ready && self.age >= 4.0 && self.since >= LEFT_ALONE;
         if asked || stepped_in || (due && about) {
             if self.gone > 1.0 {
@@ -360,15 +370,14 @@ impl KeepShadow {
 
     /// The ring closes round whoever is there; then the wall fills with light, on the beat when
     /// there is one, and never too soon after the last time.
-    fn close(&mut self, seen: Option<Seen>, real: f32, on: bool) {
+    fn close(&mut self, seen: Option<Round>, real: f32, on: bool) {
         self.at += real;
         if let Some(s) = seen {
             let near = 1.0 - (-real / 0.5).exp();
-            let to = s.round;
-            for (at, want) in self.ring.at.iter_mut().zip(to.at) {
+            for (at, want) in self.ring.at.iter_mut().zip(s.at) {
                 *at += (want - *at) * near;
             }
-            self.ring.r += (to.r - self.ring.r) * near;
+            self.ring.r += (s.r - self.ring.r) * near;
         }
         // The paint it has just passed is charged.
         let (r, tail) = (self.ring_radius(), 0.11 * self.w as f32);
@@ -405,7 +414,7 @@ impl KeepShadow {
 
     /// The wall is lit: the camera's masks are gathered once it has seen the light, and the
     /// shapes taken when enough of them are.
-    fn hold(&mut self, people: &Gray, seen: Option<Seen>, real: f32) {
+    fn hold(&mut self, people: &Gray, seen: Option<Round>, real: f32) {
         self.at += real;
         for (held, open) in self.glow.held.iter_mut().zip(&self.glow.open) {
             *held = held.max(*open);
@@ -479,6 +488,8 @@ impl KeepShadow {
         self.who.clear();
         self.level = [1.0; MOST_SHAPES];
         self.ups = [f32::INFINITY; MOST_SHAPES];
+        // Specks that are nobody's go with the first of them.
+        self.ups[0] = STANDS;
         self.posed = 0.0;
         // Enough of a second to be sure of: less is a camera that came and went.
         if self.looked < 0.3 || w < 3 || h < 3 {
@@ -527,10 +538,14 @@ impl KeepShadow {
         let w = self.w as usize;
         let n = self.stand.len();
         let bounds = self.bounds[k];
-        let before = self.ups.iter().filter(|u| u.is_finite()).count();
+        let before = self.ups.iter().skip(1).filter(|u| u.is_finite()).count();
         let person = bounds.count as f32 >= TOO_LITTLE * n as f32 && before < MOST_POSED;
         if !person {
-            self.ups[k] = if bounds.count > 0 { STANDS * 2.0 } else { f32::INFINITY };
+            self.ups[k] = if bounds.count > 0 {
+                STANDS * 2.0
+            } else {
+                f32::INFINITY
+            };
             return;
         }
         let up = STANDS + APART * before as f32;
@@ -547,10 +562,11 @@ impl KeepShadow {
 
     /// How dark each shape of the last pose still is.
     fn fade_shapes(&mut self) {
-        for (level, up) in self.level.iter_mut().zip(self.ups).skip(1) {
+        for (level, up) in self.level.iter_mut().zip(self.ups) {
             let t = self.posed - up;
             if up.is_finite() && t > 0.0 {
-                *level = (1.0 - (1.0 - LEFT) * step(0.1, 0.9, t)) / (1.0 + 0.03 * (t - 6.0).max(0.0));
+                *level =
+                    (1.0 - (1.0 - LEFT) * step(0.1, 0.9, t)) / (1.0 + 0.03 * (t - 6.0).max(0.0));
             }
         }
     }
@@ -571,7 +587,8 @@ impl KeepShadow {
             .map(|k| (self.turn + k) % SHADED)
             .find(|&k| lamps.get(k).is_some_and(|l| moved(k, l.pos)));
         if let Some((k, l)) = new.and_then(|k| Some((k, lamps.get(k)?))) {
-            self.glow.shade(Some(k), &mut self.rakes, l.pos, [0.62, 0.34 * h]);
+            self.glow
+                .shade(Some(k), &mut self.rakes, l.pos, [0.62, 0.34 * h]);
             self.raked[k] = Some(l.pos);
             self.turn = k + 1;
         }
@@ -585,14 +602,18 @@ impl KeepShadow {
             };
             let held = share(l.held);
             self.splash[id] = (self.splash[id] * (-dt / 0.7).exp()).max(share(l.trigger) * 0.8);
-            let power = 0.74 + 0.16 * share(drive.audio) + 0.35 * self.splash[id] + 0.3 * self.surge;
+            let power =
+                0.74 + 0.16 * share(drive.audio) + 0.35 * self.splash[id] + 0.3 * self.surge;
             let lit = Lit {
                 at: l.pos,
                 reach: w * (0.24 + 0.08 * self.splash[id] + 0.08 * self.surge),
                 power,
                 rgb,
             };
-            let past = self.raked.get(k).and_then(|r| r.map(|_| self.rakes[k].as_slice()));
+            let past = self
+                .raked
+                .get(k)
+                .and_then(|r| r.map(|_| self.rakes[k].as_slice()));
             self.glow.lamp(lit, past, dt);
             if held > 0.15 {
                 wrote[id] = true;
@@ -617,7 +638,8 @@ impl KeepShadow {
     fn pen(&mut self, id: usize, at: [f32; 2], wide: f32, rgb: [f32; 3]) {
         let near = |p: &[f32; 2]| (p[0] - at[0]).hypot(p[1] - at[1]) < 0.25 * self.w as f32;
         let from = self.pens[id].filter(near).unwrap_or(at);
-        self.glow.write(from, at, wide.max(self.glow.cell as f32), rgb);
+        self.glow
+            .write(from, at, wide.max(self.glow.cell as f32), rgb);
         self.pens[id] = Some(at);
     }
 
@@ -691,16 +713,26 @@ impl KeepShadow {
     }
 }
 
-/// The people in a mask of the frame's size: how much of it they are, and a circle round them.
+/// A circle round the people in a mask of the frame's size.
 /// `None` for nobody, or for more than people could be.
-fn look(mask: &Gray, w: u32, h: u32) -> Option<Seen> {
+fn look(mask: &Gray, w: u32, h: u32) -> Option<Round> {
     const EVERY: usize = 4;
     if (mask.width, mask.height) != (w, h) || !mask.is_consistent() || w == 0 {
         return None;
     }
     let (mut lo, mut hi, mut count, mut of) = ([f32::MAX; 2], [f32::MIN; 2], 0u32, 0u32);
-    for (y, row) in mask.data.chunks_exact(w as usize).enumerate().step_by(EVERY) {
-        for (x, _) in row.iter().enumerate().step_by(EVERY).filter(|(_, m)| **m > 0) {
+    for (y, row) in mask
+        .data
+        .chunks_exact(w as usize)
+        .enumerate()
+        .step_by(EVERY)
+    {
+        for (x, _) in row
+            .iter()
+            .enumerate()
+            .step_by(EVERY)
+            .filter(|(_, m)| **m > 0)
+        {
             count += 1;
             for (i, v) in [x as f32, y as f32].into_iter().enumerate() {
                 lo[i] = lo[i].min(v);
@@ -715,12 +747,9 @@ fn look(mask: &Gray, w: u32, h: u32) -> Option<Seen> {
     }
     let h = h as f32;
     let far = 0.5 * (hi[0] - lo[0]).hypot(hi[1] - lo[1]) + 0.05 * h;
-    Some(Seen {
-        share,
-        round: Round {
-            at: [0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1])],
-            r: far.clamp(0.2 * h, 0.55 * h),
-        },
+    Some(Round {
+        at: [0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1])],
+        r: far.clamp(0.2 * h, 0.55 * h),
     })
 }
 

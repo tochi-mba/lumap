@@ -16,7 +16,7 @@ These effects need a [scan](../rig/scan.md), and use the room features it found:
   it. The effects stay off it.
 
 **Room content** (Design ▸ *Library*, filter *Room FX*). Trace the room, Letters, Shadow fill, Shadow
-monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
+monsters, Keep your shadow, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
 overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, a fist
 held for a second to clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
@@ -99,10 +99,40 @@ the controller or one anchor after another; a trigger starts a new wave) and *Sh
 edges stand in). Each moves with the music, keeps off keep-dark clutter, and, with *Live camera
 reaction* on, answers to people's shadows too.
 
+## Keep your shadow
+
+The wall is glow-in-the-dark paint. Strike a pose while a ring of light closes round you, step away,
+and your shadow stays on the wall. Some seconds later it scratches its head, turns and walks off to
+stand in line with everybody who posed before.
+
+1. Put *Keep your shadow* on a projector that has a [scan](../rig/scan.md), with a camera that sees
+   the wall. In the dark is best.
+2. Stand one step from the wall. Further away, the camera sees you beside your shadow, and both stay.
+3. When the ring starts to close, take your pose. Hold it until the light on the wall goes out.
+4. Step away.
+
+- **When the ring comes.** By itself when somebody has stood in the light for a moment, then about
+  every half minute while people are there. **Big moment now**, or `E`, brings one when you want.
+- **How long you hold still.** The light stays on for as long as your camera is late, up to about four
+  seconds, so a slow phone camera works too. Who walks through leaves no shape. An arm that waves
+  stays where it was the longest.
+- ***Speed*** is the countdown: 1 closes the ring in 4 seconds, 2 in 2 seconds, 0.5 in 8. The light
+  itself never comes faster, and never twice in 8 seconds. It rises and falls softly and is never
+  white. A lower *Intensity* makes it calmer.
+- **Several people.** Up to 12 in one pose, also hand in hand. The line on the longest ledge has room
+  for 30. After that the first to come go home.
+- **Write on the wall.** Move a phone torch over it, or hold a controller's trigger. A controller with a
+  place in the room is a lamp: it charges the wall in the colour of its light bar.
+- **Nobody there, or no camera.** The shadows of your own shelves and frames stay in the paint. A lamp
+  that is not there crosses the wall now and then and charges it again. The ring still closes when
+  you ask for it, and keeps nobody.
+- **What is kept.** Dark shapes, never a picture of a person. They are in memory only and gone when the
+  effect or lumap stops. A show does not save them.
+
 ## Effects that play round a controller
 
 *Relief contours*, *Tesla arcs*, *Kintsugi*, *Cascade and pool*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* play round a game controller that stands in the room. They
+*Room wave tank*, *Perching fireflies* and *Keep your shadow* play round a game controller that stands in the room. They
 run without one too.
 
 - **Give it a place.** While no controller has one, the effect's settings show *Place a controller*.
@@ -121,9 +151,9 @@ A room effect's source also carries four settings, in the project file and live 
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them (the eight newest effects, whose content panel shows them as *Intensity*,
+effects that read them (*Keep your shadow* and the eight newest effects, whose content panel shows them as *Intensity*,
 *Audio reactivity*, *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI
-learn button, under badges for the scan layers the effect reads); the first seven draw the
+learn button, under badges for the scan layers the effect reads); the other seven draw the
 same whatever they say.
 
 Four more room effects are simulations that run from the scan alone and answer to the room:
@@ -163,7 +193,7 @@ About every twenty seconds a ring of light runs out through all of them, on the 
 You do not have to wait for the big moment. Choose a room effect that is on the wall and press **Big
 moment now** in its controls. The line under the button says what will happen, and the wall does it
 within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* have the button; an effect with no such moment has none.
+*Room wave tank*, *Perching fireflies* and *Keep your shadow* have the button; an effect with no such moment has none.
 
 | From | How |
 |---|---|

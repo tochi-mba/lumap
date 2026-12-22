@@ -7,11 +7,13 @@
 //! is located on this projector (or the Simulated Wall's light pointer stands in for it), and
 //! the sound by as much as the show's `audio_react` says.
 
-use super::{fields, Inputs};
+use super::{fields, keep_shadow, Inputs};
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::fx_kit::sure_only;
-use lumap_vision::room_fx::{self, AcousticRipples, Drive, Fireflies, ShadowVines, Waterfall};
+use lumap_vision::room_fx::{
+    self, AcousticRipples, Drive, Fireflies, KeepShadow, ShadowVines, Waterfall,
+};
 use lumap_vision::{Gray, Rgba};
 use std::sync::Arc;
 
@@ -21,6 +23,7 @@ enum Sim {
     Vines(ShadowVines),
     Ripples(AcousticRipples),
     Fireflies(Fireflies),
+    Keep(Box<KeepShadow>),
 }
 
 /// A running physics and nature effect.
@@ -46,6 +49,7 @@ pub(super) fn owns(effect: RoomEffect) -> bool {
             | RoomEffect::ShadowVines
             | RoomEffect::AcousticRipples
             | RoomEffect::Fireflies
+            | RoomEffect::KeepShadow
     )
 }
 
@@ -72,6 +76,7 @@ impl Nature {
             RoomEffect::Waterfall => Sim::Waterfall(Waterfall::new(&fields, 0x5eed_0001)),
             RoomEffect::ShadowVines => Sim::Vines(ShadowVines::new(&fields, 0x5eed_0002)),
             RoomEffect::AcousticRipples => Sim::Ripples(AcousticRipples::new(&fields, 0x5eed_0003)),
+            RoomEffect::KeepShadow => Sim::Keep(Box::new(KeepShadow::new(&fields, 0x5eed_0005))),
             _ => Sim::Fireflies(Fireflies::new(&fields, 0x5eed_0004)),
         };
         Self {
@@ -87,6 +92,7 @@ impl Nature {
             Sim::Vines(s) => s.step(drive, dt),
             Sim::Ripples(s) => s.step(drive, dt),
             Sim::Fireflies(s) => s.step(drive, dt),
+            Sim::Keep(s) => s.step(drive, dt),
         }
     }
 
@@ -96,6 +102,7 @@ impl Nature {
             Sim::Vines(s) => s.render(out, color, drive),
             Sim::Ripples(s) => s.render(out, color, drive),
             Sim::Fireflies(s) => s.render(out, color, drive),
+            Sim::Keep(s) => s.render(out, color, drive),
         }
     }
 }
@@ -157,6 +164,9 @@ pub(super) fn render(
     } else {
         0.0
     };
+    if let Sim::Keep(keep) = &mut nature.sim {
+        keep.watch(keep_shadow::watch(inputs, size, dt, pace <= 0.0));
+    }
     nature.step(&drive, (dt * pace) as f32);
     nature.render(out, look.color, &drive);
     room_fx::apply_clutter_mask(out, &fields, look.tuning.respect_clutter);
@@ -171,11 +181,12 @@ mod tests {
     use lumap_core::project::SourceKind;
     use lumap_vision::room_features::{FeatureKind, RoomFeature};
 
-    const NATURE: [RoomEffect; 4] = [
+    const NATURE: [RoomEffect; 5] = [
         RoomEffect::Waterfall,
         RoomEffect::ShadowVines,
         RoomEffect::AcousticRipples,
         RoomEffect::Fireflies,
+        RoomEffect::KeepShadow,
     ];
 
     fn kind(effect: RoomEffect, tuning: RoomTuning) -> SourceKind {
