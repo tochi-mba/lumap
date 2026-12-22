@@ -74,6 +74,8 @@ pub enum GeneratorKind {
     Hearts,
     /// One tapered candle flame with a soft warm halo, flickering gently.
     Candle,
+    /// Two pairs of glowing footprints that walk up to each other and dance.
+    FirstDance,
     /// Contour lines of a slowly drifting relief map, a bright line every fourth.
     TopoContour,
     /// A Bauhaus grid of primary-coloured circles, quarter discs, half discs and frames that

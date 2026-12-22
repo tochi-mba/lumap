@@ -108,8 +108,8 @@ fn the_second_press_of_a_tile_takes_it_off_on_one_surface_on_all_and_for_an_effe
 fn filters_narrow_the_library() {
     let mut h = on_content();
     assert!(h.query_by_label("Anniversary").is_some());
-    // Hearts and the candle.
-    assert!(h.query_by_label("Romance (2)").is_some());
+    // Hearts, the candle and the first dance.
+    assert!(h.query_by_label("Romance (3)").is_some());
     click(&mut h, "Looks");
     assert!(h.query_by_label("Anniversary").is_some());
     assert!(h.query_by_label("Grey ramp").is_none());

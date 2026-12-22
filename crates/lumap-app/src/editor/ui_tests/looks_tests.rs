@@ -88,6 +88,37 @@ fn the_source_menu_groups_generators_by_category() {
 }
 
 #[test]
+fn the_first_dance_goes_on_the_chosen_surface_with_its_dances_and_start_again() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    design_library(&mut h);
+    click(&mut h, "First dance");
+    let id = "look-first-dance";
+    let restarts = |h: &Harness<'static, LumapApp>| {
+        let p = &h.state().editor.project;
+        match p.source(id).unwrap().kind {
+            SourceKind::Generator {
+                pattern: GeneratorKind::FirstDance,
+                audio_reactive: true,
+                restart_token,
+                ..
+            } => restart_token,
+            _ => panic!("the dancers, moving with the music"),
+        }
+    };
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    assert_eq!(restarts(&h), 0);
+    h.state_mut().editor.selection = Selection::Source(id.into());
+    settle(&mut h);
+    let which = GeneratorKind::FirstDance.dial().unwrap().label;
+    assert!(h.query_all_by_label(which).next().is_some());
+    click(&mut h, "Start again");
+    assert_eq!(restarts(&h), 1);
+}
+
+#[test]
 fn a_look_keeps_its_colour_on_a_second_surface_until_it_is_reset() {
     let blue = [0.1, 0.2, 1.0, 1.0];
     let own = find("Campfire").unwrap().source_kind();

@@ -79,6 +79,7 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         [
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
+            GeneratorKind::FirstDance,
             GeneratorKind::WindowLight
         ]
     );
@@ -92,6 +93,31 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
     assert!(GeneratorKind::SunShafts.knows_the_hour());
     assert!(GeneratorKind::WindowLight.knows_the_hour());
     assert!(!GeneratorKind::Stars.knows_the_hour());
+}
+
+#[test]
+fn the_first_dance_is_a_waltz_until_another_is_chosen() {
+    let d = GeneratorKind::FirstDance.dial().unwrap();
+    assert_eq!(
+        d.label,
+        "Dance: 1 waltz in three, 2 slow dance in four, 3 cha-cha"
+    );
+    assert_eq!(d.value(None), 1.0);
+    assert_eq!(d.value(Some(0.5)), 2.0);
+    assert_eq!(d.value(Some(1.0)), 3.0);
+    assert!(GeneratorKind::FirstDance.has_beginning());
+    // Another dance starts from the beginning; another number of stars does not.
+    assert!(GeneratorKind::FirstDance.dial_sets_its_length());
+    assert!(!GeneratorKind::Stars.dial_sets_its_length());
+    // A file names it in snake case.
+    assert!(matches!(
+        kind(&with_look("first_dance")),
+        SourceKind::Generator {
+            pattern: GeneratorKind::FirstDance,
+            dial: None,
+            ..
+        }
+    ));
 }
 
 #[test]

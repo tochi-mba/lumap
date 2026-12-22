@@ -24,6 +24,9 @@ pub const STROBE_FLASHES_PER_SECOND: f32 = 2.5;
 /// How many times a second the tiles of the dance floor change at speed 1.
 pub const DISCO_BEATS_PER_SECOND: f64 = 2.0;
 
+/// How many beats the first dance has in a second at speed 1: ninety a minute.
+pub const FIRST_DANCE_BEATS_PER_SECOND: f64 = 1.5;
+
 /// How many stripes of the barber pole pass a place in a second at speed 1.
 pub const BARBER_STRIPES_PER_SECOND: f64 = 1.1;
 
@@ -51,6 +54,8 @@ impl GeneratorKind {
         let at_one = match self {
             Self::Strobe => f64::from(STROBE_FLASHES_PER_SECOND),
             Self::Disco => DISCO_BEATS_PER_SECOND,
+            // A foot that comes down lights its print at most once a beat.
+            Self::FirstDance => FIRST_DANCE_BEATS_PER_SECOND,
             Self::BarberPole => BARBER_STRIPES_PER_SECOND,
             Self::InfiniteTunnel => SHAFT_FRAMES_PER_SECOND,
             Self::Waterfall => WATERFALL_RADIANS_PER_SECOND / TURN,
@@ -154,6 +159,7 @@ mod tests {
             (GeneratorKind::BarberPole, "4.4 times", "speed 2.7."),
             (GeneratorKind::Fire, "4.0 times", "speed 3.0."),
             (GeneratorKind::InfiniteTunnel, "3.2 times", "speed 3.7."),
+            (GeneratorKind::FirstDance, "6.0 times", "speed 2.0."),
         ] {
             let said = kind.photosensitivity_warning(4.0).unwrap();
             assert!(said.contains(rate) && said.ends_with(held), "{said}");

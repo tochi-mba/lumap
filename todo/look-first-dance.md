@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/pulse.rs, crates/lumap-core/src/looks.rs, crate
 depends: []
 added: 2026-12-15
 ---
-
 Pitch: Two pairs of glowing footprints find each other on the floor and waltz.
 
 The moment: A few minutes in, a small set of paw prints runs straight through the middle of it.
@@ -70,3 +69,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a37beca633a8e281b): Written 2026-12-22, not built or run: see docs/plans/untested/look-first-dance.md

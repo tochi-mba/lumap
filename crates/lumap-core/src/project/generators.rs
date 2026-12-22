@@ -1,6 +1,6 @@
 //! How generators are grouped and named in menus.
 
-use super::GeneratorKind;
+use super::{GeneratorKind, FIRST_DANCE_BEATS_PER_SECOND};
 
 /// How generators are grouped in menus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -106,6 +106,7 @@ impl GeneratorKind {
             Self::Radar => Some((BREATH, 8.0)),
             Self::Scan => Some((4.0, 8.0)),
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
+            Self::FirstDance => Some((1.0 / FIRST_DANCE_BEATS_PER_SECOND, 1.0)),
             _ => None,
         }
     }
@@ -129,6 +130,12 @@ impl GeneratorKind {
                 default: 8.0 / 23.0,
                 whole: true,
             }),
+            Self::FirstDance => Some(Dial {
+                label: "Dance: 1 waltz in three, 2 slow dance in four, 3 cha-cha",
+                range: (1.0, 3.0),
+                default: 0.0,
+                whole: true,
+            }),
             Self::WindowLight => Some(Dial {
                 label: "Time of day, 0 follows the clock",
                 range: (0.0, 24.0),
@@ -145,7 +152,8 @@ impl GeneratorKind {
     /// from its beginning instead. A look named here must begin calmly.
     #[must_use]
     pub fn dial_sets_its_length(self) -> bool {
-        false
+        // Another dance puts every foot somewhere else, which is the same cut.
+        matches!(self, Self::FirstDance)
     }
 
     /// Whether the look has a beginning worth seeing again: Start again
@@ -153,7 +161,7 @@ impl GeneratorKind {
     /// starts, and shows no Start again.
     #[must_use]
     pub fn has_beginning(self) -> bool {
-        matches!(self, Self::Blocks)
+        matches!(self, Self::Blocks | Self::FirstDance)
     }
 
     /// Whether the look draws for the hour of the show (seconds since midnight, the date,
@@ -164,7 +172,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -215,6 +223,7 @@ impl GeneratorKind {
         Self::Kaleidoscope,
         Self::Hearts,
         Self::Candle,
+        Self::FirstDance,
         Self::TopoContour,
         Self::BauhausGrid,
         Self::SunShafts,
@@ -288,7 +297,7 @@ impl GeneratorKind {
             | Self::SolarNebula
             | Self::InkFlow => GeneratorCategory::Nature,
             Self::Disco | Self::Kaleidoscope | Self::LissajousLaser => GeneratorCategory::Party,
-            Self::Hearts | Self::Candle => GeneratorCategory::Romance,
+            Self::Hearts | Self::Candle | Self::FirstDance => GeneratorCategory::Romance,
             Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
                 GeneratorCategory::Seasonal
             }
@@ -348,6 +357,7 @@ impl GeneratorKind {
             Self::Kaleidoscope => "Kaleido",
             Self::Hearts => "Anniversary",
             Self::Candle => "Candlelight",
+            Self::FirstDance => "First dance",
             Self::TopoContour => "Topo contours",
             Self::BauhausGrid => "Bauhaus grid",
             Self::SunShafts => "Sun shafts",
