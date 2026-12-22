@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used, clippy::float_cmp)]
+#![allow(clippy::unwrap_used, clippy::float_cmp, clippy::print_stdout)]
 
 use super::super::Lamp;
 use super::*;
@@ -150,31 +150,45 @@ fn flashes(lit: &[f64], rate: usize) -> usize {
     turns.iter().map(in_a_second).max().unwrap_or(0) / 2
 }
 
-/// The most flashes a second of the whole picture and of any place of it, over `seconds` of
-/// `arcs` driven by `drive(frame)` at `rate` pictures a second; and how many times the whole
-/// picture flashed in all.
+/// The pictures on which `glow`, given picture by picture, turns up after it fell or was dark.
+fn turns_up(glow: &[f32]) -> Vec<usize> {
+    let up = |i: usize| glow[i] > if i == 0 { 0.0 } else { glow[i - 1] };
+    (0..glow.len())
+        .filter(|&i| up(i) && (i == 0 || !up(i - 1)))
+        .collect()
+}
+
+/// `arcs` over `seconds` at `rate` pictures a second, driven by `drive(frame)` at `speed`: the
+/// most flashes a second of the whole picture or any place of it, the most times in a second
+/// that a bolt strikes or strikes again (however faint), and how often it did in all.
 fn worst_flashing(
     rate: usize,
     seconds: usize,
+    speed: f64,
     drive: impl Fn(usize) -> Drive<'static>,
-) -> (usize, usize) {
+) -> (usize, usize, usize) {
     let fields = room();
     let mut arcs = RoomArcs::new(&fields, 11);
     let mut out = Rgba::default();
     let mut lit = vec![Vec::new(); 1 + (PLACES * PLACES) as usize];
+    let mut glow = Vec::new();
     for i in 0..rate * seconds {
         let d = Drive {
-            dt: drive(i).pace / rate as f64,
+            dt: speed / rate as f64,
+            real_dt: Some(1.0 / rate as f64),
             ..drive(i)
         };
         arcs.render(&mut out, &fields, &d);
+        glow.push(arcs.glow());
         for (series, v) in lit.iter_mut().zip(lights(&out)) {
             series.push(v);
         }
     }
     let worst = lit.iter().map(|l| flashes(l, rate)).max().unwrap_or(0);
-    let all = flashes(&lit[0], rate * seconds);
-    (worst, all)
+    let ups = turns_up(&glow);
+    let in_a_second = |i: &usize| ups.iter().filter(|u| (*i..i + rate).contains(u)).count();
+    let most = ups.iter().map(in_a_second).max().unwrap_or(0);
+    (worst, most, ups.len())
 }
 
 #[test]
@@ -198,25 +212,60 @@ fn it_never_flashes_more_than_three_times_a_second_however_hard_it_is_driven() {
         trigger: if i % 2 == 0 { 1.0 } else { 0.0 },
         ..full
     };
+    // And the sliders with it: the intensity and the colour jump, as a message can make them.
+    let jumpy = |i: usize| Drive {
+        intensity: if i % 4 < 2 { 1.0 } else { 0.1 },
+        color: if i % 6 < 3 {
+            [1.0; 4]
+        } else {
+            [0.2, 0.2, 0.2, 1.0]
+        },
+        ..hammered(i)
+    };
     for rate in [30, 60, 24] {
-        let (worst, all) = worst_flashing(rate, 8, |_| full);
-        assert!(worst <= 3, "held at full, {rate} a second: {worst} flashes");
-        assert!(
-            all >= 12,
-            "it does strike, and the count sees it: {all} in 8 s"
-        );
-        let (worst, all) = worst_flashing(rate, 8, hammered);
-        assert!(worst <= 3, "hammered, {rate} a second: {worst} flashes");
-        assert!(all >= 12, "{all} in 8 s");
-        // A source played sixteen times as fast brings no more flashes to the eye.
-        let fast = |i: usize| Drive {
-            pace: 16.0,
-            ..hammered(i)
-        };
-        let (worst, all) = worst_flashing(rate, 8, fast);
-        assert!(worst <= 3, "sped up, {rate} a second: {worst} flashes");
-        assert!(all >= 12, "{all} in 8 s");
+        let held = |_: usize| full;
+        let runs = [
+            ("held at full", worst_flashing(rate, 8, 1.0, held)),
+            ("hammered", worst_flashing(rate, 8, 1.0, hammered)),
+            ("the sliders too", worst_flashing(rate, 8, 1.0, jumpy)),
+            // A source played faster brings no more flashes to the eye.
+            ("twice as fast", worst_flashing(rate, 8, 2.0, hammered)),
+            ("sixteen times", worst_flashing(rate, 8, 16.0, hammered)),
+        ];
+        for (how, (worst, most, all)) in runs {
+            assert!(worst <= 3, "{how}, {rate} a second: {worst} flashes");
+            assert!(most <= 3, "{how}, {rate} a second: {most} strikes");
+            assert!(all >= 12, "it does strike: {how}, {all} in 8 s");
+        }
     }
+}
+
+#[test]
+fn a_clock_that_stops_or_runs_back_brings_no_strike_and_a_sleep_brings_one() {
+    let fields = room();
+    let mut arcs = RoomArcs::new(&fields, 11);
+    let mut out = Rgba::default();
+    let mut frame = |dt: f64, real_dt: f64| {
+        let drive = Drive {
+            intensity: 1.0,
+            trigger: 1.0,
+            raw_beat: CALLED,
+            dt,
+            real_dt: Some(real_dt),
+            ..Drive::default()
+        };
+        arcs.render(&mut out, &fields, &drive);
+        arcs.glow()
+    };
+    for _ in 0..30 {
+        for (dt, real_dt) in [(0.0, 0.1), (0.1, 0.0), (0.1, -5.0), (f64::NAN, 0.1)] {
+            assert_eq!(frame(dt, real_dt), 0.0, "{dt} and {real_dt}");
+        }
+    }
+    // An hour asleep, then a second of frames.
+    let mut glow = vec![frame(3600.0, 3600.0)];
+    glow.extend((0..30).map(|_| frame(1.0 / 30.0, 1.0 / 30.0)));
+    assert!(turns_up(&glow).len() <= 3, "{glow:?}");
 }
 
 #[test]
@@ -254,9 +303,7 @@ fn a_strike_swells_strikes_again_fainter_along_its_path_and_dies_away() {
         glow.push(arcs.glow());
     }
     // Where the light turns up again, and how bright each strike got.
-    let ups: Vec<usize> = (1..glow.len() - 1)
-        .filter(|i| glow[*i] > glow[i - 1] && glow[i - 1] <= glow[i.saturating_sub(2)])
-        .collect();
+    let ups = turns_up(&glow).split_off(1);
     let peak = |from: usize| {
         glow[from..(from + 6).min(glow.len())]
             .iter()
@@ -390,18 +437,14 @@ fn the_afterglow_fades_away_and_never_brightens_on_its_own() {
         dt: 1.0 / 30.0,
         ..Drive::default()
     };
-    let mut rises = 0;
-    let mut last = 0.0;
+    let mut glow = Vec::new();
     for _ in 0..60 {
         arcs.render(&mut out, &fields, &busy);
-        // A strike is the one time the brightest bolt jumps up from a low.
-        let now = arcs.glow();
-        if now > last + 0.3 {
-            rises += 1;
-        }
-        last = now;
+        glow.push(arcs.glow());
     }
-    assert!((3..=6).contains(&rises), "{rises} strikes in two seconds");
+    // New strikes and fainter ones both: with one every 0.4 s, five is the most there can be.
+    let rises = turns_up(&glow).len();
+    assert!((3..=5).contains(&rises), "{rises} strikes in two seconds");
     assert!(arcs.glow() > 0.0);
     // At intensity 0 in a silent room nothing more strikes, and no bolt strikes again: the
     // light only fades, in the bolts and on the edges they lit.
@@ -443,7 +486,8 @@ fn a_bolt_is_soft_bloomed_and_never_full_white() {
         for p in out.data.chunks_exact(4) {
             let over_black = |c: u8| u32::from(c) * u32::from(p[3]) / 255;
             whitest = whitest.max(over_black(p[0]).min(over_black(p[1])).min(over_black(p[2])));
-            assert!(p[3] <= 242, "a pixel is all but opaque: {p:?}");
+            // The core stops at 235 (`CAP`); the bloom adds at most 0.85 of what is left.
+            assert!(p[3] <= 252, "a pixel is all but opaque: {p:?}");
             lit += usize::from(p[3] > 0);
             core += usize::from(p[3] >= 160);
             soft += usize::from((8..160).contains(&p[3]));

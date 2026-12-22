@@ -9,7 +9,10 @@
 //! trigger, a hammered *Big moment now*) the light goes up at most once every [`GAP`]
 //! seconds, so the wall never flashes more than three times a second: more drive brings
 //! brighter strikes and more of them, never faster ones. A source sped up brings its strikes
-//! sooner too, and never closer together than that.
+//! sooner too, and never closer together than that. A strike keeps the colour and the strength
+//! it was struck with until the next one, so a slider or a message that jumps about cannot make
+//! the light flicker either, and [`RoomArcs::render_when`] lets several of these on one wall
+//! share one gap.
 //!
 //! Each bolt is a midpoint-displaced fractal five levels deep with a short fork, drawn
 //! anti-aliased with a soft halo and a bloom, its core a tinted white that stops short of
@@ -142,6 +145,10 @@ pub struct RoomArcs {
     /// bolt.
     since_rise: f32,
     since_strike: f32,
+    /// The colour and the strength the light went up with last. The strength may fall once a
+    /// strike has swelled, and never rises before the next.
+    base: [f32; 3],
+    strength: f32,
     /// How long the wait for the next bolt is, as a share of the mean wait.
     wait: f32,
     /// Bolts asked for this frame (a trigger, a big moment).
@@ -178,6 +185,8 @@ impl RoomArcs {
             rng: Rng::new(seed),
             since_rise: f32::INFINITY,
             since_strike: f32::INFINITY,
+            base: [0.0; 3],
+            strength: 0.0,
             wait: 0.0,
             asked: 0,
             strong: false,
@@ -317,8 +326,9 @@ impl RoomArcs {
 
     /// Decides whether the light goes up this frame: a new bolt (or the three of a big
     /// moment), or the bolts there are striking again. Never sooner than [`GAP`] after the
-    /// last time, and not at all at intensity 0 in a silent room with no trigger.
-    fn strikes_due(&mut self, drive: &Drive<'_>, dt: f32) {
+    /// last time, not at all at intensity 0 in a silent room with no trigger, and only when
+    /// `may` says so, asked once and only when the light would go up. True when it does.
+    fn strikes_due(&mut self, drive: &Drive<'_>, dt: f32, may: impl Fn() -> bool) -> bool {
         self.since_rise += dt;
         self.since_strike += drive.step();
         let audio = unit(drive.audio);
@@ -340,7 +350,7 @@ impl RoomArcs {
             .min(MOST_A_SECOND);
         if (rate <= 0.0 && self.asked == 0) || dt <= 0.0 {
             self.strong = false;
-            return;
+            return false;
         }
         // With music a bolt comes on the beat, once most of its wait is over.
         let waited = self.since_strike * rate;
@@ -360,7 +370,15 @@ impl RoomArcs {
                     }
                 }
             }
-            return;
+            return false;
+        }
+        if !due && !self.bolts.iter().any(|b| b.again > 0 && b.energy > 0.0) {
+            self.strong = false;
+            return false;
+        }
+        if !may() {
+            // Not its turn: it asks again next frame.
+            return false;
         }
         let strong = std::mem::take(&mut self.strong);
         if due {
@@ -380,18 +398,18 @@ impl RoomArcs {
             for _ in 0..asked.max(1) {
                 self.strike(&lamps, hand, energy, again);
             }
-            self.since_rise = 0.0;
             self.since_strike = 0.0;
             self.wait = 0.6 + 0.8 * self.rng.unit();
-        } else if self.bolts.iter().any(|b| b.again > 0 && b.energy > 0.0) {
+        } else {
             for bolt in self.bolts.iter_mut().filter(|b| b.again > 0) {
                 bolt.floor = bolt.level();
                 bolt.energy = if strong { 1.0 } else { bolt.energy * 0.6 };
                 bolt.since = 0.0;
                 bolt.again -= 1;
             }
-            self.since_rise = 0.0;
         }
+        self.since_rise = 0.0;
+        true
     }
 
     /// Moves one frame on: what glows fades, the light goes up if it is time (more often and
@@ -399,6 +417,19 @@ impl RoomArcs {
     /// pulled, never more than once in [`GAP`] seconds, and not at all at intensity 0 in a
     /// silent room), and the frame is drawn into `out`.
     pub fn render(&mut self, out: &mut Rgba, fields: &RoomFields, drive: &Drive<'_>) {
+        self.render_when(out, fields, drive, || true);
+    }
+
+    /// [`RoomArcs::render`] for one of several on the same wall: the light goes up only when
+    /// `may` says so. It is asked at most once a frame, and only when the light would go up, so
+    /// a yes is a flash.
+    pub fn render_when(
+        &mut self,
+        out: &mut Rgba,
+        fields: &RoomFields,
+        drive: &Drive<'_>,
+        may: impl Fn() -> bool,
+    ) {
         let (w, h) = (self.width, self.height);
         light::begin(out, w, h);
         if w == 0 || h == 0 {
@@ -408,7 +439,13 @@ impl RoomArcs {
         let dt = drive.real_step();
         self.edges.fade(dt, EDGE_FALL);
         self.watch(drive, dt);
-        self.strikes_due(drive, dt);
+        let strength = drive.strength();
+        if self.strikes_due(drive, dt, may) {
+            self.base = tinted([0.55, 0.72, 1.0], drive.rgb(), 0.6);
+            self.strength = strength;
+        } else if self.since_rise >= RISE {
+            self.strength = self.strength.min(strength);
+        }
         for bolt in &mut self.bolts {
             bolt.since += dt;
             bolt.born += dt;
@@ -416,8 +453,7 @@ impl RoomArcs {
                 *bolt = Bolt::NONE;
             }
         }
-        let base = tinted([0.55, 0.72, 1.0], drive.rgb(), 0.6);
-        let strength = drive.strength();
+        let (base, strength) = (self.base, self.strength);
         let scale = (h as f32 / 360.0).clamp(0.6, 3.0);
         if fits(fields, w, h) {
             for bolt in self.bolts.iter().filter(|b| b.rising(dt)) {

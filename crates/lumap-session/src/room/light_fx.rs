@@ -16,10 +16,34 @@ use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::room_fx::{Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography};
 use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// The lamps bolts struck since the app last asked, a bit each: what their rumble answers to.
 static STRIKES: AtomicU32 = AtomicU32::new(0);
+
+/// When the light of any Tesla arcs in the room last went up. Each source draws on a thread of
+/// its own and a room may have several, on one wall: together they keep one gap.
+static FLASHED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// The least time between two flashes of the room's Tesla arcs.
+const FLASH_GAP: Duration = Duration::from_millis(400);
+/// A strike this soon after another's joins it: the two swell together and are one flash.
+const JOINS: Duration = Duration::from_millis(50);
+
+/// Whether a strike may light the room at `now`, noting it when it starts a flash of its own.
+fn may_flash(flashed: &Mutex<Option<Instant>>, now: Instant) -> bool {
+    let mut last = flashed.lock().unwrap_or_else(PoisonError::into_inner);
+    // A thread that began its frame before the other's strike is 0 after it.
+    match last.map(|at| now.saturating_duration_since(at)) {
+        Some(since) if since < JOINS => true,
+        Some(since) if since < FLASH_GAP => false,
+        _ => {
+            *last = Some(now);
+            true
+        }
+    }
+}
 
 /// The tap a lamp feels when a Tesla arc strikes it: short and light, on the high motor.
 pub const ARC_TAP: RumblePulse = RumblePulse {
@@ -119,7 +143,7 @@ pub(super) fn render(
         people: tuning.camera_react.then_some(frame.shadow),
         t: fx.clock,
         dt,
-        pace,
+        real_dt: Some(frame.dt),
     };
     match frame.effect {
         RoomEffect::Topography => fx
@@ -128,7 +152,10 @@ pub(super) fn render(
             .render(out, &fields, &drive),
         RoomEffect::RoomArcs => {
             let arcs = fx.arcs.get_or_insert_with(|| RoomArcs::new(&fields, 17));
-            arcs.render(out, &fields, &drive);
+            // On the wall's own clock every Tesla arcs of the room shares one gap; a frame drawn
+            // for a file or a test has no such clock, and its own gap holds.
+            let may = || signals.at.is_none_or(|now| may_flash(&FLASHED, now));
+            arcs.render_when(out, &fields, &drive, may);
             STRIKES.fetch_or(arcs.take_strikes(), Ordering::Relaxed);
         }
         RoomEffect::Kintsugi => fx
@@ -252,6 +279,75 @@ mod tests {
         let on = kind(RoomEffect::Kintsugi, asked);
         let mask = super::super::shadow_mask(&inputs, &on, (120, 80));
         assert!(mask.get(60, 40) > 0, "the Simulated Wall's shadow joins in");
+    }
+
+    #[test]
+    fn two_tesla_arcs_on_one_wall_flash_no_oftener_than_one() {
+        let mut inputs = Inputs {
+            scan: Some(scan()),
+            ..Inputs::default()
+        };
+        inputs.signals.trigger_pulse = 1.0;
+        let tuning = RoomTuning {
+            intensity: 1.0,
+            ..RoomTuning::default()
+        };
+        let k = kind(RoomEffect::RoomArcs, tuning);
+        // Far from the clock any other test's threads go by.
+        let start = Instant::now() + Duration::from_secs(3600);
+        let mut states = [State::default(), State::default()];
+        let (mut glow, mut rising) = ([0.0f32; 2], [false; 2]);
+        // The pictures on which either's light turns up, and how often each one's did.
+        let (mut ups, mut each) = (Vec::new(), [0; 2]);
+        for i in 0..300usize {
+            let t = i as f64 / 30.0;
+            inputs.signals.at = Some(start + Duration::from_secs_f64(t));
+            for (n, state) in states.iter_mut().enumerate() {
+                // The second began a fifth of a second later: left to themselves they would
+                // strike by turns, five times a second.
+                if i < 6 * n {
+                    continue;
+                }
+                render_room(&k, &inputs, state, 1.0 / 30.0, t, 0);
+                let now = state.light.arcs.as_ref().unwrap().glow();
+                if now > glow[n] && !rising[n] {
+                    ups.push(i);
+                    each[n] += 1;
+                }
+                rising[n] = now > glow[n];
+                glow[n] = now;
+            }
+        }
+        // Two that turn up within a frame of each other are one flash.
+        ups.dedup_by(|b, a| *b - *a <= 1);
+        let worst = ups
+            .iter()
+            .map(|from| {
+                ups.iter()
+                    .filter(|i| (*from..from + 30).contains(i))
+                    .count()
+            })
+            .max();
+        assert!(worst <= Some(3), "{worst:?} flashes in a second: {ups:?}");
+        assert!(each.iter().all(|n| *n >= 6), "both strike: {each:?}");
+    }
+
+    #[test]
+    fn a_strike_joins_the_flash_there_is_or_waits_for_the_gap() {
+        let flashed = Mutex::new(None);
+        let start = Instant::now();
+        let at = |ms: u64| may_flash(&flashed, start + Duration::from_millis(ms));
+        assert!(at(100), "the first");
+        assert!(
+            at(140) && at(90),
+            "with it, from a thread a little ahead or behind"
+        );
+        assert!(!at(160) && !at(300) && !at(499));
+        assert!(
+            at(500),
+            "the gap is counted from the first, not from who joined"
+        );
+        assert!(!at(899) && at(900));
     }
 
     #[test]
