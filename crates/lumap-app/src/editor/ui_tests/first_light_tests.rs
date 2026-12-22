@@ -12,7 +12,7 @@ use crate::editor::panels::first_light::words::{
     BACK, ELSEWHERE, GO_ON, HELP, KEEP, LOOK_AGAIN, NOT_NOW, NO_CAMERA, START,
 };
 use lumap_core::project::Project;
-use lumap_session::first_light::{name, Page};
+use lumap_session::first_light::{name, wear, Page};
 use lumap_session::scan::rematch::fixture::{wall_scan, Thing, PROJECTOR};
 use lumap_sources::live_input::camera::{FakeCamera, FakeRig};
 use std::sync::Arc;
@@ -151,9 +151,9 @@ fn from_the_welcome_page_to_a_saved_show_in_six_presses() {
         None,
         "nothing is left to do"
     );
-    assert!(presses <= 6, "{presses} presses");
 
     press(&mut h, OPEN);
+    assert!(presses <= 6, "{presses} presses");
     let app = h.state();
     assert!(app.panels.first_light.is_none() && !app.panels.home);
     assert_eq!(app.editor.path.as_ref(), Some(&file));
@@ -173,7 +173,11 @@ fn a_thing_on_the_wall_can_be_picked_in_place_of_all_of_it() {
         click(&mut h, label);
     }
     land(&mut h);
-    click(&mut h, "door");
+    let found = wear::things(&h.state().editor);
+    click(
+        &mut h,
+        &found.first().expect("the camera found the door").name,
+    );
     let p = &h.state().editor.project;
     assert!(!p.surface("projector-1-wall").unwrap().visible);
     let door = p.surfaces.iter().find(|s| s.visible).unwrap();
@@ -318,17 +322,17 @@ fn a_blind_camera_says_what_to_do_and_a_look_that_fails_can_be_tried_again() {
     for label in [START, YES, LOOK] {
         click(&mut h, label);
     }
-    h.state_mut().scan.as_mut().unwrap().set_blind_for_test();
-    h.run_steps(1);
-    h.run_steps(1);
+    let advice = vec!["Turn it a little to the left.".to_string()];
+    let look = h.state_mut().scan.as_mut().unwrap();
+    look.set_adjust_for_test(advice);
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("a little to the left").is_some());
+    assert!(has(&h, "Good enough"));
+    let look = h.state_mut().scan.as_mut().unwrap();
+    look.set_blind_for_test();
+    h.run_steps(2);
     assert!(has(&h, "Turn the camera a little"));
     assert!(!has(&h, "Good enough"), "it sees nothing");
-    let advice = vec!["Turn it a little to the left.".to_string()];
-    h.state_mut()
-        .scan
-        .as_mut()
-        .unwrap()
-        .set_adjust_for_test(advice);
     click(&mut h, BACK);
     assert_eq!(page(&h), Some(Page::Look));
     assert!(h.state().scan_session().is_none(), "the wall is given back");
@@ -372,6 +376,14 @@ fn not_now_and_escape_leave_everything_as_it_was() {
         assert_eq!(page(&h), want);
         assert!(!has(&h, "Read more in the guide"));
     }
+    click(&mut h, START);
+    h.key_press(Key::F1);
+    settle(&mut h);
+    assert!(
+        has(&h, "Read more in the guide"),
+        "F1 works while a button has the keyboard"
+    );
+    click(&mut h, NOT_NOW);
     assert!(h.state().panels.home);
 }
 

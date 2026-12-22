@@ -131,6 +131,10 @@ impl LumapApp {
 
     /// Escape and the help key on the pages.
     pub(super) fn first_light_keys(&mut self, escape: bool, help: bool) {
+        if let Some(run) = self.panels.first_light.as_mut().filter(|_| escape) {
+            // Escape takes the keyboard away from the page's button: it gets it back.
+            run.give_back_the_keyboard();
+        }
         let press = if escape {
             Press::Escape
         } else if help {

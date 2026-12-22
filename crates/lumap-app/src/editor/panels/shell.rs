@@ -601,7 +601,9 @@ fn menu_files(
     }
     if ui
         .button(super::first_light::words::START)
-        .on_hover_text("The guided way to a new show: light, camera, and something beautiful")
+        .on_hover_text(
+            "The guided way to a new show. It begins with a light on the display lumap is not on",
+        )
         .clicked()
     {
         actions.first_light = true;

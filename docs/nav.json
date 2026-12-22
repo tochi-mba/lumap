@@ -7,6 +7,11 @@
       "anchor": "quickstart",
       "pages": [
         {
+          "file": "get-started/first-light.md",
+          "title": "Light up your wall",
+          "description": "From opening lumap for the first time to something beautiful on your wall, one question a page."
+        },
+        {
           "file": "get-started/window.md",
           "title": "The window",
           "description": "The welcome screen, the five workspaces, and what each side of the window is for."

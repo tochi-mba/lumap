@@ -10,6 +10,9 @@ An **output** is one projector. Create them from the welcome screen (*Create 1 p
 many as there are displays besides the editor's, starts a new show with one on each, placed and
 full size) or with *Add a projector* in Rig.
 
+The guided way is **Light up my wall** on the welcome screen: it puts a warm light on the projector
+and asks whether your wall glows ([Light up your wall](../get-started/first-light.md)).
+
 - **Placement** ties an output to a monitor. *Fill monitor …* sets size and position from the
   OS; *Use current window position* takes the preview window where you dragged it. Placed
   outputs open borderless and always on top. Unplaced ones open as draggable previews.

@@ -89,7 +89,7 @@ pub struct Run {
     sim: WallSimState,
     pictures: HashMap<&'static str, egui::TextureHandle>,
     /// The page and the button that had the keyboard last.
-    keyboard_on: Option<(Page, String)>,
+    keyboard_on: Option<(Page, String, egui::Id)>,
 }
 
 impl Run {
@@ -109,10 +109,15 @@ impl Run {
         }
     }
 
+    /// The page's button gets the keyboard again with the next frame.
+    pub fn give_back_the_keyboard(&mut self) {
+        self.keyboard_on = None;
+    }
+
     /// Gives the keyboard to the page's button when the page, or the button, is a new one: Enter
     /// then does the next thing, and a screen reader hears it.
     fn focus(&mut self, r: &egui::Response, name: &str) {
-        let now = (self.machine.page(), name.to_string());
+        let now = (self.machine.page(), name.to_string(), r.id);
         if self.keyboard_on.as_ref() != Some(&now) {
             r.request_focus();
             self.keyboard_on = Some(now);
@@ -244,7 +249,7 @@ fn question(
 ) {
     let low = rect.height() < LOW;
     // The words take the same room on every page, so nothing jumps from one to the next.
-    let height = if low { 200.0 } else { 250.0 };
+    let height = if low { 228.0 } else { 250.0 };
     let top = (rect.height() - height).max(0.0);
     let (picture, below) = rect.split_top_bottom_at_y(rect.top() + top);
     let drawn = picture.height() >= LEAST_PICTURE;
@@ -387,7 +392,7 @@ fn tips(ui: &mut Ui, page: Page) {
                 help_topics::help_link_button(
                     ui,
                     "Read more in the guide",
-                    "First light",
+                    "Light up your wall",
                     GUIDE,
                     help_topics::is_show_mode(&ctx),
                     help_topics::has_open_outputs(&ctx),
