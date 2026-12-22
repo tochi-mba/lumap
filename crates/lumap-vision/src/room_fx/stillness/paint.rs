@@ -30,7 +30,7 @@ const OFF: [[f32; 3]; SHADES] = [
     [-0.04, 1.4, 1.0],
     [0.06, 1.15, 1.0],
     [-0.17, 0.9, 1.0],
-    [0.02, 0.22, 1.0],
+    [0.02, 0.30, 1.0],
     [-0.08, 1.8, 0.95],
 ];
 
@@ -67,7 +67,8 @@ pub(super) fn colours(rgb: [f32; 3], turn: f32, shade: usize, spread: f32, paler
     let paint = |h: f32, s: f32, v: f32| light::hsv(f64::from(h), s.clamp(0.0, 1.0), v);
     Colours {
         mid: paint(h, s * (1.0 - paler), v),
-        deep: paint(h - 0.03, s * 0.5 + 0.6 * s.min(0.5) / 0.5, 0.58 * v),
+        // Never grey: the shade of a pale petal is a deep blush.
+        deep: paint(h - 0.02, 0.5 + 0.5 * s, 0.7 * v),
         pale: paint(h + 0.03, s * 0.2, 1.0),
         heart: [1.0, 0.74, 0.24],
     }
@@ -76,7 +77,7 @@ pub(super) fn colours(rgb: [f32; 3], turn: f32, shade: usize, spread: f32, paler
 /// The premultiplied light of a point of a picture: `light`, `pale` and `heart` where `cover`
 /// of it is petal.
 fn shade([lit, pale, heart, cover]: [f32; 4], c: &Colours) -> [f32; 3] {
-    let k = (lit * MOST_LIGHT / cover).min(1.3);
+    let k = (lit * MOST_LIGHT / cover * 1.2).min(1.35);
     let pale = (pale / cover).min(1.0) * 0.75;
     let heart = heart * MOST_LIGHT / cover;
     let t = (k * 1.25).min(1.0);
@@ -102,6 +103,8 @@ pub(super) struct Laid {
     pub shadow: f32,
     /// How flat it lies, 1 upright.
     pub flat: f32,
+    /// How solid it is, 0 to 1.
+    pub solid: f32,
 }
 
 /// Lays `picture` in `colours` over the premultiplied frame `out`. It covers what is under it
@@ -109,7 +112,9 @@ pub(super) struct Laid {
 pub(super) fn lay(out: &mut Rgba, picture: Picture<'_>, how: &Laid, colours: &Colours) {
     let (w, h, n) = (out.width as usize, out.height as usize, picture.side);
     let r = how.radius;
-    let sane = [how.at[0], how.at[1], r, how.turn, how.gain, how.flat];
+    let sane = [
+        how.at[0], how.at[1], r, how.turn, how.gain, how.flat, how.solid,
+    ];
     if !sane.iter().all(|v| v.is_finite()) || r <= 0.0 || how.flat <= 0.0 {
         return;
     }
@@ -133,7 +138,7 @@ pub(super) fn lay(out: &mut Rgba, picture: Picture<'_>, how: &Laid, colours: &Co
             let u = x * cos + y * sin + middle;
             let v = (y * cos - x * sin) / how.flat + middle;
             let point = if u >= 0.0 && v >= 0.0 && u < last && v < last {
-                between(picture, u, v)
+                between(picture, u, v).map(|c| c * how.solid)
             } else {
                 [0.0; 4]
             };
@@ -191,7 +196,7 @@ mod tests {
     #[test]
     fn a_flower_takes_the_colour_asked_for_and_stays_inside_its_circle() {
         let at = [40.0, 40.0];
-        let picture = Blossoms::get().flower(1, 1.0, 0, 48.0);
+        let picture = Blossoms::get().flower(1, 1.0, 0, 48.0).0;
         let how = Laid {
             at,
             radius: 24.0,
@@ -199,6 +204,7 @@ mod tests {
             gain: 1.0,
             shadow: 0.5,
             flat: 1.0,
+            solid: 1.0,
         };
         for (rgb, most) in [
             ([1.0, 0.1, 0.1], 0),

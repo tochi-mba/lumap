@@ -60,6 +60,9 @@ pub(super) struct Picture<'a> {
     pub side: usize,
 }
 
+/// A flower on its way open: a step of it, and the next with how far it has come in.
+pub(super) type Opening<'a> = (Picture<'a>, Option<(Picture<'a>, f32)>);
+
 /// How many pictures there are.
 const COUNT: usize = LOOSE + TURNS;
 
@@ -91,7 +94,7 @@ impl Blossoms {
         } else if which < LOOSE {
             model.leaf(if which == LEAVES { 10.0 } else { 45.0 });
         } else {
-            model.loose(-1.35 + 2.7 * (which - LOOSE) as f32 / (TURNS - 1) as f32);
+            model.loose(-1.05 + 2.1 * (which - LOOSE) as f32 / (TURNS - 1) as f32);
         }
         model.picture()
     }
@@ -108,12 +111,19 @@ impl Blossoms {
         }
     }
 
-    /// A flower of `kind`, `open` from 0 (a bud) to 1, leaning the `lean`th way.
-    pub(super) fn flower(&self, kind: usize, open: f32, lean: usize, size: f32) -> Picture<'_> {
-        let stage = (open.clamp(0.0, 1.0) * (STAGES - 1) as f32).round() as usize;
+    /// A flower of `kind`, `open` from 0 (a bud) to 1, leaning the `lean`th way: the step it
+    /// has reached, and how far it is into the next.
+    pub(super) fn flower(&self, kind: usize, open: f32, lean: usize, size: f32) -> Opening<'_> {
+        let at = open.clamp(0.0, 1.0) * (STAGES - 1) as f32;
+        let (stage, into) = (at as usize, at.fract());
         let lean = lean.min(LEANS.len() - 1);
-        let which = (kind.min(KINDS - 1) * STAGES + stage) * LEANS.len() + lean;
-        self.picture(which, size)
+        let which = |stage: usize| (kind.min(KINDS - 1) * STAGES + stage) * LEANS.len() + lean;
+        // So near a step that nobody can tell is that step.
+        if into > 0.97 {
+            return (self.picture(which(stage + 1), size), None);
+        }
+        let next = (into > 0.03).then(|| (self.picture(which(stage + 1), size), into));
+        (self.picture(which(stage), size), next)
     }
 
     /// One of the two leaves.
@@ -711,13 +721,14 @@ mod tests {
             let mut last = 0;
             for stage in 0..STAGES {
                 let open = stage as f32 / (STAGES - 1) as f32;
-                let now = covered(all.flower(kind, open, 0, 80.0));
+                let now = covered(all.flower(kind, open, 0, 80.0).0);
                 assert!(now > last, "kind {kind} at {open}: {now} after {last}");
                 last = now;
             }
             assert!(last > SIDE * SIDE / 4, "kind {kind} is open: {last}");
             // Petals are told apart: there is deep shade and bright light on an open one.
-            let open = all.flower(kind, 1.0, 0, 80.0);
+            let (open, next) = all.flower(kind, 1.0, 0, 80.0);
+            assert!(next.is_none());
             let light = |want: fn(u8) -> bool| {
                 let solid = open.points.iter().filter(|q| q[3] == 255);
                 solid.filter(|q| want(q[0])).count()
@@ -734,9 +745,12 @@ mod tests {
             }
             assert!(p.points.iter().all(|q| q[3] > 0 || *q == [0; 4]));
         }
+        // Between two steps the next one comes in bit by bit.
+        let half = all.flower(0, 0.75, 0, 80.0).1;
+        assert!(half.is_some_and(|(_, into)| (into - 0.5).abs() < 1e-3));
         // The copy that suits the size, and never past the ends.
         assert_eq!(all.loose(0.5, 12.0).side, 20);
         assert_eq!(all.leaf(5, 500.0).side, SIDE);
-        assert_eq!(all.flower(99, f32::NAN, 9, 1.0).side, 10);
+        assert_eq!(all.flower(99, f32::NAN, 9, 1.0).0.side, 10);
     }
 }

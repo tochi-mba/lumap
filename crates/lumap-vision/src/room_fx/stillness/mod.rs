@@ -49,7 +49,7 @@ const SHARED: usize = 180;
 const OWN: usize = 46;
 /// The buds that sway while a camera watches an empty room, and how open they are.
 const BUDS: usize = 9;
-const BUD: f32 = 0.3;
+const BUD: f32 = 1.0 / 3.0;
 /// How long a watched room is empty before it grows a small garden of its own, in seconds, and
 /// how big that is.
 const EMPTY: f32 = 25.0;
@@ -341,7 +341,7 @@ impl Stillness {
             let rate = if still < 0.45 || sight == Sight::Frozen {
                 0.0
             } else {
-                3.0 + (still * 0.8).min(9.0)
+                5.0 + (still * 0.7).min(8.0)
             };
             (most.min(each), rate)
         };
@@ -471,8 +471,10 @@ impl Stillness {
             f.at[0] + (self.sway(0.9) + f.phase).sin() * far,
             f.at[1] + 0.5 * (self.sway(0.7) + f.phase * 1.7).cos() * far,
         ];
-        let radius = f.radius * (0.28 + 0.72 * smooth(0.0, 0.9, f.open)) * (1.0 + 0.6 * beat);
-        let gain = 0.6 + 0.4 * f.depth;
+        // A bud swells out of nothing, then opens.
+        let size = smooth(-0.01, 0.1, f.open) * (0.28 + 0.72 * smooth(0.0, 0.9, f.open));
+        let radius = f.radius * size * (1.0 + 0.6 * beat);
+        let gain = 0.72 + 0.28 * f.depth;
         let all = Blossoms::get();
         if f.open > 0.12 {
             for i in 0..f.leaves {
@@ -485,6 +487,7 @@ impl Stillness {
                     gain: 0.72 * gain,
                     shadow: 0.25,
                     flat: 1.0,
+                    solid: 1.0,
                 };
                 lay(out, all.leaf(i, how.radius * 2.0), &how, &LEAF);
             }
@@ -496,9 +499,19 @@ impl Stillness {
             gain: gain * bright,
             shadow: 0.5,
             flat: 1.0,
+            solid: 1.0,
         };
-        let picture = all.flower(f.kind, f.open, f.lean, radius * 2.0);
-        lay(out, picture, &how, &Self::dyed(f.dye, rgb));
+        let dyed = Self::dyed(f.dye, rgb);
+        let (picture, next) = all.flower(f.kind, f.open, f.lean, radius * 2.0);
+        lay(out, picture, &how, &dyed);
+        if let Some((picture, solid)) = next {
+            let how = Laid {
+                shadow: 0.0,
+                solid,
+                ..how
+            };
+            lay(out, picture, &how, &dyed);
+        }
     }
 
     fn draw_petal(&self, out: &mut Rgba, p: &Petal, rgb: [f32; 3]) {
@@ -515,6 +528,7 @@ impl Stillness {
             gain: 0.7 + 0.4 * p.depth,
             shadow: 0.0,
             flat: if p.lies.is_some() { 0.45 } else { 1.0 },
+            solid: 1.0,
         };
         let picture = Blossoms::get().loose(p.tumble.sin() * 0.5 + 0.5, how.radius * 2.0);
         lay(out, picture, &how, &Self::dyed(p.dye, rgb));

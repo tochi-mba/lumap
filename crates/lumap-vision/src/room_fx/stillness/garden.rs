@@ -358,7 +358,9 @@ impl Garden {
         let reach = (36.0 + g.still * 18.0) * self.px;
         let mut best = None;
         let mut least = f32::INFINITY;
-        for _ in 0..26 {
+        // At first the very nearest; the longer, the wider they spread along the room's edges.
+        let tries = (26.0 - 1.4 * g.still).max(3.0) as usize;
+        for _ in 0..tries {
             let spot = self.spots[self.dice.below(self.spots.len())];
             let far = if person {
                 let near = bed.watch.nearest([spot[0] / self.w, spot[1] / self.h]);
@@ -458,8 +460,8 @@ impl Garden {
             },
             owner: g.owner,
             open: 0.0,
-            full: dice.one_of([1.0, 1.0, 1.0, 1.0, 0.8, 0.55]) * g.open,
-            rate: 1.0 / dice.range(1.6, 3.0),
+            full: dice.one_of([1.0, 1.0, 1.0, 1.0, 5.0 / 6.0, 0.5]) * g.open,
+            rate: 1.0 / dice.range(1.5, 2.8) * if g.still < 3.0 { 1.6 } else { 1.0 },
             depth: dice.unit(),
             lean: dice.one_of([0, 0, 1, 1, 1, 2]),
             turn: dice.unit() * TAU,
