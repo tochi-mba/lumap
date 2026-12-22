@@ -409,6 +409,59 @@ pub const fn local_intent_right(intent: &LocalIntent) -> CompanionRight {
     }
 }
 
+/// True when `cmd` changes the room's light: the ambient pieces on the walls, how bright they
+/// are, or the controllers' light bars. It needs the owner's own switch
+/// (`CompanionConfig::allow_ambient_edits`) as well as its [`CompanionRight`]. Turning the
+/// sound down or going quiet is no light, so it never waits for the switch.
+#[must_use]
+pub fn command_changes_room_light(cmd: &Command) -> bool {
+    match cmd {
+        Command::AmbientAddPiece { .. }
+        | Command::AmbientRemovePiece { .. }
+        | Command::AmbientReplacePiece { .. }
+        | Command::AmbientMovePiece { .. }
+        | Command::AmbientSetPiece { .. }
+        | Command::SetAmbientEnabled { .. }
+        | Command::ShowAmbient { .. }
+        | Command::ToggleAmbient
+        | Command::ApplyAtmosphere { .. } => true,
+        Command::SetParam { address, .. } => {
+            let addr = address.trim().to_ascii_lowercase();
+            let under = |all: &[&str]| all.iter().any(|p| address_matches_prefix(&addr, p));
+            under(&["/ambient", "/lightbar"])
+                && !under(&["/ambient/sound", "/ambient/sound_level", "/ambient/quiet"])
+        }
+        _ => false,
+    }
+}
+
+/// [`command_changes_room_light`] for an offline phrase. Every phrase is named, so a new one
+/// has to say which it is.
+#[must_use]
+pub const fn local_intent_changes_room_light(intent: &LocalIntent) -> bool {
+    match intent {
+        LocalIntent::Ambient { .. }
+        | LocalIntent::SwapPieces { .. }
+        | LocalIntent::Brightness(_)
+        | LocalIntent::Evening { .. } => true,
+        LocalIntent::AddMemoryPin { .. }
+        | LocalIntent::RemoveMemoryPin { .. }
+        | LocalIntent::StartTimer { .. }
+        | LocalIntent::Quiet { .. }
+        | LocalIntent::WakeUp
+        | LocalIntent::Focus { .. }
+        | LocalIntent::CompanionMove(_)
+        | LocalIntent::PinHere { .. }
+        | LocalIntent::AvoidPin { .. }
+        | LocalIntent::LookAtMe { .. }
+        | LocalIntent::SayLiteral { .. }
+        | LocalIntent::WhatTimeIsIt
+        | LocalIntent::WhatCanYouDo
+        | LocalIntent::Stop
+        | LocalIntent::Undo { .. } => false,
+    }
+}
+
 /// True when `intent` changes nothing in the room (a question, or "stop"), so it does not use up
 /// a guest's one change in 20 seconds.
 #[must_use]
@@ -534,6 +587,36 @@ mod tests {
                 "command {cmd:?} must belong to exactly one group"
             );
         }
+    }
+
+    #[test]
+    fn light_waits_for_its_switch_and_quieter_never_does() {
+        let set = |address: &str| Command::SetParam {
+            address: address.into(),
+            value: ParamValue::Number(0.2),
+        };
+        for address in ["/ambient/level", " /Ambient/On ", "/lightbar/red"] {
+            assert!(command_changes_room_light(&set(address)), "{address}");
+        }
+        for address in [
+            "/ambient/sound_level",
+            "/ambient/sound",
+            "/ambient/quiet",
+            "/companion/x",
+            "/ambiently",
+        ] {
+            assert!(!command_changes_room_light(&set(address)), "{address}");
+        }
+        assert!(command_changes_room_light(&Command::ToggleAmbient));
+        assert!(!command_changes_room_light(&Command::CompanionMood {
+            mood: crate::companion::CompanionMood::Happy,
+        }));
+        assert!(local_intent_changes_room_light(&LocalIntent::Evening {
+            enabled: true
+        }));
+        assert!(!local_intent_changes_room_light(&LocalIntent::Quiet {
+            minutes: None
+        }));
     }
 
     #[test]

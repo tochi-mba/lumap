@@ -8,6 +8,7 @@
 //! and never starts a Claude run. Nothing here waits: a refusal or a question is said at once and
 //! the frame goes on. A question nobody answers lapses after [`ASK_LAPSES_AFTER_SECS`].
 
+use super::ambient_ask::NOT_ALLOWED;
 use super::companion_tell::{Listener, TellFrom};
 use super::copilot_card::YesFrom;
 use super::Editor;
@@ -15,8 +16,8 @@ use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::companion::ambient::AmbientOp;
 use lumap_core::companion::rights::{
     command_right, command_right_with, companion_command_right, local_intent_changes_room,
-    local_intent_right, may_say_yes, spend_right, CompanionAsker, CompanionRight,
-    GUEST_CHANGE_COOLDOWN_SECS,
+    local_intent_changes_room_light, local_intent_right, may_say_yes, spend_right, CompanionAsker,
+    CompanionRight, GUEST_CHANGE_COOLDOWN_SECS,
 };
 use lumap_core::companion::understand::LocalIntent;
 use lumap_core::companion::{CompanionCommand, CompanionMood};
@@ -379,6 +380,11 @@ impl Editor {
         who: Option<&str>,
         now: f64,
     ) -> bool {
+        if local_intent_changes_room_light(intent) && !self.project.companion.allow_ambient_edits {
+            self.emit_tell_event(text, from, Listener::Local);
+            self.companion_answers(from, NOT_ALLOWED);
+            return false;
+        }
         let says = intent_says(intent);
         let right = local_intent_right(intent);
         match self.companion_verdict(

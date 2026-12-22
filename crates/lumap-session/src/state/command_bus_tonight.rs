@@ -7,6 +7,7 @@
 
 use super::CommandBus;
 use crate::assistant_undo::revert_value;
+use crate::state::ambient_ask::NOT_ALLOWED;
 use crate::state::companion_rights::Verdict;
 use crate::state::companion_tell::TellFrom;
 use crate::state::copilot_card::YesFrom;
@@ -14,7 +15,7 @@ use crate::state::Editor;
 use lumap_core::command::{Actor, Command, CommandEnvelope, CommandMeta, CommandOutcome};
 use lumap_core::companion::ambient::piece_in_words;
 use lumap_core::companion::rights::{
-    command_right_with, CompanionAsker, CompanionRight, RightContext,
+    command_changes_room_light, command_right_with, CompanionAsker, CompanionRight, RightContext,
 };
 use lumap_core::companion::{CompanionCard, CompanionMood};
 use lumap_core::params::ParamAddress;
@@ -366,6 +367,16 @@ impl Editor {
         };
         let ctx = self.companion_right_context(&env.command);
         let right = command_right_with(&env.command, &ctx);
+        // The room's light is the owner's own switch as well: off, it needs their yes for this
+        // one step. A dry run changes nothing, so the question can still be shown.
+        if right == CompanionRight::DoesIt
+            && !self.project.companion.allow_ambient_edits
+            && command_changes_room_light(&env.command)
+            && !env.dry_run
+            && (asker.is_guest() || !self.bus.consume_approval(meta_id))
+        {
+            return Err(NOT_ALLOWED.into());
+        }
         // Approval is only taken (consumed) for a command that needs it.
         let approved = right == CompanionRight::AsksFirst
             && !env.dry_run

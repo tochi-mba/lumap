@@ -44,8 +44,7 @@ pub fn card(
 ) {
     ui.label(
         RichText::new(
-            "Plug any AI assistant into your room with an uploaded face, speech bubbles, camera \
-             awareness, and automatic blurry/shadow dead-zone avoidance.",
+            "A character that lives on your wall, answers you and keeps to where it can be read.",
         )
         .weak()
         .small(),
@@ -62,13 +61,7 @@ pub fn card(
     }
 
     if !enabled {
-        ui.label(
-            RichText::new(
-                "Enable AI Companion to configure its face, dead zones, and vision feed.",
-            )
-            .weak()
-            .small(),
-        );
+        super::companion_meet::front_door(ui, editor, state, comp_ui);
         settings_while_off(ui, editor, actions);
         return;
     }
@@ -121,9 +114,11 @@ pub fn card(
 
     super::companion_tell_ui::talk_section(ui, editor);
     ui.add_space(4.0);
+    super::companion_meet::again(ui, editor, state, comp_ui);
     egui::CollapsingHeader::new("More")
         .id_salt("lumap-companion-more")
         .default_open(false)
+        .open(std::mem::take(&mut comp_ui.open_more).then_some(true))
         .show(ui, |ui| {
             speech_box(ui, editor);
             ui.add_space(4.0);

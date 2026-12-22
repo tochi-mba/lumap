@@ -790,6 +790,7 @@ pub mod cast;
 mod cast_qr;
 pub mod command_bus;
 pub mod companion;
+pub mod companion_meet;
 pub mod companion_mic;
 pub mod companion_rights;
 pub mod companion_tell;

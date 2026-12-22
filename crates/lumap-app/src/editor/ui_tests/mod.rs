@@ -292,6 +292,7 @@ mod camera_password_tests;
 mod camera_tests;
 mod camera_use_tests;
 mod canvas_tests;
+mod companion_meet_tests;
 mod companion_studio_tests;
 mod companion_tests;
 mod content_tests;

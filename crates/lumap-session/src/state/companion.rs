@@ -782,7 +782,9 @@ impl Editor {
                     };
                     self.companion.mood = restored;
                 } else {
-                    let voice = speak.unwrap_or(self.project.companion.speak_audio)
+                    // The owner's switch is the limit: nobody else's "speak" goes past it.
+                    let voice = self.project.companion.speak_audio
+                        && speak.unwrap_or(true)
                         && !self.project.blackout
                         && !self.companion_voice_silenced(now_secs);
                     self.companion.speech = Some(SpeechBubble {

@@ -19,12 +19,34 @@ policies, camera privacy guard, and live *Preview what your AI sees*) (see [the 
 
 ## Set it up
 
-1. In the Interactive workspace, open *AI Companion* and tick *Enable AI Companion*.
-2. *Target projector* is where it lives. *Auto projector* lets lumap choose.
-3. Pick an *Avatar style*: *Expressive face* (eyes and a mouth that show its mood), *Glowing orb*,
+1. In the Interactive workspace, open *AI Companion*. Under *Meet your companion*, pick a friend:
+   Nova, Ember, Dot or Pixel.
+2. Press *Say hello*. It appears on your wall and greets you. You need no account and no key.
+3. Under *What may it do?*, turn on what you want. Everything is off until you choose it.
+
+| Switch | What it does | What leaves this computer |
+|---|---|---|
+| *Talk to me out loud* | Its words are read by this computer's own voice | Nothing |
+| *Look through the camera* | An AI you connect gets pictures of the room | The pictures go wherever that AI runs, which can be the internet |
+| *Change the room's light* | It may change what the Ambient scene shows and how bright it is | Nothing |
+
+By itself it does small things, such as a timer or a note on the wall. To chat properly it needs a
+brain, and *Its brain* has two ways to give it one: *Use my Claude key* (your own Claude account,
+which you pay for) and *Connect my own AI*.
+
+Open *Meet your companion* again whenever you like to pick another friend or change a switch. What
+you chose stays. To turn the companion off, untick *Enable AI Companion*. Ticking it instead of
+pressing *Say hello* also starts a companion, but one that may already talk and change the light.
+
+## Change how it looks and where it lives
+
+Everything else is under *More*:
+
+1. *Target projector* is where it lives. *Auto projector* lets lumap choose.
+2. Pick an *Avatar style*: *Expressive face* (eyes and a mouth that show its mood), *Glowing orb*,
    *Minimal card* (a ring with a dot) or *Retro terminal*. Or press *Upload face image…* to use a
    picture of your own.
-4. Choose whether it follows you. *Stay beside user (camera)* keeps it on a clear place next to you,
+3. Choose whether it follows you. *Stay beside user (camera)* keeps it on a clear place next to you,
    and *Manual / AI only* leaves it where it is put.
 
 A picture of your own can blink and talk too. Give it one *Sprite sheet image*, with every face in
@@ -70,8 +92,8 @@ answering for it), the companion follows one set of rights:
 
 - **It just does it:** the ambient pieces and brightness, the companion itself (where it stands,
   its mood, where it looks, being quiet, its card, a place it keeps clear of), timers, wall notes
-  and turning the sound or the music down. An ambient change also needs *Let the AI change the
-  ambient scene* and no show holding the room.
+  and turning the sound or the music down. An ambient change also needs *Change the room's
+  light* and no show holding the room; while that switch is off, everybody who asks is told so.
 - **It asks first:** deleting, running a cue or stopping a show, storing a cue, adding, renaming
   or restyling a surface, putting up a calibration pattern, opening or closing a projector window,
   turning the sound or the music up at all (even a little, since small steps add up), a light on a person,

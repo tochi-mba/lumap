@@ -90,7 +90,7 @@ fn current_unix_secs() -> u64 {
 
 /// Why the companion's AI may not change the scene when the person has not let it.
 pub const NOT_ALLOWED: &str =
-    "The companion may not change the ambient scene: turn on \"Let the AI change the ambient scene\" in the companion card.";
+    "The companion may not change the room's light: turn on \"Change the room's light\" under Meet your companion.";
 
 /// Everything that can be put up in the ambient scene.
 #[must_use]

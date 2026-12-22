@@ -131,6 +131,12 @@ pub struct CompanionUiState {
     pub studio_thresholds: bool,
     /// The studio's Talk now button is on: the push-to-talk microphone is open.
     pub push_to_talk: bool,
+    /// The friend picked in *Meet your companion* and not yet greeted.
+    pub friend: Option<&'static lumap_session::state::companion_meet::Friend>,
+    /// Opens *Meet your companion* on the next frame (it was just greeted).
+    pub open_meet: bool,
+    /// Opens the *More* drawer on the next frame.
+    pub open_more: bool,
 }
 
 impl Default for CompanionUiState {
@@ -143,6 +149,9 @@ impl Default for CompanionUiState {
             studio_tab: crate::editor::panels::steps::companion_studio::StudioTab::default(),
             studio_thresholds: false,
             push_to_talk: false,
+            friend: None,
+            open_meet: false,
+            open_more: false,
         }
     }
 }

@@ -302,6 +302,10 @@ pub struct CompanionConfig {
     /// and nothing changes while a show has the room.
     #[serde(default = "default_true_flag")]
     pub allow_ambient_edits: bool,
+    /// The owner said hello to it once (*Meet your companion*), so what it may do is their own
+    /// choice and a later hello keeps it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub met: bool,
     /// Optional local microphone wake-word & speech-to-text forwarding settings.
     #[serde(default)]
     pub mic: CompanionMicConfig,
@@ -374,6 +378,7 @@ impl Default for CompanionConfig {
             allow_camera_view: false,
             allow_ai_vision_override: true,
             allow_ambient_edits: true,
+            met: false,
             mic: CompanionMicConfig::default(),
         }
     }

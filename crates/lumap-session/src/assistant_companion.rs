@@ -19,9 +19,9 @@ use super::assistant_loop::ToolCall;
 use super::Editor;
 use crate::settings::AssistantSettings;
 use crate::state::copilot_card::YesFrom;
-use lumap_core::command::Command;
 use lumap_core::companion::rights::{
-    cents_rounded_up, command_right_with, CompanionAsker, CompanionRight,
+    cents_rounded_up, command_changes_room_light, command_right_with, CompanionAsker,
+    CompanionRight,
 };
 use std::collections::BTreeMap;
 
@@ -125,15 +125,7 @@ impl CompanionRun {
         {
             return false;
         }
-        let touches_ambient_scene = cmd.ambient_request().is_some()
-            || matches!(
-                cmd,
-                Command::ShowAmbient { .. }
-                    | Command::ToggleAmbient
-                    | Command::ApplyAtmosphere { .. }
-                    | Command::SetAmbientEnabled { .. }
-            );
-        if touches_ambient_scene {
+        if command_changes_room_light(&cmd) {
             editor.project.companion.allow_ambient_edits
                 && editor.ambient_change_blocked().is_none()
         } else {
