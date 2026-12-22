@@ -783,6 +783,10 @@ impl LumapApp {
             return;
         }
         self.editor.write_kept(f64::INFINITY);
+        if self.editor.close_would_lose() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            return;
+        }
         if !self.editor.dirty {
             self.leave_lights_on();
         }

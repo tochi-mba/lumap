@@ -389,7 +389,17 @@ impl LumapApp {
                     }
                     Err(e) => {
                         let said = super::opening::said(&p, &e);
-                        self.panels.error = Some(format!("The playlist stopped. {said}"));
+                        // What was changed in an earlier round is not lost with its folder.
+                        let kept = if crate::autosave::has_safety_copy(&p) {
+                            format!(
+                                " What was changed in this show is in a safety copy in lumap's \
+                                 own folder, {}: lumap offers it when the show opens again.",
+                                crate::autosave::FALLBACK_DIR
+                            )
+                        } else {
+                            String::new()
+                        };
+                        self.panels.error = Some(format!("The playlist stopped.{kept} {said}"));
                         self.panels.playlist.stop();
                         false
                     }
@@ -442,9 +452,10 @@ impl LumapApp {
         // What opening it said (a film that failed, a consent still to give) stays said.
         let opened = std::mem::take(&mut next.status);
         self.reset_placed_check();
-        self.editor.keep_unsaved();
+        self.editor.leave_the_wall();
         next.adopt_services(&mut self.editor);
         next.show_mode = self.editor.show_mode;
+        next.go_on_in_playlist();
         next.open_outputs.clone_from(&self.editor.open_outputs);
         self.editor = next;
         self.canvas.reset_view();
@@ -578,6 +589,53 @@ mod tests {
         // Stopped, the countdown leaves the walls.
         app.run_playlist_action(PlaylistAction::Stop, t0);
         assert_eq!(app.editor.wall_countdown(clock), None);
+    }
+
+    #[test]
+    fn a_playlist_keeps_what_was_changed_live_when_the_folder_goes_away_and_says_where() {
+        use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+        let _settings = crate::editor::ui_tests::settings_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let stick = dir.path().join("stick");
+        std::fs::create_dir(&stick).unwrap();
+        let show_a = write_show(&stick, "a.lumap.toml", "Show A", false);
+        let show_b = write_show(dir.path(), "b.lumap.toml", "Show B", false);
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        let now = Instant::now();
+        app.editor.show_mode = true;
+        let play = |app: &mut LumapApp, show: &std::path::Path| {
+            let command = PlaylistCommand::LoadAndPlay {
+                index: 0,
+                path: show.display().to_string(),
+                record: false,
+            };
+            app.apply_playlist_command(command, now)
+        };
+        assert!(play(&mut app, &show_a));
+        std::fs::rename(&stick, dir.path().join("unplugged")).unwrap();
+        let patch = ParamPatch {
+            address: ParamAddress::parse("/output/left/blend/right/width").unwrap(),
+            value: ParamValue::Number(0.35),
+        };
+        let clock = app.editor.sources.time();
+        assert!(app.editor.handle_control(&patch, clock));
+        // The next show comes before the change has settled.
+        assert!(play(&mut app, &show_b));
+        assert_eq!(app.editor.project.name, "Show B");
+        let copy = crate::autosave::fallback_path(&show_a).unwrap();
+        let kept = lumap_core::project::Project::load(&copy).unwrap();
+        assert_eq!(
+            kept.outputs[0].blend.right.width.to_bits(),
+            0.35_f64.to_bits()
+        );
+        assert!(!stick.exists(), "no folder is made where the stick was");
+        // Its next round cannot open: the notice names the safety copy, and B stays up.
+        assert!(!play(&mut app, &show_a));
+        let said = app.panels.error.clone().unwrap();
+        assert!(said.contains("The playlist stopped."), "{said}");
+        assert!(said.contains(crate::autosave::FALLBACK_DIR), "{said}");
+        assert_eq!(app.editor.project.name, "Show B");
+        assert!(app.editor.show_mode);
     }
 
     /// A show like [`write_show`] whose first content is a picture, `pic.png`, beside it. The

@@ -52,6 +52,17 @@ impl Trouble {
         !self.said && (opened || self.tries > 1 || self.kept_in.is_none())
     }
 
+    /// The same trouble for another show in that folder, whose copy would go to `beside`: it is
+    /// not tried first to find out. Nothing of that show has been kept or said yet.
+    pub(super) fn for_another(&self, beside: PathBuf) -> Self {
+        Self {
+            beside,
+            kept_in: None,
+            said: false,
+            ..self.clone()
+        }
+    }
+
     /// The notice for the person: what is wrong, that the work is safe, and what to do.
     pub fn notice(&self) -> String {
         if self.kept_in.is_some() {

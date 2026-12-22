@@ -12,11 +12,14 @@
 //! written.
 
 use super::Editor;
-use lumap_core::params::ParamPatch;
+use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::project::{Project, ProjectError, OWN_SOURCE};
 use lumap_core::words::count;
 use std::path::Path;
 use std::time::Instant;
+
+#[path = "left_shows.rs"]
+mod left_shows;
 
 /// Seconds after the last change before it is written: a fader being moved writes once.
 pub const SETTLE_SECONDS: f64 = 2.0;
@@ -34,6 +37,13 @@ pub struct Kept {
     last: Option<f64>,
     /// The earlier versions being kept, and what they have to say.
     pub(super) versions: super::session::Versions,
+    /// The show as its file holds it, while nobody has edits that are not in the file: what a
+    /// safety copy made in a show is built on, so it never holds only where the cues left things.
+    in_file: Option<Project>,
+    /// The shows of the running playlist that left the wall with something not in their file.
+    left: Vec<left_shows::Left>,
+    /// The person has been told that closing loses what is in `left`.
+    told: bool,
 }
 
 impl Kept {
@@ -124,8 +134,25 @@ impl Editor {
     /// [`SETTLE_SECONDS`] (at once with `now = f64::INFINITY`). Only those values change in the
     /// file: an edit made before going live and not saved stays unsaved. Once the show's folder
     /// has failed it is not tried again before the show ends: the changes wait, and are kept in
-    /// lumap's own folder meanwhile. Returns true when it wrote the show file.
+    /// lumap's own folder meanwhile. Returns true when it wrote the show file. At the end the
+    /// shows a playlist played before this one get theirs too (`left_shows.rs`).
     pub fn write_kept(&mut self, now: f64) -> bool {
+        let tries = |e: &Self| e.safety.as_ref().map_or(0, |t| t.tries);
+        let before = tries(self);
+        let wrote = self.write_own_kept(now);
+        if now.is_infinite() {
+            let failed = tries(self) > before;
+            if self.show_mode && !failed {
+                // Its folder has not been tried just now: the next autosave finds out how it is.
+                self.safety = None;
+            }
+            self.write_left(failed);
+        }
+        wrote
+    }
+
+    /// [`Self::write_kept`] for the show that is open.
+    fn write_own_kept(&mut self, now: f64) -> bool {
         // A consent change not kept yet is tried again here, on every frame (at most every
         // few seconds), until it is; on closing and leaving show mode once more in full.
         if now.is_infinite() {
@@ -186,10 +213,16 @@ impl Editor {
                     path.display(),
                     settings = count(self.kept.patches.len(), "projector setting")
                 );
+                if let Some(mut saved) = self.kept.in_file.take() {
+                    self.kept
+                        .put_in(&mut saved, &self.for_the_file(&self.project));
+                    self.kept.in_file = Some(saved);
+                }
                 self.kept.clear();
                 // The folder can be written: any notice about it is over.
                 self.safety = None;
-                if show == self.project {
+                // With nothing edited, all that differs is where the cues left things: no work.
+                if show == self.project || self.nobody_edited() {
                     self.dirty = false;
                     self.drop_autosave();
                 }
@@ -259,11 +292,11 @@ impl Editor {
 
     /// While the show's folder is left alone until the show ends: puts what was changed live into
     /// the safety copy in lumap's own folder, with one write, and none when `autosave_now` has
-    /// put it there already. The show's folder is not touched.
-    fn keep_live_in_own_folder(&mut self, path: &Path) {
+    /// put it there already. The show's folder is not touched. False when it is not in a copy.
+    fn keep_live_in_own_folder(&mut self, path: &Path) -> bool {
         if !self.settle_private().safe {
             self.live_not_saved(super::private_here::NOT_SAFE_YET);
-            return;
+            return false;
         }
         let open = self.for_the_file(&self.project);
         // Only the copy that is this editor's latest: one left from before a later copy beside the
@@ -276,16 +309,68 @@ impl Editor {
             self.kept.put_in(&mut show, &open);
             show
         } else {
-            open
+            self.for_a_safety_copy()
         };
         if held.as_ref() == Some(&show) {
-            return;
+            return true;
         }
         let beside = crate::autosave::autosave_path(path);
         match self.write_safety_copy(&show, &beside, Instant::now()) {
-            Ok(written) => self.autosaved = Some(written),
-            Err(e) => self.live_not_saved(&e),
+            Ok(written) => {
+                self.autosaved = Some(written);
+                true
+            }
+            Err(e) => {
+                self.live_not_saved(&e);
+                false
+            }
         }
+    }
+
+    /// The show as a safety copy made during a show holds it: the whole of it while there are edits
+    /// nobody saved, else its file with what was changed live.
+    fn for_a_safety_copy(&self) -> Project {
+        let open = self.for_the_file(&self.project);
+        match self.kept.in_file.as_ref().filter(|_| self.nobody_edited()) {
+            Some(saved) => {
+                let mut show = saved.clone();
+                self.kept.put_in(&mut show, &open);
+                show
+            }
+            None => open,
+        }
+    }
+
+    /// True when the show holds nothing a person would miss but what is kept as changed live: it
+    /// is its file, with that, and with the values the cues, the master and Blackout set.
+    /// `dirty` does not say so, as every value from a controller sets it. Any difference that is
+    /// not explained so counts as an edit, and so does every change outside a show.
+    fn nobody_edited(&self) -> bool {
+        if !self.dirty || !self.show_mode {
+            return !self.dirty;
+        }
+        let Some(mut played) = self.kept.in_file.clone() else {
+            return false;
+        };
+        let open = self.for_the_file(&self.project);
+        self.kept.put_in(&mut played, &open);
+        let by_cues = open.cues.iter().flat_map(|cue| cue.values.keys());
+        let moment = ["/show/master", "/show/blackout"];
+        for address in by_cues.map(String::as_str).chain(moment) {
+            let Ok(address) = ParamAddress::parse(address) else {
+                continue;
+            };
+            if let Some(value) = open.get_param(&address) {
+                // One that is refused stays different, and so counts as an edit.
+                let _ = played.apply_patch(&ParamPatch { address, value });
+            }
+        }
+        played == open
+    }
+
+    /// Notes what the show's file holds, as the show goes on the wall or has just been saved.
+    pub(super) fn note_what_is_in_the_file(&mut self) {
+        self.kept.in_file = (!self.dirty).then(|| self.for_the_file(&self.project));
     }
 
     /// Goes live the way a room that has just started by itself must: show mode with every

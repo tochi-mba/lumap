@@ -310,6 +310,7 @@ impl Editor {
         std::mem::swap(&mut self.input_injector, &mut old.input_injector);
         self.window_remote.adopt(&mut old.window_remote);
         self.screens.adopt_displays(&mut old.screens);
+        self.kept.take_left(&mut old.kept);
         self.autosave = old.autosave.clone();
         self.autosave.mark_saved(std::time::Instant::now());
     }

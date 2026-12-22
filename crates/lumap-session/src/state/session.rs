@@ -195,6 +195,7 @@ impl Editor {
         // over what is changed and saved after this, when the show ends.
         self.kept.clear();
         self.dirty = false;
+        self.note_what_is_in_the_file();
         self.autosave.mark_saved(Instant::now());
         self.status = format!("saved {}", path.display());
         let here_kept = self.here_saved_as(path) && settled.kept;
@@ -366,12 +367,15 @@ impl Editor {
 
     /// Puts edits nobody saved into the autosave before this show is replaced without a
     /// question, as a playlist does between its shows. They are offered when it is opened again.
-    pub fn keep_unsaved(&mut self) {
-        if self.dirty {
-            if let Err(e) = self.write_autosave(Instant::now()) {
-                log::warn!("autosave before the next show: {e}");
-            }
+    /// False when there are some and they are not kept.
+    pub fn keep_unsaved(&mut self) -> bool {
+        if !self.dirty {
+            return true;
         }
+        self.write_autosave(Instant::now()).unwrap_or_else(|e| {
+            log::warn!("autosave before the next show: {e}");
+            false
+        })
     }
 
     /// Writes the autosave now. `Ok(false)` when there is nowhere to write it, or the file is
@@ -453,6 +457,7 @@ impl Editor {
         };
         if !self.show_mode {
             self.keep_played();
+            self.note_what_is_in_the_file();
         }
         self.show_mode = true;
         let placing = self.stop_placing();

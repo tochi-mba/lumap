@@ -432,6 +432,10 @@ show. lumap tries the show's folder again by itself, within seconds at first and
 and longer waits, up to every 5 minutes, and when it works the status line says *Safety copy
 saved*. During a show it leaves that folder alone until the show ends, so the picture never waits for
 it more than once; what you change live is in the safety copy and goes into the show's file then.
+In a playlist this holds for every show it played: the live session ends once, for all of them. A
+show that comes round again goes on with what you changed. What still cannot go into its file stays
+in the safety copy, and lumap says which show. If neither folder can be written, closing lumap waits
+once and tells you what is kept nowhere.
 
 A safety copy you open because the show's folder is away (an unplugged drive, a network folder that
 is gone) is never written over. What you change goes into a new copy beside it in `safety-copies`,

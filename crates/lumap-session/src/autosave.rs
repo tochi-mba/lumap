@@ -166,6 +166,11 @@ pub fn safety_copies(project: &Path) -> impl Iterator<Item = PathBuf> {
     })
 }
 
+/// True when lumap's own folder holds a safety copy of `project`. The show's folder is not asked.
+pub fn has_safety_copy(project: &Path) -> bool {
+    safety_copies(project).any(|copy| copy.is_file())
+}
+
 /// Every place this show's autosave is written to: beside it, and in lumap's own folder.
 pub fn written_places(project: &Path) -> impl Iterator<Item = PathBuf> {
     std::iter::once(autosave_path(project)).chain(safety_copies(project))

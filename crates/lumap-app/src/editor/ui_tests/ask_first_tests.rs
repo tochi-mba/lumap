@@ -180,6 +180,56 @@ fn closing_a_live_show_modal_keep_and_stop_and_dont_ask() {
     assert!(Settings::load_from(&path).unwrap().allow_close_during_show);
 }
 
+/// A show a playlist played before this one was changed live, and neither its folder nor lumap's
+/// own could be written: closing says so and waits, and the next close tries again.
+#[test]
+fn closing_says_when_what_was_changed_live_in_an_earlier_show_is_kept_nowhere() {
+    use crate::autosave::safety_copies;
+    use lumap_core::params::{ParamAddress, ParamPatch};
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("stick").join("a.lumap.toml");
+    demo_project().save(&show).unwrap();
+    let mut before = Editor::open(&show).unwrap();
+    before.show_mode = true;
+    std::fs::rename(dir.path().join("stick"), dir.path().join("unplugged")).unwrap();
+    for taken in safety_copies(&show) {
+        std::fs::create_dir_all(taken.parent().unwrap()).unwrap();
+        std::fs::write(taken, "in the way").unwrap();
+    }
+    let patch = ParamPatch {
+        address: ParamAddress::parse("/output/left/blend/right/width").unwrap(),
+        value: ParamValue::Number(0.35),
+    };
+    assert!(before.handle_control(&patch, 1.0));
+    before.leave_the_wall();
+    let mut now = Editor::new(demo_project(), None);
+    now.adopt_services(&mut before);
+    now.show_mode = true;
+    now.go_on_in_playlist();
+    let mut h = harness(now);
+
+    close_the_window(&mut h);
+    settle(&mut h);
+    click(&mut h, "Stop show & close");
+    settle(&mut h);
+    assert!(!h.state().close_confirmed, "the close waits");
+    let said = h.state().panels.error.clone().unwrap();
+    assert!(
+        said.contains("a.lumap.toml") && said.contains("not kept anywhere"),
+        "{said}"
+    );
+
+    // Room is made, and the window is closed again: it is kept now.
+    for taken in safety_copies(&show) {
+        std::fs::remove_file(taken).unwrap();
+    }
+    close_the_window(&mut h);
+    let copy = safety_copies(&show).next().unwrap();
+    let kept = lumap_core::project::Project::load(&copy).unwrap();
+    assert_eq!(kept.outputs[0].blend.right.width, 0.35);
+}
+
 #[test]
 fn closing_a_live_show_with_unsaved_changes_prompts_after_modal() {
     let _settings = settings_guard();
