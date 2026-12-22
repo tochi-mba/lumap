@@ -52,8 +52,22 @@ UI/UX:
 
 Size: one change once the answer is in.
 
+Left after the change written 2026-12-22 (docs/plans/untested/companion-view-waits-for-a-person.md
+has what was written: the 30 s rule in the session, its tests, the words under the tick):
+- The answer without a picture says why ("no one has asked in the last 30 s"), on the route
+  (`companion_view_response`, crates/lumap-control/src/web/companion.rs) and in the MCP tool
+  (`call_read_tool`, crates/lumap-control/src/mcp.rs).
+- The server itself stops serving a camera picture at the end of the 30 s, not only when the
+  next frame withdraws it.
+- "Last sent" under the tick, and the camera pill saying when a picture was sent.
+- The lab's own `/lab/companion/view.png` still draws the camera with nobody asking
+  (crates/lumap-app/src/editor/lab/images/mod.rs, about line 704): decide whether the rule
+  holds there.
+
 ## Docs & ADRs to update
 
 - docs/rig/camera.md; docs/developers/companion.md; CHANGELOG.md.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D12 decided: the camera view leaves lumap only after a person asked by voice or by typing; a polling SDK or MCP client is a program and does not count.
+
+Note (2026-12-22, crew4-companion-view-waits-for-a-person): Written 2026-12-22, not built or run: see docs/plans/untested/companion-view-waits-for-a-person.md

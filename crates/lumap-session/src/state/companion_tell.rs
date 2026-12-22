@@ -455,7 +455,11 @@ impl Editor {
             }
             Understood::NotMine => {
                 self.companion.tell.failed_phrases.record(&text);
-                Some(self.handle_not_mine(&text, from, &listing, asker, who))
+                let listener = self.handle_not_mine(&text, from, &listing, asker, who);
+                if listener == Listener::OutsideAi {
+                    self.let_camera_view_leave_for(asker, who, Instant::now());
+                }
+                Some(listener)
             }
         }
     }

@@ -16,6 +16,8 @@ pub const CLEAR: &str = "Clear the face";
 pub const EXPORT: &str = "Export the SDK bundle...";
 /// Lets the AI see the live camera, as "Allow AI to access live camera" does.
 pub const CAMERA: &str = "Share the live camera";
+/// When the live camera's picture leaves, said where it is allowed.
+pub const CAMERA_WHEN: &str = "A connected AI gets the camera's picture only for 30 seconds after you ask it something, by voice, in lumap or on a paired phone.";
 /// A dead zone menu's name field.
 pub const NEW_DEAD_ZONE_NAME: &str = "New dead zone name";
 /// Renames a dead zone to what is typed in [`NEW_DEAD_ZONE_NAME`].
@@ -137,7 +139,7 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let mut share = editor.project.companion.allow_camera_view;
     if ui
         .checkbox(&mut share, CAMERA)
-        .on_hover_text("Lets the AI ask for what the camera sees of the room")
+        .on_hover_text(CAMERA_WHEN)
         .clicked()
     {
         editor.by_consent_control(|e| e.companion_settings(|c| c.allow_camera_view = share));
