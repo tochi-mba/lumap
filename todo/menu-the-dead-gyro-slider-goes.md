@@ -12,7 +12,7 @@ Split out of a grab-bag to-do on 2026-12-22. The slider is gone (written, not ye
 
 **What is true today.** `SpatialMenuConfig::gyro_sensitivity` is still written into a show's `[spatial_menu]` and into `ambient-room.toml`. Nothing on screen sets it, and nothing reads it but its own default, its clamp in `sanitised` and one test. A show that holds a value other than 1.0 still counts as having its own menu settings (`is_empty`), so the room's are not taken in.
 
-**Done looks like.** The field, its default, its clamp and its line in `spatial_menu_tests.rs` go. A file that still holds the value opens with no error and no warning, and the next save drops it. No serde attribute refuses unknown fields there, so no migration should be needed: check it.
+**Done looks like.** The field, its default, its clamp and its line in `spatial_menu_tests.rs` go. A file that still holds the value opens with no error and no warning. The show keeps `[spatial_menu]` as plain TOML in `Project::extra`, so the old value stays in the file until a menu setting is next changed, and `parts_lost` does not look inside it; `ambient-room.toml` drops it at its next save. No serde attribute refuses unknown fields there, so no migration should be needed: check it.
 
 **Not written-first.** It changes what a show file holds, so it is built, tested and read by a second agent before it lands. The kittest `a_show_that_kept_a_gyro_sensitivity_opens_and_its_slider_is_gone` already opens such a file.
 
