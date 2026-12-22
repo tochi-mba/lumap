@@ -149,3 +149,72 @@ fn fundamental_fit_gives_linear_relief_on_each_plane() {
         .fold(0.0_f64, f64::max);
     assert!(max_res < 1e-6, "plane relief residual {max_res}");
 }
+
+/// Twenty pairs of a leaning wall, each sure to a pixel and allowed 3 px.
+fn trusted_wall() -> (Vec<(Vec2, Vec2)>, Vec<PairTrust>) {
+    let pairs: Vec<_> = (0..20)
+        .map(|k| {
+            let c = Vec2::new(f64::from(k % 5) * 40.0, f64::from(k / 5) * 40.0);
+            let far = 1.0 + c.x * 0.001;
+            (c, Vec2::new(2.0 * c.x / far + 10.0, 2.0 * c.y / far + 5.0))
+        })
+        .collect();
+    let trust = vec![PairTrust::round(1.0, 3.0); pairs.len()];
+    (pairs, trust)
+}
+
+#[test]
+fn a_trusted_fit_leaves_out_what_no_fit_can_use() {
+    let settings = RansacSettings::default();
+    let (pairs, sound) = trusted_wall();
+    let bad = [[f64::NAN, 1.0], [f64::INFINITY; 2], [-1.0, 1.0], [0.0, 0.0]]
+        .map(|weight| PairTrust { weight, ..sound[0] })
+        .into_iter()
+        .chain([f64::NAN, f64::INFINITY, 0.0, -1.0].map(|t| PairTrust {
+            limit: Limit::Axes([3.0, t]),
+            ..sound[0]
+        }));
+    for bad in bad {
+        // No pair, or only three, can be used: no map.
+        assert!(ransac_trusted(&pairs, &vec![bad; pairs.len()], &settings).is_none());
+        let mut three = vec![bad; pairs.len()];
+        for i in [0, 4, 15] {
+            three[i] = sound[i];
+        }
+        assert!(ransac_trusted(&pairs, &three, &settings).is_none());
+        // A few such pairs, far off too, change nothing.
+        let (mut some, mut off) = (sound.clone(), pairs.clone());
+        for i in [3, 8, 11] {
+            some[i] = bad;
+            off[i].1.x += 500.0;
+        }
+        let Some((map, mask)) = ransac_trusted(&off, &some, &settings) else {
+            panic!("{bad:?}: seventeen sound pairs give a map");
+        };
+        assert_eq!(mask.iter().filter(|on| **on).count(), 17, "{bad:?}");
+        for (c, p) in &pairs {
+            assert!(map.map(*c).is_some_and(|q| q.distance(*p) < 1e-6));
+        }
+    }
+}
+
+#[test]
+fn a_trusted_fit_of_too_little_is_none() {
+    let settings = RansacSettings::default();
+    let (pairs, sound) = trusted_wall();
+    let line: Vec<_> = pairs
+        .iter()
+        .map(|&(c, p)| (Vec2::new(c.x, c.x), Vec2::new(p.x, p.x)))
+        .collect();
+    assert!(ransac_trusted(&line, &sound, &settings).is_none());
+    let point = vec![pairs[0]; pairs.len()];
+    assert!(ransac_trusted(&point, &sound, &settings).is_none());
+    // Nobody knows where any pair lies across: down alone does not place a wall.
+    let down = PairTrust {
+        weight: [0.0, 1.0],
+        ..sound[0]
+    };
+    assert!(ransac_trusted(&pairs, &vec![down; pairs.len()], &settings).is_none());
+    assert!(ransac_trusted(&pairs, &sound[1..], &settings).is_none());
+    assert!(ransac_trusted(&[], &[], &settings).is_none());
+}

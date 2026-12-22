@@ -5,12 +5,12 @@ status: open
 priority: 3
 area: scan
 files: [crates/lumap-vision/src/graycode_error.rs, crates/lumap-vision/src/reading_error.rs]
-depends: [hold-the-picture-still]
+depends: [hold-the-picture-still, one-sided-stripe-pair-gets-its-true-exposure]
 added: 2026-12-22
 ---
 Split on 2026-12-22 from honest-error-on-every-reading (built: `reading_error.rs`, `graycode_error.rs`, `cam2proj-error.png`, `ScanLight::error`, ADR 0013).
 
-The phone's picture slides by about half a camera pixel between photos. Neighbours share the slide, so no reading's error holds it, and `reading_error::PLANE_PX` (0.5 px, added to every weight in a plane fit) stands in for it.
+The phone's picture slides by about half a camera pixel between photos. Neighbours share the slide, so no reading's error holds it, and `reading_error::PLANE_PX` (0.5 px, added to every weight in a plane fit) stands in for it. That size is a choice: where a camera pixel is about 3 projector pixels, as in the saved scans, half a camera pixel is about 1.5.
 
 What: once `hold-the-picture-still` measures the slide and takes it out, add the error of its own field to each reading's sigma, and take `PLANE_PX` down to what is left (measure it on the bench and on saved tapes).
 

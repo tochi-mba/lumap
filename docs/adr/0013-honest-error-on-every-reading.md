@@ -75,8 +75,10 @@ workspace, many owned by other work.
 
 - A plane fit can weigh by it: `reading_error::trust_at` gives a weight and a limit an axis
   (`homography::PairTrust`), and `screen::wall_with_errors` fits the main wall by them. A
-  reading weighs `right / (sigma^2 + 0.5^2)`: the half pixel is the slide neighbours share, which
-  no reading's own error holds. Without it one reading good to 0.01 px would outvote thousands.
+  reading weighs `right / (sigma^2 + 0.5^2)`: the half pixel stands in for the slide neighbours share,
+  which no reading's own error holds. Without it one reading good to 0.01 px would outvote
+  thousands. Its size is a choice, not a measurement: the slide seen in two saved scans is half a
+  camera pixel, about 1.5 projector pixels there.
   The axes are kept apart, because a reading on a stripe's edge is sure across it and may be
   unsure along it. A scan without the layer gives the same wall bit for bit.
 - `Snap to edges` weighs by the larger of the two errors. The app's own wall fit does not use

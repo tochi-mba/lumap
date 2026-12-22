@@ -169,12 +169,13 @@ pub fn error_at(layer: &Rgba, corr: &Correspondence, i: usize) -> Option<Reading
     Some(kept.unwrap_or_else(|| ReadingError::from_band(corr.band(i))))
 }
 
-/// What a plane fitted to a real scan misses every reading by, however well it was read
-/// (projector pixels): the phone's picture slides by about half a camera pixel between photos
-/// (measured on two saved scans, `docs/plans/one-scan.md`), a camera pixel is about a projector
-/// pixel, and neighbours share the slide, so it is in no reading's own error. Without it a
-/// reading good to 0.01 px would count ten thousand times one good to 1 px. Take it down once
-/// the slide is taken out of the photos.
+/// What a plane fit adds to every reading's error, however well it was read (projector pixels).
+/// The phone's picture slides by about half a camera pixel between photos (seen in two saved
+/// scans, `docs/plans/one-scan.md`), and neighbours share the slide, so it is in no reading's
+/// own error. Without this a reading good to 0.01 px would count ten thousand times one good to
+/// 1 px. The size is a choice, not a measurement: where a camera pixel spans several projector
+/// pixels (about 3 in those scans) the slide is larger than this. Measure it again once the
+/// slide is taken out of the photos.
 const PLANE_PX: f64 = 0.5;
 
 /// How far a plane fit may trust camera pixel `i` of `corr`: by its own error in `layer`, each

@@ -10,9 +10,9 @@ added: 2026-12-22
 ---
 Split on 2026-12-22 from honest-error-on-every-reading (built: `reading_error.rs`, `graycode_error.rs`, `cam2proj-error.png`, `ScanLight::error`, ADR 0013).
 
-`screen::wall_with_errors` fits the main wall with every reading weighed by its own error, across and down, and is tested on made readings and the drawn rooms. The app does not reach it: `ScanData::derive` (scan/data.rs) still calls `wall_with_lens`, because the error picture is put in after the build (`ScanData::set_light`, called once the wall is there).
+`screen::wall_with_errors` fits the main wall with every reading weighed by its own error, across and down, and is tested on made readings and the drawn rooms. The app does not reach it: `ScanData::derive` (scan/data.rs) still calls `wall_with_lens`, because the error picture is put in after the build (`ScanData::set_light`, called once the wall is there). So nothing a person has is better yet: the work of honest-error-on-every-reading reaches the app with this task and not before.
 
-What: the build, the load and the rebuilds (`RawScan` is made in three places in data.rs) know the scan's `ScanLight::error` before the wall is fitted and pass it on. The error picture must be the one after `forget_moved`, so a reading the median filter replaced counts by its band.
+What: the build, the load and the rebuilds (`RawScan` is made in four places in data.rs) know the scan's `ScanLight::error` before the wall is fitted and pass it on. The error picture must be the one after `forget_moved`, so a reading the median filter replaced counts by its band.
 
 Done looks like: a test builds a scan through the session's own path with a patch that is off and says so, and the wall it keeps lies nearer the truth than with an empty error picture; a scan saved and loaded again keeps the same wall; a scan without the picture keeps today's wall bit for bit. Say what changes in the scan bench's and the session's expected results. UI/UX: none.
 

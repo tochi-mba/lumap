@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/correspondence.rs, crates/lumap-vision/src/doubt.rs, crates/lumap-session/src/scan/data.rs]
-depends: [depth-from-one-scan, planes-with-three-numbers]
+depends: [wall-fit-gets-the-scans-own-errors, depth-from-one-scan, planes-with-three-numbers]
 added: 2026-12-15
 ---
 Step 1 (the error of one reading) is built (ADR 0013); start at step 2.
@@ -53,7 +53,7 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 
 **In plain words:** lumap works out walls, how far things stand off them and how big they are, and gives each as a bare number. A wall found from twelve rough readings looks as sure as one found from twenty thousand. Give every such number an error, check that the errors are honest, and keep them with the scan, so later steps know how hard to trust each one.
 
-**Where it lives:** crates/lumap-vision/src/correspondence.rs, doubt.rs, crates/lumap-session/src/scan/data.rs; `stereo_fit.rs` (`unsure`) is crates/lumap-vision/src/stereo_fit.rs; `calib/sure.rs` does not exist. Step 1 was built in crates/lumap-vision/src/reading_error.rs (ADR 0013); its twelve-room coverage bench is `reading_error_tests.rs`.
+**Where it lives:** crates/lumap-vision/src/correspondence.rs, doubt.rs, crates/lumap-session/src/scan/data.rs; `stereo_fit.rs` (`unsure`) is crates/lumap-vision/src/stereo_fit.rs; `calib/sure.rs` does not exist. Step 1 was built in crates/lumap-vision/src/reading_error.rs (ADR 0013); its twelve-room coverage bench is `reading_error_tests.rs`, and must pass before this (`one-sided-stripe-pair-gets-its-true-exposure`). A face's error is worked out from the weights of its fit, so the app's fit has to weigh by the errors first (`wall-fit-gets-the-scans-own-errors`).
 
 **UI/UX:** this task stores numbers; it adds one small thing a person sees.
 - Wherever lumap already shows a size or a depth from a scan (the room view and the surface's values), it shows the error beside it in the same unit: "42 cm, give or take 2", or with no scale "0.14 of the picture's width, give or take 0.01". Never "sigma".

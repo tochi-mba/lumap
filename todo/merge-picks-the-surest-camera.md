@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/merge.rs, crates/lumap-vision/src/walkaround.rs, crates/lumap-session/src/scan/multicam.rs, crates/lumap-session/src/scan/walkaround_store.rs, crates/lumap-vision/src/pixel_rule_tests.rs]
-depends: []
+depends: [one-sided-stripe-pair-gets-its-true-exposure]
 added: 2026-12-22
 ---
 Split on 2026-12-22 from honest-error-on-every-reading (built: `reading_error.rs`, `graycode_error.rs`, `cam2proj-error.png`, `ScanLight::error`, ADR 0013).
