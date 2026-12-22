@@ -995,6 +995,7 @@ Learn switch
 Learn target
 Leave a note on a wall
 Leave blank to match every incoming alert
+Leave game
 Leave it out
 Leave it where it is
 Leave out blurry zones
@@ -1405,6 +1406,7 @@ Piece sound
 Piece style
 Piece visible
 Pin here
+Pin it again
 Pin screens here
 Pin this corner
 Pin to Home Screen
@@ -2205,6 +2207,7 @@ Use it for
 Use it now
 Use only my surfaces
 Use only this
+Use the new words
 Use these notes
 Use what is on the wall
 Use whole scanned wall

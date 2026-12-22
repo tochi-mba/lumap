@@ -21,11 +21,12 @@ use lumap_core::params::{ParamPatch, ParamValue};
 
 mod types;
 pub use types::{
-    ActionReply, RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame,
+    ActionReply, RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame, RemoteGo,
     RemoteScreenSummary, RemoteState, RemoteTransport,
 };
 use types::{
-    CueBody, GameInputBody, LightBody, NotifyBody, PairBody, ParamBody, RoomEdgeBody, StylePackBody,
+    BackBody, CueBody, GameInputBody, LightBody, NotifyBody, PairBody, ParamBody, RoomEdgeBody,
+    StylePackBody,
 };
 
 /// The page served at `/`.
@@ -622,8 +623,8 @@ fn dispatch(
         batch7_routes::dispatch_companion_mcp(request, served, meta, body, &snapshot);
         return;
     }
-    if method == "POST" && meta.path() == "/api/game/join" {
-        batch7_routes::dispatch_game_join(request, served, meta, role, body, party);
+    if method == "POST" && matches!(meta.path(), "/api/game/join" | "/api/game/crowd/watch") {
+        batch7_routes::dispatch_game_seat(request, served, meta, role, caller_phone, body, party);
         return;
     }
     let seat_code = served.auth.seat_code_from_headers(&meta.headers);

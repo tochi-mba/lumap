@@ -1,15 +1,14 @@
 // lumap phone remote: the Companion tab (its face, moods, words, cards, the wall pad and the
-// live view) and the Game tab (the touch pad and Room Breaker's difficulty). It loads after remote.js, whose state, sending
-// and drawing helpers it uses, and before remote-ask.js, which starts the page.
+// live view). It loads after remote.js, whose state, sending and drawing helpers it uses, and
+// before remote-ask.js, which starts the page.
 'use strict';
 
 let showCompanionView = false;
 let viewTimer = null;
-let steerTimer = null;
-let steerAxis = 'steer';
 const BUSY_MS = 2000;
 const DOMAIN_ID_PATHS = new Set([
   '/api/cue/go',
+  '/api/cue/back',
   '/api/room/edge',
   '/remote/assistant/approve',
   '/api/pins/dismiss',
@@ -20,7 +19,7 @@ const DOMAIN_ID_PATHS = new Set([
 const pendingTaps = new Map();
 let tapSeq = 0;
 
-// ---- tap feedback ("sent" until SSE done, or "lumap is busy" after 2 s) -----------------
+// ---- tap feedback ("sent" until lumap says how it went) ---------------------------------
 
 function nextTapId() {
   tapSeq += 1;
@@ -28,6 +27,9 @@ function nextTapId() {
 }
 
 function buttonLabelEl(btn) {
+  // A button with a second line (the cue GO fades to) keeps it while the word says "sent".
+  const word = btn.children && Array.from(btn.children).find(el => /\btap-word\b/.test(el.className));
+  if (word) return word;
   const first = btn.children && btn.children.length === 1 && btn.children[0].tagName === 'SPAN'
     ? btn.children[0] : null;
   return first || btn;
@@ -54,11 +56,12 @@ function clearTapVisual(target, expectedId) {
 
 function beginTap(url, body, target, quiet) {
   const id = nextTapId();
-  const prevId = target.dataset.tapId;
-  if (prevId && pendingTaps.has(prevId)) {
-    clearTimeout(pendingTaps.get(prevId).timer);
-    pendingTaps.delete(prevId);
+  const before = pendingTaps.get(target.dataset.tapId);
+  if (before) {
+    clearTimeout(before.timer);
+    Object.assign(before, { late: true, quiet: true });
   }
+  const name = target.tagName === 'BUTTON' ? target.dataset.prevText || nameOf(target).trim() : '';
   target.dataset.tapId = id;
   if (target.tagName === 'BUTTON') {
     const labelEl = buttonLabelEl(target);
@@ -73,20 +76,23 @@ function beginTap(url, body, target, quiet) {
   else payload.id = id;
   const headers = { 'x-lumap-action-id': id };
   if (sync.clientId) headers['x-lumap-client'] = sync.clientId;
-  return { id, target, quiet, body: payload, headers };
+  return { id, target, quiet, body: payload, headers, name };
 }
 
 function finishTap(tap) {
   clearTapVisual(tap.target, tap.id);
 }
 
+// lumap has the tap and will say how it went. When it takes long the page does not know, says
+// so, and still listens: a tap that went through after all is confirmed.
 function awaitTapDone(tap) {
-  const timer = setTimeout(() => {
-    pendingTaps.delete(tap.id);
+  const entry = { target: tap.target, quiet: tap.quiet, name: tap.name, late: false };
+  entry.timer = setTimeout(() => {
+    entry.late = true;
     clearTapVisual(tap.target, tap.id);
-    if (!tap.quiet) toast('lumap is busy', 'bad');
+    if (!tap.quiet) toast(NO_ANSWER, 'bad');
   }, BUSY_MS);
-  pendingTaps.set(tap.id, { target: tap.target, quiet: tap.quiet, timer });
+  pendingTaps.set(tap.id, entry);
 }
 
 function applyDone(payload) {
@@ -95,8 +101,14 @@ function applyDone(payload) {
   if (entry) {
     clearTimeout(entry.timer);
     pendingTaps.delete(payload.id);
+    if (entry.settle) {
+      entry.settle({ ok: payload.ok !== false, error: payload.error || '' });
+      return;
+    }
     clearTapVisual(entry.target, payload.id);
-    if (payload.ok === false && !entry.quiet) toast(payload.error || 'Not done', 'bad');
+    if (entry.quiet) return;
+    if (payload.ok === false) toast(payload.error || 'Not done', 'bad');
+    else if (entry.late) toast(entry.name ? `"${entry.name}" went through.` : 'It went through.');
   } else if (payload.ok === false && payload.error) {
     toast(payload.error, 'bad');
   }
@@ -106,39 +118,64 @@ function clearPendingTaps() {
   pendingTaps.forEach((entry, id) => {
     clearTimeout(entry.timer);
     clearTapVisual(entry.target, id);
+    if (entry.settle) entry.settle({ ok: false, error: 'lumap was lost before it answered.' });
   });
   pendingTaps.clear();
 }
 
+// Asks lumap for something and gives back what came of it, `{ok, error}`, for a panel that draws
+// its own answer. lumap takes a request first and says in a `done` event whether it did it, so
+// the reply alone proves nothing. `onWait` is called when lumap takes long.
+async function askLumap(url, body, onWait) {
+  const id = nextTapId();
+  const headers = { 'content-type': 'application/json', 'x-lumap-action-id': id };
+  if (sync.clientId) headers['x-lumap-client'] = sync.clientId;
+  // Listening starts before the asking: `done` can be here before the reply is.
+  const outcome = new Promise(settle => {
+    const entry = { target: null, quiet: true, name: '', late: false, settle };
+    entry.timer = setTimeout(() => {
+      entry.late = true;
+      if (onWait) onWait();
+    }, BUSY_MS);
+    pendingTaps.set(id, entry);
+  });
+  const drop = () => {
+    const entry = pendingTaps.get(id);
+    if (entry) clearTimeout(entry.timer);
+    pendingTaps.delete(id);
+  };
+  try {
+    const res = await pageFetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    // No stream to answer on, or a lumap that answers at once.
+    if (res.status === 202) return await outcome;
+    drop();
+    if (res.ok) return { ok: true, error: '' };
+    const said = await res.json().catch(() => ({}));
+    return { ok: false, error: (said && said.error) || `error ${res.status}` };
+  } catch (e) {
+    drop();
+    return { ok: false, error: 'lumap cannot be reached.' };
+  }
+}
+
 // ---- drawing --------------------------------------------------------------------------
 
-const boardSeen = new Map(); // what each Message board widget said when last shown
 function renderBoards() {
   const boards = Object.entries(state.params || {}).flatMap(([address, text]) => {
     const m = address.match(/^\/source\/(.+)\/text$/);
     return m && typeof text === 'string' ? [{ id: m[1], text }] : [];
   });
-  const pick = $('board-pick'), box = $('board-text'), ids = boards.map(b => b.id);
+  const pick = $('board-pick'), ids = boards.map(b => b.id);
   [$('board-card').hidden, $('board-pick-row').hidden] = [!ids.length, ids.length < 2];
-  if ([...pick.children].map(o => o.value).join('\n') !== ids.join('\n')) {
-    const keep = pick.value;
-    pick.replaceChildren(...ids.map(id => Object.assign(document.createElement('option'), { value: id, textContent: id })));
-    pick.value = ids.includes(keep) ? keep : (ids[0] || '');
-  } else if (!ids.includes(pick.value) && ids.length) pick.value = ids[0];
+  showOptions(pick, ids.map(id => [id, id]));
   const board = boards.find(b => b.id === pick.value);
-  if (board && document.activeElement !== box && boardSeen.get(board.id) !== board.text) {
-    boardSeen.set(board.id, board.text); // what the wall says, unless someone is typing
-    box.value = board.text;
-  }
+  if (board) showField($('board-text'), board.text, { key: board.id, what: 'This board' });
 }
 
 // The style packs lumap has, as it lists them (`style_packs`), after the default.
 function renderPacks() {
-  const pick = $('ambient-style-pack');
   const packs = (Array.isArray(state.style_packs) ? state.style_packs : []).filter(p => p && p.name);
-  const want = [['none', 'Default'], ...packs.map(p => [p.name, p.label || p.name])];
-  if ([...pick.children].map(o => `${o.value}=${o.textContent}`).join('\n') === want.map(w => w.join('=')).join('\n')) return;
-  pick.replaceChildren(...want.map(([value, textContent]) => Object.assign(document.createElement('option'), { value, textContent })));
+  showOptions($('ambient-style-pack'), [['none', 'Default'], ...packs.map(p => [p.name, p.label || p.name])]);
 }
 
 function renderAmbient() {
@@ -169,17 +206,12 @@ function renderAmbient() {
       ? { id: item[0], name: item[1] }
       : (item || {}));
     atmoHost.hidden = !a || !list.length;
-    const want = list.map(item => `${item.id || ''}:${item.name || ''}`).join('\n');
-    if (atmoHost.dataset.rendered !== want) {
-      atmoHost.dataset.rendered = want;
-      atmoHost.replaceChildren(...list.map(item => {
-        const btn = document.createElement('button');
-        btn.className = 'chip';
-        btn.textContent = item.name || item.id || 'Atmosphere';
-        onTap(btn, () => post('/api/ambient/atmospheres/recall', { id: item.id }, false, btn));
-        return btn;
-      }));
-    }
+    syncList(atmoHost, list, item => item.id, now => {
+      const btn = document.createElement('button');
+      btn.className = 'chip';
+      onTap(btn, () => post('/api/ambient/atmospheres/recall', { id: now().id }, false, btn));
+      return btn;
+    }, (btn, item) => setButtonText(btn, item.name || item.id || 'Atmosphere'));
   }
   const saveAtmoRow = $('ambient-save-atmo-row');
   if (saveAtmoRow) saveAtmoRow.hidden = !a;
@@ -205,7 +237,7 @@ function renderAmbient() {
   setButtonText($('ambient-hold'), a.held ? 'Let the scene come back' : 'Keep the scene off');
   setLit($('ambient-enabled'), a.enabled);
   renderPacks();
-  $('ambient-style-pack').value = a.style_pack || 'none';
+  showField($('ambient-style-pack'), a.style_pack || 'none');
   showRange('ambient-level', 'ambient-level-pct', '/ambient/level', a.level ?? 1);
   if (sound) {
     setLit($('ambient-sound'), a.sound);
@@ -228,7 +260,25 @@ function renderAmbient() {
   if (typeof renderCompanion === 'function') renderCompanion();
 }
 
-let pinsRendered = '';
+// How long a note has left, as its row says it.
+function pinTimer(view) {
+  if (view.due) return ' -- Due';
+  if (typeof view.remaining_secs !== 'number' || !Number.isFinite(view.remaining_secs)) return '';
+  const rem = Math.max(0, Math.ceil(view.remaining_secs));
+  return rem >= 60 ? ` -- in ${Math.ceil(rem / 60)}m` : ` -- in ${rem}s`;
+}
+
+function makePin(now, view) {
+  if (!view) {
+    return Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No notes pinned to any wall yet.' });
+  }
+  const row = Object.assign(document.createElement('div'), { className: 'row' });
+  const dismiss = Object.assign(document.createElement('button'), { className: 'chip', textContent: 'Dismiss' });
+  onTap(dismiss, () => post('/api/pins/dismiss', { id: now().pin.id }, false, dismiss));
+  row.append(document.createElement('span'), dismiss);
+  return row;
+}
+
 function renderPins() {
   const card = $('pins-card');
   const mp = state.memory_pins;
@@ -238,61 +288,33 @@ function renderPins() {
     : (Array.isArray(state.surface_names) ? state.surface_names : []);
   card.hidden = !mp || (!active.length && !surfaces.length);
   if (card.hidden) return;
-  const select = $('pin-surface');
-  const wantOpts = surfaces.length ? surfaces : [''];
-  if ([...select.children].map(o => o.value).join('\n') !== wantOpts.join('\n')) {
-    const keep = select.value;
-    select.replaceChildren(...wantOpts.map(s => Object.assign(document.createElement('option'), { value: s, textContent: s || 'First wall' })));
-    select.value = wantOpts.includes(keep) ? keep : wantOpts[0];
-  }
+  showOptions($('pin-surface'), (surfaces.length ? surfaces : ['']).map(s => [s, s || 'First wall']));
   $('pins-count').textContent = active.length ? String(active.length) : '';
-  const sig = JSON.stringify(active.map(v => [v.pin.id, v.pin.text, v.pin.surface_id, v.remaining_secs, v.due]));
-  if (sig === pinsRendered) return;
-  pinsRendered = sig;
-  const list = $('pins-list');
-  if (!active.length) {
-    const empty = Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No notes pinned to any wall yet.' });
-    list.replaceChildren(empty);
-    return;
-  }
-  list.replaceChildren(...active.map(view => {
-    const p = view.pin;
-    const row = Object.assign(document.createElement('div'), { className: 'row' });
-    let timerSuffix = '';
-    if (view.due) {
-      timerSuffix = ' -- Due';
-    } else if (typeof view.remaining_secs === 'number' && Number.isFinite(view.remaining_secs)) {
-      const rem = Math.max(0, Math.ceil(view.remaining_secs));
-      timerSuffix = rem >= 60 ? ` -- in ${Math.ceil(rem / 60)}m` : ` -- in ${rem}s`;
-    }
-    const label = Object.assign(document.createElement('span'), {
-      textContent: `${p.text} (${p.surface_id})${timerSuffix}`,
-    });
-    const dismiss = Object.assign(document.createElement('button'), {
-      className: 'chip',
-      textContent: 'Dismiss',
-    });
-    dismiss.setAttribute('aria-label', `Dismiss note ${p.text}`);
-    onTap(dismiss, () => post('/api/pins/dismiss', { id: p.id }, false, dismiss));
-    row.append(label, dismiss);
-    return row;
-  }));
+  const rows = active.length ? active : [null];
+  syncList($('pins-list'), rows, view => (view ? `pin:${view.pin.id}` : 'none'), makePin, (row, view) => {
+    if (!view) return;
+    setText(row.children[0], `${view.pin.text} (${view.pin.surface_id})${pinTimer(view)}`);
+    row.children[1].setAttribute('aria-label', `Dismiss note ${view.pin.text}`);
+  });
 }
 
 // The edges of the room the scans found, each a switch: pressed means lit. One lit by a surface
 // somebody made themselves is shown and left alone.
-let edgesShown = '[]';
 function renderEdges() {
   const edges = Array.isArray(state.room_edges) ? state.room_edges : [];
-  if (JSON.stringify(edges) === edgesShown) return; // a button under a finger stays
-  edgesShown = JSON.stringify(edges);
-  $('edges').replaceChildren(...edges.map(e => {
-    const b = Object.assign(document.createElement('button'), { textContent: `${e.name}: ${e.on ? 'on' : 'off'}`, disabled: !!e.yours });
+  syncList($('edges'), edges, e => `${e.projector}:${e.id}`, now => {
+    const b = document.createElement('button');
     b.classList.add('chip');
-    setLit(b, e.on);
-    onTap(b, () => post('/api/room/edge', { projector: e.projector, id: e.id, on: !e.on }, false, b));
+    onTap(b, () => {
+      const e = now();
+      post('/api/room/edge', { projector: e.projector, id: e.id, on: !e.on }, false, b);
+    });
     return b;
-  }));
+  }, (b, e) => {
+    b.disabled = !!e.yours;
+    setButtonText(b, `${e.name}: ${e.on ? 'on' : 'off'}`);
+    setLit(b, e.on);
+  });
   const on = edges.filter(e => e.on).length;
   $('edges-state').textContent = on ? `${on} lit` : '';
   $('edges-card').hidden = !edges.length;
@@ -366,33 +388,26 @@ function renderCompanionTurns(c) {
   const title = $('companion-tell-title');
   if (title) title.textContent = `Talk to ${name}`;
 
+  // In place, so a screen reader hears a new turn once and never the old ones again.
   const turns = Array.isArray(c.turns) ? c.turns.slice(-4) : [];
-  host.replaceChildren();
-  turns.forEach(t => {
-    const item = document.createElement('div');
-    item.className = `ask-msg ${t.speaker === 'you' ? 'ask-you' : 'ask-ai'}`;
-    const who = document.createElement('strong');
-    who.textContent = t.speaker === 'you' ? 'You: ' : `${name}: `;
-    item.appendChild(who);
-    const body = document.createElement('span');
-    body.textContent = t.text || '';
-    item.appendChild(body);
-    if (t.can_undo && !t.undone) {
-      const btn = document.createElement('button');
-      btn.className = 'chip';
-      btn.textContent = 'Undo';
-      btn.setAttribute('aria-label', `Undo ${t.undo_label || t.text || 'change'}`);
-      onTap(btn, () => sendCompanionTellText('undo', btn));
-      item.appendChild(document.createTextNode(' '));
-      item.appendChild(btn);
-    } else if (t.undone) {
-      const note = document.createElement('span');
-      note.className = 'muted';
-      note.textContent = ' (undone)';
-      item.appendChild(note);
-    }
-    host.appendChild(item);
+  syncList(host, turns, t => `${t.speaker}:${t.text}`, makeTurn, (item, t) => {
+    const [who, body, undo, note] = item.children;
+    setText(who, t.speaker === 'you' ? 'You: ' : `${name}: `);
+    setText(body, t.text || '');
+    undo.hidden = !t.can_undo || !!t.undone;
+    undo.setAttribute('aria-label', `Undo ${t.undo_label || t.text || 'change'}`);
+    note.hidden = !t.undone;
   });
+}
+
+function makeTurn(_now, t) {
+  const item = document.createElement('div');
+  item.className = `ask-msg ${t.speaker === 'you' ? 'ask-you' : 'ask-ai'}`;
+  const undo = Object.assign(document.createElement('button'), { className: 'chip', textContent: 'Undo' });
+  onTap(undo, () => sendCompanionTellText('undo', undo));
+  const note = Object.assign(document.createElement('span'), { className: 'muted', textContent: ' (undone)' });
+  item.append(document.createElement('strong'), document.createElement('span'), undo, note);
+  return item;
 }
 
 function renderCompanion() {
@@ -465,130 +480,6 @@ function syncViewTimer() {
     clearInterval(viewTimer);
     viewTimer = null;
   }
-}
-
-function renderGame() {
-  const g = state.game;
-  let hud = 'No game is on. Start one on the computer, in Interactive.';
-  if (g && g.active) {
-    const stage = g.game_over ? ' - Game over' : g.waiting_launch ? ' - Ready to launch' : '';
-    // lumap says each game's own score in a line; the numbers are for an older lumap.
-    hud = g.builtin
-      ? g.line || `Score ${g.score} - Lives ${g.lives} - Wave ${g.wave}${stage}`
-      : 'External game (OSC gamepad active)';
-  }
-  $('game-hud').textContent = hud;
-  $('game-title').textContent = (g && g.title) || 'Game pad';
-  $('game-height').hidden = !(g && g.up_and_down);
-  $('game-restart').classList.toggle('hold', !!(g && g.active && g.score > 0));
-  // The games' difficulty, the same on every phone; Chill unless the show chose.
-  $('game-difficulty-row').hidden = !g;
-  const level = (g && g.difficulty) || 'chill';
-  document.querySelectorAll('#game-difficulty button').forEach(btn => {
-    const on = btn.dataset.difficulty === level;
-    setLit(btn, on);
-  });
-  const hint = $('game-wifi-hint');
-  if (hint) {
-    hint.textContent = (g && g.wifi_hint) || '';
-    hint.hidden = !(g && g.wifi_hint);
-  }
-  const pocketApi = globalThis.LumapPocket;
-  if (pocketApi) {
-    if (!state._gamePad && typeof pocketApi.createPlayerPad === 'function') {
-      state._gamePad = pocketApi.createPlayerPad({
-        fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
-        navigator: globalThis.navigator,
-        party: () => sync.party,
-        onPacket: () => {},
-      });
-    }
-    if (g && g.active && !g.self_seat && !state._gameJoinPending && state._gamePad && !state._gamePad.getSeat()) {
-      state._gameJoinPending = true;
-      state._gamePad.join().then(info => {
-        state._gameJoinPending = false;
-        if (info && typeof info.seat === 'number') state.self_seat = info.seat;
-        if (info && typeof info.overflowed_to_crowd === 'boolean') state.overflowed_to_crowd = info.overflowed_to_crowd;
-      }).catch(() => { state._gameJoinPending = false; });
-    }
-    const selfSeatNum = (g && typeof g.self_seat === 'number')
-      ? g.self_seat
-      : (typeof state.self_seat === 'number' ? state.self_seat : null);
-    if (g && Array.isArray(g.seats) && g.seats.length > 0 && typeof pocketApi.applyGuestRoundControls === 'function') {
-      const mySeat = selfSeatNum !== null
-        ? (g.seats.find(s => s.seat === selfSeatNum) || null)
-        : (state.role === 'full' ? g.seats[0] : null);
-      pocketApi.applyGuestRoundControls({
-        restartBtn: $('game-restart'),
-        difficultyRow: $('game-difficulty-row'),
-      }, state.role, g, mySeat);
-    }
-    if ($('game-private-hand') && typeof pocketApi.renderPlayerPrivateHand === 'function') {
-      pocketApi.renderPlayerPrivateHand(
-        $('game-private-hand'),
-        state.player_hand || (g && g.private_hand) || null,
-        selfSeatNum || 0,
-        state.role,
-        {
-          doc: document,
-          onSelectCard: card => post('/api/game/input', { card_id: card.id || card.label, action: 'select_card' }, true),
-        },
-      );
-    }
-  }
-  const crowdHost = $('game-crowd-pad');
-  const crowdApi = globalThis.LumapCrowdPad;
-  if (crowdHost && crowdApi && typeof crowdApi.createCrowdPad === 'function') {
-    if (!state._crowdPad) {
-      state._crowdPad = crowdApi.createCrowdPad({
-        fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
-        navigator: globalThis.navigator,
-        party: () => sync.party,
-      });
-    }
-    const showCrowd = Boolean(g && g.active && (g.crowd || (Array.isArray(g.seats) && g.seats.length > 0)));
-    crowdHost.hidden = !showCrowd;
-    if (showCrowd) {
-      const crowdState = Object.assign({
-        round_id: 0,
-        prompt: '',
-        choices: null,
-        votes: [0, 0],
-        share_first: 0.5,
-        seconds_left: 0,
-        cheers: 0,
-        crowd_count: Number(g.crowd_count || 0),
-        overflowed_to_crowd: Boolean(state.overflowed_to_crowd),
-        watching: false,
-      }, g.crowd || {});
-      state._crowdPad.render(crowdHost, crowdState, { doc: document });
-    }
-  }
-}
-
-// ---- the game pad -------------------------------------------------------------------
-
-function stopSteer() {
-  if (steerTimer === null) return;
-  clearInterval(steerTimer);
-  steerTimer = null;
-  post('/api/game/input', { [steerAxis]: 0 }, true);
-}
-
-// `axis` is what the button pushes: 'steer' across, 'steer_y' up and down.
-function bindSteer(id, dir, axis) {
-  const el = $(id);
-  el.addEventListener('pointerdown', event => {
-    event.preventDefault();
-    stopSteer();
-    steerAxis = axis;
-    buzz(8);
-    post('/api/game/input', { [axis]: dir });
-    steerTimer = setInterval(() => post('/api/game/input', { [axis]: dir }, true), 70);
-  });
-  ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(name => {
-    el.addEventListener(name, stopSteer);
-  });
 }
 
 // ---- wiring ---------------------------------------------------------------------------
@@ -681,31 +572,6 @@ function bindCompanion() {
     const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
     buzz(8);
     post('/api/companion/move', { x: Number(x.toFixed(3)), y: Number(y.toFixed(3)) }, false, $('companion-pad'));
-  });
-}
-
-function bindGame() {
-  bindRange($('game-pad'), 'game-pad', null, x => post('/api/game/input', { pointer_x: x }, true));
-  // The slider's right end is the top of the wall; lumap counts down from it.
-  bindRange($('game-pad-y'), 'game-pad-y', null, y => post('/api/game/input', { pointer_y: 1 - y }, true));
-  bindSteer('game-left', -1, 'steer');
-  bindSteer('game-right', 1, 'steer');
-  bindSteer('game-up', 1, 'steer_y');
-  bindSteer('game-down', -1, 'steer_y');
-  onTap($('game-launch'), () => post('/api/game/input', { launch: true }, false, $('game-launch')), 20);
-  const needsHold = () => !!(state.game && state.game.active && state.game.score > 0);
-  cancelRestartHold = bindHold(
-    $('game-restart'),
-    () => post('/api/game/input', { restart: true }, false, $('game-restart')),
-    () => 'Clear the score and restart the game?',
-    () => 'Keep holding to restart the game',
-    needsHold,
-  );
-  onTap($('game-restart'), () => {
-    if (!needsHold()) post('/api/game/input', { restart: true }, false, $('game-restart'));
-  });
-  document.querySelectorAll('#game-difficulty button').forEach(btn => {
-    onTap(btn, () => setParam('/game/difficulty', btn.dataset.difficulty, btn));
   });
 }
 

@@ -5,6 +5,11 @@
 (function initLumapPocketAndPlayers(globalScope) {
   'use strict';
 
+  // remote-live.js leaves a list alone while it would look the same or has a finger on it.
+  const redraw = (host, looks, make) => (typeof globalThis.redrawList === 'function'
+    ? globalThis.redrawList(host, looks, make)
+    : host.replaceChildren(...make()));
+
   const POCKET_KEY = 'lumap.phone_pocket.v1';
   const DRAG_HZ_MS = 33; // 30 Hz max coalesced touch send rate
   const HEARTBEAT_MS = 500; // 2 Hz keepalive while playing
@@ -211,9 +216,13 @@
       const empty = doc.createElement('div');
       empty.className = 'empty';
       empty.textContent = 'Phone Pocket is empty. Tap Take with me on any wall card or note.';
-      container.replaceChildren(empty);
+      redraw(container, 'none', () => [empty]);
       return;
     }
+    redraw(container, JSON.stringify(active), () => pocketNodes(doc, container, active, options));
+  }
+
+  function pocketNodes(doc, container, active, options) {
     const cards = active.map(item => {
       const card = doc.createElement('div');
       card.className = 'pocket-item';
@@ -264,7 +273,7 @@
       const updated = clearPocket(false, options.storage);
       renderPocket(container, updated, options);
     }));
-    container.replaceChildren(...cards, clearRow);
+    return [...cards, clearRow];
   }
 
   // ---- Private Second Screen rendering (owner inbox & per-seat player hand) --------------
@@ -365,7 +374,13 @@
       return typeof party === 'number' ? { ...body, party } : body;
     };
 
+    // lumap drops a packet numbered lower than the last. The clock keeps a page opened again, and
+    // a second tab of the same phone, counting on from there.
     let seq = 0;
+    const nextSeq = () => {
+      seq = Math.max(seq + 1, nowFn());
+      return seq;
+    };
     let lastDragAt = -Infinity;
     let dragTimer = null;
     let pendingDrag = null;
@@ -387,8 +402,7 @@
 
     async function sendPacket(payload) {
       if (typeof fetchFn !== 'function') return false;
-      seq += 1;
-      const packet = stamped({ ...payload, seq });
+      const packet = stamped({ ...payload, seq: nextSeq() });
       try {
         const res = await fetchFn('/api/game/input', {
           method: 'POST',
@@ -479,7 +493,7 @@
         fetchFn('/api/game/input', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(stamped({ heartbeat: true })),
+          body: JSON.stringify(stamped({ heartbeat: true, seq: nextSeq() })),
         }).catch(() => {});
       }, HEARTBEAT_MS);
     }
@@ -515,6 +529,7 @@
       stopHeartbeat,
       vibrate,
       getSeq: () => seq,
+      nextSeq,
       getSeat: () => activeSeat,
     };
   }

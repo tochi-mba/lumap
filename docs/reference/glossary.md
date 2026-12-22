@@ -3723,7 +3723,7 @@ Also: Crowd vote, Cheer.
 
 More about it: [Players and their controllers](../interactive/players.md#the-crowd-has-a-say).
 
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## Design
 

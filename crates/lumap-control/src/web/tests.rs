@@ -309,6 +309,10 @@ fn page_never_builds_markup_from_names() {
         ("remote.html", PAGE),
         ("remote.js", PAGE_JS),
         ("remote-companion.js", PAGE_COMPANION_JS),
+        ("remote-live.js", assets::PAGE_LIVE_JS),
+        ("remote-link.js", assets::PAGE_LINK_JS),
+        ("remote-show.js", assets::PAGE_SHOW_JS),
+        ("remote-play.js", assets::PAGE_PLAY_JS),
         ("remote-pointer.js", assets::PAGE_POINTER_JS),
         ("remote-wall.js", assets::PAGE_WALL_JS),
         ("remote-cast.js", assets::PAGE_CAST_JS),
@@ -334,7 +338,7 @@ fn page_never_builds_markup_from_names() {
         }
     }
     // Nothing runs inline, so the page's scripts are only its external files.
-    assert_eq!(PAGE.matches("<script").count(), 15);
+    assert_eq!(PAGE.matches("<script").count(), 19);
     assert!(!PAGE.contains("<style") && !PAGE.contains(" style=\""));
 }
 

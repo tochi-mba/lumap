@@ -96,7 +96,11 @@ test('strict web hygiene: no inline JS/CSS, no HTML sinks, no en/em dashes', () 
     select(root, 'script').map(el => el.attrs.src),
     [
       '/remote.js',
+      '/remote-live.js',
+      '/remote-link.js',
+      '/remote-show.js',
       '/remote-companion.js',
+      '/remote-play.js',
       '/remote-pointer.js',
       '/remote-wall.js',
       '/remote-cast.js',
@@ -333,4 +337,76 @@ test('widget_deck inside bottom sheet sends widget_action slug and preset/volume
     '/api/wall/item/action',
     { kind: 'piece', id: 'clock', action: 'widget_action', widget_action: 'toggle_24h' },
   ]);
+});
+
+const wallItems = change => sampleRoomState().wall_items.map(i => (i.id === 'pin-keys' ? { ...i, ...change } : i));
+
+test('an open note keeps the words being typed when lumap says something else, and when the note is gone', async () => {
+  const h = loadWall();
+  await h.push('state', sampleRoomState());
+  h.page("window.lumapWallMenu.openById('pin-keys')");
+  const box = h.$('sheet-pin-text');
+  box.value = 'Grab keys and br';
+  fire(box, 'input');
+  await h.push('patch', { params: { '/show/master': 0.2 } });
+  assert.equal(box.value, 'Grab keys and br');
+  await h.push('patch', { set: { wall_items: wallItems({ pin_text: 'Grab the bag', label: 'Grab the bag' }) } });
+  assert.equal(box.value, 'Grab keys and br');
+  assert.match(h.$('sheet-pin-section').textContent, /changed somewhere else and now says "Grab the bag"/);
+
+  await h.push('patch', { set: { wall_items: wallItems({}).filter(i => i.id !== 'pin-keys') } });
+  assert.equal(h.$('item-sheet').hidden, false, 'the sheet does not shut on what was typed');
+  assert.equal(box.value, 'Grab keys and br');
+  assert.match(h.$('sheet-gone').textContent, /"Grab the bag" was removed somewhere else/);
+  h.tap(h.$('sheet-pin-save'));
+  await settle();
+  assert.equal(h.posts().at(-1)[0], '/api/pins');
+  assert.equal(h.posts().at(-1)[1].text, 'Grab keys and br');
+  assert.equal(h.posts().at(-1)[1].surface, 'wall');
+  assert.equal(h.$('item-sheet').hidden, true);
+
+  // Another note starts clean, with none of the first one's words.
+  await h.push('state', sampleRoomState());
+  h.page("window.lumapWallMenu.openById('pin-keys')");
+  assert.equal(box.value, 'Grab keys');
+  assert.equal(h.$('sheet-gone').hidden, true);
+});
+
+test('the volume in the sheet stays under the finger', async () => {
+  const h = loadWall();
+  await h.push('state', sampleRoomState());
+  h.page("window.lumapWallMenu.openById('clock')");
+  const vol = h.$('sheet-audio-vol');
+  vol.value = '0.2';
+  fire(vol, 'input');
+  await h.push('patch', { params: { '/show/master': 0.2 } });
+  assert.equal(vol.value, '0.2');
+  fire(vol, 'change');
+  await h.clock.advance(400);
+  assert.equal(vol.value, '0.7', 'let go, it shows what lumap says');
+});
+
+test('focus goes into the sheet, stays in it with Tab, and returns to the row', async () => {
+  const h = loadWall();
+  await h.push('state', sampleRoomState());
+  h.tap(h.tab('room'));
+  const row = h.$('wall-items-list').children[0].children[1];
+  row.focus();
+  await h.push('patch', { params: { '/show/master': 0.2 } });
+  assert.equal(h.document.activeElement, row, 'an update does not take the row away');
+  h.tap(row);
+  assert.equal(h.document.activeElement, h.$('item-sheet-title'));
+  assert.equal(h.all('main')[0].inert, true, 'the page behind is out of reach');
+  for (let i = 0; i < 40; i += 1) {
+    h.emitDocument('keydown', { key: 'Tab', shiftKey: i > 20 });
+    const at = h.document.activeElement;
+    assert.ok(h.$('item-sheet').contains(at) || at === h.$('blackout'), `Tab reached ${at.tagName}#${at.id}`);
+  }
+  const chip = h.$('sheet-move-chips').children[1];
+  chip.focus();
+  await h.push('patch', { params: { '/show/master': 0.3 } });
+  assert.equal(h.document.activeElement, chip);
+  h.tap(h.$('item-sheet-close'));
+  assert.equal(h.document.activeElement, row);
+  assert.equal(h.all('main')[0].inert, false);
 });

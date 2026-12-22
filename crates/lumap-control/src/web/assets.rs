@@ -6,6 +6,18 @@
 //! 2. In `static_asset(path)`, fall back to `assets::static_asset(path)` (or match
 //!    `"/remote-pointer.js"` and `"/remote-wall.js"` directly).
 
+/// How a live update meets a person's hands (fields, lists, sheets), served at `/remote-live.js`.
+pub const PAGE_LIVE_JS: &str = include_str!("../../assets/remote-live.js");
+
+/// The lock card, and what the page does while lumap is out of reach, served at `/remote-link.js`.
+pub const PAGE_LINK_JS: &str = include_str!("../../assets/remote-link.js");
+
+/// The Show tab's cue list, GO, Back and transport, served at `/remote-show.js`.
+pub const PAGE_SHOW_JS: &str = include_str!("../../assets/remote-show.js");
+
+/// The Game tab: Play, the seat, the drag pad and the crowd's card, served at `/remote-play.js`.
+pub const PAGE_PLAY_JS: &str = include_str!("../../assets/remote-play.js");
+
 /// Phone gyroscope / dark-room touchpad pointer script, served at `/remote-pointer.js`.
 pub const PAGE_POINTER_JS: &str = include_str!("../../assets/remote-pointer.js");
 
@@ -79,6 +91,10 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
     match path {
         "/dock" => Some(("text/html; charset=utf-8", super::dock::PAGE_DOCK_HTML)),
         "/remote-dock.js" => Some(("text/javascript; charset=utf-8", super::dock::PAGE_DOCK_JS)),
+        "/remote-live.js" => Some(("text/javascript; charset=utf-8", PAGE_LIVE_JS)),
+        "/remote-link.js" => Some(("text/javascript; charset=utf-8", PAGE_LINK_JS)),
+        "/remote-show.js" => Some(("text/javascript; charset=utf-8", PAGE_SHOW_JS)),
+        "/remote-play.js" => Some(("text/javascript; charset=utf-8", PAGE_PLAY_JS)),
         "/remote-pointer.js" => Some(("text/javascript; charset=utf-8", PAGE_POINTER_JS)),
         "/remote-wall.js" => Some(("text/javascript; charset=utf-8", PAGE_WALL_JS)),
         "/remote-cast.js" => Some(("text/javascript; charset=utf-8", PAGE_CAST_JS)),

@@ -4,6 +4,11 @@
 (function (root) {
   'use strict';
 
+  // remote-live.js leaves a list alone while it would look the same or has a finger on it.
+  const redraw = (host, looks, make) => (typeof globalThis.redrawList === 'function'
+    ? globalThis.redrawList(host, looks, make)
+    : host.replaceChildren(...make()));
+
   const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
   const MAX_VIDEO_BYTES = 250 * 1024 * 1024;
   const FLICK_DY_PX = -90;
@@ -325,8 +330,8 @@
     }
 
     function renderWalls() {
-      wallChips.replaceChildren();
-      getSurfaces().forEach(s => {
+      const surfaces = getSurfaces();
+      redraw(wallChips, JSON.stringify([selectedSurface, surfaces]), () => surfaces.map(s => {
         const chip = doc.createElement('button');
         chip.type = 'button';
         chip.className = 'chip';
@@ -337,8 +342,8 @@
           renderWalls();
           refreshWallLabel();
         });
-        wallChips.appendChild(chip);
-      });
+        return chip;
+      }));
       refreshWallLabel();
     }
 

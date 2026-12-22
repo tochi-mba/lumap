@@ -480,16 +480,19 @@
 
     function renderSurfaceChrome() {
       const list = currentSurfaces();
-      const optsNodes = list.map(s => {
-        const opt = doc.createElement('option');
-        opt.value = s.id;
-        opt.textContent = s.name || s.id;
-        return opt;
-      });
-      surfaceSelect.replaceChildren(...optsNodes);
+      const looks = JSON.stringify(list.map(s => [s.id, s.name]));
+      if (surfaceSelect.liveLooks !== looks) { // an open picker is not shut by every update
+        surfaceSelect.liveLooks = looks;
+        surfaceSelect.replaceChildren(...list.map(s => {
+          const opt = doc.createElement('option');
+          opt.value = s.id;
+          opt.textContent = s.name || s.id;
+          return opt;
+        }));
+      }
       const surf = currentSurface();
       selectedSurfaceId = surf ? surf.id : '';
-      surfaceSelect.value = selectedSurfaceId;
+      if (surfaceSelect.value !== selectedSurfaceId) surfaceSelect.value = selectedSurfaceId;
 
       const aspect = surf ? (Number(surf.aspect) || (16 / 9)) : (16 / 9);
       const rectW = canvas.parentNode?.getBoundingClientRect?.().width || 320;

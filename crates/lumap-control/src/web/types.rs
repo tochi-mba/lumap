@@ -43,6 +43,9 @@ pub struct RemoteState {
     /// runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transport: Option<RemoteTransport>,
+    /// Which cues GO and Back fade to and whether anything runs, so a page never guesses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub go: Option<RemoteGo>,
     /// Live AI Companion snapshot (`lumap.companion.v1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion: Option<serde_json::Value>,
@@ -148,6 +151,21 @@ pub struct RemoteTransport {
     /// How long the show lasts, when it ends by itself (the bar's end).
     #[serde(default)]
     pub length: Option<f64>,
+}
+
+/// What GO, Back and Stop would do now, as the desktop's own buttons see it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteGo {
+    /// The cue GO runs: the one a countdown waits for, else the next
+    /// ([`lumap_core::cues::CueRunner::next_stop`]); `None` after the last.
+    pub next: Option<usize>,
+    /// The cue Back fades to ([`lumap_core::cues::CueRunner::back_stop`]): the one before, or the
+    /// running one from its start. `None` when there is none.
+    pub back: Option<usize>,
+    /// Whether there is anything for Stop to stop: a show, a fade or the countdown.
+    pub running: bool,
+    /// Whole seconds left of the countdown before the show, which GO would skip.
+    pub countdown: Option<u32>,
 }
 
 /// An edge of the room as the phone remote's Room tab shows it.
@@ -341,6 +359,16 @@ pub enum RemoteCommand {
     Param(ParamPatch),
     /// GO a cue by id, or the next one when `None`.
     CueGo(Option<String>),
+    /// GO or Back as a phone's button named it: it runs only while that is still what it would
+    /// do, so a press on an old name runs nothing.
+    CueExpect {
+        /// Back instead of GO.
+        back: bool,
+        /// The id of the cue on the button.
+        expect: String,
+        /// Whether the button said that it skips the countdown.
+        skips: bool,
+    },
     /// Stop the running cue fade / self-running list.
     CueStop,
     /// A projector was bumped: light the dots, take the two photos and put the picture back
@@ -610,9 +638,33 @@ pub(in crate::web) struct ParamBody {
 }
 
 #[derive(Debug, Deserialize, Default)]
+#[serde(default)]
 pub(in crate::web) struct CueBody {
-    #[serde(default)]
     pub(in crate::web) id: Option<String>,
+    /// The cue the button named ([`RemoteCommand::CueExpect`]); left out by an older page.
+    pub(in crate::web) expect: Option<String>,
+    pub(in crate::web) skips: bool,
+}
+
+impl CueBody {
+    /// GO: a cue by id, the one the button named, or whatever is next.
+    pub(in crate::web) fn go(self) -> RemoteCommand {
+        match (self.id, self.expect) {
+            (None, Some(expect)) => RemoteCommand::CueExpect {
+                back: false,
+                expect,
+                skips: self.skips,
+            },
+            (id, _) => RemoteCommand::CueGo(id),
+        }
+    }
+}
+
+/// The body of `POST /api/cue/back`, which always names its cue: a script that does not care
+/// which one it is sets `/cue/back`.
+#[derive(Debug, Deserialize)]
+pub(in crate::web) struct BackBody {
+    pub(in crate::web) expect: String,
 }
 
 #[derive(Debug, Deserialize, Default)]

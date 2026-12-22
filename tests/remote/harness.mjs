@@ -1,7 +1,7 @@
 // The phone remote's page, driven without a browser: what the tests beside this file stand on.
 //
-// remote.html is parsed into a small fake DOM, then remote.js, remote-companion.js and
-// remote-ask.js run in it in the order the page loads them. A fake clock, a fake event stream and a fake fetch stand in
+// remote.html is parsed into a small fake DOM, then the scripts of PAGE_SCRIPTS (the page's own;
+// the panels it mounts have tests of their own) run in it in the order the page loads them. A fake clock, a fake event stream and a fake fetch stand in
 // for time and for lumap, so every test is exact and none waits.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,6 +14,11 @@ const asset = name => fs.readFileSync(
 );
 export const HTML = asset('remote.html');
 export const CSS = asset('remote.css');
+// `load({ panels: ['remote-pocket.js'] })` runs those panels too.
+export const PAGE_SCRIPTS = [
+  'remote.js', 'remote-live.js', 'remote-link.js', 'remote-show.js', 'remote-companion.js',
+  'remote-play.js', 'remote-ask.js',
+];
 export const JS = asset('remote.js');
 export const COMPANION_JS = asset('remote-companion.js');
 export const ASK_JS = asset('remote-ask.js');
@@ -110,12 +115,20 @@ class El {
     const siblings = this.parentNode.children;
     siblings.splice(siblings.indexOf(this), 1);
     this.parentNode = null;
+    El.dropFocus();
   }
 
   replaceChildren(...nodes) {
     this.children.forEach(child => { child.parentNode = null; });
     this.children = [];
     this.append(...nodes);
+    El.dropFocus();
+  }
+
+  // An element taken off the page (or moved on it) loses the focus it had, as in a browser.
+  static dropFocus() {
+    const page = El.page;
+    if (page && page.activeElement !== page.body && !page.activeElement.isConnected) page.activeElement = page.body;
   }
 
   setAttribute(name, value) {
@@ -135,6 +148,44 @@ class El {
 
   removeAttribute(name) {
     delete this.attrs[name];
+  }
+
+  contains(other) {
+    for (let node = other; node; node = node.parentNode) if (node === this) return true;
+    return false;
+  }
+
+  // As the browser does it: leaving one element, then arriving at the next.
+  focus() {
+    const page = El.page;
+    if (!page || !this.isConnected || this.disabled || page.activeElement === this) return;
+    page.activeElement.blur();
+    page.activeElement = this;
+    fire(this, 'focus');
+  }
+
+  blur() {
+    if (!El.page || El.page.activeElement !== this || this.tagName === 'BODY') return;
+    El.page.activeElement = El.page.body;
+    fire(this, 'blur');
+  }
+
+  // `a, b`, each a tag, `[attribute]`, `.class` or `#id`.
+  querySelectorAll(list) {
+    const parts = list.split(',').map(part => matcher(part.trim()));
+    return descendants(this).filter(el => parts.some(match => match(el)));
+  }
+
+  querySelector(list) {
+    return this.querySelectorAll(list)[0] || null;
+  }
+
+  closest(list) {
+    const parts = list.split(',').map(part => matcher(part.trim()));
+    for (let node = this; node && node.tagName !== '#DOCUMENT'; node = node.parentNode) {
+      if (parts.some(match => match(node))) return node;
+    }
+    return null;
   }
 
   addEventListener(type, listener) {
@@ -192,6 +243,7 @@ function matcher(part) {
   if (part.startsWith('#')) return el => el.id === part.slice(1);
   if (part.startsWith('.')) return el => el.classList.contains(part.slice(1));
   const attribute = /^\[([a-z-]+)\]$/.exec(part);
+  if (attribute && attribute[1] === 'hidden') return el => el.hidden; // as the page has it now
   if (attribute) return el => Object.hasOwn(el.attrs, attribute[1]);
   if (/^[a-z0-9]+$/.test(part)) return el => el.tagName === part.toUpperCase();
   throw new Error(`the fake DOM cannot match "${part}"`);
@@ -230,6 +282,7 @@ export async function settle() {
 function makeClock() {
   let now = 1_700_000_000_000;
   let nextId = 1;
+  let set = 0;
   const timers = new Map();
   const add = (fn, ms, every) => {
     const id = nextId;
@@ -239,6 +292,9 @@ function makeClock() {
   };
   return {
     now: () => now,
+    // What the phone's own clock says, which a network may put forward or back (`setClock`).
+    date: () => now + set,
+    setClock: ms => { set = ms; },
     pending: () => timers.size,
     setTimeout: (fn, ms) => add(fn, ms, 0),
     setInterval: (fn, ms) => add(fn, ms, Math.max(1, Number(ms) || 1)),
@@ -343,7 +399,8 @@ export function load(options = {}) {
     const arr = map.get(type);
     if (arr) map.set(type, arr.filter(fn => fn !== listener));
   };
-  const emit = map => type => (map.get(type) || []).slice().forEach(listener => listener({ type }));
+  const emit = map => (type, extra = {}) => (map.get(type) || []).slice()
+    .forEach(listener => listener({ type, preventDefault() {}, ...extra }));
 
   class FakeStream {
     constructor(url) {
@@ -415,10 +472,17 @@ export function load(options = {}) {
       method: init.method || 'GET',
       body: init.body ? JSON.parse(init.body) : null,
       contentType: init.headers ? init.headers['content-type'] : undefined,
+      get dropped() { return !!(init.signal && init.signal.aborted); },
     });
     if (net.down) throw new TypeError('Failed to fetch');
     const reply = net.replies.get(url)
       || { status: 200, body: url === '/api/state' ? net.state : { ok: true } };
+    // `hangs`: nothing answers, until the page gives it up.
+    if (reply.hangs) {
+      await new Promise((_, reject) => {
+        if (init.signal) init.signal.addEventListener('abort', () => reject(new Error('AbortError')));
+      });
+    }
     return {
       ok: reply.status >= 200 && reply.status < 300,
       status: reply.status,
@@ -450,11 +514,13 @@ export function load(options = {}) {
   const document = {
     hidden: false,
     body,
+    activeElement: body,
     getElementById: id => descendants(root).find(el => el.id === id) || null,
     querySelectorAll: selector => select(root, selector),
     createElement: tag => (tag === 'video' ? new FakeVideo() : new El(tag)),
     addEventListener: listen(heard.document),
   };
+  El.page = document;
   const navigator = { language: 'en-GB' };
   if (options.vibrate) {
     navigator.vibrate = pattern => {
@@ -511,14 +577,19 @@ export function load(options = {}) {
     clearTimeout: clock.clear,
     setInterval: clock.setInterval,
     clearInterval: clock.clear,
-    Date: { now: clock.now },
+    Date: { now: clock.date },
+    performance: { now: clock.now },
+    AbortController,
   };
   if (options.eventSource !== false) sandbox.EventSource = FakeStream;
   if (options.sensor) sandbox.AmbientLightSensor = FakeSensor;
+  // The panels hang their names on `window`, which in a browser is the page itself.
+  if (options.panels) {
+    Object.assign(sandbox, windowObject);
+    sandbox.window = sandbox;
+  }
   const context = vm.createContext(sandbox);
-  vm.runInContext(JS, context, { filename: 'remote.js' });
-  vm.runInContext(COMPANION_JS, context, { filename: 'remote-companion.js' });
-  vm.runInContext(ASK_JS, context, { filename: 'remote-ask.js' });
+  [...(options.panels || []), ...PAGE_SCRIPTS].forEach(name => vm.runInContext(asset(name), context, { filename: name }));
 
   const $ = id => {
     const el = document.getElementById(id);

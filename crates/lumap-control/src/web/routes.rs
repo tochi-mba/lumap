@@ -11,8 +11,8 @@ use super::types::{
 };
 use super::wire::wire_state_for_seat;
 use super::{
-    static_asset, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody, RemoteCommand,
-    RemoteState, RoomEdgeBody, StylePackBody, FORBIDDEN,
+    static_asset, BackBody, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody,
+    RemoteCommand, RemoteState, RoomEdgeBody, StylePackBody, FORBIDDEN,
 };
 use lumap_core::params::{ParamAddress, ParamPatch};
 /// Combined single-parse HTTP outcome and produced commands for a Phone Remote request.
@@ -195,7 +195,7 @@ fn parse_routes(
         ("POST", "/api/cue/go") => {
             match serde_json::from_str::<CueBody>(if body.trim().is_empty() { "{}" } else { body })
             {
-                Ok(b) => ok(vec![RemoteCommand::CueGo(b.id)]),
+                Ok(b) => ok(vec![b.go()]),
                 Err(e) => reply(
                     400,
                     "application/json",
@@ -203,6 +203,18 @@ fn parse_routes(
                 ),
             }
         }
+        ("POST", "/api/cue/back") => match serde_json::from_str::<BackBody>(body) {
+            Ok(b) => ok(vec![RemoteCommand::CueExpect {
+                back: true,
+                expect: b.expect,
+                skips: false,
+            }]),
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
         ("POST", "/api/cue/stop") => ok(vec![RemoteCommand::CueStop]),
         ("POST", "/api/put-back") => ok(vec![RemoteCommand::PutBack]),
         ("POST", "/remote/assistant/stop") => ok(vec![RemoteCommand::AssistantStop]),
@@ -577,6 +589,7 @@ pub fn extract_action_id(path: &str, body: &str, header_id: Option<&str>) -> Opt
     if matches!(
         path,
         "/api/cue/go"
+            | "/api/cue/back"
             | "/api/room/edge"
             | "/remote/assistant/approve"
             | "/api/pins/dismiss"
@@ -634,6 +647,7 @@ pub(super) fn post_body_limit(path: &str) -> usize {
     match path {
         "/api/pair" | "/api/phones/invite/redeem" | "/api/phones/pending" => 1024,
         "/api/cue/go"
+        | "/api/cue/back"
         | "/api/cue/stop"
         | "/api/put-back"
         | "/api/param"

@@ -19,7 +19,7 @@ use lumap_control::web::soundboard::{
     RemoteSoundLoop, RemoteSoundPaletteItem, RemoteSoundboardState, RemoteSpeakerCapability,
     ShortcutRouteAction, SoundboardCommand,
 };
-use lumap_control::web::{RemoteCommand, RemoteState};
+use lumap_control::web::{RemoteCommand, RemoteGo, RemoteState};
 use lumap_core::bedside_dock::PathLightConfig;
 use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::params::ParamValue;
@@ -79,6 +79,11 @@ impl Editor {
         now: f64,
     ) -> Result<bool, String> {
         let res = match command {
+            RemoteCommand::CueExpect {
+                back,
+                expect,
+                skips,
+            } => self.run_expected_cue(back, &expect, skips, now),
             RemoteCommand::Dock(act) => Ok(self.run_dock_command(act, now)),
             RemoteCommand::RoomPalette(pal) => {
                 let outcome = self.apply_room_palette(&RoomPaletteApply {
@@ -281,6 +286,14 @@ impl Editor {
                 at_secs: n.at_secs,
             })
             .collect();
+        state.go = Some(RemoteGo {
+            next: self.next_go(),
+            back: self.cues.back_stop(&self.project.cues, now),
+            running: state.transport.is_some()
+                || self.cues.fade.is_some()
+                || self.countdown.is_some(),
+            countdown: self.countdown_seconds(now),
+        });
         state.seat_map = self.phone_seat_map();
         if let Some(g) = state.game.as_mut() {
             g.pad_kind = self.active_pad_kind();

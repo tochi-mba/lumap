@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/remote.css">
 </head>
 <body data-tab="show">
-<div id="net-banner" class="net-banner" role="status" hidden>Reconnecting...</div>
+<div id="net-banner" class="net-banner" role="status" hidden><span id="net-text">Reconnecting...</span> <span id="net-for" aria-hidden="true"></span></div>
 
 <header class="topbar">
   <div class="brand">
@@ -29,17 +29,9 @@
   </div>
   <button id="record" data-roles="full show">Record</button>
 </header>
-<p id="wall-line" class="wall-line" role="status" hidden></p>
 
-<section id="pin-overlay" class="card pin-card" data-terms="PIN|phone remote" hidden>
-  <h2>Enter pairing PIN</h2>
-  <p class="empty">Type the 6-digit PIN shown under Phone remote in lumap (or scan the QR code).</p>
-  <div class="row">
-    <input type="password" id="pin-input" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" aria-label="Pairing PIN">
-    <button id="pin-submit" class="primary">Pair</button>
-  </div>
-  <div id="pin-error" class="empty"></div>
-</section>
+<div id="app">
+<p id="wall-line" class="wall-line" role="status" hidden></p>
 
 <nav class="tabs" id="tabs" role="tablist">
   <button class="tab active" data-tab="show" role="tab" aria-selected="true"><span>Show</span></button>
@@ -67,18 +59,20 @@
     </div>
     <div class="card" id="transport-card" data-roles="full show" hidden>
       <h2>Show position <span id="transport-time"></span></h2>
-      <div class="row">
+      <div id="transport-now">Nothing is running.</div>
+      <div class="row" id="transport-row">
         <label for="transport-position">Position</label>
         <input type="range" id="transport-position" min="0" max="1" step="1" value="0">
         <span id="transport-length" class="pct"></span>
       </div>
       <div class="chips">
         <button id="transport-pause" class="chip">Pause show</button>
+        <button id="stop-show" class="chip hold" data-roles="full show"><span>Hold to stop show</span></button>
       </div>
     </div>
     <div class="card" data-terms="cue|GO|GO guard">
       <h2>Cues <span id="cue-count"></span></h2>
-      <div id="cues"></div>
+      <div id="cues" class="cue-list"></div>
       <div id="cues-empty" class="empty">No cues stored in this show yet.</div>
     </div>
     <div class="card">
@@ -346,6 +340,17 @@
       <h2 id="game-title">Game pad</h2>
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
       <div id="game-wifi-hint" class="notice" hidden></div>
+      <div id="game-band" class="seat-band" hidden>
+        <div>
+          <strong id="game-seat"></strong>
+          <small id="game-seat-more" class="muted"></small>
+        </div>
+        <button id="game-leave" class="chip">Leave game</button>
+      </div>
+      <div id="game-note" class="seat-note" role="status"></div>
+      <div id="game-drag" class="drag-pad" role="img" aria-labelledby="game-drag-says" hidden>
+        <span id="game-drag-says">Drag here to steer</span>
+      </div>
       <div id="game-private-hand" class="card" hidden></div>
       <div id="game-crowd-pad" hidden></div>
       <div id="game-difficulty-row" hidden>
@@ -356,12 +361,12 @@
           <button class="chip" data-difficulty="arcade" aria-pressed="false">Arcade</button>
         </div>
       </div>
-      <div class="row">
+      <div class="row" id="game-across">
         <label for="game-pad">Across</label>
         <input type="range" id="game-pad" min="0" max="1" step="0.01" value="0.5">
       </div>
       <div id="game-height" hidden>
-        <div class="row">
+        <div class="row" id="game-up-row">
           <label for="game-pad-y">Up and down</label>
           <input type="range" id="game-pad-y" min="0" max="1" step="0.01" value="0.2">
         </div>
@@ -424,6 +429,7 @@
     </div>
     <button id="item-sheet-close" class="chip sheet-close" aria-label="Close item menu">Close</button>
   </div>
+  <div id="sheet-gone" class="notice warn" role="status" hidden></div>
   <div id="sheet-move-section" class="sheet-section">
     <h3>Move to wall</h3>
     <div id="sheet-move-chips" class="chips scroll-x"></div>
@@ -473,7 +479,7 @@
       <input type="text" id="sheet-pin-text" maxlength="160" placeholder="Note text..." aria-label="Memory note text">
       <button id="sheet-pin-save" class="chip primary">Save</button>
     </div>
-    <div class="row">
+    <div class="row" id="sheet-pin-zone-row">
       <label for="sheet-pin-zone">Wake zone</label>
       <select id="sheet-pin-zone" aria-label="Wake zone">
         <option value="">Always awake</option>
@@ -491,13 +497,11 @@
   <div id="sheet-special-actions" class="sheet-section chips" hidden></div>
 </div>
 
-<div id="toasts" class="toasts" aria-live="assertive"></div>
-
 <footer class="thumbbar" id="thumbbar">
   <div class="thumb-set" data-for="show">
-    <button id="go" class="primary" data-roles="full show">GO</button>
+    <button id="cue-back" data-roles="full show"><span class="tap-word">Back</span><small id="back-to" class="tap-more"></small></button>
+    <button id="go" class="primary" data-roles="full show"><span class="tap-word">GO</span><small id="go-next" class="tap-more"></small></button>
     <button id="thumb-pause" data-roles="full show">Pause show</button>
-    <button id="stop-show" class="hold" data-roles="full show"><span>Hold to stop show</span></button>
   </div>
   <div class="thumb-set" data-for="room" hidden>
     <button id="ambient" data-roles="full room" hidden>Show ambient</button>
@@ -508,6 +512,7 @@
     <button id="companion-card-clear" data-roles="full room">Clear card</button>
   </div>
   <div class="thumb-set" data-for="game" hidden>
+    <button id="game-play" class="primary" hidden>Play</button>
     <button id="game-left">Left</button>
     <button id="game-launch" class="lit">Launch</button>
     <button id="game-right">Right</button>
@@ -520,9 +525,27 @@
     <span id="blackout-label">Hold to Blackout</span>
   </button>
 </footer>
+</div>
+
+<section id="pin-overlay" class="card pin-card" data-terms="PIN|phone remote" aria-labelledby="lock-title" hidden>
+  <h2 id="lock-title">Enter the pairing PIN</h2>
+  <p id="lock-why" class="lock-why">Type the 6-digit PIN shown under Phone remote in lumap, or scan its code again.</p>
+  <div class="row" id="pin-row">
+    <input type="password" id="pin-input" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" aria-label="Pairing PIN">
+    <button id="pin-submit" class="primary">Pair</button>
+  </div>
+  <button id="lock-retry" class="primary wide" hidden>Try again</button>
+  <div id="pin-error" class="lock-why" role="status"></div>
+</section>
+
+<div id="toasts" class="toasts" aria-live="assertive"></div>
 
 <script src="/remote.js"></script>
+<script src="/remote-live.js"></script>
+<script src="/remote-link.js"></script>
+<script src="/remote-show.js"></script>
 <script src="/remote-companion.js"></script>
+<script src="/remote-play.js"></script>
 <script src="/remote-pointer.js"></script>
 <script src="/remote-wall.js"></script>
 <script src="/remote-cast.js"></script>

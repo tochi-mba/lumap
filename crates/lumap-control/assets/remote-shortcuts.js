@@ -3,6 +3,11 @@
 (function (root) {
   'use strict';
 
+  // remote-live.js leaves a list alone while it would look the same or has a finger on it.
+  const redraw = (host, looks, make) => (typeof globalThis.redrawList === 'function'
+    ? globalThis.redrawList(host, looks, make)
+    : host.replaceChildren(...make()));
+
   function supportsWebNfc(win, nav) {
     const w = win || (typeof window !== 'undefined' ? window : globalThis);
     const secure = w && w.isSecureContext !== false;
@@ -172,12 +177,15 @@
 
     function renderActions() {
       const opts = defaultActionOptions(getState);
-      actionSelect.replaceChildren(...opts.map((opt, idx) => {
+      // The choice survives an update: the list is built again only when it is another list.
+      const chosen = actionSelect.value;
+      redraw(actionSelect, JSON.stringify(opts), () => opts.map((opt, idx) => {
         const el = doc.createElement('option');
         el.value = String(idx);
         el.textContent = opt.label;
         return el;
       }));
+      if (chosen && Number(chosen) < opts.length) actionSelect.value = chosen;
     }
 
     function renderList() {
@@ -186,12 +194,12 @@
         const empty = doc.createElement('div');
         empty.className = 'empty';
         empty.textContent = 'No shortcuts created yet.';
-        listHost.replaceChildren(empty);
+        redraw(listHost, 'none', () => [empty]);
         return;
       }
 
       const origin = getOrigin();
-      listHost.replaceChildren(...items.map(sc => {
+      redraw(listHost, JSON.stringify([origin, items]), () => items.map(sc => {
         const row = doc.createElement('div');
         row.className = 'shortcut-row';
         row.dataset.shortcutId = sc.id;

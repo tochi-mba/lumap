@@ -133,6 +133,7 @@ function createCrowdHarness(options = {}) {
     clearTimeout: clearTimeoutFn,
     now: () => now,
     party: options.party,
+    ask: options.ask,
   });
 
   return {
@@ -249,6 +250,85 @@ test('giant heart cheer button enforces 1 cheer per second and Watch toggle post
   const c3 = await h.pad.cheer();
   assert.equal(c3.ok, true);
   assert.equal(h.requests.filter(r => r.url === '/api/game/crowd/cheer').length, 2);
+});
+
+const round = (id, over = {}) => ({
+  round_id: id, prompt: 'Next surge', votes: [0, 0], share_first: 0.5, seconds_left: 9, watching: true,
+  choices: [{ id: 'a', label: 'Fast' }, { id: 'b', label: 'Slow' }], overflowed_to_crowd: false, ...over,
+});
+const byClass = (h, name) => walk(h.container).filter(n => n.className.split(' ').includes(name));
+const tick = () => new Promise(r => setImmediate(r));
+
+test('a refused vote is taken back with the reason, and can be cast again', async () => {
+  const answers = [{ ok: false, error: 'Crowd voting is full right now.' }, { ok: true, error: '' }];
+  const h = createCrowdHarness({ ask: async () => answers.shift() });
+  h.pad.render(h.container, round(1), { doc: h.document });
+  const [fast, slow] = byClass(h, 'crowd-choice-btn');
+  fast.click();
+  assert.equal(fast.getAttribute('aria-pressed'), 'true');
+  await tick();
+  assert.equal(fast.getAttribute('aria-pressed'), 'false', 'lumap did not count it');
+  assert.equal(fast.disabled, false);
+  assert.equal(byClass(h, 'crowd-note')[0].textContent, 'Your vote did not count. Crowd voting is full right now.');
+  slow.click();
+  await tick();
+  assert.equal(slow.getAttribute('aria-pressed'), 'true');
+  assert.equal(byClass(h, 'crowd-note')[0].textContent, 'lumap has your vote.');
+});
+
+test('a slow vote says it may not count, and one from an ended round changes nothing in the next', async () => {
+  let answer;
+  let wait;
+  const h = createCrowdHarness({
+    ask: (_url, _body, onWait) => {
+      wait = onWait;
+      return new Promise(settle => { answer = settle; });
+    },
+  });
+  h.pad.render(h.container, round(1), { doc: h.document });
+  byClass(h, 'crowd-choice-btn')[0].click();
+  await tick();
+  wait();
+  assert.match(byClass(h, 'crowd-note')[0].textContent, /has not answered yet/);
+  h.pad.render(h.container, round(2), { doc: h.document });
+  answer({ ok: false, error: 'That voting round already ended.' });
+  await tick();
+  assert.equal(byClass(h, 'crowd-note')[0].textContent, '');
+  assert.equal(byClass(h, 'crowd-choice-btn')[0].disabled, false);
+});
+
+test('a vote lumap already has is not offered again', async () => {
+  const h = createCrowdHarness({ ask: async () => ({ ok: false, error: 'You already voted in this round.' }) });
+  h.pad.render(h.container, round(1), { doc: h.document });
+  byClass(h, 'crowd-choice-btn')[0].click();
+  await tick();
+  assert.equal(byClass(h, 'crowd-choice-btn')[1].disabled, true);
+  assert.match(byClass(h, 'crowd-note')[0].textContent, /already has a vote/);
+});
+
+test('the countdown runs in the same card, outside what a screen reader is read', () => {
+  const h = createCrowdHarness();
+  h.pad.render(h.container, round(1), { doc: h.document });
+  const [button] = byClass(h, 'crowd-choice-btn');
+  assert.equal(byClass(h, 'crowd-countdown')[0].textContent, '9 s left');
+  h.pad.render(h.container, round(1, { seconds_left: 8, votes: [2, 1] }), { doc: h.document });
+  assert.equal(byClass(h, 'crowd-countdown')[0].textContent, '8 s left');
+  assert.equal(byClass(h, 'crowd-countdown')[0].getAttribute('aria-live'), null);
+  assert.equal(byClass(h, 'crowd-prompt')[0].textContent, 'Next surge');
+  assert.equal(byClass(h, 'crowd-choice-btn')[0], button, 'a finger on it is still on it');
+  assert.ok(button.textContent.includes('2 votes'));
+});
+
+test('every class the card is made of has its styles', () => {
+  const h = createCrowdHarness();
+  h.pad.render(h.container, round(1), { doc: h.document });
+  const css = fs.readFileSync(
+    fileURLToPath(new URL('../../crates/lumap-control/assets/remote.css', import.meta.url)), 'utf8',
+  );
+  for (const name of ['crowd-header', 'crowd-prompt', 'crowd-countdown', 'crowd-choice-btn', 'crowd-count']) {
+    assert.ok(byClass(h, name).length > 0, `the card has no .${name}`);
+    assert.ok(css.includes(`.${name} {`) || css.includes(`.${name},`), `no style for .${name}`);
+  }
 });
 
 test('overflowed phone shows seats full crowd state and tie/0-vote text is clear', () => {

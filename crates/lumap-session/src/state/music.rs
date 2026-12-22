@@ -9,7 +9,7 @@ use super::new_show::NewShow;
 use super::Editor;
 use lumap_core::autoshow::{self, Score};
 use lumap_core::cues::{part_of, run_seconds, start_times, CueRunner};
-use lumap_core::params::{ParamAddress, ParamPatch};
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::soundtrack::clock;
 use std::path::PathBuf;
 
@@ -166,6 +166,76 @@ impl Editor {
         }
         self.status = "Back: already at the first cue".into();
         false
+    }
+
+    /// The cue GO runs now: the one a countdown waits for, else the next.
+    #[must_use]
+    pub fn next_go(&self) -> Option<usize> {
+        let waits_for = self.countdown.as_ref().map(|cd| cd.target_cue);
+        waits_for
+            .or_else(|| self.cues.next_stop(&self.project.cues))
+            .filter(|i| *i < self.project.cues.len())
+    }
+
+    /// Whole seconds left of a running countdown, as the desktop's GO counts them.
+    #[must_use]
+    pub fn countdown_seconds(&self, now: f64) -> Option<u32> {
+        let (left, ..) = self.countdown_remaining(now)?;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        Some(left.ceil().clamp(1.0, 3600.0) as u32)
+    }
+
+    /// Runs GO or Back for a phone whose button named the cue `expect`. When it would run
+    /// another cue by now, or `skips` a countdown the button did not tell of (or the other way
+    /// round), nothing changes and the refusal says what the button does now.
+    pub(super) fn run_expected_cue(
+        &mut self,
+        back: bool,
+        expect: &str,
+        skips: bool,
+        now: f64,
+    ) -> Result<bool, String> {
+        use lumap_core::command::{Actor, Command, CommandEnvelope};
+        let word = if back { "Back" } else { "GO" };
+        let runs = if back {
+            self.cues.back_stop(&self.project.cues, now)
+        } else {
+            self.next_go()
+        };
+        let Some(cue) = runs.and_then(|i| self.project.cues.get(i)) else {
+            return Err(if back {
+                "Back did nothing: there is no cue before this one now.".into()
+            } else {
+                "GO did nothing: the last cue has already gone.".into()
+            });
+        };
+        let name = if cue.name.trim().is_empty() {
+            &cue.id
+        } else {
+            &cue.name
+        };
+        if cue.id != expect {
+            return Err(format!(
+                "{word} did nothing: it would now run {name}. Press {word} again if you want that."
+            ));
+        }
+        if !back && self.countdown.is_some() != skips {
+            return Err(if skips {
+                format!("GO did nothing: the countdown is over. Press GO again to run {name}.")
+            } else {
+                format!("The countdown to {name} is already running. Press GO again to skip it.")
+            });
+        }
+        let command = if back {
+            Command::SetParam {
+                address: "/cue/back".into(),
+                value: ParamValue::Bool(true),
+            }
+        } else {
+            Command::GoCue { id: None }
+        };
+        self.dispatch(CommandEnvelope::new(Actor::PhoneRemote, command), now)
+            .map(|o| o.changed)
     }
 
     fn go_or_count(&mut self, index: Option<usize>, now: f64) -> bool {

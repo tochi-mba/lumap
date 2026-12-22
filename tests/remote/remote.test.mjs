@@ -42,7 +42,11 @@ test('the page is five tabs, a thumb bar for each, and no inline code', () => {
     select(root, 'script').map(el => el.attrs.src),
     [
       '/remote.js',
+      '/remote-live.js',
+      '/remote-link.js',
+      '/remote-show.js',
       '/remote-companion.js',
+      '/remote-play.js',
       '/remote-pointer.js',
       '/remote-wall.js',
       '/remote-cast.js',
@@ -155,7 +159,7 @@ test('a lost link shows a slim banner, waits longer each time, and comes back', 
     await settle();
     assert.equal(h.stream.closed, true);
     assert.equal(h.$('net-banner').hidden, false);
-    assert.equal(h.$('net-banner').textContent, 'Reconnecting...');
+    assert.match(h.$('net-banner').textContent, /^Reconnecting\.\.\./);
     assert.equal(h.$('status').textContent, 'offline');
     let waited = 0;
     while (h.streams.length === open) {
@@ -348,6 +352,8 @@ test('taps go to lumap as the requests it expects', async () => {
   const h = load();
   await h.push('state', showState());
   h.tap(h.$('cues').children[1].children[1]);
+  await settle();
+  await h.clock.advance(400);
   h.tap(h.$('go'));
   h.tap(h.$('thumb-pause'));
   h.tap(h.$('surfaces').children[0].children[0]);
@@ -413,6 +419,17 @@ test('the thumb bar holds what the open tab needs, and blackout wherever a show 
     assert.equal(h.tab(tab).attrs['aria-selected'], 'true');
     assert.equal(h.$('blackout').hidden, tab === 'game', 'a game is played with both thumbs');
   });
+
+  // But whoever finds the wall black can end it from any tab, the game's too.
+  await h.push('patch', { params: { '/show/blackout': true } });
+  TABS.forEach(tab => {
+    h.tap(h.tab(tab));
+    assert.equal(h.$('blackout').hidden, false, `no release on ${tab}`);
+  });
+  h.tap(h.tab('game'));
+  fire(h.$('blackout'), 'pointerdown');
+  await h.clock.advance(600);
+  assert.deepEqual(tapless(h.posts()), [['/api/param', { address: '/show/blackout', value: false }]]);
 });
 
 test('Blackout has to be held', async () => {

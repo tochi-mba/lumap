@@ -372,3 +372,159 @@ fn a_guests_flood_of_joins_stops_at_the_crowd_cap_and_the_owner_still_joins() {
     assert!(e.is_phone_host("owner", true));
     assert_eq!(e.phone_crowd_count(), MAX_CROWD);
 }
+
+#[test]
+fn a_phone_that_presses_leave_game_gives_its_seat_back_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = editor(&dir, GameKind::RoomBreaker);
+    e.start_ephemeral_remote();
+    let url = e.remote_role_url(RemoteRole::Game).unwrap();
+    let game = url.split("token=").nth(1).unwrap()[..32].to_string();
+    let player = seat_cookie(&remote_post(&e, "/api/game/join", &game));
+    e.poll_remote(1.0);
+    assert_eq!(e.phone_seat_map().len(), 1);
+
+    // Another phone watching, and the player stopping to watch, take nobody's seat.
+    let watch = r#"{"watch":true}"#;
+    let path = "/api/game/crowd/watch";
+    assert_eq!(status(&post_as(&e, path, &game, "", watch)), 200);
+    e.poll_remote(1.1);
+    assert_eq!(e.phone_seat_map().len(), 1);
+    let off = post_as(&e, path, &game, &player, r#"{"watch":false}"#);
+    assert_eq!(status(&off), 200);
+    e.poll_remote(1.2);
+    assert_eq!(e.phone_seat_map().len(), 1);
+
+    // Leave game: no 20 s, the next phone that joins has the seat.
+    let left = post_as(&e, path, &game, &player, watch);
+    assert_eq!(status(&left), 200);
+    e.poll_remote(1.3);
+    assert!(e.phone_seat_map().is_empty());
+    remote_post(&e, "/api/game/join", &game);
+    e.poll_remote(1.4);
+    assert_eq!(e.phone_seat_map().len(), 1);
+    assert_eq!(e.phone_crowd_count(), 0);
+}
+
+#[test]
+fn a_phone_that_never_played_can_watch_and_is_then_known_to_the_crowds_vote() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = editor(&dir, GameKind::LightChase);
+    e.start_ephemeral_remote();
+    let url = e.remote_role_url(RemoteRole::Guest).unwrap();
+    let guest = url.split("token=").nth(1).unwrap()[..32].to_string();
+    let vote = r#"{"round_id":1,"choice":0}"#;
+    let path = "/api/game/crowd/vote";
+    // With no code lumap cannot tell one voter from another.
+    assert_eq!(status(&post_as(&e, path, &guest, "", vote)), 400);
+    let resp = post_as(&e, "/api/game/crowd/watch", &guest, "", r#"{"watch":true}"#);
+    assert_eq!(status(&resp), 200, "{resp}");
+    let cookie = seat_cookie(&resp);
+    assert_eq!(status(&post_as(&e, path, &guest, &cookie, vote)), 200);
+    e.poll_remote(1.0);
+    assert!(e.phone_seat_map().is_empty(), "watching takes no seat");
+}
+
+#[test]
+fn the_owners_phone_restarts_the_game_without_taking_a_seat() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = editor(&dir, GameKind::LightChase);
+    let restart = PhoneGamePacket {
+        restart: true,
+        ..Default::default()
+    };
+    let t0 = Instant::now();
+    assert_eq!(
+        e.apply_phone_seat_input("owner", true, restart, t0, 1.0),
+        Ok(true)
+    );
+    assert!(e.phone_seat_map().is_empty());
+    // A guest still cannot.
+    join(&mut e, "host", false);
+    assert!(e
+        .apply_phone_seat_input("guest", false, restart, t0, 1.0)
+        .is_err());
+}
+
+#[test]
+fn between_rounds_quiet_phones_keep_their_seats_and_the_next_round_waits_for_them_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = editor(&dir, GameKind::PaintTheRoom);
+    join(&mut e, "player", false);
+    let beat = PhoneGamePacket {
+        heartbeat: true,
+        ..Default::default()
+    };
+    let launch = ArcadeInput {
+        launch: true,
+        ..Default::default()
+    };
+    // Play the timed round to its end, the phone sending all the while.
+    let mut t = Instant::now();
+    for i in 0..4000 {
+        t += Duration::from_millis(50);
+        e.apply_phone_seat_input("player", false, beat, t, 1.0)
+            .unwrap();
+        let input = if i == 0 {
+            launch
+        } else {
+            ArcadeInput::default()
+        };
+        e.tick_builtin_game(t, input);
+        if e.builtin_game_hud().unwrap().game_over {
+            break;
+        }
+    }
+    assert!(
+        e.builtin_game_hud().unwrap().game_over,
+        "a timed round ends"
+    );
+
+    // The phone stops sending when the round is over: nobody is waited for or put out.
+    for _ in 0..3 {
+        t += Duration::from_secs(15);
+        assert!(e.check_phone_heartbeats(t).is_empty());
+        assert!(!e.game.paused);
+    }
+    assert_eq!(e.phone_seat_map().get("player"), Some(&1));
+
+    e.restart_builtin_game();
+    assert!(e
+        .check_phone_heartbeats(t + Duration::from_secs(2))
+        .is_empty());
+    assert_eq!(e.check_phone_heartbeats(t + Duration::from_secs(4)), [1]);
+}
+
+#[test]
+fn input_sent_before_leave_game_and_heard_after_it_takes_no_seat() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = editor(&dir, GameKind::RoomBreaker);
+    e.start_ephemeral_remote();
+    let url = e.remote_role_url(RemoteRole::Game).unwrap();
+    let game = url.split("token=").nth(1).unwrap()[..32].to_string();
+    let player = seat_cookie(&remote_post(&e, "/api/game/join", &game));
+    let send = |e: &mut Editor, path: &str, body: &str, now: f64| {
+        assert_eq!(status(&post_as(e, path, &game, &player, body)), 200);
+        e.poll_remote(now);
+    };
+    let input = "/api/game/input";
+    send(&mut e, input, r#"{"steer":1,"seq":100}"#, 1.0);
+    assert_eq!(e.phone_seat_map().len(), 1);
+    send(
+        &mut e,
+        "/api/game/crowd/watch",
+        r#"{"watch":true,"seq":103}"#,
+        1.1,
+    );
+    assert!(e.phone_seat_map().is_empty());
+
+    // The last move and the last heartbeat come in after it.
+    send(&mut e, input, r#"{"steer":0,"seq":101}"#, 1.2);
+    send(&mut e, input, r#"{"heartbeat":true,"seq":102}"#, 1.3);
+    assert!(e.phone_seat_map().is_empty(), "the phone has left");
+
+    // Play again: it sits down as before.
+    send(&mut e, "/api/game/join", "{}", 2.0);
+    send(&mut e, input, r#"{"steer":1,"seq":104}"#, 2.1);
+    assert_eq!(e.phone_seat_map().len(), 1);
+}

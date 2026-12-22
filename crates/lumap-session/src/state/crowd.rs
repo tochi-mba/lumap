@@ -326,7 +326,15 @@ impl Editor {
                 }
                 CheerResult::CapacityFull => Err("Crowd cheering is full right now.".into()),
             },
-            CrowdRouteAction::Watch { phone_id, watching } => {
+            CrowdRouteAction::Watch {
+                phone_id,
+                watching,
+                seat_id,
+                seq,
+            } => {
+                if let Some(seat) = seat_id.filter(|_| watching) {
+                    self.leave_phone_seat(&seat, seq);
+                }
                 if agg.set_watching(&phone_id, watching) {
                     self.remote_dirty = true;
                     Ok(true)

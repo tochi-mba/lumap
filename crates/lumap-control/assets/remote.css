@@ -74,7 +74,13 @@ main, .topbar, .tabs, .pin-card { max-width: 680px; margin-left: auto; margin-ri
 /* Cards and rows */
 .tab-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
-.pin-card { max-width: 420px; margin-top: 18px; margin-bottom: 18px; }
+.pin-card { max-width: 420px; margin-top: 18vh; margin-bottom: 18px; padding: 18px; }
+.pin-card h2 { font-size: 18px; color: var(--text); text-transform: none; letter-spacing: 0; justify-content: flex-start; }
+.pin-card button { min-height: 48px; }
+.pin-card h2:focus-visible { outline: none; }
+.pin-card:not([data-why="pin"]) .term-mark, .pin-card:not([data-why="pin"]) .term-panel { display: none; }
+.lock-why { margin: 0 0 12px; font-size: 14px; line-height: 1.4; color: var(--text); }
+.locked #record, .locked #awake, .locked #role-tag, .locked #status { display: none; }
 h2 {
   font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .09em;
   margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -111,7 +117,7 @@ button {
   border: 1px solid var(--line); background: var(--raised); color: var(--text); cursor: pointer;
   touch-action: manipulation; -webkit-user-select: none; user-select: none;
 }
-button:disabled { opacity: .4; cursor: default; }
+button:disabled, button[aria-disabled="true"] { opacity: .4; cursor: default; }
 button.primary { background: var(--signal); color: var(--ink); border-color: var(--signal); }
 button.live, button.on { background: var(--live); color: var(--ink); border-color: var(--live); }
 button.lit { background: rgba(215, 255, 63, .16); color: var(--signal); border-color: var(--signal); }
@@ -126,7 +132,8 @@ button.wide { width: 100%; }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .swatch { width: 40px; height: 32px; padding: 0; border-radius: 6px; border: 1px solid var(--line); }
 
-/* Cues */
+/* Cues: a long list scrolls in its own window, so the running cue and the buttons above stay. */
+.cue-list { clear: both; position: relative; max-height: 46vh; overflow-y: auto; }
 .cue {
   display: flex; justify-content: space-between; align-items: center; gap: 8px;
   padding: 8px 6px; border-bottom: 1px solid var(--line); border-radius: 6px;
@@ -135,6 +142,7 @@ button.wide { width: 100%; }
 .cue.current { background: #2b371d; box-shadow: inset 3px 0 var(--signal); padding-inline-start: 10px; }
 .cue.current .cue-title { white-space: normal; overflow-wrap: anywhere; font-size: 16px; }
 .cue button { min-height: 44px; min-width: 44px; }
+#transport-now { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; margin-bottom: 8px; }
 .cue-meta { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: 1; }
 .cue-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cue.current .cue-title { color: var(--signal); font-weight: 600; }
@@ -164,6 +172,8 @@ button.wide { width: 100%; }
 }
 .notice.warn { border-left-color: var(--warn); }
 .notice.bad { border-left-color: var(--live); }
+/* Beside a field a person is typing in: lumap has other words for it now. */
+.field-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .notice a { color: var(--signal); font-weight: 600; }
 .meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin: -4px 0 10px; }
 .meter-fill { height: 100%; width: 0; background: var(--signal); transition: width .3s; }
@@ -312,11 +322,23 @@ button.wide { width: 100%; }
   flex: 1 1 0; min-width: 0; min-height: 54px; padding: 8px 6px;
   font-size: 15px; line-height: 1.15; white-space: normal;
 }
-.thumbbar #go { flex-grow: 1.5; font-size: 21px; font-weight: 750; }
+.thumbbar #go { flex-grow: 1.7; font-size: 21px; font-weight: 750; }
+.tap-word, .tap-more { display: block; }
+.tap-more {
+  font-size: 12px; font-weight: 600; line-height: 1.2; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+.tap-more:empty { display: none; }
+/* With a sheet open the bar holds Blackout alone, above the shade: nothing covers it. */
+.sheet-open .thumbbar { z-index: 55; }
+.sheet-open .thumb-set { display: none; }
+.sheet-open .sheet { bottom: calc(var(--bar) + env(safe-area-inset-bottom, 0px)); max-height: 76vh; }
 .thumbbar #blackout { color: var(--danger); border-color: var(--danger); }
 .thumbbar #blackout[aria-pressed="true"] { background: var(--danger); color: var(--ink); }
-#net-banner:not([hidden]) ~ .wall-line { display: none; }
-#net-banner:not([hidden]) ~ main #cues { opacity: .65; }
+/* Waiting for lumap: everything but Blackout is dimmed, for a tap would not be sent. */
+.waiting .wall-line { display: none; }
+.waiting main, .waiting .sheet, .waiting .thumb-set, .waiting #record { opacity: .5; }
+.waiting .dimmed { opacity: 1; }
 .wall-line { padding: 9px 12px; background: var(--panel); border-inline-start: 3px solid var(--info); overflow-wrap: anywhere; }
 @media (orientation: landscape) {
   .thumbbar { padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)); }
@@ -329,6 +351,8 @@ button.wide { width: 100%; }
 .hold {
   position: relative; overflow: hidden; touch-action: none; -webkit-touch-callout: none;
 }
+/* In a card that scrolls: a finger may start a scroll on them, which ends the hold. */
+#stop-show, #outputs .hold { touch-action: pan-y; }
 .hold span { position: relative; }
 .hold::before {
   content: ""; position: absolute; inset: 0; background: var(--live); opacity: .45;
@@ -352,6 +376,9 @@ button.wide { width: 100%; }
   .thumb-set { gap: 6px; }
   .thumbbar button { font-size: 14px; }
   .thumbbar .hold { font-size: 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cue-list { scroll-behavior: smooth; }
 }
 @media (prefers-reduced-motion: reduce) {
   .spinner, #ask-voice.lit { animation: none; }
@@ -405,10 +432,37 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; min-h
 .pocket-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
 .pocket-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pocket-actions a, .pocket-actions button { min-height: 44px; min-width: 44px; }
+/* The seat: whose colour this phone has on the wall, in words too. */
+.seat-band {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0;
+  padding: 10px 12px; border-left: 8px solid var(--line); background: var(--raised); border-radius: 8px;
+}
+.seat-band strong { display: block; font-size: 20px; }
+.seat-band small { color: var(--muted); }
+.seat-note:empty { display: none; }
+.seat-note { margin: 10px 0; }
+.drag-pad {
+  display: grid; place-items: center; height: 34vh; min-height: 180px; margin: 10px 0; color: var(--muted);
+  border: 2px dashed var(--line); border-radius: 14px; background: var(--raised);
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.drag-pad.held { border-color: var(--signal); }
+.drag-pad[hidden], .seat-band[hidden] { display: none; }
 .crowd-pad { display: grid; gap: 10px; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
 .crowd-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .crowd-watch-btn, .crowd-choice-btn, .crowd-heart-btn { min-width: 44px; min-height: 44px; }
-.crowd-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.crowd-count { margin-left: 8px; color: var(--muted); }
+.crowd-prompt-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.crowd-prompt { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+.crowd-countdown { flex: none; color: var(--signal); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.crowd-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.crowd-choice-btn { min-height: 104px; padding: 12px 8px; }
+.crowd-choice-label, .crowd-choice-count { display: block; overflow-wrap: anywhere; }
+.crowd-choice-label { font-size: 20px; font-weight: 700; }
+.crowd-choice-count { margin-top: 4px; font-size: 14px; color: var(--muted); }
+.crowd-choice-btn.lit:disabled { opacity: 1; }
+.crowd-bar-label { font-size: 14px; color: var(--muted); }
+.crowd-pad [hidden] { display: none; }
 .crowd-bar-wrap { display: grid; gap: 4px; }
 .crowd-progress { width: 100%; height: 10px; accent-color: var(--signal); }
 .crowd-heart-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

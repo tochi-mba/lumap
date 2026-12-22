@@ -3,6 +3,11 @@
 (function (root) {
   'use strict';
 
+  // remote-live.js leaves a list alone while it would look the same or has a finger on it.
+  const redraw = (host, looks, make) => (typeof globalThis.redrawList === 'function'
+    ? globalThis.redrawList(host, looks, make)
+    : host.replaceChildren(...make()));
+
   const VOLUME_THROTTLE_MS = 60;
 
   const BANNERS = {
@@ -187,7 +192,7 @@
         : (Array.isArray(sb.sfx_palette) && sb.sfx_palette.length ? sb.sfx_palette : BUILT_IN_SFX);
       const selected = mode === 'loops' ? selectedLoop : selectedSfx;
 
-      paletteRow.replaceChildren(...items.map(item => {
+      redraw(paletteRow, JSON.stringify([mode, selected, items]), () => items.map(item => {
         const btn = doc.createElement('button');
         btn.type = 'button';
         const active = item.id === selected;
@@ -219,11 +224,12 @@
         const empty = doc.createElement('div');
         empty.className = 'empty';
         empty.textContent = 'Map a wall surface first to throw sound.';
-        mapHost.replaceChildren(empty);
+        redraw(mapHost, 'none', () => [empty]);
         return;
       }
 
-      mapHost.replaceChildren(...surfaces.map(s => {
+      const looks = JSON.stringify([mode, selectedLoop, selectedSfx, readonly, surfaces, loops]);
+      redraw(mapHost, looks, () => surfaces.map(s => {
         const r = Array.isArray(s.rect) && s.rect.length >= 4 ? s.rect : [0, 0, 1, 1];
         const wallLoops = loops.filter(l => l.surface_id === s.id);
         const hasAudible = wallLoops.some(l => !l.muted);
@@ -291,11 +297,11 @@
         const empty = doc.createElement('div');
         empty.className = 'empty';
         empty.textContent = 'Tap a loop above, then tap a wall to place spatial audio.';
-        activeList.replaceChildren(empty);
+        redraw(activeList, 'none', () => [empty]);
         return;
       }
 
-      activeList.replaceChildren(...loops.map(loop => {
+      redraw(activeList, JSON.stringify([readonly, loops]), () => loops.map(loop => {
         const row = doc.createElement('div');
         row.className = 'sb-loop-row';
         row.dataset.loopId = loop.id;

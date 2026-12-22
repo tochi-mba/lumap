@@ -119,7 +119,8 @@ test('30 Hz coalesced drag sends monotonic seq packets and trailing final point'
   h.pad.pointerDown(100, 100, rect);
   await settle();
   assert.equal(h.requests.length, 1);
-  assert.equal(h.requests[0].body.seq, 1);
+  const first = h.requests[0].body.seq;
+  assert.ok(first >= h.now(), 'numbered by the clock');
 
   // Rapid 5 ms pointer moves within a single 33 ms frame coalesce into one trailing packet.
   for (let i = 1; i <= 5; i += 1) {
@@ -130,7 +131,7 @@ test('30 Hz coalesced drag sends monotonic seq packets and trailing final point'
 
   await h.advance(15);
   assert.equal(h.requests.length, 2, 'coalesced trailing move fires at 33 ms');
-  assert.equal(h.requests[1].body.seq, 2);
+  assert.ok(h.requests[1].body.seq > first);
   assert.equal(h.requests[1].body.pointer_x, 0.75);
   assert.ok(h.requests[1].body.steer > 0);
   assert.ok(h.requests[1].body.steer_y > 0);
@@ -140,15 +141,32 @@ test('30 Hz coalesced drag sends monotonic seq packets and trailing final point'
   h.pad.pointerMove(120, 120, rect, 'paddle');
   await settle();
   const last = h.requests[h.requests.length - 1].body;
-  assert.equal(last.seq, 3);
+  assert.ok(last.seq > h.requests[1].body.seq);
   assert.equal(last.steer_y, undefined);
 
   h.pad.pointerUp();
   await settle();
   const zeroed = h.requests[h.requests.length - 1].body;
-  assert.equal(zeroed.seq, 4);
+  assert.ok(zeroed.seq > last.seq);
   assert.equal(zeroed.steer, 0);
   assert.equal(zeroed.steer_y, 0);
+});
+
+test('two tabs of one phone both steer: each counts on from the clock', async () => {
+  const h = createPlayerHarness();
+  const tab = () => h.LumapPocket.createPlayerPad({ now: h.now, fetch: async () => ({ ok: true }) });
+  const first = tab();
+  await h.advance(1000);
+  const second = tab();
+  // lumap drops a number at or under the last one it took, whichever tab sent it.
+  let last = 0;
+  for (const pad of [first, second, first, second]) {
+    await h.advance(20);
+    const seq = pad.nextSeq();
+    assert.ok(seq > last, `${seq} after ${last}`);
+    last = seq;
+  }
+  assert.ok(first.nextSeq() < first.nextSeq(), 'and within one millisecond');
 });
 
 test('2 Hz heartbeat keeps seat alive while playing and stops cleanly', async () => {

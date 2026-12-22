@@ -123,9 +123,10 @@ impl RemoteRole {
     pub fn permits(self, command: &RemoteCommand) -> bool {
         match command {
             RemoteCommand::Param(patch) => self.may_set(&patch.address.to_string()),
-            RemoteCommand::CueGo(_) | RemoteCommand::CueStop | RemoteCommand::PutBack => {
-                self.runs_the_show()
-            }
+            RemoteCommand::CueGo(_)
+            | RemoteCommand::CueExpect { .. }
+            | RemoteCommand::CueStop
+            | RemoteCommand::PutBack => self.runs_the_show(),
             RemoteCommand::Notify { .. }
             | RemoteCommand::Companion(_)
             | RemoteCommand::CompanionAmbient(_)
@@ -529,8 +530,16 @@ mod tests {
             body: String::new(),
             color: None,
         };
-        let table: [(RemoteCommand, &[RemoteRole]); 16] = [
+        let table: [(RemoteCommand, &[RemoteRole]); 17] = [
             (RemoteCommand::CueGo(None), &[Full, Show]),
+            (
+                RemoteCommand::CueExpect {
+                    back: true,
+                    expect: "c1".into(),
+                    skips: false,
+                },
+                &[Full, Show],
+            ),
             (RemoteCommand::CueStop, &[Full, Show]),
             (notify, &[Full, Room]),
             (RemoteCommand::RoomLightLux(300.0), &[Full, Room]),

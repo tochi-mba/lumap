@@ -813,6 +813,7 @@ impl Editor {
             | RemoteCommand::Sketch(_)
             | RemoteCommand::Soundboard(_)
             | RemoteCommand::Shortcut(_)
+            | RemoteCommand::CueExpect { .. }
             | RemoteCommand::GameJoin { .. }
             | RemoteCommand::GameInput { .. }
             | RemoteCommand::SetKeepPersonalOnPhone(_)

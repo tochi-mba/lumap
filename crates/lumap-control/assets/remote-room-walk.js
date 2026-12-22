@@ -4,6 +4,11 @@
 (function (root) {
   'use strict';
 
+  // remote-live.js leaves a list alone while it would look the same or has a finger on it.
+  const redraw = (host, looks, make) => (typeof globalThis.redrawList === 'function'
+    ? globalThis.redrawList(host, looks, make)
+    : host.replaceChildren(...make()));
+
   const ALLOWED_ROLES = new Set(['full', 'room']);
 
   const QUICK_NICKNAMES = ['bed wall', 'desk', 'door', 'kitchen counter', 'sofa wall'];
@@ -122,7 +127,10 @@
     dom.pendingBox.hidden = !pend;
     if (pend) dom.pendingCode.textContent = `Confirmation code: ${pend.code}`;
     dom.nameRow.hidden = !p;
-    if (p && dom.nameInput.value !== p.name && !model.saving) dom.nameInput.value = p.name || '';
+    if (p && !model.saving) {
+      if (typeof globalThis.showField === 'function') globalThis.showField(dom.nameInput, p.name, { what: 'The name' });
+      else if (dom.nameInput.value !== p.name) dom.nameInput.value = p.name || '';
+    }
     if (p?.expires_unix) dom.statusLine.textContent = `Remembered as ${p.name} (12-hour guest key)`;
     else if (p) dom.statusLine.textContent = `Remembered as ${p.name}`;
     else if (pend) dom.statusLine.textContent = 'Waiting for Allow on lumap...';
@@ -153,7 +161,7 @@
           body: JSON.stringify({ name: nextName }),
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && data.phone) { model.phone = data.phone; onToast(`Saved name: ${data.phone.name}`); return true; }
+        if (res.ok && data.phone) { model.phone = data.phone; globalThis.sentField?.(dom.nameInput); onToast(`Saved name: ${data.phone.name}`); return true; }
         onToast(data.error || 'Could not rename this phone', 'bad');
         return false;
       } finally { model.saving = false; renderIdentity(); }
@@ -261,8 +269,8 @@
   }
 
   function renderStep1Panel(doc, dom, model, render) {
-    dom.surfaceTiles.replaceChildren(
-      ...(model.surfaces.length
+    redraw(dom.surfaceTiles, JSON.stringify([model.selectedSurfaceId, model.surfaces]), () => (
+      model.surfaces.length
         ? model.surfaces.map(s => {
           const on = model.selectedSurfaceId === s.id;
           const btn = makeBtn(doc, `walk-surf-${s.id}`, s.name || s.id, on ? 'chip lit' : 'chip');
@@ -274,14 +282,13 @@
           });
           return btn;
         })
-        : [el(doc, 'span', null, 'empty', 'No mapped walls yet.')]),
-    );
-    dom.quickRow.replaceChildren(...QUICK_NICKNAMES.map(name => {
+        : [el(doc, 'span', null, 'empty', 'No mapped walls yet.')]));
+    redraw(dom.quickRow, 'names', () => QUICK_NICKNAMES.map(name => {
       const btn = makeBtn(doc, null, name, 'chip');
       btn.addEventListener('click', () => { model.nickname = name; dom.nickInput.value = name; render(); });
       return btn;
     }));
-    dom.zoneRow.replaceChildren(...ZONE_TAGS.map(z => {
+    redraw(dom.zoneRow, String(model.zoneTag), () => ZONE_TAGS.map(z => {
       const on = model.zoneTag === z.slug;
       const btn = makeBtn(doc, `walk-zone-${z.slug}`, z.label, on ? 'chip lit' : 'chip');
       btn.setAttribute('aria-pressed', String(on));
@@ -298,7 +305,7 @@
       const nightTxt = model.nightMaxLuminance !== null ? `Wind-down max ${Math.round(model.nightMaxLuminance * 100)}%` : '';
       dom.sensorReadout.textContent = [`Room light: ${Math.round(model.lux)} lux`, safeTxt, nightTxt].filter(Boolean).join(' -- ');
     }
-    dom.presetRow.replaceChildren(...LIGHT_PRESETS.map(p => {
+    redraw(dom.presetRow, String(model.lightPreset), () => LIGHT_PRESETS.map(p => {
       const on = model.lightPreset === p.slug;
       const btn = makeBtn(doc, `walk-preset-${p.slug}`, p.label, on ? 'chip lit' : 'chip');
       btn.setAttribute('aria-pressed', String(on));
@@ -315,7 +322,7 @@
       const omitText = currentSp.omitted ? ' (omitted)' : ` (${currentSp.angle_deg} deg)`;
       dom.speakerStatus.textContent = `Speaker: ${currentSp.label || currentSp.id}${omitText}${azText}`;
     }
-    dom.clockRow.replaceChildren(...CLOCK_ANGLES.map(c => {
+    redraw(dom.clockRow, JSON.stringify(currentSp || null), () => CLOCK_ANGLES.map(c => {
       const on = Boolean(currentSp && !currentSp.omitted && Math.abs(currentSp.angle_deg - c.deg) < 1);
       const btn = makeBtn(doc, null, c.label, on ? 'chip lit' : 'chip');
       btn.setAttribute('aria-pressed', String(on));

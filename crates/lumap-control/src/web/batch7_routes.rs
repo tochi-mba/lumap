@@ -487,11 +487,14 @@ pub(super) fn stamp_party(
         .collect();
 }
 
-pub(super) fn dispatch_game_join(
+/// `POST /api/game/join` and `POST /api/game/crowd/watch`: the two requests that give a phone its
+/// seat code, so one that never played can watch, vote and cheer without taking a seat first.
+pub(super) fn dispatch_game_seat(
     request: tiny_http::Request,
     served: &Served<'_>,
     meta: &RequestMeta,
     role: RemoteRole,
+    caller_phone: Option<&KnownPhoneSummary>,
     body: &str,
     party_at: u64,
 ) {
@@ -502,6 +505,18 @@ pub(super) fn dispatch_game_join(
     let (seat_id, set_cookie) = served
         .auth
         .get_or_issue_seat_code_for(&meta.headers, role == RemoteRole::Full);
+    if meta.path() == "/api/game/crowd/watch" {
+        dispatch_crowd_watch(
+            request,
+            served,
+            role,
+            caller_phone,
+            body,
+            party_at,
+            (seat_id, set_cookie),
+        );
+        return;
+    }
     let snap = served.hub.snapshot();
     let reply_body = super::batch6_routes::build_game_join_response(&snap, &seat_id, role);
     let join = super::RemoteCommand::GameJoin {
@@ -513,6 +528,45 @@ pub(super) fn dispatch_game_join(
         .send(stamped(role, said_party(body), party_at, join));
     served.wake.notify();
     super::send_http_text(request, 200, "application/json", reply_body, set_cookie);
+}
+
+/// `POST /api/game/crowd/watch` from the phone with `seat` (its code, and the cookie for a new
+/// one). It watches and votes as its remembered phone when it is one, as every crowd route does.
+fn dispatch_crowd_watch(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    role: RemoteRole,
+    caller_phone: Option<&KnownPhoneSummary>,
+    body: &str,
+    party_at: u64,
+    seat: (String, Option<String>),
+) {
+    let (code, set_cookie) = seat;
+    let voter = caller_phone.map_or(code.as_str(), |p| p.id.as_str());
+    let path = "/api/game/crowd/watch";
+    let Some((parsed, action)) = handle_crowd_route(role, Some(voter), "POST", path, body, None)
+    else {
+        return;
+    };
+    if let Some(CrowdRouteAction::Watch {
+        phone_id,
+        watching,
+        seq,
+        ..
+    }) = action
+    {
+        let watch = super::RemoteCommand::Crowd(CrowdRouteAction::Watch {
+            phone_id,
+            watching,
+            seat_id: Some(code),
+            seq,
+        });
+        let _ = served
+            .tx
+            .send(stamped(role, said_party(body), party_at, watch));
+        served.wake.notify();
+    }
+    super::send_http_text(request, parsed.status, parsed.mime, parsed.body, set_cookie);
 }
 
 /// What ends an event stream: its remembered `phone` removed, or a **Party's over** after the

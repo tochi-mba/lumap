@@ -5,6 +5,11 @@
 (function (root) {
   'use strict';
 
+  // remote-live.js leaves a list alone while it would look the same or has a finger on it.
+  const redraw = (host, looks, make) => (typeof globalThis.redrawList === 'function'
+    ? globalThis.redrawList(host, looks, make)
+    : host.replaceChildren(...make()));
+
   const TRACKPAD_FLUSH_MS = 16; // <= 60 Hz coalesced pointer packets
   const KEY_BATCH_MS = 75;
   const MAX_KEY_BATCH_BYTES = 512;
@@ -595,7 +600,7 @@
       if (!isRoomOrFull) kbDrawer.hidden = true;
 
       const screens = Array.isArray(currentState.screens) ? currentState.screens : [];
-      screenList.replaceChildren(...screens.map(scr => {
+      redraw(screenList, JSON.stringify([isFull, screens]), () => screens.map(scr => {
         const wrap = makeEl(doc, 'span', { class: 'chip' });
         const label = scr.name + (scr.covered ? ' (covered)' : ' (uncovered)');
         wrap.appendChild(makeEl(doc, 'span', null, label));

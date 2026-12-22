@@ -93,6 +93,7 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "params": params,
         "cues": cues,
         "current": if show { json!(state.current) } else { Value::Null },
+        "go": if show { json!(state.go) } else { Value::Null },
         "recording": show && state.recording,
         "wall": if show || room { state.wall.as_str() } else { "" },
         "transport": state
@@ -481,6 +482,22 @@ mod tests {
             .starts_with("Manual override"));
         let show = wire_state(&state, RemoteRole::Show);
         assert_eq!(show["transport"]["paused"], true);
+        // The page names the cue GO and Back fade to: lumap says which, to the links that run it.
+        state.go = Some(super::super::RemoteGo {
+            next: Some(2),
+            back: None,
+            running: true,
+            countdown: Some(5),
+        });
+        let show = wire_state(&state, RemoteRole::Show);
+        assert_eq!(
+            show["go"],
+            json!({ "next": 2, "back": null, "running": true, "countdown": 5 })
+        );
+        for role in [RemoteRole::Room, RemoteRole::Guest, RemoteRole::Game] {
+            assert_eq!(wire_state(&state, role)["go"], Value::Null, "{role:?}");
+        }
+        let show = wire_state(&state, RemoteRole::Show);
         assert_eq!(show["ambient"], Value::Null);
         let room = wire_state(&state, RemoteRole::Room);
         assert_eq!(
@@ -530,6 +547,7 @@ mod tests {
                 "current",
                 "dock",
                 "game",
+                "go",
                 "has_lamp",
                 "memory_pins",
                 "name",
@@ -661,7 +679,7 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 31);
+        assert_eq!(wire.as_object().unwrap().len(), 32);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["memory_pins"], Value::Null);
