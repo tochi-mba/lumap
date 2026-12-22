@@ -275,3 +275,22 @@ Left as it is, for the 1000-line limit.
 
 **For the lane**: the same commands. Most likely to fail to compile now: the zipped pixels in `half_a_share_...`, and
 `one` (a frame, then a number) in `two_wind_tunnels_...`.
+
+## The last reading 2026-12-22
+
+Read: commit 20f8bb5b, and whole the files it touches, the session's render loop and the compositor
+(`software.rs`, `Post::apply`). Not compiled, not run; the arithmetic was done again from the code.
+
+- **The limit, again.** Rises of a tenth of full light a second, at most, 8-bit rounding in: on black 1.2; over
+  white or added, in any blend mode and in linear light, 2.1 (2.4 while the tint moves); two sharing 2.3 (2.5), three
+  2.55, four 2.9. No more than 3 in any one second at 30 or 60 frames. The limiter counts time, held to 0.1 s a
+  frame, so a frame of 0.5 s moves the light less, not more. These agree with the third reading or are under it.
+- **Over 3, not in the third reading**: the projector's contrast, brightness, gain, gamma and sharpness come after
+  the limiter. At twice the slope 4.0 a second, at four times 7.9. Four tunnels and a person who walks in: 4 rises in
+  one second (at exact 30ths, 3). Six tunnels: 3.8. One source on two overlapping surfaces: 4.6.
+- **The flash test**, in a port of the bare wall: 4 without the limiter, 4 at 0.45, 1 at 0.18, so it can fail (its
+  limit is 3). At 40 frames the counts are the same; only "light to flash" fails (24 of 255 on the person's half,
+  against 25.5). So 60 hides no fault.
+- **The static**: no test spoils another's share, and an entry goes when its tunnel is dropped or after 0.5 s.
+
+Changed: the comment on `RATE` (what it does not cover), the two to-dos and the try-out card. No code.

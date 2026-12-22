@@ -66,6 +66,8 @@ const EDDY_SPIN: f32 = 0.7;
 /// brightest, over a white picture (dark smoke) or added to one: 0.045 of the frame's numbers
 /// each way, 0.039 as 8 bits round it. So one takes 0.43 s, and no place on the wall can flash
 /// more than 2.3 times a second (2.6 while the tint moves too), whatever is under the smoke.
+/// That is with the projector's contrast, brightness, gain, gamma and sharpness neutral and the
+/// source on one surface: they come after this, and what makes light steeper makes it faster.
 const RATE: f32 = 0.18;
 /// The fastest a channel of the tint may change, a second. What it moves the light by, at most
 /// this times [`PEAK`], is taken off what the smoke may use of [`RATE`] meanwhile.

@@ -20,3 +20,9 @@ Done: the wind blows from any side with a test that the smoke parts round a box 
 ## Docs & ADRs to update
 
 - docs/design/room-effects.md (Living patterns), CHANGELOG.md, the lumap-show skill's project-format.md for the new fields.
+
+Note (2026-12-22, the last reading of Wind Tunnel): how fast its light may rise, and what is not covered. Lead 2026-12-22: `RATE` stays 0.18 and `TINT_RATE` 0.15, safe before bright. To check on the rig: can the streaks be seen from the sofa? If they are too faint, the cure is a longer smoke trail (`TRAIL`), never a faster rate. The limit is kept inside the effect, so what comes after it can still break D7 (no more than three rises of a tenth of full light in a second). All worked out, none measured:
+- One Wind Tunnel source shown on two surfaces that overlap is one thread and two layers of light, and takes no share: up to 4.6 rises a second over a bright picture.
+- The projector's own contrast, brightness, gain, gamma and sharpness multiply the pace: over 3 a second from about 1.5 times, 4.0 at 2 (the top of the sliders for contrast and brightness), 7.9 at 4 (the most OSC may set).
+- Four Wind Tunnels on one projector are 2.9 a second, but 4 rises fit in one second when a person walks in at the end of them; six are 3.8, and from eleven on 8-bit rounding leaves no limit at all.
+The one limiter at the output (`made-things-stay-safe`) is the cure for all three.

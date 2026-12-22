@@ -91,8 +91,9 @@ through one buffer that may change by no more than `RATE` a real second, which i
 simulation from flashing; `PEAK` caps it, half on a pale wall. When a second effect needs that
 buffer, move it into a file of the kit and use it from both. Registration: `camera.rs` (variant,
 `ALL`, seven matches), `room_moment.rs`, `autoshow/mod.rs` (`room_slug`), session
-`room/light_fx.rs`, one arm in session `room.rs` (999 lines with Wind Tunnel's: the next arm fits
-and the one after does not, so end that match with a `_ => {}` or move it out), app
+`room/light_fx.rs` (its `draws` and its `render`; session `room.rs`, at 994 lines, needs no arm: its
+match ends in one that does nothing, so the compiler no longer names an effect nobody draws; only a
+debug build says so, and a release build shows black), app
 `room_previews.rs`, then `docs/terms.json`, `docs/design/room-effects.md` and the lumap-show
 skill's `project-format.md`. `RoomTuning` has only intensity, audio, clutter and camera: a second
 colour, a scale or a seed needs a new optional field there, which is the show file's format and
