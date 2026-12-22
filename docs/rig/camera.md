@@ -1,6 +1,6 @@
 ---
 updated: 2026-12-22
-related: [phone-camera.md, scan.md, several-cameras.md]
+related: [phone-camera.md, scan.md, several-cameras.md, ../interactive/hands.md]
 ---
 # The camera
 
@@ -36,6 +36,28 @@ A camera that closes between jobs can be slow to start again, above all a phone.
 Right-click the card for the same two, there called *Hold it open* and *Mark it busy for another
 app* (then *Release it back to lumap*). When no camera shows up at all, plug it in and press *Look for
 cameras again*.
+
+## Who sets the camera
+
+A webcam on Windows normally chooses its focus and how long it takes over each picture by itself.
+lumap sets them for two jobs, and puts the webcam's own settings back after each:
+
+- **A scan** holds them still, so that all its photos match. *Let lumap set the camera for a scan* in
+  Settings turns that off. See [Scan the room](scan.md).
+- **Hands** need short pictures, or a quick hand is a smear. *Set the camera for quick hands* in *Try
+  your hands* turns that off. See [Quick hands](../interactive/hands.md#quick-hands).
+
+One camera is set at a time. A scan or a check comes first: hands give the camera back as it starts,
+and have it set again afterwards. Hands also leave the camera as it is while the show is filmed, while
+its picture is content on the wall, while *Borrow a Colour* looks through it, and while it keeps the
+projector's light out of people's eyes. With a *Drawing webcam*, that is the one set for hands.
+
+If the camera is unplugged meanwhile, or lumap ends without warning, its own settings are kept on
+this computer. lumap puts them back when it next starts or next sets that camera. A setting you change
+in the camera's own app meanwhile stays as you set it.
+
+Lamps flicker with the mains, and very short pictures can show that as bands. lumap looks for them,
+and takes slightly longer pictures when it finds them.
 
 ## A camera on its side
 

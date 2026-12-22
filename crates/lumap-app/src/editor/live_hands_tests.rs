@@ -6,7 +6,7 @@ use crate::editor::camera::CameraHub;
 use lumap_core::project::demo_project;
 use lumap_session::hand_look::{HandLook, Look};
 use lumap_session::vision::Seen;
-use lumap_sources::live_input::camera::{ControlKind, FakeCamera, FakeControls};
+use lumap_sources::live_input::camera::{CameraInfo, ControlKind, FakeCamera, FakeControls};
 use lumap_vision::fake_hand::{hand, Held as Shape};
 use lumap_vision::gestures::GestureReading;
 use std::sync::Arc;
@@ -305,7 +305,11 @@ fn the_app_sets_the_camera_for_a_hand_and_a_scan_takes_it_over() {
     let camera = "Webcam (set for hands test)";
     let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
     let controls = Arc::new(FakeControls::webcam());
-    let fake = FakeCamera::solid(camera, 64, 36, [90, 90, 90, 255]);
+    // It sends no picture of its own, so the worker says only what the test has it say.
+    let fake = FakeCamera::stepped(
+        vec![CameraInfo::new(camera, camera)],
+        Arc::new(|_| lumap_sources::Frame::solid(64, 36, [90, 90, 90, 255])),
+    );
     let fake = fake.with_controls(Arc::clone(&controls));
     app.camera = listed(CameraHub::new(Arc::new(fake)));
     app.editor.project.camera.device = camera.into();

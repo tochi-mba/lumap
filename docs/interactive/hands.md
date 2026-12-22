@@ -1,6 +1,6 @@
 ---
 updated: 2026-12-22
-related: [zones-and-gestures.md, ../design/room-effects.md]
+related: [zones-and-gestures.md, ../design/room-effects.md, ../rig/camera.md]
 ---
 # Paint and grab with your hand
 
@@ -56,6 +56,28 @@ it on if you paint in front of people and want to see where your hand is. It is 
 and Undo takes it back. *Bring the paint back* is there after a wipe, and on the bar of a live show.
 *Done* or `Escape` closes the window, and so does going live.
 
+## Quick hands
+
+In a dim room a webcam takes each picture slowly, and a hand that moves quickly is only a smear in
+it. So while lumap follows your hand it has the webcam take shorter pictures, holds its focus, and
+makes up for the lost light as far as the picture stays clear. That is the switch *Set the camera
+for quick hands* in *Try your hands*. It is on at first, and kept on this computer.
+
+- **How it goes.** Hold your hand still for a moment. The line under the switches says that the
+  camera is being set, and a second or two later how short its pictures are. Then the camera is left
+  alone, whatever changes on the wall. Only light that stays different for ten seconds is a reason
+  to set it again.
+- **What you see.** The camera's picture can get darker or grainier. The *Camera* card in Rig says
+  so too while it lasts. Nothing changes on the wall, and it works the same in a live show.
+- **Your own picture back.** Turn the switch off, and the camera has its own settings back at once.
+  They also come back by themselves when nothing follows hands any more, a minute after the last
+  hand, and when lumap closes.
+- **In the dark.** When no shorter picture shows your hand well, the camera keeps its own
+  settings, and the window says so. A slow hand is still followed. Turn on a light for quick ones.
+
+lumap can do this with webcams on Windows. Phones, network cameras and action cameras choose for
+themselves. [Who sets the camera](../rig/camera.md#who-sets-the-camera) says what comes before hands.
+
 ## When a hand is not seen
 
 One line under the picture says what is most in the way. It stays for about a second, so that you
@@ -66,6 +88,7 @@ can read it, but a hand that is found shows at once.
 | No hand seen | Hold one hand up, open, where the camera can see it, or come closer |
 | Come closer | Your palm, from the wrist to the knuckles, is too short in the picture. The line gives its length and the length it needs: a fortieth of the picture's longer side, which is 32 pixels of 1280. How near that is depends on the camera's lens |
 | It is too dark | Turn on a light |
+| Too dark to keep up with a quick hand | Your hand is followed while it moves slowly. Turn on a light for [quick hands](#quick-hands) |
 | The camera is late | It is more than 0.4 seconds behind, and the line says by how much. Everything your hand does shows that much later: move slowly, or use a webcam on a cable |
 | Not in front of the picture on the wall | The scan knows only the part of the wall that the projector lights: move your hand there |
 | Scan the room first | Signs work without a scan. Drawing on the wall and moving corners need one made with this camera |

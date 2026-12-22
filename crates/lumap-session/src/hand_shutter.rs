@@ -4,7 +4,7 @@
 //! In a dim room a webcam exposes each picture for some 1/30 s by itself. Once a hand has been
 //! in view for a moment, this holds the lens where autofocus has it and looks for the shortest
 //! exposure, with as much gain as that needs, at which the hand is still found well
-//! ([`search`]). That takes a second or two. Then the camera is left alone: only light that
+//! (`hand_shutter_search.rs`). That takes a second or two. Then the camera is left alone: only light that
 //! stays different for [`LONG`] is a reason to look again, and never soon after the last time,
 //! so a picture that changes on the wall does not make the camera's picture pump.
 //!
