@@ -581,10 +581,12 @@ pub fn show_output_windows(
                 if i.consume_key(shift_cmd, egui::Key::D) {
                     child_close_all = true;
                 }
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+                // A held key counts once here too: its repeats would strobe the wall.
+                let press = super::shortcuts::consume_press;
+                if press(i, egui::Modifiers::NONE, egui::Key::Escape) {
                     child_escape = true;
                 }
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::B) {
+                if press(i, egui::Modifiers::NONE, egui::Key::B) {
                     child_blackout = true;
                 }
                 if let Some(game) = editor.builtin_game_kind() {
@@ -610,8 +612,8 @@ pub fn show_output_windows(
                             ..Default::default()
                         });
                     }
-                } else if i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
-                    child_go = true;
+                } else {
+                    child_go = super::shortcuts::projector_go(i, editor.show_mode);
                 }
             });
             // A backend without native viewports embeds the output as an egui window; its

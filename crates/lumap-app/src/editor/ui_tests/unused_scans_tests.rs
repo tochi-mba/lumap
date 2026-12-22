@@ -9,7 +9,7 @@
 use super::*;
 use crate::editor::panels::steps::map::TOOLS_MENU;
 use crate::editor::panels::unused_scans::{
-    put_back_name, ALL_USED, CLOSE, DELETE_OLD, KEEP, MENU_ITEM, NONE_AWAY, REMOVE,
+    put_back_name, ALL_USED, CLOSE, DELETE_OLD, KEEP, MENU_ITEM, NONE_AWAY, REMOVE, TITLE,
 };
 use std::path::Path;
 
@@ -246,4 +246,15 @@ fn a_scan_the_show_misses_can_be_put_back_though_nothing_can_be_removed() {
     assert!(!hold.exists());
     let status = h.state().editor.status.clone();
     assert!(status.contains("uses it again"), "{status}");
+}
+
+#[test]
+fn the_unused_scans_hold_the_keys_and_escape_moves_nothing() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = on_map(dir.path());
+    open_window(&mut h);
+    super::sheet_keys_tests::holds_the_keys_and_closes_on_escape(&mut h, TITLE);
+    let old = dir.path().join("gala.scan").join("left.take-old");
+    assert!(old.join("scan.toml").is_file());
 }

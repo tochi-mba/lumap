@@ -208,3 +208,22 @@ fn a_folder_that_does_not_answer_is_said_and_a_new_look_starts_afresh() {
     assert_eq!(h.state().panels.cut.takes.len(), 1);
     assert!(h.query_by_label(NOT_ANSWERING).is_none());
 }
+
+#[test]
+fn the_question_before_a_delete_holds_the_keys_and_escape_keeps_the_take() {
+    use super::context_menu_tests::{item, right_click_at};
+    use crate::editor::panels::steps::music_menus::DELETE_TAKE;
+    let stand = Stand::open();
+    let (mut h, _dir, film) = studio_with(&stand, None);
+    click(&mut h, HEADER);
+    until_listed(&mut h);
+    let line = film_label(&film);
+    h.get_by_label(&line).scroll_to_me();
+    h.run_steps(6);
+    let at = h.get_by_label(&line).rect().center();
+    right_click_at(&mut h, at);
+    item(&mut h, DELETE_TAKE);
+    super::sheet_keys_tests::holds_the_keys_and_closes_on_escape(&mut h, "Delete Take 01?");
+    assert!(h.state().panels.cut.delete.is_none());
+    assert!(film.is_file(), "Escape deleted nothing");
+}

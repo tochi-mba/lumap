@@ -103,7 +103,7 @@ fn glowing(name: &str) -> Project {
             id: GLOW_ID.into(),
             kind: SourceKind::Solid { color: GLOW },
         }],
-        ..Project::default()
+        ..Project::new_show()
     }
 }
 

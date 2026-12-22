@@ -358,6 +358,7 @@ mod scroll_bar_tests;
 mod sees_tests;
 mod setlist_recent_tests;
 mod setup_tests;
+pub(in crate::editor) mod sheet_keys_tests;
 mod shortcut_tests;
 mod show_tests;
 mod slider_tests;

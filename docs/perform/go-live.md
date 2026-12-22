@@ -39,6 +39,11 @@ the reason. lumap tries again by itself and the status line says when the pictur
 again. The show does not stop to wait for it. See
 [Content that cannot be shown](../design/media.md#content-that-cannot-be-shown).
 
+In a live show `B` always turns the wall black and `B` again brings the light back, whatever is on
+the laptop's screen: a question, the list of keys, an error. The question stays open and is not
+answered. `Space` is GO there too. Only a text box you are typing in keeps the keys: click away
+from it first. A key held down counts once, so a held `B` cannot flash the wall.
+
 What is locked: everything else. The *GO guard* says *Locked while the show is live*, the health
 pills are no longer buttons, the Layers tab, the Show and Control tabs and the workspaces are
 gone, and `Ctrl+K`, `F10`, the number keys, Undo, Open, New and Save as do nothing. Only paint that was wiped comes back, with `Ctrl+Z` or

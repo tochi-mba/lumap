@@ -27,7 +27,10 @@ output levels, blend widths, transport) plus a fade time.
   where it is.
 - The **GO guard** on the same bar (`/show/go_guard`, 0 to 5 seconds, 0 is off) ignores a
   second GO of the next cue that comes that soon after one, wherever it comes from: a doubled
-  press does not skip a cue. A cue's own GO and Back are never held.
+  press does not skip a cue. A cue's own GO and Back are never held. A new show starts with a
+  guard of 0.3 seconds, and the status line says *GO ignored* when it holds one; a show made
+  before keeps what it had. Holding `Space` down is one GO, however long it is held.
+- `C` in Perform keeps the look as a new cue, as **Keep this look as a new cue** does.
 - **Blackout** (`B`) and **master** are always live and are captured by cues too.
 
 ## The Storyboard

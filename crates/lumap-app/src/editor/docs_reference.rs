@@ -87,6 +87,9 @@ fn shortcuts_page() -> String {
         "\n## While you type\n\nWhile a text field has the keyboard, keys go to the field: `Space`, `B`, `Delete`, the arrows and `Ctrl+Z` edit the text. These still act: {}. Click away from the field to use the others.\n",
         typing.join(", ")
     );
+    out.push_str(
+        "\n## While a question is open\n\nWhile a dialog or a sheet is open, keys go to it: `Escape` closes it, and nothing behind it answers. In a live show two keys still act, whatever is on the screen: `B` blacks the wall out and `B` again brings the light back, and `Space` is GO. Holding `B`, `Space` or `Escape` down counts as one press.\n",
+    );
     out
 }
 

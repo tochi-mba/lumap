@@ -203,6 +203,9 @@ fn is_no_guard(v: &f64) -> bool {
     v.abs() < 1e-12
 }
 
+/// The GO guard a new show starts with, in seconds: a key that bounces cannot skip a cue.
+pub const NEW_SHOW_GO_GUARD: f64 = 0.3;
+
 /// The longest GO guard, in seconds.
 pub const MAX_GO_GUARD: f64 = 5.0;
 
@@ -388,6 +391,16 @@ impl std::fmt::Display for Issue {
 }
 
 impl Project {
+    /// An empty show as the app makes one: [`Project::default`] with the GO guard at
+    /// [`NEW_SHOW_GO_GUARD`]. A file without a guard still loads with none, as it was saved.
+    #[must_use]
+    pub fn new_show() -> Self {
+        Self {
+            go_guard: NEW_SHOW_GO_GUARD,
+            ..Self::default()
+        }
+    }
+
     /// Parses TOML text, migrating older schemas. Every number the app trusts is held to its range ([`Project::repair`]); use
     /// [`Project::from_toml_repaired`] to hear what was put right.
     pub fn from_toml(text: &str) -> Result<Self, ProjectError> {

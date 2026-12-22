@@ -56,6 +56,7 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 | Key | What it does |
 |---|---|
 | `Space` | GO: fade to the next cue |
+| `C` | Keep this look as a new cue |
 | `F10` | Check the show and go live (again: go live) |
 | `Ctrl+Shift+M` | Open or close Wall Sim, the simulated wall |
 | `Escape` twice | Leave show mode |
@@ -72,3 +73,7 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 ## While you type
 
 While a text field has the keyboard, keys go to the field: `Space`, `B`, `Delete`, the arrows and `Ctrl+Z` edit the text. These still act: `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+O`, `Ctrl+N`, `Ctrl+K`, `Ctrl+1-5`, `Ctrl+Shift+D`, `Ctrl+Shift+M`. Click away from the field to use the others.
+
+## While a question is open
+
+While a dialog or a sheet is open, keys go to it: `Escape` closes it, and nothing behind it answers. In a live show two keys still act, whatever is on the screen: `B` blacks the wall out and `B` again brings the light back, and `Space` is GO. Holding `B`, `Space` or `Escape` down counts as one press.

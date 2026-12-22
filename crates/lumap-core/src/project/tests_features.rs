@@ -423,3 +423,26 @@ fn a_show_with_every_widget_saves_and_opens_again() {
     // A file with nothing to mend is not touched.
     assert_eq!(widget::repair_widget_sources(&saved), saved);
 }
+
+#[test]
+fn a_new_show_guards_go_and_an_old_file_keeps_what_it_has() {
+    // The app's new show ignores a doubled GO for 0.3 s, and saves that.
+    let fresh = Project::new_show();
+    assert_eq!(fresh.go_guard, NEW_SHOW_GO_GUARD);
+    assert_eq!(fresh.go_guard, 0.3);
+    let text = fresh.to_toml().unwrap();
+    assert!(text.contains("go_guard = 0.3"), "{text}");
+    assert_eq!(Project::from_toml(&text).unwrap().go_guard, 0.3);
+    // A file saved before the guard had a default has none, and gets none.
+    let old = "schema_version = 2\nname = \"last year\"\n";
+    let old = Project::from_toml(old).unwrap();
+    assert_eq!(old.go_guard, 0.0);
+    assert!(!old.to_toml().unwrap().contains("go_guard"));
+    // Switched off in a new show, it stays off when the show is opened again.
+    let off = Project {
+        go_guard: 0.0,
+        ..Project::new_show()
+    };
+    let back = Project::from_toml(&off.to_toml().unwrap()).unwrap();
+    assert_eq!(back.go_guard, 0.0);
+}

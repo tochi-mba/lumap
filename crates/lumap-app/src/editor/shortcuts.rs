@@ -44,6 +44,7 @@ struct Shortcuts {
     mute: bool,
     record: bool,
     moment: bool,
+    keep_look: bool,
     identify: bool,
     grid: bool,
     snap: bool,
@@ -110,6 +111,62 @@ impl LumapApp {
         }
     }
 
+    /// True while one of the sheets that are not an [`ActiveModal`] has the keys: the confirm
+    /// before a delete, the question about a newer file, the earlier versions, the unused scans,
+    /// the film kit's export and import, and what this computer may do.
+    ///
+    /// Never in a live show, which draws none of them ([`Self::put_sheets_away`]), and never for
+    /// one whose panel is not on the screen: a sheet nobody sees could not close itself, and
+    /// would hold every key for good. A dialog drawn over the sheet has the keys before it.
+    pub(crate) fn sheet_open(&self, ctx: &egui::Context) -> bool {
+        let covered = match self.active_modal() {
+            Some(
+                ActiveModal::Palette
+                | ActiveModal::Settings
+                | ActiveModal::GoLive
+                | ActiveModal::Party
+                | ActiveModal::Files,
+            ) => true,
+            // The question about a newer file stands in this one's place until it is closed.
+            Some(ActiveModal::PendingChanges) => self.panels.newer_file.is_none(),
+            _ => false,
+        };
+        let asked = self.panels.cut.delete.is_some()
+            || self.panels.newer_file.is_some()
+            || self.panels.versions.is_some()
+            || self.panels.unused_scans.is_some()
+            || panels::steps::game_kit::film_kit::is_open(ctx)
+            || panels::steps::smart_home_calls::stands_open(
+                &self.editor,
+                self.panels.golive || self.panels.settings_open,
+            );
+        asked && !covered && !self.editor.show_mode && ctx.memory(|m| m.top_modal_layer().is_some())
+    }
+
+    /// Closes the sheets a live show does not draw, as their Cancel does: a show can be started
+    /// from a phone, OSC or a timer while one is open.
+    fn put_sheets_away(&mut self, ctx: &egui::Context) {
+        self.panels.cut.delete = None;
+        self.panels.newer_file = None;
+        self.panels.versions = None;
+        self.panels.unused_scans = None;
+        panels::steps::game_kit::film_kit::close(ctx);
+    }
+
+    /// GO and Blackout with a dialog over the editor, in a live show only: whatever
+    /// the laptop's screen asks, the wall can go dark and the show can go on. The dialog stays
+    /// open and unanswered. `k` holds neither key while a text field has the keyboard.
+    fn live_keys_under_a_dialog(&mut self, k: Shortcuts) {
+        if k.go {
+            let clock = self.editor.sources.time();
+            self.editor.cue_go_with_countdown(None, clock);
+        }
+        if k.blackout {
+            let clock = self.editor.sources.time();
+            self.editor.toggle_blackout(clock);
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
@@ -172,7 +229,12 @@ impl LumapApp {
             self.live.game_sfx.reap();
         }
         self.editor.game.sfx_route_note = self.live.game_sfx.route_note();
-        let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
+        if self.editor.show_mode {
+            self.put_sheets_away(ctx);
+        }
+        // A sheet closes itself on Escape, as its Cancel does: the key is left for it.
+        let sheet = self.sheet_open(ctx);
+        let k = ctx.input_mut(|i| read_keys(i, typing, game_active, sheet));
         let paste = ctx.input(|i| self.files.paste_keys.heard(i, now));
         let live = self.editor.show_mode;
         let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
@@ -205,6 +267,11 @@ impl LumapApp {
                 }
             });
         };
+        if sheet {
+            // Nothing behind a sheet answers a key: Delete, Space, R and M are for the sheet or
+            // for nobody.
+            return;
+        }
         if k.escape {
             if panels::dialogs::help_topics::is_sheet_open(ctx) {
                 panels::dialogs::help_topics::close_sheet(ctx);
@@ -327,6 +394,9 @@ impl LumapApp {
             return;
         }
         let modal_open = active_modal.is_some();
+        if modal_open && live {
+            self.live_keys_under_a_dialog(k);
+        }
         if self.panels.home {
             if k.escape && !modal_open {
                 self.editor.exit_tool_stage();
@@ -450,6 +520,11 @@ impl LumapApp {
         if live {
             return;
         }
+        // C keeps the look as a cue where the status bar says so, as the button there does.
+        if k.keep_look && self.panels.workspace == panels::shell::Workspace::Perform {
+            let name = std::mem::take(&mut self.panels.cue_name);
+            self.editor.store_cue(&name, self.panels.cue_fade);
+        }
         self.handle_design_shortcuts(k, now);
     }
 
@@ -560,7 +635,17 @@ impl LumapApp {
 /// Delete, Ctrl+Z and the arrows included, is left for the field. The Shift variants are matched
 /// before the plain ones, because egui's matching ignores an extra Shift: otherwise
 /// Ctrl+Shift+Z would undo and Ctrl+Shift+S would save.
-fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Shortcuts {
+///
+/// Escape, Space, B, F10 and the letters that switch something in the room count once however
+/// long they are held: the repeats a held key sends would strobe the wall, run through the cue
+/// list, or go live and leave the show unasked. With `leave_escape`
+/// Escape is not taken at all, for the sheet that is open to close itself with.
+fn read_keys(
+    i: &mut egui::InputState,
+    typing: bool,
+    game_active: bool,
+    leave_escape: bool,
+) -> Shortcuts {
     use egui::{Key, Modifiers};
     let shift_cmd = Modifiers::COMMAND | Modifiers::SHIFT;
     let save_as = i.consume_key(shift_cmd, Key::S);
@@ -588,7 +673,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             ..Shortcuts::default()
         };
     }
-    let show = i.consume_key(Modifiers::NONE, Key::F10);
+    let show = consume_press(i, Modifiers::NONE, Key::F10);
     if game_active {
         return Shortcuts {
             save,
@@ -599,8 +684,8 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             close_outputs,
             toggle_wall_sim,
             workspace: workspace_cmd,
-            escape: i.consume_key(Modifiers::NONE, Key::Escape),
-            blackout: i.consume_key(Modifiers::NONE, Key::B),
+            escape: !leave_escape && consume_press(i, Modifiers::NONE, Key::Escape),
+            blackout: consume_press(i, Modifiers::NONE, Key::B),
             help: read_help_key(i),
             ..Shortcuts::default()
         };
@@ -625,15 +710,16 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         close_outputs,
         toggle_wall_sim,
         duplicate: i.consume_key(Modifiers::COMMAND, Key::D),
-        escape: i.consume_key(Modifiers::NONE, Key::Escape),
-        go: i.consume_key(Modifiers::NONE, Key::Space),
+        escape: !leave_escape && consume_press(i, Modifiers::NONE, Key::Escape),
+        go: consume_press(i, Modifiers::NONE, Key::Space),
         delete: i.consume_key(Modifiers::NONE, Key::Delete)
             || i.consume_key(Modifiers::NONE, Key::Backspace),
-        blackout: i.consume_key(Modifiers::NONE, Key::B),
-        ambient: i.consume_key(Modifiers::NONE, Key::A),
-        mute: i.consume_key(Modifiers::NONE, Key::M),
-        record: i.consume_key(Modifiers::NONE, Key::R),
-        moment: i.consume_key(Modifiers::NONE, Key::E),
+        blackout: consume_press(i, Modifiers::NONE, Key::B),
+        ambient: consume_press(i, Modifiers::NONE, Key::A),
+        mute: consume_press(i, Modifiers::NONE, Key::M),
+        record: consume_press(i, Modifiers::NONE, Key::R),
+        moment: consume_press(i, Modifiers::NONE, Key::E),
+        keep_look: consume_press(i, Modifiers::NONE, Key::C),
         identify: i.consume_key(Modifiers::NONE, Key::I),
         grid: i.consume_key(Modifiers::NONE, Key::G),
         snap: i.consume_key(Modifiers::NONE, Key::S),
@@ -657,6 +743,36 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         select_all,
         zoom_selection,
     }
+}
+
+/// Takes every press of `key` out of the frame's events, the repeats of a held key with them,
+/// and is true when one of them was the key going down: a held key counts once.
+pub(super) fn consume_press(
+    i: &mut egui::InputState,
+    modifiers: egui::Modifiers,
+    key: egui::Key,
+) -> bool {
+    let mut fresh = false;
+    i.events.retain(|event| match event {
+        egui::Event::Key {
+            key: k,
+            modifiers: m,
+            pressed: true,
+            repeat,
+            ..
+        } if *k == key && m.matches_logically(modifiers) => {
+            fresh |= !repeat;
+            false
+        }
+        _ => true,
+    });
+    fresh
+}
+
+/// Space in a projector window: GO belongs to a running show. While the show is being made it is
+/// nobody's key there.
+pub(super) fn projector_go(i: &mut egui::InputState, live: bool) -> bool {
+    consume_press(i, egui::Modifiers::NONE, egui::Key::Space) && live
 }
 
 fn read_help_key(i: &mut egui::InputState) -> bool {
@@ -686,7 +802,7 @@ mod tests {
             ..Default::default()
         };
         let mut output = ctx.run_ui(input, |ui| {
-            let keys = ui.ctx().input_mut(|i| read_keys(i, typing, false));
+            let keys = ui.ctx().input_mut(|i| read_keys(i, typing, false, false));
             if took.is_empty() {
                 took = format!("{keys:?}");
             }
@@ -725,6 +841,28 @@ mod tests {
             let (key, modifiers) = chord(field);
             assert_eq!(pressed(key, modifiers, true), nothing, "{field}");
             assert_ne!(pressed(key, modifiers, false), nothing, "{field}");
+        }
+    }
+
+    #[test]
+    fn space_in_a_projector_window_is_go_only_in_a_live_show() {
+        for live in [false, true] {
+            let ctx = egui::Context::default();
+            let input = egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: Key::Space,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                }],
+                ..Default::default()
+            };
+            let mut went = Vec::new();
+            let _ = ctx.run_ui(input, |ui| {
+                went.push(ui.ctx().input_mut(|i| projector_go(i, live)));
+            });
+            assert_eq!(went.first(), Some(&live));
         }
     }
 

@@ -84,7 +84,7 @@ pub use lumap_session::{
 
 use crate::watchdog::{Heartbeat, Watchdog};
 use eframe::egui;
-use lumap_core::project::{demo_project, Project};
+use lumap_core::project::{demo_project, Project, NEW_SHOW_GO_GUARD};
 use lumap_render::gpu::GpuRenderer;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -139,7 +139,11 @@ fn with_room_file(mut editor: Editor) -> Editor {
 /// What lumap starts with when no show is named: the demo, and the draft of a show that was
 /// never saved, on offer, when the last run ended with one.
 fn untitled_show() -> Editor {
-    let mut editor = Editor::new(demo_project(), None);
+    let show = Project {
+        go_guard: NEW_SHOW_GO_GUARD,
+        ..demo_project()
+    };
+    let mut editor = Editor::new(show, None);
     if let Some(draft) = crate::autosave::recoverable_draft() {
         editor.offer_recovery(draft);
     }
@@ -166,7 +170,7 @@ fn first_show(launch: &Launch, settings: &Settings) -> anyhow::Result<Editor> {
                 editor
             }
             None if launch.new_show && launch.resumed.is_none() => {
-                Editor::new(Project::default(), None)
+                Editor::new(Project::new_show(), None)
             }
             None => {
                 let mut editor = untitled_show();
@@ -692,7 +696,7 @@ impl LumapApp {
                 self.record_ends_with_its_show();
                 self.reset_placed_check();
                 let cameras = self.editor.cameras.clone();
-                let fresh = Editor::with_cameras(Project::default(), None, cameras);
+                let fresh = Editor::with_cameras(Project::new_show(), None, cameras);
                 let mut old = std::mem::replace(&mut self.editor, fresh);
                 self.editor.adopt_services(&mut old);
                 // A new show keeps the room's ambient scene (and its projector).
@@ -759,7 +763,7 @@ impl LumapApp {
         self.record_ends_with_its_show();
         self.reset_placed_check();
         let cameras = self.editor.cameras.clone();
-        let mut fresh = Editor::with_cameras(Project::default(), None, cameras);
+        let mut fresh = Editor::with_cameras(Project::new_show(), None, cameras);
         // The projectors first: the room's ambient scene then goes onto them, where a show with
         // none would take in the projectors it was made on.
         let made = fresh.create_outputs_for_monitors_excluding(
