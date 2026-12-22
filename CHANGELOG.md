@@ -8,6 +8,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Pass it on, a new room game for one controller: hand it round while it ticks faster and faster, and whoever holds it at the bang is out.
+- Every surface has a part (Stage, Star, Chorus, Line, Spark, Reading place or Keep dark), shown in its inspector: a made show keeps the Star, such as a door, dark until the first big part of the music, and puts no looks on what is best kept dark.
+- *Re-align* in *It looks wrong* puts a bumped projector's picture back from two photos; when they cannot tell it says why and offers *Scan again*, and no scan starts until you press it.
 - The AI Companion card has a list, *What it remembers*, of the names and named spots it knows from this show.
 - A piece's sound can be put where you want it: *From here...* under *Piece sound* opens a small picture of the room where you drag it along the wall and farther away.
 - On a show made on a song, a moment's timing pill says when it starts and which part of the song it is on, with the time to a tenth when you point at it.
@@ -222,6 +225,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- Looks that move with the music never answer more than three beats a second, also with music from other apps and when one show follows another, and what they take from the bass swells and fades instead of stepping.
+- *Put it back* is much less often misled by a cabinet or another thing that was moved in the room; when it cannot tell what moved, it changes nothing and says why. Something that fills a quarter of the picture or more can still mislead it.
 - A scan works out how blurred the projector is in finer steps, so on a softly focused surface it places its readings, and says how far off they may be, more truly.
 - An extra camera's lens bend is now checked against the straight edges in its own photo, as the main camera's is.
 - Camera learn no longer takes the first thing that moves: say whether it is a hand sign or a zone, do it three times, and nothing is tied to it until you say yes.

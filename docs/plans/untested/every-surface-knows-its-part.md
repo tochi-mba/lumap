@@ -198,3 +198,12 @@ For the lane to watch:
 - The refusal is one ASCII sentence, but for the surfaces' own names in it, which are not cut short.
 
 Verdict: ready for the lane, with doubts (looks on a surface bigger than the main one are brighter than before in some scenes; choose them by `big` in `Stage::light`, with a test, before it lands)
+
+## Proved by the lane
+
+On the fourth crew's integration branch, merged on top of the pull request's tip 8eff8319 and the crew's first eleven changes, built on Linux.
+
+- Stands at: tests pass.
+- `cargo nextest run --workspace --all-features --no-fail-fast` on the merged tree: 6353 tests run: 6314 passed (1 slow), 39 failed, 16 skipped; 37 of the 39 are on the list of failures of the untouched tip, the other two (a beam test once under load, the source inspector's pattern test) passed when run again alone and each has a to-do. `cargo clippy --workspace --all-targets --all-features -- -D warnings`: finished, no warning, after the lane's two small fixes. The lane's own fix (looks by size) has a test that was seen to fail before it and pass after: `cargo nextest run -p lumap-core autoshow`: 48 tests run: 48 passed.
+- Formatting, file lengths and the website's docs check pass on the same tree.
+- Not done here: the Windows and macOS builds, and everything under "To check by hand" and "To check on the real rig".
