@@ -35,3 +35,5 @@ Done looks like: its tests and the shared ones green, the sheet looked at and co
   and `docs/reference/whats-new/0-16.md`, saying that old shows show the new one.
 
 Note (2026-12-22, worktree-agent-adeca7e6361f4a0ec): Written 2026-12-22, not built or run: see docs/plans/untested/looks-illusions-worth-filming.md
+
+Note (2026-12-22, crew5): Parked 22 Dec after an independent second reading: Stepping feet rebuilt re-rounds its stripe count from the shape on every picture and turns when a surface passes from tall to wide, so a surface reshaped while it shows flashes (a model, not a run); its standing stripes are more than five pairs at 0.139 of full light; at a steady shape it sits at three with no headroom; the orange counts as saturated red. A builder writes a_surface_reshaped_while_it_shows_does_not_flash and the_stripes_are_never_a_pattern_that_can_harm first, and sees them fail; the rest is under Second reading in docs/plans/untested/looks-illusions-worth-filming.md.
