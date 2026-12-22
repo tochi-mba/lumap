@@ -69,6 +69,12 @@ delete and one create on the writer thread, and the reader stitches head and par
 moment leaves a readable log. A run holds at most 32 MB and all runs together 256 MB; a run still going and
 the ten newest runs that died are never removed for size.
 
+The graphics card's time (2026-12-22, `lumap-render/src/gpu_time.rs`). The heartbeat and `frame.slow`
+carry `gpu_ms` for the projectors' composite pass and `gpu_by` for how it is known: timestamp queries
+where the device was made with them, read back frames later without waiting; elsewhere the time from
+submitting until the work is found done, which is an upper bound and counts only while a show draws
+without a rest. The app's device does not ask for the feature yet, so the app uses the second.
+
 ## Alternatives Considered
 
 - **`tracing` with spans.** Richer, but a second logging vocabulary beside the existing `log::` sites, a
@@ -76,7 +82,8 @@ the ten newest runs that died are never removed for size.
   already give the span information the verdict needs.
 - **Stack dumps of other threads on a hang.** Needs unsafe code or OS debug APIs; both are ruled
   out. The registry of what each thread is doing names the wait in the cases seen so far.
-- **wgpu timestamp queries for time on the graphics card.** Left out: they need a device feature
+- **wgpu timestamp queries for time on the graphics card.** Left out at first (see the note of
+  2026-12-22 above): they need a device feature
   the render paths do not request, and a readback per frame; the risk to the pixel tests was not
   worth it in this change. The heartbeat's `waiting_ms` in `/lab/state` remains the only hint.
 - **A zip file for the report.** Would add a compression crate for one feature.

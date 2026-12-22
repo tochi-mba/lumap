@@ -17,6 +17,7 @@ mod gpu_cache;
 mod gpu_context;
 mod gpu_draw;
 pub mod gpu_read;
+pub mod gpu_time;
 pub mod mask_raster;
 pub mod room;
 pub mod scene;
