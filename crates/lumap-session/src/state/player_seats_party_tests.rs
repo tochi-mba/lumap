@@ -304,6 +304,61 @@ fn a_guests_stroke_sent_before_partys_over_draws_nothing_and_the_owners_still_dr
 }
 
 #[test]
+fn a_guest_who_came_by_an_invite_link_draws_and_votes_nothing_after_partys_over() {
+    use lumap_control::web::phones::{InviteLifetime, INVITE_ENDED};
+    use lumap_core::arcade::crowd::{Choice, CrowdPrompt};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, _owner, _game) = party_room(&dir);
+    let wall = e.project.surfaces[0].id.clone();
+    assert!(e.set_allow_guest_sketch(true));
+    let link = e.create_phone_invite(RemoteRole::Guest, InviteLifetime::UntilClosed);
+    let open = serde_json::json!({ "invite": link.code }).to_string();
+    let resp = post_as(&e, "/api/phones/invite/redeem", "", "", &open);
+    assert_eq!(status(&resp), 200, "{resp}");
+    // The phone's own key, as its browser keeps it.
+    let phone = resp.split("lumap_session=").nth(1).unwrap();
+    let phone = phone.split(';').next().unwrap().to_string();
+    let seat = seat_cookie(&post_as(&e, "/api/game/join", &phone, "", "{}"));
+    e.poll_remote(0.5);
+    assert_eq!(e.phone_seat_map().len(), 1);
+    let choices = ["Fast", "Slow"].map(|label| Choice {
+        id: label.to_ascii_lowercase(),
+        label: label.into(),
+        rgb: None,
+    });
+    let prompt = CrowdPrompt {
+        round_id: 1,
+        prompt: "Crowd vote".into(),
+        choices,
+        seconds_left: 10.0,
+    };
+    e.crowd_aggregator().start_round(1, prompt);
+
+    // A stroke and a vote are answered and queued, and the party ends before lumap looks.
+    let kept = stroke(&wall, "keep_sketch", "guest-phone");
+    let vote = r#"{"round_id":1,"choice":0}"#;
+    for (path, body) in [
+        ("/api/sketch/stroke", kept.as_str()),
+        ("/api/game/crowd/vote", vote),
+    ] {
+        let resp = post_as(&e, path, &phone, &seat, body);
+        assert_eq!(status(&resp), 200, "{path}: {resp}");
+    }
+    assert_eq!(e.party_over().len(), 1, "the invited phone went home");
+    e.poll_remote(1.0);
+    assert!(e.active_sketch_strokes(Some(&wall), 1.0).is_empty());
+    assert_eq!(e.crowd_aggregator().snapshot().tally.votes, [0, 0]);
+    assert!(e.phone_seat_map().is_empty());
+
+    // Neither its key nor the link lets it in again, and the link says why.
+    let resp = post_as(&e, "/api/sketch/stroke", &phone, &seat, &kept);
+    assert_eq!(status(&resp), 401, "{resp}");
+    let resp = post_as(&e, "/api/phones/invite/redeem", "", "", &open);
+    assert_eq!(status(&resp), 401, "{resp}");
+    assert!(resp.contains(INVITE_ENDED), "{resp}");
+}
+
+#[test]
 fn a_guests_vote_and_cheer_sent_before_partys_over_count_nothing_and_the_owners_vote_counts() {
     use lumap_core::arcade::crowd::{Choice, CrowdPrompt};
     let dir = tempfile::tempdir().unwrap();
