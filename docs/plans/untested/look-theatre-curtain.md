@@ -113,13 +113,15 @@ As the writer left them. Points 1 and 2 are replaced by the second reading's, be
   playing" part in `AudioPulse`). Until then "Move with the music" only lifts the light on a beat
   and the look comes with it off. Then: `audio_reactive: true`, and the name in
   `the_party_looks_place_generators_that_move_with_the_music`.
-- **The dial.** `hang` takes how far it opens; nothing hands it a dial, because `helpers.rs` is
-  not this crew's to edit. What it needs:
-  - `generator/library/mod.rs`: `pub(super) mod theatre_curtain;`, and `hang` made
-    `pub(in crate::generator)`.
-  - `generator/helpers.rs`, `render_tuned`: `(GeneratorKind::TheatreCurtain, Tuning { dial: Some(_), .. }) => super::library::theatre_curtain::hang(t, Canvas::new(width, height), color, f64::from(pulse.clamped().beat_hit), kind.dial().map_or(0.8, |d| d.value(tuning.dial) / 100.0)),`
+- **The dial.** `hang` takes how far it opens (`far`, 0 to 1); nothing hands it a dial. What it
+  needs (rewritten by the third reader: the first text named `helpers.rs`, which nobody edits now,
+  and handed `hang` the raw `beat_hit`, which would bring back the jump on each beat):
+  - `generator/library/theatre_curtain.rs`: a `pub(super)` function beside `draw` that calls
+    `hang(t, c, color, swell(pulse), far)`, with `far` from `GeneratorKind::dial`'s value over 100.
+  - `generator/library/mod.rs`: its arm in `render_dialled`.
   - `project/generators.rs`, `dial`: `Self::TheatreCurtain => Some(Dial { label: "How far it opens", range: (0.0, 100.0), default: 0.8, whole: true }),`
   - `project/dial_tests.rs`: the kind in the list of looks with a dial.
+  - Its rises counted while the dial is dragged with the curtain open: each step moves both edges.
 - **The spotlight and the pair of shoes** at the dial's far end: they need the dial.
 - Speed limits of its own (0.3 to 2): every look shares one speed slider, 0 to 4.
 - The tile's half-open picture, the time a frame takes, renders at door, shelf and square looked
@@ -162,7 +164,7 @@ and `scripts/todo.py check` passes; nothing else.
    of one shape, 2 elsewhere. Averaged over places as `flash_tests.rs` does it: at most 2.
    The beat finders report up to 195 a minute (live) and 210 (a listened song), and 300 can be set
    by hand; `pulse.rs` answers at most three beats a second (`BEAT_GAP_LEAST`). Each lifts the light
-   by 3 % at most, as a swell.
+   by under 4 %, as a swell.
    Opening at speed 10 uncovers a bright look beneath in 1 s: at each place a single rise, the edge
    easing across. Acceptable. What the look beneath does in the gap is its own to answer for.
 2. WHITE. 0.85 x 1.05 = 0.893 of full, 228 of 255, with a white tint; the test asserts under 240,
@@ -196,3 +198,54 @@ More than thirty lines of this are the second reader's own logic (`swell`, `bulg
 test): a third agent should read them.
 
 Verdict: ready for the proving lane, once that third reading is done.
+
+## Third reading
+
+By an agent that wrote none of it. Read, not built or run. `rustfmt --check` and
+`scripts/todo.py check` pass; the numbers are from a new Python copy of the drawing (dither, bytes
+and alpha as in the Rust), not from the Rust.
+
+**As a compiler.** Nothing found that a build should refuse. `flash_tests` is a private module of
+`generator`, so `crate::generator::flash_tests` is in reach of `library/`, and `pub(super)` makes
+`light` visible in all of `generator`. The `[black, white]` pattern over `iter_mut().enumerate()`
+is an ordinary borrow of the two halves of `&mut [Vec<f64>; 2]`. `contains(j)` is written as
+`flash_tests.rs` writes it. `hang` is 73 lines to clippy's 100. The render test's calls and types
+match `SourceSet`, `Scene` and `software`; `poll_at` does poll there and then.
+
+**Flash, counted again.** Speeds 10 and -10 (and 1 to 8), five shapes, over black, half grey and
+full white, a white tint, each with the sway at four places in its turn: it runs on `t`, not on the
+three minutes, so every round opens at another place in the sway, and the Rust test sees the first
+round only.
+- No music, or real beats at three a second: at most **2** rises of a tenth of full light in any
+  second, at every place.
+- A hostile pulse (whole and nothing on alternate frames, random, square waves; `beat_phase`
+  jumping both ways): at most **3**, at about one place in two thousand. Never 4. So the promise of two in
+  the file's heading is for beats as `pulse.rs` sends them; three is the most anything can make.
+- One frame of any pulse moves a place by 0.081 of full light at most, under a tenth: `swell` can
+  step when `beat_phase` jumps, but the step alone is never a rise.
+- Across the seam at 180 s no byte moves by more than 1. The brightest byte is 228. The largest
+  mean is 96 of 255.
+
+**The rise test is not empty.** In the copy, with the test's own shapes and beat, it counts 2 as
+written; 3 with `ROLL` 0, with `GATHER` 1 or with `SWAY` 1; 4 with `SWELL` 0.4; and 4 with the
+writer's roll, gather and sway together: each of those fails it. `SWAY_RATE` 0.28 by itself still
+counts 2 and passes.
+
+**The UI test.** `design_library` unfolds every category and `click` scrolls to the tile, so the
+Party group being off screen does not matter; it clicks "Theatre curtain" as the test above it
+clicks "Night windows". `ALL` (64) and `LOOKS` (60) agree with their pins. `docs/design/looks.md`,
+`docs/design/media.md` and `site/index.html` still say 59 looks and 63 patterns: the lane's.
+
+**Changed**
+- This file: how to add the dial (above); a beat lifts the light by under 4 %, not 3 % at most
+  (3.6 % at a tempo of 300 set by hand).
+- The to-do's note named `helpers.rs` for the dial: now `render_dialled`.
+
+**For whoever owns the words.** The blurb is the to-do's own ("Put it on top of another look"), so it
+is left. Pressed on a surface that shows another look it replaces that look, and the gap is black:
+"Give it a surface of its own, over another look's" would be true.
+
+No code and no test was changed. The branch lacks two later commits of `crew5/base`; they
+merge without conflict.
+
+Verdict: ready for the proving lane.

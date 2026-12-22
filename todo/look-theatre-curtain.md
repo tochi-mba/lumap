@@ -73,4 +73,4 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 
 Note (2026-12-22, worktree-agent-a397a69a76b282683): Written 2026-12-22, not built or run: see docs/plans/untested/look-theatre-curtain.md
 
-Note (2026-12-22, worktree-agent-a397a69a76b282683): Left after that change: the music opening it (AudioPulse::bass jumps in one frame, so it needs an eased level that something remembers, or the curtain cuts and can flash), the dial 'How far it opens' (generator/helpers.rs), the spotlight and shoes at its far end, the tile shown half open (steps/content_previews.rs), frame time, docs.
+Note (2026-12-22, worktree-agent-a397a69a76b282683): Left after that change: the music opening it (AudioPulse::bass jumps in one frame, so it needs an eased level that something remembers, or the curtain cuts and can flash), the dial 'How far it opens' (library::render_dialled), the spotlight and shoes at its far end, the tile shown half open (steps/content_previews.rs), frame time, docs.
