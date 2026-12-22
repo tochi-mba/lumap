@@ -96,8 +96,8 @@ can say so.
   the wall by 18 or more make all of it somebody, and the projector goes dark. A dark projector leaves
   the room dark, so the camera stays in night vision and the light may never come back by itself. It
   errs on the safe side, except where the lamps burn out wall and person alike (both near 255): there
-  nobody is seen. The card should say why, from `hub.night_vision`; whether light is let through is the
-  owner's to decide.
+  nobody is seen. The card should say why, from `hub.night_vision`. No light is let through where lumap
+  cannot tell (decided, D1: see the note at the end).
 
 - Where a camera's job is chosen: "Good for seeing people in the dark".
 - Prefer a night-vision camera for presence and beam dimming. This changes when the wall lights or
@@ -132,3 +132,7 @@ can say so.
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: the feature is 'Beam dimming', never 'Eye-safe' (D1; somebody-is-in-the-light owns the name: it is a comfort, not a safety device). And (audit C21) the 2 AM bedside path light fires only when 'Movement wakes the room at night' is on, which night-a-restart-does-not-wake-the-room makes off by default; added to depends.
 
 Note (2026-12-22, worktree-agent-af52bc13df8491e24): Written 2026-12-22, not built or run: see docs/plans/untested/camera-ir-night-vision-detection-and-role.md
+
+Note (2026-12-22, worktree-agent-af52bc13df8491e24): Lead 2026-12-22, decided and not written yet: (1) when the camera Beam dimming relies on switches to night vision, the projector stays dark where it cannot tell, and lumap says why (D1: light stays off people; dark is the safe side). (2) The app tells the camera hub what the projector shows, which stops the false 'Night vision' after a coloured show goes to black and white. (3) Tinted or noisy infrared waits for real pictures from the owner's camera; no threshold moves before that.
+
+Note (2026-12-22, worktree-agent-af52bc13df8491e24): Last reading: holding a coloured thing over half of the picture for ten seconds in a grey room, as the hover line suggests, and taking it away again turns 'Night vision?' into a wrong 'Night vision' (Night::take, BROAD). The hover line and the guide do not say to hold it for ten seconds either.

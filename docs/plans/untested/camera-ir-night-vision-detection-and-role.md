@@ -130,7 +130,8 @@ count as somebody, and the projector goes dark and may stay so. Safe for eyes, e
 are both burnt out. The guide and the to-do say so now; nothing in `beam.rs` was changed.
 
 **The scan's colour photo.** The places the to-do named exist as written. One was missing:
-`scan/dimming.rs` sets `white_color` again for a retaken photo. Added.
+`scan/dimming.rs` sets `white_color` again for a retaken photo. Added to the to-do's list; the code was
+not changed.
 
 **Read as compiler.** Names, types, visibility and borrows of the diff were followed, and nothing was found
 that should fail. All callers of `night_vision` were read. No existing test was changed. Without the pill
@@ -144,3 +145,21 @@ For the lane, first:
 `cargo nextest run -p lumap-app --all-features -E 'test(/night_vision|without_colour/)'`, then `cargo xtask docs`.
 Most likely to fail to compile: the `show` closures passed as `&mut show` to `watch_room` in both app tests;
 the tuple parameter of `name_and_status` in `camera_slots.rs`; the imports of `night_vision::tests`.
+
+## The last reading 2026-12-22
+
+Read, not built or run: commit 08c1a54f. It changes no product code but the two hover lines: neither
+`scan/dimming.rs` nor `beam.rs` is touched by this branch, so what light reaches a person is as it was.
+`retaken_white` already writes `white_color`; the commit only names that place in the to-do.
+
+The blue picture was worked out in Python: all 576 points lit, all with a colour, so it is `COLOUR`. The
+words the tests look for are in the lines.
+
+**Changed:** one sentence above, which read as if code had been added, and the to-do, which now has the
+lead's three decisions.
+
+**Found, not fixed (can wait):** the hover line and the guide say to hold something with a strong colour in
+front of the camera. In a grey room, where the badge says *Night vision?*, a thing that fills half of the
+picture for ten seconds and is then taken away counts as colour that went all at once (`Night::take`,
+`BROAD`), so the badge turns to *Night vision* wrongly and Borrow a Colour refuses until the picture has
+colour again for ten seconds. Neither text says that the thing has to be held for ten seconds.
