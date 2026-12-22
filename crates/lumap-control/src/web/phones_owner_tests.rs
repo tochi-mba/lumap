@@ -1,4 +1,4 @@
-//! Known phones: only the owner's link may list, allow, deny, remove or sweep them, proved over
+//! Known phones: only the owner's link may list, deny, remove or sweep them, proved over
 //! the real socket with each kind of guest credential a phone can hold.
 
 use super::*;
@@ -27,6 +27,9 @@ mod pin_wait_tests;
 
 #[path = "crowd_places_tests.rs"]
 mod crowd_places_tests;
+
+#[path = "let_in_tests.rs"]
+mod let_in_tests;
 
 /// [`http`] as a phone at `ip`: through the door the https relay uses, which says the phone's
 /// address before the request, so a test can be many phones on any computer. `door` is the
@@ -133,15 +136,15 @@ fn only_the_owner_may_manage_known_phones_over_the_real_socket() {
         .any(|p| p.id == guest_phone.id));
     assert!(!store.is_revoked(&guest_phone.id));
 
-    // The owner's link does each of them.
+    // The owner's link does each of them but Allow, which takes a person (`let_in_tests`).
     let owner = bearer(server.token());
     let (status, _, list) = http(addr, "GET", "/api/phones", &owner, "");
     assert_eq!(status, 200, "{list}");
     let list: Value = serde_json::from_str(&list).unwrap();
     assert_eq!(list["pending"][0]["pending_id"], pending_id.as_str());
     let (status, _, text) = http(addr, "POST", "/api/phones/allow", &owner, &by_pending);
-    assert_eq!(status, 200, "{text}");
-    assert!(store.list_pending(unix_secs()).is_empty());
+    assert_eq!(status, 403, "{text}");
+    assert_eq!(store.list_pending(unix_secs()).len(), 1);
     let invite = store.create_invite(
         RemoteRole::Show,
         phones::InviteLifetime::TenMinutes,

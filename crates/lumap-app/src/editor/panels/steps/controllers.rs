@@ -487,7 +487,8 @@ fn pending_phone_rows(ui: &mut egui::Ui, pending: &[PendingPhoneRow]) {
                     .on_hover_text("Confirm this 2-digit code matches the phone screen."),
                 &format!("Allow {}", item.proposed_name),
             );
-            if allow.clicked() {
+            // The lab's click, or a phone's that has the pointer, lets nobody in.
+            if allow.clicked() && !crate::editor::web_page_ui::refuse_all_but_a_person(ui.ctx()) {
                 push_known_phone_action(
                     ui.ctx(),
                     KnownPhonesUiAction::AllowPending(item.pending_id.clone()),
@@ -835,6 +836,10 @@ fn osc_feedback_row(
     );
     ui.label(RichText::new(feedback).weak().small());
 }
+
+#[cfg(test)]
+#[path = "known_phones_tests.rs"]
+mod known_phones_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

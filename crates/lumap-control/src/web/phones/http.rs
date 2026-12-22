@@ -16,6 +16,10 @@ struct PhoneReqBody {
     id: String,
 }
 
+/// What a program, or a phone on a plain link, is told when it presses **Allow**.
+const ONLY_A_PERSON_LETS_IN: &str = "A plain link cannot let a phone in. Press Allow in lumap on \
+the computer, or on a phone lumap remembers with the Full remote.";
+
 type HttpReply = (u16, &'static str, String, Option<String>);
 
 fn jresp(status: u16, body: &Value, cookie: Option<String>) -> HttpReply {
@@ -100,12 +104,22 @@ pub fn handle_phones_http(
                 Err(e) => err(400, e),
             },
         ),
-        _ => handle_phones_admin(store, role, method, path, &req, now),
+        _ => handle_phones_admin(store, caller, role, method, path, &req, now),
     }
+}
+
+/// Whether `caller` may let a waiting phone in: only a phone lumap remembers, with the Full
+/// remote. The first of those always comes from a person at the computer (**Allow** there, or a
+/// PIN made there), and a link's token, which any program can hold, makes none. A phone that
+/// waits has no key yet, so it is never the caller. One removed since its request began is not
+/// remembered any more.
+fn may_let_in(store: &PhoneStore, caller: Option<&KnownPhoneSummary>) -> bool {
+    caller.is_some_and(|p| p.role == RemoteRole::Full && !store.is_revoked(&p.id))
 }
 
 fn handle_phones_admin(
     store: &PhoneStore,
+    caller: Option<&KnownPhoneSummary>,
     role: Option<RemoteRole>,
     method: &str,
     path: &str,
@@ -126,6 +140,9 @@ fn handle_phones_admin(
             &json!({ "ok": true, "revoked": store.party_over(now) }),
             None,
         ),
+        ("POST", "/api/phones/allow") if !may_let_in(store, caller) => {
+            jresp(403, &json!({ "error": ONLY_A_PERSON_LETS_IN }), None)
+        }
         ("POST", "/api/phones/allow") => match store.approve_pending(&req.pending_id, now) {
             Ok(p) => jresp(200, &json!({ "ok": true, "phone": p }), None),
             Err(e) => jresp(404, &json!({ "error": e }), None),
