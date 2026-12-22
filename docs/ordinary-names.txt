@@ -493,7 +493,6 @@ Cozy Lamp
 Create 1 projector
 Create shortcut
 Create without saving
-Crisp pen
 Cross / A
 Crossfading 400 ms
 Crosshair

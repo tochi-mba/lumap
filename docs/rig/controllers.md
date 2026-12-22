@@ -117,7 +117,7 @@ pointer with zero camera needed:
   trigger to draw)*. Hold either trigger to draw and let go to rest. When the brush is off your aim,
   point at the middle of the picture and press *Recentre*, or press one of the sticks in: the brush
   is in the middle now, and no line is drawn on the way. The button does it for every controller, a
-  stick only for its own. *Brush* chooses how the line looks.
+  stick only for its own. *Brush* chooses how the line looks: *Neon*, *Ink*, *Sparkle* or *Rainbow*.
 - **Game Mode pointers.** When Game Mode OSC is running, aimed controllers stream normalized
   coordinates, trigger state, and player colour to Unity/external games on `/lumap/stage/pointer/<n>`
   (and fall back onto `/lumap/point/0` when seat 0 pulls the trigger with no camera light spot).
