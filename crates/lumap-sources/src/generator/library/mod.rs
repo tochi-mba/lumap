@@ -5,6 +5,7 @@
 mod web_in_the_corner;
 
 use super::canvas::Canvas;
+use super::helpers::Tuning;
 use crate::{AudioPulse, Frame};
 use lumap_core::project::GeneratorKind;
 
@@ -37,4 +38,23 @@ pub(super) fn render_dialled(
         GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, dial),
         _ => return None,
     })
+}
+
+/// Renders a look of this folder that is told something besides the time, the tint and the
+/// music: its dial, the hour of the show, or both ([`Tuning`]). `None` for a kind that uses
+/// neither here. A look that reads the hour adds its arm here; one with only a dial adds it in
+/// [`render_dialled`].
+pub(super) fn render_told(
+    kind: GeneratorKind,
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    tuning: Tuning,
+) -> Option<Frame> {
+    // No look here reads the hour yet: the first puts a `match kind` round this, with this
+    // line as its `_` arm.
+    tuning
+        .dial
+        .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial))
 }
