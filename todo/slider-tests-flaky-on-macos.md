@@ -15,3 +15,5 @@ After PR 64 the drag tests in slider_tests.rs still fail on Tests (macos-latest)
 - None for people; CONTRIBUTING.md if the way to write a drag test changes.
 
 Note (2026-12-20, claude/lumap-todos-1f7576): lumap-todos: slider_rect now takes the slider's place only when two looks in a row agree (it scrolled once and waited before). Not proven to be the cause: watch the macOS job.
+
+Note (2026-12-22, worktree-agent-a41aab97414d01473): Written 2026-12-22, not built or run: see docs/plans/untested/slider-tests-flaky-on-macos.md. Cause argued from the source: the content's first picture arrives from the content thread after the test read the slider's place, moves the slider and changes its id. Stays open until macOS has passed ten runs in a row.

@@ -36,6 +36,8 @@ Windows.
 - `crates/lumap-app/src/editor/ui_tests/` drives the real egui UI through its accessibility
   tree with `egui_kittest`. Give every interactive widget an accessible name, use ASCII
   labels (the default font has no arrows or icons) and unique button texts.
+  A test that selects content and then clicks or drags in its inspector calls `content_drawn`
+  first: the picture comes from a thread and moves everything under it.
 
 ## Style
 

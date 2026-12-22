@@ -124,6 +124,15 @@ pub(super) fn settle(h: &mut Harness<'static, LumapApp>) {
     h.run_steps(3);
 }
 
+/// Waits until the selected content has been drawn, then lays the panels out with it. Content
+/// is drawn on a thread of its own, and its picture stands above the controls of the inspector:
+/// one that arrives after a test has read where a control is moves the control away from the
+/// press. Call it after selecting content, before clicking or dragging what is under it.
+pub(super) fn content_drawn(h: &mut Harness<'static, LumapApp>) {
+    h.state_mut().editor.poll_sources_now(false);
+    settle(h);
+}
+
 pub(super) fn click(h: &mut Harness<'static, LumapApp>, label: &str) {
     // Inspectors scroll; bring the control into view and let ScrollArea settle before clicking.
     // A long page scrolls for up to 0.3 s (18 frames here): clicking sooner misses a control
