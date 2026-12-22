@@ -369,6 +369,7 @@ mod tests {
         let mut h = egui_kittest::Harness::new_ui(|ui| card(ui, e));
         h.run();
         let found = h.query_by_label(label).is_some();
+        drop(h);
         found
     }
 
