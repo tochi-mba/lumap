@@ -365,7 +365,7 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
    - *The microphone is not allowed on this page. Type instead.* -- allow microphone access in the browser's site settings for this address.
    - *No microphone was found on this device. Type instead.* -- check that the phone has an active microphone not held by another app.
    - *Speech recognition could not reach its service. Type instead.* -- the browser tried to reach its online speech service and failed (common on offline LANs). Type instead or check local speech support.
-   - *Voice recognition is not available for this language. Type instead.* -- the device language is unsupported by the browser's speech engine.
+   - *Voice recognition is not available for this language. Type instead.* -- the device language is unsupported by the browser's speech engine. A phone that keeps your voice to itself first asks whether the browser's maker may hear it instead.
    - *Voice is not available locally on this browser. Type instead.* -- on-device recognition is unavailable; download the browser's local language pack or type instead.
    - *Voice could not start on this page. Type instead.* -- the browser refused to start speech recognition (retry or type instead).
 

@@ -8,7 +8,6 @@ files: [crates/lumap-control/assets/remote-ask.js, crates/lumap-control/assets/r
 depends: []
 added: 2026-12-15
 ---
-
 What is wrong: **"Hold to talk" does not say where the voice goes.** Page text seen in code; what
 the browser does is from
 [MDN](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition): some browsers send the
@@ -61,3 +60,5 @@ Size: one small change, or none: the owner may simply close this.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, phone-page-writer): Written 2026-12-22, not built or run: see docs/plans/untested/voice-says-where-it-goes.md

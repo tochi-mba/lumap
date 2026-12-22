@@ -234,11 +234,17 @@ test('hold to talk fills the box and never sends by itself', async () => {
   await h.push('state', showState());
   const voice = h.$('ask-voice');
   assert.equal(voice.hidden, false);
-  // First press asks for consent cleanly without starting recognition after release.
+  // First press asks in the page, and nothing listens yet.
+  assert.equal(h.$('ask-voice-question').hidden, true);
+  h.tap(h.tab('ask'));
   fire(voice, 'pointerdown');
-  assert.equal(h.seen.confirms.length, 1);
+  assert.equal(shown(h.$('ask-voice-question')), true);
+  assert.match(h.$('ask-voice-question-text').textContent, /may send what you say to its maker.*lumap never gets the sound/);
   assert.equal(h.seen.recognitions.filter(r => r.started).length, 0);
-  assert.equal(h.toasts().at(-1), 'Voice enabled - hold to talk now');
+  h.tap(h.$('ask-voice-yes'));
+  assert.equal(h.$('ask-voice-question').hidden, true);
+  assert.equal(h.seen.recognitions.filter(r => r.started).length, 0, 'the yes itself does not listen');
+  assert.deepEqual(h.seen.confirms, [], "never the browser's own box");
 
   // Second live hold starts recognition while the finger is down.
   fire(voice, 'pointerdown');
@@ -290,13 +296,41 @@ test('over plain http Hold to talk is not offered, and the secure page is, where
   assert.equal(untrusted.$('ask-secure').hidden, true);
 });
 
-test('voice stays off when the browser cannot promise local processing and consent is declined', () => {
+test('I will type puts the question and the button away for this visit, and nothing ever listens', async () => {
   const h = load({ speech: true, secure: true });
-  h.answers.confirm = false;
-  fire(h.$('ask-voice'), 'pointerdown');
-  assert.equal(h.$('ask-voice').textContent, 'Hold to talk');
-  assert.equal(h.seen.confirms.length, 1);
+  await h.push('state', showState());
+  h.tap(h.tab('ask'));
+  const voice = h.$('ask-voice');
+  fire(voice, 'pointerdown');
+  h.tap(h.$('ask-voice-no'));
+  assert.equal(h.$('ask-voice-question').hidden, true);
+  assert.equal(voice.hidden, true);
+  assert.equal(h.document.activeElement, h.$('ask-input'), 'the box is ready');
   assert.equal(h.seen.recognitions.filter(r => r.started).length, 0);
+  assert.deepEqual(h.seen.confirms, []);
+});
+
+test('a browser that can keeps the voice on the phone, says so and has nothing to ask', () => {
+  const h = load({ speech: 'local', secure: true });
+  h.tap(h.tab('ask'));
+  assert.equal(shown(h.$('ask-voice-local')), true);
+  assert.equal(h.$('ask-voice-local').textContent, 'Your voice stays on this phone.');
+  fire(h.$('ask-voice'), 'pointerdown');
+  const rec = h.seen.recognitions.find(r => r.started);
+  assert.equal(rec.processLocally, true);
+  assert.equal(h.$('ask-voice-question').hidden, true);
+
+  // The phone has not got this language: the page asks before it goes the other way.
+  rec.onerror({ error: 'language-not-supported' });
+  rec.onend();
+  assert.equal(h.$('ask-voice-local').hidden, true, 'no promise that no longer holds');
+  assert.equal(shown(h.$('ask-voice-question')), true);
+  fire(h.$('ask-voice'), 'pointerdown');
+  assert.equal(h.seen.recognitions.filter(r => r.started).length, 1, 'not before the yes');
+
+  // Where the browser cannot promise it, the line is not there.
+  const other = load({ speech: true, secure: true });
+  assert.equal(other.$('ask-voice-local').hidden, true);
 });
 
 test('voice shows a toast when setting processLocally fails', () => {
@@ -311,6 +345,7 @@ test('voice explains network, audio-capture, and language errors clearly', async
   await h.push('state', showState());
   const voice = h.$('ask-voice');
   fire(voice, 'pointerdown');
+  h.tap(h.$('ask-voice-yes'));
   fire(voice, 'pointerdown');
   const rec = h.seen.recognitions.find(r => r.started);
   assert.ok(rec);

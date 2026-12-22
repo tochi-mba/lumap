@@ -170,6 +170,10 @@ function renderSecureOffer() {
 // Hold to talk: speech becomes text in the box, and the person still presses Ask, because a
 // misheard sentence should not spend money. Where the browser has no speech recognition, or
 // the page is not secure, the button stays hidden.
+//
+// Where the browser can keep the sound on the phone (`processLocally`), the page asks for that and
+// says so. Where it cannot, nothing listens until the person has read where the voice may go and
+// said yes. The answer lasts for this visit: a no takes the button away and is not asked again.
 function bindVoice() {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (typeof Recognition !== 'function' || !voiceAllowed()) return;
@@ -177,6 +181,12 @@ function bindVoice() {
   btn.hidden = false;
   let listening = null;
   let voiceConsent = false;
+  let local = 'processLocally' in Recognition.prototype;
+  $('ask-voice-local').hidden = !local;
+  const askFirst = () => {
+    $('ask-voice-local').hidden = true;
+    $('ask-voice-question').hidden = false;
+  };
   const idle = () => {
     listening = null;
     setLit(btn, false);
@@ -191,19 +201,18 @@ function bindVoice() {
     if (listening) return;
     try {
       const rec = new Recognition();
-      if ('processLocally' in rec) {
+      if (local) {
         try {
           rec.processLocally = true;
           if (!rec.processLocally) throw new Error('Local speech unavailable');
         } catch (_err) {
           toast('Voice is not available locally on this browser. Type instead.', 'bad');
+          $('ask-voice-local').hidden = true;
           idle();
           return;
         }
       } else if (!voiceConsent) {
-        voiceConsent = confirm('This browser may send your voice to its speech service. Allow that for this page?');
-        if (voiceConsent) toast('Voice enabled - hold to talk now');
-        idle();
+        askFirst();
         return;
       }
       rec.lang = navigator.language || 'en-US';
@@ -221,6 +230,10 @@ function bindVoice() {
           toast('No microphone was found on this device. Type instead.', 'bad');
         } else if (failure.error === 'network') {
           toast('Speech recognition could not reach its service. Type instead.', 'bad');
+        } else if (failure.error === 'language-not-supported' && local) {
+          // The phone cannot turn this language into words by itself; the browser's maker may.
+          local = false;
+          askFirst();
         } else if (failure.error === 'language-not-supported') {
           toast('Voice recognition is not available for this language. Type instead.', 'bad');
         } else if (failure.error !== 'no-speech' && failure.error !== 'aborted') {
@@ -237,6 +250,17 @@ function bindVoice() {
       toast('Voice could not start on this page. Type instead.', 'bad');
       idle();
     }
+  });
+  onTap($('ask-voice-yes'), () => {
+    voiceConsent = true;
+    $('ask-voice-question').hidden = true;
+    btn.focus();
+    toast('Now hold the button and talk');
+  });
+  onTap($('ask-voice-no'), () => {
+    $('ask-voice-question').hidden = true;
+    btn.hidden = true;
+    $('ask-input').focus();
   });
   ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(name => {
     btn.addEventListener(name, stopListening);

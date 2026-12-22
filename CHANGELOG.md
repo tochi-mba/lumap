@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- On the phone remote, **Hold to talk** says in the page where your voice goes before it listens, and keeps it on the phone where the browser can.
 - On the phone remote, scanning the guest code no longer turns the owner's phone into a guest, a one-tap link shows a button instead of acting when the page loads or reloads, a full room says *The room is full* instead of *Reconnecting...* for ever, and Master and the show's position move on a drag, not a tap.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.

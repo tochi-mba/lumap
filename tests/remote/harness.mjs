@@ -379,7 +379,7 @@ export function showState(over = {}) {
 }
 
 // Loads the page. `options`: `search` (the link's query), `eventSource: false`, `vibrate`,
-// `wakeLock` (true or 'refused'), `speech`, `sensor`, `secure` (what `isSecureContext` says;
+// `wakeLock` (true or 'refused'), `speech` (true, 'local' or 'local-throws'), `sensor`, `secure` (what `isSecureContext` says;
 // left out, the page is not told), `hostname`, `replies` (`{url: {status, body}}`, there before the
 // page asks anything), `down` (lumap cannot be reached from the start).
 export function load(options = {}) {
@@ -552,18 +552,18 @@ export function load(options = {}) {
     removeEventListener: unlisten(heard.window),
   };
   if (options.speech) {
-    windowObject.webkitSpeechRecognition = class extends FakeRecognition {
-      constructor() {
-        super();
-        if (options.speech === 'local-throws') {
-          Object.defineProperty(this, 'processLocally', {
-            configurable: true,
-            get: () => false,
-            set: () => { throw new Error('local blocked'); },
-          });
-        }
-      }
-    };
+    windowObject.webkitSpeechRecognition = class extends FakeRecognition {};
+    // `speech: 'local'` can keep the sound on the phone; 'local-throws' says so and then will not.
+    let kept = false;
+    if (options.speech === 'local' || options.speech === 'local-throws') {
+      Object.defineProperty(windowObject.webkitSpeechRecognition.prototype, 'processLocally', {
+        get: () => kept,
+        set: value => {
+          if (options.speech === 'local-throws') throw new Error('local blocked');
+          kept = value;
+        },
+      });
+    }
   }
   if (options.secure !== undefined) windowObject.isSecureContext = Boolean(options.secure);
 

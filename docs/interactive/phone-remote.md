@@ -4,7 +4,7 @@ related: [../perform/control.md, ../perform/go-live.md]
 ---
 # Phone remote
 
-**Hold to talk** requests on-device recognition when the browser supports it. If the browser might send audio to a speech service, the page asks first. Decline and type instead. When a local language pack is missing, use the keyboard.
+**Hold to talk** keeps your voice on the phone where the browser can, and a line under the button then says *Your voice stays on this phone.* Where the browser may send what you say to its maker to turn it into words, or the phone has not got your language, the page says so before anything listens: press **Use my voice** or **I will type**. Your answer lasts until the page is opened again; after **I will type** the button is gone for that visit. lumap never gets the sound, only the words you send.
 
 Run the show from a phone: scan a code, and choose what that phone may do.
 

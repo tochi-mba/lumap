@@ -2743,6 +2743,8 @@ Place the lamps
 Placed by you
 Recentre
 # The phone remote: the Room tab, a guest, a photo and the bedside screen
+I will type
+Use my voice
 Back to the remote
 Cover every screen
 Draw on the wall

@@ -482,6 +482,14 @@
         <button id="ask-voice" class="chip" aria-label="Hold to talk" hidden>Hold to talk</button>
         <button id="ask-send" class="primary">Ask</button>
       </div>
+      <div id="ask-voice-local" class="empty" hidden>Your voice stays on this phone.</div>
+      <div id="ask-voice-question" class="question" role="group" aria-labelledby="ask-voice-question-text" hidden>
+        <p id="ask-voice-question-text" class="says" role="status">This browser may send what you say to its maker to turn it into words. lumap never gets the sound.</p>
+        <div class="home-actions">
+          <button id="ask-voice-yes" class="primary">Use my voice</button>
+          <button id="ask-voice-no">I will type</button>
+        </div>
+      </div>
       <div id="ask-secure" class="notice" hidden>Hold to talk needs the secure page. <a id="ask-secure-link" href="/">Open the secure page</a></div>
       <div class="chips" id="ask-chips" aria-label="Quick questions">
         <button class="chip" data-prompt="What do you see on the wall right now?">What do you see?</button>

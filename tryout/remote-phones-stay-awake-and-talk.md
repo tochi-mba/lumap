@@ -33,7 +33,8 @@ Takes about 20 minutes, most of it waiting for a screen to sleep or not. No proj
 3. Scan the code on both phones and tap through the warning once (Chrome: *Advanced*,
    *Proceed*; Safari: *Show Details*, *visit this website*). *See:* the top bar says *Screen
    stays on* without a tap.
-4. Open the **Ask** tab. *See:* **Hold to talk**, and no notice about the secure page. Hold
+4. Open the **Ask** tab. *See:* **Hold to talk**, and no notice about the secure page. If the
+   first press asks where your voice may go, press **Use my voice**. Hold
    it, say a short sentence, let go. *See:* your words in the Ask box, not sent yet.
 
 ## What good looks like
