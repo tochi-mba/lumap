@@ -552,7 +552,7 @@ impl Editor {
         }
         // The safety alert sources are this computer's, not the show's: kept at once, no step.
         let listed = std::mem::take(&mut after.safety_sources);
-        if listed != std::mem::take(&mut before.safety_sources) && !self.set_safety_sources(listed)
+        if listed != std::mem::take(&mut before.safety_sources) && !self.set_safety_sources(&listed)
         {
             return false;
         }

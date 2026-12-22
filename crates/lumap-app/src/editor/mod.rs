@@ -560,6 +560,7 @@ impl LumapApp {
         self.canvas.show_grid = settings.show_grid;
         self.canvas.grid_divisions = settings.grid_divisions.clamp(2, 64);
         self.canvas.handles.snap = settings.snap;
+        self.canvas.magnifier = settings.magnifier;
         self.editor.edit_on_wall = settings.edit_on_wall;
         self.editor.autosave =
             crate::autosave::Autosave::new(Duration::from_secs(settings.autosave_seconds.max(2)));
@@ -590,6 +591,7 @@ impl LumapApp {
         self.keep_time_zone();
         let changed = self.settings.show_grid != self.canvas.show_grid
             || self.settings.snap != self.canvas.handles.snap
+            || self.settings.magnifier != self.canvas.magnifier
             || self.settings.edit_on_wall != self.editor.edit_on_wall
             || self.settings.stick_rests != self.editor.game.sticks.rests
             || self.settings.pads != self.editor.game.pads.book;
@@ -600,6 +602,7 @@ impl LumapApp {
             self.settings.pads.clone_from(&self.editor.game.pads.book);
             self.settings.show_grid = self.canvas.show_grid;
             self.settings.snap = self.canvas.handles.snap;
+            self.settings.magnifier = self.canvas.magnifier;
             self.settings.edit_on_wall = self.editor.edit_on_wall;
             self.settings.save();
         }

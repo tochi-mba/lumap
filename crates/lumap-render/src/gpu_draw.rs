@@ -478,46 +478,7 @@ impl GpuRenderer {
         linear: bool,
     ) -> Option<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> {
         let (vb, ib) = self.mesh_buffers(draw)?;
-        let uniforms = SurfaceUniforms {
-            crop: [
-                draw.crop.x as f32,
-                draw.crop.y as f32,
-                draw.crop.w as f32,
-                draw.crop.h as f32,
-            ],
-            opacity: draw.opacity as f32,
-            level: draw.level as f32,
-            mapped: if draw.source_map.is_some() { 1.0 } else { 0.0 },
-            linear_light: if linear { 1.0 } else { 0.0 },
-            map: {
-                let m = draw
-                    .source_map
-                    .unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
-                [
-                    [m[0] as f32, m[1] as f32, m[2] as f32, 0.0],
-                    [m[3] as f32, m[4] as f32, m[5] as f32, 0.0],
-                    [m[6] as f32, m[7] as f32, m[8] as f32, 0.0],
-                ]
-            },
-            tint: [
-                draw.tint[0] as f32,
-                draw.tint[1] as f32,
-                draw.tint[2] as f32,
-                1.0,
-            ],
-            part: draw.edge.map_or([0.0; 4], |e| {
-                [e.part.x, e.part.y, e.part.w, e.part.h].map(|v| v as f32)
-            }),
-            soft: draw
-                .edge
-                .map_or([1.0; 2], |e| e.soft.map(|v| v.max(1e-9) as f32)),
-            bars: match draw.edge {
-                None => 0.0,
-                Some(_) if draw.bars_are_black() => 2.0,
-                Some(_) => 1.0,
-            },
-            pad: 0.0,
-        };
+        let uniforms = surface_uniforms(draw, linear);
         let (src_view, src_gen) = self.source_view(draw);
         let (mask_view, mask_gen) = self.mask_view(draw);
         if let Some(cached) = self.draws.get_mut(key).and_then(|m| m.get_mut(&draw.id)) {
@@ -628,4 +589,48 @@ pub(super) fn drawable(mesh: &lumap_core::warp::WarpMesh) -> bool {
         && mesh.positions.iter().all(|p| p.is_finite())
         && mesh.texcoords.iter().flatten().all(|v| v.is_finite())
         && mesh.indices.iter().all(|&i| (i as usize) < n)
+}
+
+/// What the shader is told about `draw`, in the order of `surface.wgsl`.
+fn surface_uniforms(draw: &SurfaceDraw, linear: bool) -> SurfaceUniforms {
+    SurfaceUniforms {
+        crop: [
+            draw.crop.x as f32,
+            draw.crop.y as f32,
+            draw.crop.w as f32,
+            draw.crop.h as f32,
+        ],
+        opacity: draw.opacity as f32,
+        level: draw.level as f32,
+        mapped: if draw.source_map.is_some() { 1.0 } else { 0.0 },
+        linear_light: if linear { 1.0 } else { 0.0 },
+        map: {
+            let m = draw
+                .source_map
+                .unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+            [
+                [m[0] as f32, m[1] as f32, m[2] as f32, 0.0],
+                [m[3] as f32, m[4] as f32, m[5] as f32, 0.0],
+                [m[6] as f32, m[7] as f32, m[8] as f32, 0.0],
+            ]
+        },
+        tint: [
+            draw.tint[0] as f32,
+            draw.tint[1] as f32,
+            draw.tint[2] as f32,
+            1.0,
+        ],
+        part: draw.edge.map_or([0.0; 4], |e| {
+            [e.part.x, e.part.y, e.part.w, e.part.h].map(|v| v as f32)
+        }),
+        soft: draw
+            .edge
+            .map_or([1.0; 2], |e| e.soft.map(|v| v.max(1e-9) as f32)),
+        bars: match draw.edge {
+            None => 0.0,
+            Some(_) if draw.bars_are_black() => 2.0,
+            Some(_) => 1.0,
+        },
+        pad: 0.0,
+    }
 }

@@ -17,6 +17,8 @@ use lumap_session::state::private_here::{
 };
 use std::collections::BTreeSet;
 
+const LIVE: &str = "You can change these when the show is over.";
+
 /// The window's heading.
 pub const TITLE: &str = "This show asks for your say";
 /// Keeps every answer in the window.
@@ -256,18 +258,16 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor) {
     }
     theme::section_header(ui, "What this show may call");
     if editor.show_mode {
-        ui.label(
-            RichText::new("You can change these when the show is over.")
-                .weak()
-                .small(),
-        );
+        ui.label(RichText::new(LIVE).weak().small());
     }
     let mut answer = None;
     ui.add_enabled_ui(!editor.show_mode, |ui| {
         for call in &calls {
             call_row(ui, call, &mut answer);
         }
-    });
+    })
+    .response
+    .on_disabled_hover_text(LIVE);
     match answer.filter(|_| !refuse_the_lab(ui.ctx())) {
         Some((call, true)) => {
             editor.allow_call(&call);

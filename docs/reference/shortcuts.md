@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [../get-started/top-bar.md]
 ---
 # Keyboard shortcuts
@@ -35,10 +35,11 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 
 | Key | What it does |
 |---|---|
-| Drag handle / body | Move a corner, control point, cut-out point, or whole surface |
+| Drag handle / body | Move a corner, side, control point, cut-out point, or whole surface |
+| Alt+drag | Move freely: nothing catches, and a side goes any way, not only out and in |
 | Shift+click / Ctrl+click | Add range or toggle selection; drag empty space for marquee |
 | Alt+click | Cycle through stacked surfaces under the pointer |
-| `Arrows` / `Tab` | Nudge active handle by 1 px (Shift x10, Alt x0.1); Tab cycles corners |
+| `Arrows` / `Tab` | Nudge active handle by 1 px (Shift x10, Alt x0.1); Tab goes round corners, then sides; Escape lets go |
 | Scroll / Space+drag / middle-drag | Zoom and pan the canvas (Shift+2 fits selection, 0 resets) |
 | `G` / `S` | Grid / snapping (to edges, grid, and sibling surfaces) |
 | `Ctrl+A` | Select all visible unlocked surfaces on the projector |

@@ -437,7 +437,7 @@ fn handle_menu(
             }
         }
         Handle::Mask(i) => mask_menu(ui, editor, &s, mask, i),
-        Handle::All => ui.close(),
+        Handle::Side(_) | Handle::All => ui.close(),
     }
 }
 
@@ -547,7 +547,7 @@ fn empty_menu(
             .on_hover_text("Alignment grid on the canvas (G)");
     }
     ui.checkbox(&mut state.handles.snap, "Snap corners")
-        .on_hover_text("Snap corners to the grid, edges and centre (S)");
+        .on_hover_text(handles::SNAP_HINT);
     if let (Some(_), Some(scan)) = (at, scan) {
         ui.checkbox(&mut state.show_found, "Show found surfaces")
             .on_hover_text("Flat areas the scan found; click one to use it");

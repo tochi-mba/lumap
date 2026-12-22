@@ -297,7 +297,7 @@ fn the_recording_policy_is_kept_and_an_old_files_yes_or_no_is_read() {
 fn partial_files_fill_defaults() {
     let s: Settings = toml::from_str("osc_port = 1").unwrap();
     assert_eq!(s.osc_port, 1);
-    assert!(s.snap && s.edit_on_wall);
+    assert!(s.snap && s.magnifier && s.edit_on_wall);
     assert_eq!(s.grid_divisions, 10);
     assert_eq!(s.ui_mode, UiMode::Starter);
     let studio: Settings = toml::from_str("ui_mode = \"studio\"").unwrap();

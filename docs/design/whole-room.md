@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [picking-surfaces.md, design-on-the-room.md, ../rig/scan.md]
 ---
 # The whole room
@@ -13,17 +13,19 @@ chooses what the canvas shows: *Projector* is one projector's own picture, and o
 exists it also lists *Whole room*, each extra camera and each audience seat (before a scan
 they are not listed: there is nothing to draw them from). *Whole room* shows the room as the
 camera sees it: the scan's photo, lit by what every scanned projector is showing, with each
-surface outlined where it lands in the room and named. Click a surface to select it; its
-handles are edited back in the projector's own picture (pick *Projector* in *View*). The
-picture is redrawn a few times a second.
+surface outlined where it lands in the room and named. Click a surface to select it, and
+drag its corners there or back in the projector's own picture (pick *Projector* in *View*), where
+its sides and cut-outs have handles too. The picture is redrawn a few times a second. An empty
+ring is a corner where the scan read nothing: it stands where the rest of the surface says it is, so
+it is less exact than the others. Check it on the wall.
 
 ## Map with the wall
 
 **Map with the wall** (Design). The toolbar is in groups: *+ Add* (a surface, a cut-out, a
 straight screen), *Tools* (what works on the scan's wall photo, and *Mappings*), *Overlays*,
-*Snap*, *Edit on the wall* and *Show all of it*. *Wall photo* (in *Overlays*) draws what the
-projector sees over the canvas (slider for strength). With snapping on (S), corners snap to
-real corners and edges.
+*Snap*, *Magnifier*, *Edit on the wall* and *Show all of it*. *Wall photo* (in *Overlays*) draws what the
+projector sees over the canvas (slider for strength). With snapping on (S), corners and sides
+snap to real corners and edges.
 *+ Add ▸ Straight screen* adds the biggest screen that looks upright and rectangular from
 where the camera stood, however the projector leans: *Whole picture* squares up the whole
 projection (what stands in front of the wall is lit too), *Clear wall only* keeps to wall with

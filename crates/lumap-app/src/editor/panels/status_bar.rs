@@ -184,7 +184,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                         canvas.handles.snap,
                         "Snap corners",
                     ))
-                    .on_hover_text("Corners catch on edges and on each other (S)")
+                    .on_hover_text(crate::editor::handles::SNAP_HINT)
                     .clicked()
                 {
                     actions.toggle_snap = true;

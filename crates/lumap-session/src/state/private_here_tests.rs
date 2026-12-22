@@ -486,7 +486,7 @@ fn a_sent_show_cannot_list_an_app_as_a_safety_alert() {
     assert!(!place.file().contains("Smoke alarm"));
     // Answered: another version of the show is not asked about.
     old_show(&place);
-    assert!(e.set_safety_sources(Vec::new()));
+    assert!(e.set_safety_sources(&[]));
     drop(e);
     let e = place.open();
     assert!(e.here_questions().safety.is_empty());
@@ -593,7 +593,7 @@ fn a_file_that_goes_bad_during_a_show_takes_no_yes_and_no_smoke_alarm_away() {
     let mut e = place.open();
     let call = e.here_questions().calls[0].clone();
     assert!(e.allow_call(&call));
-    assert!(e.set_safety_sources(vec!["Smoke alarm".into()]));
+    assert!(e.set_safety_sources(&["Smoke alarm".into()]));
     e.show_mode = true;
     // Damaged: what was read before is written back, and the person hears of it.
     let file = place.computer().join(FILE_NAME);
@@ -751,7 +751,7 @@ fn two_windows_on_one_show_keep_what_each_other_kept_in_either_order() {
         let (mut one, mut two) = (place.open(), place.open());
         move_to(&mut one, "a", "http://one.example.org:8123");
         move_to(&mut two, "b", "http://two.example.org:8123");
-        assert!(one.set_safety_sources(vec!["Smoke alarm".into()]));
+        assert!(one.set_safety_sources(&["Smoke alarm".into()]));
         two.type_safety_sources(vec!["Leak".into()]);
         let both = [&mut one, &mut two];
         let order = if one_first { [0, 1] } else { [1, 0] };
@@ -825,7 +825,7 @@ fn a_show_saved_after_the_settings_file_went_loses_nothing() {
         let place = Place::new();
         old_show(&place);
         let mut e = place.open();
-        assert!(e.set_safety_sources(vec!["Bell".into()]));
+        assert!(e.set_safety_sources(&["Bell".into()]));
         if answered {
             let key = e.here_questions().tokens[0].key.clone();
             assert!(e.answer_token(&key, true));

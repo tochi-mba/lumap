@@ -1,0 +1,280 @@
+//! Fitting a surface by hand on the canvas: whole surfaces, corners and sides, through the real
+//! pointer and keys.
+
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
+
+use super::super::handles::{lens, sides, Handle};
+use super::*;
+use lumap_core::warp::Quad;
+
+fn quad(left: f64, top: f64, right: f64, bottom: f64) -> WarpKind {
+    WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(left, top),
+            Vec2::new(right, top),
+            Vec2::new(right, bottom),
+            Vec2::new(left, bottom),
+        ],
+    })
+}
+
+/// Design, with `wall-left` chosen and laid out as `warp`, and nothing to undo.
+fn fitting(warp: WarpKind, snap: bool) -> (Harness<'static, LumapApp>, Mapping) {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    h.state_mut().editor.select_surface("wall-left", false);
+    h.state_mut().editor.set_warp("wall-left", warp);
+    h.state_mut().editor.commit();
+    h.state_mut().editor.history.clear();
+    h.state_mut().canvas.handles.snap = snap;
+    h.state_mut().canvas.magnifier = true;
+    h.state_mut().canvas.show_grid = false;
+    settle(&mut h);
+    let rect = h.state().canvas.last_rect.unwrap();
+    (h, Mapping { rect })
+}
+
+fn points(h: &Harness<'static, LumapApp>) -> Vec<Vec2> {
+    surface_warp(h, "wall-left").points()
+}
+
+/// Presses at `from` and goes by `by` in 40 small steps, a frame each. Does not let go.
+fn slowly(h: &mut Harness<'static, LumapApp>, from: egui::Pos2, by: egui::Vec2) {
+    h.hover_at(from);
+    settle(h);
+    h.drag_at(from);
+    settle(h);
+    for step in 1..=40u8 {
+        h.hover_at(from + by * (f32::from(step) / 40.0));
+        h.run_steps(1);
+    }
+}
+
+#[test]
+fn forty_slow_frames_off_a_line_end_where_the_pointer_ends() {
+    let _settings = settings_guard();
+    // The right side lies on the middle of the picture.
+    let (mut h, map) = fitting(quad(0.25, 0.25, 0.5, 0.6), true);
+    let from = map.to_screen(Vec2::new(0.35, 0.4));
+    slowly(&mut h, from, egui::vec2(40.0, 0.0));
+    h.drop_at(from + egui::vec2(40.0, 0.0));
+    settle(&mut h);
+    let want = 0.5 + 40.0 / f64::from(map.rect.width());
+    let p = points(&h);
+    assert!((p[1].x - want).abs() < 1e-4, "{} is not {want}", p[1].x);
+    assert!((p[1].y - 0.25).abs() < 1e-6);
+    assert_eq!(h.state().editor.history.undo_len(), 1);
+}
+
+#[test]
+fn forty_slow_frames_towards_a_line_catch_on_it_and_show_it() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.2, 0.25, 0.42, 0.6), true);
+    let from = map.to_screen(Vec2::new(0.3, 0.4));
+    let by = egui::vec2(0.08 * map.rect.width() - 5.0, 0.0);
+    slowly(&mut h, from, by);
+    assert!(
+        !h.state().canvas.handles.snap_guides.is_empty(),
+        "the line that holds it shows"
+    );
+    h.drop_at(from + by);
+    settle(&mut h);
+    let p = points(&h);
+    assert!((p[1].x - 0.5).abs() < 1e-6, "{}", p[1].x);
+    assert!((p[0].x - 0.28).abs() < 1e-6, "all of it moved");
+    assert!(h.state().canvas.handles.snap_guides.is_empty());
+}
+
+#[test]
+fn a_corner_grabbed_beside_its_middle_waits_for_the_pointer() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.25, 0.25, 0.7, 0.7), false);
+    let before = points(&h);
+    let from = map.to_screen(before[2]) + egui::vec2(-5.6, -5.6);
+    h.hover_at(from);
+    settle(&mut h);
+    h.drag_at(from);
+    // Long enough that holding still counts as a drag.
+    h.run_steps(70);
+    assert_eq!(points(&h), before, "held still, nothing moves");
+    let by = egui::vec2(30.0, 20.0);
+    h.hover_at(from + by);
+    settle(&mut h);
+    h.drop_at(from + by);
+    settle(&mut h);
+    let after = points(&h);
+    let want = map.to_norm(map.to_screen(before[2]) + by);
+    assert!(after[2].distance(want) < 1e-4, "{:?}", after[2]);
+    assert_eq!(after[..2], before[..2]);
+    assert_eq!(after[3], before[3]);
+    assert_eq!(h.state().editor.history.undo_len(), 1);
+}
+
+#[test]
+fn a_dragged_side_takes_two_corners_straight_out() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.25, 0.25, 0.6, 0.7), false);
+    let before = points(&h);
+    let right = sides::along(&surface_warp(&h, "wall-left"), 1, 0.5);
+    let from = map.to_screen(right);
+    h.hover_at(from);
+    settle(&mut h);
+    assert_eq!(
+        h.output().platform_output.cursor_icon,
+        egui::CursorIcon::ResizeHorizontal
+    );
+    drag(&mut h, from, from + egui::vec2(40.0, 15.0));
+    let after = points(&h);
+    let far = 40.0 / f64::from(map.rect.width());
+    for k in [1, 2] {
+        let want = before[k] + Vec2::new(far, 0.0);
+        assert!(after[k].distance(want) < 1e-4, "{:?}", after[k]);
+    }
+    assert_eq!((after[0], after[3]), (before[0], before[3]));
+    assert_eq!(h.state().editor.history.undo_len(), 1);
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(points(&h), before);
+}
+
+#[test]
+fn with_alt_a_side_goes_any_way() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.25, 0.25, 0.6, 0.7), true);
+    let before = points(&h);
+    let from = map.to_screen(Vec2::new(0.6, 0.475));
+    let to = from + egui::vec2(40.0, 15.0);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::ALT,
+    };
+    h.event_modifiers(egui::Event::PointerMoved(from), Modifiers::ALT);
+    settle(&mut h);
+    h.event_modifiers(button(from, true), Modifiers::ALT);
+    settle(&mut h);
+    h.event_modifiers(egui::Event::PointerMoved(to), Modifiers::ALT);
+    h.run_steps(1);
+    h.event_modifiers(button(to, false), Modifiers::ALT);
+    settle(&mut h);
+    let by = map.to_norm(to) - map.to_norm(from);
+    let after = points(&h);
+    assert!(after[1].distance(before[1] + by) < 1e-4, "{:?}", after[1]);
+    assert!(after[2].distance(before[2] + by) < 1e-4, "{:?}", after[2]);
+    assert_eq!(after[0], before[0]);
+}
+
+#[test]
+fn a_locked_surface_has_no_side_to_drag() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.25, 0.25, 0.6, 0.7), false);
+    let before = points(&h);
+    h.state_mut().editor.set_locked("wall-left", true);
+    settle(&mut h);
+    assert!(h.query_by_label("Right side of wall-left").is_none());
+    let from = map.to_screen(Vec2::new(0.6, 0.475));
+    drag(&mut h, from, from + egui::vec2(40.0, 0.0));
+    assert_eq!(points(&h), before);
+}
+
+#[test]
+fn dragging_another_surface_leaves_the_chosen_one_alone() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.1, 0.2, 0.35, 0.5), false);
+    let other = h.state_mut().editor.add_surface("left").unwrap();
+    h.state_mut()
+        .editor
+        .set_warp(&other, quad(0.6, 0.2, 0.85, 0.5));
+    h.state_mut().editor.select_surface("wall-left", false);
+    h.state_mut().editor.commit();
+    h.state_mut().editor.history.clear();
+    settle(&mut h);
+    let before = points(&h);
+    let from = map.to_screen(Vec2::new(0.7, 0.35));
+    let by = egui::vec2(-30.0, 24.0);
+    drag(&mut h, from, from + by);
+    assert_eq!(points(&h), before);
+    let moved = surface_warp(&h, &other).points()[0];
+    let want = Vec2::new(0.6, 0.2) + (map.to_norm(from + by) - map.to_norm(from));
+    assert!(moved.distance(want) < 1e-4, "{moved:?} is not {want:?}");
+    assert_eq!(h.state().editor.history.undo_len(), 1);
+}
+
+#[test]
+fn tab_goes_round_corners_then_sides_and_the_arrows_move_a_side() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.25, 0.25, 0.6, 0.7), false);
+    for side in ["Top", "Right", "Bottom", "Left"] {
+        let name = format!("{side} side of wall-left");
+        assert!(h.query_by_label(&name).is_some(), "{name}");
+    }
+    h.hover_at(map.to_screen(Vec2::new(0.4, 0.4)));
+    settle(&mut h);
+    for corner in 0..4 {
+        h.key_press(Key::Tab);
+        settle(&mut h);
+        assert_eq!(
+            h.state().canvas.handles.active,
+            Some(Handle::Warp(corner)),
+            "corner {corner}"
+        );
+    }
+    h.key_press(Key::Tab);
+    settle(&mut h);
+    assert_eq!(h.state().canvas.handles.active, Some(Handle::Side(0)));
+    let before = points(&h);
+    h.key_press(Key::ArrowDown);
+    settle(&mut h);
+    let after = points(&h);
+    let by = after[0] - before[0];
+    assert!(by.y > 0.0 && by.x == 0.0, "{by:?}");
+    assert!((after[1] - before[1]).distance(by) < 1e-12);
+    assert_eq!(after[2..], before[2..]);
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
+    settle(&mut h);
+    assert_eq!(h.state().canvas.handles.active, Some(Handle::Warp(3)));
+}
+
+#[test]
+fn the_magnifier_is_beside_the_pointer_while_a_corner_is_held() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.25, 0.25, 0.6, 0.7), false);
+    let from = map.to_screen(Vec2::new(0.25, 0.25));
+    // To each corner of the picture in turn, without letting go.
+    h.hover_at(from);
+    settle(&mut h);
+    h.drag_at(from);
+    settle(&mut h);
+    let r = map.rect;
+    for to in [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+    ] {
+        h.hover_at(to);
+        settle(&mut h);
+        let lens::Lens { centre, radius } = h.state().canvas.magnified.unwrap();
+        assert!(centre.distance(to) > radius + 5.0, "it covers {to:?}");
+    }
+    h.drop_at(r.left_bottom());
+    settle(&mut h);
+    assert!(h.state().canvas.magnified.is_none(), "gone when let go");
+
+    click(&mut h, "Magnifier");
+    assert!(!h.state().canvas.magnifier);
+    let from = map.to_screen(Vec2::new(0.6, 0.7));
+    h.hover_at(from);
+    settle(&mut h);
+    h.drag_at(from);
+    settle(&mut h);
+    h.hover_at(from + egui::vec2(-30.0, -30.0));
+    settle(&mut h);
+    assert!(h.state().canvas.handles.dragging);
+    assert!(h.state().canvas.magnified.is_none(), "turned off");
+    h.drop_at(from + egui::vec2(-30.0, -30.0));
+    settle(&mut h);
+    // The settings file is shared with the other tests.
+    h.state_mut().canvas.magnifier = true;
+    settle(&mut h);
+}

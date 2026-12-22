@@ -14,6 +14,8 @@ use lumap_sources::live_input::localtime;
 use lumap_sources::{shown_aspect, size_at_aspect};
 use std::sync::Arc;
 
+const LOCKED: &str = "Locked while the show is live. The light goes on by the clock.";
+
 const BEDTIME: &str = "/ambient/last_light/bedtime";
 const REAL_SUNSET: &str = "/ambient/last_light/real_sunset";
 const WAKE: &str = "/ambient/last_light/wake";
@@ -37,12 +39,11 @@ pub(super) fn last_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
             ui.label(RichText::new(note).small().color(crate::theme::MUTED));
         }
         if editor.show_mode {
-            ui.label(
-                RichText::new("Locked while the show is live. The light goes on by the clock.")
-                    .small(),
-            );
+            ui.label(RichText::new(LOCKED).small());
         }
-        ui.add_enabled_ui(!editor.show_mode, |ui| settings(ui, editor, &config));
+        ui.add_enabled_ui(!editor.show_mode, |ui| settings(ui, editor, &config))
+            .response
+            .on_disabled_hover_text(LOCKED);
     });
     ui.add_space(4.0);
 }

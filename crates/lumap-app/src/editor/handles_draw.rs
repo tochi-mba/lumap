@@ -30,6 +30,17 @@ pub fn snap(map: &Mapping, p: Vec2, grid: u32, radius: f32) -> Vec2 {
     snap_with_guides(map, p, grid, radius, &[], None).0
 }
 
+/// The lines across and down that things catch on: the picture's edges and centre, the grid, and
+/// the points of other surfaces.
+pub fn snap_lines(grid: u32, other_pts: &[Vec2]) -> (Vec<f64>, Vec<f64>) {
+    let mut xs = vec![0.0, 0.5, 1.0];
+    xs.extend((1..grid).map(|i| f64::from(i) / f64::from(grid)));
+    let mut ys = xs.clone();
+    xs.extend(other_pts.iter().map(|p| p.x));
+    ys.extend(other_pts.iter().map(|p| p.y));
+    (xs, ys)
+}
+
 /// Snaps `p` to output edges/centres, grid divisions, other surface points (`other_pts`), and
 /// optional scan edge/corner targets (`wall`), returning both the snapped position and guides.
 pub fn snap_with_guides(
@@ -48,16 +59,7 @@ pub fn snap_with_guides(
             return (q, vec![SnapGuide::Point(q)]);
         }
     }
-    let mut xs = vec![0.0, 0.5, 1.0];
-    let mut ys = vec![0.0, 0.5, 1.0];
-    if grid > 0 {
-        xs.extend((1..grid).map(|i| f64::from(i) / f64::from(grid)));
-        ys.extend((1..grid).map(|i| f64::from(i) / f64::from(grid)));
-    }
-    for pt in other_pts {
-        xs.push(pt.x);
-        ys.push(pt.y);
-    }
+    let (xs, ys) = snap_lines(grid, other_pts);
     let snap_axis = |v: f64, candidates: &[f64], size: f32| -> Option<f64> {
         candidates
             .iter()

@@ -1,5 +1,6 @@
 #![allow(clippy::float_cmp, clippy::unwrap_used)]
 use super::*;
+use eframe::egui::Vec2 as EVec2;
 use lumap_core::warp::{BezierMesh, Quad};
 
 fn map() -> Mapping {
@@ -16,8 +17,6 @@ fn mapping_round_trips() {
     assert_eq!(s, Pos2::new(60.0, 70.0));
     let back = m.to_norm(s);
     assert!((back.x - 0.25).abs() < 1e-6 && (back.y - 0.5).abs() < 1e-6);
-    let d = m.delta(EVec2::new(20.0, 10.0));
-    assert!((d.x - 0.1).abs() < 1e-6 && (d.y - 0.1).abs() < 1e-6);
     let zero = Mapping {
         rect: Rect::from_min_size(Pos2::ZERO, EVec2::ZERO),
     };
@@ -300,4 +299,111 @@ fn snap_with_guides_emits_sibling_alignment_guides() {
     assert!(guides
         .iter()
         .any(|g| matches!(g, SnapGuide::Horizontal(y) if (y - 0.50).abs() < 1e-6)));
+}
+
+fn quad(left: f64, top: f64, right: f64, bottom: f64) -> WarpKind {
+    WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(left, top),
+            Vec2::new(right, top),
+            Vec2::new(right, bottom),
+            Vec2::new(left, bottom),
+        ],
+    })
+}
+
+fn wide() -> Mapping {
+    Mapping {
+        rect: Rect::from_min_size(Pos2::ZERO, EVec2::new(1000.0, 500.0)),
+    }
+}
+
+#[test]
+fn a_moved_side_takes_its_two_corners_and_nothing_else() {
+    let before = quad(0.2, 0.2, 0.6, 0.6);
+    let by = Vec2::new(0.1, 0.05);
+    for side in 0..4 {
+        let (after, mask) = moved(&before, None, Handle::Side(side), Vec2::ZERO, by);
+        assert!(mask.is_none());
+        let after = after.unwrap().points();
+        for (k, p) in before.points().into_iter().enumerate() {
+            let taken = k == side || k == (side + 1) % 4;
+            let want = if taken { p + by } else { p };
+            assert_eq!(after[k], want, "corner {k} with side {side}");
+        }
+    }
+}
+
+#[test]
+fn a_moved_edge_of_a_curved_surface_keeps_its_curve() {
+    let before = WarpKind::Bezier(BezierMesh::flat(2, 2).unwrap());
+    let by = Vec2::new(0.0, -0.1);
+    let after = sides::shifted(&before, 0, by);
+    for k in 0..=10 {
+        let t = f64::from(k) / 10.0;
+        let (was, is) = (sides::along(&before, 0, t), sides::along(&after, 0, t));
+        assert!(is.distance(was + by) < 1e-9, "at {t}");
+        let (was, is) = (sides::along(&before, 2, t), sides::along(&after, 2, t));
+        assert!(is.distance(was) < 1e-9, "the far edge stays at {t}");
+    }
+}
+
+#[test]
+fn a_side_goes_straight_out_and_stops_at_a_line() {
+    let warp = quad(0.2, 0.2, 0.4, 0.6);
+    let catch = sides::Catch {
+        grid: 0,
+        others: &[],
+        wall: None,
+    };
+    // To the right, and a little down as a hand does: only the right counts.
+    let (free, guides) = sides::straight(&wide(), &warp, 1, Vec2::new(0.05, 0.03), Some(&catch));
+    assert!(free.distance(Vec2::new(0.05, 0.0)) < 1e-9 && guides.is_empty());
+    let (held, guides) = sides::straight(&wide(), &warp, 1, Vec2::new(0.095, 0.03), Some(&catch));
+    assert!(held.distance(Vec2::new(0.1, 0.0)) < 1e-9);
+    assert_eq!(guides, vec![SnapGuide::Vertical(0.5)]);
+    let (loose, _) = sides::straight(&wide(), &warp, 1, Vec2::new(0.095, 0.0), None);
+    assert!(loose.distance(Vec2::new(0.095, 0.0)) < 1e-9);
+}
+
+#[test]
+fn side_handles_need_room_and_stay_in_view() {
+    let m = wide();
+    let all = |warp: &WarpKind, view: Rect| -> Vec<Handle> {
+        sides::handles(&m, warp, view)
+            .into_iter()
+            .map(|(h, _)| h)
+            .collect()
+    };
+    assert_eq!(all(&quad(0.2, 0.2, 0.6, 0.6), m.rect).len(), 4);
+    assert!(all(&quad(0.2, 0.2, 0.23, 0.26), m.rect).is_empty());
+    // Wide and low: the long sides have room, the short ones do not.
+    let low = all(&quad(0.2, 0.2, 0.6, 0.27), m.rect);
+    assert_eq!(low, vec![Handle::Side(0), Handle::Side(2)]);
+    // Half outside: the handle is in the middle of what is seen.
+    let half = quad(0.8, 0.2, 1.2, 0.6);
+    let top = sides::handles(&m, &half, m.rect)[0].1;
+    assert!((top.x - 0.9).abs() < 0.02, "{top:?}");
+    // The points of a curved surface keep their room as well.
+    let curved = WarpKind::Bezier(BezierMesh::flat(2, 2).unwrap());
+    for (_, p) in sides::handles(&m, &curved, m.rect) {
+        let near = handles(&curved, None)
+            .into_iter()
+            .any(|(_, c)| m.to_screen(c).distance(m.to_screen(p)) < 20.0);
+        assert!(!near, "{p:?}");
+    }
+}
+
+#[test]
+fn a_whole_surface_catches_on_the_nearest_line() {
+    // The left side is 6 points from the middle, the right one 2 points from the edge.
+    let points = quad(0.494, 0.2, 0.998, 0.7).points();
+    let (delta, guides) = drag::snap_body(&wide(), &points, Vec2::ZERO, 0, &[]);
+    assert!(delta.distance(Vec2::new(0.002, 0.0)) < 1e-9, "{delta:?}");
+    assert_eq!(guides, vec![SnapGuide::Vertical(1.0)]);
+    // Lying on a line still shows the line.
+    let points = quad(0.5, 0.2, 0.7, 0.7).points();
+    let (delta, guides) = drag::snap_body(&wide(), &points, Vec2::ZERO, 0, &[]);
+    assert_eq!(delta, Vec2::ZERO);
+    assert_eq!(guides, vec![SnapGuide::Vertical(0.5)]);
 }

@@ -126,6 +126,7 @@ Also called
 Also locate controller light
 Alt+[ / Alt+]
 Alt+click
+Alt+drag
 Always on
 Always on Top (Detached)
 AM
@@ -245,6 +246,7 @@ Both lamps located
 Bottom
 Bottom left
 Bottom right
+Bottom side
 Bouncing light
 Break minutes
 Breathe
@@ -1007,6 +1009,7 @@ Leave the Pin tool (Esc)
 Leaving
 Left / Right or A / D
 Left out
+Left side
 Left stick drifts (rests at +0.15)
 Less
 Let a paused show run on
@@ -1085,6 +1088,7 @@ Low laptop battery threshold
 LS
 LYRICS
 Made
+Magnifier
 Main
 Main camera
 Main display
@@ -1638,6 +1642,7 @@ Revoked
 REX TECHNOLOGIES
 Rich (chip, plate, entrance)
 Right bookshelf, aimed at hallway door
+Right side
 Right-click on the canvas
 RL
 Role
@@ -2071,6 +2076,7 @@ The phone game pad's stick
 The room notices whether somebody is there
 The room through this extra camera
 The same corner, down the picture
+The same point, down the picture
 The scan could not finish
 The show will not be recorded: ...
 The show's name
@@ -2127,6 +2133,7 @@ Top
 Top edge of that part
 Top left
 Top right
+Top side
 Topographic contours
 Torch or laser
 Town or city

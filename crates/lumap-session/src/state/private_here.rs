@@ -4,7 +4,7 @@
 //!
 //! The project never holds any of it while a show is open, so Undo, autosave, a recovered draft
 //! and saving cannot put it back in a file. A call is decided here, once, for every way a rule's
-//! action runs ([`Editor::target_for_call`]): a rule firing, a try, a test, a wall button.
+//! action runs (`Editor::target_for_call`): a rule firing, a try, a test, a wall button.
 //!
 //! What counts as a yes: pressing Allow, or typing the address (or the Home Assistant service)
 //! here. A change made another way (the file, Undo, an assistant, the lab adding a rule) is
@@ -148,6 +148,7 @@ pub(super) struct Settled {
 
 /// What the editor holds of this computer's own, for the open show.
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // separate facts, any of them true alone
 pub struct Here {
     /// The settings folder (`None`: kept nowhere).
     dir: Option<PathBuf>,

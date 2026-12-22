@@ -69,8 +69,8 @@ pub fn tools_title(tool: Tool) -> &'static str {
 }
 
 /// The toolbar above the canvas, in groups: the projector tabs and the one view switcher;
-/// on Design, in the projector's own view, "+ Add" and "Tools"; then Overlays, Snap, Edit on
-/// the wall (with Hands under it) and Fit view.
+/// on Design, in the projector's own view, "+ Add" and "Tools"; then Overlays, Snap,
+/// Magnifier, Edit on the wall (with Hands under it) and Fit view.
 pub fn toolbar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -94,7 +94,11 @@ pub fn toolbar(
             ui.separator();
             overlays_menu(ui, editor, canvas, scan.as_ref(), current.as_deref());
             crate::theme::toggle(ui, &mut canvas.handles.snap, "Snap")
-                .on_hover_text("Snap corners to the grid, edges and centre (S)");
+                .on_hover_text(crate::editor::handles::SNAP_HINT);
+            crate::theme::toggle(ui, &mut canvas.magnifier, "Magnifier").on_hover_text(
+                "While you drag a corner or a side on the canvas, a round glass beside the \
+                 pointer shows the place about 6 times larger.",
+            );
             edit_on_wall_group(ui, editor, canvas, designing && scan.is_some());
             if canvas.view == CanvasView::Projector
                 && ui

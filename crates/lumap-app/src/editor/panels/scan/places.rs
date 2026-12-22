@@ -192,10 +192,16 @@ pub(crate) fn review_places(ctx: &egui::Context, session: &mut ScanSession, edit
             } else if !answered {
                 ui.label(RichText::new(ANSWER_FIRST).weak());
             }
+            let why = if editor.show_mode {
+                SHOW_ON
+            } else {
+                ANSWER_FIRST
+            };
             ui.horizontal_wrapped(|ui| {
                 let used = ui.add_enabled_ui(answered && !editor.show_mode, |ui| {
                     crate::theme::primary_button(ui, USE)
                         .on_hover_text("Undo puts the surfaces and the old scan back in one step.")
+                        .on_disabled_hover_text(why)
                         .clicked()
                 });
                 if used.inner {
@@ -204,6 +210,7 @@ pub(crate) fn review_places(ctx: &egui::Context, session: &mut ScanSession, edit
                 if ui
                     .add_enabled(!editor.show_mode, egui::Button::new(KEEP_PLACES))
                     .on_hover_text("Uses the new scan and moves no surface.")
+                    .on_disabled_hover_text(SHOW_ON)
                     .clicked()
                 {
                     session.choose_places(false);

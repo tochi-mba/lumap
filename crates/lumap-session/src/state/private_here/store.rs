@@ -663,12 +663,12 @@ impl Editor {
     }
 
     /// Makes `list` this computer's safety alert sources.
-    pub fn set_safety_sources(&mut self, list: Vec<String>) -> bool {
+    pub fn set_safety_sources(&mut self, list: &[String]) -> bool {
         self.here.typing = None;
         let before = self.here.book.safety_sources.clone();
         let done = self
             .here
-            .change(|c| change_list(&mut c.safety_sources, &before, &list));
+            .change(|c| change_list(&mut c.safety_sources, &before, list));
         self.told(done)
     }
 

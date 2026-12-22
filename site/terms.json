@@ -73,6 +73,7 @@
 "wall-photo":["Wall photo","Draws the photo of your wall, as the projector sees it, over the canvas, so you can drag corners onto real edges."],
 "edit-on-the-wall":["Edit on the wall","Draws the corners you drag on the real wall too, so you can look at the wall while you work."],
 "crop":["crop","Using only a part of a picture or film, as if you cut the rest off."],
+"picture-shape":["Picture shape","What happens to a picture that is not the shape of its surface: pulled to it, filling it with the edges cut off, or whole with bars beside it."],
 "blend-mode":["blend mode","How a surface mixes with what lies under it: it covers it, adds its light to it, or only takes light away."],
 "opacity":["opacity","How solid a surface is: at 100 % it covers what is under it, at 0 % you do not see it."],
 "layer":["layer","The place of a surface in the pile. The one on top covers those under it."],

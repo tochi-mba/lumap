@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [../reference/project-file.md, ../reference/troubleshooting.md]
 ---
 # Files, settings and updates
@@ -23,7 +23,7 @@ always shows the whole show.
 
 Preferences live in `settings.toml` in the OS config directory (`%APPDATA%\lumap` on
 Windows; `LUMAP_CONFIG_DIR` overrides): recent files, OSC port, MIDI port, OSC feedback
-target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path and whether to
+target, remote port, grid, snap, magnifier, edit-on-wall, autosave interval, ffmpeg path and whether to
 skip the welcome screen. *Start with Windows* is not kept there but in Windows' own list of
 start-up apps (see [Keep the room running](../ambient/after-a-restart.md)).
 

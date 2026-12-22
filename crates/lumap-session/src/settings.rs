@@ -36,6 +36,8 @@ pub struct Settings {
     pub show_grid: bool,
     /// Snap handles to the grid, edges and centre.
     pub snap: bool,
+    /// Show a magnifier beside the pointer while a corner or a side is dragged on the canvas.
+    pub magnifier: bool,
     /// Grid divisions per axis.
     pub grid_divisions: u32,
     /// Seconds between autosaves.
@@ -644,6 +646,7 @@ impl Default for Settings {
             edit_on_wall: true,
             show_grid: false,
             snap: true,
+            magnifier: true,
             grid_divisions: 10,
             autosave_seconds: 10,
             skip_welcome: false,

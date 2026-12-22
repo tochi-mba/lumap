@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [whole-room.md, ../reference/shortcuts.md]
 ---
 # The canvas
@@ -7,7 +7,7 @@ related: [whole-room.md, ../reference/shortcuts.md]
 Zoom, move around, and edit on the wall itself.
 
 **Canvas**: scroll to zoom, middle-drag or Ctrl-drag to pan, `0` fits. `G` toggles a grid in
-output space, `S` snapping to edges, centre and grid lines.
+output space, `S` snapping to edges, centre and grid lines (hold Alt while you drag to move freely).
 
 The grid on the canvas is *Show grid* when you right-click (*Alignment grid on the canvas
 (G)*). With *Wall photo* on, *Photo opacity* says how strongly the photo of your wall shows. A small

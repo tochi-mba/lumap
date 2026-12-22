@@ -2,14 +2,16 @@
 //! from a seat) and the corner-drag mapper for the room views (`multicam-map-seen-from`).
 
 use super::super::super::canvas::{CanvasState, CanvasView};
+use super::super::super::handles::{lens, sides};
 use super::super::super::scan::ScanData;
 use super::super::super::{Editor, Selection};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke};
-use lumap_core::geom::Vec2;
+use lumap_core::geom::{Homography, Vec2};
 use lumap_core::illusion::IllusionViewpoint;
 use lumap_core::project::CameraRole;
 use lumap_core::warp::WarpKind;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
+use lumap_vision::homography::{ransac, RansacSettings};
 use lumap_vision::Gray;
 
 /// Which viewpoint Step 2 (Map) is viewing and editing outlines from.
@@ -216,14 +218,106 @@ pub fn aux_only_hatch_boxes(scan: &ScanData) -> Vec<[f32; 4]> {
     boxes
 }
 
+/// What a handle says that stands where the scan read nothing.
+pub const LESS_EXACT: &str = "The scan read nothing here, so this point stands where the rest \
+     of the surface says it is. It is less exact than the others: check it on the wall.";
+
+/// Rows and columns of places read to find how a surface lies in the view.
+const SHEET_STEPS: u32 = 10;
+/// Fewer readings than this do not say how a surface lies.
+const SHEET_READINGS: usize = 12;
+/// The sheet is fitted in thousandths of a picture, where a few are a good match.
+const SHEET_UNIT: f64 = 1000.0;
+
+/// How the flat sheet a surface lies on runs from the projector's picture to the view (both 0
+/// to 1), from what the scan read of it: of the surface itself, or where that is too little, of
+/// everything the projector lights.
+fn flat_sheet(
+    scan: &ScanData,
+    seen_from: &SeenFrom,
+    viewpoints: &[IllusionViewpoint],
+    warp: &WarpKind,
+) -> Option<Homography> {
+    let wide = f64::from(scan.corr.proj_w.max(1));
+    let high = f64::from(scan.corr.proj_h.max(1));
+    let readings = |place: &dyn Fn(Vec2) -> Vec2| -> Vec<(Vec2, Vec2)> {
+        (0..=SHEET_STEPS)
+            .flat_map(|y| (0..=SHEET_STEPS).map(move |x| (x, y)))
+            .filter_map(|(x, y)| {
+                let share = |k: u32| f64::from(k) / f64::from(SHEET_STEPS);
+                // A reading is of a whole pixel, so the place it stands for is that pixel's.
+                let p = place(Vec2::new(share(x), share(y)));
+                let p = Vec2::new((p.x * wide).round() / wide, (p.y * high).round() / high);
+                let seen = read_in_view(scan, seen_from, p, viewpoints)?;
+                Some((p.scale(SHEET_UNIT), seen.scale(SHEET_UNIT)))
+            })
+            .collect()
+    };
+    let mut pairs = readings(&|uv| warp.uv_to_output(uv));
+    if pairs.len() < SHEET_READINGS {
+        pairs = readings(&|p| p);
+    }
+    if pairs.len() < SHEET_READINGS {
+        return None;
+    }
+    let settings = RansacSettings {
+        threshold: 8.0,
+        iterations: 40,
+        seed: 1,
+    };
+    ransac(&pairs, &settings).map(|(sheet, _)| sheet)
+}
+
+/// Where the view sees projector point `p` (0 to 1), when the scan read that very place.
+fn read_in_view(
+    scan: &ScanData,
+    seen_from: &SeenFrom,
+    p: Vec2,
+    viewpoints: &[IllusionViewpoint],
+) -> Option<Vec2> {
+    let in_picture = (0.0..=1.0).contains(&p.x) && (0.0..=1.0).contains(&p.y);
+    if !in_picture {
+        return None;
+    }
+    projector_norm_to_view_norm_with(scan, seen_from, p, viewpoints).filter(|v| v.is_finite())
+}
+
+/// `p` through `sheet` (or back through it), in pictures of 0 to 1.
+fn through_sheet(sheet: &Homography, p: Vec2, back: bool) -> Option<Vec2> {
+    let p = p.scale(SHEET_UNIT);
+    let q = if back { sheet.unmap(p) } else { sheet.map(p) }?;
+    Some(q.scale(1.0 / SHEET_UNIT)).filter(|q| q.is_finite())
+}
+
 /// Updates handle `handle_idx` (Quad corner or Bezier control point) of visible unlocked
 /// `surface_id` by dragging in `seen_from`, coalescing into the current edit until `editor.commit()`.
+#[cfg(test)]
 pub fn drag_surface_handle_in_view(
     editor: &mut Editor,
     surface_id: &str,
     handle_idx: usize,
     seen_from: &SeenFrom,
     new_view_norm: Vec2,
+) -> bool {
+    drag_on_sheet(
+        editor,
+        surface_id,
+        handle_idx,
+        seen_from,
+        new_view_norm,
+        None,
+    )
+}
+
+/// Moves a handle to a place in the view, as one edit until `editor.commit()`. Where the scan
+/// read nothing there, `sheet` says which projector pixel it is.
+fn drag_on_sheet(
+    editor: &mut Editor,
+    surface_id: &str,
+    handle_idx: usize,
+    seen_from: &SeenFrom,
+    new_view_norm: Vec2,
+    sheet: Option<&Homography>,
 ) -> bool {
     let Some(surface) = editor.project.surface(surface_id).cloned() else {
         return false;
@@ -234,12 +328,15 @@ pub fn drag_surface_handle_in_view(
     let Some(scan) = editor.scans.get(&surface.output) else {
         return false;
     };
-    let Some(proj_norm) = view_norm_to_projector_norm_with(
+    let read = view_norm_to_projector_norm_with(
         &scan,
         seen_from,
         new_view_norm,
         &editor.project.viewpoints,
-    ) else {
+    );
+    let Some(proj_norm) =
+        read.or_else(|| sheet.and_then(|s| through_sheet(s, new_view_norm, true)))
+    else {
         return false;
     };
     match &surface.warp {
@@ -507,6 +604,15 @@ fn draw_aux_hatch(
     }
 }
 
+/// A handle held in the view: where the pointer took hold, where the handle was, and the sheet
+/// its surface lay on.
+#[derive(Clone, Copy)]
+struct ViewGrab {
+    from: Pos2,
+    at: Pos2,
+    sheet: Option<Homography>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_surface_view_handles(
     ui: &mut egui::Ui,
@@ -522,45 +628,74 @@ fn draw_surface_view_handles(
         WarpKind::Bezier(b) => Some(b.width()),
         WarpKind::Quad(_) => None,
     };
+    let seen: Vec<(Vec2, Option<Vec2>)> = warp
+        .points()
+        .into_iter()
+        .map(|p| {
+            let read = read_in_view(scan, &canvas.seen_from, p, &editor.project.viewpoints);
+            (p, read)
+        })
+        .collect();
+    // Worked out only for a surface that needs it, or that is being dragged.
+    let gaps = seen.iter().any(|(_, read)| read.is_none());
+    let sheet = (gaps || ui.input(|i| i.pointer.any_down()))
+        .then(|| flat_sheet(scan, &canvas.seen_from, &editor.project.viewpoints, warp))
+        .flatten();
     let mut interacted = false;
-    for (idx, pt) in warp.points().into_iter().enumerate() {
-        let Some(vn) = projector_norm_to_view_norm_with(
-            scan,
-            &canvas.seen_from,
-            pt,
-            &editor.project.viewpoints,
-        ) else {
+    for (idx, (p, read)) in seen.into_iter().enumerate() {
+        let guessed = read.is_none();
+        let from_sheet = || sheet.as_ref().and_then(|s| through_sheet(s, p, false));
+        let Some(vn) = read.or_else(from_sheet) else {
             continue;
         };
-        if !vn.x.is_finite() || !vn.y.is_finite() {
-            continue;
-        }
-        let pos = Pos2::new(
+        let at = Pos2::new(
             rect.min.x + vn.x as f32 * rect.width(),
             rect.min.y + vn.y as f32 * rect.height(),
         );
+        // One past the picture waits at its edge, where it can be taken hold of.
+        let pos = rect.clamp(at);
         let hrect = Rect::from_center_size(pos, egui::vec2(14.0, 14.0));
-        let resp = ui.interact(
+        let mut resp = ui.interact(
             hrect,
             ui.make_persistent_id(("seen-from-handle", sid, idx)),
             Sense::drag(),
         );
         resp.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{sid} view corner {idx}"))
+            let less = if guessed { ", less exact" } else { "" };
+            let name = format!("{sid} view corner {idx}{less}");
+            egui::WidgetInfo::labeled(egui::Role::Button, true, name)
         });
-        paint_camera_handle(painter, pos, idx, bez_w);
+        if guessed {
+            resp = resp.on_hover_text(LESS_EXACT);
+        }
+        paint_camera_handle(painter, pos, idx, bez_w, guessed);
+        if resp.drag_started() {
+            let from = ui
+                .input(|i| i.pointer.press_origin())
+                .or(resp.interact_pointer_pos())
+                .unwrap_or(pos);
+            let grab = ViewGrab { from, at, sheet };
+            ui.data_mut(|d| d.insert_temp(resp.id, grab));
+        }
         if resp.dragged() {
-            if let Some(p) = resp.interact_pointer_pos() {
-                let next = Vec2::new(
-                    f64::from((p.x - rect.min.x) / rect.width().max(1.0)),
-                    f64::from((p.y - rect.min.y) / rect.height().max(1.0)),
+            editor.selection = Selection::Surface {
+                id: sid.to_string(),
+                mask: None,
+            };
+            editor.extra_selected.clear();
+            let grab = ui.data(|d| d.get_temp::<ViewGrab>(resp.id));
+            if let (Some(p), Some(grab)) = (resp.interact_pointer_pos(), grab) {
+                drag_held(
+                    ui,
+                    painter,
+                    rect,
+                    editor,
+                    canvas,
+                    scan,
+                    (sid, idx),
+                    p,
+                    &grab,
                 );
-                editor.selection = Selection::Surface {
-                    id: sid.to_string(),
-                    mask: None,
-                };
-                editor.extra_selected.clear();
-                drag_surface_handle_in_view(editor, sid, idx, &canvas.seen_from, next);
             }
             interacted = true;
         }
@@ -572,7 +707,69 @@ fn draw_surface_view_handles(
     interacted
 }
 
-fn paint_camera_handle(painter: &egui::Painter, pos: Pos2, idx: usize, bez_width: Option<u32>) {
+/// Moves the held handle as far as the pointer has gone, and shows the place in the magnifier.
+#[allow(clippy::too_many_arguments)]
+fn drag_held(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    rect: Rect,
+    editor: &mut Editor,
+    canvas: &CanvasState,
+    scan: &ScanData,
+    (sid, idx): (&str, usize),
+    pointer: Pos2,
+    grab: &ViewGrab,
+) {
+    let to = grab.at + (pointer - grab.from);
+    if pointer != grab.from {
+        let next = Vec2::new(
+            f64::from((to.x - rect.min.x) / rect.width().max(1.0)),
+            f64::from((to.y - rect.min.y) / rect.height().max(1.0)),
+        );
+        let sheet = grab.sheet.as_ref();
+        drag_on_sheet(editor, sid, idx, &canvas.seen_from, next, sheet);
+    }
+    let Some(picture) = canvas.room_canvas.picture() else {
+        return;
+    };
+    if !canvas.magnifier || editor.show_mode {
+        return;
+    }
+    let Some(warp) = editor.project.surface(sid).map(|s| s.warp.clone()) else {
+        return;
+    };
+    let on_screen = |p: Vec2| -> Option<Pos2> {
+        let v = read_in_view(scan, &canvas.seen_from, p, &editor.project.viewpoints)
+            .or_else(|| through_sheet(grab.sheet.as_ref()?, p, false))?;
+        Some(Pos2::new(
+            rect.min.x + v.x as f32 * rect.width(),
+            rect.min.y + v.y as f32 * rect.height(),
+        ))
+    };
+    let lines: Vec<Vec<Pos2>> = (0..4)
+        .map(|i| {
+            let line = sides::line(&warp, i);
+            line.into_iter().filter_map(on_screen).collect()
+        })
+        .collect();
+    let shown = lens::Shown::Picture(picture);
+    let view = painter.clip_rect();
+    lens::paint(ui.ctx(), view, pointer, to, rect, shown, &lines);
+}
+
+/// One handle in the view; one the scan did not read is an empty ring.
+fn paint_camera_handle(
+    painter: &egui::Painter,
+    pos: Pos2,
+    idx: usize,
+    bez_width: Option<u32>,
+    guessed: bool,
+) {
+    if guessed {
+        painter.circle_stroke(pos, 5.0, Stroke::new(3.5, Color32::from_black_alpha(180)));
+        painter.circle_stroke(pos, 5.0, Stroke::new(1.5, crate::theme::SIGNAL));
+        return;
+    }
     if let Some(w) = bez_width {
         let col = idx as u32 % w;
         let row = idx as u32 / w;

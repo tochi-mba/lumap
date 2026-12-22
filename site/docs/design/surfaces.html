@@ -175,6 +175,14 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#picture-shape">Picture shape</a></li>
+          <li class="level-2"><a href="#blend-modes">Blend modes</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Surfaces</li></ol></nav>
 <h1 id="surfaces">Surfaces</h1>
@@ -193,6 +201,36 @@ shelf, the big wall&quot;. The <a class="term" data-term="companion" href="../in
 one you mean.</p>
 <p>Surfaces can share one picture, so that it runs across all of them. <em>A picture of its own</em> takes a
 surface out again: it then shows the whole picture by itself.</p>
+<h2 id="picture-shape">Picture shape <a class="heading-link" href="#picture-shape" aria-label="Link to: Picture shape"><span aria-hidden="true">#</span></a></h2>
+<p>A photo is seldom the shape of the surface it is on. <em>Picture shape</em>, in the <em>Transform</em> tab, says
+what happens then:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Picture shape"><table class="api-table">
+<thead><tr><th scope="col">Choice</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>Stretch</em></td><td>Pulls the picture to the surface's shape. Faces get wider or thinner.</td></tr>
+<tr><td><em>Fill</em></td><td>Covers the surface and keeps the picture's shape. What hangs over is cut off.</td></tr>
+<tr><td><em>Whole picture</em></td><td>Shows all of the picture in its own shape, with bars beside it or above and below.</td></tr>
+</tbody></table></div>
+<p>The bars are black, which a projector shows as no light. Beside a picture with a clear background,
+such as a logo, they are clear too and hide nothing. On a surface whose <a class="term" data-term="blend-mode" href="#blend-modes">blend mode</a> is not
+<em>Normal</em> they are clear, and what lies under the surface shows there.</p>
+<p>A photo or a film you put on a surface starts with <em>Fill</em>. A shared window, a <a class="term" data-term="spout" href="media.html">Spout</a> picture and the
+camera start with <em>Whole picture</em>, so nothing of them is lost. A show you saved before this choice
+existed keeps <em>Stretch</em> and looks as it did.</p>
+<p>With <em>Fill</em>, drag the <em>Point to keep in view</em> onto what must not be cut off, such as a face. It
+starts in the middle, a little above half way. The arrow keys move it too, <em>Reset the point</em> puts
+it back, and what the surface leaves out is dimmed.</p>
+<p><em>Fit all photos like this</em> gives every other photo and film in the show the same choice. Each keeps
+its own point, and one undo takes it all back. A locked surface stays as it is, and so does one that
+shares its picture with others.</p>
+<p>What is drawn for the place it is on has no shape to choose: painting with a hand, <a class="term" data-term="room-effect" href="room-effects.html">room effects</a> and
+3D illusions. They would miss what they follow.</p>
+<p>lumap works out the real shape of a surface from its corners, also when it leans away from the
+projector or curves. On a surface that leans a lot it can be a few percent off, and more when it is
+turned far to the side. If a face still looks wide there, use <em>Stretch</em> with a crop. A window <a class="term" data-term="mask" href="masks-and-pins.html">mask</a>
+counts as the edge of the surface.</p>
+<p>A cue, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> or MIDI can move from one choice to the next: <code>/surface/&lt;id&gt;/fit</code> is 0, 1 or 2, and the
+picture glides between them. A cue does not store it by itself.</p>
 <h2 id="blend-modes">Blend modes <a class="heading-link" href="#blend-modes" aria-label="Link to: Blend modes"><span aria-hidden="true">#</span></a></h2>
 <p>The <strong>blend mode</strong> says how a surface mixes with what lies under it:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Blend modes"><table class="api-table">
@@ -214,7 +252,7 @@ surface out again: it then shows the whole picture by itself.</p>
             <a class="prev" rel="prev" href="../rig/sticks-and-rumble.html"><span>Previous</span>Sticks and rumble</a>
             <a class="next" rel="next" href="corner-pin.html"><span>Next</span>Corner pin</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/surfaces.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Surfaces&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fsurfaces.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/surfaces.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Surfaces&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fsurfaces.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

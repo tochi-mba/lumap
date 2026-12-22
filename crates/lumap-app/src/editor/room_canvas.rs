@@ -40,6 +40,13 @@ pub struct RoomCanvas {
     inflight: Option<mpsc::Receiver<(bool, Rgba)>>,
 }
 
+impl RoomCanvas {
+    /// The room as it was last drawn, for the magnifier to look at.
+    pub fn picture(&self) -> Option<egui::TextureId> {
+        self.tex.as_ref().map(egui::TextureHandle::id)
+    }
+}
+
 /// One projector's light: its scan's camera-to-projector map and its output, rendered.
 pub struct Light<'a> {
     /// Camera pixel to projector pixel.

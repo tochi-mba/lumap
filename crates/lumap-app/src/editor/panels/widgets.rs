@@ -209,7 +209,11 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         &[
             (
                 "Drag handle / body",
-                "Move a corner, control point, cut-out point, or whole surface",
+                "Move a corner, side, control point, cut-out point, or whole surface",
+            ),
+            (
+                "Alt+drag",
+                "Move freely: nothing catches, and a side goes any way, not only out and in",
             ),
             (
                 "Shift+click / Ctrl+click",
@@ -221,7 +225,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "Arrows / Tab",
-                "Nudge active handle by 1 px (Shift ×10, Alt ×0.1); Tab cycles corners",
+                "Nudge active handle by 1 px (Shift ×10, Alt ×0.1); Tab goes round corners, then sides; Escape lets go",
             ),
             (
                 "Scroll / Space+drag / middle-drag",

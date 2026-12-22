@@ -38,6 +38,10 @@ pub struct PressPreview {
 pub struct CanvasState {
     /// Handle interaction.
     pub handles: HandleState,
+    /// Show a magnifier beside the pointer while a corner or a side is dragged.
+    pub magnifier: bool,
+    /// Where the magnifier was drawn in the last frame.
+    pub magnified: Option<handles::lens::Lens>,
     /// Which output the canvas shows; defaults to the selection's output or the first.
     pub output: Option<String>,
     /// Screen rect of the (zoomed) output during the last frame; tests aim the pointer here.
@@ -163,6 +167,8 @@ impl Default for CanvasState {
                 snap: true,
                 ..HandleState::default()
             },
+            magnifier: true,
+            magnified: None,
             output: None,
             last_rect: None,
             base_rect: None,
@@ -323,11 +329,13 @@ pub fn view_rect(base: Rect, zoom: f32, pan: EVec2) -> Rect {
     Rect::from_center_size(base.center() + pan, base.size() * zoom)
 }
 
-/// What a handle is called in the readout: "Corner 2", "Cut-out point 3", "Whole surface".
+/// What a handle is called in the readout: "Point 2", "Cut-out point 3", "Top side", "Whole
+/// surface".
 pub fn handle_name(h: handles::Handle) -> String {
     match h {
         handles::Handle::Warp(i) => format!("Point {}", i + 1),
         handles::Handle::Mask(i) => format!("Cut-out point {}", i + 1),
+        handles::Handle::Side(i) => handles::sides::name(i).into(),
         handles::Handle::All => "Whole surface".into(),
     }
 }
@@ -356,6 +364,7 @@ pub fn show(
     format: wgpu::TextureFormat,
     actions: &mut super::panels::Actions,
 ) {
+    state.magnified = None;
     let selected_output = match &editor.selection {
         Selection::Output(id) => Some(id.clone()),
         Selection::Surface { id, .. } => editor.project.surface(id).map(|s| s.output.clone()),
@@ -482,6 +491,7 @@ pub fn show(
             if !consumed && !picked && state.tool == Tool::Edit {
                 state.readout =
                     handles::interact(ui, editor, &mut state.handles, &response, &map, &output_id);
+                handles::lens::show(ui, editor, state, &map, avail, &output_id, format);
             }
         }
     }

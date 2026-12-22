@@ -304,6 +304,7 @@ mod game_tests;
 mod golive_tests;
 mod grey_depth_tests;
 mod hand_over_tests;
+mod handle_drag_tests;
 mod journey_tests;
 mod lab_batch3_tests;
 mod lab_guard_tests;

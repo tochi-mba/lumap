@@ -20,6 +20,11 @@ pub const POINT_RESET: &str = "Reset the point";
 /// One choice for the whole show.
 pub const ALL_LIKE_THIS: &str = "Fit all photos like this";
 
+const SHARED: &str = "This surface shows its share of one picture that runs across several \
+    surfaces, so it has no shape of its own to choose.";
+const LIVE: &str = "The show is running. Leave show mode to change this here; a cue or a \
+    controller still can.";
+
 /// A choice's label.
 #[must_use]
 pub fn label(mode: FitMode) -> &'static str {
@@ -70,6 +75,7 @@ pub(super) fn picture_shape(
     }
     let shared = surface.source_quad.is_some();
     let fit = surface.fit;
+    let why = if shared { SHARED } else { LIVE };
     ui.add_enabled_ui(!shared && !editor.show_mode, |ui| {
         ui.horizontal_wrapped(|ui| {
             for mode in FitMode::ALL {
@@ -96,21 +102,11 @@ pub(super) fn picture_shape(
                 }
             }
         });
-    });
-    if shared {
-        note(
-            ui,
-            "This surface shows its share of one picture that runs across several surfaces, so \
-             it has no shape of its own to choose.",
-        );
-        return;
-    }
-    if editor.show_mode {
-        note(
-            ui,
-            "The show is running. Leave show mode to change this here; a cue or a controller \
-             still can.",
-        );
+    })
+    .response
+    .on_disabled_hover_text(why);
+    if shared || editor.show_mode {
+        note(ui, why);
         return;
     }
     if fit.toward_next > 0.0 {

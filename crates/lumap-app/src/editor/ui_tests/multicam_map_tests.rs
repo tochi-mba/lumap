@@ -281,3 +281,35 @@ fn room_view_badge_converts_to_quad_and_add_surface_defaults_to_current_projecto
         "empty Design inspector Add surface must target current_projector()"
     );
 }
+
+#[test]
+fn whole_room_has_a_handle_where_the_scan_read_nothing() {
+    // The main camera read the left part of the picture only.
+    let (editor, _, surf_id) = mock_multicam_editor();
+    let mut h = harness(editor);
+    design_surfaces(&mut h);
+    h.get_by_role_and_label(Role::ComboBox, "View").click();
+    settle(&mut h);
+    click(&mut h, "Whole room");
+    h.state_mut().editor.history.clear();
+    settle(&mut h);
+    assert!(h
+        .query_by_label(&format!("{surf_id} view corner 0"))
+        .is_some());
+    let name = format!("{surf_id} view corner 1, less exact");
+    let from = h.get_by_label(&name).rect().center();
+    let rect = h.state().canvas.last_rect.unwrap();
+    let corner = |h: &Harness<'static, LumapApp>| surface_warp(h, &surf_id).points()[1];
+    let before = corner(&h);
+    let seen = f64::from((from.x - rect.min.x) / rect.width());
+    assert!((seen - before.x).abs() < 0.04, "{seen} is not {}", before.x);
+
+    let by = -0.08 * rect.width();
+    drag(&mut h, from, from + egui::vec2(by, 0.0));
+    let after = corner(&h);
+    assert!(
+        (after.x - before.x + 0.08).abs() < 0.04,
+        "{after:?} from {before:?}"
+    );
+    assert_eq!(h.state().editor.history.undo_len(), 1);
+}
