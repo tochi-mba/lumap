@@ -218,10 +218,11 @@ fn perform_offers_it_and_a_live_show_is_never_taken_over() {
     h.state_mut().editor.enter_show_mode();
     let live = h.state().editor.project.clone();
     h.state_mut().ask_party();
+    let said = h.state().editor.problem.clone().unwrap();
+    assert!(said.contains("live"), "{said}");
     settle(&mut h);
     let app = h.state();
     assert!(!app.party.open && !app.editor.party_on());
-    assert!(app.editor.problem.as_deref().unwrap().contains("live"));
     assert_eq!(app.editor.project, live);
 }
 

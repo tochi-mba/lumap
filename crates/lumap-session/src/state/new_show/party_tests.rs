@@ -40,6 +40,13 @@ fn at(e: &mut Editor, at: f64, level: Option<f32>) {
     e.tick_cues(at);
 }
 
+/// The clock from `from` to `to`, half a second at a time, with this much sound from other apps.
+fn run(e: &mut Editor, from: u32, to: u32, level: Option<f32>) {
+    for half in from * 2..to * 2 {
+        at(e, f64::from(half) / 2.0, level);
+    }
+}
+
 fn lit(e: &Editor) -> Vec<String> {
     let on = e.project.surfaces.iter().filter(|s| s.opacity > 0.01);
     on.map(|s| s.id.clone()).collect()
@@ -93,7 +100,9 @@ fn the_partys_show_never_takes_the_place_of_an_unsaved_draft() {
 
 #[test]
 fn a_show_that_ran_comes_back_paused_where_it_was() {
+    let dir = tempfile::tempdir().unwrap();
     let (mut e, _) = at_home();
+    e.path = Some(dir.path().join("mine.lumap.toml"));
     e.make_show(60.0);
     assert!(e.cue_go(0, 0.0));
     at(&mut e, 12.0, None);
@@ -126,13 +135,12 @@ fn the_look_waits_through_ten_silent_minutes_and_goes_on_with_the_music() {
     let (mut e, _) = at_home();
     begin(&mut e, &[]);
     assert!(e.project.outside_music);
-    at(&mut e, 10.0, Some(0.4));
+    run(&mut e, 0, 11, Some(0.4));
     assert!(e.cues.paused.is_none());
-    at(&mut e, 11.0, Some(0.0));
-    at(&mut e, 20.0, Some(0.0));
+    run(&mut e, 11, 30, Some(0.0));
     assert!(e.cues.paused.is_none(), "a gap between songs is no end");
-    at(&mut e, 31.5, Some(0.0));
-    at(&mut e, 31.6, Some(0.0));
+    // It waits as soon as a fade that is on is through.
+    run(&mut e, 30, 70, Some(0.0));
     assert!(e.cues.paused.is_some());
     assert!(e.party_says().unwrap().contains("Nothing is playing"));
     let look = lit(&e);
@@ -158,13 +166,10 @@ fn a_pause_by_hand_and_a_computer_that_cannot_listen_are_left_alone() {
     assert!(e.cues.paused.is_some(), "the person paused it");
     assert!(e.resume_show(83.0));
     // Held by the silence and let run on by hand: it stays running.
-    at(&mut e, 84.0, Some(0.0));
-    at(&mut e, 110.0, Some(0.0));
-    at(&mut e, 112.0, Some(0.0));
+    run(&mut e, 84, 130, Some(0.0));
     assert!(e.cues.paused.is_some());
-    assert!(e.resume_show(113.0));
-    at(&mut e, 114.0, Some(0.0));
-    at(&mut e, 160.0, Some(0.0));
+    assert!(e.resume_show(130.0));
+    run(&mut e, 131, 200, Some(0.0));
     assert!(e.cues.paused.is_none());
 }
 
@@ -276,4 +281,31 @@ fn the_owners_phone_ends_it_too() {
     // What the owner's phone does is said to the store the remote and the editor share.
     e.phone_store().party_over(1_700_000_000);
     assert!(e.party_is_over());
+}
+
+#[test]
+fn a_layer_that_shows_something_else_in_the_new_show_fades_out_under_its_own_name() {
+    let mut old = demo_project();
+    old.surfaces.truncate(2);
+    old.surfaces[0].opacity = 0.8;
+    old.surfaces[1].opacity = 0.6;
+    let mut new = old.clone();
+    let other = new
+        .sources
+        .iter()
+        .find(|s| s.id != new.surfaces[1].source)
+        .unwrap()
+        .id
+        .clone();
+    new.surfaces[1].source = other;
+    let leaving = keep_what_is_lit(&old, &mut new);
+    assert_eq!(leaving.len(), 1);
+    assert!((new.surfaces[0].opacity - 0.8).abs() < 1e-9);
+    assert!(
+        new.surfaces[1].opacity.abs() < 1e-9,
+        "no jump to new content"
+    );
+    let going = new.surface_mut(&leaving[0]).unwrap();
+    assert!((going.opacity - 0.6).abs() < 1e-9);
+    assert_eq!(going.source, old.surfaces[1].source);
 }

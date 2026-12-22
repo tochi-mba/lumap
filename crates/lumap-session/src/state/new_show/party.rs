@@ -11,7 +11,7 @@ use super::super::{Editor, CROSSFADE};
 use super::NewShow;
 use crate::party::{CODE_SECONDS, QUIET_SECONDS};
 use lumap_control::web::{qr_modules, RemoteRole};
-use lumap_core::autoshow::{build_party, Score, PARTY_SECONDS};
+use lumap_core::autoshow::{build_party, Score, PARTY_SECONDS, PREFIX};
 use lumap_core::cues::start_times;
 use lumap_core::params::ParamValue;
 use lumap_core::project::Project;
@@ -331,11 +331,10 @@ impl Editor {
         // A step back would undo into a show that is gone.
         self.history = History::default();
         self.reconcile_after_project_change(&prev);
-        match self.jukebox.position(now) {
-            Some(at) => self.fade_in_at(at, now, &leaving),
-            None => {
-                self.cue_go(0, now);
-            }
+        if let Some(at) = self.jukebox.position(now) {
+            self.fade_in_at(at, now, &leaving);
+        } else {
+            self.cue_go(0, now);
         }
         if paused {
             self.cues.pause(now);
@@ -375,27 +374,41 @@ impl Editor {
     }
 }
 
-/// Carries what is lit in `old` over to `new`, so the change can be a fade: a layer both have
-/// keeps its level, and one only `old` has comes along. Returns the ids of those.
+/// Carries what is lit in `old` over to `new`, so the change can be a fade: a layer that shows the
+/// same in both keeps its level, and any other comes along under a name of its own, to go dark
+/// while the new look comes up. Returns the ids of those, which the next made show clears away.
 fn keep_what_is_lit(old: &Project, new: &mut Project) -> Vec<String> {
+    for surface in &mut new.surfaces {
+        surface.opacity = 0.0;
+    }
     let mut leaving = Vec::new();
     for lit in old.surfaces.iter().filter(|s| s.opacity > 0.0) {
-        if let Some(same) = new.surface_mut(&lit.id) {
-            same.opacity = lit.opacity;
+        let Some(source) = old.source(&lit.source) else {
             continue;
-        }
-        if new.source(&lit.source).is_none() {
-            let Some(source) = old.source(&lit.source) else {
+        };
+        let shows_the_same = new.source(&lit.source) == Some(source);
+        if let Some(same) = new.surface_mut(&lit.id) {
+            if shows_the_same && same.source == lit.source {
+                same.opacity = lit.opacity;
                 continue;
-            };
-            new.sources.push(source.clone());
+            }
         }
-        new.surfaces.push(lit.clone());
-        leaving.push(lit.id.clone());
+        let mut going = lit.clone();
+        let n = leaving.len() + 1;
+        going.id = format!("{PREFIX}before-{n}");
+        if !shows_the_same {
+            let mut content = source.clone();
+            content.id = format!("{PREFIX}before-{n}-content");
+            going.source.clone_from(&content.id);
+            new.sources.push(content);
+        }
+        leaving.push(going.id.clone());
+        new.surfaces.push(going);
     }
     leaving
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 #[path = "party_tests.rs"]
 mod tests;
