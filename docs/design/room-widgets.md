@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [widgets.md, ../ambient/pieces.md]
 ---
 # Room and studio widgets
@@ -48,7 +48,9 @@ time zone's guess only when none is set). A *Message board* can be rewritten fro
 remote's Show tab, OSC `/source/<id>/text` or `POST /api/widget/message` with `{"text": ...}`
 (and `"source": id` when there are several). The *Weather forecast* card shows what was typed until *Allow internet
 fetch (opt-in)* is on and a *Weather place* is typed: then it fetches the forecast for that place
-from the free Open-Meteo service every half hour, and says so plainly when it cannot. Two
-requests leave the computer: the place's name, as typed, goes to `geocoding-api.open-meteo.com`,
+from the free Open-Meteo service every half hour. When it cannot, the last forecast stays and
+says how old it is ([when a widget has nothing to
+show](widgets.md#when-a-widget-has-nothing-to-show)). Two requests leave the computer: the place's name, as typed, goes to `geocoding-api.open-meteo.com`,
 which answers with its latitude and longitude; those, rounded to three decimals (about 100 m),
-go to `api.open-meteo.com` for the forecast. Nothing else is sent.
+go to `api.open-meteo.com` for the forecast. The name is sent once, not every half hour. Nothing
+else is sent.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [widgets.md, ../ambient/notifications.md]
 ---
 # Device status and now playing
@@ -61,5 +61,8 @@ live address: `/source/<id>/style` (`orb`, `minimal`, `neon`, `retro`, or 0 to 3
 place's width over its height, measured when the panel is put on a surface). On Windows the
 battery and the Wi-Fi are what Windows reports, and the phone's battery comes from the card
 Phone Link writes for the Start menu, of which only the battery line is ever read; nothing is
-logged. It is read every 20 seconds on a thread of its own while a panel is shown. Other
+logged. It is read every 20 seconds on a thread of its own while a panel is shown. Whether the Wi-Fi is
+connected is known in every language of Windows. When Windows keeps the signal's strength to
+itself (it can ask for the location permission first), a connected Wi-Fi says *on*. A song or a
+gauge whose reader stopped is taken down after a few seconds rather than left standing. Other
 systems show every item as unknown for now.

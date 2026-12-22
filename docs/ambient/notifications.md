@@ -22,7 +22,9 @@ arrive: each scrolls across its surface in large letters, twice, and the band go
 again. Put it on a flat, wide place people can
 read from the room, such as the tops of the doors, and give `wide` (how many times as wide as tall the place is, 4 when not given) so the letters keep their shape. Only notifications that come after
 the show opened are shown, the words go to the wall and nowhere else, and hiding the piece (or
-taking it out) keeps them off the wall. Windows only for now. A very long notification is cut
+taking it out) keeps them off the wall. Windows only for now. If the
+reader ever stops, lumap starts it again within seconds and shows what came meanwhile; if it keeps
+stopping, the banner's settings and [Room health](after-a-restart.md#a-room-that-runs-all-week) say so. A very long notification is cut
 to its first 200 characters of title and 1000 of message, with `...` where it was cut.
 A notification that carries a picture (a photo or GIF sent through Phone Link, for one) shows
 it at the head of its words, whole and in its own shape, filling most of the band's height

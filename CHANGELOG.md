@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A room can run all week: helpers that stop start again, an old forecast says when it is from, a damaged room file no longer loses the room, and **Room health** says what needs a look.
 - Turning, flipping or trimming the camera's picture no longer costs a scan, a name or a surface; close-ups, nudges and putting the picture back keep the whole scan too. When a scan no longer fits, lumap says why and one button fixes it.
 - A network camera's password can be remembered on this computer, so its camera opens by itself next time; it goes to that camera's address only, is never in the show, and can be forgotten.
 - The wall now changes when the song does, and when the big part comes back, its scene comes back too.

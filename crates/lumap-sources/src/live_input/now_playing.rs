@@ -9,7 +9,7 @@
 //! systems use [`NoMedia`] until native backends exist, and [`FakeMedia`] serves unit/UI tests.
 
 use super::awake::System;
-use std::io::{BufRead, BufReader};
+use super::feed::{self, Heard, Line, Reader};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -20,6 +20,10 @@ const IDLE: Duration = Duration::from_mins(1);
 pub const EVERY: Duration = Duration::from_secs(4);
 /// Maximum wait for a single one-shot OS query subprocess.
 const PATIENCE: Duration = Duration::from_secs(10);
+/// The longest line read from the stream: one with a large cover in base64.
+const MOST_LINE: usize = 32 * 1024 * 1024;
+/// The stream prints twelve lines a second: silent for this long, it hangs.
+const SILENCE: Duration = Duration::from_secs(45);
 
 /// Decoded RGBA8 album artwork thumbnail.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -272,19 +276,22 @@ fn windows_script(streaming: bool) -> String {
     format!("{WINDOWS_PROBE_PREFIX}{tail}")
 }
 
-fn spawn_powershell(script: &str, want_art: bool) -> std::io::Result<std::process::Child> {
-    super::background("powershell")
+fn powershell(script: &str, want_art: bool) -> std::process::Command {
+    let mut command = super::background("powershell");
+    command
         .env("LUMAP_WANT_ART", if want_art { "1" } else { "0" })
         .env("LUMAP_PID", std::process::id().to_string())
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .args(["-NoProfile", "-NonInteractive", "-Command", script]);
+    command
+}
+
+fn run_windows_query(want_art: bool) -> Option<String> {
+    let mut child = powershell(&windows_script(false), want_art)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .spawn()
-}
-
-fn run_windows_query(want_art: bool) -> Option<String> {
-    let mut child = spawn_powershell(&windows_script(false), want_art).ok()?;
+        .ok()?;
     let started = Instant::now();
     loop {
         match child.try_wait() {
@@ -518,15 +525,6 @@ fn shared() -> &'static Mutex<Shared> {
     })
 }
 
-fn is_idle() -> bool {
-    shared()
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .last_asked
-        .elapsed()
-        > IDLE
-}
-
 fn finish_if_idle(started: &AtomicBool) -> bool {
     let mut g = shared()
         .lock()
@@ -540,51 +538,42 @@ fn finish_if_idle(started: &AtomicBool) -> bool {
     }
 }
 
+/// Reads the stream for as long as a panel asks. A stream that stopped is started again
+/// ([`feed::watch`]); when it is not back at once the song it named is forgotten, so no wall
+/// shows one that may have ended hours ago as playing.
 fn run_windows_stream(started: &AtomicBool) {
-    loop {
-        let want_art = shared()
+    let lock = || {
+        shared()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .want_art;
-        let Ok(mut child) = spawn_powershell(&windows_script(true), want_art) else {
-            std::thread::sleep(Duration::from_secs(2));
-            if finish_if_idle(started) {
-                return;
-            }
-            continue;
-        };
-        if let Some(stdout) = child.stdout.take() {
-            let mut reader = BufReader::new(stdout);
-            let mut line = String::new();
-            loop {
-                line.clear();
-                match reader.read_line(&mut line) {
-                    Ok(0) | Err(_) => break,
-                    Ok(_) => {
-                        let mut g = shared()
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        g.reading = parse_windows_line(&line, g.reading.track.as_ref());
-                        g.generation += 1;
-                    }
+    };
+    let script = windows_script(true);
+    let mut helper = feed::Program {
+        thread: "lumap-now-playing-lines",
+        most: MOST_LINE,
+        make: || powershell(&script, lock().want_art),
+    };
+    feed::watch(
+        &feed::Watched {
+            reader: Reader::Music,
+            silence: SILENCE,
+            board: &feed::BOARD,
+        },
+        &mut helper,
+        &feed::RealPace,
+        &mut || !finish_if_idle(started),
+        &mut |heard| {
+            let mut g = lock();
+            g.reading = match heard {
+                Heard::Line(Line::Text(line)) => {
+                    parse_windows_line(&line, g.reading.track.as_ref())
                 }
-                if is_idle() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    if finish_if_idle(started) {
-                        return;
-                    }
-                    break;
-                }
-            }
-        }
-        let _ = child.kill();
-        let _ = child.wait();
-        if finish_if_idle(started) {
-            return;
-        }
-        std::thread::sleep(Duration::from_secs(2));
-    }
+                Heard::Line(Line::TooLong) => return,
+                Heard::Lost => MediaReading::default(),
+            };
+            g.generation += 1;
+        },
+    );
 }
 
 fn start(reader: Arc<dyn MediaReader>) {
@@ -592,7 +581,7 @@ fn start(reader: Arc<dyn MediaReader>) {
     if STARTED.swap(true, Ordering::AcqRel) {
         return;
     }
-    let _ = std::thread::Builder::new()
+    let spawned = std::thread::Builder::new()
         .name("lumap-now-playing".into())
         .spawn(move || {
             if System::current() == System::Windows {
@@ -620,6 +609,13 @@ fn start(reader: Arc<dyn MediaReader>) {
                 std::thread::sleep(EVERY);
             }
         });
+    if spawned.is_err() {
+        STARTED.store(false, Ordering::Release);
+        shared()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .running = false;
+    }
 }
 
 /// Shared background OS reader stream.

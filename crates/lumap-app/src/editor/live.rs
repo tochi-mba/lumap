@@ -10,7 +10,7 @@ use lumap_core::cammap::{CamEvent, Presses};
 use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
 use lumap_core::style_pack::{PackStyle, RoomColour};
 use lumap_core::words::count;
-use lumap_sources::live_input::awake::Awake;
+use lumap_sources::live_input::awake::{Awake, Keeper};
 use lumap_sources::live_input::camera::actioncam;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -79,9 +79,7 @@ pub struct LiveState {
     /// off so they start no helper program.
     pub keep_awake: bool,
     /// The displays, held on.
-    awake: Option<Awake>,
-    /// Holding them was tried for the windows now open, and this system has no way to.
-    cannot_hold: bool,
+    awake: Keeper<Awake>,
     /// The show was live last frame: recording every live show starts and stops on the change.
     pub was_live: bool,
     /// When the recording key was last pressed in show mode (it stops on the second press).
@@ -194,38 +192,16 @@ impl LumapApp {
     /// system turns the projectors off, and locks, after its idle minutes.
     pub(crate) fn keep_awake(&mut self) {
         let projecting = self.editor.show_mode || !self.editor.open_outputs.is_empty();
-        if !(self.live.keep_awake && projecting) {
-            self.live.cannot_hold = false;
-            if self.live.awake.take().is_some() {
-                log::info!("no projector window is open: the displays may sleep again");
-            }
-            return;
-        }
-        match self.live.awake.as_mut().map(Awake::holding) {
-            Some(true) => {}
-            // Nothing to run here, or what ran could not do it and ended.
-            Some(false) => {
-                log::warn!(
-                    "cannot hold the displays on here: turn off screen blanking and the lock \
-                     screen for the length of the show"
-                );
-                self.live.awake = None;
-                self.live.cannot_hold = true;
-            }
-            None if self.live.cannot_hold => {}
-            None => {
-                let mut awake = Awake::hold();
-                if awake.holding() {
-                    log::info!("holding the displays on while a projector window is open");
-                }
-                self.live.awake = Some(awake);
-            }
+        if self.live.keep_awake && projecting {
+            self.live.awake.keep_displays();
+        } else {
+            self.live.awake.let_go();
         }
     }
 
     /// True while the displays are held on.
     pub(crate) fn displays_held(&self) -> bool {
-        self.live.awake.is_some()
+        self.live.awake.holding()
     }
 
     /// A scan, drift check or re-align is under way. One that has finished but whose sheet is

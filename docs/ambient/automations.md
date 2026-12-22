@@ -66,7 +66,7 @@ brings all of it back.
 | WHEN | Comes from |
 | --- | --- |
 | Notification | The phone remote's `/api/notify`, OSC `/notify/<topic>`, the lab, or *Send test alert (for real)* |
-| Cue GO | A cue starting |
+| Cue GO | A cue starting (one that another rule plays does not count, so rules never set each other off in a circle) |
 | Ambient changes | The ambient scene coming onto or leaving the wall |
 | Camera zone, Hand gesture | Somebody coming into one of the camera's zones, or a hand gesture; nothing needs to be tied to it with Camera learn |
 | Controller button | A controller button press (not while a built-in game has the controller) |
@@ -74,7 +74,7 @@ brings all of it back.
 | Sun event | Sunrise or sunset: today's real ones with *Follow real sun*, else 07:00 and 18:00 |
 | Schedule | A weekday (or every day) at an hour and minute: once, on the nights the clocks change too. Missed by up to ten minutes because the computer slept, it runs on waking; later than that it waits for its next time |
 | Battery low | The laptop's or the linked phone's battery crossing below a percentage, off the charger (Windows) |
-| Wi-Fi lost | This computer's Wi-Fi dropping (Windows) |
+| Wi-Fi lost | This computer's Wi-Fi dropping (Windows, in any language). If the computer does not say how its Wi-Fi is, *Room health* at the top of **Ambient** says so |
 | Room empty | Nobody moving for some minutes, while the camera watches (it needs a zone, or presence on) |
 | Someone comes in | Movement again in a room that was empty a minute or more |
 | Presence | The room's presence state turning active, greeting, resting or dark |

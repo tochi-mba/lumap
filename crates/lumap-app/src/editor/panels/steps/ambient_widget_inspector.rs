@@ -10,7 +10,7 @@ use eframe::egui;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::ParamValue;
 use lumap_core::project::{mode_label, SourceKind, WidgetConfig, WidgetKind};
-use lumap_sources::widget::{habit, WidgetTime};
+use lumap_sources::widget::{habit, weather, WidgetTime};
 
 /// Live inspector controls for [`SourceKind::Widget`].
 pub fn widget_controls(
@@ -244,13 +244,14 @@ fn widget_kind_controls(
             finish_drag(editor, &r);
         }
     }
-    changed |= internet_controls(ui, id, next, discrete, state, w);
+    changed |= internet_controls(ui, editor, id, next, discrete, state, w);
     changed
 }
 
 /// The opt-in internet fetch and, for the weather, the place it is fetched for.
 fn internet_controls(
     ui: &mut egui::Ui,
+    editor: &Editor,
     id: &str,
     next: &mut WidgetConfig,
     discrete: &mut bool,
@@ -263,8 +264,9 @@ fn internet_controls(
             .checkbox(&mut next.allow_internet, "Allow internet fetch (opt-in)")
             .on_hover_text(
                 "Fetches the weather for the place below every half hour from the free \
-                 Open-Meteo service: the place's name goes to its geocoding service, then the \
-                 coordinates it answers with (three decimals) to its forecast service.",
+                 Open-Meteo service. The place's name goes to its geocoding service once; after \
+                 that only the coordinates it answered with (three decimals) go to its forecast \
+                 service.",
             )
             .changed()
     {
@@ -289,8 +291,29 @@ fn internet_controls(
                 *discrete = true;
             }
         });
+        weather_trouble(ui, editor, &next.place);
     }
     changed
+}
+
+/// Why the wall has no new forecast for `place`, what it shows meanwhile, and a button to ask
+/// again now. Nothing while all is well.
+fn weather_trouble(ui: &mut egui::Ui, editor: &Editor, place: &str) {
+    let Some(says) = editor.weather_says(place) else {
+        return;
+    };
+    ui.label(
+        egui::RichText::new(says)
+            .small()
+            .color(crate::theme::WARNING),
+    );
+    if ui
+        .small_button("Ask for the weather now")
+        .on_hover_text("Asks the weather service again at once, if the widget is on the wall.")
+        .clicked()
+    {
+        weather::try_now(place);
+    }
 }
 
 /// What every widget shares beyond its words: the look of a kind that has several, and the

@@ -10,6 +10,7 @@ pub mod clipboard;
 pub mod depth_bridge;
 pub mod device_status;
 pub mod display_id;
+pub mod feed;
 pub mod gamepad;
 pub mod input_inject;
 pub mod localtime;

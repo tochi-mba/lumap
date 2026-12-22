@@ -177,6 +177,7 @@ Ask
 Ask about this room, scan, or layout...
 Ask Claude
 Ask first
+Ask for the weather now
 Ask me later
 Asset browser
 Assistant budget
@@ -1693,6 +1694,7 @@ Room content
 Room edges
 Room empty
 Room empty 60 min
+Room health: all well
 Room light
 Room light level
 Room map: drag to turn it

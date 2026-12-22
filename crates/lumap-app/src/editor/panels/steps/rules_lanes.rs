@@ -244,6 +244,7 @@ fn edit_trigger_params(
         }
         RuleTrigger::CueGo { cue } => {
             cue_picker(ui, ("rule-trig-cue", rule_id), cue, ctx, "Any cue GO");
+            ui.label(RichText::new(hint(trigger)).small().weak());
         }
         RuleTrigger::AmbientChanged { on } => {
             ui.checkbox(on, "When turning on");
@@ -362,6 +363,10 @@ fn swap<'a>(pairs: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
 pub(super) const fn hint(trigger: &RuleTrigger) -> &'static str {
     match trigger {
         RuleTrigger::WifiLost => "When this computer's Wi-Fi drops.",
+        RuleTrigger::CueGo { .. } => {
+            "When a person, a phone or the cue list plays a cue. A cue that a rule plays does not \
+             count, so rules never set each other off in a circle."
+        }
         RuleTrigger::ProjectorMoved => "When the camera finds the rig no longer fits its scan.",
         RuleTrigger::RoomActive => "When the camera sees someone in a room empty a minute or more.",
         RuleTrigger::GamepadShake => {

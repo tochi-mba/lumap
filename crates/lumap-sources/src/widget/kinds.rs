@@ -254,6 +254,8 @@ pub fn weather(text: &str) -> Weather {
             Some(u) if u == "C" || u == "F" => (Some(format!("{number} {u}")), &tokens[2..]),
             _ => (Some(number), &tokens[1..]),
         },
+        // The mark for a temperature that is not known.
+        None if tokens.first() == Some(&"--") => (Some("--".to_string()), &tokens[1..]),
         None => (None, &tokens[..]),
     };
     let hourly = lines

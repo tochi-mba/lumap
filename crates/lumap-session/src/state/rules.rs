@@ -709,8 +709,8 @@ impl Editor {
                 }
             }
             RuleAction::LampMode { mode } => {
-                let target = *mode;
-                self.game_settings(|g| g.lightbar.lamp_mode = target);
+                let mode = ParamValue::Text(mode.slug().to_string());
+                self.rule_param("/lightbar/mode".into(), mode, now_s, notes);
             }
             RuleAction::CueGo { cue } => {
                 let id = (!cue.trim().is_empty()).then(|| cue.trim().to_string());
