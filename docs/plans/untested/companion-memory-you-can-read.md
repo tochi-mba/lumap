@@ -54,3 +54,46 @@ Written 2026-12-22, not built or run.
 ## Changelog line
 
 The AI Companion card has a list, "What it remembers", of the names and named spots it knows from this show.
+
+## Second reading
+
+Read 2026-12-22 by an agent that did not write it. Nothing was compiled or run but `rustfmt --check`
+(clean on every changed Rust file), `todo.py check` and `check_site.py` (both pass).
+
+Checked against the source:
+
+- Names, types and visibility: `Surface::nicknames`, `Surface::pins`, `Pin { name, at }`,
+  `surface_mut`, `room_surfaces`, `resolve_place`, `set_surface_nicknames`, the `mod` lines, the
+  import paths. No struct changed, no new dependency, no held file touched.
+- It reads only: `place_names` takes `&Project`, `remembers` takes `&Editor`, and the only thing
+  kept is egui's own open or folded state. Nothing is saved, changed, forgotten or sent.
+- The list stays open when the count changes: in egui 0.37 `CollapsingHeader` keeps its state under
+  `ui.make_persistent_id(id_salt)`, which is the parent's scope id and the salt; the heading's text
+  is not in it. "Surface policy (n surfaces)" and "MCP tools (n)" are written the same way.
+- The core test by hand: the demo lists wall-left, wall-right, logo, with no names or pins, so the
+  four lines come in the order asserted, and "the big wall" is found as wall-left.
+- The UI test by hand: the heading's label is its whole text, so the exact labels match; "Nothing
+  yet." is on no other panel ("Nothing yet" in `game_dev_ui.rs` has no full stop). It fails without
+  the change.
+- The new row: the companion UI tests find controls by label and scroll to them; none has a fixed
+  position below the talk box.
+- `companion_ui.rs` is 992 lines and rustfmt leaves it so.
+- The names check: it reads bold and italic phrases and whole string literals. The heading in the
+  code holds `{}`, and the two sentences are over seven words, so none is a name; "Also called" and
+  "Show notes" are in `docs/ordinary-names.txt` already. Nothing new should be flagged.
+- The guide's claims: a named spot is found by name (`resolve_place`, `resolve_pin`), and a
+  companion run gets no Co-Pilot notes (`assistant_native.rs`).
+
+Fixed: nothing in the code.
+
+Could not confirm: anything only a build shows.
+
+The lane should watch, in this order:
+
+1. `a_companion_dead_zones_menu_renames_and_deletes_it` (`perform_menu_tests.rs`): its `menu_on`
+   waits only 6 frames after scrolling, and the card is one row longer now. If it misses, give that
+   helper the 20 and 6 frames `click` uses; the product is not at fault.
+2. `the_card_lists_what_the_companion_remembers`.
+3. `cargo xtask docs` must be run, or `check-site-docs` fails on a stale page.
+
+Verdict: ready for the lane
