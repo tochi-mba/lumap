@@ -46,7 +46,7 @@ UI/UX (the terminal is the interface here):
   `docs/reference/project-file.md` ("lumap rewrites this file when you save. Comments are
   lost."), or keep them with toml_edit (a new dependency is a decision: say why in the
   commit).
-- "Blackout and master are saved into the show" is a separate question for the owner
+- "Blackout and master are saved into the show" is show-stop-save-and-crash (save writes the show as designed, not as it stands live): done there, not here. It was a separate question for the owner
   (should a show reopen blacked out?): see the review note; do not change it here without
   his answer.
 - Docs: `docs/reference/cli.md`, `docs/reference/project-file.md`,
@@ -64,3 +64,5 @@ missing tool.
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U13: 'blackout and master are saved into the show' belongs to show-stop-save-and-crash; the bullet points there.

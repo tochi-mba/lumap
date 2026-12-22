@@ -37,3 +37,5 @@ A core test reads and sets the address; an OSC test sends it to the server and r
 ## Docs & ADRs to update
 
 - docs/perform/cues.md or docs/perform/music.md where a person would notice; docs/terms.json for new names; CHANGELOG.md.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: lost sound is told three ways: the-live-hand ('cues keep time on the clock, lights carry on'), music-mute-volume-and-songs-that-moved (lost speakers freeze the show up to 8 s, locked while live) and show-av-sync-osc-address ('decide whether it is meant to be changed live'). the-live-hand's sentence is the wanted behaviour.

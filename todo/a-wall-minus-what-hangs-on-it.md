@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-session/src/outline_surface.rs, crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/project/groups.rs, crates/lumap-vision/src/align/surface.rs]
-depends: [object-tree]
+depends: [object-tree, one-solve-for-the-whole-room]
 added: 2026-12-15
 ---
-
 The plan: A wall is the wall minus what hangs on it.
 
 What: Take the tree of things (wall, door, panel, handle) and turn it into surfaces that fit: each
@@ -37,7 +36,7 @@ Files: new `crates/lumap-vision/src/room_model/cuts.rs`;
 `crates/lumap-session/src/outline_surface.rs` (`cut_out` works for quads only today);
 `crates/lumap-core/src/project/{mod,groups}.rs`: an optional `cut_by` list of surface ids beside
 `masks`.
-Needs: `one-solve-for-the-whole-room`, `one-model-of-the-room`, `cut-outs-sharp-as-the-projector`;
+Needs: `one-solve-for-the-whole-room`, `one-model-of-the-room` (done), `cut-outs-sharp-as-the-projector` (done);
 stage six's tree and names; which side of a step is nearer.
 Risk and fallback: a shadow taken for a thing makes a hole in the wall. A child must have a plane
 of its own, or edges on all sides that are not shadow edges. A child marked "guess" never cuts its
@@ -109,6 +108,8 @@ fill-in-or-stay-dark choice.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-a-wall-minus-what-hangs-on-it.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs one-solve-for-the-whole-room; added to depends.

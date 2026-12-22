@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/doubt.rs, crates/lumap-vision/src/closeup/mod.rs
 depends: [honest-error-on-every-reading]
 added: 2026-12-15
 ---
-
 The only door for extra photos: every other stage hands in wishes here (clipped places, coarse
 ones, glow, steps, undecided planes) and none of them starts a pass of its own. The second part is
 the planes' wishes.
@@ -42,7 +41,7 @@ Files: new `crates/lumap-vision/src/second_pass.rs` (wishes, plan, pattern per c
 (`choose` gives wishes), `closeup/mod.rs` (kept for the by-hand close-up),
 `crates/lumap-session/src/scan/session.rs`, `session_tick.rs`,
 `crates/lumap-app/src/editor/scan/closer/`.
-Needs: `read-the-greys` to `direct-light-decides`. Gives all later stages one door for extra
+Needs: `read-the-greys` (done) to `direct-light-decides` (done). Gives all later stages one door for extra
 photos.
 Risk and fallback: cells light each other: if a cell's readings get worse in the shared pass, it
 goes to today's close-up with the rest dark. Somebody in the way: the sum check fails and the pair
@@ -127,6 +126,8 @@ Split when taken (the to-do says large). Two plans share this file:
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-one-second-pass.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C26: this is the one door for extra scan photos (at most 20); what-the-wall-gives-back, proof-light-with-a-code and dark-parts-you-can-see were told to ask through it.

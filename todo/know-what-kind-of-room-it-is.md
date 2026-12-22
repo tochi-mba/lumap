@@ -30,7 +30,7 @@ edges (over 3 degrees: refuse), and every `Z > 0`. The misfit alone is **not** a
 in the wrong cases.
 Files: new `crates/lumap-vision/src/calib/trust.rs`; `scan/room3d.rs` (`Room3d`,
 `NotKnown::says`); the trouble reasons in `doubt.rs`.
-Needs: `depth-from-one-scan`, `straight-on-by-the-rooms-own-edges`. Gives: one enum every stage
+Needs: `depth-from-one-scan`, `straight-on-by-the-rooms-own-edges` (done). Gives: one enum every stage
 reads.
 Risk and fallback: too strict: falls to today's behaviour, nothing breaks.
 Done when: over 200 random rooms, at most 2 % of those marked "full 3D" have a face over 3 degrees
@@ -73,6 +73,6 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-know-what-kind-of-room-it-is.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

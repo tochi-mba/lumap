@@ -53,7 +53,8 @@ brightest picture of the last moments; dark when it cannot tell).
 7. **People walk here:** draw an area on the projection, "the path to the sofa". It never gets
    more than 40 % light. Works with **no camera at all**.
 8. When the camera is lost: not black for the whole room but 30 %, and the card says so. Black at
-   a party reads as broken.
+   a party reads as broken. Face following (face-follow-a-face-with-light) stops at once when the
+   guard camera is lost: no face is lit that nothing watches.
 9. First time switched on: "This is a comfort, not a safety device. Do not look into the lens, and
    keep small children away from it."
 **Files:** `session/beam.rs`, `app/editor/beams.rs`, `panels/steps/beam_ui.rs`, `core/project`
@@ -61,7 +62,11 @@ brightest picture of the last moments; dark when it cannot tell).
 **Needs:** the branch merged; `shadow-body-or-only-dark` makes it better.
 **Risk and fallback:** Looks and games lose their light where people stand. A surface can say
 *People welcome* (costumes, shadow games) and is left alone, except for the head: the top quarter
-of the shape plus 10 cm.
+of the shape plus 10 cm. **The one rule for light and people (decided, D1):** light stays off
+people, heads most of all. The one exception is a face lumap was asked to follow
+(face-follow-a-face-with-light): it is lit on purpose, with a dark patch over each eye always and
+no switch to turn the patches off. The feature's name on screen is 'Beam dimming', never
+'Eye-safe'.
 **Done when:** drawn room: a still person gets no light over 10 % after the first second, for
 three minutes; with 0.1 s delay, under 2 % of "face pixels x time" over 10 % at 0.3 m/s; the
 table's three ways are chosen at 0.1, 0.6 and 1.6 s. On the wall: turn round in front of the
@@ -78,7 +83,7 @@ Review 2026-12-22 (list review): the sections from here to the docs list were ad
 ## Checked against the code 2026-12-22
 
 - `crates/lumap-session/src/beam.rs`, `crates/lumap-app/src/editor/beams.rs`, `crates/lumap-app/src/editor/panels/steps/beam_ui.rs` exist (so "the branch merged" is met). Tests: `ui_tests/beam_tests.rs`, `crates/lumap-session/src/scan/dimming_tests.rs`. The guide is `docs/rig/beam-dimming.md`; it says "This is a comfort and not a safety device: do not look into the lens."
-- **The tick box in the app is called "Eye-safe beam dimming with CAMERA"** (`beam_ui.rs`, about line 17). That name promises what the guide and this task say it is not. Rename it in this change, for example "Dim the light on people (with CAMERA)", and keep "eye-safe" out of every label.
+- **The tick box in the app is called "Eye-safe beam dimming with CAMERA"** (`beam_ui.rs`, about line 17). That name promises what the guide and this task say it is not. Rename it in this change to "Beam dimming (with CAMERA)" (the decided name, D1), and keep "eye-safe" out of every label.
 - "People walk here" is not found by grep: new. `docs/presence.md` and `docs/ambient/presence.md` both exist; the guide page in the nav is the second.
 
 ## UI/UX (beyond the words in the table above)
@@ -108,8 +113,10 @@ Review 2026-12-22 (list review): the sections from here to the docs list were ad
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22 (list audit C1-C3): this task owns the rule for light and people. Proposed, for the owner to confirm (decision D1 in todo/owner-decisions-2026-12-22.md): light stays off people, heads most of all, with one exception - a face lumap was asked to follow (face-follow-a-face-with-light), and then a dark patch sits over each eye always. The number for a lost guard camera (8 %, 30 % or black) is settled here and beam-dimming-on-the-real-rig tests whatever this says. The name on screen must not say 'Eye-safe': this is a comfort, not a safety device.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D1 is decided (todo/owner-decisions-2026-12-22.md), no longer a proposal: light stays off people; the one exception is a followed face, eye patches always, no switch; guard camera lost = face following stops at once and the wall goes to 30 % with a card, not black; the name is 'Beam dimming', never 'Eye-safe'. Written into the risk paragraph and item 8.

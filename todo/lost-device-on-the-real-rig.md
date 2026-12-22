@@ -8,7 +8,7 @@ files: [crates/lumap-session/src/recover/lost.rs]
 depends: []
 added: 2026-12-21
 ---
-Hardware check, owner's rig (2026-12-21). The lost-device restart was never seen on real hardware; CI cannot cause one. Force a driver reset on the rig (for example dxcap -forcetdr) with a show live and confirm the callback fires, lumap starts again with the show and its projector windows, and the cap holds. Decide what the wall should show while waiting or after the cap (today: the frozen picture, then the desktop): hiding the projector windows is possible from the UI thread. Rebuilding the device in place needs eframe support.
+Hardware check, owner's rig (2026-12-21). The lost-device restart was never seen on real hardware; CI cannot cause one. Force a driver reset on the rig (for example dxcap -forcetdr) with a show live and confirm the callback fires, lumap starts again with the show and its projector windows, and the cap holds. Decided (D6, owned by show-stop-save-and-crash): the wall holds black while waiting and after the cap, never the frozen picture or the desktop, and the laptop asks 'Carry on from here?' when it is back; check that on the rig. Hiding the projector windows is possible from the UI thread. Rebuilding the device in place needs eframe support.
 
 ## Added 2026-12-22 (todo review: UI/UX and what to bring back; read from the code, not run)
 
@@ -27,7 +27,7 @@ back, the show is running; 4. look for "the graphics card was lost" in the log;
 5. repeat until the cap stops it, and note what the wall shows then; 6. do it once with
 blackout on and check that the wall is still black when lumap is back.
 
-UI/UX, which is the decision this to-do asks for. Write down what was seen, then decide:
+UI/UX: the decision is made (D6: black, then the laptop asks; show-stop-save-and-crash owns it). Write down what was seen against it:
 - What the wall shows while lumap is away. Today: the frozen picture, then the desktop. A
   desktop on the wall in front of guests is the worst case; black is the safe one. Hiding the
   projector windows is possible from the UI thread, as the to-do says.
@@ -46,3 +46,5 @@ this to-do, so there is nothing for CI to test.
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D6 decided: black while lumap is away, never frozen or the desktop; the laptop asks 'Carry on from here?' and one key says yes. This rig check tests that instead of asking for the decision.

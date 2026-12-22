@@ -8,7 +8,6 @@ files: [docs/ambient/room-switch.md, docs/ambient/automations.md, docs/ambient/p
 depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
-
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
 Interactive, Perform). `docs-manual-split-by-workspace` has moved the text onto pages; this
 makes those pages easy to follow, to `docs/STYLE.md`.
@@ -48,7 +47,7 @@ and Room Breaker; Zones and gestures; Co-Pilot; Audience view):
 6. Keep the room running: steps, then a table "After a restart, what happens and when" (the
    show goes live, each projector finds its display, the camera when it answers, the
    watchdog), from the bullets the manual has.
-7. Mark what only shows in Studio mode.
+7. Mark what only shows with *Show technical details* on (the one switch quiet-screen-until-you-ask puts in place of Starter/Studio; until it lands, that is Studio mode).
 
 Done looks like:
 - No user page in these two sections names an endpoint, an SDK file or a crate.
@@ -89,6 +88,8 @@ Split when taken (one change per group of pages, so each can be read by a review
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C9: Starter/Studio is replaced by one switch, Show technical details (quiet-screen-until-you-ask); the 'Studio only' line now says so. Names follow D10 ('Co-Pilot', 'companion', 'Wall apps', 'Room' is the physical room) and D1 ('Beam dimming').

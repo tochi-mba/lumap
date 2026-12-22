@@ -4,7 +4,7 @@ title: Looks are drawn sharp, at the surface's own shape, with a glow
 status: open
 priority: 1
 area: looks
-files: [crates/lumap-sources/src/generator/mod.rs,crates/lumap-sources/src/generator/scenes.rs]
+files: [crates/lumap-sources/src/generator/mod.rs, crates/lumap-sources/src/generator/scenes.rs]
 depends: []
 added: 2026-12-22
 ---
@@ -67,3 +67,5 @@ Done looks like: a test that a look on a 1920x1080 surface is drawn at 512 or mo
 ## Docs & ADRs to update
 
 docs/design/looks.md or the page that lists the looks, then cargo xtask docs.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C17: 'Draw at 512' only if the measured cost fits the 8 ms frame; if not, that step is done on the graphics card by looks-drawn-by-the-graphics-card (now priority 1), not by doubling the CPU size.

@@ -16,3 +16,5 @@ Security audit 2026-12-22, read from the code, not run. No critical finding. Roo
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 5: a security fault was filed under a p3 (osc-feedback-not-to-itself): /api/hook/<id> skips the token and an empty hook secret matches anything (lumap-control web/mod.rs 337, lumap-core smart_home.rs 177-180). Refuse an empty secret here, with the other hook-secret work; osc-feedback-not-to-itself now points here. Audit U2: this to-do owns where keys live (the MCP key on a command line and in a URL included); lab-pause-really-pauses-and-mcp-keys-stay owns pause and revoke.

@@ -8,8 +8,7 @@ files: [docs/presence.md, crates/lumap-session/src/beam.rs, docs/rig/beam-dimmin
 depends: [somebody-is-in-the-light]
 added: 2026-12-15
 ---
-
-Beam dimming (crates/lumap-session/src/beam.rs) was written and tested with made-up pictures only. Needs the rig and a person: a second camera scanned with the projector, the show playing, somebody walking into the beam, standing still in it, and leaving. Check that they go dark, how long after they step in (the camera's lag adds to it), that an empty room is never dimmed by the show's own changes or by daylight, and that unplugging the camera turns the projector black. Tune the thresholds at the top of beam.rs if needed. Done: the measured delay and what was tuned are in docs/presence.md, which says today that it was not tried on people.
+Beam dimming (crates/lumap-session/src/beam.rs) was written and tested with made-up pictures only. Needs the rig and a person: a second camera scanned with the projector, the show playing, somebody walking into the beam, standing still in it, and leaving. Check that they go dark, how long after they step in (the camera's lag adds to it), that an empty room is never dimmed by the show's own changes or by daylight, and that unplugging the camera takes the whole picture to 30 % with the card saying so (not black: the rule is item 8 of somebody-is-in-the-light), and stops any face following at once. Tune the thresholds at the top of beam.rs if needed. Done: the measured delay and what was tuned are in docs/presence.md, which says today that it was not tried on people.
 
 Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
 
@@ -35,8 +34,8 @@ Done looks like:
 
 UI/UX to look at while there (write what was seen on the card):
 - Does the card say, in words a person understands, that the light is off where they stand
-  and why? Does it say when it cannot protect ("The second camera is unplugged: the
-  projector is black until it is back")?
+  and why? Does it say when it cannot protect ("The camera stopped, so lumap cannot see
+  people. The picture is dimmed to be gentle.": the words of somebody-is-in-the-light)?
 - Is the edge of the dark patch calm, or does it flicker at a person's outline? Flicker
   faster than 3 times a second is a fault, not a tuning matter.
 - Does Blackout still work while dimming is active, and does the show carry on by itself
@@ -57,6 +56,8 @@ threshold changed.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: camera lost is tested as 30 % and a card, not black (D1, owned by somebody-is-in-the-light item 8); the check and the card's words were changed to that.

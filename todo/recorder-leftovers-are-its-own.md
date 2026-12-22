@@ -33,7 +33,9 @@ What a person meets, and what they should meet instead:
 5. Tests use a folder of their own, never every `*.wav` in the temp folder (a developer's own
    files are at risk today).
 6. `/record/start` from MCP or the Assistant must be refused, as the rights table says
-   ("never for the companion"), with an answer the caller can read.
+   ("never for the companion"), with an answer the caller can read. Decided (D2): a recording
+   starts only from a person (a key or button on this computer, or the owner's phone link),
+   never a hand sign, a guest link, OSC from the network or an AI.
 
 UI/UX: no new controls. The words that change: (2) no false "disk stopped answering"; (6) the
 Assistant or companion says "I am not allowed to start a recording. Press Record now in
@@ -51,3 +53,5 @@ film itself); C. item 6 (rights; reviewed by someone who did not write it).
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D2 decided and written into item 6: a recording starts only from a person; the rule is stated in keys-that-act-in-a-live-show.

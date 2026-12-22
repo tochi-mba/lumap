@@ -38,10 +38,12 @@ Each line is a task of its own: split this file into one to-do per line before w
 - docs/images/steps/golive.png is old.
 - The Home Assistant token moves into the computer's password store.
 - startup_plan.rs and lab/rig.rs read camera.device directly and may ignore the Main role.
-- Eye-safe beam dimming is off during a party; a party ignores the show's Master and music volume.
-- todo/light-gallery-night.md, room-effects-read-live-information.md and tool-last-line-you-can-read.md name the removed suggest_text_bands.
+- Beam dimming (never called 'Eye-safe': D1, somebody-is-in-the-light) is off during a party; a party ignores the show's Master and music volume.
+- todo/room-effects-read-live-information.md still names the removed suggest_text_bands (light-gallery-night and tool-last-line-you-can-read were reworded 2026-12-22).
 - settings.rs and docs/rig/scan.md disagree on 15 s or 20 s for setting the camera.
 
 ## Docs & ADRs to update
 
 - Each split task names its own.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: 'Eye-safe beam dimming' reworded to 'Beam dimming' (D1). The party item is a safety item: split it out at priority 1 when this bundle is split.

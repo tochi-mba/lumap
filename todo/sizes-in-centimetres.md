@@ -5,10 +5,9 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/game/mod.rs, crates/lumap-sources/src/shape.rs, crates/lumap-app/src/editor/panels/inspectors.rs]
-depends: [know-what-kind-of-room-it-is]
+depends: [know-what-kind-of-room-it-is, depth-from-one-scan]
 added: 2026-12-15
 ---
-
 Where the two plans differ: two things of known size that agree may set an 'about' size with its
 error shown; one typed length always wins; nothing prints a centimetre unless the scan says its
 scale is known.
@@ -39,7 +38,7 @@ How:
 8. Say "about" over 2 % error. Under 2 votes, or one under 70 % sure: shapes only, no size.
 Files: new `crates/lumap-vision/src/calib/size.rs` with the list as a small table;
 `crates/lumap-session/src/scan/calib.rs`; stage seven's `real` field.
-Needs: `depth-from-one-scan` or `straight-on-by-the-rooms-own-edges`; `names-a-person-would-use`
+Needs: `depth-from-one-scan` or `straight-on-by-the-rooms-own-edges` (done); `names-a-person-would-use`
 and `small-parts-by-rule`. Gives: cm to all.
 Risk and fallback: a cupboard door taken for a door: the floor and the checks catch one wrong
 vote, not two that agree by chance; show which things were used ("from the light switch and the
@@ -143,6 +142,8 @@ A UI test types one width on a fake scan's results and reads "76 x 198 cm" on an
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-sizes-in-centimetres.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs depth-from-one-scan; added to depends.

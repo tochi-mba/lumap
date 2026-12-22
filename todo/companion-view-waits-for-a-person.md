@@ -8,7 +8,7 @@ files: [crates/lumap-session/src/state/companion_view.rs]
 depends: []
 added: 2026-12-21
 ---
-Found 2026-12-21. maybe_publish_companion_view (companion_view.rs about 559-606) renders the live camera into /api/companion/view.png up to twice a second whenever the remote is on, the companion and its vision are on, the mode is LiveCamera, allow_camera_view is on and any client polled within 15 s; the MCP companion profile hands it on (lumap-control mcp.rs about 240). Nothing waits for a person to speak. Since 2026-12-21 a sent file cannot switch it on (this computer must agree), but an SDK or MCP client that polls gets the picture without anyone talking. Owner's decision: is that the meaning of the tick, or should the picture wait for a spoken or typed ask.
+Found 2026-12-21. maybe_publish_companion_view (companion_view.rs about 559-606) renders the live camera into /api/companion/view.png up to twice a second whenever the remote is on, the companion and its vision are on, the mode is LiveCamera, allow_camera_view is on and any client polled within 15 s; the MCP companion profile hands it on (lumap-control mcp.rs about 240). Nothing waits for a person to speak. Since 2026-12-21 a sent file cannot switch it on (this computer must agree), but an SDK or MCP client that polls gets the picture without anyone talking. Decided (D12, owned by friends-are-here-cannot-be-ended-by-a-program: a program is not a person): the picture waits for a person's spoken or typed ask; a client that only polls gets nothing.
 
 Review 2026-12-22 (detail and UI/UX added; nothing above was changed):
 
@@ -55,3 +55,5 @@ Size: one change once the answer is in.
 ## Docs & ADRs to update
 
 - docs/rig/camera.md; docs/developers/companion.md; CHANGELOG.md.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D12 decided: the camera view leaves lumap only after a person asked by voice or by typing; a polling SDK or MCP client is a program and does not count.

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: camera
 files: [crates/lumap-sources/src/live_input/camera/netcam.rs]
-depends: []
+depends: [camera-password-off-the-command-line]
 added: 2026-12-21
 ---
 Left from camera-password-only-to-its-camera (2026-12-21). On the ffmpeg path (RTSP, HTTPS) the password rides in the URL's userinfo; the code relies on ffmpeg dropping it when the camera answers with an absolute Location on another host. Needs a run against the bundled ffmpeg with two loopback listeners. Find cameras accepts private address ranges rather than this computer's actual networks, because lumap-sources cannot see lumap-control's interface list.
@@ -35,3 +35,5 @@ Security: a reviewer who did not write it reads this change (CONTRIBUTING.md).
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U1: same password, same ffmpeg call as camera-password-off-the-command-line; added to depends so the two are not built at once.

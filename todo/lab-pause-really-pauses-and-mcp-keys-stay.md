@@ -16,3 +16,7 @@ Audit 2026-12-22 (the Co-Pilot, the lab and MCP), read from the code, not run. '
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: the pill is described twice: 'Claude is working here' with Pause and End (lab-pause-really-pauses-and-mcp-keys-stay) and 'the Lab pill shows who is at work with Pause' (one-door-for-assistants). One pill; lab-pause-really-pauses-and-mcp-keys-stay owns pause and revoke.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U2: this to-do owns pause and revoke; where keys live (the MCP key in argv and in a URL, keys new at each start) is secrets-leave-the-show-file-and-the-rules-panel. Do the key part once, there.

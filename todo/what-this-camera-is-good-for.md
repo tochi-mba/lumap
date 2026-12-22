@@ -8,7 +8,6 @@ files: [crates/lumap-app/src/editor/panels/steps/camera.rs, crates/lumap-app/src
 depends: []
 added: 2026-12-15
 ---
-
 The words are one pure function from the delay to a verdict. The second half is finding the
 controller with a camera that is seconds late.
 
@@ -27,7 +26,7 @@ Breaker asks for hands only on a quick camera. **Find the controller** waits for
 thread, and flashes the light three times to tell it from anything else.
 **Files:** `core` (one pure function: delay to verdict); `steps/camera.rs`; `steps/game.rs`;
 `steps/room.rs`; `session/scan/beacon.rs`; `app/editor/live.rs`.
-**Needs:** a delay, from a scan or from `what-the-camera-should-see`.
+**Needs:** a delay, from a scan or from `what-the-camera-should-see` (done).
 **Risk and fallback:** Never measured: say "Speed not measured yet" and offer to measure. Grey
 nothing out on a guess.
 **Done when:** Tests: the verdict at 0.1, 0.4, 1.6 and 4 s; a controller is found through a drawn
@@ -107,6 +106,8 @@ Split when taken:
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-what-this-camera-is-good-for.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: Find the controller 'blacks out the wall' in what-this-camera-is-good-for and locate_one(id) runs 'with the wall dimmed' in game-lamp-games; both are scan/beacon.rs. One behaviour: say which.

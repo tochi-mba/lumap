@@ -8,7 +8,6 @@ files: [crates/lumap-app/src/editor/panels/steps/companion_studio.rs, installer/
 depends: []
 added: 2026-12-15
 ---
-
 First step, and a stop if it fails: measure the recogniser's speed on a four-core laptop while a
 show plays. Check the licence of every part before it ships.
 
@@ -134,6 +133,8 @@ name; 6. the optional download in the installer and the app.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-companion-real-ears.md -- document permission/privacy tier boundaries, external helper / secret handling, and local-only/SSRF invariants.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: Waits on the owner: D9 (which models may ship, under which licences, and whether a helper program outside the no-unsafe rule may ship; all must be free to use and ship).

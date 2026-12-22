@@ -28,7 +28,7 @@ it takes to come back, and say it: "Ready in about 40 s".
 **Files:** `app/editor/live.rs:keep_awake`; `sources/live_input/awake.rs`; new `control/pjlink.rs`
 behind a trait with a fake; a row in Rig beside the projector.
 **Needs:** `what-the-camera-should-see` (it must be sure the room is empty),
-`night-gate-and-quiet-hours`, `wall-says-what-and-why`.
+`night-gate-and-quiet-hours` (not on the list: done or renamed), `wall-says-what-and-why` (not on the list: done or renamed).
 **Risk and fallback:** Windows may shuffle the windows when the display returns: the same display
 search used at start puts them back. Some projectors answer PJLink badly: one failure turns it off
 with a sentence. The address and password stay on this computer.
@@ -93,6 +93,6 @@ Split when taken: 1. step (a), letting go of the hold, with the switch and the w
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-projector-really-off.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

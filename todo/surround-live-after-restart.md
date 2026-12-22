@@ -3,7 +3,7 @@ id: surround-live-after-restart
 title: Calibrated surround is live after a restart
 status: open
 priority: 2
-area: audio
+area: music
 files: [crates/lumap-app/src/editor/panels/speakers_card.rs]
 depends: []
 added: 2026-12-20

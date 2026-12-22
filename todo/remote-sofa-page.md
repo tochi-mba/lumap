@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/command/meta.rs, crates/lumap-core/src/command/mod
 depends: []
 added: 2026-12-15
 ---
-
 What is wrong: **The phone is promised things it has no way to do.** Seen in code.
 `command/meta.rs` marks *Identify*, *Hold wall*, *Push to wall*, *Play Room Breaker*, *Play a room
 game*, *Stop* and *Game Mode* as open to the phone (97, 110, 123, 216-258), and `CHANGELOG.md:63`
@@ -29,11 +28,11 @@ owner allows; Room: atmospheres, hold wall; Show: go live, identify, windows). T
 whether it can run now, and if not the reason. So a new game or atmosphere appears on the phone
 with no page change. Add the missing commands that are only lab actions or buttons today:
 `open_show` (from recent shows only, by number, never a path), `play_playlist`, `next_song`,
-`pause_show`, `resume_show`, `record`. Generate the OSC addresses `/do/<command>` from the same
+`pause_show`, `resume_show`, `record` (decided, D2: `record` is for the owner's phone link only, never a Room or Guest link, and `/do/record` over OSC from the network is refused; keys-that-act-in-a-live-show states the rule). Generate the OSC addresses `/do/<command>` from the same
 list, which also gives MIDI all of it. Files:
 `crates/lumap-core/src/command/{mod,meta,catalog}.rs`, `state/command_bus.rs`,
 `web/{routes,roles,wire}.rs`, `assets/remote.*`, and a page test in `tests/remote/`. Needs:
-`remote-taps-land-and-say-so`. Risk and fallback: a guest opening projector windows: the role
+`remote-taps-land-and-say-so` (done). Risk and fallback: a guest opening projector windows: the role
 table refuses, with one test per role and command. Anything that would end a running show asks
 "Stop the show first?" on the phone. Done when: a test walks every command marked for the phone
 and finds it in the menu of the role that may run it; from the phone Light Chase starts and stops.
@@ -94,6 +93,8 @@ tab; 3. the missing commands (`open_show`, `play_playlist`, `next_song`, `pause_
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-remote-sofa-page.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D2 decided: a recording starts only from a person at this computer or on the owner's phone link. The `record` command stays for the owner's link only; Room and Guest links and network OSC are refused. Audit C22: the page has a Room tab today (remote-home.js); the body already says to read it first.

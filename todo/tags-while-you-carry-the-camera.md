@@ -2,13 +2,12 @@
 id: tags-while-you-carry-the-camera
 title: lumap learns the room while you carry the camera into place
 status: open
-priority: 2
+priority: 1
 area: scan
 files: [crates/lumap-session/src/scan/session.rs, crates/lumap-session/src/scan/session_tick.rs]
 depends: []
 added: 2026-12-15
 ---
-
 The plan: The walk you already make.
 
 **What:** while you carry the camera to its place, the projector shows one still picture made of
@@ -102,6 +101,8 @@ Split when taken (it is marked large):
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: raised to priority 1 (priority inversion): one-more-look-only-when-it-helps is priority 1 and has this one in its depends.

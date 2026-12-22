@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/state/ambient_atmosphere.rs, crates/lumap-sessi
 depends: [every-surface-knows-its-part]
 added: 2026-12-15
 ---
-
 What is wrong: **Atmospheres are dealt out in list order. Seen in code.**
 - The look goes on the first surface in the list and the widgets on the rest in turn
   (`state/ambient_atmosphere.rs:63-105`). Size, shape, whether it is hidden, and how sharp it is
@@ -24,8 +23,8 @@ lamp base glows, and nothing lights the shelf of cables.
 **How:** Give each surface a short card of what is known: size, shape, flat or broken
 (`vision/depth.rs`), sharp bands (`scan/text_bands.rs`), colour and how much light it returns,
 ledges, clutter (`vision/room_features.rs`), and whether it is hidden. From that, a part to play:
-*canvas* (largest, plain), *reading* (sharp, wide, high enough), *accent* (small or round),
-*ledge* (for a pet), *keep dark*. Score every widget and look against every part and take the best
+the seven of every-surface-knows-its-part, which owns the list: *stage* (largest, plain), *star*, *chorus*,
+*line* (a ledge, for a pet), *spark* (small or round), *reading place* (sharp, wide, high enough), *keep dark*. Score every widget and look against every part and take the best
 total, at most one thing to read per two metres or so of wall and at least one place left empty.
 Three answers with different aims: *Calm*, *Useful*, *Playful*, each with a day and a night
 version. Draw each over the room picture that exists (`session/room_view.rs`) on a worker. Run the
@@ -76,7 +75,7 @@ UI/UX:
 - The three pictures are buttons with accessible names ("Calm: a clock above the desk, ...")
   and are reached by Tab; the choice does not rest on colour.
 - For an expert: each placed piece can be moved afterwards as any other; the part lumap gave
-  each surface (canvas, reading, accent, ledge, keep dark) shows on the surface's inspector
+  each surface (stage, star, chorus, line, spark, reading place, keep dark) shows on the surface's inspector
   and can be changed there.
 - Guide: `docs/ambient/atmospheres.md`, `docs/ambient/pieces.md`; CHANGELOG line.
 
@@ -104,6 +103,8 @@ Split when taken (the task says "large"):
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-room-designs-itself.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C14: the parts are the seven of every-surface-knows-its-part (stage, star, chorus, line, spark, reading place, keep dark), not a second list (canvas, reading, accent, ledge). Mood words (Calm / Useful / Playful here, Calm / Lively / Wild in a-show-with-a-story) are still two lists: say whether they are one question or two.

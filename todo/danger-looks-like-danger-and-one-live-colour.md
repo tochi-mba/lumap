@@ -46,7 +46,9 @@ failure notice; CLAUDE.md's theme bullet and `theme.rs` name the same colours.
 
 Split when taken (the task says to split the wording part; in this order):
 1. The decision: LIVE and DANGER made one or told apart, and CLAUDE.md agreeing with
-   `theme.rs` about WARNING, DANGER and INFO. The owner decides; ask first.
+   `theme.rs` about WARNING, DANGER and INFO. Decided (D8): Signal and live stay the only
+   colours, as CLAUDE.md says; a warning, a danger and a piece of information are said with words
+   and an icon, so `WARNING`, `DANGER` and `INFO` leave `theme.rs` (destructive choices use live).
 2. Destructive buttons become `danger_button`, one verb each, with the xtask check.
 3. Notices carry a word or icon; toast time follows length; the missing glyph in
    `panels/assistant.rs` is replaced by one the shipped font has; one ellipsis form.
@@ -62,3 +64,5 @@ Split when taken (the task says to split the wording part; in this order):
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D8 decided: Signal and live stay the only colours; warnings and information are said with words and an icon. Split item 1 no longer asks the owner: the theme's WARNING, DANGER and INFO go and CLAUDE.md stays as it is. This to-do owns the colour rule; camera-checked-from-the-show and widgets-are-easy-to-find-and-set cite it.

@@ -37,7 +37,7 @@ How:
 Files: new `crates/lumap-vision/src/mesh_fit.rs`; `crates/lumap-core/src/warp/mod.rs`
 (`BezierMesh::fit`); `outline_surface.rs`; `follow.rs`, which today turns a mesh into four corners
 when the projector moves (found by stage eight).
-Needs: `depth-for-every-reading`, `planes-that-count-themselves`.
+Needs: `depth-for-every-reading` (done), `planes-that-count-themselves`.
 Risk and fallback: coarse scans cannot show the shape: chi-square is 1 already for the plane, so
 the plane wins and that is right.
 Done when: on the bench a flat wall never becomes a mesh in 200 rooms; a 3 cm bow on 1 m is drawn
@@ -114,6 +114,6 @@ Split when taken (the text holds two plans; the small one first):
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-flat-or-curved-the-readings-decide.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

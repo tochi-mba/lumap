@@ -8,7 +8,6 @@ files: [crates/lumap-sources/src/banner/layout.rs, crates/lumap-core/src/looks.r
 depends: []
 added: 2026-12-15
 ---
-
 Pitch: The door has twenty-four little shutters, and one more is open every day of December.
 
 The moment: Today's shutter is rattling, and something inside is trying to get out.
@@ -71,6 +70,8 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-look-advent-door.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U14: Christmas is in five to-dos (christmas-in-the-room, looks-for-the-big-days, look-advent-door, look-tree-that-knows-the-date and a line of library-says-what-a-tile-needs-and-costs). Say here which surfaces this one owns; the tree is planned twice, as a room effect and as a look.

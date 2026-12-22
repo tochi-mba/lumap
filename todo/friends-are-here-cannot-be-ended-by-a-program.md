@@ -1,6 +1,6 @@
 ---
 id: friends-are-here-cannot-be-ended-by-a-program
-title: Owner decides: may a program with the Full or Room link end Friends are here
+title: A program with the Full or Room link cannot end Friends are here: only a person can
 status: open
 priority: 2
 area: security
@@ -8,6 +8,8 @@ files: [crates/lumap-session/src/state/notify.rs]
 depends: []
 added: 2026-12-22
 ---
+**Decided 2026-12-22 (D12): a program is not a person.** A program holding the Full or Room link's token cannot end 'Friends are here', approve an ask or say yes for the owner: those need a person at lumap or on a phone. What is left to build is how lumap tells the two apart without breaking the one-tap link.
+
 From the review of 2026-12-22. Any program holding the Full or Room link's token can POST /api/param with /ambient/friends 0 and end Friends are here, or send a notice with written true; lumap takes it for a person on a phone. Accepting only paired phones would break the button on the default one-tap link. Also open: Keep personal on phone still sends whole messages, codes included, to Full and Room links.
 
 Added 2026-12-22 (to-do review).
@@ -38,3 +40,5 @@ program may do). `docs/ambient/notifications.md` and `docs/interactive/phone-rem
 ## Docs & ADRs to update
 
 - docs/ambient/notifications.md
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D12 decided: a program is not a person; it cannot end 'Friends are here', approve an ask or say yes for the owner. Title changed from 'Owner decides'. This to-do owns the rule; companion-view-waits-for-a-person, spoken-yes-answers-only-a-spoken-ask, guest-phone-sees-companion-answers and a-sent-shows-widget-files-ask-first cite it.

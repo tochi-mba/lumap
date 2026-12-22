@@ -34,7 +34,8 @@ pressing real keys and buttons by name):
   when they differ.
 - Shift-click and Ctrl-click select several cues; Ctrl+C, Ctrl+V, Ctrl+D and Delete act on
   all of them; each is one undo; pasting into another show works.
-- `lumap show` after an unclean exit asks before the wall lights; Escape means "not now"
+- `lumap show` after an unclean exit asks before the wall lights (the wall holds black; decided, D6, owned by
+  show-stop-save-and-crash: 'Carry on from here?', one key says yes); Escape means "not now"
   and the show then starts from the saved file.
 
 UI/UX:
@@ -70,3 +71,5 @@ reads 1 and 4.
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D6 decided and agrees with this to-do: the wall is black behind the recovery question, one key says yes, Escape is 'not now'. show-stop-save-and-crash owns the rule and the bullet about recover.rs 189 (audit U13).

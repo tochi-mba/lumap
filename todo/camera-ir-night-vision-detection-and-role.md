@@ -5,17 +5,16 @@ status: open
 priority: 1
 area: camera
 files: [crates/lumap-core/src/project/camera_slot.rs, crates/lumap-sources/src/camera_hub/health.rs, crates/lumap-app/src/editor/panels/steps/camera_slots.rs, crates/lumap-app/src/editor/panels/steps/camera_light.rs]
-depends: []
+depends: [night-a-restart-does-not-wake-the-room]
 added: 2026-12-18
 ---
-
 Many modern Wi-Fi body cameras (`ZC_M11_*`) and IP cameras have built-in 850nm/940nm infrared (IR) Night Vision LEDs that turn pitch-black bedrooms into clear monochrome frames while projectors are running. In projection mapping, IR Night Vision is a huge superpower -- a camera can see people, hands, bedside movement, and beam intrusions in total darkness without room lights or flashlights -- EXCEPT it switches the picture to monochrome and changes how visible scans/colour tools behave.
 
 Make IR Night Vision first-class in camera health, slots, and role routing:
 
 1. Data model (`crates/lumap-core/src/project/camera_slot.rs`):
    - Add `#[serde(default, skip_serializing_if = "NightVisionMode::is_auto")] pub night_vision: NightVisionMode` (`Auto`, `On`, `Off`) on `CameraSlot` -- ZERO `SCHEMA_VERSION` bump!
-   - Expose pure helper `is_monochrome_ir_frame(rgba: &[u8], width: u32, height: u32) -> bool` (sampling pixel saturation `max(r,g,b) - min(r,g,b)` across an interior grid: true when median chroma is near-zero while luminance variance shows real scene detail, avoiding false positives on a pitch-black covered lens!).
+   - Expose pure helper (in `lumap-vision`, not in `lumap-core/project/camera_slot.rs`: looking at pixels is vision, and core stays geometry and the project format) `is_monochrome_ir_frame(rgba: &[u8], width: u32, height: u32) -> bool` (sampling pixel saturation `max(r,g,b) - min(r,g,b)` across an interior grid: true when median chroma is near-zero while luminance variance shows real scene detail, avoiding false positives on a pitch-black covered lens!).
 
 2. Health telemetry (`crates/lumap-sources/src/camera_hub/health.rs`):
    - Expose `ir_night_vision: bool` on `CameraHealth` / status snapshot, updated lazily every ~1-2 s when `NightVisionMode::Auto` is active (or forced `true`/`false` by `On`/`Off`).
@@ -26,7 +25,7 @@ Make IR Night Vision first-class in camera health, slots, and role routing:
    - **Smart helpful warnings (never cryptic failures):**
      * **Borrow a colour (`BorrowColour`)**: steer gently or show `"This camera is in Night Vision (black & white IR) -- switch off IR LEDs or pick a colour camera for colour sampling."`
      * **Visible Gray-Code Room Scan**: notice if the Main camera's IR LEDs are washing the wall in bright monochrome IR, showing a gentle hint: `"IR Night Vision is on -- great for dark-room tracking, though if the stripes wash out on the wall, switch IR Night mode off during the scan and turn it back on afterwards."`
-     * **Dark-room presence / Bedside Path Light / Eye-safe Beam Dimming**: automatically prefer an active `IR Night Vision` camera (or highlight `"Great for pitch-black room sensing"` in `"Looks at"`).
+     * **Dark-room presence / Bedside Path Light (only when 'Movement wakes the room at night' is on: night-a-restart-does-not-wake-the-room) / Beam dimming**: automatically prefer an active `IR Night Vision` camera (or highlight `"Great for pitch-black room sensing"` in `"Looks at"`).
 
 4. Tests & invariants:
    - Pure unit tests for `is_monochrome_ir_frame` (IR grayscale frame vs saturated colour frame vs all-black covered lens vs noisy static), `NightVisionMode` TOML backward compatibility, and UI tests checking the `"IR Night Vision"` badge & colour-job notice. Keep all files <= 1000 lines, functions < 100 lines, ASCII `-`/`--` only.
@@ -90,6 +89,10 @@ night-vision camera for dark-room jobs.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-camera-ir-night-vision.md -- document monochrome IR detection heuristic, role routing between visible RGB and IR sensors, and SCHEMA_VERSION stability.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry.
   - Update `tryout/wifi-camera-bodycam-zc-m11.md` (and `tryout/` export) with IR night-mode verification steps.
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: the feature is 'Beam dimming', never 'Eye-safe' (D1; somebody-is-in-the-light owns the name: it is a comfort, not a safety device). And (audit C21) the 2 AM bedside path light fires only when 'Movement wakes the room at night' is on, which night-a-restart-does-not-wake-the-room makes off by default; added to depends.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 5 (layering): is_monochrome_ir_frame reads pixels, so it goes in lumap-vision, not lumap-core; the sentence now says so.

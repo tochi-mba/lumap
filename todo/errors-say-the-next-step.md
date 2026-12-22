@@ -21,7 +21,7 @@ surface -> the three nearest names). Unknown names list the nearest. A test fail
 code has no `fix`. Lab answers for surfaces use the names people see, and `/lab/state?brief=1`
 gives one screen instead of the whole show. Files: `crates/lumap-control/src/lab/{mod,server}.rs`,
 `lab/*.rs`, `mcp_tools.rs`, `state/command_bus.rs`, `docs/developers/lab.md`. Needs:
-`lab-never-locks-itself-out`. Risk and fallback: none worth naming; old clients still read
+`lab-never-locks-itself-out` (not on the list: done or renamed). Risk and fallback: none worth naming; old clients still read
 `error`. Done when: for each of the twenty, a test provokes the refusal, sends the `fix` and the
 first request then works. Size: medium. Value 4. Sure 5.
 
@@ -59,6 +59,6 @@ see.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-errors-say-the-next-step.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

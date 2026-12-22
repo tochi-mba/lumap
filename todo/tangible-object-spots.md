@@ -29,7 +29,7 @@ The plan: Pure tangible-spot occupancy detector driving room mode triggers and r
 
 **Files:** new pure `crates/lumap-vision/src/tangible_spots.rs`, `lumap-session/src/vision.rs`, `lumap-sources/src/widget/mod.rs`, `lumap-app/src/editor/panels/steps/ambient.rs`.
 
-**Needs:** `what-the-camera-should-see`, `object-tree`.
+**Needs:** `what-the-camera-should-see` (done), `object-tree`.
 
 **Done when:** Synthetic camera tests prove reliable occupied vs empty transitions even while projected light animates across the table, ignore a 200 ms passing hand swipe, and fire rule triggers cleanly.
 
@@ -67,6 +67,6 @@ table and the three "uses" are later changes, each its own to-do when picked.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-tangible-object-spots.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

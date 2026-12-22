@@ -62,7 +62,7 @@ Split when taken.
 2. Refusals counted, shown and answered; cue state sent back.
 3. The address table checked against the code, and the 30 missing addresses added.
 4. MIDI comes back when plugged in.
-5. Keys kept across restarts, with "New key".
+5. Keys kept across restarts, with "New key": done in secrets-leave-the-show-file-and-the-rules-panel (it owns where keys live), not here.
 
 ## Docs & ADRs to update
 
@@ -70,3 +70,5 @@ Split when taken.
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U2: 'keys kept across restarts' belongs to secrets-leave-the-show-file-and-the-rules-panel; item 5 points there.

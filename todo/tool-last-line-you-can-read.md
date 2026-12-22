@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/scan/text_bands.rs, crates/lumap-vision/src/foc
 depends: []
 added: 2026-12-15
 ---
-
 Kind: tool. Goes on: each surface in turn.
 
 Pitch: An eye chart for your projector: sit where you always sit and press down until you cannot
@@ -26,7 +25,7 @@ are enough.
 
 Settings: `Where I am` (name of the seat, default Sofa); `Words` (plain / silly, default silly).
 
-Built from: `suggest_text_bands(scan, min_height_px, ..)` in
+Built from: `on_surface(scan, surface, min_height_px)` and `find` (there is no `suggest_text_bands`) in
 `crates/lumap-session/src/scan/text_bands.rs`, which needs exactly this number;
 `crates/lumap-vision/src/focus.rs`; `best_text_hint` in
 `crates/lumap-app/src/editor/panels/steps/content_features.rs`.
@@ -48,7 +47,7 @@ minutes with nobody at the controls (`LEFT_ALONE`). The tiles are in Design, Lib
 (`Tile::Pattern` in crates/lumap-app/src/editor/panels/steps/content.rs). All of that is tested
 in crates/lumap-app/src/editor/ui_tests/tool_tests.rs. This tool is a new `ToolKind`. What is new
 is that it takes input while it is up, which a pattern does not: build that once, for all the
-`tool-*` to-dos, in the first one taken. The number's reader is `suggest_text_bands` in crates/lumap-session/src/scan/text_bands.rs.
+`tool-*` to-dos, in the first one taken. The number's readers are `find` and `on_surface` in crates/lumap-session/src/scan/text_bands.rs.
 
 UI/UX:
 - Where: Design, Library, *Set up*, a tile named **Last line you can read** with the picture: six lines of words getting smaller. One
@@ -101,6 +100,8 @@ as their own to-do and say so.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-tool-last-line-you-can-read.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 4: suggest_text_bands does not exist; the functions are find and on_surface in crates/lumap-session/src/scan/text_bands.rs. Reworded.

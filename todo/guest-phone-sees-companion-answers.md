@@ -8,7 +8,7 @@ files: [crates/lumap-control/assets/remote.js]
 depends: []
 added: 2026-12-20
 ---
-A guest's page gets no companion turns and the tell request is quiet, so 'one change every 20 seconds' and 'not for guests' show only on the wall. Send guests a slim refusal line. An owner or room phone can approve a pending ask only by typing yes: add Yes and No buttons to the phone's companion tab.
+A guest's page gets no companion turns and the tell request is quiet, so 'one change every 20 seconds' and 'not for guests' show only on the wall. Send guests a slim refusal line. An owner or room phone can approve a pending ask only by typing yes: add Yes and No buttons to the phone's companion tab. The buttons are for a person: a program holding the link's token cannot approve an ask (decided, D12; friends-are-here-cannot-be-ended-by-a-program owns how the two are told apart).
 
 Detail added 2026-12-22 (checked against the code by grep, nothing run).
 
@@ -30,3 +30,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 ## Docs & ADRs to update
 
 - The page that explains it (docs/rig/scan-details.md, docs/interactive/companion.md or docs/interactive/phone-remote.md); CHANGELOG.md.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D12 decided: Yes and No on the phone are for a person; a program with the token cannot approve.

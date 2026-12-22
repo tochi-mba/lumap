@@ -16,3 +16,7 @@ Owner 2026-12-22: 'we should have a way for users to make their own masks and ro
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D10 decided: the name 'Wall apps' is settled; the helper in the editor is 'Co-Pilot', the character in the room is 'companion'.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: the shelf of a person's own things has three names: 'Mine' (make-your-own-one-door), 'Yours and recent' (library-a-tile-does-what-you-expect) and today's 'In this show'. One shelf name, chosen by whichever lands first and added to one-word-for-one-thing.

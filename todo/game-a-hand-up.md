@@ -5,10 +5,9 @@ status: open
 priority: 3
 area: game
 files: [crates/lumap-app/src/editor/panels/steps/game.rs]
-depends: []
+depends: [game-join-screen-on-the-wall]
 added: 2026-12-15
 ---
-
 The plan: A hand up.
 
 **What:** whoever is behind gets a help button that comes back over time: a wider brush, a second
@@ -22,7 +21,7 @@ with Triangle or Y or a button on the phone, and seen by all as a ring round the
 a comeback possible and does not promise one. Off in one click for people who want none. Alone,
 the same number follows the last five rounds, in place of a difficulty that restarts the game.
 **Files:** `arcade/{handicap,table,cool,paint,beat}.rs`, `chase/`, `panels/steps/game.rs`.
-**Needs:** `game-everybody-in`.
+**Needs:** `game-everybody-in` (not on the list: done or renamed).
 **Risk and fallback:** it feels like cheating if hidden, so it is always shown.
 **Done when:** in 1000 bot games a player half as good wins between 25 and 40 in 100; with it off,
 the old numbers.
@@ -86,6 +85,8 @@ ring, the button, the switch and the phone.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs game-join-screen-on-the-wall; added to depends.

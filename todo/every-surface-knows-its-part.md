@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/room_features/mod.rs, crates/lumap-core/src/auto
 depends: []
 added: 2026-12-15
 ---
-
 Shared groundwork. The show maker, the ambient designer, the one-button room show and the
 library's suggestions all have to know what a surface is good for, and each audit invented its own
 answer. Build one card for each surface (size, shape, flat or broken, where it is sharp, how much
@@ -97,6 +96,8 @@ Split when taken:
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-every-surface-knows-its-part.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3 asked for a-show-with-a-story in depends; not added: a-show-with-a-story already depends on this to-do (through its chain), so it would be a cycle. This one comes first. It owns the seven parts (room-designs-itself now uses them).

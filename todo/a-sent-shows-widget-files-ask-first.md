@@ -52,3 +52,5 @@ A reviewer who did not write it reads this change: it decides what a sent file m
 
 ## Docs & ADRs to update
 docs/design/widgets.md, docs/rig/camera.md (consents).
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D12 decided: a program (MCP, the lab, an SDK client) is not a person and cannot give the yes this to-do adds; only the owner at lumap can. Which of the two options (a tick per widget file, or only files beside the show) is still open.

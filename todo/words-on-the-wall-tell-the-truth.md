@@ -53,3 +53,5 @@ Split when taken: (1) weather: nothing invented, and a failed refresh keeps the 
 ## Docs & ADRs to update
 
 docs/design/widgets.md.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: Waits on the owner: D11 (the weather source: Open-Meteo is non-commercial; it must be free for this use with at most a credit line; weather-source-licence holds the question).

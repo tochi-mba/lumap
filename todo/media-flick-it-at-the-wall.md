@@ -2,13 +2,12 @@
 id: media-flick-it-at-the-wall
 title: Project Media: Flick it at the wall, swipe a photo off your phone and it lands on the shelf
 status: open
-priority: 2
+priority: 1
 area: library
 files: [crates/lumap-control/src/web/mod.rs, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
 depends: [media-bring-it-to-life]
 added: 2026-12-15
 ---
-
 Build this early: the drawing, the voice and the photo line use the same safe way in from a phone.
 
 Pitch: Swipe a photo up off your phone and it flies to the wall, bumps down onto the real shelf
@@ -90,6 +89,8 @@ Split when taken.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-media-flick-it-at-the-wall.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: raised to priority 1 (audit section 3, priority inversion): a to-do of that priority has this one in its depends.

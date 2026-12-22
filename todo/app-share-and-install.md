@@ -54,3 +54,7 @@ A reviewer who did not write it reads this change (it opens files from other peo
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): 2026-12-22: this is for every made thing, not only apps and games: looks, room effects and masks made through make-your-own-one-door are sent and opened the same way, as one file holding the recipe, its pictures and any shader, and go through made-things-stay-safe.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D10 decided: the name 'Wall apps' is settled; the helper in the editor is 'Co-Pilot', the character in the room is 'companion'.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: this to-do holds the one refusal list for a file somebody sent; the one saved form is the recipe of make-your-own-one-door (pets, masks, .lumapapp, .lumap-map and .lumap-story should not each invent a form).

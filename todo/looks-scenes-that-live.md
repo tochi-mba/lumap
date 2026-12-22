@@ -66,3 +66,5 @@ Split when taken.
 ## Docs & ADRs to update
 
 docs/design/looks.md or the page that lists the looks, then cargo xtask docs.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: Waits on the owner: D4 (the licence of the painted scene art in assets/scenes/SOURCES.md: keep and animate the stills, or redraw in code; it must be free to use and ship).

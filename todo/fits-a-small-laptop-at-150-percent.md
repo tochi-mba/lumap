@@ -39,3 +39,5 @@ Size: one change.
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: the smallest window is 640x400 and is tested at 683x384 in fits-a-small-laptop-at-150-percent; quiet-screen-until-you-ask tests 1280 and 1536 only and should test the small size too.

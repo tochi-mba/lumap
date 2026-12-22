@@ -38,7 +38,7 @@ How: treat it as one fit with a starting belief instead of cases. `m` minimises 
 - Readings from just outside the outline are used only to say which side of the edge they are on.
 Files: `crates/lumap-vision/src/planes/fit.rs`; `doubt.rs` (new reason "plane not sure", with the
 box to read closer); `scan/surface/mod.rs` `Seen` (the sentence a user reads).
-Needs: `depth-for-every-reading`, `planes-that-count-themselves`, outlines. Gives: expected error
+Needs: `depth-for-every-reading` (done), `planes-that-count-themselves`, outlines. Gives: expected error
 per corner to proof and to the close-up pass.
 Risk and fallback: a wrong parent. If the few readings sit over 3 sigma from the belief, drop it.
 Done when: on the bench, 12 readings on a 10x10 cm plate 2 cm off the wall give corners within 1.5
@@ -127,6 +127,6 @@ edges, proportions, centimetres).
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-planes-with-three-numbers.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

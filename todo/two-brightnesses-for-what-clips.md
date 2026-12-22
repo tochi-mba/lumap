@@ -30,7 +30,7 @@ Keep a map of which step was used. Use exposure fusion only for the picture show
 Files: `exposure.rs` (from 1), `graycode.rs` or `correspondence.rs` (join two decodes),
 `session.rs`, `trouble.rs` (advice only when the dim set failed too), `careful.rs` (`lay_over`
 already joins two scans).
-Needs: `one-exposure-for-all-photos` and `scan-shot-list`. Gives outlines and surfaces an
+Needs: `one-exposure-for-all-photos` (not on the list: done or renamed) and `scan-shot-list`. Gives outlines and surfaces an
 unclipped photo.
 Risk and fallback: a true mirror reflection stays clipped at any level; it keeps today's reason
 and goes to the close-ups. The dim set costs up to 36 photos (about 90 s), so with under 1 %
@@ -83,6 +83,6 @@ Size: one change once the second pass exists.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

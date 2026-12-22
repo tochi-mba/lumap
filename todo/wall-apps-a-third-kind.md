@@ -8,7 +8,7 @@ files: [crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-app/sr
 depends: []
 added: 2026-12-22
 ---
-Owner's idea 2026-12-22. A room effect plays by itself, a game has a goal; a thing you use with your hands and no goal is neither. Wanted: a kind called Wall apps (owner may rename) in the Library, with its own tile row, filter and words; hand paint (the hand pen, crates/lumap-session/src/room/hand_pen.rs) and Borrow a Colour move into it. Done: the Library shows three kinds, each existing thing is in exactly one, the guide has a page, and a UI test opens an app from its tile.
+Owner's idea 2026-12-22. A room effect plays by itself, a game has a goal; a thing you use with your hands and no goal is neither. Wanted: a kind called Wall apps (the name is settled: D10) in the Library, with its own tile row, filter and words; hand paint (the hand pen, crates/lumap-session/src/room/hand_pen.rs) and Borrow a Colour move into it. Done: the Library shows three kinds, each existing thing is in exactly one, the guide has a page, and a UI test opens an app from its tile.
 
 Where it lives (checked 2026-12-22): the Library is in Design. Its filter pills are made in
 `filters` in crates/lumap-app/src/editor/panels/steps/content_features.rs over `Filter` in
@@ -71,3 +71,5 @@ Size: one change (a pill, a section, two tiles moved, a page). It does not build
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Library audit 2026-12-22: the Library has no 'kind' in its data. A new kind needs a Tile variant, a Filter value, a pill and a section branch, and about seven matches on Tile::Room | Tile::Paint change (steps/content.rs 75, 112, 613; steps/content_features.rs 718). Games are not in the Library at all; they have their own launcher (steps/game.rs 228). So first make one shared shelf table that the Library and the game launcher both read (kind, name, picture, what it needs: camera, hands, controllers, sound), then add Wall apps as its third kind; decide with the owner whether games also show in the Library or stay in their launcher with a link.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22 (list audit C18): light-try-a-paint is a paint-colour preview, not hand paint; it stays where it is. Say here where tools, widgets, lights, media treatments and face masks sit among the kinds. The saved form of make-your-own-one-door is the one file form for every made thing (pets and masks included); app-share-and-install holds the one refusal list.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D10 decided: the kind is called 'Wall apps'; '(owner may rename)' removed.

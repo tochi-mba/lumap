@@ -5,10 +5,9 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-app/src/editor/panels/steps/outliner.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-session/src/scan/text_bands.rs, crates/lumap-session/src/state/objects.rs, crates/lumap-core/src/project/source_def.rs, docs/design/focus-map.md, docs/plans/screens-on-surfaces.md]
-depends: []
+depends: [screens-behind-the-picture]
 added: 2026-12-15
 ---
-
 With two or three screens the person needs one place for them. The sketch is in
 docs/plans/screens-on-surfaces.md, "What the person sees". A card *Screens* in Design, shown once a
 screen exists.
@@ -85,6 +84,8 @@ Too much for one change. In order: (1) the card with the lines, on or off, *Cove
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-screens-card-for-several.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs screens-behind-the-picture; added to depends.

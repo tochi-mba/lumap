@@ -3,7 +3,7 @@ id: lost-sound-is-said-for-every-mixer
 title: Lost sound is said on the status line for game sounds, voice and room audio too
 status: open
 priority: 3
-area: audio
+area: music
 files: [crates/lumap-sources/src/audio/sink_watch.rs]
 depends: []
 added: 2026-12-21

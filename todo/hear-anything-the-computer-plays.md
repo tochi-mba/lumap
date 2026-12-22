@@ -8,7 +8,6 @@ files: [crates/lumap-sources/src/live_input/now_playing.rs, crates/lumap-sources
 depends: []
 added: 2026-12-15
 ---
-
 What is wrong: **Music from other apps is barely heard.** Seen. The computer's sound level is read
 by a hidden PowerShell that sleeps 80 thousandths of a second between readings
 (`crates/lumap-sources/src/live_input/now_playing.rs:254`), and every twelfth turn the same loop
@@ -95,6 +94,8 @@ What may be left (each to be checked, not assumed):
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-hear-anything-the-computer-plays.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 4: the 'new live_input/system_sound.rs' it asks for exists (WASAPI loopback). Read it first and cut this to-do to what is left.

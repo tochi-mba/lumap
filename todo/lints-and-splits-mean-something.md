@@ -24,7 +24,7 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 3. Files split by batch (control_room_ext.rs, control_batch7.rs, batch6_routes.rs, batch7_routes.rs, batch7_sync.rs): rename and regroup by what they do. No behaviour change; tests untouched. Done: no file is named after a batch.
 4. The 51 files at 950 lines or more: list them in the pull request and split the five worst by concern.
 5. The 22 features kept under string keys in `Project::extra`: an ADR that says which become real fields with validate and migrate, and in what order. Each move is then its own task (a schema change).
-6. **Owner's decision:** the What's new page for 0.16 (docs/reference/whats-new/0-16.md) describes work that is not released while the version is still 0.16.0, and hundreds of to-do files tell tasks to write there. Either bump the version or point the to-dos at the next page.
+6. **Was the owner's decision:** the What's new page for 0.16 (docs/reference/whats-new/0-16.md) describes work that is not released while the version is still 0.16.0, and hundreds of to-do files tell tasks to write there. Decided (D5): the next version is 0.17.0, notes go in docs/reference/whats-new/0-17.md (the to-dos' footers now name it), and the unreleased work moves off the 0.16 page (docs-dead-labels-and-the-list-that-excuses-them does the move).
 7. To-dos that look built: audit `aim-a-camera-by-the-wall` and `crate-licences-ship-with-lumap` against the code and close each with evidence, or say what is left. (todo/hear-anything-the-computer-plays.md is another: see the note in it.)
 8. The 356 public items with no production caller: list them; delete what is dead, and for the rest say which task wires them (CONTRIBUTING.md, "Wire it, or do not claim it").
 
@@ -33,3 +33,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D5 decided: 0.17.0 and whats-new/0-17.md; item 6 no longer asks. The footers of the to-dos were changed to 0-17.md on 2026-12-22.

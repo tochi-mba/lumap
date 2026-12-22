@@ -38,7 +38,7 @@ How:
 
 Files: new `crates/lumap-vision/src/steady.rs`; `shift.rs` (the finer step); `graycode.rs`;
 `scan/workers.rs`; the size of each field in `scan.toml` (`data.rs`).
-Needs: `read-the-greys` in a loop, stage one's gains. Gives stages five and eight aligned sums for
+Needs: `read-the-greys` (done) in a loop, stage one's gains. Gives stages five and eight aligned sums for
 their clean photo: **one shift for the whole picture is not enough** (it did not lower the error).
 Risk and fallback: a real fold or step taken for a slide: use only points at least 8 camera px
 from a jump, and judge by pairs left out of the fit. If the left-out error does not fall by 10 %,
@@ -97,6 +97,6 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-hold-the-picture-still.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

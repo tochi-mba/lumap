@@ -8,7 +8,6 @@ files: [crates/lumap-sources/src/audio/sink.rs, crates/lumap-sources/src/audio/m
 depends: []
 added: 2026-12-15
 ---
-
 What is wrong: **Over a Bluetooth speaker or a television the lights run ahead of the sound, and
 nothing can correct it.** Seen (no setting exists); how far ahead on the owner's speaker is not
 measured. `sink.rs` trusts the time ffplay reports, and ffplay cannot know what the speaker adds.
@@ -85,6 +84,8 @@ The pure chirp test in the task; a session test with a player that is 0.2 s late
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-sound-delay-that-measures-itself.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C16: this to-do owns the sound delay (two numbers in the preferences, not live values); tool-one-ball is its hand-set screen and game-one-fair-clock builds on it. Its item 3 needs hear-anything-the-computer-plays, whose system_sound.rs already exists.

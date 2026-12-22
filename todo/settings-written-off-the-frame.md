@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: app
 files: [crates/lumap-session/src/settings.rs]
-depends: []
+depends: [files-written-off-the-draw-thread]
 added: 2026-12-20
 ---
 Settings (and last-night.toml) are written with fsync on the frame thread on every Co-Pilot cost event (editor/copilot.rs 107-121, editor/mod.rs 590, settings.rs 692-728). Move them to the writer thread planned in files-written-off-the-draw-thread.
@@ -30,3 +30,5 @@ No UI: no control or words change. What a person may notice: no small hitch in t
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U12: the writer thread is built in files-written-off-the-draw-thread; added to depends.

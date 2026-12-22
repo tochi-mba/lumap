@@ -45,3 +45,5 @@ Split when taken: 1 and 3 are one small change and need no more from the owner t
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: owner's standing rule 2026-12-22: nothing may cost money, so the updater stays on GitHub Releases. Stays 'later'.

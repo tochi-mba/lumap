@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/autoshow/rebuild.rs, crates/lumap-app/src/editor/p
 depends: [a-show-with-a-story]
 added: 2026-12-15
 ---
-
 The plan: Change this part, keep the rest.
 
 **What.** Select one part of the strip: *Try another*, *Calmer*, *Bigger*, *Colours*, *Keep*.
@@ -91,6 +90,8 @@ then say so here.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-change-this-part-keep-the-rest.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C4: this to-do owns what happens to hand-edited cues when the show is made again (kept, nothing asked, said in one line); make-the-show-gives-back-what-it-took cites it.

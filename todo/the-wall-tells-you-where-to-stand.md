@@ -5,10 +5,9 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-session/src/scan/session_tick.rs, crates/lumap-app/src/editor/panels/scan/done.rs]
-depends: [one-more-look-only-when-it-helps]
+depends: [one-more-look-only-when-it-helps, tags-while-you-carry-the-camera]
 added: 2026-12-15
 ---
-
 The plan: The wall tells you.
 
 **What:** while lumap waits for a look, the instructions are on the wall, in light, in large
@@ -74,6 +73,8 @@ Size: one change, after the tags exist.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-the-wall-tells-you-where-to-stand.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs tags-while-you-carry-the-camera; added to depends.

@@ -118,7 +118,7 @@ let go when you turn.
    *moved on*, *left*.
 **Files:** the new ones; `session/vision.rs`, `session/room.rs`, `app/editor/live.rs`,
 `live_camera.rs`, `session/state/companion_runtime.rs`, `state/game_input.rs`.
-**Needs:** `every-camera-earns-its-say` and `one-clock-for-all-cameras`; audit-people
+**Needs:** `every-camera-earns-its-say` (not on the list: done or renamed) and `one-clock-for-all-cameras`; audit-people (not on the list: done or renamed)
 `look-before-you-move-the-scene` (hands that point at the right place) and
 `one-clock-for-all-cameras` (finding people).
 **Risk and fallback:** With one camera the world has one eye and must behave as today, only
@@ -196,6 +196,6 @@ Split when taken (the to-do says three steps; the third is several changes).
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-one-room-many-eyes.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

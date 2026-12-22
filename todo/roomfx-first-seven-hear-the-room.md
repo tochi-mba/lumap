@@ -2,7 +2,7 @@
 id: roomfx-first-seven-hear-the-room
 title: Room effects: the first seven react to intensity, the beat, lamps and clutter
 status: open
-priority: 2
+priority: 1
 area: looks
 files: [crates/lumap-session/src/room.rs]
 depends: []
@@ -24,7 +24,7 @@ Review 2026-12-22 (list review): the sections from here to the docs list were ad
 ## Done looks like
 
 - Trace, Letters, Shadow fill, Shadow monsters, Snow, Bounce and Marble run get the same drive values as the later eight (intensity, the beat and sound level, lamps, clutter, camera). `RoomTuning`'s comment "the first seven effects draw as they always have and do not read it" becomes untrue and is changed.
-- Speed is clamped for all fifteen: a negative or non-finite speed draws a still or forward-moving picture, never a clock that runs backwards. Test with -1, 0 and NaN.
+- Speed is clamped for every room effect: a negative or non-finite speed draws a still or forward-moving picture, never a clock that runs backwards. Test with -1, 0 and NaN.
 - A unit test per effect moves each drive value from 0 to 1 and finds the picture changed; and with every value at its default the picture is what it was before the change (an old show looks the same until somebody moves a slider).
 - The UI test `a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not` in `room_fx_tests.rs` is changed to say the first seven show the tuning too, and drives one slider on one of them through the UI.
 
@@ -42,3 +42,9 @@ Review 2026-12-22 (list review): the sections from here to the docs list were ad
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: 'all fifteen' / 'the fifteen built-ins' now reads 'every room effect'; more are being added.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U3: four to-dos change Shadow monsters / Shadow fill in crates/lumap-vision/src/shadowplay.rs: shadow-tricks-keep-out-of-faces (safety, first), roomfx-pops-and-whites, roomfx-first-seven-hear-the-room, roomfx-the-rest-to-4-7. Take them in that order, one at a time.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: raised to priority 1: roomfx-every-effect-gets-the-kit (p1) needs it and now says so in depends.

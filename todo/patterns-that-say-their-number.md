@@ -26,7 +26,7 @@ colour finely, not broadly. The three states are re-learnt from the first three 
 moving white balance does not matter much.
 Files: `graycode.rs` (a tint beside each `PatternFrame`), `session_tick.rs` (`gray_frame`), new
 `crates/lumap-session/src/scan/tag.rs`, `sync.rs`, `extra_cams.rs`.
-Needs: nothing. Works with `one-exposure-for-all-photos`.
+Needs: nothing. Works with `one-exposure-for-all-photos` (not on the list: done or renamed).
 Risk and fallback: strong colours on the wall or little light weaken it. If the three states are
 not at least 4 times their own scatter apart after three patterns, go back to `Detail` and the
 clock for this camera, and log it. Patterns must be held, not blended, or an unmixing patent comes
@@ -79,6 +79,6 @@ Size: one change, as the task says (medium).
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-patterns-that-say-their-number.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

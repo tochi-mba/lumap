@@ -30,8 +30,9 @@ rows, so there is one list, not two. *Teach it* takes three steps: (1) "Do it no
 with the live picture, the hand's outline drawn in the accent colour and three empty rings that
 fill; (2) "I saw *Open hand* 3 times. Is that it?" with the runners-up as other choices; (3) "Now
 do something else for ten seconds", counting false alarms: 0 is good, 1 or more offers *Hold it
-for a second*. During teaching nothing really fires. Weighty actions (GO, blackout, recording)
-start with a 0.6 s hold and a ring. The old places keep a link: "People and hands moved to
+for a second*. During teaching nothing really fires. Weighty actions (GO, blackout)
+start with a 1.5 s hold and a ring (the one hold time, in hands-off-switch-while-live; a hand sign never
+starts a recording: D2). The old places keep a link: "People and hands moved to
 Interactive."
 **Files:** new `app/editor/panels/steps/people.rs`; `steps/watch.rs` (picture and zones move);
 `steps/residents.rs`; `live_camera.rs` (learning collects, does not take the first);
@@ -118,7 +119,7 @@ Split when taken (it is marked large):
 2. The card with the live picture, the "I see" line and the rows as sentences, built from what
    exists (ties and automations in one list), with the old places linking to it.
 3. *Teach it* in three steps, with the false-alarm count.
-4. The 0.6 s hold for weighty actions (`hold` in cammap.rs) and *Why not?*.
+4. The 1.5 s hold for weighty actions (`hold` in cammap.rs) and *Why not?*.
 
 ## Docs & ADRs to update
 
@@ -129,8 +130,12 @@ Split when taken (it is marked large):
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-things-that-answer-people.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22 (list audit C5): hands-off-switch-while-live is the rule for a live show: no sign blacks out, goes or records unless the owner ticked it. One hold time for weighty things is to be chosen there (0.6 s here, 1.5 s in hold-here-touch-here) and cited by both.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C5 and D2: the hold for weighty signs is 1.5 s (hands-off-switch-while-live holds the one number, hold-here-touch-here draws the ring), and recording is no longer a thing a sign can do. In a show, no sign blacks out unless the owner ticked it. The example row 'held 0.6 s' in the table is an ordinary sign and was left.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: Interactive's first card is claimed twice: 'opens with the people, then the games' (game-launcher-screen) and 'first card, above the games' for People and hands (things-that-answer-people). Whoever lands second fits the first.

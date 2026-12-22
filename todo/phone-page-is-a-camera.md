@@ -5,10 +5,9 @@ status: open
 priority: 2
 area: remote
 files: [crates/lumap-control/src/web/stream.rs, crates/lumap-session/src/scan/session_tick.rs]
-depends: []
+depends: [remote-phones-stay-awake-and-talk]
 added: 2026-12-15
 ---
-
 One page and one listener for both uses: the live picture (proposal 'Use my phone' of the camera
 audit: JPEGs posted one at a time, newest wins, 15 a second, a Camera link that can do nothing
 else) and the scan mode below. The page shows the dots of aim-a-camera-by-the-wall over its own
@@ -108,6 +107,8 @@ Split when taken (the task says "large"; one change cannot finish it):
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-phone-page-is-a-camera.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs remote-phones-stay-awake-and-talk; added to depends.

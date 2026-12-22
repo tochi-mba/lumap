@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/find/mod.rs, crates/lumap-session/src/scan/data.rs]
-depends: [one-solve-for-the-whole-room, object-tree]
+depends: [one-solve-for-the-whole-room, object-tree, surfaces-in-true-perspective]
 added: 2026-12-15
 ---
-
 A plain part of a wall counts as a full surface and its worth decides; the hand-made shows do use
 them.
 
@@ -41,7 +40,7 @@ How:
    feel. They are my starting guesses.
 Files: new `crates/lumap-vision/src/room_model/choose.rs`; `find/mod.rs` keeps its order when
 there is no model; `crates/lumap-session/src/scan/data.rs`.
-Needs: `one-solve-for-the-whole-room`, `one-model-of-the-room`, `surfaces-in-true-perspective`;
+Needs: `one-solve-for-the-whole-room`, `one-model-of-the-room` (done), `surfaces-in-true-perspective`;
 the object stage's kinds. Gives `the-room-appears-already-mapped` its list.
 Risk and fallback: it hides the one thing the user wanted. So "More found (7)" is always on the
 screen with outlines, and a tap on any place in the photo offers the best face there, chosen or
@@ -109,6 +108,8 @@ belong to `the-room-appears-already-mapped`.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-ten-surfaces-worth-having.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs surfaces-in-true-perspective; added to depends.

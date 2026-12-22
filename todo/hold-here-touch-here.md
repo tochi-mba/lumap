@@ -30,7 +30,7 @@ where it can be trusted: touch.
   works; touch needs a quicker camera."
 **Files:** new `vision/wall_button.rs` (pure); `session/vision.rs`; a button kind for surfaces or
 pins in `core/project`; the card of `things-that-answer-people`.
-**Needs:** `what-the-camera-should-see`, a scan, and the camera standing well to one side of the
+**Needs:** `what-the-camera-should-see` (done), a scan, and the camera standing well to one side of the
 projector, or the shadow hides behind the hand. The scan knows whether it does.
 **Risk and fallback:** In a dark room the published method failed for 6 to 19 % of touches;
 holding is always there as well. Dark or patterned walls: hold only.
@@ -77,8 +77,10 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22 (list audit C5): see hands-off-switch-while-live for what a hand may do in a live show and the one hold time for weighty things.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C5 settled: 0.8 s, and 1.5 s for weighty things, are the hold times everywhere (hands-off-switch-while-live states it); a hand never starts a recording (D2).

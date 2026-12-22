@@ -22,7 +22,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 
 ## 1. Contradictions
 
-### C1. Light on a face: keep it off people, or follow the face (eye safety)
+### DONE C1. Light on a face: keep it off people, or follow the face (eye safety)
 - `somebody-is-in-the-light` (vision p1): "Light goes low on whoever stands in the beam"; a surface
   can say *People welcome* "and is left alone, except for the head: the top quarter of the shape
   plus 10 cm".
@@ -37,7 +37,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
   ("a followed face is the one exception, eye patches always") and add it to `depends` of
   `face-follow-a-face-with-light`. Until then nobody should take a `face-*` to-do.
 
-### C2. Camera lost while beam dimming is on: 30 % or black
+### DONE C2. Camera lost while beam dimming is on: 30 % or black
 - `somebody-is-in-the-light`: "8. When the camera is lost: not black for the whole room but 30 %,
   and the card says so. Black at a party reads as broken." and "1. Never black: 8 % light".
 - `beam-dimming-on-the-real-rig`: "Check that they go dark ... and that unplugging the camera turns
@@ -46,7 +46,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** reword `beam-dimming-on-the-real-rig` to test whatever `somebody-is-in-the-light` decides,
   add `depends: [somebody-is-in-the-light]` to it. Owner decision D1 covers the number.
 
-### C3. "Eye-safe" in the name, "not a safety device" in the rule
+### DONE C3. "Eye-safe" in the name, "not a safety device" in the rule
 - `somebody-is-in-the-light`: "This is a comfort, not a safety device".
 - `camera-ir-night-vision-detection-and-role`, `vision-ir-dark-room-presence-and-hands`,
   `follow-ups-found-in-the-december-audits`: "Eye-safe Beam Dimming" / "Eye-Safe Beam Dimming" as
@@ -62,7 +62,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
   cues are kept and said in one line", and make it depend on, or fold that bullet into,
   `change-this-part-keep-the-rest`.
 
-### C5. Hands and gestures during a live show
+### DONE C5. Hands and gestures during a live show
 - `things-that-answer-people`: "**In a show:** the same list, locked, still showing what fired;
   only *Turn the camera off* works", and "Weighty actions (GO, blackout, recording) start with a
   0.6 s hold".
@@ -74,7 +74,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** `hands-off-switch-while-live` is the p1 and the safer one: make it the rule, reword the
   other two to cite it, and pick one hold time (see N-table).
 
-### C6. Key M (and R) in a live show: three jobs for one key
+### DONE C6. Key M (and R) in a live show: three jobs for one key
 - `keys-that-act-in-a-live-show`: M is "ambient sound on or off written into the saved show"; "R
   starts recording at once and a second press within 2 s stops it" (title: "Decide which keys may
   act").
@@ -101,7 +101,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** ask the owner (D4). If the art's licence is not clean, close `looks-scenes-that-live`
   and raise the two `scenes-drawn-*` to p1; otherwise set `scenes-drawn-*` to `later`.
 
-### C8. The first page a newcomer is sent to
+### DONE C8. The first page a newcomer is sent to
 - `newcomer-reaches-first-light` (p1): "the welcome link opens first-light.md; README and site lead
   with it".
 - `docs-first-show-tutorial` (p2): a new `docs/get-started/first-show.md`; "the welcome screen
@@ -109,14 +109,14 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** merge: one first page. Keep `first-light.md` (it exists and another agent is editing it
   now), fold the tutorial's parts in or link it second; reword `docs-first-show-tutorial`.
 
-### C9. Starter/Studio: removed, or documented
+### DONE C9. Starter/Studio: removed, or documented
 - `quiet-screen-until-you-ask` (ui): "one switch Show technical details in place of Starter/Studio".
 - `docs-rewrite-rig-pages`, `docs-rewrite-ambient-interactive-pages`: "Mark what only shows in
   Studio mode".
 - **Do:** add `depends` on `quiet-screen-until-you-ask` in the two docs rewrites, or reword them to "mark
   what only shows with technical details on".
 
-### C10. Where release notes go: `whats-new/0-16.md` or a new version
+### DONE C10. Where release notes go: `whats-new/0-16.md` or a new version
 - About 319 to-dos carry the footer "CHANGELOG.md & docs/reference/whats-new/0-16.md -- add
   entry".
 - `docs-dead-labels-and-the-list-that-excuses-them`: 0-16.md describes "unreleased First light
@@ -126,7 +126,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - Code: `Cargo.toml:7 version = "0.16.0"`; `docs/reference/whats-new/` holds 0-12 to 0-16 only.
 - **Do:** owner decides the next version (D5); then one scripted reword of the footer.
 
-### C11. Coverage floors: two to-dos set the same numbers from different bases
+### DONE C11. Coverage floors: two to-dos set the same numbers from different bases
 - `overhaul-p9-ci`: "set each floor to lower of CLAUDE.md promise and measured minus half a point".
 - `coverage-counts-production-code`: floors should "measure production code" (28 % of `src` is
   tests).
@@ -134,7 +134,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** `coverage-counts-production-code` first (add it to `depends` of `overhaul-p9-ci`), delete
   the floor bullet from `overhaul-p9-ci`.
 
-### C12. Python runtime in the installer: keep and license it, or remove it
+### DONE C12. Python runtime in the installer: keep and license it, or remove it
 - `bundled-tools-provenance` (p1): keeps the bundled tools and writes down their source and
   licence.
 - `wire-or-remove-what-nothing-reads`: "installer ships a Python runtime and lumap_assistant that
@@ -142,7 +142,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** decide remove-or-wire first (one line in `wire-or-remove-what-nothing-reads`), then
   `bundled-tools-provenance` covers only what stays. Add the depends.
 
-### C13. What the wall shows when the projector or the app is lost
+### DONE C13. What the wall shows when the projector or the app is lost
 - `lost-device-on-the-real-rig` (p1): "Decide what the wall should show while waiting or after the
   cap (today: the frozen picture, then the desktop)".
 - `show-stop-save-and-crash`: "recovery holds black, not the desktop".
@@ -151,7 +151,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** one owner answer (D6: black, frozen, or a holding look; ask or resume), written in
   `show-stop-save-and-crash`; the other two cite it.
 
-### C14. Surface parts: two vocabularies for the same field
+### DONE C14. Surface parts: two vocabularies for the same field
 - `every-surface-knows-its-part` (title): "stage, star, chorus, line, spark, reading place or keep
   dark".
 - `room-designs-itself` (depends on it): parts "*canvas*, *reading*, *accent*, *ledge*, *keep
@@ -166,7 +166,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** settle in `one-word-for-one-thing` before `rooms-each-room-keeps-its-own` adds a schema
   field with that name; add the depends.
 
-### C16. Sound delay: three owners of one setting
+### DONE C16. Sound delay: three owners of one setting
 - `sound-delay-that-measures-itself` (music): "Two numbers in the preferences, not the project: one
   delay per sound output, one for the projector".
 - `tool-one-ball` (library p3): "Settings: `Sound delay` (0 to 500 ms, default 0, saved for this
@@ -176,7 +176,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** the setting belongs to `sound-delay-that-measures-itself`; `tool-one-ball` becomes its
   hand-set fallback screen (add depends); fix `game-one-fair-clock`'s Needs line.
 
-### C17. Slow looks: three step-downs, and two cures for soft looks
+### DONE C17. Slow looks: three step-downs, and two cures for soft looks
 - `slow-looks-are-said-and-eased` (perf p1): status pill names the slow thing "with 'Lighter'
   beside it"; "late_sources feeds the status and the step-down".
 - `library-says-what-a-tile-needs-and-costs`: the tile "offers 'Lighter' (half size, 30 a second)".
@@ -202,14 +202,14 @@ Order inside each section: most harm first, if two agents took the two to-dos at
   9 to-dos), widgets, lights, media treatments ("a new header, Bring it to life" in
   `media-bring-it-to-life`) and face masks go: say so.
 
-### C19. Design from a prompt: approval card, or no approval
+### DONE C19. Design from a prompt: approval card, or no approval
 - `copilot-first-use-errors-and-memory`: "every change set is a card with Keep / Undo,
   design-from-prompt included".
 - `make-my-room-a-show`: one call scans, maps, designs and saves with no approval, "one undo step".
 - **Do:** reword `make-my-room-a-show`: the lab/CLI path may run unattended, the in-app path shows
   the card; add depends.
 
-### C20. Trust of a found surface: the finder's score, or never the score
+### DONE C20. Trust of a found surface: the finder's score, or never the score
 - `make-my-room-a-show`: "take the found surfaces whose `score` is good ... up to eight"; dropped
   "when check stays over 4 camera pixels"; done "within 2 pixels".
 - `the-room-appears-already-mapped` note: "The finder's score is about size and flatness, not
@@ -219,7 +219,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
   (whose item 8 is already "a command and a lab step, 'map the room'"); add depends; one number for
   "how many" and "how close".
 
-### C21. Night: movement must not wake the room, and movement must light the path
+### DONE C21. Night: movement must not wake the room, and movement must light the path
 - `night-a-restart-does-not-wake-the-room` (ambient p1): "'Movement wakes the room at night' (off
   by default, and then only to a dim path light, never the Greeting)"; "a test moves in bed and
   sees black".
@@ -231,7 +231,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** add a sentence to the IR to-dos: "only when 'Movement wakes the room at night' is on";
   add depends on the night to-do.
 
-### C22. Phone remote's first tab and the record command
+### DONE C22. Phone remote's first tab and the record command
 - `remote-sofa-page`: first tab "**Home**" with Tonight, Atmospheres, Games, Music, Lamp, *Wall
   off*; adds a `record` command to the phone.
 - Code: `crates/lumap-control/assets/remote-home.js:1` "what the Room tab shows first. The scene,
@@ -242,7 +242,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 - **Do:** reword `remote-sofa-page` against today's page (it reads as written before
   `remote-home.js`), and drop `record` from the phone until D2 is answered.
 
-### C23. Filming with people in it
+### DONE C23. Filming with people in it
 - `room-scale-sixty-second-hook`: script includes "Walking across the room while a Follower screen
   glides".
 - `promo-videos`: "Nobody in the pictures, nothing that tells where the room is. Nothing is
@@ -257,7 +257,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
   (white then black every 3 minutes)".
 - **Do:** split `projector-moved-seen-without-white` in two (it holds two plans) and keep one rule.
 
-### C25. Built-in strobe above the limit every new thing must keep
+### DONE C25. Built-in strobe above the limit every new thing must keep
 - `made-things-stay-safe`: "no more than three flashes a second ... the owner can lift the white
   cap for a venue but not the flash limit".
 - `docs-rewrite-design-pages`: the built-in generator's warning, "the strobe above three flashes a
@@ -280,16 +280,16 @@ Order inside each section: most harm first, if two agents took the two to-dos at
   `one-second-pass`'s door or say why not.
 
 ### C27. Smaller ones
-- **Look count:** `docs-looks-gallery` "57 looks"; `looks-drawn-by-the-graphics-card` "60 or so";
+- DONE **Look count:** `docs-looks-gallery` "57 looks"; `looks-drawn-by-the-graphics-card` "60 or so";
   `looks-for-the-big-days` "site/index.html says 59 looks; with these it is 62". Code: 61 `Look {`
   in `crates/lumap-core/src/looks.rs`; `site/index.html` says "59 looks" twice. Do: no number in
   to-dos; the site's number from the code.
-- **"All fifteen" room effects:** `roomfx-every-effect-gets-the-kit`, `make-remix-any-tile`,
+- DONE **"All fifteen" room effects:** `roomfx-every-effect-gets-the-kit`, `make-remix-any-tile`,
   `make-from-blocks` ("the fifteen built-ins") while `ten-more-room-effects` and
   `five-generative-room-effects` (both p1) add fifteen more. Do: "every room effect".
 - **Interactive's first card:** `game-launcher-screen` "Interactive opens with the people, then
   the games" against `things-that-answer-people` "*Interactive*, first card, above the games".
-- **Blackout and music:** `the-live-hand` adds "**Black, music on** beside *Panic blackout*, which
+- DONE **Blackout and music:** `the-live-hand` adds "**Black, music on** beside *Panic blackout*, which
   also silences the song today"; `music-mute-volume-and-songs-that-moved` treats that silence as a bug ("Blackout
   silences the music without saying so"). Do: one decision in `music-mute-volume-and-songs-that-moved`.
 - **Lost sound:** `the-live-hand` "the cues keep time on the clock ... 'The sound stopped. Lights
@@ -311,7 +311,7 @@ Order inside each section: most harm first, if two agents took the two to-dos at
   elsewhere; `mask-make-your-own` "a mask is a folder: mask.toml"; `make-your-own-one-door` "one
   saved form (a small TOML recipe with its pictures)". Do: the recipe of `make-your-own-one-door`
   is the one form; pet and mask depend on it; one refusal list (in `app-share-and-install`).
-- **Raw code from an AI:** `make-by-saying-it` "never raw code the person cannot read back";
+- DONE **Raw code from an AI:** `make-by-saying-it` "never raw code the person cannot read back";
   `companion-makes-things-when-asked` "never raw code, except a shader when the owner ticked 'May
   write shaders'". Do: say the exception in both.
 
@@ -321,23 +321,23 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 
 | # | To-dos | Keep | Fold in / do |
 |---|---|---|---|
-| U1 | `camera-password-off-the-command-line` (security p2), `helpers-back-off-and-hide` (sources p3: "a network camera's password is in ffmpeg's argv (netcam_ffmpeg.rs 54)"), `ffmpeg-redirect-drops-the-camera-password` | the security one | delete the password bullet from `helpers-back-off-and-hide`; the redirect one depends on it |
-| U2 | MCP key in argv/URL and keys new at each start: `lab-pause-really-pauses-and-mcp-keys-stay` (p1), `secrets-leave-the-show-file-and-the-rules-panel` (p1: "The MCP key sits on a command line and in a URL (mcp_config.rs 179, 189)"), `companion-developer-kit-is-complete` (a), `osc-blackout-first-and-says-no` ("keys kept") | `secrets-leave-the-show-file-and-the-rules-panel` for where keys live; `lab-pause-really-pauses-and-mcp-keys-stay` for pause/revoke | remove the key bullets from the other two and add depends |
+| DONE U1 | `camera-password-off-the-command-line` (security p2), `helpers-back-off-and-hide` (sources p3: "a network camera's password is in ffmpeg's argv (netcam_ffmpeg.rs 54)"), `ffmpeg-redirect-drops-the-camera-password` | the security one | delete the password bullet from `helpers-back-off-and-hide`; the redirect one depends on it |
+| DONE U2 | MCP key in argv/URL and keys new at each start: `lab-pause-really-pauses-and-mcp-keys-stay` (p1), `secrets-leave-the-show-file-and-the-rules-panel` (p1: "The MCP key sits on a command line and in a URL (mcp_config.rs 179, 189)"), `companion-developer-kit-is-complete` (a), `osc-blackout-first-and-says-no` ("keys kept") | `secrets-leave-the-show-file-and-the-rules-panel` for where keys live; `lab-pause-really-pauses-and-mcp-keys-stay` for pause/revoke | remove the key bullets from the other two and add depends |
 | U3 | Shadow monsters / Shadow fill in `shadowplay.rs`: `shadow-tricks-keep-out-of-faces`, `roomfx-pops-and-whites` ("pure white eyes (shadowplay.rs 529)"), `roomfx-first-seven-hear-the-room`, `roomfx-the-rest-to-4-7` | all, in that order | add depends chain; `shadow-tricks` first (safety) |
-| U4 | `overhaul-p9-docs-site-installer-sync` item 2 = `docs-screenshots-five-workspaces` item 1 = `art-clock-thumbnails-and-content-presets` ("run that ignored test on a GPU and commit") | `docs-screenshots-five-workspaces` | close `art-clock-thumbnails-and-content-presets`; cut `overhaul-p9-docs-site-installer-sync` to the installer smoke test |
+| DONE U4 | `overhaul-p9-docs-site-installer-sync` item 2 = `docs-screenshots-five-workspaces` item 1 = `art-clock-thumbnails-and-content-presets` ("run that ignored test on a GPU and commit") | `docs-screenshots-five-workspaces` | close `art-clock-thumbnails-and-content-presets`; cut `overhaul-p9-docs-site-installer-sync` to the installer smoke test |
 | U5 | Docs snippet/label check: `docs-dead-labels-and-the-list-that-excuses-them`, `overhaul-p9-docs-site-installer-sync` ("do it in one place"), `site-says-how-to-get-past-smartscreen` (dead button check) | `docs-dead-labels-and-the-list-that-excuses-them` | others cite it |
-| U6 | `films-tested-on-windows` = `overhaul-p9-ci` bullet 3 | `films-tested-on-windows` | delete the bullet |
-| U7 | Kinect: `kinect-decide-wire-or-say-not-yet` and a bullet of `wire-or-remove-what-nothing-reads` | the kinect to-do | delete the bullet |
+| DONE U6 | `films-tested-on-windows` = `overhaul-p9-ci` bullet 3 | `films-tested-on-windows` | delete the bullet |
+| DONE U7 | Kinect: `kinect-decide-wire-or-say-not-yet` and a bullet of `wire-or-remove-what-nothing-reads` | the kinect to-do | delete the bullet |
 | U8 | `test-patterns-answer-one-question` ("is the projector resizing the picture, is it smooth, is the sound in time") with `tool-plain-or-plaid`, `tool-one-ball`, `projector-is-reshaping-the-picture` | the three tools | cut `test-patterns-answer-one-question` to removing Checker/Save point |
 | U9 | `remote-code-on-the-wall` (p3) with the wall code that exists (`remote-links-that-do-not-bite`: "the wall code already uses http (new_show/party.rs 281)") | `remote-links-that-do-not-bite` for fixes | reword p3 to what is new (placement, Wi-Fi code) |
 | U10 | `remote-wall-in-your-hand` with the existing "On the Wall" map (`crates/lumap-control/assets/remote-wall.js:1`) | — | reword to "adds the live picture to On the Wall" |
-| U11 | `camera-checked-from-the-show` and `projector-moved-seen-without-white` ("do the two one after the other", "Build that memory once") | both | add depends one way |
-| U12 | `settings-written-off-the-frame` and `files-written-off-the-draw-thread` ("Move them to the writer thread planned in ...") | the files one | depends, or merge |
-| U13 | `cli-speaks-on-windows` ("blackout and master are saved into the show") and `show-stop-save-and-crash` ("save writes the show as designed"); both and `cues-edit-fast-and-keep-hand-work` cite `recover.rs 189` | `show-stop-save-and-crash` | delete the bullets elsewhere |
+| DONE U11 | `camera-checked-from-the-show` and `projector-moved-seen-without-white` ("do the two one after the other", "Build that memory once") | both | add depends one way |
+| DONE U12 | `settings-written-off-the-frame` and `files-written-off-the-draw-thread` ("Move them to the writer thread planned in ...") | the files one | depends, or merge |
+| DONE U13 | `cli-speaks-on-windows` ("blackout and master are saved into the show") and `show-stop-save-and-crash` ("save writes the show as designed"); both and `cues-edit-fast-and-keep-hand-work` cite `recover.rs 189` | `show-stop-save-and-crash` | delete the bullets elsewhere |
 | U14 | Christmas: `christmas-in-the-room` (p1), `looks-for-the-big-days`, `look-advent-door`, `look-tree-that-knows-the-date`, and "Christmas is four generic looks" in `library-says-what-a-tile-needs-and-costs` | all | say in each which surfaces it owns (tree twice: room effect and look) |
 | U15 | `draw-thread-stops-copying-scans-and-projects` and `camera-expectation-off-frame-loop` (the first says the second "covers the render beside both, not these") | both | depends; same files |
 | U16 | Flash limiter: `made-things-stay-safe`, `roomfx-tesla-arcs-stop-flickering` ("the same one Tesla arcs needs"), `games-family-launcher-hands-and-flashing`, `the-reveal-after-a-scan-is-amazing` ("the flash limit") | one limiter in `made-things-stay-safe` | the other three depend on it (today `made-things` says it *needs* tesla but `depends: []`) |
-| U17 | `make-your-own-pet` (p1) and `a-pet-with-a-life-of-its-own` ("after make-your-own-pet", `depends: []`) | both | add depends |
+| DONE U17 | `make-your-own-pet` (p1) and `a-pet-with-a-life-of-its-own` ("after make-your-own-pet", `depends: []`) | both | add depends |
 | U18 | `companion-avatar-and-persona-packs` rigs and `face-a-character-copies-you` | both | fine, already cross-named |
 
 ---
@@ -347,14 +347,14 @@ Order inside each section: most harm first, if two agents took the two to-dos at
 Declared graph: no missing ids, no cycles.
 
 **Priority inversions (a p1 or p2 waiting on something lower):**
-- `make-your-own-one-door` (p1) -> `wall-apps-a-third-kind` (p2); and p1 `make-remix-any-tile`
+- DONE `make-your-own-one-door` (p1) -> `wall-apps-a-third-kind` (p2); and p1 `make-remix-any-tile`
   hangs on it. Raise `wall-apps-a-third-kind` to p1 or drop the depends (the door does not need
   the third kind to exist).
-- `creature-the-long-one` (p1) -> `creatures-one-mind-roads-and-cover` (p2)
-- `light-fade-the-room` (p1) -> `what-the-wall-gives-back` (p2)
-- `media-draw-it-and-it-walks` (p1) -> `media-bring-it-to-life` (p2), `media-flick-it-at-the-wall` (p2)
-- `one-room-many-eyes` (p1) -> `one-clock-for-all-cameras` (p2)
-- `film-it-with-the-phone` (p2) -> `long-films` (p3)
+- DONE `creature-the-long-one` (p1) -> `creatures-one-mind-roads-and-cover` (p2)
+- DONE `light-fade-the-room` (p1) -> `what-the-wall-gives-back` (p2)
+- DONE `media-draw-it-and-it-walks` (p1) -> `media-bring-it-to-life` (p2), `media-flick-it-at-the-wall` (p2)
+- DONE `one-room-many-eyes` (p1) -> `one-clock-for-all-cameras` (p2)
+- DONE `film-it-with-the-phone` (p2) -> `long-films` (p3)
 - `the-room-appears-already-mapped` (p1) depends on `ten-surfaces-worth-having` and
   `the-proof-pass` (a long scan chain) while its body says "Build it early on today's finder" and
   "Until then it works with today's finder": drop the depends or split the early version off.
@@ -366,27 +366,27 @@ Declared graph: no missing ids, no cycles.
   `clocks-with-an-hour-moment`, `music-widgets-that-dance`, `every-alphabet-and-emoji` all say
   "Wait for widgets-drawn-for-the-wall", all `depends: []`. (`widgets-drawn-for-the-wall` itself
   ends "Wait for widgets-drawn-for-the-wall".)
-- `media-scribble-on-a-photo-of-the-room`, `media-this-mornings-sun` -> `media-bring-it-to-life`
+- DONE `media-scribble-on-a-photo-of-the-room`, `media-this-mornings-sun` -> `media-bring-it-to-life`
 - `made-things-stay-safe` -> `roomfx-tesla-arcs-stop-flickering` (or the reverse, see U16)
 - `make-by-saying-it` -> `copilot-first-use-errors-and-memory`,
   `copilot-model-and-photo-consent-are-true`
 - `face-follow-a-face-with-light` ("a 'Follow my face' tile under Wall apps") ->
   `wall-apps-a-third-kind`, `somebody-is-in-the-light`
-- `phone-page-is-a-camera` ("the secure-page check in todo/remote-phones-stay-awake-and-talk.md
+- DONE `phone-page-is-a-camera` ("the secure-page check in todo/remote-phones-stay-awake-and-talk.md
   **first**") -> `remote-phones-stay-awake-and-talk`
 - `sound-things-leave-the-wall` (item 5) and `sound-delay-that-measures-itself` ->
   `hear-anything-the-computer-plays` / each other
-- `game-one-fair-clock` -> `tool-one-ball` (or fix the text, C16)
-- `game-a-hand-up`, `game-camera-player-joins-at-a-spot` -> `game-join-screen-on-the-wall`
-- `screens-stay-between-shows`, `screens-card-for-several` -> `screens-behind-the-picture` (the
+- DONE `game-one-fair-clock` -> `tool-one-ball` (or fix the text, C16)
+- DONE `game-a-hand-up`, `game-camera-player-joins-at-a-spot` -> `game-join-screen-on-the-wall`
+- DONE `screens-stay-between-shows`, `screens-card-for-several` -> `screens-behind-the-picture` (the
   trial that decides the parking they both use)
-- `rig-check-people-and-cameras`, `beam-dimming-on-the-real-rig` -> `somebody-is-in-the-light`
+- DONE `rig-check-people-and-cameras`, `beam-dimming-on-the-real-rig` -> `somebody-is-in-the-light`
 - `roomfx-every-effect-gets-the-kit` -> `roomfx-first-seven-hear-the-room`; and the new effects
   (`ten-more-room-effects`, `five-generative-room-effects`, `christmas-in-the-room`, `room-*`) ->
   `roomfx-every-effect-gets-the-kit`; `roomfx-faint-light-does-not-band` (changes the buffer in
   `paint/light.rs` to 16-bit) should come before the kit.
 - `the-live-hand` -> `a-show-with-a-story`; `every-surface-knows-its-part` -> `a-show-with-a-story`
-- `the-wall-tells-you-where-to-stand`, `one-more-look-only-when-it-helps`,
+- DONE `the-wall-tells-you-where-to-stand`, `one-more-look-only-when-it-helps`,
   `seats-where-you-really-sit` -> `tags-while-you-carry-the-camera`
 - `docs-dead-labels-and-the-list-that-excuses-them` -> `coverage-counts-production-code`
 - Weather: `widget-rain-on-the-shelf`, `room-effects-read-live-information`,
@@ -447,16 +447,16 @@ tell which):
 - `light-gallery-night`, `room-effects-read-live-information`, `tool-last-line-you-can-read` name
   `suggest_text_bands`: no such function in `crates` (grep finds nothing);
   `crates/lumap-session/src/scan/text_bands.rs` has `find` (line 90) and `on_surface` (148).
-- `docs-developers-area`, `docs-looks-gallery`, `docs-first-show-tutorial` list `site/docs.html`
+- DONE `docs-developers-area`, `docs-looks-gallery`, `docs-first-show-tutorial` list `site/docs.html`
   in `files:`; CLAUDE.md: it is generated, "change the Markdown, never that HTML".
   `docs-developers-area` describes a hand-written nine-section page.
 - `docs-first-show-tutorial` writes "store this look as a cue", "one projector per display", "Wall
   Sim": `docs-dead-labels-and-the-list-that-excuses-them` lists the first two as dead labels (now "Keep this look as a new
   cue").
-- `camera-expectation-off-frame-loop`, `room-view-drawn-by-shader`: "Split from
+- DONE `camera-expectation-off-frame-loop`, `room-view-drawn-by-shader`: "Split from
   overhaul-p8-linear-gpu-render-graph", an id only `docs/plans` knows.
 - `sony-hid-rig-check-and-saved-clip-osc`: nothing about a saved-clip OSC in the body; title stale.
-- `wire-or-remove-what-nothing-reads` says `caught_shadow` is unused
+- DONE `wire-or-remove-what-nothing-reads` says `caught_shadow` is unused
   (`crates/lumap-session/src/room/shadows.rs:49`) while `room-caught-shadow-hold-still-ring` and
   `room-keep-your-shadow` build on it: do not remove.
 - **Work that exists only on the owner's PC** ("local branch refs/heads/todo/... not pushed, not in
@@ -478,7 +478,7 @@ tell which):
 
 ## 5. Against the standing rules
 
-- **One accent plus live:** `camera-checked-from-the-show`: "only as a small amber dot" (a third
+- DONE **One accent plus live:** `camera-checked-from-the-show`: "only as a small amber dot" (a third
   colour). The rule is already broken in code: `crates/lumap-app/src/theme.rs:180 WARNING`, `:182
   DANGER`, `:186 INFO`; `danger-looks-like-danger-and-one-live-colour` asks the owner. Also
   `widgets-are-easy-to-find-and-set`: "a colour of its own for each kind" (listed as a fault or a
@@ -491,7 +491,7 @@ tell which):
   `sound-delay-that-measures-itself`'s two numbers are preferences: say that they are not live
   values. `lints-and-splits-mean-something`: "22 features live under string keys in Project::extra, outside
   validate and migrate".
-- **Layering:** `camera-ir-night-vision-detection-and-role` puts `is_monochrome_ir_frame` (pixel
+- DONE **Layering:** `camera-ir-night-vision-detection-and-role` puts `is_monochrome_ir_frame` (pixel
   analysis) in `lumap-core/project/camera_slot.rs`; vision belongs in `lumap-vision`.
 - **1000-line limit:** to-dos add to files already at the edge: `web/mod.rs` (1000, several
   security/lab to-dos), `ambient_presence.rs` (999), `listen.rs` (999), `mixer.rs` (995),
@@ -509,7 +509,7 @@ tell which):
   any device "can ... start a camera recording". `copilot-model-and-photo-consent-are-true` (the
   lab "can tick allow_camera_view itself"). All are to-dos that fix a breach; none proposes one
   except `remote-sofa-page`'s `record`.
-- **Security item hidden under p3:** `osc-feedback-not-to-itself` (control p3): "/api/hook/<id>
+- DONE **Security item hidden under p3:** `osc-feedback-not-to-itself` (control p3): "/api/hook/<id>
   skips the token and an empty hook secret matches anything (web/mod.rs 337, smart_home.rs
   177-180): refuse an empty secret". Do: move the sentence to
   `secrets-leave-the-show-file-and-the-rules-panel` (p1).
@@ -608,20 +608,20 @@ and `one-clean-photo-in-true-light`"; `lenses-remembered` "rungs `depth-for-ever
 
 | # | Decision | Blocked or bent by it |
 |---|---|---|
-| D1 | May the projector light a face on purpose (with eye patches), and what does the wall do when the camera that guards people is lost (8 %, 30 %, black)? | `somebody-is-in-the-light`, `beam-dimming-on-the-real-rig`, `shadow-tricks-keep-out-of-faces`, `face-follow-a-face-with-light` and the 7 `face-*`/mask to-dos, `rig-check-people-and-cameras` |
-| D2 | Who may start a recording: keys, phone, hands, OSC, the AI? ("shows are not recorded unless they ask") | `keys-that-act-in-a-live-show`, `remote-sofa-page`, `recorder-leftovers-are-its-own`, `hands-off-switch-while-live`, `osc-on-the-network-asks-who`, `keep-the-last-minute`, `room-scale-sixty-second-hook`, `docs-motion-clips`, `promo-videos`, `a-show-made-to-be-filmed` |
-| D3 | Live keys: what M and R do; does Blackout silence the music | `keys-that-act-in-a-live-show`, `music-mute-volume-and-songs-that-moved`, `show-lyric-and-word-hit-markers`, `the-live-hand`, `games-pause-restart-and-blackout`, `docs-rewrite-perform-pages` |
+| DONE D1 | May the projector light a face on purpose (with eye patches), and what does the wall do when the camera that guards people is lost (8 %, 30 %, black)? | `somebody-is-in-the-light`, `beam-dimming-on-the-real-rig`, `shadow-tricks-keep-out-of-faces`, `face-follow-a-face-with-light` and the 7 `face-*`/mask to-dos, `rig-check-people-and-cameras` |
+| DONE D2 | Who may start a recording: keys, phone, hands, OSC, the AI? ("shows are not recorded unless they ask") | `keys-that-act-in-a-live-show`, `remote-sofa-page`, `recorder-leftovers-are-its-own`, `hands-off-switch-while-live`, `osc-on-the-network-asks-who`, `keep-the-last-minute`, `room-scale-sixty-second-hook`, `docs-motion-clips`, `promo-videos`, `a-show-made-to-be-filmed` |
+| DONE D3 | Live keys: what M and R do; does Blackout silence the music | `keys-that-act-in-a-live-show`, `music-mute-volume-and-songs-that-moved`, `show-lyric-and-word-hit-markers`, `the-live-hand`, `games-pause-restart-and-blackout`, `docs-rewrite-perform-pages` |
 | D4 | Licence of the painted scene art (`assets/scenes/SOURCES.md`): keep and animate, or redraw in code | `looks-scenes-that-live`, `scenes-drawn-the-odyssey-eight`, `scenes-drawn-the-story-six`, `bundled-tools-provenance` |
-| D5 | The next version number, and whether unreleased work stays on the 0.16 page | the footer of about 319 to-dos, `docs-dead-labels-and-the-list-that-excuses-them`, `lints-and-splits-mean-something`, `release-needs-a-person` |
-| D6 | The wall after a crash or a lost projector: black, frozen or a holding look; ask or resume live | `lost-device-on-the-real-rig`, `show-stop-save-and-crash`, `cues-edit-fast-and-keep-hand-work` |
-| D7 | Does the 3-flashes limit bind built-in looks and the strobe, and may a venue lift it | `made-things-stay-safe`, `roomfx-tesla-arcs-stop-flickering`, `games-family-launcher-hands-and-flashing`, `show-lyric-and-word-hit-markers`, `docs-rewrite-design-pages`, `make-with-a-shader-file` |
-| D8 | Colours: is "Signal plus live, never a third" still the rule (the theme has warning, danger, info) | `danger-looks-like-danger-and-one-live-colour`, `camera-checked-from-the-show`, `widgets-are-easy-to-find-and-set`, CLAUDE.md |
+| DONE D5 | The next version number, and whether unreleased work stays on the 0.16 page | the footer of about 319 to-dos, `docs-dead-labels-and-the-list-that-excuses-them`, `lints-and-splits-mean-something`, `release-needs-a-person` |
+| DONE D6 | The wall after a crash or a lost projector: black, frozen or a holding look; ask or resume live | `lost-device-on-the-real-rig`, `show-stop-save-and-crash`, `cues-edit-fast-and-keep-hand-work` |
+| DONE D7 | Does the 3-flashes limit bind built-in looks and the strobe, and may a venue lift it | `made-things-stay-safe`, `roomfx-tesla-arcs-stop-flickering`, `games-family-launcher-hands-and-flashing`, `show-lyric-and-word-hit-markers`, `docs-rewrite-design-pages`, `make-with-a-shader-file` |
+| DONE D8 | Colours: is "Signal plus live, never a third" still the rule (the theme has warning, danger, info) | `danger-looks-like-danger-and-one-live-colour`, `camera-checked-from-the-show`, `widgets-are-easy-to-find-and-set`, CLAUDE.md |
 | D9 | May a helper program outside the no-unsafe rule ship (speech, vision networks); which networks | `companion-real-ears`, `model-trial`, `segmenter-as-a-vote`, `names-a-person-would-use`, `somebody-not-something`, `face-follow-a-face-with-light` |
-| D10 | Names: "Wall apps"; Co-Pilot / Assistant / companion; "Room" | `wall-apps-a-third-kind` and the 4 `app-*`, `make-your-own-one-door`, `one-word-for-one-thing`, `rooms-each-room-keeps-its-own`, all docs rewrites |
+| DONE D10 | Names: "Wall apps"; Co-Pilot / Assistant / companion; "Room" | `wall-apps-a-third-kind` and the 4 `app-*`, `make-your-own-one-door`, `one-word-for-one-thing`, `rooms-each-room-keeps-its-own`, all docs rewrites |
 | D11 | Weather source (Open-Meteo is non-commercial) | `weather-source-licence` (blocked), `widget-rain-on-the-shelf`, `room-effects-read-live-information`, `window-light-step-two`, `words-on-the-wall-tell-the-truth` |
-| D12 | Is a program holding a Room token a person (may it end "Friends are here", approve an ask, say yes) | `friends-are-here-cannot-be-ended-by-a-program`, `companion-view-waits-for-a-person`, `spoken-yes-answers-only-a-spoken-ask`, `guest-phone-sees-companion-answers`, `a-sent-shows-widget-files-ask-first` |
+| DONE D12 | Is a program holding a Room token a person (may it end "Friends are here", approve an ask, say yes) | `friends-are-here-cannot-be-ended-by-a-program`, `companion-view-waits-for-a-person`, `spoken-yes-answers-only-a-spoken-ask`, `guest-phone-sees-companion-answers`, `a-sent-shows-widget-files-ask-first` |
 | D13 | The 21 to-dos whose work sits unpushed on the owner's PC: push, or mark blocked | section 4 list |
-| D14 | Linear light by default; Kinect wire or say not yet; Python runtime keep or remove; code signing; updater host; site reading theme | `linear-light-by-default` (later), `hide-the-walls-own-pattern`, `kinect-decide-wire-or-say-not-yet`, `wire-or-remove-what-nothing-reads`, `bundled-tools-provenance`, `site-says-how-to-get-past-smartscreen`, `update-download-size-and-host` (later; `osc-on-the-network-asks-who` says reopen), `docs-site-light-reading-theme`, `crate-licences-ship-with-lumap` |
+| DONE D14 | Linear light by default; Kinect wire or say not yet; Python runtime keep or remove; code signing; updater host; site reading theme | `linear-light-by-default` (later), `hide-the-walls-own-pattern`, `kinect-decide-wire-or-say-not-yet`, `wire-or-remove-what-nothing-reads`, `bundled-tools-provenance`, `site-says-how-to-get-past-smartscreen`, `update-download-size-and-host` (later; `osc-on-the-network-asks-who` says reopen), `docs-site-light-reading-theme`, `crate-licences-ship-with-lumap` |
 
 ---
 

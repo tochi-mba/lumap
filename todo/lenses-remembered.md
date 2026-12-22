@@ -34,8 +34,8 @@ How:
    pose only: moved.
 Files: new `crates/lumap-session/src/scan/rig.rs`; `crates/lumap-vision/src/calib/pool.rs`;
 `placed.rs`.
-Needs: `depth-from-one-scan`, `depth-for-every-reading`, `the-phones-focal-length`. Gives:
-`know-what-kind-of-room-it-is`'s rungs `depth-for-every-reading` and
+Needs: `depth-from-one-scan`, `depth-for-every-reading` (done), `the-phones-focal-length`. Gives:
+`know-what-kind-of-room-it-is`'s rungs `depth-for-every-reading` (done) and
 `know-what-kind-of-room-it-is`; a reason for "it moved".
 Risk and fallback: wrong numbers would spread to later scans: only rung 1 scans may write, and
 every entry is tested anew each time. Delete the file and all works as before.
@@ -111,6 +111,6 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

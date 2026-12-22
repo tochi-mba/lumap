@@ -8,7 +8,6 @@ files: [crates/lumap-app/src/editor/lab/drawn.rs, crates/lumap-control/src/web/w
 depends: []
 added: 2026-12-15
 ---
-
 The plan: The wall in your hand.
 
 What: the phone shows a small live picture of what lumap sends to the wall. Tap a surface to get
@@ -20,7 +19,7 @@ thread; the `patch` event says when a new one exists. The state gets each surfac
 the page finds what was tapped. It is lumap's own picture, never the camera, so nobody's face is
 in it, and the page says "What lumap is showing". Files: a new `web/wall.rs`,
 `web/{wire,routes}.rs`, `crates/lumap-app/src/editor/frame.rs`, `lab/drawn.rs` moved to a shared
-place, `assets/remote.js`. Needs: `remote-cannot-be-hung`'s worker threads. Risk and fallback: a
+place, `assets/remote.js`. Needs: `remote-cannot-be-hung` (not on the list: done or renamed)'s worker threads. Risk and fallback: a
 slow laptop: skip pictures when the frame takes over 14 ms, and one every 5 s in Eco. Done when: a
 test taps the middle of a surface and the right fader opens; the show's frame time grows under 1
 ms. Size: medium. Value 4. Sure 4.
@@ -80,6 +79,8 @@ wire state and tap-to-control on the page.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-remote-wall-in-your-hand.md -- document permission/privacy tier boundaries, external helper / secret handling, and local-only/SSRF invariants.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U10: the phone has an 'On the wall' map already (crates/lumap-control/assets/remote-wall.js); this to-do adds the live picture to it and builds no second map.

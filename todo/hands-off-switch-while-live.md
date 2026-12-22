@@ -24,12 +24,12 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 - Turning hands off does not touch the camera or a film. The hint on `Turn the camera off` is made true: camera off is kept in the settings and holds over a restart.
 - A new state, "Hands are slow", shown on the pill when reading falls behind ("Hands are slow: signs may come late"), so nobody waves at a wall that will not answer.
 - A covered lens says "The camera sees nothing: is the lens covered?", not that the room is dark.
-- No sign can black out or record unless the owner ticked it: two tick boxes where hand signs are set up, both off in a new show: "A hand sign may black the wall out" and "A hand sign may start a recording". A show that already has such a rule keeps working but shows the tick boxes ticked, so nothing changes silently.
+- No sign can black out unless the owner ticked it, and no sign can ever start a recording (decided, D2: a recording starts only from a key or button on this computer or the owner's phone link). One tick box where hand signs are set up, off in a new show: "A hand sign may black the wall out". A show that already has a blackout rule keeps working but shows the box ticked, so nothing changes silently; a show that has a recording rule keeps the rule switched off and says once "Hand signs no longer start a recording. Use R or the Recording card."
 - H does nothing in a text field. Blackout by key (B) always works, hands on or off.
 
 **Done looks like:** UI tests through `LumapApp::frame`: go live, press H, feed a fist: nothing happens, the film keeps running; restart the editor: camera off is still off; a rule that blacks out by sign does nothing until its box is ticked. A phone test flips the switch through the real route. docs/interactive/hands.md, docs/reference/shortcuts.md, docs/interactive/phone-remote.md, CHANGELOG.md. A reviewer who did not write it (show mode, what a phone may do).
 
-**Split when taken:** 1. The Hands pill, H, kept with the show. 2. No sign blacks out or records unless ticked. 3. Camera off kept in settings. 4. "Hands are slow" and the covered lens. 5. The phone's switch.
+**Split when taken:** 1. The Hands pill, H, kept with the show. 2. No sign blacks out unless ticked; no sign records, ever. One hold time for every weighty sign (Blackout, GO, stop the show): the ring of hold-here-touch-here, 1.5 s; ordinary signs 0.8 s. things-that-answer-people and hold-here-touch-here cite this. 3. Camera off kept in settings. 4. "Hands are slow" and the covered lens. 5. The phone's switch.
 
 ## Docs & ADRs to update
 
@@ -37,3 +37,7 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D2 decided: a hand sign never starts a recording, so the tick box 'A hand sign may start a recording' is gone and an old rule is switched off with a line saying so. This to-do is the rule for hands in a live show (audit C5); things-that-answer-people and hold-here-touch-here cite it.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C5: one hold time picked by the lead (the longer, safer one): 1.5 s for weighty signs, 0.8 s for the rest, as hold-here-touch-here has it; the 0.6 s of things-that-answer-people goes.

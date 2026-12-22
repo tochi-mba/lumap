@@ -82,3 +82,5 @@ ledges; 2. the tree; 3. controllers and the big moment.
 docs/design/room-effects.md and the Library page that lists the room effects.
 
 Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/christmas-room at f317cb0e in the repository at the clone on the owner's PC (not pushed, not in PR 65). Asked for by the owner on 2026-12-22 for this Christmas, with the wish that it be audited and amazing. Its agent was still writing at the time of this note: check the branch for commits and Downloads\lumap visuals\christmas for stills. Then as the other effects: build lumap-session example christmas_sheet (test-sandbox), look, have someone who did not write it judge it, merge.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: Waits on the owner: D13 (work for this to-do exists only on an unpushed branch on the owner's PC; push it before anyone starts this again from nothing). Not reworded in the list pass of 2026-12-22 for that reason.

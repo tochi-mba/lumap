@@ -8,7 +8,6 @@ files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor
 depends: [one-word-for-one-thing]
 added: 2026-12-15
 ---
-
 The plan: A quiet screen until you ask.
 
 What: the beginner's screen shows five things in the top bar and nothing technical at the bottom.
@@ -20,7 +19,7 @@ place of Starter/Studio). Blending hides with one projector. The scan result has
 button, **Put something on the wall**, with the room effects as tiles; layers and figures fold
 under "Details". The trail ends in "You are ready. **Go live**", and cues stop being a condition
 for one look. Files: `panels/{shell,shell_chrome,status_bar}.rs`, `steps/setup.rs`,
-`panels/scan/done.rs`, `state/readiness.rs`. Needs: `wall-says-what-and-why` and
+`panels/scan/done.rs`, `state/readiness.rs`. Needs: `wall-says-what-and-why` (not on the list: done or renamed) and
 `one-word-for-one-thing`. Risk and fallback: somebody misses a control: `Ctrl+K` finds it and
 using it keeps it on screen. Done when: UI tests at 1280 and 1536 points find Undo, Master and
 Black in all five workspaces. Size: medium. Value 4. Sure 4.
@@ -90,6 +89,8 @@ Split when taken (it touches six files and two other to-dos' words):
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-quiet-screen-until-you-ask.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: the smallest window is 640x400 and is tested at 683x384 in fits-a-small-laptop-at-150-percent; quiet-screen-until-you-ask tests 1280 and 1536 only and should test the small size too.

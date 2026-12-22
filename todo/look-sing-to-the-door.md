@@ -47,3 +47,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 docs/design/room-effects.md or docs/design/library.md, whichever lists it.
 
 Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/sing-to-the-door at 23355f1f in the repository at the clone on the owner's PC (not pushed, not in PR 65). Written and committed, never compiled or tested. Next: build its example in release (lumap-sources example sing_sheet), look at the sheets it writes, improve until good, remove the example, then cherry-pick onto claude/lumap-todos-1f7576, add its changelog line and run cargo xtask docs. Opens the microphone behind the consent book: needs an independent privacy review before merging. Talking still moves the door 75 % of the time.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: Waits on the owner: D13 (work for this to-do exists only on an unpushed branch on the owner's PC; push it before anyone starts this again from nothing). Not reworded in the list pass of 2026-12-22 for that reason.

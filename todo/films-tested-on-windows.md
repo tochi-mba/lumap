@@ -36,3 +36,5 @@ the mended tests fails when its feature is broken on purpose (say how that was t
 ## Docs & ADRs to update
 
 - CONTRIBUTING.md, Tests, if a rule changes.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U6: bullet 3 of overhaul-p9-ci-perf-coverage-harness is this work; it now points here.

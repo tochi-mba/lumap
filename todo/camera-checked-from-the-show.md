@@ -5,10 +5,9 @@ status: open
 priority: 3
 area: vision
 files: [crates/lumap-session/src/room/shadows.rs, crates/lumap-session/src/follow.rs]
-depends: []
+depends: [projector-moved-seen-without-white]
 added: 2026-12-15
 ---
-
 The last part of the camera check. The store of what was shown when belongs to
 what-the-camera-should-see; projector-moved-seen-without-white uses the same store for another
 question, so do the two one after the other.
@@ -25,7 +24,7 @@ Nobody gets a patchwork during a show, and never without a click outside a scan.
    already work out (`room/shadows.rs:expectation`). Two tasks need the same few seconds of "what
    was projected when": `catch-a-still-shadow` and `projector-moved-seen-without-white`. Build
    that memory once. It can confirm quietly. It may only cast doubt after 60 s of a picture that
-   really changed, and then only as a small amber dot, never a message over the show.
+   really changed, and then only as a small mark with the words "May have moved" in the pill's neutral tone (no amber: Signal and live are the only colours, D8), never a message over the show.
 3. **Wait.** A still or dark show says nothing, so the pill stays **Not checked** and the check is
    offered when the show ends.
 
@@ -84,6 +83,8 @@ Size: medium, one change once the store exists.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D8 decided: no amber dot; the doubt is a named mark and words in the pill's neutral tone (danger-looks-like-danger-and-one-live-colour owns the colour rule). Audit U11: projector-moved-seen-without-white builds the same 'what was projected when' memory; build it once, see there.

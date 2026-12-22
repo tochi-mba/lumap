@@ -26,7 +26,7 @@ if shadows fall in the middle: "Your projector is low: people will block it. Hig
 the side helps more than any camera."
 **Files:** `panels/steps/camera_slots.rs`, `panels/scan/place_by_light.rs`, one pure function in
 `core`.
-**Needs:** `every-camera-earns-its-say`. **Risk and fallback:** Nagging: once for each show, *Not
+**Needs:** `every-camera-earns-its-say` (not on the list: done or renamed). **Risk and fallback:** Nagging: once for each show, *Not
 now* is remembered.
 **Done when:** a test: a 1.6 s camera, an unused webcam and hand painting give the sentence once.
 **Size:** small. **Value** 4. **Sure** 4.
@@ -84,6 +84,6 @@ Size: small, one change, once *Aim it* is confirmed on the rig.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

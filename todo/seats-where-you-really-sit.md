@@ -5,10 +5,9 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs, crates/lumap-core/src/illusion.rs, crates/lumap-sources/src/illusion.rs, crates/lumap-app/src/editor/panels/steps/pet_illusion_ui.rs]
-depends: [depth-from-one-scan]
+depends: [depth-from-one-scan, tags-while-you-carry-the-camera]
 added: 2026-12-15
 ---
-
 tool-where-you-sit is the tool a person uses; this is how it finds the seats by itself.
 
 What is wrong: **Seats are made up when the photo has no map.** *Proved.*
@@ -75,6 +74,8 @@ The synthetic-corner test in the task, plus a UI test that takes a seat with a f
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-seats-where-you-really-sit.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs tags-while-you-carry-the-camera; added to depends.

@@ -4,7 +4,7 @@ title: Bricks, Night windows, Tetris and Rain at a size that fits the surface
 status: open
 priority: 2
 area: looks
-files: [crates/lumap-sources/src/generator/architectural.rs,crates/lumap-sources/src/generator/door.rs,crates/lumap-sources/src/generator/window.rs]
+files: [crates/lumap-sources/src/generator/architectural.rs, crates/lumap-sources/src/generator/door.rs, crates/lumap-sources/src/generator/window.rs]
 depends: []
 added: 2026-12-22
 ---
@@ -72,3 +72,5 @@ Split when taken.
 ## Docs & ADRs to update
 
 docs/design/looks.md or the page that lists the looks, then cargo xtask docs.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 5: 'Tetris' is somebody else's trademark; the body already asks for another name on the tile. The owner chooses the name.

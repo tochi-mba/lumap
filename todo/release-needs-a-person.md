@@ -44,3 +44,5 @@ Size: one pull request plus the owner's settings.
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D5 decided: the next version is 0.17.0 and its notes go in docs/reference/whats-new/0-17.md; unreleased work moves off the 0.16 page.

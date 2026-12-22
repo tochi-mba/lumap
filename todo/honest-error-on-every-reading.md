@@ -36,7 +36,7 @@ A first version can ship before 1: `on_edge` readings get 1 projector px, others
 **per axis** instead of the worse of both.
 Files: `graycode.rs`, `correspondence.rs` (`Correspondence` gains `sigma` and `doubt`),
 `camera.rs` (return the spread), `depth.rs`, `merge.rs`, `doubt.rs`, `scan/data.rs`, `store.rs`.
-Needs: `read-the-greys` for the full version. Gives weights to stages three, four and five, and
+Needs: `read-the-greys` (done) for the full version. Gives weights to stages three, four and five, and
 the list of places to light again to `one-second-pass`.
 Risk and fallback: errors shared by a whole patch (slide, bounced light) do not show in one
 pixel's fit. Stage four's line rule is an independent test: if over 2 % of "good" readings miss
@@ -68,7 +68,7 @@ of light. Skip the first frames after a change: the codec sharpens a still pictu
 few.
 Files: `crates/lumap-session/src/camera.rs` (`median` stays for other callers),
 `crates/lumap-vision/src/image.rs` (a 16-bit grey), `graycode.rs`, `session_tick.rs`.
-Needs: `one-exposure-for-all-photos` uses the same 16-bit values.
+Needs: `one-exposure-for-all-photos` (not on the list: done or renamed) uses the same 16-bit values.
 Risk and fallback: a frame of the previous pattern in the set would poison a mean; the 2 sigma cut
 and `patterns-that-say-their-number` guard that. With fewer than 3 distinct frames in the time
 allowed, use today's median.
@@ -116,8 +116,10 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-honest-error-on-every-reading.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-20, lumap-todos): 2026-12-20: built in crates/lumap-vision reading_error.rs and graycode_error.rs: a per-axis error and a chance of being wrong for every reading, saved as cam2proj-error.png and carried in ScanLight (ADR 0013). NOT built: nothing weighs by it yet (find, lens, homography, outline, merge still use band_sigma), noise per pixel from the frame spread (camera.rs must return the spread), the slide-field error, the 2 percent line-rule check, the unsure picture in the scan results, photos finer than one level. The twelve-room coverage bench was written without being run; if CI fails it, its message prints the factor to scale by. Split the rest into tasks before taking it again.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3 asked for one-second-pass in depends; not added: one-second-pass already waits for this to-do (through its chain), so it would be a cycle.

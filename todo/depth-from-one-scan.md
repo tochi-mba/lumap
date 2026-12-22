@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/depth.rs, crates/lumap-session/src/scan/data.rs]
-depends: [planes-that-count-themselves, know-what-kind-of-room-it-is]
+depends: [planes-that-count-themselves, know-what-kind-of-room-it-is, the-phones-focal-length]
 added: 2026-12-15
 ---
-
 Never assume a normal projector lens: on the owner's rig the picture is squashed to 0.90 and leans
 by 2.4 to 3 degrees, and a plain model fitted well and was wrong by 17 to 25 degrees. Depth from
 two scans (stereo_pose.rs) is the second source; both must pass the two checks of
@@ -46,8 +45,8 @@ the projector's picture, `S = [e]x F`, `m` three numbers per face.
 Files: new `crates/lumap-vision/src/calib/{mod,upgrade,polish}.rs`; `stereo_fit.rs` (share the
 solver); `depth.rs` `CameraPose`; `crates/lumap-session/src/scan/room3d.rs` (a third way to a
 room: one scan); `scan/data.rs` is at 945 of 1000 lines, so a new `scan/calib.rs` there.
-Needs: `depth-for-every-reading` and `planes-that-count-themselves`, stage five lines,
-`depth-for-every-reading`, `the-phones-focal-length`, `straight-on-by-the-rooms-own-edges`. Gives
+Needs: `depth-for-every-reading` (done) and `planes-that-count-themselves`, stage five lines,
+`depth-for-every-reading` (done), `the-phones-focal-length`, `straight-on-by-the-rooms-own-edges` (done). Gives
 stage four its `m_inf` and focal, stage seven the faces' true shape, stage eight its depths.
 Risk and fallback: faces nearly parallel: the equations say so by their smallest eigenvalue; go
 down the ladder of `know-what-kind-of-room-it-is`. Leftover of the fourth equation over 3 errors:
@@ -112,6 +111,8 @@ Split when taken (this is more than one change):
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-depth-from-one-scan.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs the-phones-focal-length; added to depends.

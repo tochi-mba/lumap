@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/project/output.rs, crates/lumap-render/src/scene.r
 depends: []
 added: 2026-12-15
 ---
-
 The plan: Dark parts you can see.
 
 **What.** One measurement that fits the picture's dark end to this wall in this room's light.
@@ -81,6 +80,10 @@ Size: medium, one change if `floor` and the measurement go together; if not, lan
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-dark-parts-you-can-see.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C26: every scan stage adds photos of its own (six here or eight or nine greys) while scan-at-a-steady-beat wants the scan under half of today's time. Ask for these photos through the door of one-second-pass (at most 20 extra) or say here why not; scan-shot-list is where the one budget of photos and seconds per pass belongs.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 5: `floor` and `gamma` on an output are live-controllable values, so each needs a parameter address in lumap-core::project (get_param and apply_patch, params.rs), as hide-the-walls-own-pattern does with /output/<id>/wall_pattern.

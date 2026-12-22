@@ -2,7 +2,7 @@
 id: roomfx-faint-light-does-not-band
 title: Room effects: faint glows keep their colour levels
 status: open
-priority: 2
+priority: 1
 area: render
 files: [crates/lumap-vision/src/paint/light.rs]
 depends: []
@@ -39,3 +39,5 @@ No UI: no control and no words change. A person sees faint glows fade smoothly o
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: raised to priority 1: it changes the buffer in paint/light.rs to 16-bit and must come before roomfx-every-effect-gets-the-kit (p1), which now depends on it.

@@ -4,11 +4,10 @@ title: A Developers area apart from the user docs: games, the companion SDK, con
 status: open
 priority: 3
 area: docs
-files: [site/docs.html, site/index.html, docs/developers/companion.md, docs/developers/game-kit.md, docs/rig/controllers.md, docs/developers/lab.md, docs/interactive/audience-view.md, README.md, examples/unity-starter/README.md, examples/atelier-room-game.lumap.toml]
+files: [site/index.html, docs/developers/companion.md, docs/developers/game-kit.md, docs/rig/controllers.md, docs/developers/lab.md, docs/interactive/audience-view.md, README.md, examples/unity-starter/README.md, examples/atelier-room-game.lumap.toml]
 depends: []
 added: 2026-12-14
 ---
-
 From the docs review of 2026-12-14.
 
 What is wrong: two audiences are mixed on every page, and neither is served.
@@ -106,6 +105,8 @@ Split when taken (one change cannot finish this):
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 4: site/docs.html removed from files: it is generated from docs/**/*.md by cargo xtask docs; change the Markdown, never that HTML. The 'nine sections of site/docs.html' it describes was the hand-written page.

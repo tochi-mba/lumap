@@ -59,3 +59,5 @@ things. The shared picture-measuring test helpers go in with part 1.
 ## Docs & ADRs to update
 
 - docs/design/library.md, docs/design/looks.md, docs/design/widgets.md, docs/reference/cli.md for the render flag; CHANGELOG.md.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: Waits on the owner: D11 (the weather source: Open-Meteo is non-commercial; it must be free for this use with at most a credit line; weather-source-licence holds the question).

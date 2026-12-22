@@ -5,10 +5,9 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-session/src/pace.rs, crates/lumap-sources/src/audio/mixer.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: []
+depends: [sound-delay-that-measures-itself]
 added: 2026-12-15
 ---
-
 Kind: tool. Goes on: the whole projector.
 
 Pitch: A white ball bounces on your real shelf with a click: if it splits into a red one and a
@@ -25,7 +24,7 @@ lumap that was slow. The click plays through the same path as the songs. Bluetoo
 often a fifth of a second late, and I found no setting for that in lumap today. No scan: it
 bounces on the bottom of the picture. With a scan it lands on a real ledge.
 
-Settings: `Sound delay` (0 to 500 ms, default 0, saved for this computer); `Test` (picture / sound
+Settings: `Sound delay` (0 to 500 ms, default 0, saved for this computer: it is the hand-set face of the delay per sound output that sound-delay-that-measures-itself keeps in the preferences, the same number, not a second one, and a preference, not a live value with a parameter address); `Test` (picture / sound
 / both, default both).
 
 Built from: `percentiles`, `Costs::bottleneck` and `Pace` in `crates/lumap-session/src/pace.rs`;
@@ -103,6 +102,8 @@ Say which when taking it.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-tool-one-ball.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C16: the setting belongs to sound-delay-that-measures-itself; this tool is its hand-set fallback screen and reads and writes the same number. Added to depends.

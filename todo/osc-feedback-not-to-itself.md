@@ -8,7 +8,7 @@ files: [crates/lumap-session/src/state/control.rs]
 depends: []
 added: 2026-12-20
 ---
-Plausible: feedback sent to this machine on the OSC port loops (control.rs 126-146). Refuse that target and say so. Also review 2026-12-20: /api/hook/<id> skips the token and an empty hook secret matches anything (lumap-control web/mod.rs 337, smart_home.rs 177-180): refuse an empty secret.
+Plausible: feedback sent to this machine on the OSC port loops (control.rs 126-146). Refuse that target and say so. Also review 2026-12-20: /api/hook/<id> skips the token and an empty hook secret matches anything (lumap-control web/mod.rs 337, smart_home.rs 177-180): refuse an empty secret. That is a security fault and is done at priority 1 in secrets-leave-the-show-file-and-the-rules-panel, with the other hook secrets; only the feedback loop is this to-do's.
 
 ## Added 2026-12-22 (todo review: where it lives, UI/UX, done; read from the code, not run)
 
@@ -46,3 +46,5 @@ Split when taken: the two faults are unrelated; two small changes.
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 5: the empty hook secret is a security fault and moved to secrets-leave-the-show-file-and-the-rules-panel (p1); this p3 keeps the feedback loop. The UI and test lines about the hook below describe what that to-do should do.

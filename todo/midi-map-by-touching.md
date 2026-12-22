@@ -3,12 +3,11 @@ id: midi-map-by-touching
 title: MIDI without the word MIDI: click a control, move a knob, and no value jumps
 status: open
 priority: 3
-area: remote
+area: control
 files: [crates/lumap-core/src/midimap.rs, crates/lumap-session/src/state/control.rs, crates/lumap-control/src/midi.rs, crates/lumap-app/src/editor/panels/steps/midi.rs, crates/lumap-app/src/editor/panels/steps/control_menus.rs]
 depends: []
 added: 2026-12-15
 ---
-
 What is wrong: **MIDI knobs jump, and common hardware does not work.** Seen in code. Touch a fader
 that stands elsewhere than the value and the wall jumps (`midimap.rs:translate` sets the value as
 it comes). Endless knobs that send "one up / one down" are read as positions, so a click to the
@@ -34,7 +33,7 @@ when it changes, at most 30 a second; a colour table only for controllers we hav
 or more devices: the key gets a device slot. (g) Starter maps for common small controllers as
 plain TOML in `assets/midi/`, matched by port name and offered, never forced. Files:
 `crates/lumap-core/src/midimap.rs`, `crates/lumap-control/src/midi.rs`, `state/control.rs`,
-`panels/steps/{midi,control_menus}.rs`. Needs: `remote-taps-land-and-say-so` for speed. Old files
+`panels/steps/{midi,control_menus}.rs`. Needs: `remote-taps-land-and-say-so` (done) for speed. Old files
 load as they are (optional fields). Risk and fallback: a light loop when a device echoes what it
 gets: ignore an input equal to what was sent within 50 ms. Done when: tests cover pick-up from
 both sides, an endless knob, and an echo; with a fake device the master's light follows a fade.
@@ -112,6 +111,6 @@ Split when taken (the to-do says large, and that b, c and d alone are small).
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-midi-map-by-touching.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

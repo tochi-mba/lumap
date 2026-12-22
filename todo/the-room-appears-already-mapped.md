@@ -47,7 +47,7 @@ Files: `crates/lumap-app/src/editor/panels/scan/done.rs`, `canvas_dock.rs`, `wal
 `crates/lumap-session/src/scan/map_room.rs` (headless, one edit);
 `crates/lumap-session/src/scan/reveal.rs`; `crates/lumap-core/src/command`; `docs/manual.md`.
 Needs: `one-solve-for-the-whole-room` to `ten-surfaces-worth-having`. Until then it works with
-today's finder cleaned up by `scan-finder-first-aid`.
+today's finder cleaned up by `scan-finder-first-aid` (not on the list: done or renamed).
 Risk and fallback: a poor scan gives a poor first picture. With fewer than three "sure" faces do
 not map by itself: show what there is, say what went wrong (the trouble reasons exist) and offer
 the straight screen.
@@ -118,10 +118,12 @@ Split when taken (each one change, in this order):
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-the-room-appears-already-mapped.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, lumap-todos): First step that can be built on today's finder: Add as separate surfaces is one undo step for each surface (add_suggestion ends in edit_named, state/objects.rs), and a finished scan leaves the show with no surfaces at all. The finder's score is about size and flatness, not about whether sides are right: do not show it as trust.
 
 Note (2026-12-22, claude/lumap-todos-1f7576): Done 2026-12-22: one press maps everything a scan found in one undo step (crates/lumap-session/src/scan/map_room.rs), places switched on and off by name or in the picture. Left: an empty show mapped without a press, the outlines held on the wall, filled faces, Choose myself, Split, Join and Margin, sizes, Sure/Check/Guess, and the phone remote.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: its depends (ten-surfaces-worth-having, the-proof-pass) are a long scan chain, while the body says 'build it early on today's finder'. Not an inversion (both are priority 1), so depends was left; split the early version off when taken. make-my-room-a-show now takes its surfaces and their trust from here.

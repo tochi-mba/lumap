@@ -5,10 +5,9 @@ status: open
 priority: 3
 area: ambient
 files: [crates/lumap-session/src/state/ambient.rs, crates/lumap-session/src/settings.rs, crates/lumap-session/src/startup_plan.rs, crates/lumap-app/src/editor/panels/steps/ambient_sections.rs]
-depends: []
+depends: [screens-behind-the-picture]
 added: 2026-12-15
 ---
-
 An idea, not asked for. Train times by the door, the family calendar, the recipe over the worktop: a
 web page that is simply there, as a clock is.
 
@@ -63,6 +62,8 @@ Tests with a fake launcher: with the tick, after a simulated restart the page is
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-screens-stay-between-shows.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs screens-behind-the-picture; added to depends.

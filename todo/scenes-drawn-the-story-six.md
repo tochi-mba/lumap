@@ -8,7 +8,6 @@ files: [crates/lumap-sources/src/generator/scenes_odyssey.rs, crates/lumap-core/
 depends: []
 added: 2026-12-15
 ---
-
 ghibli_workshop (Clockmaker workshop), neon_subway, paper_forest, ukiyoe_storm, stained_glass_waltz and stopmotion_village were copied from an AI tool's folder on 2026-12-09. Same choice as scenes-drawn-first-four.
 
 How: draw each scene in code, as the other generators are, so that it moves, fills any size of surface and asks for no picture. It need not copy the old picture: keep the idea its name promises (a window with rain, a moon with gold in its cracks) and make it stronger. Judge it from stills at three times, on a tall surface and a wide one, and beside the old one: it ships only if it is at least as good to look at. Dark edges stay black, so no rectangle shows on the wall.
@@ -55,6 +54,8 @@ Six scenes: three and three. The workshop (with the rename) first, since it is t
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-scenes-drawn-the-story-six.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: Waits on the owner: D4 (the licence of the painted scene art in assets/scenes/SOURCES.md: keep and animate the stills, or redraw in code; it must be free to use and ship).

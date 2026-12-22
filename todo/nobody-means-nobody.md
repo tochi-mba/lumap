@@ -24,7 +24,7 @@ poster: ignored, and shown as *Ignored here* with a way back. The user can draw 
 Pets: not people; a switch *Pets count too*.
 **Files:** `core/presence.rs` (a *cannot see* state), `session/state/ambient_presence.rs`,
 `session/eyes.rs`, `panels/steps/ambient/presence.rs`.
-**Needs:** `what-the-camera-should-see`, `position-check-stops-flashing-the-room` (pause instead
+**Needs:** `what-the-camera-should-see` (done), `position-check-stops-flashing-the-room` (pause instead
 of reset), `somebody-not-something`.
 **Risk and fallback:** Never rests because one camera is wrong: the card names the camera that
 says *somebody* and where.
@@ -87,6 +87,6 @@ and presses "Ignore this".
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-nobody-means-nobody.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

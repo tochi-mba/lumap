@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/shadowplay.rs, crates/lumap-session/src/room.rs,
 depends: []
 added: 2026-12-15
 ---
-
 What is wrong: **Shadow effects put bright colour, eyes and teeth on the person, often on the
 face.** Seen in the code; it follows from how shadows work.
 - *You meet:* you cast a shadow to play with. The wall inside your shadow stays dark. The colour
@@ -38,11 +37,11 @@ to 10 cm wide that breathes, and colour that fills the place you *leave* (the sh
 ago, minus where you are now). Monsters: horns, a tail, spikes and claws grow out of the edge;
 eyes open on a second, bigger shadow that stands next to yours and copies you late. The later the
 camera, the more of the trick lies in the late copy, so a slow phone makes it odder, not broken.
-Head guard as in 4. With two projectors that reach the same spot, the second may draw inside the
+Head guard as in *People welcome* of somebody-is-in-the-light (the top quarter of the shape plus 10 cm), which owns the rule for light and people (D1). With two projectors that reach the same spot, the second may draw inside the
 first one's shadow: say so in the code and leave it for later.
 **Files:** `vision/shadowplay.rs`, `session/room.rs: shadow_mask`, `core/room_catalogue`,
 `docs/room-effects.md`.
-**Needs:** `catch-a-still-shadow`. It is also the ground for the planned shadow effects.
+**Needs:** `catch-a-still-shadow` (not on the list: done or renamed). It is also the ground for the planned shadow effects.
 **Risk and fallback:** Old shows look different: they gain the rim and lose light that only fell
 on people.
 **Done when:** a test: no pixel inside the mask is brighter than the backlight, for both effects,
@@ -91,6 +90,10 @@ The test in the task (no pixel inside the mask brighter than the backlight, both
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-shadow-tricks-keep-out-of-faces.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: 'Head guard as in 4' pointed at a lost list number; it now names somebody-is-in-the-light, which owns the rule that light stays off people (D1). The only light meant for a face is face-follow-a-face-with-light.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U3: four to-dos change Shadow monsters / Shadow fill in crates/lumap-vision/src/shadowplay.rs: shadow-tricks-keep-out-of-faces (safety, first), roomfx-pops-and-whites, roomfx-first-seven-hear-the-room, roomfx-the-rest-to-4-7. Take them in that order, one at a time.

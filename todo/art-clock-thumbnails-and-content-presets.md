@@ -1,13 +1,15 @@
 ---
 id: art-clock-thumbnails-and-content-presets
 title: The art clocks in the content library and the doc screenshots
-status: open
+status: later
 priority: 3
 area: ambient
 files: [crates/lumap-app/src/editor/panels/steps/content_widgets.rs, docs/images]
 depends: []
 added: 2026-12-14
 ---
+Folded into docs-screenshots-five-workspaces: see there
+
 
 Rerun the ignored `render_doc_screenshots` UI test (DX12 locally) so `docs/images` shows the art clocks: the four art faces (Word clock, Split flap clock, Sun horizon clock, Bauhaus clock) are now Content Library widget presets (`WidgetPreset` in `crates/lumap-app/src/editor/panels/steps/content_widgets.rs`), but no committed doc screenshot shows them. Done: the regenerated images are committed and at least one shows an art clock tile or an art clock on the wall.
 
@@ -43,6 +45,8 @@ the site shows it; if they are not, crop to the widgets row.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U4: what is left here (run the ignored render_doc_screenshots test on a GPU and commit the images, with an art clock in one) is item 1 of docs-screenshots-five-workspaces. Parked, not deleted.

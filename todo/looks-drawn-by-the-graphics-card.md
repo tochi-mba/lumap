@@ -2,16 +2,15 @@
 id: looks-drawn-by-the-graphics-card
 title: Looks drawn by the graphics card at the projector's own sharpness, one family at a time
 status: open
-priority: 2
+priority: 1
 area: render
 files: [crates/lumap-render/src/software.rs]
 depends: []
 added: 2026-12-15
 ---
-
 The plan: Looks drawn by the graphics card, one family at a time.
 
-**What.** The 60 or so looks at the projector's own sharpness, and almost free for the processor.
+**What.** Every look at the projector's own sharpness, and almost free for the processor.
 
 **Why the user would notice.** Looks stop being soft on a big wall, the fan slows, and 26 at once
 is nothing special.
@@ -101,6 +100,8 @@ Split when taken (the to-do says "large, in small changes").
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C17: raised to priority 1 by the lead. Three to-dos fight slow looks on the CPU (44 to 114 ms a frame against 8 ms) and looks-sharp-and-unstretched would double the CPU size; this is the real cure. The hand-kept look count was removed (audit C27).

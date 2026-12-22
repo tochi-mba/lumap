@@ -8,7 +8,6 @@ files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-session/src/st
 depends: []
 added: 2026-12-15
 ---
-
 The guidance that was not true is gone (smart lights, backticks, "jump to Perform", runs of spaces,
 commands that seemed to do nothing from the welcome page), counts are in plain words, and `cargo
 xtask check-docs` reads the strings on the screen (`xtask/src/screen_words.rs`, 2026-12-15). Left:
@@ -23,8 +22,8 @@ The plan: One word for one thing.
 
 What: a short list of words, put on every screen and held by a test. Why: a word learned once is
 right everywhere. How: **On the wall** (a projector window is open); **Live** only for the locked
-show; **Blackout** and **End blackout**; **Room** (a saved spot or mapping); **Songs**; **Setlist**
-(several shows); **Assistant**; **Check the picture**; **Put it back**; **Practice wall** (Wall
+show; **Blackout** and **End blackout**; **Room** (the physical room, nothing else; a saved spot or mapping is a **Place**); **Songs**; **Setlist**
+(several shows); **Co-Pilot** (the helper in the editor) and **companion** (the character in the room), never 'Assistant' for either; **Wall apps** (the third kind in the Library); **Beam dimming** (never 'Eye-safe'); **Blackout** (never 'Panic blackout' or 'Wall off'); **Check the picture**; **Put it back**; **Practice wall** (Wall
 Sim). Put them in one `words.rs` of constants, and let `cargo xtask check-docs` fail on the old
 ones in on-screen strings (add them to `screen_words.rs`). Files: `panels/**`, `state/readiness.rs`, `docs/glossary.md`, `xtask`. Risk and fallback: people know the old words, so `Ctrl+K` still finds by them. Done when:
 the check passes and the manual uses the same list. Size: medium. Value 3. Sure 4.
@@ -86,6 +85,8 @@ claim it, say so, and do the stay-until-seen message as a separate, earlier chan
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-one-word-for-one-thing.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D10 decided and written into the list: 'Wall apps'; 'Co-Pilot' is the helper in the editor and 'companion' the character in the room ('Assistant' goes); 'Room' means the physical room and a saved spot is a 'Place'. Also added from the audit (C3, section 7): 'Beam dimming' and 'Blackout'. rooms-each-room-keeps-its-own uses Room for the physical room, which agrees.

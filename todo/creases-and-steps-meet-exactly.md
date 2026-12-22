@@ -33,8 +33,8 @@ How:
    `fitting.md` says, and the far face is cut where the near one hides it or shades it.
 Files: new `crates/lumap-vision/src/planes/joins.rs`; `depth.rs` `Steps` gets filled from joins,
 old way as fallback; `outline_surface.rs` `guard` uses the step side.
-Needs: `depth-for-every-reading`, `planes-that-count-themselves`, edge lines. Gives: a list of
-exact edges to the edge stage (search within `depth-for-every-reading` px there), the neighbour
+Needs: `depth-for-every-reading` (done), `planes-that-count-themselves`, edge lines. Gives: a list of
+exact edges to the edge stage (search within `depth-for-every-reading` (done) px there), the neighbour
 graph to object grouping and naming.
 Risk and fallback: planes that are nearly level have no usable crease: its error says so, use the
 photo.
@@ -133,6 +133,6 @@ front.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-creases-and-steps-meet-exactly.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -5,10 +5,9 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-render/src/software.rs, crates/lumap-vision/src/lens.rs, crates/lumap-vision/src/align/surface.rs]
-depends: [creases-and-steps-meet-exactly, one-line-for-each-side]
+depends: [creases-and-steps-meet-exactly, one-line-for-each-side, planes-that-count-themselves]
 added: 2026-12-15
 ---
-
 One solver, not two. The first part brings the planes and the rules between them (parallel,
 square, level), the second the shared lines that surfaces are cut from. A crease is never a free
 line: it is where its two planes meet. A door open by one degree must stay open: the photo's level
@@ -33,7 +32,7 @@ How:
 5. Finish with all kept relations at once, 5 rounds.
 6. Say what was kept: "square to the wall" or "stands open by 4 degrees".
 Files: new `crates/lumap-vision/src/planes/{solve,relations}.rs`.
-Needs: `depth-for-every-reading`, `planes-that-count-themselves`, `creases-and-steps-meet-exactly`
+Needs: `depth-for-every-reading` (done), `planes-that-count-themselves`, `creases-and-steps-meet-exactly`
 and stage three's `m_inf`, focal length; scale for "equal depth". Without 3D: creases, same-plane
 and photo edges only, which is still useful. Gives stage three its right angles back.
 Risk and fallback: a crooked old wall: relations fail test (b) and are dropped one by one. An open
@@ -168,6 +167,8 @@ Split when taken. Two plans share this file, and the first line says they are on
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-one-solve-for-the-whole-room.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs planes-that-count-themselves; added to depends.

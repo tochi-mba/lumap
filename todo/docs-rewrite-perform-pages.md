@@ -8,7 +8,6 @@ files: [docs/perform/cues.md, docs/perform/recording.md, crates/lumap-app/src/ed
 depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
-
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
 Interactive, Perform). `docs-manual-split-by-workspace` has moved the text onto pages; this
 makes those pages easy to follow, to `docs/STYLE.md`. Perform is what people read on show
@@ -34,9 +33,9 @@ MIDI; Go live and show mode; Setlists; Record the show; When something fails mid
      check, so none is missing.
    - "Go live": three steps.
    - "The live console": the LIVE LOCK screenshot with numbered callouts (GO, Back, Stop all,
-     the countdown, the fade bar, Panic blackout, Master, Music level, the meter, the
+     the countdown, the fade bar, Blackout, Master, Music level, the meter, the
      projector monitors, the health row, the last controller message), and a legend.
-   - "Keys that work while live": a table (`Space`, `B`, `A`, `R`, `?`, `F10`, Escape twice).
+   - "Keys that work while live": a table (`Space`, `B`, `A`, `M`, `R`, `?`, `F10`, Escape twice; the table is the one keys-that-act-in-a-live-show owns: M mutes all sound and is not saved, R records and says so).
    - "Leave show mode".
    - "What is saved while live, and what is not": the paragraph about projector settings
      written two seconds after a change, as a short table.
@@ -99,6 +98,8 @@ Split when taken (one change per group of pages, so each can be read by a review
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: the live keys table follows keys-that-act-in-a-live-show (D3: M and R decided; M was missing from the list here); 'Panic blackout' is 'Blackout'. Names (D10): 'Co-Pilot' is the helper in the editor, 'companion' the character in the room, 'Room' the physical room, a saved spot is a 'Place'.

@@ -8,7 +8,6 @@ files: [docs/design/surfaces.md, docs/design/room-effects.md, docs/interactive/a
 depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
-
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
 Interactive, Perform). `docs-manual-split-by-workspace` has moved the text onto pages; this
 makes those pages easy to follow, to `docs/STYLE.md`.
@@ -86,6 +85,8 @@ Split when taken (one change per group of pages, so each can be read by a review
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D7 decided: the strobe warning says the limit is three flashes a second for everything on the wall and that faster strobe is behind one owner switch that names the risk (made-things-stay-safe). Names (D10): 'Wall apps', 'Co-Pilot' in the editor, 'companion' in the room, 'Room' is the physical room and a saved spot is a 'Place'.

@@ -45,7 +45,7 @@ How:
    the axis.
 Files: new `crates/lumap-vision/src/round.rs`; `features/shapes.rs` gains an ellipse fit (from
 `showtools.py` `fit_ellipse`, `snap_rim`); `find/mod.rs` kind `Ellipse`; `lumap-core` warp for 10.
-Needs: `depth-for-every-reading`, outlines, `flat-or-curved-the-readings-decide`'s mesh writer.
+Needs: `depth-for-every-reading` (done), outlines, `flat-or-curved-the-readings-decide`'s mesh writer.
 Risk and fallback: shiny or see-through shades read nothing; then it is a flat disc or quad at the
 rim's plane, marked unsure. A vase is none of these: use 10.
 Done when: on the bench a 20 cm cylinder and a 24 cm ball with 50 readings map within 1 camera px
@@ -93,6 +93,6 @@ Besides the bench figures: a session test runs a whole fake scan of a drawn room
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

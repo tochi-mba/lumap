@@ -5,10 +5,9 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-core/src/cues.rs, crates/lumap-core/src/timeline.rs, crates/lumap-app/src/editor/panels/steps/beat_strip.rs, crates/lumap-app/src/editor/panels/steps/show.rs]
-depends: []
+depends: [made-things-stay-safe]
 added: 2026-12-18
 ---
-
 Making a truly musical show (like triggering an emblem when the singer says `"XTC"`, cutting to emerald on `"The Viper"`, or dropping the mirrorball right on `"Baby"`) requires tying visual accents to exact song moments and words -- not just generic 4-bar fades. Today users have no simple way to mark lyric phrases or exact hits on a song in lumap.
 
 Add song Lyric & Moment Markers with zero-jargon 1-click visual triggers:
@@ -21,7 +20,7 @@ Add song Lyric & Moment Markers with zero-jargon 1-click visual triggers:
      * Simple JSON word/phrase arrays (`[{ "time": 12.4, "text": "XTC", "kind": "hit" }]`, matching Selecta/WhisperX/audacity label exports!).
 
 2. Tap-while-listening & Timeline UI (`beat_strip.rs`, `show.rs`):
-   - While listening to the soundtrack in edit mode, pressing **`M`** (or clicking **Mark here** on the strip) drops a glowing named flag right at the exact playback second (`At 0:47`), optionally prompting for a 1-word label (`"XTC!"`, `"Viper drop"`, `"Whisper"`).
+   - While listening to the soundtrack in edit mode, pressing **`K`** (or clicking **Mark here** on the strip) drops a glowing named flag right at the exact playback second (`At 0:47`), optionally prompting for a 1-word label (`"XTC!"`, `"Viper drop"`, `"Whisper"`).
    - Dragging a marker flag along `beat_strip.rs` shifts its `time_s` (snapping near detected kicks/beats unless holding `Alt`/`Shift`), pushing one undo step.
    - Add an **Import lyrics / markers...** button accepting `.lrc`, `.srt`, `.txt` (Audacity labels), or `.json` word timings.
 
@@ -35,14 +34,14 @@ Add song Lyric & Moment Markers with zero-jargon 1-click visual triggers:
 4. Tests & invariants:
    - Unit tests for `.lrc`, `.srt`, Audacity `.txt`, and JSON marker parsing, drag snapping, backward-compatible TOML roundtrip without bumping `SCHEMA_VERSION`, and UI tests in `lumap-app`. Keep all files <= 1000 lines, functions < 100 lines, ASCII `-`/`--` only.
 
-Done: Users can press `M` while listening or import `.lrc`/`.srt`/JSON markers onto the song timeline, attach 1-click visual pops/word hits/cuts, and see them fire right on the syllable in Practice Wall and live playback.
+Done: Users can press `K` while listening or import `.lrc`/`.srt`/JSON markers onto the song timeline, attach 1-click visual pops/word hits/cuts, and see them fire right on the syllable in Practice Wall and live playback.
 
 Review 2026-12-22 (list review): the sections from here to the docs list were added to complete the task; the text above is unchanged.
 
 ## Checked against the code 2026-12-22
 
 - `crates/lumap-core/src/cues.rs`, `timeline.rs`, `crates/lumap-app/src/editor/panels/steps/beat_strip.rs` and `show.rs` exist. `SongMarker` and "Mark here" are not found by grep: new. The song strip's tests are `ui_tests/song_strip_tests.rs`, `soundtrack_tests.rs`, `music_tests.rs`. The soundtrack is `crates/lumap-core/src/soundtrack.rs`; the Music card is `panels/steps/soundtrack.rs`.
-- **The key M is taken.** `crates/lumap-app/src/editor/shortcuts.rs` uses plain M for mute (the ambient sound; see `ui_tests/show_tests/live_keys.rs`) and Ctrl+Shift+M for the wall simulator. Marking needs another key, or M only while the song strip has the focus and never in a live show. Decide and list it in `docs/reference/shortcuts.md`.
+- **The key M is taken.** `crates/lumap-app/src/editor/shortcuts.rs` uses plain M for mute (the ambient sound; see `ui_tests/show_tests/live_keys.rs`) and Ctrl+Shift+M for the wall simulator. Decided (D3): marking uses K, in the editor only and never in a live show (the live key table is keys-that-act-in-a-live-show). List it in `docs/reference/shortcuts.md`.
 - "Storyboard" and "Practice wall" are words the app uses (`panels/show_mode.rs`, `shell_chrome.rs`); check each name on a button against the app before writing it.
 - New files stay under 1000 lines; the popover and the parsers are modules of their own.
 
@@ -75,6 +74,8 @@ Check first whether a marker's action should be a cue that fires at a song time 
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-show-lyric-and-word-hit-markers.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D3 decided: lyric markers use K, not M (M is mute). D7 decided: 'Flash a surface' and 'Dark for one beat' are held by the one output limiter of made-things-stay-safe (three flashes a second, built-in looks and the strobe included); added to depends.

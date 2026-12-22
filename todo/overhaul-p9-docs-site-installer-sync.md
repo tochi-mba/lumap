@@ -8,7 +8,6 @@ files: [README.md, docs/get-started/window.md, docs/platforms.json, site/index.h
 depends: [overhaul-p9-ci-perf-coverage-harness]
 added: 2026-12-12
 ---
-
 What is left of the docs, site and installer sync (the rest landed in PR 46: `cargo xtask
 check-docs`, the drift fixes, docs/workspaces.md, docs/vision.md, docs/widgets.md, the site, the
 portfolio card, and the installer bundling every user guide and both engine starter packs).
@@ -73,6 +72,8 @@ wait for it.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U4 and U5: rerunning render_doc_screenshots is docs-screenshots-five-workspaces, and the docs snippet and label check is docs-dead-labels-and-the-list-that-excuses-them; what is this to-do's own is the installer smoke test and the installed guide.

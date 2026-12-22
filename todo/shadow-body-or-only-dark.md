@@ -66,8 +66,8 @@ The empty room's picture ages with the evening.
    and `look-before-you-move-the-scene` hears of it.
 **Files:** new `vision/what_is_it.rs`; `vision/shadow.rs`; `session/vision.rs`; `session/room.rs:
 shadow_mask`.
-**Needs:** audit-people `every-camera-earns-its-say` (what was shown when, exposure).
-`catch-a-still-shadow` is the first user.
+**Needs:** audit-people (not on the list: done or renamed) `every-camera-earns-its-say` (what was shown when, exposure).
+`catch-a-still-shadow` (not on the list: done or renamed) is the first user.
 **Risk and fallback:** Plain walls have no pattern to check: then shadow and body are told apart
 by the person finder, or both count as "somebody". Somebody asleep in the beam for 10 minutes must
 not become furniture: people never age in.
@@ -108,6 +108,6 @@ The drawn tests in the task run through the session's vision worker with a fake 
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-shadow-body-or-only-dark.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

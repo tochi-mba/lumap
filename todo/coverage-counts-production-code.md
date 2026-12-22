@@ -49,3 +49,5 @@ production code and the floors agree with the documents; 3. the mutation trial.
 ## Docs & ADRs to update
 
 - CONTRIBUTING.md, Tests, if a rule changes.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C11: this to-do owns the coverage floors; overhaul-p9-ci-perf-coverage-harness waits for it and no longer sets them from the old base.

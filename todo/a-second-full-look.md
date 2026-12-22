@@ -36,7 +36,7 @@ readings of the view that was not clipped. Offer this only when 3 finds a hidden
 that one photo cannot fill.
 **Files:** `lumap-session/src/scan/{multicam,data,walkaround_store,session}.rs`,
 `lumap-core/src/project/camera.rs`, `lumap-vision/src/{find/mod,merge}.rs`.
-**Needs:** `walkaround-stops-the-harm` and `agreement-that-means-something`. the full second look
+**Needs:** `walkaround-stops-the-harm` (not on the list: done or renamed) and `agreement-that-means-something`. the full second look
 shortens this pass to about 40 photos.
 **Risk and fallback:** it costs about two minutes of the user's time, so it is never the first
 offer. A second look that disagrees overall changes nothing.
@@ -61,7 +61,7 @@ step. Never move the camera without being asked, and never require it.
 Files: `crates/lumap-session/src/scan/session.rs`, `walkaround_store.rs`;
 `crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs`, `done.rs`;
 `crates/lumap-vision/src/walkaround.rs`.
-Needs: `stereo-camera-poses-from-scan`, being built by someone else, to turn it into depth.
+Needs: `stereo-camera-poses-from-scan` (not on the list: done or renamed), being built by someone else, to turn it into depth.
 Risk and fallback: it is a touch, and the goal is none. If the user ignores it for 20 s the scan
 ends with one view, complete. If the second view contradicts the first on over 10 % of shared
 points, drop it and say so.
@@ -137,6 +137,6 @@ with its checks and words; 4. the short 40-photo pass.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-a-second-full-look.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

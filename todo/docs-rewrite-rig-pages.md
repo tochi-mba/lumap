@@ -8,7 +8,6 @@ files: [docs/rig/projectors.md, docs/rig/controllers.md, docs/platforms.json]
 depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
-
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
 Interactive, Perform), split so each is one change. `docs-manual-split-by-workspace` has moved
 the text onto pages; this makes those pages easy to follow, to `docs/STYLE.md`.
@@ -45,7 +44,7 @@ alignment and re-align; Room spots; Controllers):
 5. The right-click menus of Rig (a projector on the stage, a projector's card, the Camera
    card, a finished scan) as one reference table, taken out of the run-on bullet in the old
    section 2.
-6. Mark what only shows in Studio mode with the "Studio only" callout.
+6. Mark what only shows with *Show technical details* on (the one switch quiet-screen-until-you-ask puts in place of Starter/Studio; until it lands, that is Studio mode and the "Studio only" callout).
 7. Platform facts (the display-awake hold works on Windows and macOS; Linux must turn
    blanking off) come from `docs/platforms.json`, not from prose that can drift.
 
@@ -89,6 +88,8 @@ Split when taken (one change per group of pages, so each can be read by a review
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C9: Starter/Studio is replaced by one switch, Show technical details (quiet-screen-until-you-ask); the 'Studio only' line now says so. Names follow D10 ('Co-Pilot', 'companion', 'Wall apps', 'Room' is the physical room) and D1 ('Beam dimming').

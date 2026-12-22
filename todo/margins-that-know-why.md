@@ -5,10 +5,9 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-session/src/outline_surface.rs, crates/lumap-vision/src/align/measure.rs, crates/lumap-app/src/editor/scan/align/run.rs]
-depends: [the-proof-pass]
+depends: [the-proof-pass, one-solve-for-the-whole-room]
 added: 2026-12-15
 ---
-
 Where the two differ on a side that nobody saw, the wider margin of the second plan wins (1.5 % of
 the width, 6 px at least); on sides that were measured, the cap of the first.
 
@@ -125,6 +124,8 @@ Split when taken. Two plans share this file:
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-margins-that-know-why.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs one-solve-for-the-whole-room; added to depends.

@@ -31,12 +31,13 @@ shows the fault.
 
 UI/UX, part by part.
 - Mute: one word for one thing. "Mute" (key M, and on the phone) mutes everything lumap
-  plays, music included; the hover says so. If ambient sound alone must be mutable, that is
+  plays, music included; the hover says so. Live, M is not saved into the show (decided, D3; the key
+  table is keys-that-act-in-a-live-show). If ambient sound alone must be mutable, that is
   "Mute room sound", somewhere else. The phone gets a music volume slider beside it for the
   Full and Show roles.
-- Blackout and music: blackout goes on silencing the music, and says so once on the status
-  line ("Blackout: the music is silent too"). After blackout the music is back, on the
-  `ffplay` fallback as well. Blackout itself must never wait for the sound.
+- Blackout and music (decided, D3): Blackout darkens the wall and leaves the music playing;
+  Stop the show is what silences it. So blackout stops calling `set_muted`, and the `ffplay`
+  fallback has nothing to bring back. Blackout itself must never wait for the sound.
 - Adding songs: each file that failed is listed with its reason and a next step ("song.m4b:
   lumap cannot read this kind of file"; "ffprobe is missing: install ffmpeg, or reinstall
   lumap"), in a list that stays until closed, not one passing line about the first file.
@@ -64,8 +65,8 @@ key and the phone's route for mute (`crates/lumap-app/src/editor/ui_tests/show_t
 that loses its sound for the speakers.
 
 Split when taken (the to-do says to). In this order:
-1. Mute means the music too, on the key and the phone; blackout says it silences the music
-   and gives it back on the fallback.
+1. Mute means the music too, on the key and the phone; blackout leaves the music playing and
+   Stop the show silences it.
 2. Phone music volume.
 3. Failed adds listed with reasons; .aif and .m4b; a moved song found again with its tempo
    kept.
@@ -80,3 +81,7 @@ Split when taken (the to-do says to). In this order:
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D3 decided: Blackout darkens the wall and leaves the music playing; Stop the show silences it (this to-do owns that sentence; the-live-hand cites it). The UI bullet and split item 1 said blackout goes on silencing the music; changed. M mutes all sound live and is not saved (keys-that-act-in-a-live-show).
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C27: lost sound is told three ways: the-live-hand ('cues keep time on the clock, lights carry on'), music-mute-volume-and-songs-that-moved (lost speakers freeze the show up to 8 s, locked while live) and show-av-sync-osc-address ('decide whether it is meant to be changed live'). the-live-hand's sentence is the wanted behaviour.

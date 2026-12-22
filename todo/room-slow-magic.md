@@ -29,7 +29,7 @@ to-do list:
   change over seconds, never in a blink; never put the light *on* a moving hand; show at once what
   lumap knows at once (sound, a ring), and bring what the camera knows later.
 **Files:** `vision/room_fx/`, `vision/paint/mod.rs`; the library.
-**Needs:** `what-the-camera-should-see`; a scan.
+**Needs:** `what-the-camera-should-see` (done); a scan.
 **Risk and fallback:** No camera: each has a quiet version that wanders by itself.
 **Done when:** Each is judged on the wall with the pictures held 2 s late on purpose, and nothing
 on the wall looks like a mistake.
@@ -136,6 +136,6 @@ its own file under `crates/lumap-vision/src/room_fx/`.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

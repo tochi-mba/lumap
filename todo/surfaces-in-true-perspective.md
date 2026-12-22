@@ -73,8 +73,8 @@ How:
 Files: new `crates/lumap-vision/src/room_model/kind.rs`; ship `refine_polygon` and `refine_circle`
 from `features/shapes.rs`; `find/mod.rs` (as the fallback);
 `crates/lumap-session/src/outline_surface.rs` (`add_bounded` takes a frame).
-Needs: `one-solve-for-the-whole-room` and `cut-outs-sharp-as-the-projector`; the flat test; the
-plane's true shape for step `cut-outs-sharp-as-the-projector`. Gives `sizes-in-centimetres` and
+Needs: `one-solve-for-the-whole-room` and `cut-outs-sharp-as-the-projector` (done); the flat test; the
+plane's true shape for step `cut-outs-sharp-as-the-projector` (done). Gives `sizes-in-centimetres` and
 `margins-that-know-why` their frame.
 Risk and fallback: a wrong frame skews the picture though the light's edge is right. The test: the
 frame's right angles must fit the plane's 3D within 2 degrees; otherwise use today's box.
@@ -143,7 +143,7 @@ Sizes in cm go to `sizes-in-centimetres`.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-surfaces-in-true-perspective.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 

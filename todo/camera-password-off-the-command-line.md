@@ -56,3 +56,5 @@ Split when taken: 1. the time limit and the redirect rule; 2. remembered certifi
 ## Docs & ADRs to update
 
 - docs/rig/action-camera.md, where the password is explained.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit U1: this to-do owns the camera password on ffmpeg's command line; helpers-back-off-and-hide item 4 and ffmpeg-redirect-drops-the-camera-password point here.

@@ -8,7 +8,6 @@ files: [crates/lumap-render/src/shaders/post.wgsl, crates/lumap-core/src/project
 depends: [what-the-wall-gives-back]
 added: 2026-12-15
 ---
-
 The plan: The wall's own colour taken out.
 
 **What.** A slider, **Hide the wall's pattern**, that evens out paint, wood grain, posters and
@@ -81,6 +80,8 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-hide-the-walls-own-pattern.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D14 decided: linear light by default stays 'later' (linear-light-by-default), so this slider works with the 'Mix in linear light' switch as it is today.

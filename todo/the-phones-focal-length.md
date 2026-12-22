@@ -2,13 +2,12 @@
 id: the-phones-focal-length
 title: lumap learns the phone's lens from right angles and from a nudge
 status: open
-priority: 2
+priority: 1
 area: scan
 files: [crates/lumap-vision/src/stereo_pose.rs, crates/lumap-session/src/scan/room3d.rs]
 depends: []
 added: 2026-12-15
 ---
-
 The plan: The phone's focal length, and how it gets better for free.
 
 What: Start from what phones have, then improve it from right angles and from any two scans
@@ -34,7 +33,7 @@ How:
 6. Combine guess, angle and turn by their errors. Keep it with the camera (`lenses-remembered`).
 Files: new `crates/lumap-vision/src/calib/focal.rs`; `stereo_pose.rs` (`SameSpot` should carry the
 focal it could measure); `scan/room3d.rs`.
-Needs: `depth-for-every-reading`. Gives: focal to stages four and seven.
+Needs: `depth-for-every-reading` (done). Gives: focal to stages four and seven.
 Risk and fallback: steady-video crop or zoom changes the focal between apps: key it by camera and
 picture size, and compare every time. Nothing but the guess: say shapes are "about".
 Done when: two synthetic scans, camera turned 5 degrees and moved 1 % of the distance, give the
@@ -86,6 +85,8 @@ Size: one change (it is marked small).
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-the-phones-focal-length.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: raised to priority 1 (priority inversion): depth-from-one-scan is priority 1 and has this one in its depends.

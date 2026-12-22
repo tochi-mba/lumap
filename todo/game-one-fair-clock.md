@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/state/beat.rs, crates/lumap-session/src/state/e
 depends: [sound-delay-that-measures-itself]
 added: 2026-12-15
 ---
-
 The delay of the speaker comes from todo/sound-delay-that-measures-itself.md and
 todo/tool-one-ball.md: one setting for all three, never a second one.
 
@@ -24,7 +23,7 @@ The plan: One fair clock.
 **What:** a 20 second check, "tap with the sound, tap with the light", and from then on a press is
 judged against what you heard and saw, not against what the computer had sent.
 **Why the user would notice:** Beat Catch feels right through the Bluetooth speaker.
-**How:** build it on the `Sound delay` that `tool-one-ball` adds, not beside it.
+**How:** build it on the sound delay that `sound-delay-that-measures-itself` keeps in the preferences (`tool-one-ball` is its hand-set screen), not beside it.
 - Eight taps with clicks and no light, then eight with light and no clicks. The middle value of
   each. The **difference** between them is how late the sound is against the picture; a person's
   own habit of tapping early cancels out.
@@ -36,7 +35,7 @@ judged against what you heard and saw, not against what the computer had sent.
 - The same speed for stick, touchpad and phone; a tie is a tie.
 **Files:** `state/editor_ops.rs`, `arcade/{beat,cool,table,types}.rs`, `state/game_input.rs`, the
 settings.
-**Needs:** `tool-one-ball`.
+**Needs:** `sound-delay-that-measures-itself`.
 **Risk and fallback:** somebody taps at random: if the taps spread more than 80 ms, keep the old
 value and say so.
 **Done when:** a bot that presses exactly on the heard beat with a 220 ms speaker scores full
@@ -77,6 +76,8 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-game-one-fair-clock.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C16: Needs line and the How sentence now name sound-delay-that-measures-itself, which owns the setting and was already in depends.

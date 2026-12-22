@@ -1,6 +1,6 @@
 ---
 id: spoken-yes-answers-only-a-spoken-ask
-title: Decide whether a spoken yes answers only an ask raised by voice or in lumap
+title: A spoken yes answers only an ask raised by voice or in lumap
 status: open
 priority: 2
 area: companion
@@ -8,7 +8,7 @@ files: [crates/lumap-session/src/state/companion_rights.rs]
 depends: []
 added: 2026-12-21
 ---
-Owner's decision. Today a spoken yes can answer any waiting companion question, including one raised by a guest phone or an outside AI. Decide whether it should only answer a question the owner raised by voice or in lumap, then make may_say_yes say so. Split from companion-approve-route-attributed, whose route half is done.
+Owner's decision. Today a spoken yes can answer any waiting companion question, including one raised by a guest phone or an outside AI. Decided (from D12: a program is not a person and cannot say yes for the owner, so it cannot borrow a yes heard in the room either): a spoken yes answers only a question the owner raised by voice or in lumap; one raised by a guest phone or an outside AI needs Yes pressed in lumap or on the owner's phone. Make may_say_yes say so. Split from companion-approve-route-attributed, whose route half is done.
 
 Where it lives (checked 2026-12-22): the rule is `may_say_yes(asker)` in
 crates/lumap-core/src/companion/rights.rs (it allows `CompanionAsker::Owner`, `Phone` and `Voice`).
@@ -43,3 +43,5 @@ not work.
 ## Docs & ADRs to update
 
 - docs/adr/0007-companion-rights-and-undo-tonight.md, docs/developers/companion.md.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: decided by the lead as what follows from D12 (the safer answer; the owner can overturn it): a spoken yes answers only an ask raised by voice or in lumap. Title changed from 'Decide whether'.

@@ -25,7 +25,7 @@ from `map_views::aux_only_hatch_boxes` grown to "which cameras", 16 x 9 boxes, w
 scan.
 **Files:** `panels/steps/map_views.rs`, `room_canvas.rs`, `panels/steps/camera_slots.rs`, new
 `panels/steps/who_sees.rs`.
-**Needs:** `every-camera-earns-its-say` for the words; `one-room-many-eyes` for people. The
+**Needs:** `every-camera-earns-its-say` (not on the list: done or renamed) for the words; `one-room-many-eyes` for people. The
 coverage half needs neither and can be built now.
 **Risk and fallback:** Busy with three cameras: point at one camera's name to see only its part.
 **Done when:** UI tests read "Left third: no camera sees this" and "Person 1, seen by the webcam";
@@ -118,6 +118,6 @@ Split when taken:
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

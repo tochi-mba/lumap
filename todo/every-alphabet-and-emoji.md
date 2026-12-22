@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-sources/src/status/canvas.rs]
-depends: []
+depends: [widgets-drawn-for-the-wall]
 added: 2026-12-22
 ---
 Letters the built-in font lacks print as boxes. System font fallback and proper shaping; needs a dependency and licence check. Exact numbers, file:line and pictures: library-audit-widgets-2026-12-21.md in the session notes (audit: 2 out of 5; still pictures seen, the UI only read). Wait for widgets-drawn-for-the-wall.
@@ -46,3 +46,5 @@ Size: one change once the dependency is chosen; waits for `widgets-drawn-for-the
 ## Docs & ADRs to update
 
 docs/design/widgets.md.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 3: the body says it needs widgets-drawn-for-the-wall; added to depends.

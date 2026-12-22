@@ -40,3 +40,5 @@ Signing the installer needs the owner's yes and money: its own task, as the text
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: owner's standing rule 2026-12-22: nothing may cost money, so there is no paid code-signing certificate; this page explaining 'More info, Run anyway' is the answer. Its dead-button check belongs to docs-dead-labels-and-the-list-that-excuses-them (audit U5): cite it, do not build a second check.

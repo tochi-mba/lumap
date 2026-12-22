@@ -2,13 +2,12 @@
 id: creatures-one-mind-roads-and-cover
 title: A creature is in one place at a time, walks the room's real edges and hides behind real things
 status: open
-priority: 2
+priority: 1
 area: library
 files: [crates/lumap-session/src/room.rs, crates/lumap-session/src/room/whole.rs, crates/lumap-vision/src/room_fields/anchors.rs, crates/lumap-vision/src/trace.rs, crates/lumap-core/src/pet.rs]
 depends: []
 added: 2026-12-15
 ---
-
 Groundwork for every new creature. A room effect runs one thread per projector, and
 crates/lumap-session/src/room/whole.rs copies it onto every scanned projector, so a creature made
 as a room effect would live on all of them at once.
@@ -98,6 +97,8 @@ outlines and the pool of light; 4. the lamp pin and *Locate again*.
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-creatures-one-mind-roads-and-cover.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: raised to priority 1 (audit section 3, priority inversion): a to-do of that priority has this one in its depends.

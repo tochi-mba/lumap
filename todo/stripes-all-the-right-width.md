@@ -24,7 +24,7 @@ then the parabola. Wrong places show as a low best score or a close second. Star
 `one-second-pass`, for glow and unread cells, where plain Gray has failed anyway. Make it the
 first pass only if the bench *and* three saved sets of photos show it better.
 Files: new `crates/lumap-vision/src/even_code.rs`; `graycode.rs` (choice of code), `session.rs`.
-Needs: `read-the-greys` and `hold-the-picture-still`. Gives cleaner readings in hollows and on
+Needs: `read-the-greys` (done) and `hold-the-picture-still`. Gives cleaner readings in hollows and on
 soft cameras.
 Risk and fallback: it has **no rough reading to fall back on**: where a place cannot see 16 px
 stripes, plain Gray still gives 64 px and this gives nothing. A cell whose best score is under 0.8
@@ -72,6 +72,6 @@ Making it the first pass is a second change, after the three saved sets of photo
   - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
 - Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

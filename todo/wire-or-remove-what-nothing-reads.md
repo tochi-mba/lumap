@@ -27,9 +27,10 @@ is a broken promise on screen.
   error and no warning (the value is ignored). Say each removal in CHANGELOG under Removed, in
   the person's words ("The Gyro sensitivity slider is gone: it never did anything").
 - Never leave a control greyed with no reason as a half-way.
-- The Kinect / depth bridge and the installer's Python runtime are the owner's call: removing
-  them takes a feature off the list of what lumap says it can do (docs/platforms.json,
-  docs/reference/requirements.md).
+- Decided (D14): the Kinect / depth bridge is kept, hidden and said as 'not yet'
+  (kinect-decide-wire-or-say-not-yet owns it: do not remove it here); the unused Python runtime
+  and lumap_assistant leave the installer. Take them off the list of what lumap says it ships
+  (docs/platforms.json, docs/reference/requirements.md, NOTICE.md).
 For code with no control (test doubles in the release, old copies, the `studio` feature): No UI:
 nothing a person sees changes; the installer gets smaller.
 
@@ -47,8 +48,10 @@ Split when taken (each one change):
    test doubles and synthetic rooms in the release, the `studio` feature).
 4. Old copies beside their replacements.
 5. The xtask gate.
-The owner decides 2's depth bridge and 3's Python runtime first.
+Decided (D14): 2 keeps the depth bridge; 3 removes the Python runtime. `caught_shadow` stays too: room-caught-shadow-hold-still-ring and room-keep-your-shadow build on it.
 
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D14 decided: the Python runtime and lumap_assistant leave the installer; the Kinect code is kept and belongs to kinect-decide-wire-or-say-not-yet. Audit section 4: caught_shadow is not to be removed, two room to-dos build on it.
