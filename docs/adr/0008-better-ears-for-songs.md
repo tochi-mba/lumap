@@ -40,7 +40,21 @@ and a confidence (`HeardDetail { per_bar, sure }`); production called `listen`, 
    are loudness windows, so the room's ear goes on guessing from the level instead of pulsing on a
    made-up beat.
 
+5. **The parts of a song are kept the same way** (2026-12-22, `the-parts-of-a-song`): `parts`
+   (`crates/lumap-core/src/song_parts.rs`: from, to, group, kind, sure) and `loudness` (decibels
+   under full scale, to tell a gentle song from the loud ones of the evening). Both are optional and
+   skipped when empty, and are hashed only when kept. Parts are in seconds, not bars, so an edit of
+   the tempo carries them over untouched and the show maker takes the bar nearest to each; a cut
+   dragged by hand (`the-song-strip`) only changes `to` of one part and `from` of the next. They are
+   found by `crates/lumap-sources/src/audio/parts.rs` on the thread that listens. The show maker
+   (`autoshow/parts.rs`) changes scene at the parts when there are some, else as before.
+
 ## Alternatives Considered
+
+- **A novelty curve for the parts** (a checkerboard kernel along the self-similarity matrix, Foote
+  2000). It looks at one cut at a time, needs a threshold for each song and turns a slow rise into
+  noise. Cutting the whole song at once by dynamic programming (as in Marmoret, Cohen and Bimbot 2023)
+  costs as little on a few hundred bars and has the lengths of parts in its price.
 
 - **A schema bump with required fields.** Rejected: nothing needs them to be present, and an older
   file must keep its made show.

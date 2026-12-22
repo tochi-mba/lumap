@@ -271,6 +271,7 @@ fn kept() -> SongBeat {
         beats: (0..8).map(|i| f64::from(i) * 0.5).collect(),
         per_bar: 4,
         sure: Some(0.8),
+        ..SongBeat::default()
     }
 }
 
@@ -284,6 +285,7 @@ fn drifting() -> SongBeat {
         beats: vec![0.0, 0.5, 1.0, 1.5, 2.0, 2.52, 3.04, 3.56, 4.08],
         per_bar: 4,
         sure: Some(0.7),
+        ..SongBeat::default()
     }
 }
 
@@ -519,4 +521,79 @@ fn bar_starts_here_takes_whole_bars_off_at_once() {
     // 3.97 s before the bar at 10: thirty-nine bars off, then -0.07 is nearer the one before.
     let down = small.bar_starts_at(6.03);
     assert!(near(down.bars[2], 0.23), "{:?}", down.bars);
+}
+
+fn with_parts() -> SongBeat {
+    use crate::song_parts::PartKind;
+    let part = |from: f64, to: f64, group: u16, kind: PartKind| SongPart {
+        from,
+        to,
+        group,
+        kind,
+        sure: 0.9,
+    };
+    SongBeat {
+        loudness: Some(-9.5),
+        parts: vec![
+            part(0.0, 2.0, 0, PartKind::Start),
+            part(2.0, 4.0, 1, PartKind::Big),
+        ],
+        ..kept()
+    }
+}
+
+#[test]
+fn the_parts_are_kept_and_an_older_file_opens_without_them() {
+    let text = toml::to_string(&with_parts()).unwrap();
+    assert!(text.contains("kind = \"big\"") && text.contains("loudness = -9.5"));
+    assert_eq!(toml::from_str::<SongBeat>(&text).unwrap(), with_parts());
+    // A song saved before lumap kept its parts has none, and is written as it was.
+    let old = toml::to_string(&kept()).unwrap();
+    assert!(!old.contains("parts") && !old.contains("loudness"));
+    let read: SongBeat = toml::from_str(&old).unwrap();
+    assert!(read.parts.is_empty() && read.loudness.is_none());
+}
+
+#[test]
+fn a_tempo_put_right_by_hand_leaves_the_parts_where_they_are() {
+    let song = with_parts();
+    for changed in [
+        song.scaled(2.0),
+        song.scaled(0.5),
+        song.at_bpm(60.0),
+        song.shift_bars(1),
+        song.with_metre(3),
+    ] {
+        assert_ne!(changed.bars, song.bars);
+        assert_eq!(changed.parts, song.parts);
+        assert_eq!(changed.loudness, song.loudness);
+    }
+}
+
+#[test]
+fn the_parts_go_to_the_score_and_changing_them_makes_the_show_out_of_date() {
+    let st = two_songs();
+    let mut bm = Beatmap::default();
+    let path = st.tracks[0].path.clone();
+    let plain = SongBeat {
+        path: path.clone(),
+        ..kept()
+    };
+    bm.set(plain);
+    let before = bm.fingerprint(&st);
+    assert!(bm.score(&st).songs[0].parts.is_empty());
+    let mut song = SongBeat {
+        path,
+        ..with_parts()
+    };
+    bm.set(song.clone());
+    let heard = bm.fingerprint(&st);
+    assert_ne!(before, heard);
+    let on = &bm.score(&st).songs[0];
+    assert_eq!((on.parts.len(), on.loudness), (2, Some(-9.5)));
+    assert_eq!(on.parts[1].from, on.start + 2.0);
+    song.parts[1].from = 1.5;
+    song.parts[0].to = 1.5;
+    bm.set(song);
+    assert_ne!(heard, bm.fingerprint(&st), "a cut was moved");
 }

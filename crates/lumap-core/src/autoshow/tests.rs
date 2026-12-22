@@ -24,6 +24,7 @@ fn song(start: f64, bpm: f64, bars: usize) -> Song {
         bars: times,
         energy,
         per_bar: 0,
+        ..Song::default()
     }
 }
 
@@ -272,6 +273,7 @@ fn songs_without_bars_or_with_odd_numbers_still_make_a_show() {
                 bars: Vec::new(),
                 energy: Vec::new(),
                 per_bar: 0,
+                ..Song::default()
             },
             Song {
                 start: 50.0,
@@ -280,6 +282,7 @@ fn songs_without_bars_or_with_odd_numbers_still_make_a_show() {
                 bars: (0..24).map(|i| 50.5 + f64::from(i) * 2.4).collect(),
                 energy: vec![f64::NAN; 3],
                 per_bar: 0,
+                ..Song::default()
             },
         ],
     };
@@ -305,6 +308,7 @@ fn an_evenly_loud_song_is_all_middle_and_islands_are_smoothed() {
         bars: (0..32).map(|i| f64::from(i) * 2.4).collect(),
         energy: vec![0.9; 32],
         per_bar: 0,
+        ..Song::default()
     };
     assert!(tiers(&flat).iter().all(|t| *t == Tier::Mid));
     let mut wavering = flat.clone();
@@ -519,6 +523,7 @@ fn beatless_songs_change_scenes_by_loudness_and_drops_and_waltz_stay_aligned() {
             })
             .collect(),
         per_bar: 0,
+        ..Song::default()
     };
     let made = build(
         &mut p,
@@ -550,6 +555,7 @@ fn beatless_songs_change_scenes_by_loudness_and_drops_and_waltz_stay_aligned() {
             })
             .collect(),
         per_bar: 0,
+        ..Song::default()
     };
     assert_eq!(waltz.beats_per_bar(), 3.0);
     assert!((waltz.local_bpm(4) - 120.0).abs() < 1e-6);
@@ -572,6 +578,7 @@ fn a_kept_metre_counts_the_bar_and_a_waltz_comes_in_over_three_beats() {
         bars: vec![0.0, 2.0, 4.0],
         energy: vec![0.5; 3],
         per_bar: 3,
+        ..Song::default()
     };
     assert_eq!(spaced_in_four.beats_per_bar(), 3.0, "the metre heard wins");
     let odd = Song {
@@ -598,6 +605,7 @@ fn a_kept_metre_counts_the_bar_and_a_waltz_comes_in_over_three_beats() {
         bars: (0..16).map(|i| 24.9 + f64::from(i) * 1.5).collect(),
         energy: vec![0.5; 16],
         per_bar: 3,
+        ..Song::default()
     };
     let score = Score {
         songs: vec![song(0.0, 120.0, 12), waltz],

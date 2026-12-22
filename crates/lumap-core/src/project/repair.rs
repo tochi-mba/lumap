@@ -414,6 +414,13 @@ fn repair_song(song: &mut crate::beatmap::SongBeat, said: &mut Said) {
             *e = 0.0;
         }
     }
+    if !crate::song_parts::plausible(&song.parts) {
+        said.0.push(format!(
+            "The parts of {path} were not in order in the file: they are left out (listen again)."
+        ));
+        song.parts.clear();
+    }
+    song.loudness = song.loudness.filter(|l| l.is_finite());
 }
 
 #[cfg(test)]

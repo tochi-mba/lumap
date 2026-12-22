@@ -575,3 +575,27 @@ fn a_made_cue_past_999_is_still_made_and_keeps_its_name() {
     let (p, _) = Project::from_toml_repaired(&text).unwrap();
     assert!(p.cues.iter().any(|c| c.id == "my-show-12-start"));
 }
+
+#[test]
+fn damaged_parts_of_a_song_are_left_out_and_good_ones_stay() {
+    let song = |parts: &str| {
+        format!(
+            "schema_version = 2\nname = \"parts\"\n\n[[beatmap.songs]]\npath = \"song.mp3\"\n\
+             bpm = 120.0\nbars = [0.0, 2.0]\nenergy = [0.5, 0.5]\nloudness = nan\n{parts}"
+        )
+    };
+    let part = |from: &str, to: &str| {
+        format!("[[beatmap.songs.parts]]\nfrom = {from}\nto = {to}\nkind = \"big\"\n")
+    };
+    let good = song(&(part("0.0", "2.0") + &part("2.0", "4.0")));
+    let (p, said) = Project::from_toml_repaired(&good).unwrap();
+    assert_eq!(p.beatmap.songs[0].parts.len(), 2);
+    assert_eq!(p.beatmap.songs[0].loudness, None);
+    assert!(said.is_empty(), "{said:?}");
+    let bad = song(&(part("0.0", "2.0") + &part("nan", "4.0")));
+    let (p, said) = Project::from_toml_repaired(&bad).unwrap();
+    assert!(p.beatmap.songs[0].parts.is_empty());
+    assert_eq!(p.beatmap.songs[0].bars, vec![0.0, 2.0], "the rest stays");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("parts of song.mp3"), "{said:?}");
+}

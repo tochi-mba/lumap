@@ -8,6 +8,7 @@ pub mod feed;
 pub mod listen;
 pub mod live_ear;
 pub mod mixer;
+mod parts;
 pub mod player;
 pub mod player_check;
 pub mod sink;
@@ -252,8 +253,8 @@ fn read_samples(out: &mut impl Read) -> std::io::Result<Vec<f32>> {
 pub trait Ear: Send + Sync {
     /// How long the song is and what it is called.
     fn probe(&self, path: &Path) -> Result<SongInfo, SourceError>;
-    /// Its tempo, beats, bars and how loud each bar is, how many beats make its bar and how
-    /// sure listening was.
+    /// Its tempo, beats, bars and how loud each bar is, how many beats make its bar, how sure
+    /// listening was, and the parts of the song.
     fn hear_detail(&self, path: &Path) -> Result<listen::HeardDetail, SourceError>;
 
     /// Its tempo, beats, bars and how loud each bar is.
@@ -332,6 +333,7 @@ impl Ear for FakeEar {
             },
             per_bar: 4,
             sure: 1.0,
+            ..listen::HeardDetail::default()
         })
     }
 }
@@ -557,7 +559,7 @@ mod tests {
     /// Listens to a real song and prints what it hears: `LUMAP_LISTEN_SONG=<file> cargo test
     /// -p lumap-sources -- --ignored listen_to_a_song --nocapture`. The tempo, the metre, how
     /// sure it was, where the first bars fall and how the tempo moves through the song, then
-    /// the loudness of every four bars. With `LUMAP_LISTEN_DUMP` naming a file, every beat,
+    /// the loudness of every four bars and the parts. With `LUMAP_LISTEN_DUMP` naming a file, every beat,
     /// bar and bar's loudness is written there too. (A learned beat model, when lumap has one,
     /// prints its answer beside this one.)
     #[test]
@@ -616,6 +618,16 @@ mod tests {
                 heard.bars[group * 4],
                 level,
                 "#".repeat((level * 40.0) as usize)
+            );
+        }
+        for part in &detail.parts {
+            eprintln!(
+                "  part {:>6.1} s to {:>6.1} s  group {}  {} (sure {:.2})",
+                part.from,
+                part.to,
+                part.group,
+                part.kind.label(),
+                part.sure
             );
         }
         // For content made to the song outside lumap: every beat, bar and bar's loudness.

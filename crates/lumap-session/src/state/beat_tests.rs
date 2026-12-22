@@ -6,10 +6,15 @@ use super::super::jukebox::Jukebox;
 use super::super::showmaker::ShowMaker;
 use super::*;
 use lumap_core::autoshow;
+use lumap_core::cues::start_times;
 use lumap_core::project::demo_project;
+use lumap_core::song_parts::{PartKind, SongPart};
 use lumap_core::soundtrack::Track;
+use lumap_sources::audio::listen::HeardDetail;
 use lumap_sources::audio::player::FakeOut;
-use lumap_sources::audio::FakeEar;
+use lumap_sources::audio::{Ear, FakeEar, SongInfo};
+use lumap_sources::SourceError;
+use std::path::Path;
 use std::time::Duration;
 
 /// The demo with one minute-long song, a fake player and a fake ear (120 BPM, a bar every two
@@ -225,4 +230,69 @@ fn one_song_is_listened_to_again_and_the_others_kept() {
     assert!(e.has_made_show());
     e.show_mode = true;
     assert!(!e.listen_to_song(0, 120.0), "locked live");
+}
+
+/// The fake ear's song, whose big part (from 16 s) comes back after a break.
+struct PartsEar;
+
+impl Ear for PartsEar {
+    fn probe(&self, path: &Path) -> Result<SongInfo, SourceError> {
+        FakeEar::default().probe(path)
+    }
+
+    fn hear_detail(&self, path: &Path) -> Result<HeardDetail, SourceError> {
+        let part = |from: f64, to: f64, group: u16, kind: PartKind| SongPart {
+            from,
+            to,
+            group,
+            kind,
+            sure: 1.0,
+        };
+        Ok(HeardDetail {
+            parts: vec![
+                part(0.0, 16.0, 0, PartKind::Start),
+                part(16.0, 32.0, 1, PartKind::Big),
+                part(32.0, 40.0, 2, PartKind::Break),
+                part(40.0, 60.0, 1, PartKind::Big),
+            ],
+            ..FakeEar::default().hear_detail(path)?
+        })
+    }
+}
+
+#[test]
+fn a_song_with_parts_changes_the_wall_where_they_do_and_brings_the_big_scene_back() {
+    let mut e = editor();
+    e.maker = ShowMaker::new(Arc::new(PartsEar));
+    e.make_show(60.0);
+    settle(&mut e);
+    let scenes = |e: &Editor| -> Vec<(f64, String)> {
+        e.project
+            .cues
+            .iter()
+            .zip(start_times(&e.project.cues))
+            .filter(|(c, _)| !c.is_hit() && c.name != "Dark")
+            .map(|(c, t)| (t.round(), c.name.clone()))
+            .collect()
+    };
+    let made = scenes(&e);
+    let at: Vec<f64> = made.iter().map(|s| s.0).collect();
+    assert_eq!(at, vec![0.0, 16.0, 32.0, 40.0], "{made:?}");
+    assert_eq!(made[1].1, made[3].1, "the big part looks as it did");
+    assert_ne!(made[1].1, made[2].1);
+    // Kept with the show: made again without listening, and a tempo put right leaves them.
+    assert_eq!(e.song_beat(0).unwrap().parts.len(), 4);
+    e.make_show(60.0);
+    assert!(!e.maker.busy());
+    assert_eq!(scenes(&e), made);
+    assert!(e.scale_bpm(0, 0.5));
+    assert_eq!(e.song_beat(0).unwrap().parts.len(), 4);
+    // Listening to another song again keeps what is known of this one.
+    let mut second = e.project.soundtrack.tracks[0].clone();
+    second.path = "two.flac".into();
+    e.project.soundtrack.tracks.push(second);
+    assert!(e.listen_to_song(1, 120.0));
+    settle(&mut e);
+    assert_eq!(e.song_beat(0).unwrap().parts.len(), 4);
+    assert_eq!(e.song_beat(1).unwrap().parts.len(), 4);
 }

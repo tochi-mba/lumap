@@ -22,15 +22,28 @@ With songs in the Music card the show is a choreography. lumap listens to each s
 beats: four in most songs, three in a waltz) and how loud each stretch is. It follows a song that
 speeds up or slows down, and fast drum music is not halved. It listens to the first two hours of
 a song, so a very long mix takes no more of the computer's memory than that; past two hours the
-song plays on without beats found. Scenes change on the first beat of a
-phrase;
-quiet passages get slow fades and calm looks (stars, aurora, rain, candlelight), loud ones get
-fast cuts, busy looks and a hit of light on every bar; looks with a pulse (the disco floor, the
-edge chase) keep the song's own beat: the floor changes on the kick, after a GO, a scrub and a
-pause too. Any look with a pulse does when *Keep the song's beat* is ticked in its settings.
+song plays on without beats found.
+
+lumap also finds the **parts** of a song: where it starts quietly, where it rises, its big part,
+where the drums stop, and that the big part comes back. The wall changes when the song does, and
+only then: every part opens with a scene of its own on the first beat of a bar, and a part that
+comes back brings its scene back. Quiet parts get slow fades and calm looks (stars, aurora, rain,
+candlelight), the big part gets a fast cut, a busy look and a hit of light on every bar, and a
+rise gathers hits before it. In a part of over a minute another look comes in slowly, so the wall
+is not one picture for a whole song; a song that never changes is one such part, with no hits. In a
+night of loud songs a gentle one stays gentle, its big part too.
+
+Looks with a pulse (the disco floor, the edge chase) keep the song's own beat: the floor changes on
+the kick, after a GO, a scrub and a pause too. Any look with a pulse does when *Keep the song's
+beat* is ticked in its settings.
+
 A song with no clear beat (a drone, a slow piano piece, a speech) is not given one: the Beat &
 energy card says *No clear beat: scenes change by loudness*, and the show changes scene as the
 music swells and falls, with no hits.
+
+A show made with an older lumap plays as it did. Its songs were heard before lumap knew parts:
+press *Listen again* to give it scenes that follow them.
+
 *As long as the music* ends the show with the last song;
 untick it for a length in minutes and the music fades out there. Without songs the show has the
 same shape: it starts quietly, builds in waves and comes down again.
