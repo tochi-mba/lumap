@@ -98,11 +98,11 @@ fn a_scan_without_errors_falls_back_to_today_s_band() {
 }
 
 /// One drawn room for the bench: what the decoder read and what is true.
-struct Room {
-    scan: Scan,
+pub(super) struct Room {
+    pub(super) scan: Scan,
     cw: u32,
     /// The true projector coordinate at each camera pixel.
-    truth: Vec<[f64; 2]>,
+    pub(super) truth: Vec<[f64; 2]>,
     /// Camera pixels in the room's dark patch.
     dark: Vec<bool>,
 }
@@ -129,7 +129,7 @@ struct Look {
 /// be read there, so it holds the band and edge readings the twelve rooms hardly make (19 in
 /// all), without which "nearly all lie within their spread" tests nothing. (A whole wall
 /// blurred by 5 px left no bands, and by 8 px too few fitted readings to judge.)
-const ROOMS: usize = 13;
+pub(super) const ROOMS: usize = 13;
 
 fn look(k: usize) -> Look {
     if k == 12 {
@@ -161,7 +161,7 @@ fn look(k: usize) -> Look {
 /// blurred by one of six blurs (0.8 to 3 px, most between the decoder's levels), with one of
 /// three noises (0.5, 1 and 2 levels a photo) and swings (60, 30 and 15 levels), exposure 1 %
 /// off from photo to photo, and in odd rooms a patch a quarter as bright. Fixed seeds.
-fn room(k: usize) -> Room {
+pub(super) fn room(k: usize) -> Room {
     let (pw, ph) = (256u32, 128u32);
     let Look {
         sx,

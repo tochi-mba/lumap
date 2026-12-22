@@ -35,6 +35,7 @@
 //! ([`ReadingError::from_band`]), exactly today's error.
 
 use crate::correspondence::Correspondence;
+use crate::homography::{Limit, PairTrust};
 use crate::Rgba;
 
 /// A reading off by more than this many sigmas (and [`WRONG_PX`]) counts as wrong.
@@ -168,6 +169,63 @@ pub fn error_at(layer: &Rgba, corr: &Correspondence, i: usize) -> Option<Reading
     Some(kept.unwrap_or_else(|| ReadingError::from_band(corr.band(i))))
 }
 
+/// What a plane fitted to a real scan misses every reading by, however well it was read
+/// (projector pixels): the phone's picture slides by about half a camera pixel between photos
+/// (measured on two saved scans, `docs/plans/one-scan.md`), a camera pixel is about a projector
+/// pixel, and neighbours share the slide, so it is in no reading's own error. Without it a
+/// reading good to 0.01 px would count ten thousand times one good to 1 px. Take it down once
+/// the slide is taken out of the photos.
+const PLANE_PX: f64 = 0.5;
+
+/// How far a plane fit may trust camera pixel `i` of `corr`: by its own error in `layer`, each
+/// axis by itself, or by its band where the layer holds none. `base` is how far any reading may
+/// sit off the plane, projector pixels. `None` without a reading.
+///
+/// By its own error a reading weighs `right / (sigma^2 + PLANE_PX^2)`, and may miss by as far
+/// as nearly every reading of its kind does: 3 sigmas for a fitted one, half its band and 2 px
+/// for the rest (the band's own rule, [`Correspondence::band_tolerance`], in sigmas). So a
+/// reading on a wide stripe's edge is no longer allowed to miss by half that stripe.
+#[must_use]
+pub fn trust_at(
+    layer: Option<&Rgba>,
+    corr: &Correspondence,
+    i: usize,
+    base: f64,
+) -> Option<PairTrust> {
+    let band = corr.band(i);
+    let by_band = || {
+        let limit = if band > 0 {
+            base.max(Correspondence::band_tolerance(band))
+        } else {
+            base
+        };
+        PairTrust::round(Correspondence::band_weight(band), limit)
+    };
+    let e = match layer {
+        Some(layer) => error_at(layer, corr, i)?,
+        None => {
+            return corr
+                .proj
+                .get(i)?
+                .iter()
+                .all(|v| v.is_finite())
+                .then(by_band)
+        }
+    };
+    if e.kind() == KIND_OLD {
+        return Some(by_band());
+    }
+    let right = 1.0 - e.wrong.clamp(0.0, 1.0);
+    let reach = |s: f64| match e.kind() {
+        KIND_FIT => 3.0 * s,
+        _ => 3f64.sqrt() * s + 2.0,
+    };
+    Some(PairTrust {
+        weight: e.sigma.map(|s| right / (s * s + PLANE_PX * PLANE_PX)),
+        limit: Limit::Axes(e.sigma.map(|s| base.max(reach(s)))),
+    })
+}
+
 /// `layer` with every pixel whose reading differs between `before` and `after` forgotten (its
 /// error falls back to the band): a reading a filter replaced or a close-up put in is not the
 /// one the error was measured for. An empty or misfitting layer is returned as it is.
@@ -188,3 +246,6 @@ pub fn forget_moved(layer: &Rgba, before: &[[f32; 2]], after: &[[f32; 2]]) -> Rg
 #[cfg(test)]
 #[path = "reading_error_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "reading_trust_tests.rs"]
+mod trust_tests;

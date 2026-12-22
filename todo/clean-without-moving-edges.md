@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/correspondence.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/multicam.rs]
-depends: [honest-error-on-every-reading]
+depends: []
 added: 2026-12-15
 ---
 
@@ -20,7 +20,7 @@ sigma. Never write a neighbour's value into it. Averaging, where a later step wa
 inside one face only. Same rule in `multicam.rs`, which calls the same filter.
 Files: `correspondence.rs` (`median_filter` becomes `drop_unsupported`), `scan/data.rs`,
 `scan/multicam.rs`.
-Needs: `honest-error-on-every-reading`; better with stage four's rule. Gives clean steps to
+Needs: `honest-error-on-every-reading` (done); better with stage four's rule. Gives clean steps to
 `a-step-is-placed-by-its-shares` and stage five.
 Risk and fallback: more lone misreads get through: `invert`'s block vote still stands, and the
 bench counts them.
