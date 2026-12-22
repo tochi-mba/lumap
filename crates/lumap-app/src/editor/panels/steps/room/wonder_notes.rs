@@ -14,18 +14,22 @@ pub(super) fn controllers(effect: RoomEffect) -> Option<&'static str> {
             "Each controller is measured to the nearest edge. A trigger starts a new drawing."
         }
         RoomEffect::LaserSweep => {
-            "Each controller holds a laser line of its own. A trigger starts a new sweep."
+            "Each controller holds a laser line of its own. A trigger sends two sheets across."
         }
         RoomEffect::Frost => {
             "Each controller keeps a patch of wall warm. A trigger freezes the room."
         }
-        RoomEffect::WindowLight => "A controller's trigger moves the sun on.",
-        RoomEffect::Lanterns => {
-            "Lanterns lean toward the controllers near them. A trigger sets them swinging."
+        RoomEffect::WindowLight => {
+            "Dust glitters round each controller. A trigger sends somebody past the window."
         }
-        RoomEffect::Peekaboo => "The eyes watch the controllers. A trigger brings them all out.",
+        RoomEffect::Lanterns => {
+            "Lanterns lean toward the controllers near them. A trigger brings a gust of wind."
+        }
+        RoomEffect::Peekaboo => {
+            "They watch the controllers and duck from one held close. A trigger brings them all out."
+        }
         RoomEffect::Cobwebs => {
-            "Each controller lights the webs near it. A trigger drops the spider."
+            "Each controller lights the webs near it and scares the spiders. A trigger drops one."
         }
         RoomEffect::BlackHole => {
             "Each controller has a black hole of its own, up to four. Its trigger makes it swell."
@@ -35,6 +39,14 @@ pub(super) fn controllers(effect: RoomEffect) -> Option<&'static str> {
         }
         _ => return None,
     })
+}
+
+/// What `effect` says before anyone turns it on in front of people who react to flashing light.
+pub(super) fn flashing(effect: RoomEffect) -> Option<&'static str> {
+    (effect == RoomEffect::Thunderstorm).then_some(
+        "Flashing light: the whole wall flashes, never more than twice in a second. \
+         Do not use it with anyone who is sensitive to flashing light.",
+    )
 }
 
 /// What a wonder with no scan says: what to expect until there is one.
@@ -60,7 +72,7 @@ pub(super) fn missing(effect: RoomEffect, scan: &ScanData) -> Option<&'static st
             Some("The scan found no corner or shelf to spin a web in. A new scan may find one.")
         }
         RoomEffect::Peekaboo if !shelf && !has(&[FeatureKind::Upright]) => {
-            Some("The scan found few places to hide, so few eyes will show. A new scan may help.")
+            Some("The scan found few places to hide, so few creatures will show. A new scan may help.")
         }
         RoomEffect::WindowLight if flat => {
             Some("This scan has no depth, so only the shelves throw a shadow.")
@@ -93,6 +105,10 @@ mod tests {
             assert!(missing(*e, &bare).is_some(), "{e:?}");
             assert!(no_scan(*e, "left").is_some_and(|w| w.starts_with("left")));
         }
+        // Only the storm flashes the whole wall, and it says so.
+        let warned = RoomEffect::ALL.iter().filter(|e| flashing(**e).is_some());
+        assert_eq!(warned.count(), 1);
+        assert!(flashing(RoomEffect::Thunderstorm).is_some());
         // The effects before them keep the words they have.
         assert!(controllers(RoomEffect::Kintsugi).is_none());
         assert!(missing(RoomEffect::Snow, &bare).is_none());

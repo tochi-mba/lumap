@@ -152,6 +152,9 @@ pub(super) fn controls(
             .small(),
         );
     }
+    if let Some(warning) = super::wonder_notes::flashing(effect) {
+        ui.label(RichText::new(warning).small());
+    }
     if let Some(words) = super::wonder_notes::controllers(effect) {
         ui.label(RichText::new(words).weak().small());
         if effect.uses_controller() {

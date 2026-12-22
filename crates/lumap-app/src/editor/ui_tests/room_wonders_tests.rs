@@ -67,7 +67,7 @@ fn the_effect_list_changes_a_tide_to_lanterns_and_a_setting_sticks() {
     ));
     assert!(words(
         &h,
-        "Lanterns lean toward the controllers near them. A trigger sets them swinging."
+        "Lanterns lean toward the controllers near them. A trigger brings a gust of wind."
     ));
     assert!(now(&h).1.respect_clutter);
     click(&mut h, "Respect keep-dark clutter");
