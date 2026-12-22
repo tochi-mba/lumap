@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  RELEASE_API, RELEASES_PAGE, SUPPORTED, detectPlatform, applyPlatform, findInstaller, formatSize,
+  RELEASE_API, RELEASES_PAGE, SUPPORTED, detectPlatform, isHandheld, applyPlatform, findInstaller, formatSize,
   describeRelease, fetchRelease, decorateDownload, wireMenu, wireCopyButtons,
   start,
 } from '../../site/app.js';
@@ -68,6 +68,37 @@ test('elsewhere the button says so, leads to the releases page and the note appe
     assert.ok(doc.byId.unsupported.classes.has('shown'));
   }
   assert.equal(applyPlatform(new FakeDocument(), 'mac'), true, 'a page without the elements is fine');
+});
+
+test('a phone or a tablet is known by its hints, its name or the touch screen of an iPad', () => {
+  const cases = [
+    [{ userAgentData: { platform: 'Android', mobile: true } }, true],
+    [{ platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' }, true],
+    [{ platform: 'Linux armv8l', userAgent: 'Mozilla/5.0 (Linux; Android 14)' }, true],
+    [{ platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 }, true],
+    [{ platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 }, false],
+    [{ platform: 'MacIntel' }, false],
+    [{ platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', maxTouchPoints: 10 }, false],
+    [{ platform: 'Linux x86_64', userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' }, false],
+    [undefined, false],
+  ];
+  for (const [navigator, expected] of cases) assert.equal(isHandheld(navigator), expected, JSON.stringify(navigator));
+});
+
+test('a phone is told to open the page on a PC, without the note about Mac and Linux', () => {
+  const doc = downloadDocument();
+  assert.equal(applyPlatform(doc, 'mac', true), true);
+  assert.equal(doc.byId.download.textContent, 'Windows only for now');
+  assert.equal(doc.byId.download.getAttribute('href'), RELEASES_PAGE);
+  assert.equal(doc.byId['download-meta'].textContent, 'lumap runs on a Windows 10 or 11 PC · open this page there to download it');
+  assert.ok(!doc.byId.unsupported.classes.has('shown'));
+  assert.equal(applyPlatform(new FakeDocument(), 'linux', true), true, 'a page without the elements is fine');
+});
+
+test('start on a phone says where lumap runs', () => {
+  const doc = downloadDocument();
+  start(doc, { navigator: { platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' } });
+  assert.match(doc.byId['download-meta'].textContent, /open this page there/);
 });
 
 test('the installer is found by name and only when this repository hosts it', () => {
