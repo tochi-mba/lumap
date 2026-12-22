@@ -2,7 +2,6 @@
 
 use super::Editor;
 use crate::record::Ask;
-use lumap_control::feedback::OscFeedback;
 use lumap_control::web::{
     RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState, RemoteTransport,
 };
@@ -314,6 +313,7 @@ impl Editor {
         self.remote = old.remote.take();
         self.midi = old.midi.take();
         self.feedback = old.feedback.take();
+        self.feedback_aim = std::mem::take(&mut old.feedback_aim);
         // Counted since lumap started, not since this show was opened.
         self.bus.osc_refused = std::mem::take(&mut old.bus.osc_refused);
         self.edit_on_wall = old.edit_on_wall;
@@ -366,6 +366,7 @@ impl Editor {
     pub fn set_osc_port_with_bind(&mut self, port: u16, lan: bool) -> Result<(), String> {
         self.osc = None;
         self.osc_error = None;
+        self.keep_feedback_off_own_port();
         if port == 0 {
             return Ok(());
         }
@@ -374,6 +375,7 @@ impl Editor {
             Ok(s) => {
                 self.status = format!("OSC on {bind_host}:{}", s.local_addr().port());
                 self.osc = Some(s);
+                self.keep_feedback_off_own_port();
                 Ok(())
             }
             Err(e) => {
@@ -394,17 +396,6 @@ impl Editor {
                 Err(msg)
             }
         }
-    }
-
-    /// Sets (or clears) the OSC feedback destination, `host:port`.
-    pub fn set_feedback(&mut self, target: &str) -> Result<(), String> {
-        self.feedback = None;
-        if target.trim().is_empty() {
-            return Ok(());
-        }
-        let fb = OscFeedback::new(target.trim()).map_err(|e| format!("{target}: {e}"))?;
-        self.feedback = Some(fb);
-        Ok(())
     }
 
     /// Starts (or stops with `0`) the phone remote on `port`.
@@ -455,6 +446,7 @@ impl Editor {
         let server = lumap_control::OscServer::bind(("127.0.0.1", 0)).unwrap();
         let port = server.local_addr().port();
         self.osc = Some(server);
+        self.keep_feedback_off_own_port();
         port
     }
 

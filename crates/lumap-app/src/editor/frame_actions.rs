@@ -231,8 +231,11 @@ impl LumapApp {
             match self.editor.set_feedback(&target) {
                 Ok(()) => {
                     self.panels.error = None;
-                    self.settings.osc_feedback = target;
-                    self.settings.save();
+                    // A name is remembered once it is found (`poll_osc_and_game_dev`).
+                    if self.editor.feedback_looking_for().is_none() {
+                        self.settings.osc_feedback = target;
+                        self.settings.save();
+                    }
                 }
                 Err(e) => self.panels.error = Some(e),
             }

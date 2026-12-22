@@ -2,13 +2,50 @@
 
 use lumap_core::params::{ParamPatch, ParamValue};
 use rosc::{OscMessage, OscPacket, OscType};
-use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
+use std::cell::Cell;
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs, UdpSocket};
+use std::time::{Duration, Instant};
+
+/// How long an answer to "is that address this computer's?" is kept while values are sent: a
+/// fader sends many a second, and a network that changes is noticed this soon.
+const ANSWER_KEPT: Duration = Duration::from_millis(250);
+
+/// Whether a packet sent to `ip` can arrive on this computer: a loopback address in any
+/// spelling, the unspecified one, a multicast group (a sender hears its own), or an address one
+/// of this computer's networks has at this moment, a VPN's and an IPv6 one included.
+///
+/// The operating system is asked by opening a socket on the address, which it allows only for
+/// its own. Nothing is sent, no name is looked up and nothing waits, unlike the list of
+/// networks in `platform.rs`, which runs a system tool and knows IPv4 only.
+fn reaches_this_computer(target: SocketAddr) -> bool {
+    let ip = target.ip().to_canonical();
+    if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
+        return true;
+    }
+    // An IPv6 address keeps its scope: a link-local one means nothing without it.
+    let mut here = match ip {
+        IpAddr::V4(_) => SocketAddr::new(ip, 0),
+        IpAddr::V6(_) => target,
+    };
+    here.set_port(0);
+    UdpSocket::bind(here).is_ok()
+}
+
+/// Whether what is sent to `target` comes back to lumap, which listens on `own_port` (`None`:
+/// it does not listen). Another port of this computer is another app's, and is fine.
+pub fn comes_back(target: SocketAddr, own_port: Option<u16>) -> bool {
+    own_port == Some(target.port()) && reaches_this_computer(target)
+}
 
 /// Sends parameter values to one OSC destination.
 #[derive(Debug)]
 pub struct OscFeedback {
     socket: UdpSocket,
     target: SocketAddr,
+    /// The port lumap itself listens on: nothing is sent there on this computer.
+    own_port: Option<u16>,
+    /// When [`Self::held_back`] last asked, and the answer.
+    answer: Cell<Option<(Instant, bool)>>,
 }
 
 impl OscFeedback {
@@ -23,7 +60,36 @@ impl OscFeedback {
         } else {
             "[::]:0"
         })?;
-        Ok(Self { socket, target })
+        Ok(Self {
+            socket,
+            target,
+            own_port: None,
+            answer: Cell::new(None),
+        })
+    }
+
+    /// Says which port lumap listens on now (`None`: it does not listen), so this never sends
+    /// to it.
+    pub fn keep_off(&mut self, own_port: Option<u16>) {
+        self.own_port = own_port;
+        self.answer.set(None);
+    }
+
+    /// Whether nothing is sent now, because it would come straight back to lumap: OSC was
+    /// started on the target's port, or the target's address has become this computer's.
+    pub fn held_back(&self) -> bool {
+        if self.own_port != Some(self.target.port()) {
+            return false;
+        }
+        let now = Instant::now();
+        if let Some((at, back)) = self.answer.get() {
+            if now.saturating_duration_since(at) < ANSWER_KEPT {
+                return back;
+            }
+        }
+        let back = comes_back(self.target, self.own_port);
+        self.answer.set(Some((now, back)));
+        back
     }
 
     /// Destination.
@@ -51,8 +117,12 @@ impl OscFeedback {
     }
 
     /// Encodes and sends an arbitrary OSC message with multiple arguments. Errors are logged,
-    /// never fatal.
+    /// never fatal. Every other way to send ends here, so this is where lumap's own port is
+    /// refused.
     pub fn send_message(&self, addr: &str, args: Vec<OscType>) {
+        if self.held_back() {
+            return;
+        }
         let packet = OscPacket::Message(OscMessage {
             addr: addr.to_string(),
             args,
@@ -109,5 +179,54 @@ mod tests {
             OscType::String("x".into())
         );
         assert!(OscFeedback::new("not an address").is_err());
+    }
+
+    #[test]
+    fn every_spelling_of_this_computer_comes_back_on_lumaps_own_port_only() {
+        for own in [
+            "127.0.0.1:9000",
+            "127.0.0.2:9000",
+            "0.0.0.0:9000",
+            "[::1]:9000",
+            "[::]:9000",
+            "[::ffff:127.0.0.1]:9000",
+            "224.0.0.1:9000",
+        ] {
+            let target: SocketAddr = own.parse().unwrap();
+            assert!(comes_back(target, Some(9000)), "{own}");
+            assert!(!comes_back(target, Some(9001)), "{own} on another port");
+            assert!(!comes_back(target, None), "{own} while lumap is deaf");
+        }
+        // An address set aside for examples: no computer has it.
+        assert!(!comes_back("192.0.2.7:9000".parse().unwrap(), Some(9000)));
+        // This machine's own address on its network, when it has one.
+        if let Some(ip) = crate::web::lan_ip() {
+            assert!(comes_back(SocketAddr::new(ip, 9000), Some(9000)), "{ip}");
+            assert!(!comes_back(SocketAddr::new(ip, 9001), Some(9000)), "{ip}");
+        }
+    }
+
+    #[test]
+    fn nothing_is_sent_to_lumaps_own_port_and_sending_goes_on_when_it_is_no_longer() {
+        let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
+        receiver
+            .set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
+        let port = receiver.local_addr().unwrap().port();
+        let mut fb = OscFeedback::new(("127.0.0.1", port)).unwrap();
+        let mut buf = [0u8; 512];
+        fb.keep_off(Some(port));
+        assert!(fb.held_back());
+        fb.send_floats("/show/master", &[0.5]);
+        fb.send_text_and_count("/lumap/error", "no", 1);
+        assert!(receiver.recv_from(&mut buf).is_err(), "nothing came");
+        // lumap moves to another port: the target is somebody else's again.
+        fb.keep_off(Some(port.wrapping_add(1)));
+        assert!(!fb.held_back());
+        receiver
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        fb.send_floats("/show/master", &[0.5]);
+        assert!(receiver.recv_from(&mut buf).is_ok());
     }
 }

@@ -48,3 +48,5 @@ Split when taken: the two faults are unrelated; two small changes.
 - CHANGELOG.md if a person would notice; the page that describes it.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit section 5: the empty hook secret is a security fault and moved to secrets-leave-the-show-file-and-the-rules-panel (p1); this p3 keeps the feedback loop. The UI and test lines about the hook below describe what that to-do should do.
+
+Note (2026-12-22, osc-feedback-and-midi): Written 2026-12-22, not built or run: see docs/plans/untested/osc-feedback-not-to-itself.md

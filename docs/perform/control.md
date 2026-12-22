@@ -43,7 +43,12 @@ Every address, with its range and an example, is in [OSC addresses](../reference
 **OSC feedback**: type `host:port` into *Send changes to (address:port)* on the OSC card and *Send
 changes back*.
 Every change (from the UI, cues, MIDI or the remote) is sent back as the same address and
-value, so a TouchOSC or Lemur layout follows the app.
+value, so a TouchOSC or Lemur layout follows the app. The other app may be on this same computer, on
+a port of its own. lumap's own port on this computer is refused, however it is written
+(`127.0.0.1`, `localhost`, the computer's address or its name): lumap would hear every change it
+sends and send it again without end. The card says so as you type it, and the destination you had
+before stays. If you start OSC later on the port you send to, lumap sends nothing there and the card
+says why. A name instead of an address is looked up while lumap goes on.
 
 **A message lumap refuses** is not silent. The status line says how many and why, for example
 *1 OSC message refused. Last: /surfce/wall/opacity is not an address lumap knows*, after what it

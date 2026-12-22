@@ -190,6 +190,15 @@ impl LumapApp {
     }
 
     fn poll_osc_and_game_dev(&mut self, ctx: &egui::Context, now: Instant) {
+        if let Some(target) = self.editor.poll_feedback() {
+            if self.settings.osc_feedback != target {
+                self.settings.osc_feedback = target;
+                self.settings.save();
+            }
+        }
+        if self.editor.feedback_looking_for().is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
         let applied = self.editor.poll_osc();
         if applied > 0 {
             panels::steps::controllers::count_osc(ctx, applied);

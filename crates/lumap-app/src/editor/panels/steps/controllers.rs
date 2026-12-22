@@ -4,6 +4,7 @@
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText};
+use lumap_session::state::osc_feedback::TALKS_TO_ITSELF;
 
 use super::remote_help::reachability_help;
 
@@ -836,10 +837,27 @@ fn osc_feedback_row(
             actions.feedback = Some(state.feedback_target.trim().to_string());
         }
     });
-    let feedback = editor.feedback.as_ref().map_or_else(
-        || "Feedback off".to_string(),
-        |f| format!("Sending changes to {}", f.target()),
-    );
+    // Said as it is typed, before anybody presses the button; what was in force stays so.
+    let why = editor
+        .feedback_would_come_back(&state.feedback_target)
+        .then_some(TALKS_TO_ITSELF)
+        .or(editor.feedback_refused(&state.feedback_target));
+    if let Some(why) = why {
+        ui.label(RichText::new(why).small().color(crate::theme::DANGER_FG));
+    }
+    let feedback = if let Some(name) = editor.feedback_looking_for() {
+        format!("Looking for {name}")
+    } else {
+        match &editor.feedback {
+            None => "Feedback off".to_string(),
+            Some(f) if f.held_back() => format!(
+                "Nothing is sent to {}: lumap listens there itself. Choose the port your other \
+                 app listens on.",
+                f.target()
+            ),
+            Some(f) => format!("Sending changes to {}", f.target()),
+        }
+    };
     ui.label(RichText::new(feedback).weak().small());
 }
 

@@ -233,6 +233,8 @@ pub struct Editor {
     pub last_midi: Option<MidiEvent>,
     /// OSC feedback destination.
     pub feedback: Option<OscFeedback>,
+    /// A destination whose name is being looked up, and why the last one was refused.
+    feedback_aim: osc_feedback::Aim,
     /// A controller, a key or a button asked to start or stop the recording; the app takes it.
     pub record_ask: Option<crate::record::Ask>,
     /// A recording is under way (the app says so each frame), for the phone remote.
@@ -564,6 +566,7 @@ impl Editor {
             midi_learn: None,
             last_midi: None,
             feedback: None,
+            feedback_aim: osc_feedback::Aim::default(),
             record_ask: None,
             recording: false,
             consents,
@@ -825,6 +828,7 @@ pub mod newer_file;
 pub mod notify;
 mod objects;
 pub(crate) use objects::{starting_content, surface_shaped};
+pub mod osc_feedback;
 pub mod osc_queue;
 pub mod own_games;
 mod owner_only;
