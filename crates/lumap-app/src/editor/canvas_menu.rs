@@ -58,6 +58,8 @@ pub struct MenuState {
     pub target: Option<Target>,
     /// The surface "Copy surface" took, for "Paste surface here".
     pub clipboard: Option<Surface>,
+    /// The other surfaces Ctrl+C took with it, for Ctrl+V.
+    pub copied_with: Vec<Surface>,
     /// "Zoom to this surface" asked for the canvas to zoom onto the selection next frame.
     pub zoom_pending: bool,
     /// What the open stage menu is about.
@@ -312,6 +314,8 @@ fn surface_menu(
         .clicked()
     {
         state.menu.clipboard = Some(s.clone());
+        state.menu.copied_with.clear();
+        ui.ctx().copy_text(super::surface_keys::COPIED.into());
         editor.status = format!("Copied {id}: right-click empty canvas to paste it.");
         ui.close();
     }

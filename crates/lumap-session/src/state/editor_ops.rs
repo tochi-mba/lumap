@@ -372,8 +372,11 @@ impl Editor {
             } else {
                 Box::new(self.kin_command(&patch, before, &kin))
             };
-        self.history
-            .push_named(&mut self.project, format!("Change {address}"), command);
+        self.history.push_named(
+            &mut self.project,
+            super::step_words::change_words(address),
+            command,
+        );
         self.dirty = true;
         self.invalidate_frame_scenes();
         true
@@ -399,7 +402,7 @@ impl Editor {
         }
         self.history.push_named(
             &mut self.project,
-            format!("Move corners of {surface}"),
+            super::step_words::warp_words(surface, &before, &warp),
             Box::new(SetGeometry {
                 surface: surface.into(),
                 what: GeometryKind::Warp,

@@ -1,6 +1,6 @@
 //! Multi-surface selection (`SelectionSet`), group transforms, and mask vertex editing.
 
-use super::{AlignOp, Editor, Selection};
+use super::{beside, AlignOp, Editor, Selection};
 use lumap_core::geom::Vec2;
 use lumap_core::project::Project;
 use lumap_core::undo::Command;
@@ -252,7 +252,8 @@ impl Editor {
         true
     }
 
-    /// Duplicates all selected surfaces in one undo step and selects the copies.
+    /// Duplicates all selected surfaces in one undo step and selects the copies, each beside its
+    /// original.
     pub fn duplicate_selected_surfaces(&mut self) -> Vec<String> {
         let ids = self.selected_surfaces();
         if self.show_mode || ids.is_empty() {
@@ -267,6 +268,7 @@ impl Editor {
             |p| {
                 for id in &ids {
                     if let Some(new_id) = p.duplicate_surface(id) {
+                        beside::step_aside(p, &new_id);
                         copies.push(new_id);
                     }
                 }
@@ -277,6 +279,7 @@ impl Editor {
         }
         let primary = copies[0].clone();
         self.extra_selected = copies[1..].to_vec();
+        self.status = beside::added_words(&copies);
         self.selection = Selection::Surface {
             id: primary,
             mask: None,

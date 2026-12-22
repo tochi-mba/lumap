@@ -227,12 +227,13 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "Arrows / Tab",
-                "Nudge active handle by 1 px (Shift ×10, Alt ×0.1); Tab goes round corners, then sides; Escape lets go",
+                "Move the selected surface, or the chosen corner, by 1 px (Shift ×10, Alt ×0.1); Tab goes round corners, then sides; Escape lets go",
             ),
             (
                 "Scroll / Space+drag / middle-drag",
-                "Zoom and pan the canvas (Shift+2 fits selection, 0 resets)",
+                "Zoom and pan the canvas (Shift+2 fits selection)",
             ),
+            ("+ / - / 0", "Zoom in / zoom out / fit the canvas"),
             (
                 "G / S",
                 "Grid / snapping (to edges, grid, and sibling surfaces)",
@@ -242,9 +243,11 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
                 "Select all visible unlocked surfaces on the projector",
             ),
             ("L", "Lock or unlock the selected surface"),
+            ("F2", "Rename the selected surface in the list"),
+            ("Ctrl+C", "Copy the selected surfaces"),
             (
                 "Ctrl+V",
-                "Put a copied picture or copied files on the selected surface",
+                "Paste the copied surfaces, or put a copied picture or copied files on the selected surface",
             ),
             (
                 "Ctrl+[ / Ctrl+]",

@@ -1,6 +1,6 @@
 //! Edits to outputs, surfaces, sources and masks.
 
-use super::{AlignOp, Editor, Selection};
+use super::{beside, AlignOp, Editor, Selection};
 use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
 use lumap_core::params::ParamValue;
@@ -141,9 +141,13 @@ impl Editor {
     }
 
     /// Adds a surface on `output` using the first source (or a grid pattern if none), selects
-    /// it and returns its id. `None` while the show is live.
+    /// it and returns its id. It fills the picture, a little beside any surface that fills it
+    /// already. `None` while the show is live.
     pub fn add_surface(&mut self, output: &str) -> Option<String> {
-        self.add_surface_named(output, None, None, false).ok()
+        let id = self.add_surface_named(output, None, None, false).ok()?;
+        self.extra_selected.clear();
+        self.status = beside::added_words(std::slice::from_ref(&id));
+        Some(id)
     }
 
     /// Adds a surface on `output`, optionally named (`base` or `"surface"`) and with starting quad
@@ -181,11 +185,14 @@ impl Editor {
                 return Err("corners must be finite numbers".into());
             }
         }
-        let warp = corners.map_or_else(WarpKind::default, |c| {
-            WarpKind::Quad(Quad {
-                corners: c.map(|[x, y]| Vec2::new(x, y)),
-            })
-        });
+        let warp = corners.map_or_else(
+            || beside::beside(&self.project, output, WarpKind::default()),
+            |c| {
+                WarpKind::Quad(Quad {
+                    corners: c.map(|[x, y]| Vec2::new(x, y)),
+                })
+            },
+        );
         let id = self.fresh_id(base);
         let new_id = id.clone();
         let output = output.to_string();
@@ -413,7 +420,7 @@ impl Editor {
         }
     }
 
-    /// Duplicates a surface and selects the copy.
+    /// Duplicates a surface and selects the copy, which lands beside the original.
     pub fn duplicate_surface(&mut self, id: &str) -> Option<String> {
         if self.show_mode || self.project.surface(id).is_none() {
             return None;
@@ -422,6 +429,9 @@ impl Editor {
         let id = id.to_string();
         self.edit_named(format!("Duplicate {id}"), |p| {
             new_id = p.duplicate_surface(&id);
+            if let Some(n) = &new_id {
+                beside::step_aside(p, n);
+            }
         });
         if let Some(n) = &new_id {
             self.selection = Selection::Surface {
@@ -429,6 +439,7 @@ impl Editor {
                 mask: None,
             };
             self.extra_selected.clear();
+            self.status = beside::added_words(std::slice::from_ref(n));
         }
         new_id
     }

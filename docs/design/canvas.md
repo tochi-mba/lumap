@@ -6,7 +6,8 @@ related: [whole-room.md, ../reference/shortcuts.md]
 
 Zoom, move around, and edit on the wall itself.
 
-**Canvas**: scroll to zoom, middle-drag or Ctrl-drag to pan, `0` fits. `G` toggles a grid in
+**Canvas**: scroll to zoom, middle-drag or Ctrl-drag to pan. *Zoom in*, *Zoom out* and *Fit* in the bottom-right
+corner do it without a wheel (`+`, `-` and `0`), and a piece of the picture always stays in view. `G` toggles a grid in
 output space, `S` snapping to edges, centre and grid lines (hold Alt while you drag to move freely).
 
 The grid on the canvas is *Show grid* when you right-click (*Alignment grid on the canvas
@@ -24,6 +25,15 @@ A surface whose corners are dragged past each other (its left corners to the rig
 ones, as for a picture seen from behind the screen) shows its picture back to front, and so does
 the part of a curved surface folded over itself. The projectors draw it exactly as the canvas,
 `lumap render --software` and the wall check do.
+
+**Move with the arrow keys**: click a surface and press an arrow to move it by one pixel of the
+projector, ten with Shift, a tenth with Alt. With a corner or side chosen (click it, or `Tab`) the
+arrows move that instead.
+
+**Copy**: `Ctrl+C` copies the selected surfaces and `Ctrl+V` pastes them on the projector in view;
+`Ctrl+D` duplicates them in one go. A new, pasted or duplicated surface lands a little down and right
+of one it would cover, and is selected. If you copied a picture or files in another program since,
+`Ctrl+V` puts those on the selected surface.
 
 **Delete** (or Backspace) takes away what is shown as selected, and nothing else: the chosen
 point of a cut-out, the cut-out, the surfaces outlined on the canvas or marked in the list, or

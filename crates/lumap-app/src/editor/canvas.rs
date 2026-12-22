@@ -417,6 +417,7 @@ pub fn show(
     if let Some(at) = super::panels::steps::mask_pin_menu::take_jump(ui.ctx(), &output_id) {
         state.centre_on(base, at);
     }
+    state.keep_in_view(base, avail);
     let rect = view_rect(base, state.zoom, state.pan);
     state.last_rect = Some(rect);
     state.handles.grid = if state.show_grid {
@@ -557,6 +558,8 @@ pub fn show(
             let galley = painter.layout_no_wrap("Locked".into(), font, crate::theme::TEXT);
             let text_pos =
                 avail.right_bottom() - EVec2::new(10.0 + galley.size().x, 8.0 + galley.size().y);
+            // Above the zoom buttons.
+            let text_pos = text_pos - EVec2::new(0.0, super::canvas_zoom::CORNER.y);
             let pill = Rect::from_min_size(text_pos, galley.size()).expand2(EVec2::new(5.0, 2.0));
             painter.rect_filled(pill, 4.0, crate::theme::INK.gamma_multiply(0.88));
             painter.rect_stroke(
@@ -570,6 +573,9 @@ pub fn show(
     }
     draw_status_legend(&painter, avail, editor, state, &output_id, scan.as_ref());
     super::canvas_dock::show(ui, editor, state, avail, &output_id, scan.as_ref());
+    if !editor.show_mode {
+        super::canvas_zoom::buttons(ui, state, avail);
+    }
     if let Some(req) = super::ghost_overlay::PreviewRequest::take(ui.ctx()) {
         if !editor.show_mode {
             if req.on_wall && req.preview.outline.len() == 4 {

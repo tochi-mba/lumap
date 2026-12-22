@@ -464,6 +464,11 @@ impl LumapApp {
         let right =
             !design || !self.panels.hide_inspector && (!compact || !show_both || prefer_right);
         self.canvas.rails = (left, right);
+        self.canvas.handles.arrows_move = self.panels.first_light.is_none()
+            && matches!(
+                ws,
+                panels::shell::Workspace::Rig | panels::shell::Workspace::Design
+            );
         if right {
             let current_output = panels::steps::map::current_projector(&self.editor, &self.canvas);
             let rect = panels::inspector(

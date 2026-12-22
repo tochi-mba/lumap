@@ -7,6 +7,7 @@ use super::super::super::{Editor, Selection};
 use super::super::PanelState;
 use super::map::current_projector;
 use super::map_actions::surface_context_menu;
+use super::rename_row;
 use crate::theme::icons::{icon_button, paint_icon, Icon};
 use eframe::egui::{self, pos2, vec2, Rect, RichText, Sense, Stroke};
 use lumap_core::params::ParamValue;
@@ -146,6 +147,7 @@ pub fn scene_outliner(
                         surface_row(
                             ui,
                             editor,
+                            state,
                             &id,
                             depth,
                             reveal.as_deref() == Some(id.as_str()),
@@ -162,7 +164,7 @@ pub fn scene_outliner(
     ui.label(
         RichText::new(
             "Drag any row to change the layer order (top draws in front). Ctrl+[ / Ctrl+] \
-             moves the selection back or forward. Right-click a row to rename a group and more.",
+             moves the selection back or forward. Double-click a name to change it. Right-click a row to rename a group and more.",
         )
         .weak()
         .small(),
@@ -436,7 +438,14 @@ fn group_context_menu(ui: &mut egui::Ui, editor: &mut Editor, group: &SurfaceGro
     }
 }
 
-fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize, reveal: bool) {
+fn surface_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    sid: &str,
+    depth: usize,
+    reveal: bool,
+) {
     let Some(surface) = editor.project.surface(sid).cloned() else {
         return;
     };
@@ -502,11 +511,19 @@ fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize, 
             editor.select_surface(sid, false);
         }
     }
+    if row_resp.double_clicked() && !editor.show_mode {
+        rename_row::begin(ui.ctx(), state, sid);
+    }
     row_resp.context_menu(|ui| surface_context_menu(ui, editor, sid, locked));
+    let renaming = rename_row::renaming(ui.ctx(), state, sid);
 
     ui.scope_builder(egui::UiBuilder::new().max_rect(body_rect), |ui| {
         ui.set_clip_rect(ui.clip_rect().intersect(body_rect));
         ui.horizontal(|ui| {
+            if renaming {
+                rename_row::field(ui, editor, state, sid);
+                return;
+            }
             let name_color = if selected {
                 crate::theme::SIGNAL
             } else if visible {
@@ -518,7 +535,8 @@ fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize, 
                 egui::Label::new(RichText::new(sid).color(name_color))
                     .truncate()
                     .selectable(false),
-            );
+            )
+            .on_hover_text("Double-click or press F2 to rename it");
             if locked {
                 crate::theme::pill(ui, "Locked", false).on_hover_text(super::lock_ui::NOTE);
             }

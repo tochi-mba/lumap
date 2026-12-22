@@ -269,3 +269,131 @@ fn a_scan_sheet_left_open_leaves_the_keys_to_a_live_show() {
     h.step();
     assert!(h.state().editor.project.blackout);
 }
+
+/// Ctrl+C and Ctrl+V as a window hears them.
+fn copy(h: &mut Harness<'static, LumapApp>) {
+    h.event(egui::Event::Copy);
+    settle(h);
+}
+
+fn paste(h: &mut Harness<'static, LumapApp>, text: &str) {
+    h.event(egui::Event::Paste(text.into()));
+    settle(h);
+}
+
+#[test]
+fn ctrl_c_and_ctrl_v_copy_the_selected_surfaces() {
+    use crate::editor::surface_keys::{COPIED, NOTHING_COPIED, NOTHING_TO_COPY};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "right");
+    h.state_mut().editor.selection = Selection::None;
+    settle(&mut h);
+    copy(&mut h);
+    assert_eq!(h.state().editor.status, NOTHING_TO_COPY);
+    paste(&mut h, COPIED);
+    assert_eq!(h.state().editor.status, NOTHING_COPIED);
+    let count = h.state().editor.project.surfaces.len();
+
+    click(&mut h, "logo");
+    copy(&mut h);
+    assert_eq!(h.state().editor.status, "Copied logo. Ctrl+V pastes.");
+    assert_eq!(h.state().editor.project.surfaces.len(), count);
+    paste(&mut h, COPIED);
+    assert_eq!(h.state().editor.selected_surfaces(), ["logo-copy"]);
+    assert_ne!(surface_warp(&h, "logo"), surface_warp(&h, "logo-copy"));
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(h.state().editor.project.surfaces.len(), count);
+    settle(&mut h);
+
+    // In a field the keys are the field's.
+    click(&mut h, "logo");
+    let field = h.get_by_role_and_label(Role::TextInput, "Name");
+    field.focus();
+    settle(&mut h);
+    paste(&mut h, COPIED);
+    assert_eq!(h.state().editor.project.surfaces.len(), count);
+}
+
+#[test]
+fn ctrl_v_with_no_picture_and_no_surface_copied_says_what_to_do() {
+    use crate::editor::surface_keys::NOTHING_COPIED;
+    use lumap_sources::live_input::clipboard::FakeClipboard;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    h.state_mut().files.clipboard = std::sync::Arc::new(FakeClipboard::default());
+    h.key_up_modifiers(Modifiers::COMMAND, Key::V);
+    for _ in 0..200 {
+        settle(&mut h);
+        if h.state().editor.status == NOTHING_COPIED {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("{}", h.state().editor.status);
+}
+
+#[test]
+fn f2_renames_in_the_list_and_escape_keeps_the_old_name() {
+    use crate::editor::panels::steps::rename_row::{EMPTY, LETTERS};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "right");
+    click(&mut h, "logo");
+    let has =
+        |h: &Harness<'static, LumapApp>, id: &str| h.state().editor.project.surface(id).is_some();
+    let type_over = |h: &mut Harness<'static, LumapApp>, text: &str| {
+        h.key_press(Key::F2);
+        settle(h);
+        assert!(h.query_by_label("New name of logo").is_some());
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        settle(h);
+        if text.is_empty() {
+            h.key_press(Key::Backspace);
+        } else {
+            h.event(egui::Event::Text(text.into()));
+        }
+        settle(h);
+    };
+
+    type_over(&mut h, "emblem");
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(has(&h, "logo") && !has(&h, "emblem"));
+    assert!(h.query_by_label("New name of logo").is_none());
+    assert_eq!(h.state().editor.selected_surfaces(), ["logo"]);
+
+    type_over(&mut h, "");
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert!(has(&h, "logo"));
+    assert_eq!(h.state().editor.status, EMPTY);
+
+    type_over(&mut h, "what?");
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert!(has(&h, "logo"));
+    assert_eq!(h.state().editor.status, LETTERS);
+
+    type_over(&mut h, "the emblem");
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert!(has(&h, "the-emblem") && !has(&h, "logo"));
+    assert_eq!(
+        h.state().editor.undo_name(),
+        Some("Rename logo to the-emblem")
+    );
+
+    // The inspector's field gives up on Escape too.
+    let field = h.get_by_role_and_label(Role::TextInput, "Name");
+    field.focus();
+    field.type_text("x");
+    settle(&mut h);
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(has(&h, "the-emblem"));
+    assert_eq!(h.state().editor.selected_surfaces(), ["the-emblem"]);
+}

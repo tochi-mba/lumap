@@ -48,6 +48,7 @@ pub enum Handle {
 
 /// Interaction state of one view (the canvas or an output window).
 #[derive(Debug, Clone, Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct HandleState {
     /// Handle under drag or last clicked/dragged (persists after drag for arrow-key nudging).
     pub active: Option<Handle>,
@@ -71,6 +72,11 @@ pub struct HandleState {
     pub(super) drag: Option<drag::Drag>,
     /// What was dragged this frame, for the magnifier to take.
     pub held: Option<lens::Held>,
+    /// Surfaces are what is worked on, so the arrow keys move the selected one when no point
+    /// of it is chosen.
+    pub(super) arrows_move: bool,
+    /// The status line said what the arrow keys do.
+    pub(super) told_arrows: bool,
     /// No button or field had the keyboard when this view was last drawn.
     pub(super) keys_free: bool,
 }
@@ -410,8 +416,9 @@ pub fn interact(
         _ => None,
     };
     if state.of != selected {
-        // A point chosen on another cut-out is not one of this one's.
-        if matches!(state.active, Some(Handle::Mask(_))) {
+        let other = matches!((&state.of, &selected), (Some(a), Some(b)) if a.0 != b.0);
+        // A point chosen on another cut-out or surface is not one of this one's.
+        if matches!(state.active, Some(Handle::Mask(_))) || (other && !state.dragging) {
             state.active = None;
         }
         state.of.clone_from(&selected);
@@ -554,7 +561,14 @@ fn handle_click(
     flush_expired_nudge(editor, state, std::time::Instant::now());
     state.active = None;
     state.last_nudge = None;
+    let said = editor.status.clone();
     handle_select_click(editor, pos, map, surfaces, (shift, alt, ctrl));
+    let picked =
+        matches!(editor.selection, Selection::Surface { mask: None, .. }) && editor.status == said;
+    if picked && state.arrows_move && !state.told_arrows && !editor.show_mode {
+        state.told_arrows = true;
+        editor.status = ARROWS_MOVE.into();
+    }
 }
 
 /// The Tab key goes round `stops`, the corners and then the sides, and Shift goes back. The key
@@ -650,7 +664,8 @@ fn nudge(
         });
 
     let multi = editor.selected_surfaces().len() > 1 && mask_ref.is_none();
-    if multi && matches!(state.active, None | Some(Handle::All)) {
+    let whole = state.arrows_move && state.active.is_none() && mask_ref.is_none();
+    if whole || (multi && matches!(state.active, None | Some(Handle::All))) {
         if dx != 0.0 || dy != 0.0 {
             let delta = Vec2::new(f64::from(dx) / output_px.0, f64::from(dy) / output_px.1);
             if let Some((prev_h, prev_at)) = state.last_nudge {
@@ -664,6 +679,9 @@ fn nudge(
             state.last_nudge = Some((Handle::All, now));
         } else {
             flush_expired_nudge(editor, state, now);
+        }
+        if !multi && state.last_nudge.is_none() {
+            return None;
         }
         let c = warp.centre();
         return Some((Handle::All, Vec2::new(c.x * output_px.0, c.y * output_px.1)));
@@ -715,7 +733,8 @@ pub fn nudge_handle(
 /// Commits any pending nudge step once [`NUDGE_COALESCE_WINDOW`] has elapsed or the handle changed.
 pub fn flush_expired_nudge(editor: &mut Editor, state: &mut HandleState, now: std::time::Instant) {
     if let Some((prev_h, prev_at)) = state.last_nudge {
-        if state.active != Some(prev_h)
+        // With no point chosen, the arrows move the whole surface.
+        if state.active.unwrap_or(Handle::All) != prev_h
             || now.saturating_duration_since(prev_at) > NUDGE_COALESCE_WINDOW
         {
             editor.commit();
@@ -723,6 +742,9 @@ pub fn flush_expired_nudge(editor: &mut Editor, state: &mut HandleState, now: st
         }
     }
 }
+
+/// Said once, when a surface is clicked on the canvas for the first time.
+pub(super) const ARROWS_MOVE: &str = "Arrows move it. Shift for bigger steps, Alt for finer.";
 
 /// What a click on a locked surface with nothing under it says.
 pub(super) fn pick_locked_words(id: &str) -> String {

@@ -16,7 +16,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::words::count;
 use lumap_session::state::dropped::{Handed, Place, Several, LIVE};
 use lumap_sources::live_input::clipboard::{
-    read_aside, Clipboard, Copied, SystemClipboard, UNREAD,
+    read_aside, Clipboard, Copied, SystemClipboard, NOTHING, UNREAD,
 };
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -167,6 +167,9 @@ pub struct FileDrop {
     /// The question about several files, while it is open.
     pub ask: Option<Ask>,
     pasting: Option<Pasting>,
+    /// The paste that is being read was Ctrl+V: with no picture or file to paste, it is for
+    /// the surfaces copied in lumap.
+    pub by_key: bool,
     /// What was copied in other programs (tests bring their own).
     pub clipboard: Arc<dyn Clipboard>,
     /// Where the canvas was drawn in this frame, without the rails round it.
@@ -186,6 +189,7 @@ impl Default for FileDrop {
             waiting: None,
             ask: None,
             pasting: None,
+            by_key: false,
             clipboard: Arc::new(SystemClipboard),
             canvas: None,
             says: String::new(),
@@ -509,6 +513,7 @@ impl LumapApp {
             return;
         }
         let clipboard = Arc::clone(&self.files.clipboard);
+        self.files.by_key = false;
         self.files.pasting = Some(read_aside(clipboard, self.editor.pasted_dir()));
         self.editor.status = "Pasting what you copied...".into();
     }
@@ -527,6 +532,13 @@ impl LumapApp {
         match copied {
             Ok(Copied::Files(files)) => self.take_picked(&files),
             Ok(Copied::Picture(file)) => self.take_picked(&[file]),
+            Err(why) if self.files.by_key => {
+                if self.canvas.menu.clipboard.is_some() || why == NOTHING {
+                    self.paste_surfaces();
+                } else {
+                    self.editor.problem(why);
+                }
+            }
             Err(why) => self.editor.problem(why),
         }
     }

@@ -77,6 +77,7 @@ impl LumapApp {
             Step::Unlock(id) => self.editor.set_locked(id, false),
             Step::CopySurface(id) => {
                 self.canvas.menu.clipboard = self.editor.project.surface(id).cloned();
+                self.canvas.menu.copied_with.clear();
             }
             Step::SelectSurface(id) => self.editor.select_surface(id, false),
             Step::AddProjector => {

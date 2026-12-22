@@ -365,8 +365,8 @@ impl LumapApp {
         if !typing && !live && k.redo {
             self.editor.redo();
         }
-        if paste && !typing {
-            self.paste();
+        if !typing {
+            self.surface_keys(ctx, paste);
         }
         if k.save {
             self.save();
@@ -389,6 +389,9 @@ impl LumapApp {
             self.panels.golive = true;
         }
         if k.escape {
+            if self.give_up_rename() {
+                return;
+            }
             if std::mem::take(&mut self.panels.try_hand.open) {
                 return;
             }

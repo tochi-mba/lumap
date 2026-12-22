@@ -9,7 +9,8 @@ Line surfaces up, lock the finished ones and choose which is on top.
 - **Align** menu: flip horizontal/vertical, rotate 90°, centre, match the
   source's aspect.
 - **Lock** (`L`) keeps a finished surface as it is: see [below](#what-a-lock-holds).
-  **Duplicate** (Ctrl+D), **Up**, **Down**, **Front** and **Back** under *Layer order* change draw order, rename in the inspector,
+  **Duplicate** (Ctrl+D), **Up**, **Down**, **Front** and **Back** under *Layer order* change draw order, rename in the inspector or
+  with a double-click on the name in the list (`F2`; Enter keeps the name, Escape the old one),
   the *...* on a row of the tree, or a right-click there or on the canvas, for the same actions. The bar beside a selected
   surface has *Lock*, *Duplicate* and *More* (flip, rotate, fill the whole picture, bring to
   front, send to back). *Bend it* and *Delete* are in the surface's inspector.

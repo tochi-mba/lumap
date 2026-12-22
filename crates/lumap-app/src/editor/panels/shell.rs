@@ -567,13 +567,26 @@ fn menu(
     });
 }
 
+/// A menu line that says what it does: "Undo: move logo".
+fn step_line(verb: &str, step: Option<&str>) -> String {
+    let Some(step) = step else {
+        return verb.to_string();
+    };
+    let mut letters = step.chars();
+    let first = letters.next().map(|c| c.to_ascii_lowercase());
+    let step: String = first.into_iter().chain(letters).collect();
+    format!("{verb}: {step}")
+}
+
 fn menu_undo_redo(ui: &mut egui::Ui, editor: &mut Editor) {
+    let undo = step_line("Undo", editor.undo_name());
+    let redo = step_line("Redo", editor.history.redo_label());
     let undo_hover = editor.undo_name().map_or_else(
         || "Ctrl+Z".to_string(),
         |label| format!("Undo: {label} (Ctrl+Z)"),
     );
     if ui
-        .add_enabled(editor.can_undo(), egui::Button::new("Undo"))
+        .add_enabled(editor.can_undo(), egui::Button::new(undo))
         .on_hover_text(undo_hover)
         .on_disabled_hover_text(NOTHING_TO_UNDO)
         .clicked()
@@ -586,7 +599,7 @@ fn menu_undo_redo(ui: &mut egui::Ui, editor: &mut Editor) {
         |label| format!("Redo: {label} (Ctrl+Y or Ctrl+Shift+Z)"),
     );
     if ui
-        .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
+        .add_enabled(editor.history.can_redo(), egui::Button::new(redo))
         .on_hover_text(redo_hover)
         .on_disabled_hover_text(NOTHING_TO_REDO)
         .clicked()

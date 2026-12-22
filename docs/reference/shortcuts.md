@@ -40,12 +40,15 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 | Alt+drag | Move freely: nothing catches, and a side goes any way, not only out and in |
 | Shift+click / Ctrl+click | Add range or toggle selection; drag empty space for marquee |
 | Alt+click | Cycle through stacked surfaces under the pointer |
-| `Arrows` / `Tab` | Nudge active handle by 1 px (Shift x10, Alt x0.1); Tab goes round corners, then sides; Escape lets go |
-| Scroll / Space+drag / middle-drag | Zoom and pan the canvas (Shift+2 fits selection, 0 resets) |
+| `Arrows` / `Tab` | Move the selected surface, or the chosen corner, by 1 px (Shift x10, Alt x0.1); Tab goes round corners, then sides; Escape lets go |
+| Scroll / Space+drag / middle-drag | Zoom and pan the canvas (Shift+2 fits selection) |
+| `+` / `-` / `0` | Zoom in / zoom out / fit the canvas |
 | `G` / `S` | Grid / snapping (to edges, grid, and sibling surfaces) |
 | `Ctrl+A` | Select all visible unlocked surfaces on the projector |
 | `L` | Lock or unlock the selected surface |
-| `Ctrl+V` | Put a copied picture or copied files on the selected surface |
+| `F2` | Rename the selected surface in the list |
+| `Ctrl+C` | Copy the selected surfaces |
+| `Ctrl+V` | Paste the copied surfaces, or put a copied picture or copied files on the selected surface |
 | `Ctrl+[` / `Ctrl+]` | Send surface backward / bring forward (Shift: back / front) |
 | `Ctrl+D` | Duplicate the selected surfaces |
 | `Delete` / `Backspace` | Delete what is shown as selected, or the chosen cut-out point; a projector asks first |

@@ -77,6 +77,7 @@ pub mod playlist;
 pub mod record;
 pub mod record_cut;
 pub mod remote_help;
+pub(in crate::editor) mod rename_row;
 pub mod residents;
 pub mod rig_menus;
 pub mod room;
