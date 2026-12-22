@@ -213,8 +213,9 @@ impl RemoteRole {
     }
 
     /// Wraps a companion request, or an answer to a Co-Pilot card, this role sent in
-    /// [`RemoteCommand::Asked`], naming who asked so the companion's rights apply to them;
-    /// anything else is returned as it is. `phone` is the
+    /// [`RemoteCommand::Asked`], naming who asked so the companion's rights apply to them; so
+    /// is what only a person may do ([`RemoteCommand::needs_a_person`]), from a person's phone.
+    /// Anything else is returned as it is. `phone` is the
     /// remembered (paired) phone the request came from, and only that: never a seat code, which
     /// anyone can get again by opening a new tab. A full or room link with no paired phone is
     /// read as an outside AI, which may never say yes; a role that cannot ask the companion is
@@ -244,6 +245,14 @@ impl RemoteRole {
             }
             // An ambient change left bare is an outside AI's, so only a phone's is wrapped.
             RemoteCommand::CompanionAmbient(_) if asker != CompanionAsker::OutsideAi => {
+                RemoteCommand::Asked {
+                    asker,
+                    who: phone,
+                    command: Box::new(command),
+                }
+            }
+            // Left bare, these count as a program's, so only a person's phone is named.
+            _ if asker == CompanionAsker::Phone && command.needs_a_person() => {
                 RemoteCommand::Asked {
                     asker,
                     who: phone,

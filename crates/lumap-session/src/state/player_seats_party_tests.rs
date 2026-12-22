@@ -303,6 +303,70 @@ fn a_guests_stroke_sent_before_partys_over_draws_nothing_and_the_owners_still_dr
     assert_eq!(e.sketch_config().wall_strokes(&wall).len(), 1);
 }
 
+/// Reads the event stream `s` until `event` has come whole, and returns its data.
+fn event(s: &mut std::net::TcpStream, seen: &mut String, event: &str) -> serde_json::Value {
+    let head = format!("event: {event}\ndata: ");
+    let mut buf = [0_u8; 4096];
+    loop {
+        if let Some((_, after)) = seen.split_once(&head) {
+            if let Some((data, _)) = after.split_once("\n\n") {
+                return serde_json::from_str(data.trim()).unwrap();
+            }
+        }
+        let n = s.read(&mut buf).unwrap();
+        assert!(n > 0, "the stream ended: {seen}");
+        seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+    }
+}
+
+#[test]
+fn a_stroke_or_a_vote_from_before_partys_over_is_refused_in_words_not_called_done() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, _owner, _game) = party_room(&dir);
+    let wall = e.project.surfaces[0].id.clone();
+    assert!(e.set_allow_guest_sketch(true));
+    e.party_over();
+    e.poll_remote(0.5);
+    // A page that is still open, on the new link, and asks for something of the old party.
+    let guest = token_in(&e.remote_role_url(RemoteRole::Guest).unwrap());
+    let port = e.remote.as_ref().unwrap().addr().port();
+    let seat = seat_cookie(&post_as(&e, "/api/game/join", &guest, "", "{}"));
+    e.poll_remote(0.6);
+    let line = e.status.clone();
+    let kept = stroke(&wall, "keep_sketch", "guest-phone");
+    let vote = r#"{"round_id":1,"choice":0}"#;
+    for (path, body) in [
+        ("/api/sketch/stroke", kept.as_str()),
+        ("/api/game/crowd/vote", vote),
+    ] {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        write!(
+            s,
+            "GET /api/v1/events HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {guest}\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut seen = String::new();
+        let page = event(&mut s, &mut seen, "state")["client"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let head = format!("{seat}X-Lumap-Client: {page}\r\nX-Lumap-Action-Id: tap-1\r\n");
+        let old = body.replacen('{', r#"{"party":0,"#, 1);
+        let resp = post_as(&e, path, &guest, &head, &old);
+        assert_eq!(status(&resp), 202, "{path}: {resp}");
+        e.poll_remote(1.0);
+        let done = event(&mut s, &mut seen, "done");
+        assert_eq!(done["ok"], false, "{path}: {done}");
+        assert_eq!(
+            done["error"], "The party is over, so this was not done.",
+            "{path}"
+        );
+    }
+    assert!(e.active_sketch_strokes(Some(&wall), 1.0).is_empty());
+    assert_eq!(e.status, line, "nothing is said at the computer");
+}
+
 #[test]
 fn a_guest_who_came_by_an_invite_link_draws_and_votes_nothing_after_partys_over() {
     use lumap_control::web::phones::{InviteLifetime, INVITE_ENDED};

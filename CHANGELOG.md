@@ -244,6 +244,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - One phone can no longer use up every place in a game's crowd vote and keep the other guests from voting; a whole party behind one router still gets in.
 - Someone typing wrong phone PINs no longer keeps every other phone out: only their own phone waits, and it is told for how long. The PIN you type on your own phone gets in whatever a guest does.
 - The picture the companion's AI may fetch now ends by itself after 30 seconds, even while lumap is idle, and a link on another website can no longer fetch it or make lumap believe an outside AI is listening.
+- What a guest's page asks for from before **Party's over** is refused with words, no longer answered as done; as before, none of it reaches the wall.
+- *Friends are here* can no longer be ended, or got round with words marked as typed, by a program that holds a phone link's token. End it on the computer or on a phone lumap knows by name; a phone on a plain link can still turn it on, and is told why it cannot turn it off.
 - A program that holds a phone link's token can no longer say *yes* to what the companion asked by typing or pasting it through the phone remote's keyboard: only the computer, a voice in the room or a phone that joined with an invitation or its own PIN can.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.

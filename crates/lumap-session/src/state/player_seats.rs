@@ -249,9 +249,9 @@ impl Editor {
     /// Runs a guest's `command` the web route stamped with the **Party's over** count `party`
     /// ([`lumap_control::web::RemoteCommand::OfParty`]), unless that party has ended since:
     /// then the command would act for a phone that has been sent home (seat or move it, draw
-    /// its stroke, count its vote), so it is dropped, before anything looks at what it asks,
-    /// with a line in the log and no error. Only a guest's or player's link is stamped: the
-    /// owner's links keep their place at **Party's over**, so theirs are never stale.
+    /// its stroke, count its vote), so it is refused in words before anything looks at what
+    /// it asks. This is the one place that decides. Only a guest's or player's link is stamped:
+    /// the owner's links keep their place at **Party's over**, so theirs are never stale.
     pub(super) fn run_of_party(
         &mut self,
         party: u64,
@@ -263,7 +263,7 @@ impl Editor {
             log::info!(
                 "phone remote: dropped a guest's request from before Party's over ({party} < {parties})"
             );
-            return Ok(false);
+            return Err("The party is over, so this was not done.".into());
         }
         self.run_remote_command(command, now)
     }

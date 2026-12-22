@@ -21,8 +21,9 @@ use lumap_core::params::{ParamPatch, ParamValue};
 
 mod types;
 pub use types::{
-    ActionReply, RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame, RemoteGo,
-    RemoteMoment, RemoteScreenSummary, RemoteState, RemoteTransport,
+    friends_refusal, ActionReply, RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame,
+    RemoteGo, RemoteMoment, RemoteScreenSummary, RemoteState, RemoteTransport,
+    ERR_FRIENDS_FROM_A_LINK, ERR_WORDS_FROM_A_LINK,
 };
 use types::{
     BackBody, CueBody, GameInputBody, LightBody, NotifyBody, PairBody, ParamBody, RoomEdgeBody,

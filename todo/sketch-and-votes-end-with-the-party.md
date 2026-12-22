@@ -1,10 +1,10 @@
 ---
 id: sketch-and-votes-end-with-the-party
-title: A guest's sketch stroke or vote sent just before Party's over is dropped
+title: Four small things left after the party work: dropped rules' holds, follower pins, cue triggers by name, the consent book's lock
 status: open
 priority: 2
 area: remote
-files: [crates/lumap-control/src/web/types.rs]
+files: [crates/lumap-core/src/project/rewrite_extra.rs, crates/lumap-core/src/project/validate.rs, crates/lumap-session/src/consents.rs]
 depends: []
 added: 2026-12-21
 ---
@@ -38,3 +38,5 @@ Mostly none. Item 3 is seen: deleting or renaming a cue must not leave a rule th
 Note (2026-12-21, claude/lumap-todos-1f7576): 2026-12-21: the first part is done (every guest command is stamped with the party, RemoteCommand::OfParty; an open crowd round ends uncounted at Party's over). Left: the forget_id / rules_held / atmosphere pins / validate() cue-trigger item and the ConsentBook::load_saying lock item. The game-restart check (player_seats.rs about 343) differs from roles::may_change_round on purpose: aligning them makes restart stricter for the host mid-round.
 
 Note (2026-12-22, lumap-todos): 2026-12-22: the stroke and vote part is done and tested, for an invited guest too. Left only: rules_held after forget_id, pins in saved atmospheres, cue triggers matched by name in validate(), and the lock round ConsentBook::load_saying.
+
+Note (2026-12-22, party-and-friends): Written 2026-12-22, not built or run: see docs/plans/untested/sketch-and-votes-end-with-the-party.md. The stroke and vote part was already in the code; a refused one is now answered in words instead of as done. Left: the four numbered items above, not started. validate() still matches a rule's cue trigger by name as well as id, and gate() still reads the consent book without the lock.

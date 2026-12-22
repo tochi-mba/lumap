@@ -557,10 +557,9 @@ impl Editor {
                 }
             }
             RemoteCommand::Param(p) if p.address.to_string() == "/ambient/friends" => {
-                // By a person's hand, unlike the same address over OSC: it may turn it off.
-                let here = p.value.as_bool().unwrap_or(!self.friends_here());
-                self.person_touched();
-                Ok(self.set_friends_here(here))
+                // Nobody is named for it (`RemoteCommand::Asked`): it may be a program's.
+                let asker = lumap_core::companion::rights::CompanionAsker::OutsideAi;
+                self.friends_from_a_phone(&p.value, asker)
             }
             RemoteCommand::Param(p) => self
                 .dispatch(
@@ -625,18 +624,8 @@ impl Editor {
                     self.receive_notice(super::notify::NoticeOrigin::Web, n, None, now);
                     Ok(true)
                 } else {
-                    self.dispatch(
-                        lumap_core::command::CommandEnvelope::new(
-                            lumap_core::command::Actor::PhoneRemote,
-                            lumap_core::command::Command::DispatchNotification {
-                                topic,
-                                title,
-                                body,
-                            },
-                        ),
-                        now,
-                    )
-                    .map(|o| o.changed)
+                    let asker = lumap_core::companion::rights::CompanionAsker::OutsideAi;
+                    self.words_from_a_phone(topic, title, body, asker, now)
                 }
             }
             // The web remote wraps its companion requests in `Asked`; one without it is an

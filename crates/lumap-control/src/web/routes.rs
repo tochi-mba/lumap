@@ -113,6 +113,11 @@ pub(super) fn parse_request_with_context(
     if parsed.status == 200 && !parsed.commands.iter().all(|c| role.permits(c)) {
         return reply(403, "application/json", FORBIDDEN.into());
     }
+    let asker = role.companion_asker_for(phone_id.is_some());
+    if let Some(why) = parsed.commands.iter().find_map(|c| c.refused_to(asker)) {
+        let why = serde_json::json!({ "error": why }).to_string();
+        return reply(403, "application/json", why);
+    }
     // Who asked travels with every companion request, so its rights treat a guest as a guest.
     // Only a remembered phone names who; a seat code is new in every tab, so it never does.
     let who = phone_id.map(str::to_string);

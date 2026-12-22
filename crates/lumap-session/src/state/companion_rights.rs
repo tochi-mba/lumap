@@ -643,6 +643,16 @@ impl Editor {
                 Some(text) => self.type_to_companion(text, asker, who.as_deref(), now),
                 None => self.run_remote_command(RemoteCommand::TrackpadKeyboard(typed), now),
             },
+            RemoteCommand::Param(p) if p.address.to_string() == "/ambient/friends" => {
+                self.friends_from_a_phone(&p.value, asker)
+            }
+            RemoteCommand::Notify {
+                topic,
+                title,
+                body,
+                color: None,
+                written: true,
+            } => self.words_from_a_phone(topic, title, body, asker, now),
             other => self.run_remote_command(other, now),
         }
     }
