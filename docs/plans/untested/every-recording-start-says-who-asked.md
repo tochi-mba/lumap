@@ -212,3 +212,79 @@ For the lane, first:
 Most likely not to compile: `take_back_not_filmed` in `record/show.rs` (`take_if` over an array of two
 `&mut Option<String>`), the match guard in `RemoteRole::asked`, and the `&dyn Fn(&mut Ui, &str)` closures
 in `recording_askers_tests.rs`. Then `cargo xtask docs`.
+
+## Last reading 2026-12-22
+
+By an agent who wrote none of it. Nothing compiled, no Rust test run; `node --test tests/remote/*.mjs`
+passes (229). No code changed.
+
+**STOP, for one false notice.** `follow_show` (`record/show.rs`, the first `match`, `Err(why) =>
+self.say_not_filmed(why)`) does not look at the recorder. With *Every live show* on and a film already
+running that somebody started (`R`, **Record now**, a joined phone, MIDI, the lab's `recording`, a ticked
+show), a program that takes the show live puts up "This show is not being filmed ... Press R to film it"
+while the **REC** pill is on. The lab's `recording` and then `go_live` is enough. Nothing starts after it, so
+nothing takes it back: it stays until **Dismiss** or the end of the show. It tells people who are being
+filmed that they are not, and somebody who presses `R` as it says, and again as the status line then says,
+ends the film. The first commit said it on the status line; the second made it last. Cure: say it only when
+`!self.record.active() || self.record.phase() == Phase::Finishing`, with a test (film by `R`, `GoLive` by
+the lab, no notice, the film goes on). Not made here: it is behaviour.
+
+What the new code ends or drops, all of it:
+
+- It ends a film only when all four hold: the show is live, the film is *Every live show*'s own
+  (`By::Show`), it is not finishing yet, and the show is no longer one a person took live. While a show stays
+  live, `live_by` changes only by leaving and going live again, so that is a leave and a go-live inside one
+  frame. The end is `Recorder::stop` with the usual tail: the file is finished and kept. The status line
+  and the notice say so.
+- It drops a film that waits only when that film is *Every live show*'s own, in the same case. The status
+  line says that it was not recorded, but gives the camera or the film before it as the reason, and the
+  notice is not put up. Can wait.
+- A film or a waiting start by `R`, a button, a phone, MIDI, the lab or a setlist is `By::Hand` and is not
+  touched by either. A setlist's own film ends with its show, as before.
+- Older than this change: a program that leaves the show ends the *Every live show* film of a person's show
+  (the film belongs to the show; the status line says "Finishing the recording"). And a **Record now** pressed
+  while such a film is being finished is dropped when that show is left; the status line says so.
+
+The notice otherwise: closed by **Dismiss**, taken back by every start (`record_ask` is the only one) and by
+the end of the show. It is drawn in the editor's own window (`live_error`), at the bottom in the middle;
+Blackout is in the bar at the top. Nothing of it is on the wall. Its pill says *Error*, which it is not.
+It takes the place of an older notice that is still up, as every notice does.
+
+Setlist: the words come from the recorder's state at that moment (`active`, `phase`, `record_next`), not
+from a kept flag. One is early: "is being recorded through the camera" is also said while the recorder is in
+`Phase::Waiting`, before the first picture (a phone that sleeps), and it replaces "Waiting for the camera -
+wake the phone". The pill has it right. Can wait.
+
+Shortcut: only a wall button's own arm changed; every other target answers as before. A wall button whose
+action was refused for another reason (a cue held by the GO guard, a call nobody allowed) is now
+`TargetFailed` too, which is true. The phone's `done` event for a shortcut carries the word `TargetFailed`
+and not the reason; the reason is on this computer's status line. The recording's reason names no path and
+no token. For a press of the button on the page the reason itself is sent; for a webhook nobody allowed,
+that has the address called in it, older than this change.
+
+The one door holds: private field, no `Clone`, `Default`, serde or public maker; the makers in
+`recorder/tests.rs` are tests; `Recorder::start` takes it by value and has one caller. Product code asks
+`may_start` in `allow`, `follow_show` (`LiveShow`) and `play_next_show` (`Setlist`). `Hand` is given by
+`record_key`, **Record now**, **Record show**, F10, **Go live now**, **Go live anyway**, the party's start and
+the actors `Person` and `Palette`; the stop when the camera is marked busy is a stop. Untrue only when a
+program works the mouse or the keys: the lab's pointer and keys, a phone's trackpad and keyboard, or another
+program on this computer.
+
+`file-lengths` refuses more than 1000 lines (`lines > MAX_FILE_LINES`), so 1000 passes. Over 950:
+`command_bus.rs` 1000, `settings.rs` 977, `web/routes.rs` 968, `editor/mod.rs` 967, `state/mod.rs` 958.
+
+As the compiler I found nothing wrong in `take_back_not_filmed`, the guard in `RemoteRole::asked` or the
+`&dyn Fn` closures. Each test the second reading added fails without its change.
+
+Decided by the lead:
+
+- A virtual MIDI port that starts a film is accepted; the guide says so.
+- A guest may stop the owner's film through the companion: noted on `the-companion-may-stop-a-recording`.
+- For `remote-hands-open-no-other-door`, which is not on this branch, so the note must be added where it is:
+  Remote hands (the lab's pointer and keys, a phone's trackpad and keyboard) cannot press **Record now**
+  (panels/steps/record.rs), **Record show** (panels/show_mode.rs), the key `R` (`record_key`,
+  editor/record/app.rs) or the Co-Pilot card's **Approve** (panels/assistant.rs). The lab records with its own
+  `recording` action. **Go live** (panels/shell.rs), **Go live now** and **Go live anyway**
+  (panels/golive.rs) and F10 (editor/shortcuts.rs) stay pressable, but a go-live by remote hands does not
+  count as a person's for *Every live show*: it must not say `Asker::Hand`. **Play** of a setlist and the
+  party's buttons are not greyed.
