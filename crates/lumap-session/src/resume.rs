@@ -118,6 +118,14 @@ pub fn resume(editor: &mut Editor, resumed: &Resumed) {
             .status
             .push_str(" The edits that were not saved could not be read back.");
     }
+    // A room can sleep while lumap is in the editor, its projector windows open: they come back
+    // as dark as they were. A live one is put to sleep as it goes live ([`Resumed::go_live`]).
+    if !resumed.show && editor.stay_asleep_after_restart() {
+        let until = editor
+            .asleep_until_line()
+            .unwrap_or_else(|| "Asleep".into());
+        editor.status = format!("{} {until}: the wall stays dark.", editor.status);
+    }
 }
 
 /// Result of matching last night's remembered projector windows against currently connected

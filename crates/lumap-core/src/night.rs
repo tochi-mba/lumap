@@ -9,6 +9,7 @@ pub const MIN_LUMINANCE_CAP: f32 = 0.05;
 
 /// Projector-friendly warm-amber shift, peak glare clamp, and stillness sleep settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct NightModeConfig {
     /// Manual override enabling Evening Wind-Down immediately.
     #[serde(default)]
@@ -179,7 +180,7 @@ impl NightModeConfig {
         let (start, end) = (f64::from(s.start_hour), f64::from(s.end_hour));
         let span = (end - start).rem_euclid(24.0);
         let elapsed = (hour.rem_euclid(24.0) - start).rem_euclid(24.0);
-        (elapsed < span).then(|| span - elapsed)
+        (elapsed < span).then_some(span - elapsed)
     }
 
     /// Smoothly interpolated wind-down strength (`0.0..=1.0`) at local `hour` (`0.0..24.0`).

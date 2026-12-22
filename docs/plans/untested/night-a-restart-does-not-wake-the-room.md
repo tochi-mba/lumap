@@ -47,3 +47,48 @@ file tests also need names the old code does not have.
 ## Left on the to-do
 
 - Prove it: compile, run the commands above, a second agent's review.
+
+## Second reading 2026-12-22
+
+Read against the source by an agent that did not write it. Nothing was compiled or run.
+
+Checked: every name, field, import and borrow in the diff; every `Zone` and `NightModeConfig`
+literal in the workspace has its new field (none missed). `kind` and `movement_wakes` are serde
+defaults, left out of the file when unset, and nothing in lumap-core denies unknown fields: old
+files open, no `SCHEMA_VERSION` bump, and an older lumap opens a new file (it warns through
+`unknown.rs` and drops the two fields when it saves). `movement_wakes` is a command in
+`control_room_ext.rs`, as `/ambient/night` is, so it is not in `get_param`/`apply_patch` and a cue
+cannot hold it. The recorded cue is empty for a room asleep live: `cue_on_the_wall` asks that the
+show owns the stage, and the ambient scene does then. The test light levels follow from
+`apply_night_to_post`.
+
+Fixed:
+
+- lumap relaunched while it was in the editor (`Resumed.show` false) never reached `go_live`, so a
+  sleeping room's projector windows came back lit. `resume()` puts it to sleep; new test
+  `a_sleeping_room_left_in_the_editor_comes_back_black`.
+- Countdowns are looked at once a minute, so a one-second stall made one 60 s late and silent until
+  morning. Late is now ten minutes, as for timed rules.
+- Clippy: a fourth bool in `NightModeConfig`, and a lazy `then` over a plain subtraction.
+- Last Light's note said movement ends the dark; it now says using lumap does.
+
+Paths that still light the wall at 3 am (not fixed, each needs a decision):
+
+- Blackout pressed live is in no file. The watchdog hands it over; a computer restart
+  (`start_up`) does not, so a room put to bed with Blackout comes back lit.
+- Room presence's own *Dark* and *Resting* are in memory and start at Active: a room dark only
+  because presence saw nobody comes back lit until it has been still again.
+- A room asleep in the editor whose show has no ambient scene, then started with the computer,
+  goes live with the show on the wall, and a show wakes a room.
+- The *Night stand-up path light* automation, once added, gives its dim light with *Movement wakes
+  the room at night* off. The lead's note of 2026-12-22 may mean it should not.
+
+Also to decide: movement no longer wakes a room that fell asleep at 21:20 with somebody still up; they
+have to use lumap, a phone or a fader. A Last Light *Wake me* before the end of the hours stays
+under the dark, now also when somebody stirs. `/ambient/night/movement_wakes` counts as taking the room
+over by hand (`takes_over`), as `/ambient/night` does.
+
+For the lane, first: `cargo check -p lumap-core -p lumap-session -p lumap-app --all-targets`, then the
+three commands above. Most likely to fail to compile: `pin_may_ring` in `night_kept.rs` (`take_if`,
+and `show` borrowed from `file` until `file.filter`); the closure in `tick_night_mode` that
+changes `out` and `rt` together; `bed()` in `watch.rs`.

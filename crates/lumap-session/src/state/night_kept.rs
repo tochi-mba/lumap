@@ -28,8 +28,10 @@ const LONGEST_NIGHT_SECS: f64 = 24.0 * 3600.0;
 const MOVEMENT_GLOW_SECS: f64 = 60.0;
 
 /// Seconds after its time that a countdown still counts as coming due: later than that (the
-/// computer was off, the room was asleep) it is overdue, and rings by day.
-const RINGS_ON_TIME_SECS: f64 = 60.0;
+/// computer was off, the room was asleep) it is overdue, and rings by day. Countdowns are looked
+/// at once a minute, so one is up to a minute late in a room where all is well, and more when a
+/// frame stalls: ten minutes, as a timed rule has (`STILL_RUNS` in `room_time.rs`).
+const RINGS_ON_TIME_SECS: f64 = 600.0;
 
 /// One show's night on this computer.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -203,7 +205,7 @@ impl Editor {
         })
     }
 
-    /// "Asleep until 7:00", for the night card and the phone; `None` when the room is not kept
+    /// "Asleep until 7:00", for the night card; `None` when the room is not kept
     /// asleep.
     #[must_use]
     pub fn asleep_until_line(&self) -> Option<String> {
@@ -222,8 +224,8 @@ impl Editor {
     }
 
     /// A room that was asleep when lumap stopped is asleep now: called when lumap goes live by
-    /// itself (the computer started, or lumap started itself again), never when a person opens
-    /// it. True when the wall stays dark.
+    /// itself, or comes back as it was in the editor (the computer started, or lumap started
+    /// itself again), never when a person opens it. True when the wall stays dark.
     pub fn stay_asleep_after_restart(&mut self) -> bool {
         let Some((dir, key)) = self.night_file() else {
             return false;

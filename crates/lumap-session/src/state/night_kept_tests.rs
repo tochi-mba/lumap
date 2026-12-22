@@ -191,6 +191,28 @@ fn a_restart_by_the_watchdog_leaves_a_sleeping_room_black_too() {
 }
 
 #[test]
+fn a_sleeping_room_left_in_the_editor_comes_back_black() {
+    let room = room();
+    drop(room.asleep_at_eleven());
+    let nobody = Arc::new(FakeCamera::stepped(
+        Vec::new(),
+        Arc::new(|_| lumap_sources::Frame::solid(4, 4, [255; 4])),
+    ));
+    let mut e = Editor::open_in(&room.show, nobody, Some(room.settings.clone())).unwrap();
+    e.fixed_clock_secs = Some(27.0 * HOUR);
+    let resumed = crate::resume::Resumed {
+        windows: vec![room.output.clone()],
+        ..crate::resume::Resumed::default()
+    };
+    crate::resume::resume(&mut e, &resumed);
+    assert!(!e.show_mode, "it was in the editor");
+    assert_eq!(e.open_outputs, [room.output.clone()]);
+    assert!(e.status.contains("Asleep until 7:00"), "{}", e.status);
+    black_all_the_way(&mut e, &room.output, 0.0, 30.0);
+    assert!(e.night_status().asleep);
+}
+
+#[test]
 fn a_room_that_was_awake_starts_awake_and_an_old_night_is_not_believed() {
     let room = room();
     let mut e = room.start(3.0);
@@ -361,7 +383,8 @@ fn a_countdown_overdue_in_the_night_waits_in_a_room_awake_too() {
         "hours late, at 3 am"
     );
     let set_now = at_three as u64;
-    assert!(e.pin_may_ring("eggs", set_now, at_three + 1.0), "on time");
+    // Looked at once a minute, and a frame may stall: a little late is still on time.
+    assert!(e.pin_may_ring("eggs", set_now, at_three + 90.0), "on time");
     assert!(e.pin_may_ring("tea", due(), midnight() + 31.0 * HOUR));
 }
 

@@ -194,7 +194,7 @@ fn notes(editor: &Editor, config: &LastLightConfig, sun: SunTimes) -> Vec<String
         };
         notes.push(format!(
             "Evening wind-down turns the wall black, night glow too, once the room is still. This \
-             light then waits until {until} or somebody moves.",
+             light then waits until {until} or somebody uses lumap.",
         ));
     }
     if let Some(trouble) = editor.clock_trouble() {
