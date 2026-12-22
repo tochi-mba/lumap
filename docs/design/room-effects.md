@@ -84,7 +84,7 @@ plays or a scan is going. While the ambient scene is on the wall, it waits for
   is out of focus. Each says why.
 - **Places better left dark** are cables and clutter. You can light them anyway.
 - **Yours** on a row means a surface you made already lights that edge. A click selects it.
-- **A light you changed** is hidden in **Layers** when you turn it off, not deleted.
+- A light you changed is hidden in **Layers** when you turn it off, not deleted.
 - **After a new scan** a lit edge stays lit and keeps its row, also when the new scan misses it.
 
 ## Light and relief

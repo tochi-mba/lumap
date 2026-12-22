@@ -109,24 +109,16 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
-            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
-            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
-            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
-            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
-            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
-            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
-            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
-            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -152,7 +144,6 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
-            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -164,6 +155,7 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -174,18 +166,15 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
-            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
-            <li><a href="../developers/shelf.html">The Shelf</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -209,14 +198,14 @@ lumap does about it depends on the cameras you have.</p>
 <ul>
 <li><strong>No camera.</strong> Nothing. The show plays on, and nothing can tell that anybody is there.</li>
 <li><strong>One camera</strong>, the one on the <strong>Camera</strong> card. The projector's light is not turned off. With
-<strong>Wake on camera motion</strong> ticked, moving about keeps the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> bright (or wakes it), which
+<em>Wake on camera motion</em> ticked, moving about keeps the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> bright (or wakes it), which
 is more light, not less. A <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> that plays with shadows may draw in or round somebody's
 shadow on the wall; that is decoration, and the light on the person stays.</li>
-<li><strong>A second camera</strong> whose role is <strong><a class="term" data-term="second-view" href="several-cameras.html#what-each-camera-is-for">Second view</a></strong>. It can watch the beam, as below.</li>
+<li><strong>A second camera</strong> whose role is <em><a class="term" data-term="second-view" href="several-cameras.html#what-each-camera-is-for">Second view</a></em>. It can watch the beam, as below.</li>
 </ul>
 <h2 id="turn-it-on">Turn it on <a class="heading-link" href="#turn-it-on" aria-label="Link to: Turn it on"><span aria-hidden="true">#</span></a></h2>
 <ol>
-<li>Add the second camera in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> and give it the role <strong>Second view</strong> (<a href="several-cameras.html">Several
+<li>Add the second camera in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> and give it the role <em>Second view</em> (<a href="several-cameras.html">Several
 cameras</a>).</li>
 <li>Scan the room. The projector must have been scanned together with that camera.</li>
 <li>On that camera's card, tick <em>Eye-safe beam dimming with</em> that camera.</li>
@@ -239,7 +228,7 @@ has shown them, half a second or more with a phone's.</li>
 <li>It does not cover what the camera cannot see, or a projector that was never scanned with it.</li>
 <li>It has been tested with made-up pictures only, not yet with people in a real room.</li>
 </ul>
-<p><strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> stops all of the projector's light at once, with any cameras or none.</p>
+<p><em><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></em> stops all of the projector's light at once, with any cameras or none.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -252,7 +241,7 @@ has shown them, half a second or more with a phone's.</li>
             <a class="prev" rel="prev" href="several-cameras.html"><span>Previous</span>Several cameras</a>
             <a class="next" rel="next" href="action-camera.html"><span>Next</span>Wi-Fi cameras</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/beam-dimming.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20somebody%20stands%20in%20the%20beam&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fbeam-dimming.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/beam-dimming.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20somebody%20stands%20in%20the%20beam&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fbeam-dimming.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

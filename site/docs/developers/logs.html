@@ -109,24 +109,16 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
-            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
-            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
-            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
-            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
-            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
-            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
-            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
-            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -152,7 +144,6 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
-            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -164,6 +155,7 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -174,18 +166,15 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details open><summary>Developers</summary><ul>
-            <li><a href="build-on-lumap.html">Build on lumap</a></li>
             <li><a href="game-kit.html">The game kit</a></li>
+            <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
             <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
-            <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="companion.html">The companion API</a></li>
             <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="mcp.html">MCP</a></li>
             <li><a href="lab.html">The lab</a></li>
             <li><a href="logs.html" aria-current="page">The logs</a></li>
-            <li><a href="shelf.html">The Shelf</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -199,7 +188,6 @@
           <li class="level-2"><a href="#what-a-line-holds">What a line holds</a></li>
           <li class="level-2"><a href="#the-events">The events</a></li>
           <li class="level-3"><a href="#the-heartbeat">The heartbeat</a></li>
-          <li class="level-3"><a href="#the-graphics-cards-time">The graphics card's time</a></li>
           <li class="level-3"><a href="#missed-pictures">Missed pictures</a></li>
           <li class="level-2"><a href="#what-the-logs-do-not-have">What the logs do not have</a></li>
           <li class="level-2"><a href="#add-to-the-logs">Add to the logs</a></li>
@@ -347,7 +335,7 @@ you use it.</p>
 <tr><td><code>log</code> <em>lumap has stopped answering</em></td><td>A frame has stood still for 5 seconds: the part it is in, then the four parts it came through. Once the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> was told something, its answer has parts of its own: <em>the Co-Pilot's steps</em>, <em>the companion's answer and its voice</em>, <em>saving what the Co-Pilot spent today</em> (which only hands the spend to the thread <code>lumap-spend-keep</code> that writes it, so the frame never waits for the disk there)</td><td>none</td></tr>
 <tr><td><code>run.restarting</code></td><td>lumap starts itself again</td><td><code>why</code>, <code>stuck_in</code></td></tr>
 <tr><td><code>heartbeat</code></td><td>Once a second (<a class="term" data-term="json" href="lab.html">JSON</a> file only)</td><td>see below</td></tr>
-<tr><td><code>frame.slow</code></td><td>A frame took more than two refreshes of the display; at most one line a second</td><td><code>part</code>, <code>part_ms</code>, <code>took_ms</code>, <code>budget_ms</code>, <code>work_ms</code>, the parts in ms, <code>gpu_ms</code> and <code>gpu_by</code> (the last picture the graphics card is known to have finished, often the one before the slow frame's), <code>source1</code> to <code>source3</code> with <code>_ms</code>, <code>passed_over</code>, <code>on_air</code></td></tr>
+<tr><td><code>frame.slow</code></td><td>A frame took more than two refreshes of the display; at most one line a second</td><td><code>part</code>, <code>part_ms</code>, <code>took_ms</code>, <code>budget_ms</code>, <code>work_ms</code>, the parts in ms, <code>source1</code> to <code>source3</code> with <code>_ms</code>, <code>passed_over</code>, <code>on_air</code></td></tr>
 <tr><td><code>show.opened</code></td><td>A show file is open</td><td><code>show</code> (the file's name), <code>projectors</code>, <code>surfaces</code>, <code>sources</code>, <code>cues</code></td></tr>
 <tr><td><code>show.started</code> / <code>show.ended</code></td><td><a class="term" data-term="show-mode" href="../perform/go-live.html">Show mode</a> began or ended</td><td><code>projectors</code> at the start; <code>missed</code>, <code>longest_gap_ms</code> at the end</td></tr>
 <tr><td><code>cue.go</code></td><td>A <a class="term" data-term="cue" href="../perform/cues.html">cue</a> started</td><td><code>cue</code> (its number), <code>of</code></td></tr>
@@ -367,8 +355,6 @@ stands still, which is how a hang shows.</p>
 <tr><td><code>frames</code></td><td>Frames in that second</td></tr>
 <tr><td><code>frame_ms</code>, <code>slowest_ms</code></td><td>The median frame and the slowest, in milliseconds</td></tr>
 <tr><td><code>part</code>, <code>part_ms</code></td><td>The part of the frame that cost the most, and how much a frame</td></tr>
-<tr><td><code>gpu_ms</code>, <code>gpu_slowest_ms</code></td><td>How long the graphics card took to put a projector's picture together: the average and the slowest, in milliseconds. <code>null</code> when nothing was measured, never zero</td></tr>
-<tr><td><code>gpu_by</code></td><td>How that is known: <code>card</code>, <code>wait</code> or <code>none</code> (see below)</td></tr>
 <tr><td><code>on_air</code></td><td>True in show mode</td></tr>
 <tr><td><code>slow_frames</code></td><td>Frames over their budget</td></tr>
 <tr><td><code>missed</code>, <code>missed_by</code></td><td>Pictures the projectors did not get, in all and by projector</td></tr>
@@ -379,20 +365,6 @@ stands still, which is how a hang shows.</p>
 <tr><td><code>stuck_part</code>, <code>stuck_ms</code></td><td>The part of the frame under way when no frame ended, and for how long</td></tr>
 </tbody></table></div>
 <p>With nothing on a wall and no show running, only every tenth heartbeat is written.</p>
-<h3 id="the-graphics-cards-time">The graphics card's time <a class="heading-link" href="#the-graphics-cards-time" aria-label="Link to: The graphics card's time"><span aria-hidden="true">#</span></a></h3>
-<p><code>gpu_by</code> says which clock <code>gpu_ms</code> was taken by:</p>
-<ul>
-<li><code>card</code>: the graphics card's own clock, around the pass that lays the surfaces together. This
-needs a device made with wgpu's <code>TIMESTAMP_QUERY</code>. The app does not ask for that yet, so its log
-does not say <code>card</code> today.</li>
-<li><code>wait</code>: the computer's clock, from handing the picture to the card until lumap found it done.
-The card took no longer than this, but may have taken much less: lumap looks when it next hands
-the card work, which is up to a frame later, and longer when lumap itself is held up. It is
-written only during a show, because an editor at rest looks too seldom.</li>
-<li><code>none</code>: nothing was measured: no new projector picture was drawn, or no show is on.</li>
-</ul>
-<p>Previews, the edge blend and colour pass, and the editor's own panels are not in it. With <code>wait</code>, a
-number well over a frame while <code>part_ms</code> is small points at the card; a small number clears it.</p>
 <h3 id="missed-pictures">Missed pictures <a class="heading-link" href="#missed-pictures" aria-label="Link to: Missed pictures"><span aria-hidden="true">#</span></a></h3>
 <p>A projector asks for a picture at each refresh of its display. When one comes late, the wall
 shows the last picture again. lumap counts those: the time between two pictures, divided by the
@@ -404,8 +376,7 @@ what is heavy; hover it for the numbers. <code>/lab/state</code> has them under 
 <li>The stack of a thread that hangs. lumap has no unsafe code and does not ask the system for
 another thread's stack. <code>threads</code> says what each thread last said it was doing, which names the
 wait in most cases.</li>
-<li>All the time spent on the <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>. The parts are lumap's own time on the processor, and
-<code>gpu_ms</code> is only the pass that lays a projector's surfaces together.</li>
+<li>Time spent on the <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>. The parts are lumap's own time on the processor.</li>
 <li>Anything after a power cut or a kill. The heartbeat is on disk within a second, so the last
 line is at most a second older than the end.</li>
 </ul>
@@ -446,9 +417,8 @@ the files.</li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="lab.html"><span>Previous</span>The lab</a>
-            <a class="next" rel="next" href="shelf.html"><span>Next</span>The Shelf</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/logs.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20logs&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flogs.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/logs.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20logs&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flogs.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

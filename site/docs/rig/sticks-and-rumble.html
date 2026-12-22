@@ -109,24 +109,16 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
-            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
-            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
-            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
-            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
-            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
-            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
-            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
-            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -152,7 +144,6 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
-            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -164,6 +155,7 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -174,18 +166,15 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
-            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
-            <li><a href="../developers/shelf.html">The Shelf</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -193,54 +182,46 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#centre-sticks-a-worn-stick-that-never-comes-back-to-the-middle">Centre sticks: a worn stick that never comes back to the middle</a></li>
-          <li class="level-2"><a href="#the-deadzone">The deadzone</a></li>
           <li class="level-2"><a href="#haptic-clip-studio">Haptic clip studio</a></li>
+          <li class="level-2"><a href="#the-deadzone">The deadzone</a></li>
+          <li class="level-2"><a href="#centre-sticks-a-worn-stick-that-never-comes-back-to-the-middle">Centre sticks: a worn stick that never comes back to the middle</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Sticks and rumble</li></ol></nav>
 <h1 id="sticks-and-rumble">Sticks and rumble</h1>
 <p>Stop a worn stick from drifting, set how far a stick must move, and make rumble clips.</p>
-<p><strong>Before you start:</strong> a <a href="controllers.html">controller</a> that is on. The controls are on the controller card, in the Interactive
-<a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>. With several controllers on, or none, the picture of the controller is folded away: press
-<strong>Show controller diagram</strong>.</p>
-<h2 id="centre-sticks-a-worn-stick-that-never-comes-back-to-the-middle">Centre sticks: a worn stick that never comes back to the middle <a class="heading-link" href="#centre-sticks-a-worn-stick-that-never-comes-back-to-the-middle" aria-label="Link to: Centre sticks: a worn stick that never comes back to the middle"><span aria-hidden="true">#</span></a></h2>
-<p>A worn stick rests a little off the middle, so it nudges the paddle by itself. The card then says so, such as
-<em>Left stick drifts (rests at +0.15)</em>.</p>
-<ol>
-<li>Put the controller down and let go of it.</li>
-<li>Press <strong>Centre sticks</strong>. It takes about a second.</li>
-</ol>
-<p><strong>You should see:</strong> the stick in the middle of its picture.</p>
-<p><strong>If it goes wrong:</strong> lumap refuses while a stick is pushed or a button or trigger is held. Let go of everything and press it
-again.</p>
-<details>
-<summary>How it works</summary>
-<p>lumap reads where each stick rests and takes that off every reading from then on, before the <a class="term" data-term="deadzone" href="#the-deadzone">deadzone</a>, stretched so that a full push
-still reaches the end both ways. The rest is kept per controller (by its id) in this computer's settings file, not in the show. The card
-speaks up when a stick holds one value off the middle for five seconds with nothing pressed. Centring refuses while a stick is pushed
-past a third of its travel.</p>
-</details>
-<h2 id="the-deadzone">The deadzone <a class="heading-link" href="#the-deadzone" aria-label="Link to: The deadzone"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Stick deadzone</strong> sets how far a stick must move before lumap takes it for a push. It starts at 15 %. Turn it up when a stick is
-restless, and down when the game answers late.</p>
-<p>The card shows the sticks as games read them, with the raw left stick small and grey beside them. A stick lights up only once it leaves
-the deadzone ring. Over <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> the setting is <code>/game/deadzone</code>.</p>
+<p>The controls are on the controller card, in the Interactive <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>.</p>
 <h2 id="haptic-clip-studio">Haptic clip studio <a class="heading-link" href="#haptic-clip-studio" aria-label="Link to: Haptic clip studio"><span aria-hidden="true">#</span></a></h2>
-<p>A clip is a rumble shaped over time.</p>
-<ol>
-<li>Pick a preset: Tap, Heartbeat, Ramp up, Fade out, Engine, Sweep left to right or Thunder.</li>
-<li>In the <strong>Clip waveform</strong>, drag the points. Double-click to add one. Each point, a <strong>keyframe</strong>, says how strong the rumble is at that
-moment, for the heavy (left) and the light (right) motor.</li>
-<li>Choose how lumap fills in between the points in <strong>Keyframe ease</strong>.</li>
-<li>Set <strong>Clip pulse rate</strong> (how many pulses a second) and <strong>Clip duty</strong> (how much of each pulse is on). The <strong>duty</strong> is that share.</li>
-<li>Press <strong>Play clip</strong>. Player 1's controller plays it, at the strength set for the vibration.</li>
-<li>To keep it, type a name, such as &quot;Door slam&quot;, and press <strong>Save clip with the show</strong>. A clip of that name is replaced.</li>
-</ol>
-<p>You should feel the clip in your hand.</p>
-<p>Games and <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> play a preset or a saved clip with <code>/game/rumble clip:&lt;name&gt;</code>, such as <code>clip:heartbeat</code>. Case does not matter, and a saved
-clip wins over a preset of the same name.</p>
+<p>A clip is a rumble shaped over time. You set <strong>keyframes</strong> for the heavy (left) and the light (right)
+motor: points where you say how strong the rumble is at that moment. lumap fills in between, with a
+step, a ramp or a smooth ease (<em>Keyframe ease</em>). Drag the points in the <em>Clip waveform</em>, or double-click there to add one. The rumble can also pulse: the pulse rate says how often, and the
+<strong>duty</strong> how much of each pulse is on rather than off. Pick a preset (Tap, Heartbeat, Ramp up, Fade out, Engine, Sweep left to right,
+Thunder), set the pulse rate and duty, watch both curves, and <em>Play clip</em> on Player 1 at the
+Vibration strength. Games and <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> play a preset, or a clip saved with the show, with
+<code>/game/rumble clip:&lt;name&gt;</code>, for example <code>clip:heartbeat</code>. Case does not matter, and a saved clip
+wins over a preset of the same name.</p>
+<p>The sliders are <em>Clip pulse rate</em> (how many pulses a second) and <em>Clip duty</em> (how much of each is on).
+To keep a clip, give it a name, such as &quot;Door slam&quot;, and press <em>Save clip with the show</em>. A clip of
+that name is replaced.</p>
+<h2 id="the-deadzone">The deadzone <a class="heading-link" href="#the-deadzone" aria-label="Link to: The deadzone"><span aria-hidden="true">#</span></a></h2>
+<p>Sticks reach lumap raw; the one <em>Stick deadzone</em> (<code>/game/deadzone</code>, default 15 %) is applied
+where they are read. <a class="term" data-term="earlier-version" href="../get-started/files.html#earlier-versions">Earlier versions</a> also cut a fixed 15 % first, so a stick now answers a
+little sooner off centre.</p>
+<p>With several controllers on, or none, the picture of the controller is folded away: <em>Show controller
+diagram</em> opens it.</p>
+<p>The controller card prints the sticks as games read them (after the deadzone), with the raw
+left stick small and grey beside them, and lights a stick only once it leaves the deadzone ring.</p>
+<h2 id="centre-sticks-a-worn-stick-that-never-comes-back-to-the-middle">Centre sticks: a worn stick that never comes back to the middle <a class="heading-link" href="#centre-sticks-a-worn-stick-that-never-comes-back-to-the-middle" aria-label="Link to: Centre sticks: a worn stick that never comes back to the middle"><span aria-hidden="true">#</span></a></h2>
+<p>A worn stick rests off centre (a <a class="term" data-term="dualsense" href="controllers.html#where-controllers-come-from">DualShock 4</a> left stick resting at Y +0.15 is common) and sits
+on the edge of the <a class="term" data-term="deadzone" href="#the-deadzone">deadzone</a>, so it nudges the paddle by itself. Let go of the controller and
+press <em>Centre sticks</em> on the controller card: lumap reads where each stick rests for about a
+second and takes that off every reading from then on, before the deadzone, stretched so a full
+push still reaches the end both ways. The rest is kept per controller (by its id) in this
+computer's settings file, not in the show. Centring refuses while a stick is pushed past a
+third of its travel or a button or trigger is held. When a stick holds one value off the middle
+for five seconds with nothing pressed, the card says so (<em>Left stick drifts (rests at +0.15)</em>)
+beside the <em>Centre sticks</em> button.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -252,7 +233,7 @@ clip wins over a preset of the same name.</p>
             <a class="prev" rel="prev" href="controllers.html"><span>Previous</span>Controllers</a>
             <a class="next" rel="next" href="../design/surfaces.html"><span>Next</span>Surfaces</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/sticks-and-rumble.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Sticks%20and%20rumble&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fsticks-and-rumble.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/sticks-and-rumble.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Sticks%20and%20rumble&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fsticks-and-rumble.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

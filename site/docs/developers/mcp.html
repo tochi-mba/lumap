@@ -109,24 +109,16 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
-            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
-            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
-            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
-            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
-            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
-            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
-            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
-            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -152,7 +144,6 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
-            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -164,6 +155,7 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -174,18 +166,15 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details open><summary>Developers</summary><ul>
-            <li><a href="build-on-lumap.html">Build on lumap</a></li>
             <li><a href="game-kit.html">The game kit</a></li>
+            <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
             <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
-            <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="companion.html">The companion API</a></li>
             <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="mcp.html" aria-current="page">MCP</a></li>
             <li><a href="lab.html">The lab</a></li>
             <li><a href="logs.html">The logs</a></li>
-            <li><a href="shelf.html">The Shelf</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -193,23 +182,18 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">MCP</li></ol></nav>
 <h1 id="mcp">MCP</h1>
 <p>Let an AI app use lumap's tools.</p>
-<p><strong>MCP.</strong> <code>lumap mcp-companion --remote 127.0.0.1:8080 --token &lt;key&gt; --profile show</code> gives an MCP client
-the companion tools (<code>--profile companion</code>, the default), plus the queries and every live-safe
+<p><strong>MCP.</strong> <code>lumap mcp-companion --remote 127.0.0.1:8080 --profile show</code> gives an MCP client the
+<a class="term" data-term="companion" href="../interactive/companion.html">companion</a> tools (<code>--profile companion</code>, the default), plus the queries and every live-safe
 command as <code>lumap_&lt;command&gt;</code> tools (<code>show</code>), or every command an MCP client may run
 (<code>studio</code>). The tools and their inputs come from lumap's own command list, and each call
 runs through the same checks as the editor; <code>lumap_preview</code> says what one would change first,
-changing nothing. Over <a class="term" data-term="http" href="lab.html">HTTP</a>, <code>POST /api/companion/mcp</code> with <code>Authorization: Bearer &lt;key&gt;</code>. Better than <code>--token</code>,
-which other programs on the computer can read: put the key in the variable <code>LUMAP_REMOTE_TOKEN</code>
-and leave <code>--token</code> out. The remote has to be running: tick <em>Run the companion API and
-MCP server</em> in the studio's Connect AI tab.</p>
-<p>The tools one by one are in <a href="companion.html#mcp">The companion API</a>.</p>
+changing nothing. Over <a class="term" data-term="http" href="lab.html">HTTP</a>, <code>POST /api/companion/mcp</code>.</p>
 <p><strong>Keys.</strong> Each profile has a key of its own, and what an AI may do is the key it holds, not
 what it asks for. The studio's Connect AI tab copies the set-up with the key of the profile
-chosen under <em>What the AI may do</em>: <em>Copy Claude Desktop set-up</em> has it after <code>--token</code>, and
-<em>Copy Cursor set-up</em> has it in the address. Keep both out of files you share. A <code>?profile=</code> (or <code>--profile</code>) may ask for a narrower
+chosen under <em>What the AI may do</em>. A <code>?profile=</code> (or <code>--profile</code>) may ask for a narrower
 profile than the key allows; asking for a wider one is refused with <code>403</code>. The key opens the
 MCP endpoint and no other route, and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s own <a class="term" data-term="token" href="lab.html">tokens</a> (the full one included)
-do not open the MCP endpoint. Stopping the remote, or closing lumap, makes new keys, so copy the set-up again.</p>
+do not open the MCP endpoint. Stopping the remote makes new keys, so copy the set-up again.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -220,7 +204,7 @@ do not open the MCP endpoint. Stopping the remote, or closing lumap, makes new k
             <a class="prev" rel="prev" href="companion-clients.html"><span>Previous</span>Companion clients for Python and Node</a>
             <a class="next" rel="next" href="lab.html"><span>Next</span>The lab</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/mcp.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20MCP&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fmcp.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/mcp.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20MCP&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fmcp.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

@@ -109,24 +109,16 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
-            <li><a href="first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="room-switch.html">The ambient scene</a></li>
-            <li><a href="room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="atmospheres.html" aria-current="page">Atmospheres</a></li>
             <li><a href="pieces.html">Pieces and the room canvas</a></li>
             <li><a href="day-parts.html">Parts of the day</a></li>
-            <li><a href="last-light.html">Last Light and the night</a></li>
             <li><a href="sound.html">Ambient sound</a></li>
             <li><a href="notifications.html">Notifications on the wall</a></li>
-            <li><a href="notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="room-lamp.html">The room lamp</a></li>
             <li><a href="controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="automations.html">Automations</a></li>
-            <li><a href="automation-recipes.html">Three automations to start with</a></li>
-            <li><a href="automation-undo.html">Automations, tries and Undo</a></li>
-            <li><a href="smart-home.html">Connect your smart home</a></li>
             <li><a href="presence.html">Presence and the manual override</a></li>
-            <li><a href="position-check.html">If the projector is knocked</a></li>
             <li><a href="after-a-restart.html">Keep the room running</a></li>
             <li><a href="power.html">Power and battery</a></li>
           </ul></details>
@@ -152,7 +144,6 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
-            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -164,6 +155,7 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -174,104 +166,73 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
-            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
-            <li><a href="../developers/shelf.html">The Shelf</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
-      <nav class="page-toc" aria-label="On this page">
-        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
-        <p class="page-toc-title" aria-hidden="true">On this page</p>
-        <ul id="page-toc">
-          <li class="level-2"><a href="#pick-one">Pick one</a></li>
-          <li class="level-2"><a href="#the-nine">The nine</a></li>
-          <li class="level-2"><a href="#what-comes-with-it">What comes with it</a></li>
-          <li class="level-2"><a href="#change-it-afterwards">Change it afterwards</a></li>
-          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
-          <li class="level-2"><a href="#related">Related</a></li>
-        </ul>
-      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Atmospheres</li></ol></nav>
 <h1 id="atmospheres">Atmospheres</h1>
 <p>Whole scenes in one click: a look, a clock, a lamp and a sound.</p>
-<p><strong>Before you start:</strong> open the <strong><a class="term" data-term="ambient" href="room-switch.html">Ambient</a></strong> workspace. It helps to have
-<a href="../rig/scan.html">scanned the room</a> first, so that lumap knows where the picture is sharp.</p>
-<h2 id="pick-one">Pick one <a class="heading-link" href="#pick-one" aria-label="Link to: Pick one"><span aria-hidden="true">#</span></a></h2>
-<ol>
-<li>In the left panel, find the <strong>Atmosphere</strong> cards.</li>
-<li>Press one.</li>
-<li>If you do not like it, undo (<kbd>Ctrl+Z</kbd>) brings back the scene you had.</li>
-</ol>
-<p>You should see it on the wall at once, unless a show is running: then it waits until the room is quiet.</p>
-<p>An atmosphere replaces the whole scene. You can also press one in Perform, under <strong><a class="term" data-term="room-ambient" href="room-switch.html">Room ambient</a></strong>, and find
-them all with <kbd>Ctrl+K</kbd>.</p>
-<h2 id="the-nine">The nine <a class="heading-link" href="#the-nine" aria-label="Link to: The nine"><span aria-hidden="true">#</span></a></h2>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The nine"><table class="api-table">
-<thead><tr><th scope="col">Atmosphere</th><th scope="col">On the wall</th><th scope="col">Sound</th></tr></thead>
-<tbody>
-<tr><td><em>Warm room</em></td><td>Candlelight, a clock with hands, what is playing</td><td>A fire</td></tr>
-<tr><td><em>Desk focus</em></td><td>Slow northern lights, a clock with digits, music and devices</td><td>A focus hum</td></tr>
-<tr><td><em>Calm night</em></td><td>Stars and a clock, dim</td><td>A night garden</td></tr>
-<tr><td><em>Rainy day</em></td><td><a class="term" data-term="rain-on-glass" href="../design/looks.html#edges-walls-nature-and-the-rest">Rain on glass</a>, a clock with digits, devices</td><td>Rain on the window</td></tr>
-<tr><td><em>Sunlit loft</em></td><td><a class="term" data-term="sun-shafts" href="../design/looks.html#edges-walls-nature-and-the-rest">Sun shafts</a> by day, a slow nebula by night, a sun clock and the day's agenda</td><td><em>Morning wind</em>: a breeze, and birds now and then</td></tr>
-<tr><td><em>Vinyl listening room</em></td><td>Ink behind a turning record, the words of the song, a clock with hands</td><td>None, so that the record plays alone</td></tr>
-<tr><td><em>Breath and sanctuary</em></td><td>A dim nebula, a clock in words and a <a class="term" data-term="breath-pacer" href="room-lamp.html#breathing-and-flashes">breath pacer</a></td><td><em>Tanpura drone</em>: four strings plucked in turn</td></tr>
-<tr><td><em>Studio telemetry</em></td><td>Map lines, a clock, gauges and the status tiles</td><td>A focus hum</td></tr>
-<tr><td><em>Fireside and seasons</em></td><td>Embers with the season drifting over them, a split-flap clock, your habits</td><td>A fire</td></tr>
-</tbody></table></div>
-<p>lumap makes these sounds itself, so there is no file to find.</p>
-<h2 id="what-comes-with-it">What comes with it <a class="heading-link" href="#what-comes-with-it" aria-label="Link to: What comes with it"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>The clock and panels.</strong> They go where the projector is sharp, and never over each other. With more
-than one mapped surface, they spread over them.</li>
-<li><strong>A style pack.</strong> It decides how clocks and panels are drawn. Change it with <em><a class="term" data-term="style-pack" href="../design/style-packs.html">Style pack</a></em> under
-<strong>Timing, style &amp; daylight</strong>.</li>
-<li><strong>The room lamp.</strong> It needs a controller with a light. In <em>Vinyl listening room</em> it swells
-with the music. In <em>Breath and sanctuary</em> it breathes with the pacer, and the controller gives a
-faint swell at each breath. See <a href="room-lamp.html">The room lamp</a>.</li>
-<li><strong>The time of day.</strong> <em>Sunlit loft</em> switches the scene to <em><a class="term" data-term="follow-real-sun" href="day-parts.html#follow-the-real-sun">Follow real sun</a></em>, so that day and night
-change with the sun where you live.</li>
+<li><strong>Atmospheres.</strong> <em>Warm room</em>, <em>Desk focus</em>, <em>Calm night</em> and <em>Rainy day</em> are whole scenes in
+one click: a look behind everything (a <em>Backdrop</em>, which clears behind clocks and panels),
+a few <a class="term" data-term="widget" href="../design/widgets.html">widgets</a> (a clock, what is playing, the room's devices), a <a class="term" data-term="style-pack" href="../design/style-packs.html">style pack</a>, the <a class="term" data-term="room-lamp" href="room-lamp.html">room lamp</a>
+held at the atmosphere's shade, and a built-in sound (a fire, rain on the window, a night
+garden, a focus hum) that lumap makes itself, with no file to find. On a room mapped as one
+surface the widgets each get their own part of it, never overlapping, placed where the
+projector is sharp (from its scan); with more surfaces they go onto the others. An
+atmosphere replaces the scene as one undo step and works live, from the <a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a> console
+and Perform's <em><a class="term" data-term="room-ambient" href="room-switch.html">Room ambient</a></em> too, with the scene's <em>Style</em> and brightness. Every
+atmosphere is also in the <a class="term" data-term="command-palette" href="../get-started/top-bar.html#command-palette">command palette</a> (<kbd>Ctrl+K</kbd>, <em>Ambient preset: ...</em>).</li>
+<li><strong>Living-room suites.</strong> Five more atmospheres move with the room:<ul>
+<li><em>Sunlit loft</em>: <em><a class="term" data-term="sun-shafts" href="../design/looks.html#edges-walls-nature-and-the-rest">Sun shafts</a></em> from sunrise to sunset and <em><a class="term" data-term="solar-nebula" href="../design/looks.html#edges-walls-nature-and-the-rest">Solar nebula</a></em> through the night
+(two backdrops kept by the parts of the day, morning to golden hour and dusk to dawn; the
+loft turns the scene's schedule to <em><a class="term" data-term="follow-real-sun" href="day-parts.html#follow-the-real-sun">Follow real sun</a></em>, so they move with each day's sunrise
+and sunset), a <em>Sun horizon</em> clock and the <em>Day agenda</em>, the <em>Gallery</em> style, the room lamp
+following the time of day, and <em>Morning wind</em> (a breeze that gusts and settles, and birds
+now and then).</li>
+<li><em>Vinyl listening room</em>: <em><a class="term" data-term="ink-flow" href="../design/looks.html#edges-walls-nature-and-the-rest">Ink flow</a></em> behind a turning <em><a class="term" data-term="audio-scope" href="../design/room-widgets.html">Vinyl platter</a></em> (<em>Audio scope</em>), the
+<em>Kinetic lyrics</em> and a clock with hands, the <em>Horology</em> style, and the lamp's <em>Music glow</em>:
+it swells with the music lumap plays, smoothed so it never moves faster than three times a
+second, and keeps a low ember in a quiet room. It has no sound of its own, so the record
+plays alone.</li>
+<li><em>Breath and sanctuary</em>: a dim <em>Solar nebula</em> behind a <em>Words</em> clock and a <em><a class="term" data-term="breath-pacer" href="room-lamp.html#breathing-and-flashes">Breath pacer</a></em>
+(coherent, 5.5 s in and 5.5 s out), the <em>Organic</em> style, the lamp's <em>Paced breath</em>
+breathing with the pacer, with <em>Feel each breath</em> on (a faint swell of the controller's
+heavy motor at each turn, only while the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> has the lamp;
+<code>/lightbar/breath_rumble</code>), and <em>Tanpura drone</em> (four strings plucked in turn, ringing into
+each other).</li>
+<li><em>Studio telemetry</em>: dim <em><a class="term" data-term="topo-contours" href="../design/looks.html#edges-walls-nature-and-the-rest">Topo contours</a></em> behind a <em>Bauhaus</em> clock, the <em>System HUD</em> and the
+<em>Status tiles</em>, the <em>Synthwave</em> style, a cool steady desk lamp and the focus hum.</li>
+<li><em>Fireside and seasons</em>: <em><a class="term" data-term="hearth-embers" href="../design/looks.html#edges-walls-nature-and-the-rest">Hearth embers</a></em> with the season drifting over them as a layer
+(<em><a class="term" data-term="cherry-blossoms" href="../design/looks.html#edges-walls-nature-and-the-rest">Cherry blossoms</a></em> in spring, <em>Sky lanterns</em> in summer and autumn, <em>Frost crystal</em> in
+winter, the other way round south of the equator by the room's location), a <em>Split flap</em>
+clock, the <em>Habit grid</em> and what is playing, the <em>Cinema</em> style, a candle-flicker lamp and
+the fire.</li>
 </ul>
-<h2 id="change-it-afterwards">Change it afterwards <a class="heading-link" href="#change-it-afterwards" aria-label="Link to: Change it afterwards"><span aria-hidden="true">#</span></a></h2>
-<p>An atmosphere is only a start. Each part is a piece you can move, swap or turn off: see
-<a href="pieces.html">Pieces and the room canvas</a>. To keep your version under a name, see
-<a href="room-behaviors.html#save-the-room-as-it-is">Save the room as it is</a>.</p>
-<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
-<ul>
-<li><strong>It says to map a surface first:</strong> you are live with nothing mapped. Leave <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, then
-<a href="../design/surfaces.html">map a surface</a>.</li>
-<li><strong>No sound:</strong> press <kbd>M</kbd>, then see <a class="term" data-term="soundscape" href="sound.html">Ambient sound</a>.</li>
-<li><strong>Too bright:</strong> lower <em>Scene brightness</em> under <strong>Timing, style &amp; daylight</strong>.</li>
-</ul>
-<h2 id="related">Related <a class="heading-link" href="#related" aria-label="Link to: Related"><span aria-hidden="true">#</span></a></h2>
-<ul>
-<li><a href="first-evening.html">Make the room look good when nothing is on</a></li>
-<li><a href="day-parts.html">Parts of the day</a></li>
+</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
-            <li><a href="first-evening.html">Make the room look good when nothing is on</a><span>A clock, a slow picture and a sound on your wall in five minutes, that come by themselves.</span></li>
             <li><a href="room-switch.html">The ambient scene</a><span>Leave something good on the wall when no show runs, and say when it plays.</span></li>
             <li><a href="../design/style-packs.html">Style packs</a><span>Change the colours of every clock and panel at once.</span></li>
             <li><a href="room-lamp.html">The room lamp</a><span>Let a controller's light bar glow with the room.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="room-behaviors.html"><span>Previous</span>What the room can do by itself</a>
+            <a class="prev" rel="prev" href="room-switch.html"><span>Previous</span>The ambient scene</a>
             <a class="next" rel="next" href="pieces.html"><span>Next</span>Pieces and the room canvas</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/atmospheres.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Atmospheres&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fatmospheres.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/atmospheres.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Atmospheres&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fatmospheres.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

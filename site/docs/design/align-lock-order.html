@@ -109,24 +109,16 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
-            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
-            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
-            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
-            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
-            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
-            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
-            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
-            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -152,7 +144,6 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
-            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -164,6 +155,7 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -174,18 +166,15 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
-            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
-            <li><a href="../developers/shelf.html">The Shelf</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -193,73 +182,44 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#one-surface">One surface</a></li>
-          <li class="level-2"><a href="#the-bar-beside-a-surface">The bar beside a surface</a></li>
           <li class="level-2"><a href="#several-at-once">Several at once</a></li>
-          <li class="level-2"><a href="#groups">Groups</a></li>
+          <li class="level-2"><a href="#the-short-names">The short names</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Align, lock and order</li></ol></nav>
 <h1 id="align-lock-and-order">Align, lock and order</h1>
 <p>Line surfaces up, lock the finished ones and choose which is on top.</p>
-<h2 id="one-surface">One surface <a class="heading-link" href="#one-surface" aria-label="Link to: One surface"><span aria-hidden="true">#</span></a></h2>
-<p>Select it first. Most of these are in more than one place:</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: One surface"><table class="api-table">
-<thead><tr><th scope="col">To do this</th><th scope="col">Do this</th></tr></thead>
-<tbody>
-<tr><td>Lock it, so that nothing nudges it</td><td><kbd>L</kbd>, or <em>Lock</em> on the bar beside it. The handles go away. The same again unlocks it.</td></tr>
-<tr><td>Make a copy</td><td><kbd>Ctrl+D</kbd>, or <em>Duplicate</em> on the bar beside it</td></tr>
-<tr><td>Put it in front or behind</td><td><em>Front</em>, <em>Up</em>, <em>Down</em> and <em>Back</em> under <em>Layer order</em>, or drag its row in the <em>Layers</em> list</td></tr>
-<tr><td>Turn or mirror it</td><td>The <em>Align</em> menu: <em>Flip horizontal</em>, <em>Flip vertical</em></td></tr>
-<tr><td>Put it in the middle</td><td>The <em>Align</em> menu: <em>Centre</em></td></tr>
-<tr><td>Give it the shape of its content</td><td>The <em>Align</em> menu: <em>Match the content's shape</em></td></tr>
-<tr><td>Give it another name</td><td>The name at the top of the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a></td></tr>
-<tr><td>Delete it</td><td><kbd>Delete</kbd>, or the button at the end of the inspector</td></tr>
-</tbody></table></div>
-<p>The <em>Align</em> menu is under <em>Arrange</em> in the inspector's <em>Transform</em> tab. It turns a surface by a
-quarter too.</p>
-<p>A right-click on a surface's row in the <em>Layers</em> list, or the <em>...</em> on the row, opens a menu with the
-rest: see <a href="canvas.html#right-click-menus">The canvas</a>.</p>
-<h2 id="the-bar-beside-a-surface">The bar beside a surface <a class="heading-link" href="#the-bar-beside-a-surface" aria-label="Link to: The bar beside a surface"><span aria-hidden="true">#</span></a></h2>
-<p>A selected surface has a small bar with <em>Lock</em>, <em>Duplicate</em> and <em>More</em>. Most buttons in <em>More</em> have
-one word. Point at one for the rest:</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The bar beside a surface"><table class="api-table">
+<ul>
+<li><strong>Align</strong> menu: flip horizontal/vertical, rotate 90°, centre, match the
+source's aspect.</li>
+<li><strong>Lock</strong> (<kbd>L</kbd>) hides the handles so a finished surface cannot be nudged by accident.
+<strong>Duplicate</strong> (Ctrl+D), <strong>Up</strong>, <strong>Down</strong>, <strong>Front</strong> and <strong>Back</strong> under <em>Layer order</em> change draw order, rename in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>,
+the <em>...</em> on a row of the tree, or a right-click there or on the canvas, for the same actions. The bar beside a selected
+surface has <em>Lock</em>, <em>Duplicate</em> and <em>More</em> (flip, rotate, fill the whole picture, bring to
+front, send to back). <em>Bend it</em> and <em>Delete</em> are in the surface's inspector.</li>
+</ul>
+<h2 id="several-at-once">Several at once <a class="heading-link" href="#several-at-once" aria-label="Link to: Several at once"><span aria-hidden="true">#</span></a></h2>
+<p>Select several surfaces with <kbd>Shift</kbd> and a click. <em>Align all</em> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> then flips, turns, centres or fits
+every one of them in one step. <em>Fit all to scan</em> beside it lines them all up with what the scan saw
+(the ways are those of <a href="whole-room.html#map-with-the-wall"><em>Fit to scan</em></a>). It says how many moved, how
+many fitted already, and which could not be fitted and why. One Undo takes all of it back.</p>
+<p>A <strong>group</strong> keeps surfaces together in the Surfaces list, so you can lock or hide them as one:</p>
+<ul>
+<li><em>New group from selection</em> (right-click a selected surface), or <em>Group selected surfaces</em> in the
+<a class="term" data-term="command-palette" href="../get-started/top-bar.html#command-palette">command palette</a>, makes one.</li>
+<li><em>Move to group</em> puts a surface into another group.</li>
+<li><em>Ungroup</em> (right-click the group) takes the group away and leaves the surfaces where they are.</li>
+</ul>
+<h2 id="the-short-names">The short names <a class="heading-link" href="#the-short-names" aria-label="Link to: The short names"><span aria-hidden="true">#</span></a></h2>
+<p>Most buttons of the <em>More</em> menu beside a selected surface have one word. Point at one for the rest:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The short names"><table class="api-table">
 <thead><tr><th scope="col">Button</th><th scope="col">What it does</th></tr></thead>
 <tbody>
 <tr><td><em>Flip</em></td><td><em>Mirror left and right</em></td></tr>
 <tr><td><em>Rotate</em></td><td><em>A quarter turn</em></td></tr>
-<tr><td><em>Fill the whole picture</em></td><td>Makes the surface as large as the projector's picture</td></tr>
 <tr><td><em>Front</em></td><td><em>Bring in front of every other surface</em></td></tr>
 <tr><td><em>Back</em></td><td><em>Send behind every other surface</em></td></tr>
-</tbody></table></div>
-<h2 id="several-at-once">Several at once <a class="heading-link" href="#several-at-once" aria-label="Link to: Several at once"><span aria-hidden="true">#</span></a></h2>
-<p>Select several surfaces with <kbd>Shift</kbd> and a click, or drag a box round them on empty canvas. The
-<a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> then works on all of them:</p>
-<ul>
-<li><em>Show all</em>, <em>Hide all</em>, <em>Lock all</em>, <em>Unlock all</em>, <em>Duplicate all</em> and <em>Delete selected</em> do what they
-say.</li>
-<li><em>Align all</em> flips, turns, centres or fits every one of them in one step.</li>
-<li><em>Fit all to scan</em> lines them all up with what the scan saw, in the ways of
-<a href="whole-room.html#map-with-the-wall"><em>Fit to scan</em></a>. It says how many moved, how many fitted already,
-and which could not be fitted and why.</li>
-</ul>
-<p>One Undo takes all of it back.</p>
-<h2 id="groups">Groups <a class="heading-link" href="#groups" aria-label="Link to: Groups"><span aria-hidden="true">#</span></a></h2>
-<p>A <strong>group</strong> keeps surfaces together in the <em>Layers</em> list, so you can lock or hide them as one.</p>
-<ol>
-<li>Select the surfaces.</li>
-<li>Right-click one of them and choose <em>New group from selection</em>.</li>
-</ol>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Groups"><table class="api-table">
-<thead><tr><th scope="col">To do this</th><th scope="col">Right-click</th><th scope="col">Choose</th></tr></thead>
-<tbody>
-<tr><td>Put a surface into a group</td><td>The surface</td><td><em>Add to group</em>, or <em>Move to group</em> when it is in one already</td></tr>
-<tr><td>Take a surface out</td><td>The surface</td><td><em>Remove from group</em></td></tr>
-<tr><td>Give the group a name</td><td>The group</td><td><em>New group name</em>, then <em>Rename group</em></td></tr>
-<tr><td>Move the group in front or behind</td><td>The group</td><td><em>Move group forward</em>, <em>Move group backward</em>, <em>Bring group to front</em>, <em>Send group to back</em></td></tr>
-<tr><td>Hide or lock all of it</td><td>The group</td><td><em>Hide group</em>, <em>Lock group</em></td></tr>
-<tr><td>Take the group away</td><td>The group</td><td><em>Ungroup</em>. The surfaces stay where they are.</td></tr>
 </tbody></table></div>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -271,7 +231,7 @@ and which could not be fitted and why.</li>
             <a class="prev" rel="prev" href="masks-and-pins.html"><span>Previous</span>Masks and pins</a>
             <a class="next" rel="next" href="canvas.html"><span>Next</span>The canvas</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/align-lock-order.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Align%2C%20lock%20and%20order&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Falign-lock-order.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/align-lock-order.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Align%2C%20lock%20and%20order&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Falign-lock-order.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

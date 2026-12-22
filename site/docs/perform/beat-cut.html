@@ -109,24 +109,16 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
-            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
-            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
-            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
-            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
-            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
-            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
-            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
-            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -152,7 +144,6 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
-            <li><a href="go-live-check.html">The go-live check</a></li>
             <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
@@ -164,6 +155,7 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -174,79 +166,63 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
-            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
-            <li><a href="../developers/shelf.html">The Shelf</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
-      <nav class="page-toc" aria-label="On this page">
-        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
-        <p class="page-toc-title" aria-hidden="true">On this page</p>
-        <ul id="page-toc">
-          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
-          <li class="level-2"><a href="#make-a-beat-cut">Make a beat cut</a></li>
-          <li class="level-2"><a href="#what-it-does-with-several-cameras">What it does with several cameras</a></li>
-          <li class="level-2"><a href="#delete-a-take">Delete a take</a></li>
-          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
-          <li class="level-2"><a href="#how-it-works">How it works</a></li>
-        </ul>
-      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Takes and beat cut</li></ol></nav>
 <h1 id="takes-and-beat-cut">Takes and beat cut</h1>
 <p>Cut a recording on the bars of the music, and delete the takes you do not want.</p>
-<p>A <strong>take</strong> is one recording. A <strong>beat cut</strong> is a new film made from it that changes picture on the beat.</p>
-<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
+<p>Under the recording card, <em>Takes and beat cut</em> lists the show's takes in the recording folders,
+newest first, and cuts the one you choose on the bars of the show's music.</p>
 <ul>
-<li>A <a href="recording.html">recording</a> made while the show's music played. One without music cannot be cut.</li>
-<li>Songs that lumap has <a href="music.html#add-songs">listened to</a>.</li>
-<li>No show that is live, and no recording that runs. The cut waits for both.</li>
+<li><p><strong>Finding the takes.</strong> lumap reads the recording folders in the background, so a slow or
+stuck disk never freezes the editor. It reads them when you first open the section, after
+each recording, after a cut or a delete, and when you press <em>Look for takes again</em>. While it
+reads, the takes found last stay listed under <em>Looking for takes in the recording folders.</em>
+If the folders give no answer within five seconds, the section says the recording folder is
+not answering and the list may be out of date; <em>Look for takes again</em> tries once more.</p>
+</li>
+<li><p><strong>What a take needs.</strong> When a recording that heard the show's music ends, lumap keeps
+<code>&lt;show&gt; - take NN.beats.json</code> beside it: where the music sits in the film. A take recorded
+without music, or by an older lumap, has none and cannot be cut. The show's music must have
+been listened to (making the show to music does that), so its bars are known.</p>
+</li>
+<li><p><strong>The plan.</strong> The bars of the music become stretches of the film, and a picture under the
+choices shows them: bright for loud bars, dim for quiet ones, the stretches the cut keeps
+underlined and a line at each cut. <em>Quiet below</em> sets how quiet a bar must be to count as
+quiet. With one camera the cut is the take from its first bar to its last; <em>Leave out quiet
+bars</em> makes it a highlight of the loud bars only. A take filmed by several cameras
+(<code>&lt;show&gt; - take NN - &lt;camera&gt;.mp4</code>) lists each with a <em>Wide</em> tick: quiet bars hold the wide
+camera and loud bars step through the others (the cameras are taken to have started
+together; lining them up by the projector's flash is still to come).</p>
+</li>
+<li><p><strong>Making it.</strong> <em>Make the beat cut</em> copies each piece out of the film and joins them into
+<code>&lt;show&gt; - take NN - cut.mp4</code> beside the take. Nothing is encoded again: every recording has a
+keyframe on each whole second, and each cut moves to the nearest one, so a cut is within half
+a second of its bar line. A take that has its music brings it along; one whose music could not
+be added gets the songs laid under the cut. A bar shows the progress; <em>Cancel the cut</em> gives
+it up and leaves nothing behind. The cut waits while a show is live or a recording runs.</p>
+</li>
+<li><p><strong>Deleting a take.</strong> Right-click the chosen take's <em>Film</em> line, its <em>Cut</em> line or the last
+recording's line for <em>Delete this take</em>. A dialog names the film and its size and says it
+cannot be undone; <em>Keep it</em> is the default (Enter and Escape keep the file), <em>Delete for good</em>
+removes the take's films and their beat maps, and its beat cut only when <em>Delete its beat cut
+too</em> is ticked. A take being recorded or cut cannot be deleted until that is over. The size
+in the dialog is the one measured when the take was listed, and <em>Delete this take</em> stays
+greyed out on a take lumap has not listed yet. The files are removed in the background,
+and the takes are listed again once they are gone.</p>
+</li>
 </ul>
-<h2 id="make-a-beat-cut">Make a beat cut <a class="heading-link" href="#make-a-beat-cut" aria-label="Link to: Make a beat cut"><span aria-hidden="true">#</span></a></h2>
-<ol>
-<li>In <strong>Perform</strong>, choose <strong>Cue list</strong> and open <em>Takes and beat cut</em>, under the <strong>Recording</strong> card.</li>
-<li>Choose a <strong>Take</strong>. The newest is first.</li>
-<li>Set <strong>Quiet below</strong>: how quiet a bar must be to count as quiet.</li>
-<li>With one camera, tick <strong>Leave out quiet bars</strong> to keep only the loud ones.</li>
-<li>With several cameras, tick the ones that show the whole room, such as &quot;Wide: Main camera&quot;.</li>
-<li>Press <strong>Make the beat cut</strong>. <strong>Cancel the cut</strong> gives it up.</li>
-</ol>
-<p>You should see a bar that fills. Then the cut is there, as <code>&lt;show&gt; - take 01 - cut.mp4</code> beside the take.
-<strong>Open the cut's folder</strong> shows it.</p>
-<p>The picture under the choices shows the plan. Loud bars are bright and quiet ones dim. What the cut keeps is underlined,
-with a line at each change.</p>
-<h2 id="what-it-does-with-several-cameras">What it does with several cameras <a class="heading-link" href="#what-it-does-with-several-cameras" aria-label="Link to: What it does with several cameras"><span aria-hidden="true">#</span></a></h2>
-<p>Quiet bars hold the wide camera, and loud bars step through the others. The films are lined up by the
-<a class="term" data-term="sync-flash" href="recording.html#film-with-several-cameras">sync flash</a>. A line for each camera says whether the flash was found in its film.</p>
-<h2 id="delete-a-take">Delete a take <a class="heading-link" href="#delete-a-take" aria-label="Link to: Delete a take"><span aria-hidden="true">#</span></a></h2>
-<ol>
-<li>Right-click the <em>Film</em> line or the <em>Cut</em> line of the take, and choose <strong>Delete this take</strong>.</li>
-<li>The dialog names the film and its size. Tick <strong>Delete its beat cut too</strong> if you want that gone as well.</li>
-<li>Press <strong>Delete for good</strong>. <strong>Keep it</strong> goes back.</li>
-</ol>
-<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> this cannot be undone.</p>
-</div>
-<p><strong>Show this take in its folder</strong> and <strong>Copy this take's path</strong> are in the same menu.</p>
-<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
-<ul>
-<li><strong>A take is not in the list.</strong> Press <strong>Look for takes again</strong>.</li>
-<li><strong>The section says that the folder is not answering.</strong> The disk is slow or gone. The list may be out of date.</li>
-<li><strong>A take cannot be cut.</strong> It was filmed without music, or by an older lumap.</li>
-<li><strong>A take cannot be deleted.</strong> It is being recorded or cut. Wait until that is over.</li>
-</ul>
-<h2 id="how-it-works">How it works <a class="heading-link" href="#how-it-works" aria-label="Link to: How it works"><span aria-hidden="true">#</span></a></h2>
-<p>The pieces are copied out of the film, and nothing is encoded again. So the picture stays as good as it was, and each
-change is within half a second of its bar.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -257,7 +233,7 @@ change is within half a second of its bar.</p>
             <a class="prev" rel="prev" href="recording.html"><span>Previous</span>Record the show</a>
             <a class="next" rel="next" href="when-something-fails.html"><span>Next</span>When something fails in a show</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/beat-cut.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Takes%20and%20beat%20cut&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fbeat-cut.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/beat-cut.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Takes%20and%20beat%20cut&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fbeat-cut.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

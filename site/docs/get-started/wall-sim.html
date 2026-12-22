@@ -109,24 +109,16 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
-            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
-            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
-            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
-            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
-            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
-            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
-            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
-            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -152,7 +144,6 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
-            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -164,6 +155,7 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -174,18 +166,15 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
-            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
-            <li><a href="../developers/shelf.html">The Shelf</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -193,83 +182,57 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#three-ways-to-look">Three ways to look</a></li>
           <li class="level-2"><a href="#the-rooms-light">The room's light</a></li>
-          <li class="level-2"><a href="#try-what-answers-people">Try what answers people</a></li>
-          <li class="level-2"><a href="#try-a-controller-without-one">Try a controller without one</a></li>
           <li class="level-2"><a href="#options">Options</a></li>
+          <li class="level-2"><a href="#try-a-controller-without-one">Try a controller without one</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#quickstart">Get started</a></li><li aria-current="page">Wall Sim</li></ol></nav>
 <h1 id="wall-sim">Wall Sim</h1>
 <p>See the show on a picture of your room, with no projector plugged in.</p>
-<p>Press <strong>Practice wall</strong> above the canvas, or <kbd>Ctrl+Shift+M</kbd>. A small window named <em>Simulated Wall</em>
-opens over the editor and shows your show on the photo of your scanned room. Without a
-scan it shows it on a plain wall. You can rehearse with no projector at all.</p>
-<p>You can also open it from the <a class="term" data-term="output-pill" href="top-bar.html">output pill</a> at the top, from the bar at the top of a live
-show, and from the <em>Projector unplugged</em> bar, which comes up when a scanned show is open and a projector's
-display is missing (<em>Open Practice wall</em>, or <em>Dismiss</em>).</p>
-<p>Drag the title to move the window and its corner to resize it. <em>Min</em> folds it and <em>Expand</em> opens it
-again. <em>Pop out</em> makes it a window of its own, <em>Dock</em> puts it back, and <em>Close</em> closes it.</p>
-<h2 id="three-ways-to-look">Three ways to look <a class="heading-link" href="#three-ways-to-look" aria-label="Link to: Three ways to look"><span aria-hidden="true">#</span></a></h2>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Three ways to look"><table class="api-table">
-<thead><tr><th scope="col">Choice</th><th scope="col">What you see</th></tr></thead>
-<tbody>
-<tr><td><em>Simulated</em></td><td>The photo of the room with the show on it</td></tr>
-<tr><td><em>As sent</em></td><td>Only what the projector sends, on black</td></tr>
-<tr><td><em>Side by side</em></td><td>The bare wall on one side, the show on the other. Drag the divider to compare</td></tr>
-</tbody></table></div>
-<p>The list under them (screen readers call it <em>Practice wall view</em>) says which wall you look at.
-<em>Same as the canvas</em> always shows what you are working on, and you can also pick one projector. With
-a scan it also offers <em>All Projectors (Main Camera)</em> and the seats of your audience.</p>
-<p>Scroll to come closer, up to eight times. Drag with the middle mouse button to move about, and
-double-click to see the whole wall again.</p>
+<p><strong>Wall Sim</strong> above the canvas (or <kbd>Ctrl+Shift+M</kbd>) opens <em>Simulated Wall</em>: a small window over the
+editor showing the show on the photo of your scanned room, so you can rehearse with no projector
+plugged in. When a scanned show is open and a projector's display is missing, a <em>Projector
+unplugged</em> bar above the canvas offers <em>Open Practice wall</em> (or <em>Dismiss</em>).</p>
+<p>In the window (Practice wall): <em>Simulated</em> (the room photo with the projection on it), <em>As sent</em> (only what the
+projector sends, on black) and <em>Side by side</em> (bare wall on one side, projection on the other: drag to
+move the divider). <em>Dark</em> to <em>Light</em> sets the room light, <em>Scan</em> uses the light measured in the
+scan. The view picker follows the canvas, or shows <em>All Projectors (Main Camera)</em>, an <a class="term" data-term="audience-seat" href="../rig/several-cameras.html#what-each-camera-is-for">audience
+seat</a> or one projector. <em>Blur and shadows</em> and <em>Controller glow</em> switch those effects; <em>Room and light</em>
+has the rest. <em>Pop out</em> makes it a window of its own, <em>Dock</em> puts it back, <em>Min</em> folds it,
+<em>Close</em> closes it. While the wall is held it says <em>HELD</em>.</p>
+<p>Wall Sim stays available in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, from the lock bar.</p>
 <h2 id="the-rooms-light">The room's light <a class="heading-link" href="#the-rooms-light" aria-label="Link to: The room's light"><span aria-hidden="true">#</span></a></h2>
-<p>How a picture looks depends on how dark the room is. Drag the slider from <em>Dark</em> to <em>Light</em>, or press
-<em>Scan</em> for the light your room had when you scanned it. <em>Room and light</em> has ready-made ones:</p>
+<p>How a picture looks depends on how dark the room is. Drag <em>Dark</em> to <em>Light</em> (<em>Room light level</em>), or
+right-click the picture for a ready-made one:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The room's light"><table class="api-table">
 <thead><tr><th scope="col">Choice</th><th scope="col">Use it for</th></tr></thead>
 <tbody>
 <tr><td><em>Midnight (0%)</em></td><td>A room with no light on</td></tr>
 <tr><td><em>Dim Lamp (25%)</em></td><td>One lamp in the corner</td></tr>
-<tr><td><em>Daylight (80%)</em></td><td>Curtains open. Most pictures wash out, which is worth knowing first</td></tr>
+<tr><td><em>Daylight (80%)</em></td><td>Curtains open. Most pictures wash out, which is worth knowing first.</td></tr>
 <tr><td><em>Measured Scan Light</em></td><td>The light your room had when you scanned it</td></tr>
 </tbody></table></div>
-<p><em>Blur and shadows</em> adds what a real projector does: a soft edge where it is out of focus, and shadows
-behind things. <em>Controller glow</em> shows the coloured light of a game controller in the room.</p>
-<h2 id="try-what-answers-people">Try what answers people <a class="heading-link" href="#try-what-answers-people" aria-label="Link to: Try what answers people"><span aria-hidden="true">#</span></a></h2>
-<p>Some effects answer to a person or a hand on the wall. Try them with no camera: press <code>Sim: Off</code> to
-step to <code>Sim: Shadow</code> and then to <code>Sim: Spot</code>, and drag in the picture.</p>
-<ul>
-<li><code>Sim: Shadow</code> casts a shadow, as if somebody stood there. <em>Height</em> and <em>Distance</em> say how tall they
-are and how far from the wall.</li>
-<li><code>Sim: Spot</code> shines a bright spot, as if somebody pointed a light.</li>
-</ul>
-<p>This does not work in <em>Side by side</em>. <em>Switch to Simulated</em> takes you to a view where it does. A
-built-in game can be played here with the mouse too: it is the real game, so what you do shows on
-the wall when a projector window is open.</p>
-<h2 id="try-a-controller-without-one">Try a controller without one <a class="heading-link" href="#try-a-controller-without-one" aria-label="Link to: Try a controller without one"><span aria-hidden="true">#</span></a></h2>
-<p>Right-click a place in the picture and choose <em>Pin virtual controller here</em>. Effects that use a
-controller's place, such as the <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a>, then act as if
-one stood there. When the show has lamps, the menu names each of them instead, so you can put it where
-it stands. <em>Clear controller pin</em> takes it away again; when more than one lamp has a place it reads
-<em>Clear every lamp's place</em>.</p>
 <h2 id="options">Options <a class="heading-link" href="#options" aria-label="Link to: Options"><span aria-hidden="true">#</span></a></h2>
-<p><em>Room and light</em> also has these, and so does a right-click on the picture:</p>
 <ul>
-<li><em>Flip wipe axis</em> turns the divider of <em>Side by side</em> on its side.</li>
-<li><em>Respect Hold the wall</em> shows the held picture here too while the wall is held, not your newest
-changes. The window says <em>HELD</em> for as long as the wall is held.</li>
+<li><em>Same as the canvas</em>, in the view picker, always shows what you are working on.</li>
+<li><em>Flip wipe axis</em> turns the divider of <em>Side by side</em> on its side. In another view, <strong>Switch to
+Side by side</strong> stands under it.</li>
+<li><em>Respect Hold the wall</em> shows the held picture here too while the wall is held, and not your newest
+changes.</li>
 <li><em>Always on Top (Detached)</em> keeps the popped-out window above other windows.</li>
 <li><em>Lock Aspect Ratio</em> keeps the window the shape of the picture. Hold <kbd>Shift</kbd> while you resize to be
 free of it.</li>
-<li><em>Reset zoom</em> shows the whole wall again.</li>
 </ul>
+<h2 id="try-a-controller-without-one">Try a controller without one <a class="heading-link" href="#try-a-controller-without-one" aria-label="Link to: Try a controller without one"><span aria-hidden="true">#</span></a></h2>
+<p>Right-click a place in the picture and choose <em>Pin virtual controller here</em>. Effects that use a
+controller's place, such as the <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a>, then act as if
+one stood there. <em>Clear controller pin</em> takes it away; with several lamps it reads <em>Clear every lamp's
+place</em>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
-            <li><a href="top-bar.html">The top bar and the command palette</a><span>What every button along the top does, and how to jump to anything by typing its name.</span></li>
             <li><a href="../rig/scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
             <li><a href="../perform/go-live.html">Go live</a><span>Check the show, lock the editor and open the projectors.</span></li>
           </ul>
@@ -277,7 +240,7 @@ free of it.</li>
             <a class="prev" rel="prev" href="top-bar.html"><span>Previous</span>The top bar and the command palette</a>
             <a class="next" rel="next" href="files.html"><span>Next</span>Files, settings and updates</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/wall-sim.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Wall%20Sim&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwall-sim.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/wall-sim.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Wall%20Sim&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwall-sim.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

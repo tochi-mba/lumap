@@ -113,6 +113,10 @@ pub(super) fn controls(ui: &mut egui::Ui, editor: &mut Editor, track: usize) {
     if let Some(b) = &beat {
         if clear_beat && b.sure.is_some_and(|sure| sure < SURE) {
             ui.label(RichText::new(NOT_SURE).color(crate::theme::WARNING).small());
+        } else {
+            // The line goes while a button below it is held (a press on "This is one" takes it
+            // away). Its id is kept, or the next row would get this one's and the click with it.
+            ui.skip_ahead_auto_ids(1);
         }
         one_row(ui, editor, track, locked, into_song);
         metre_row(ui, editor, track, b, clear_beat, locked);

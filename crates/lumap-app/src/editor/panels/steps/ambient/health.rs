@@ -72,7 +72,14 @@ mod tests {
         let mut editor = Editor::new(demo_project(), None);
         editor.use_room_file(file);
         let mut actions = crate::editor::panels::Actions::default();
-        let harness = Harness::new_ui(|ui| super::super::card(ui, &mut editor, &mut actions));
+        // The card's headings are set in the theme's own fonts.
+        let mut themed = false;
+        let harness = Harness::new_ui(|ui| {
+            if !std::mem::replace(&mut themed, true) {
+                crate::theme::apply(ui.ctx());
+            }
+            super::super::card(ui, &mut editor, &mut actions);
+        });
         assert!(harness
             .query_by_label_contains("The damaged file is kept as")
             .is_some());

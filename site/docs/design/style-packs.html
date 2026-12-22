@@ -109,24 +109,16 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
-            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
-            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
-            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
-            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
-            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
-            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
-            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
-            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -152,7 +144,6 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
-            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -164,6 +155,7 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -174,36 +166,27 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
-            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
-            <li><a href="../developers/shelf.html">The Shelf</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
-      <nav class="page-toc" aria-label="On this page">
-        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
-        <p class="page-toc-title" aria-hidden="true">On this page</p>
-        <ul id="page-toc">
-          <li class="level-2"><a href="#choose-a-pack">Choose a pack</a></li>
-          <li class="level-2"><a href="#how-it-works">How it works</a></li>
-        </ul>
-      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Style packs</li></ol></nav>
 <h1 id="style-packs">Style packs</h1>
 <p>Change the colours of every clock and panel at once.</p>
-<p>9 style packs. A <strong>style pack</strong> recolours clocks, both notification panels, device status, now playing
-and every <a class="term" data-term="widget" href="widgets.html">widget</a>, wherever they are shown. The photo frame keeps its colours, and so does now playing
-while <em>Show album art</em> is on. Looks, pictures and films keep theirs too.</p>
+<p>9 style packs. A pack recolours clocks, both notification panels, device status, now playing
+(only with <em>Show album art</em> off) and every <a class="term" data-term="widget" href="widgets.html">widget</a> but the photo frame, wherever they are shown.
+It only recolours light already drawn, so it never puts a plate on the wall, and it is tuned
+against the scanned wall colour. Warning reds take the pack's alert colour, so a warning still
+reads as one.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Style packs"><table class="api-table">
 <thead><tr><th scope="col">Pack</th><th scope="col">Address value</th><th scope="col">Look</th></tr></thead>
 <tbody>
@@ -213,27 +196,25 @@ while <em>Show album art</em> is on. Looks, pictures and films keep theirs too.<
 <tr><td><em>Organic</em></td><td><code>organic</code></td><td>Warm sage and ochre with a slow shimmer</td></tr>
 <tr><td><em>Ink on paper</em></td><td><code>ink_on_paper</code></td><td>Warm sepia, for pale walls</td></tr>
 <tr><td><em>Gallery</em></td><td><code>gallery</code></td><td>Cream ivory and bronze</td></tr>
-<tr><td><em>Horology</em></td><td><code>horology</code></td><td>Champagne figures and brass on black, like a watchmaker's dial</td></tr>
-<tr><td><em>Cinema</em></td><td><code>cinema</code></td><td>Warm tungsten with no blue and no glow, for a dark room with a film on</td></tr>
+<tr><td><em>Horology</em></td><td><code>horology</code></td><td>Champagne figures and brass on black</td></tr>
+<tr><td><em>Cinema</em></td><td><code>cinema</code></td><td>Warm tungsten with no blue, low <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a></td></tr>
 <tr><td><em>Synthwave</em></td><td><code>synthwave</code></td><td>Ice white with ultraviolet and magenta-amber bloom</td></tr>
 </tbody></table></div>
-<h2 id="choose-a-pack">Choose a pack <a class="heading-link" href="#choose-a-pack" aria-label="Link to: Choose a pack"><span aria-hidden="true">#</span></a></h2>
-<ol>
-<li>Open the <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> workspace.</li>
-<li>Go to <em>Timing, style &amp; daylight</em>.</li>
-<li>Choose a pack under <em>Style pack</em>. <em>Default</em> is no pack.</li>
-</ol>
-<p><strong>You should see:</strong> every clock and panel change colour at once.</p>
-<p>Perform, <a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a> and the phone remote have the same choice, under <em>Style</em>. An automation can set a
-pack too.</p>
-<p>To give one piece a pack of its own, press <em>Customize</em> on its row and choose it under <em>Piece style</em>.
-<em>Scene</em> follows the pack of the whole scene.</p>
-<p>The addresses are <code>/ambient/style_pack</code> and <code>/ambient/piece/&lt;id&gt;/style_pack</code>: a name from the table, or
-empty or <code>none</code> for no pack.</p>
-<h2 id="how-it-works">How it works <a class="heading-link" href="#how-it-works" aria-label="Link to: How it works"><span aria-hidden="true">#</span></a></h2>
-<p>A pack only recolours light that is already drawn, so it never puts a bright plate on the wall. It keeps
-its light well apart from the colour of the scanned wall, dark or pale. Warning reds take the pack's
-alert colour, so a warning still reads as one.</p>
+<p>Pick one for the whole scene in the <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> workspace (<em>Style pack</em> under <em>Timing, style &amp;
+daylight</em>), on Perform and the <a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a> console (<em>Style</em>), or from the phone remote;
+<em>Default</em> is no pack. One piece can differ: <em>Customize</em>, then <em>Piece style</em> (<em>Scene</em> follows the
+scene's pack). Addresses: <code>/ambient/style_pack</code> and <code>/ambient/piece/&lt;id&gt;/style_pack</code> (a name,
+or empty or <code>none</code> for no pack). An automation can also set one.</p>
+<h2 id="more-on-the-packs">More on the packs <a class="heading-link" href="#more-on-the-packs" aria-label="Link to: More on the packs"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Style packs.</strong> A style pack restyles the clocks, both notification panels (the banner and
+the glow), device status, now playing (unless it shows album art) and every <a class="term" data-term="widget" href="widgets.html">widget</a> but the
+photo frame, wherever they are shown; looks, pictures and films keep their own colours. The
+packs: <em>Minimal</em>, <em>Neon</em>, <em>Retro
+LCD</em>, <em>Organic</em>, <em>Ink on paper</em>, <em>Gallery</em>, and three more. <em>Horology</em> is champagne figures
+and burnished brass on black, a watchmaker's dial; <em>Cinema</em> is warm tungsten with no blue in
+it and no glow, for a dark room with a film on; <em>Synthwave</em> is ice-white with ultraviolet and
+magenta-amber bloom. Every pack keeps its light well apart from the scanned wall colour, dark
+wall or pale.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -244,7 +225,7 @@ alert colour, so a warning still reads as one.</p>
             <a class="prev" rel="prev" href="status-and-now-playing.html"><span>Previous</span>Device status and now playing</a>
             <a class="next" rel="next" href="creatures-and-illusions.html"><span>Next</span>Mote and 3D illusions</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/style-packs.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Style%20packs&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fstyle-packs.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/style-packs.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Style%20packs&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fstyle-packs.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

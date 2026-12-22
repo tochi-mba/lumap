@@ -49,6 +49,9 @@ fn unscanned(dir: &Path) -> Harness<'static, LumapApp> {
 /// The camera has seen every stripe: the running scan of `left` lands.
 fn land(h: &mut Harness<'static, LumapApp>, dir: &Path) {
     let scan = wall_scan("left", dir.join("new"), &[DOOR], Vec2::ZERO);
+    // A real scan takes its stripes off the wall when the last photo is in, before it is done;
+    // a scan landed here skips that, and what waits for the scan waits for a free wall too.
+    h.state_mut().editor.scan_pattern = None;
     let session = h.state_mut().scan.as_mut().unwrap();
     session.land_for_test(scan).unwrap();
     h.run_steps(6);

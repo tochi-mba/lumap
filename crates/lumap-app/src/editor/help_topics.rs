@@ -899,6 +899,11 @@ mod tests {
         h.state_mut().panels.home = true;
         h.run_steps(3);
 
+        // The welcome page is longer than the window since Party now and First light joined
+        // it: the link is under the fold until the page is scrolled to it.
+        h.get_by_label("New here? Follow the first show")
+            .scroll_to_me();
+        h.run_steps(20);
         h.get_by_label("New here? Follow the first show").click();
         h.run_steps(2);
         assert!(is_sheet_open(&h.ctx));

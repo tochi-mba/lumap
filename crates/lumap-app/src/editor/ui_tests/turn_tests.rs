@@ -145,6 +145,9 @@ fn a_scan_that_waits_for_its_bars_to_be_cut_is_back_after_one_press() {
         ..Default::default()
     };
     scan.stats.view = cut;
+    // The show names its scan, as it does after every scan: one it does not name is dropped.
+    let folder = scan.folder.display().to_string();
+    e.edit(|p| p.outputs[0].scan = Some(folder));
     e.scans.put(scan);
     assert!(e.scans.get("left").is_none());
     workspace(&mut h, "Rig");

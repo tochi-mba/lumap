@@ -147,6 +147,29 @@ fn this_is_one_moves_every_bar_by_whole_beats_and_one_undo_takes_it_back() {
 }
 
 #[test]
+fn a_held_metre_button_stays_that_button_when_the_not_sure_line_goes() {
+    let mut h = with_dropped(&["sunrise.flac"]);
+    let three = "3/4 metre";
+    h.get_by_label(three).scroll_to_me();
+    h.run_steps(20);
+    let at = h.get_by_label(three).rect().center();
+    h.hover_at(at);
+    settle(&mut h);
+    h.drag_at(at);
+    h.run_steps(1);
+    // What tapped beats that settle meanwhile do: the song is put right by hand.
+    let mut beat = h.state().editor.song_beat(0).unwrap().clone();
+    beat.sure = None;
+    h.state_mut().editor.project.beatmap.set(beat);
+    h.run_steps(1);
+    assert!(h.query_by_label(NOT_SURE).is_none(), "the line is gone");
+    h.drop_at(at);
+    settle(&mut h);
+    let beat = h.state().editor.song_beat(0).unwrap();
+    assert_eq!((beat.bpm, beat.beats_per_bar()), (120.0, 3), "not x0.5");
+}
+
+#[test]
 fn arrows_move_between_parts_and_enter_plays() {
     let mut h = with_dropped(&["sunrise.flac"]);
     h.get_by_label("1 Start 0:00 to 0:16, part 1 of 4").focus();
@@ -209,7 +232,21 @@ fn a_song_that_cannot_be_heard_says_why_and_a_live_show_changes_nothing() {
     assert!(h.query_by_label_contains(said).is_some(), "still broken");
     h.state_mut().editor.show_mode = true;
     settle(&mut h);
-    assert!(h.get_by_label(TRY_AGAIN).accesskit_node().is_disabled());
+    // The live console has no song strip at all: there is nothing to press, and asking for it
+    // another way starts nothing.
+    assert!(h.query_by_label(TRY_AGAIN).is_none(), "not on the console");
+    let before = h.state().editor.project.clone();
+    h.state_mut().editor.try_unheard_again();
+    settle(&mut h);
+    assert!(!h.state().editor.maker.busy(), "nothing is listened to");
+    // The retry forgot why, and only listening would have said it again.
+    let unheard = h.state().editor.unheard_songs();
+    assert!(unheard.is_empty(), "nothing was listened to");
+    assert_eq!(h.state().editor.project, before);
+    h.state_mut().editor.show_mode = false;
+    wait(&mut h);
+    assert!(h.query_by_label_contains(said).is_some());
+    assert!(!h.get_by_label(TRY_AGAIN).accesskit_node().is_disabled());
 }
 
 #[test]
