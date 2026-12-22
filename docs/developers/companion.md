@@ -212,7 +212,8 @@ answered with `YES_IS_THE_OWNERS`, to that phone only. A question lapses after
 `ASK_LAPSES_AFTER_SECS` (60 s) and the companion says nothing was done; a late yes runs nothing.
 The remote's trackpad and keyboard arrive in lumap's window like a person's mouse and keys, so
 while a phone's hands are on this computer (`web_page_ui::is_a_phone`, from
-`Editor::look_for_phone_hands`) every control in the window that takes a yes is greyed out, and a
+`Editor::look_for_phone_hands`; `Editor::pointer_used_here` adds the first press made where the phone
+left the pointer) every control in the window that takes a yes is greyed out, and a
 "yes" typed then in the talk box is not sent (`companion_tell_ui::send_draft`).
 While one waits, a new question from a `room_phone`, an outside AI or the Co-Pilot is refused with a sentence, and
 one from `owner`, `phone` or `voice` replaces it by saying which question now waits. Each

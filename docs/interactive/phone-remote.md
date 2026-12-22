@@ -166,6 +166,11 @@ companion's box is not sent, also when you press Enter yourself. lumap says why,
 computer's own mouse or keyboard, or, from the sofa, answer on the phone's own page. **No**,
 **Deny** and **Stop** always work.
 
+The computer has one pointer, so it stays where the phone left it. If you press the mouse before you
+have moved it, that first press gives no yes either: move the mouse, or press again a second later.
+A phone's trackpad and keyboard also cannot turn on **Let phones move the pointer** or **Allow remote
+keyboard**, make an invite link or a PIN, show the PIN, or turn off beam dimming or the quiet hours.
+
 On Windows the moves and keys go through a small helper program that runs beside lumap and
 never holds up the picture: each move is passed on at once, and when Windows refuses one (an
 administrator window is in front) the phone hears it with the next move. Whether the computer

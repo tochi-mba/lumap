@@ -91,3 +91,43 @@ it greys. The counter goes up when lumap asks for the click, before the helper m
 - `lab-cannot-press-yes-for-a-person`: the lab's own clicks (`lumap --lab`) still press these.
 - `remote-hands-open-no-other-door`: switches and invitations that are no answer to a question, but
   give something away, still take a phone's click.
+
+## Second reading 2026-12-22
+
+By somebody who did not write it. Read, not compiled or run.
+
+**The time rule, as the code has it.** It starts when lumap queues the phone's move or key (counted before
+the helper has it) and is looked at after the frame's events are in hand. It ends one second after the
+helper said it was done. That second is show clock, at most 0.1 s a frame, so a 2 s hitch takes 0.1 s
+off it: a click that came before or during the hitch meets a grey button.
+
+- **The pointer a phone leaves on a yes**: the computer has one pointer, and a person's press made without
+  moving the mouse did approve a second later. **Fixed**: the first press after a phone's hands, with no
+  move of the pointer since, counts as the phone's and starts the second again
+  (`Editor::pointer_used_here`). A second is longer than the 0.8 s egui allows a click, so holding the
+  button does not get past it. Cost to the owner: that one press.
+- **The focus a phone leaves on a yes**: a greyed button gives up the focus in egui 0.37
+  (`Context::create_widget`, `Memory::ignore_focus`), and Tab passes it by, so Enter or Space later needs
+  a focus put there by this computer's own input. The lead's rule holds as written; no change.
+- **Press by one, release by the other**: a press on a greyed button is no candidate for a click, and a
+  release on one is none either. **Both in one frame**: grey. Touch and pen come as a move and a press,
+  so they are a person's. A screen reader's click is a person's; the remote cannot send one.
+- **The lab** presses all of them: `lab-cannot-press-yes-for-a-person` is now priority 1 and names each.
+
+**Fixed as well**, with `refuse_all_but_a_person` (which refuses the lab too): a phone's hands could turn on
+**Let phones move the pointer** and **Allow remote keyboard**, make an invite link or a PIN, show the PIN,
+and turn off beam dimming, the quiet hours or tonight's quiet. What is still open is listed with its worst
+case in `remote-hands-open-no-other-door`, now priority 1. There is no switch for a flash limit yet.
+
+**Tests added**: `a_press_where_a_phone_left_the_pointer_is_no_yes`, `a_phone_gives_itself_and_others_nothing_more`.
+No test covers **Hold to show PIN**, beam dimming and the quiet hours against a phone's hands.
+
+**Not decided by reading**: whether Windows sends lumap a move of its own when nothing moved (it would give the
+pointer back to the person early). The phone's page does not say, on its trackpad, why Yes is grey.
+
+For the lane, first: `cargo clippy -p lumap-app --all-targets -- -D warnings`, then
+`cargo nextest run -p lumap-app -E 'test(/remote_hands_tests/) + test(/web_page_tests/) + test(/quiet_tests/) + test(/beam_tests/) + test(/invite_links/) + test(/smart_home_calls_tests/)'`
+and `cargo nextest run -p lumap-session -E 'test(/window_remote/)'`.
+Most likely to fail to compile: the closures over `ann` and the `switches` array in
+`ui_tests/remote_hands_tests.rs`; the `greyed` closure in `panels/dialogs.rs`; the event closure in
+`web_page_ui::say_whose_hands`.

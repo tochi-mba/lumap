@@ -10,6 +10,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Only you can say yes when the companion asks first: in lumap, or on a phone that joined with the Full link. A friend's phone on the Room link can still say no, and is told why its yes does not count.
 - A phone that uses the computer's mouse or keyboard through the remote can no longer press or type a yes in lumap: not to the companion, the Co-Pilot, a phone that waits to join, a recording or an update. Use the computer's own mouse or keyboard, or answer on the phone's own page.
+- A phone's trackpad or keyboard can no longer turn on its own switches, make an invite link or a PIN, show the PIN, or turn off beam dimming or quiet hours on the computer, and a mouse press where the phone left the pointer gives no yes.
 - On the phone remote, scanning the guest code no longer turns the owner's phone into a guest, a one-tap link shows a button instead of acting when the page loads or reloads, a full room says *The room is full* instead of *Reconnecting...* for ever, and Master and the show's position move on a drag, not a tap.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.

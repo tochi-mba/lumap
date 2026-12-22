@@ -3,6 +3,7 @@
 use super::super::super::beams::UNPROTECTED;
 use super::super::super::Editor;
 use super::super::missing::{self, Step};
+use crate::editor::web_page_ui::refuse_all_but_a_person;
 use eframe::egui::{self, RichText};
 use lumap_core::project::{CameraRole, CameraSlot};
 
@@ -20,6 +21,8 @@ pub fn beam_row(ui: &mut egui::Ui, editor: &mut Editor, slot: &CameraSlot) {
              as late as the camera is, and the projector goes dark when the camera stops.",
         )
         .changed()
+        // It keeps light out of people's eyes: only a person here turns it off.
+        && (on || !refuse_all_but_a_person(ui.ctx()))
     {
         let sid = slot.id.clone();
         editor.edit(move |p| {

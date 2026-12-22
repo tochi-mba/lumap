@@ -215,7 +215,16 @@ pub(super) fn refuse_all_but_a_person(ctx: &egui::Context) -> bool {
 /// Says to the controls that take a yes whether a phone's hands are on this computer, before any
 /// of them looks at this frame's clicks.
 pub(super) fn say_whose_hands(ctx: &egui::Context, editor: &mut Editor) {
-    let phone = editor.look_for_phone_hands();
+    editor.look_for_phone_hands();
+    let (moved, pressed) = ctx.input(|i| {
+        let any = |f: fn(&egui::Event) -> bool| i.events.iter().any(f);
+        (
+            any(|e| matches!(e, egui::Event::PointerMoved(_))),
+            any(|e| matches!(e, egui::Event::PointerButton { pressed: true, .. })),
+        )
+    });
+    editor.pointer_used_here(moved, pressed);
+    let phone = editor.phone_hands_on();
     let refused = ctx.data_mut(|d| {
         d.insert_temp(egui::Id::NULL, PhoneHand(phone));
         let refused = d.get_temp::<PhoneRefused>(egui::Id::NULL).is_some();

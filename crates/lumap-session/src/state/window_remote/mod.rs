@@ -183,6 +183,8 @@ pub struct WindowRemote {
     /// and keys were over when that was last looked at.
     phone_hands: f64,
     hands_done: u64,
+    /// A phone had this computer's one pointer, and nobody here has moved it since.
+    left_by_a_phone: bool,
     question: Option<WindowQuestion>,
     asked_count: u64,
     grants: BTreeMap<Who, Grant>,
@@ -228,6 +230,7 @@ impl WindowRemote {
             lab_hands: false,
             phone_hands: 0.0,
             hands_done: 0,
+            left_by_a_phone: false,
             question: None,
             asked_count: 0,
             grants: BTreeMap::new(),
@@ -598,6 +601,21 @@ impl Editor {
         let w = &mut self.window_remote;
         if waiting > 0 || done != w.hands_done || !w.waiting.is_empty() {
             w.hands_done = done;
+            w.phone_hands = PHONE_HANDS;
+            w.left_by_a_phone = true;
+        }
+    }
+
+    /// The computer's own pointer `moved` or `pressed` this frame. The computer has one pointer:
+    /// a press made before anybody here has moved it lands where a phone left it, so it counts
+    /// as the phone's. It costs the owner that one press: the next is their own.
+    pub fn pointer_used_here(&mut self, moved: bool, pressed: bool) {
+        let w = &mut self.window_remote;
+        if !w.left_by_a_phone || w.phone_hands > 0.0 || !(moved || pressed) {
+            return;
+        }
+        w.left_by_a_phone = false;
+        if !moved {
             w.phone_hands = PHONE_HANDS;
         }
     }

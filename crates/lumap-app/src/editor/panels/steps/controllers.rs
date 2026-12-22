@@ -3,7 +3,7 @@
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use crate::editor::web_page_ui::{is_a_phone, PHONE_HANDS};
+use crate::editor::web_page_ui::{is_a_phone, refuse_all_but_a_person, PHONE_HANDS};
 use eframe::egui::{self, Color32, RichText};
 
 use super::remote_help::reachability_help;
@@ -279,20 +279,22 @@ fn phone(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                  While it does, and for a second after, no yes in lumap counts.",
             )
             .changed()
+            // Anybody may turn it off. Neither switch is a phone's own to turn on.
+            && (!allow_ptr || !refuse_all_but_a_person(ui.ctx()))
         {
             editor.set_allow_phone_pointer(allow_ptr);
         }
+        let mut allow_keys = editor.couch_policy.allow_remote_keyboard;
         if ui
-            .checkbox(
-                &mut editor.couch_policy.allow_remote_keyboard,
-                "Allow remote keyboard",
-            )
+            .checkbox(&mut allow_keys, "Allow remote keyboard")
             .on_hover_text(
                 "Off when lumap starts. Allows Full/Room phones to type into the active window. \
                  While one does, and for a second after, no yes in lumap counts.",
             )
             .changed()
+            && (!allow_keys || !refuse_all_but_a_person(ui.ctx()))
         {
+            editor.couch_policy.allow_remote_keyboard = allow_keys;
             editor.remote_dirty = true;
         }
     });
@@ -461,6 +463,7 @@ fn invite_and_pin_controls(
                 selected_role.label()
             ))
             .clicked()
+            && !refuse_all_but_a_person(ui.ctx())
         {
             push_known_phone_action(
                 ui.ctx(),
@@ -567,9 +570,9 @@ pub(in crate::editor::panels) fn pairing_code(
         let reveal = ui
             .button("Hold to show PIN")
             .on_hover_text("Full access. Keep this PIN private.");
-        if reveal.is_pointer_button_down_on()
-            || (reveal.has_focus() && ui.input(|i| i.key_down(egui::Key::Space)))
-        {
+        let held = reveal.is_pointer_button_down_on()
+            || (reveal.has_focus() && ui.input(|i| i.key_down(egui::Key::Space)));
+        if held && !refuse_all_but_a_person(ui.ctx()) {
             if let Some(pin) = editor.remote_pin() {
                 ui.monospace(format!("Pairing PIN: {pin}"));
             }

@@ -3,6 +3,7 @@
 //! no longer listed, so nobody copies a dead one.
 
 use super::{push_known_phone_action, KnownPhonesUiAction, KnownPhonesUiState};
+use crate::editor::web_page_ui::refuse_all_but_a_person;
 use eframe::egui::{self, RichText};
 use lumap_control::web::RemoteRole;
 
@@ -53,7 +54,7 @@ pub(super) fn make_button(ui: &mut egui::Ui, role: RemoteRole) {
         "Makes a link to send to a phone on this Wi-Fi. It is let in as {} and remembered. {then}",
         role.label()
     ));
-    if made.clicked() {
+    if made.clicked() && !refuse_all_but_a_person(ui.ctx()) {
         push_known_phone_action(ui.ctx(), KnownPhonesUiAction::MakeInvite(role));
     }
 }

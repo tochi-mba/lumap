@@ -137,6 +137,83 @@ fn a_phones_click_is_no_yes_to_the_companion() {
 }
 
 #[test]
+fn a_press_where_a_phone_left_the_pointer_is_no_yes() {
+    let _settings = settings_guard();
+    let mut h = companion_asks();
+    let mut ann = Ann::joins(&mut h);
+    bring(&mut h, ASK_YES_BUTTON);
+    let yes = h.get_by_label(ASK_YES_BUTTON).rect().center();
+    // The phone moves the computer's one pointer onto the button and lets go of it.
+    ann.taps(&h);
+    h.hover_at(yes);
+    h.step();
+    hands_off(&mut h);
+    h.step();
+    assert!(enabled(&h, ASK_YES_BUTTON));
+    // A person presses the mouse without having moved it.
+    h.drag_at(yes);
+    h.drop_at(yes);
+    h.step();
+    assert!(still_asks(&h));
+    assert!(says_so(&h), "and is told why");
+
+    // Once they have moved it, it is theirs.
+    press_when_ready(&mut h, ASK_YES_BUTTON);
+    assert!(!h.state().editor.project.companion.enabled);
+}
+
+#[test]
+fn a_phone_gives_itself_and_others_nothing_more() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let ann = Ann::joins(&mut h);
+    h.state_mut().editor.selection = Selection::None;
+    workspace(&mut h, "Perform");
+    h.get_by_role_and_label(Role::Button, "Control").click();
+    settle(&mut h);
+    let as_a_phone = |h: &mut Ui, label: &str| {
+        bring(h, label);
+        ann.types(h, r#""special_key":"tab""#);
+        h.get_by_label(label).click();
+        settle(h);
+    };
+    let person = |h: &mut Ui, label: &str| {
+        hands_off(h);
+        click(h, label);
+    };
+
+    as_a_phone(&mut h, "Make an invite link");
+    assert!(h.state().editor.open_phone_invites().is_empty());
+    as_a_phone(&mut h, "Make 10-minute PIN");
+    assert!(h.query_by_label_contains(" PIN: ").is_none());
+    person(&mut h, "Make an invite link");
+    assert_eq!(h.state().editor.open_phone_invites().len(), 1);
+    person(&mut h, "Make 10-minute PIN");
+    assert!(h.query_by_label_contains(" PIN: ").is_some());
+
+    // Each switch: a phone may turn it off, and not on again.
+    let switches: [(&str, fn(&Ui) -> bool); 2] = [
+        ("Let phones move the pointer", |h| {
+            h.state().editor.couch_policy.allow_phone_pointer
+        }),
+        ("Allow remote keyboard", |h| {
+            h.state().editor.couch_policy.allow_remote_keyboard
+        }),
+    ];
+    for (switch, on) in switches {
+        assert!(on(&h), "{switch}");
+        as_a_phone(&mut h, switch);
+        assert!(!on(&h), "{switch}: turning it off always works");
+        assert!(h.state().editor.phone_hands_on());
+        h.get_by_label(switch).click();
+        settle(&mut h);
+        assert!(!on(&h), "{switch}: a phone turned it on");
+        person(&mut h, switch);
+        assert!(on(&h), "{switch}: a person may");
+    }
+}
+
+#[test]
 fn a_phone_cannot_leave_the_yes_under_the_next_enter() {
     let _settings = settings_guard();
     let mut h = companion_asks();

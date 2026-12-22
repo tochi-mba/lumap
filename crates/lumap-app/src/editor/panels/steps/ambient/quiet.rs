@@ -3,6 +3,7 @@
 
 use crate::editor::panels::{finish_drag, with_term_extra};
 use crate::editor::state::quiet::QuietState;
+use crate::editor::web_page_ui::refuse_all_but_a_person;
 use crate::editor::Editor;
 use crate::theme;
 use eframe::egui::{self, RichText};
@@ -53,6 +54,7 @@ pub(super) fn line(ui: &mut egui::Ui, editor: &mut Editor) {
                      in the morning. OSC: /ambient/quiet 0",
                 )
                 .clicked()
+                && !refuse_all_but_a_person(ui.ctx())
             {
                 editor.lift_quiet_for_tonight();
             }
@@ -80,7 +82,9 @@ pub(super) fn settings(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.horizontal_wrapped(|ui| {
         let switch = theme::toggle(ui, &mut on, "Quiet hours");
         let more = "On in every show until you turn it off.";
-        if with_term_extra(switch, "Quiet hours", more).changed() {
+        if with_term_extra(switch, "Quiet hours", more).changed()
+            && (on || !refuse_all_but_a_person(ui.ctx()))
+        {
             editor.edit_quiet_hours(|q| q.on = on);
         }
         if on {
