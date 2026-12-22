@@ -393,6 +393,13 @@ impl Jukebox {
         Some((leader.segment.start + pos).max(0.0))
     }
 
+    /// How far the song that sounds has played on since the last [`Jukebox::tick`], in seconds.
+    /// `None` while the music is held and before any song is heard.
+    #[must_use]
+    pub fn heard_past_last_tick(&self) -> Option<f64> {
+        Some(self.authoritative_position()? - (self.last - self.origin?))
+    }
+
     /// Snaps the jukebox timeline origin so `position(now)` equals `audio_pos`.
     pub fn sync_origin_to(&mut self, audio_pos: f64, now: f64) {
         if self.origin.is_some() && self.paused.is_none() && audio_pos.is_finite() {

@@ -59,6 +59,7 @@ impl Editor {
         if ok {
             // Leaves no step in Undo, so a try running now must not put the show back over it.
             self.note_live_touch();
+            self.note_live_values(std::iter::once(patch).chain(&kin));
             if super::ambient_presence::takes_over(&patch.address.to_string()) {
                 self.take_over("changed from a controller");
             }

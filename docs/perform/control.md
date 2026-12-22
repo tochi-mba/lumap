@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [../reference/osc.md, ../interactive/phone-remote.md]
 ---
 # OSC and MIDI
@@ -79,3 +79,14 @@ wall snapshot* and *Master to 0%*) have *Fade master to black* and *Fade master 
 down over three seconds and back to where it was, live in show mode, stopped wherever it is by
 a hand on the fader. The output pill has *Open all placed windows*, *Identify all* and *Stage
 Layout*.
+
+## Undo and what is moved live
+
+**Undo takes back what you edited. A value that a controller, a phone, the desk or a cue has moved
+since stays where it is now.** Redo does the same.
+
+So you can undo a surface you added an hour ago, and the faders of this evening stay where the hands
+on them left them. If you set a value yourself and a controller moved it after that, Undo leaves it
+too, and the status line says so: *Undone. Logo opacity stays as it was set live.* If you set it after
+the controller did, it is your edit, and Undo puts it back to where the controller had it. A film
+that plays goes on playing.

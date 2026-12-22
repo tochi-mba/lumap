@@ -73,6 +73,18 @@ pub fn open_last(
     }
 }
 
+/// What taking a show out does, also while it is on.
+pub(super) const REMOVE_HELP: &str = "Take this show off the setlist (its file stays where it \
+                                      is). One that is on plays on to its end";
+
+/// A small arrow that moves a show in the list, greyed out with the reason while it cannot.
+fn move_button(ui: &mut egui::Ui, arrow: &str, help: &str, blocked: Option<&str>) -> bool {
+    ui.add_enabled(blocked.is_none(), egui::Button::new(arrow).small())
+        .on_hover_text(help)
+        .on_disabled_hover_text(blocked.unwrap_or_default())
+        .clicked()
+}
+
 /// Collapsible card in `ShowTab::Show` for running multiple shows in sequence.
 #[allow(clippy::too_many_lines)]
 pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
@@ -87,6 +99,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
         PlaylistPhase::Playing { index } => {
             format!("Playing {} / {}", index + 1, runner.playlist.entries.len())
         }
+        PlaylistPhase::PlayingRemoved { .. } => "Playing, off the list".into(),
         PlaylistPhase::Gap {
             next_index,
             remaining,
@@ -146,6 +159,7 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
         for i in 0..len {
             ui.separator();
             let title = runner.playlist.entries[i].display_name();
+            let (earlier, later) = (runner.move_blocked(i, false), runner.move_blocked(i, true));
             ui.horizontal(|ui| {
                 let name = ui.add(
                     egui::Label::new(RichText::new(format!("{}. {title}", i + 1)).strong())
@@ -157,15 +171,15 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .small_button("Remove")
-                        .on_hover_text("Remove entry from playlist")
+                        .on_hover_text(REMOVE_HELP)
                         .clicked()
                     {
                         actions.playlist = Some(PlaylistAction::Remove(i));
                     }
-                    if i + 1 < len && ui.small_button("↓").on_hover_text("Move later").clicked() {
+                    if i + 1 < len && move_button(ui, "↓", "Move later", later) {
                         actions.playlist = Some(PlaylistAction::MoveDown(i));
                     }
-                    if i > 0 && ui.small_button("↑").on_hover_text("Move earlier").clicked() {
+                    if i > 0 && move_button(ui, "↑", "Move earlier", earlier) {
                         actions.playlist = Some(PlaylistAction::MoveUp(i));
                     }
                     if ui

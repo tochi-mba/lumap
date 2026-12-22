@@ -116,61 +116,6 @@ impl Command<Project> for SetGeometry {
     }
 }
 
-/// Snapshot command for structural edits (add/remove things): stores whole projects.
-#[derive(Debug, Clone)]
-pub struct Snapshot {
-    pub(super) before: Arc<Project>,
-    pub(super) after: Arc<Project>,
-}
-
-/// Replaces one source's kind in place; coalesces slider/colour drags until [`Editor::commit`].
-#[derive(Debug, Clone)]
-struct SetSourceKind {
-    id: String,
-    before: SourceKind,
-    after: SourceKind,
-}
-
-impl Command<Project> for SetSourceKind {
-    fn apply(&self, p: &mut Project) {
-        if let Some(s) = p.sources.iter_mut().find(|s| s.id == self.id) {
-            s.kind.clone_from(&self.after);
-        }
-    }
-    fn revert(&self, p: &mut Project) {
-        if let Some(s) = p.sources.iter_mut().find(|s| s.id == self.id) {
-            s.kind.clone_from(&self.before);
-        }
-    }
-    fn coalesce_key(&self) -> Option<String> {
-        Some(format!("source:{}", self.id))
-    }
-    fn merge(&mut self, later: &dyn Command<Project>) -> bool {
-        match later.as_any().downcast_ref::<Self>() {
-            Some(l) if l.id == self.id => {
-                self.after.clone_from(&l.after);
-                true
-            }
-            _ => false,
-        }
-    }
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
-
-impl Command<Project> for Snapshot {
-    fn apply(&self, p: &mut Project) {
-        *p = (*self.after).clone();
-    }
-    fn revert(&self, p: &mut Project) {
-        *p = (*self.before).clone();
-    }
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
-
 /// Source kind for a file or folder picked or dropped, by extension.
 pub fn source_kind_for(path: &Path) -> Option<SourceKind> {
     let text = path.to_string_lossy().into_owned();
@@ -213,6 +158,8 @@ pub struct Editor {
     pub path: Option<PathBuf>,
     /// Undo history.
     pub history: History<Project>,
+    /// What was changed live, which Undo and Redo leave as it is (see [`undo_live`]).
+    live_set: undo_live::LiveSet,
     /// Inspector selection.
     pub selection: Selection,
     /// Unsaved changes.
@@ -580,6 +527,7 @@ impl Editor {
             project,
             path,
             history: History::default(),
+            live_set: undo_live::LiveSet::default(),
             selection: Selection::None,
             dirty: false,
             show_mode: false,
@@ -777,6 +725,7 @@ impl Editor {
         said.extend(odd);
         // What opening put right (numbers the app could not use) is said, never hidden.
         said.extend(repaired);
+        said.extend(newer_file::opened(path));
         said.extend(hooks_without_secret(&editor.project));
         // What the file turns on that this computer has not agreed to for this show.
         said.extend(editor.consents.opening.take());
@@ -871,6 +820,7 @@ pub mod master_fade;
 pub mod media_fit;
 mod music;
 mod new_show;
+pub mod newer_file;
 pub mod notify;
 mod objects;
 pub(crate) use objects::{starting_content, surface_shaped};
@@ -910,10 +860,15 @@ pub mod soundboard;
 mod source_group;
 pub mod spatial_menu;
 pub mod stage;
+mod steps;
+use steps::SetSourceKind;
+pub use steps::Snapshot;
 pub mod stick_rest;
 pub mod text_places;
 pub mod tool_stage;
 pub mod try_out;
+mod undo_live;
+mod waking;
 mod wall_check;
 pub mod wall_says;
 pub mod widget_publish;

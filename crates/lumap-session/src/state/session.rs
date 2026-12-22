@@ -100,9 +100,8 @@ impl Editor {
         crate::scan::walkaround_store::photos_of(&self.project, &self.base_dir(), &self.scan_root())
     }
 
-    /// Saves to `path` and adopts it. The show's scans and the names of its media come along
-    /// (see `scan::home`).
-    pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
+    /// [`Editor::save_as`] without looking at what the file at `path` holds.
+    pub(super) fn write_and_adopt(&mut self, path: &Path) -> Result<(), String> {
         self.stop_trying();
         // A rule still being tried is ended first: the file never keeps what was only tried as
         // the clean show (`rule_tries.rs`).

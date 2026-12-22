@@ -11,9 +11,7 @@ const SLOW_PART: Duration = Duration::from_secs(2);
 impl LumapApp {
     /// Advances the clock, the sources and every controller. Returns the show clock.
     fn tick(&mut self, ctx: &egui::Context, now: Instant) -> f64 {
-        self.editor
-            .sources
-            .set_time(now.duration_since(self.started).as_secs_f64());
+        self.move_show_clock(now);
         self.editor.sync_live_sources();
         let optical = self.optical_scan_active();
         self.part("drawing the content");
@@ -849,7 +847,8 @@ impl LumapApp {
     /// A minimised window is given ten frames a second at most, whatever it asks for, and the
     /// projector windows are drawn inside its frames. So while the editor is minimised the frame
     /// is asked for through a projector's window, which brings the editor's frame with it.
-    fn ask_for_a_frame(&self, ctx: &egui::Context, started: Instant, full_rate: bool) {
+    fn ask_for_a_frame(&mut self, ctx: &egui::Context, started: Instant, full_rate: bool) {
+        self.show_clock.expect_a_frame();
         let eco = self.editor.power.cap_30fps && !self.editor.show_mode && !full_rate;
         let frame = if eco { pace::FRAME_ECO } else { pace::FRAME };
         let wait = pace::next_frame_in(started, Instant::now(), frame);

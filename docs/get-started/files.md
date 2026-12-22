@@ -65,6 +65,19 @@ through and the status bar says there may be nothing to go back to. `lumap migra
 
 A show file that no longer opens at all: copy the newest file from its `.history` folder to
 beside the show, and open that.
+### A show from a newer lumap
+
+A newer lumap can write settings that an older one does not know. Such a show opens, and the status
+line names what this lumap does not know. Nothing is lost by opening it, only by saving over it, so
+**Save** asks first:
+
+- **Save as a copy…** puts your work in a new file and goes on there. The first file stays as it is,
+  and a newer lumap opens it with everything in it.
+- **Save and drop them** saves over the file without the parts it named.
+
+During a show nothing asks: Save puts a copy beside the show and says where. What you change live is
+not written into the first file by itself either; it stays in this window until you save. `lumap
+migrate` wants a file of its own to write to (`--out`). Updating lumap is the other way out.
 
 ## Settings
 

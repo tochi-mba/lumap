@@ -891,6 +891,7 @@ mod rewrite_extra;
 mod room_moment;
 mod room_tuning;
 mod source_types;
+mod unknown;
 mod validate;
 pub mod widget;
 
@@ -920,6 +921,7 @@ pub use now_playing::{
 pub use rewrite::IdKind;
 pub use room_tuning::{RoomTuning, ROOM_AUDIO_REACT, ROOM_INTENSITY};
 pub use source_types::{GeneratorKind, Playback, TestPattern};
+pub use unknown::parts_lost;
 pub use widget::{
     is_date, mode_label, owner_only_address, owner_only_refusal, WidgetConfig, WidgetKind,
     WidgetStyle, MAX_CHECKINS, MAX_TILES,

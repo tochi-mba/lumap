@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [go-live.md, ../get-started/files.md]
 ---
 # Setlists
@@ -34,6 +34,22 @@ this computer and make the setlist again with the copy.
    before it.
 3. Tick *Return to ambient at the end* if the room should go back to its
    [ambient scene](../ambient/room-switch.md) afterwards.
+
+## Change the list while it runs
+
+You can add shows, take them out and move them while the setlist plays. No show is skipped or
+played twice by it:
+
+- The show that is on stays where it is, and nothing moves past it. The arrows that would do that
+  are greyed out and say why. The shows above it have been; the ones below it are still to come, in
+  the order you see.
+- **Remove** on the show that is on takes it off the list. It plays on to its end, and then the next
+  one comes.
+- **Remove** on the show that is counting down brings the one after it. That one never starts sooner
+  than the countdown said.
+
+The status line says what comes next each time. To play a show again, add it once more with
+*+ Add show…*, or press *Play from here* on it.
 
 Right-click a show in the list to move it or take it out. *Record it when it plays* there is the same
 as *Record this show*.

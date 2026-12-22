@@ -11,7 +11,7 @@
 use super::record::{Ask, Phase};
 use super::{Editor, LumapApp, Pending};
 use crate::settings::RecordPolicy;
-use lumap_core::playlist::{PlaylistCommand, PlaylistEntry};
+use lumap_core::playlist::{PlaylistCommand, PlaylistEntry, PlaylistPhase};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -112,15 +112,9 @@ impl LumapApp {
                     },
                 );
             }
-            PlaylistAction::Remove(i) => {
-                self.panels.playlist.playlist.remove_entry(i);
-            }
-            PlaylistAction::MoveUp(i) => {
-                self.panels.playlist.playlist.move_up(i);
-            }
-            PlaylistAction::MoveDown(i) => {
-                self.panels.playlist.playlist.move_down(i);
-            }
+            PlaylistAction::Remove(i) => self.take_off_playlist(i, now),
+            PlaylistAction::MoveUp(i) => self.move_in_playlist(i, false),
+            PlaylistAction::MoveDown(i) => self.move_in_playlist(i, true),
             PlaylistAction::PlayFrom(i) => {
                 // Asked once, when a person starts it: between its shows nobody may be there.
                 let first = !self.panels.playlist.phase.is_active() && !self.editor.show_mode;
@@ -154,6 +148,66 @@ impl LumapApp {
             PlaylistAction::OpenLastSetlist => self.open_last_setlist(),
         }
         self.sync_setlist_countdown();
+    }
+
+    /// Takes entry `i` off the playlist. While it runs, says what comes now.
+    fn take_off_playlist(&mut self, i: usize, now: Instant) {
+        let runner = &mut self.panels.playlist;
+        let Some(name) = runner
+            .playlist
+            .entries
+            .get(i)
+            .map(PlaylistEntry::display_name)
+        else {
+            return;
+        };
+        let on = runner.phase == PlaylistPhase::Playing { index: i };
+        runner.remove(i);
+        if !runner.phase.is_active() {
+            return;
+        }
+        if on && self.live.playlist.next.is_some() {
+            // It was opened ahead and never took the wall, and the show before it is over: the
+            // one after it is opened instead.
+            self.live.playlist.show_started = false;
+            if let Some(cmd) = self.panels.playlist.skip_next() {
+                self.apply_playlist_command(cmd, now);
+            }
+            return;
+        }
+        let then = self.what_comes_next();
+        self.editor.status = if on {
+            format!("{name} is off the setlist. It plays on to its end, then {then}.")
+        } else {
+            format!("{name} is off the setlist. After this, {then}.")
+        };
+    }
+
+    /// Moves entry `i` one place in the playlist, or says why it stays. While it runs, says
+    /// what comes now.
+    fn move_in_playlist(&mut self, i: usize, later: bool) {
+        let runner = &mut self.panels.playlist;
+        if let Some(why) = runner.move_blocked(i, later) {
+            self.editor.status = why.into();
+            return;
+        }
+        if later {
+            runner.move_down(i);
+        } else {
+            runner.move_up(i);
+        }
+        if runner.phase.is_active() {
+            self.editor.status =
+                format!("Setlist changed. After this, {}.", self.what_comes_next());
+        }
+    }
+
+    /// What a running playlist does after the show that is on, or after the wait, in words.
+    fn what_comes_next(&self) -> String {
+        self.panels.playlist.coming().map_or_else(
+            || "the setlist ends".into(),
+            |entry| format!("{} comes", entry.display_name()),
+        )
     }
 
     /// Plays the playlist from entry `i`. False when its show could not be opened.
@@ -270,7 +324,9 @@ impl LumapApp {
             return;
         }
         let prev = self.live.playlist.last_tick.replace(now).unwrap_or(now);
-        let dt = now.saturating_duration_since(prev).as_secs_f64();
+        // Asleep or held up, a countdown and a gap stand still with the show.
+        let gap = now.saturating_duration_since(prev).as_secs_f64();
+        let dt = (gap - self.show_clock.missed()).max(0.0);
         let active_running = self.editor.show_running() || self.editor.cues.fade.is_some();
         if active_running {
             self.live.playlist.show_started = true;
@@ -354,6 +410,7 @@ impl LumapApp {
         let Some(next) = self.live.playlist.next.as_mut() else {
             return;
         };
+        next.until += Duration::from_secs_f64(self.show_clock.missed());
         next.editor.sources.set_time(self.editor.sources.time());
         next.editor.poll_arriving();
         let ready = next.editor.arriving.ids().is_empty();
@@ -637,5 +694,76 @@ mod tests {
             app.editor.project.name, "Show A",
             "the stopped setlist plays nothing"
         );
+    }
+
+    #[test]
+    fn an_entry_taken_off_while_the_setlist_runs_neither_skips_nor_repeats_a_show() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        for name in ["a", "b", "c", "d"] {
+            let show = write_show(dir.path(), &format!("{name}.lumap.toml"), name, false);
+            let mut entry = PlaylistEntry::new(show.display().to_string());
+            entry.gap_seconds = 0.0;
+            app.panels.playlist.playlist.add_entry(entry);
+        }
+        let t0 = Instant::now();
+        app.run_playlist_action(PlaylistAction::PlayFrom(1), t0);
+        assert_eq!(app.editor.project.name, "b");
+        // One that has been, or is not wanted, goes: the place is kept.
+        app.run_playlist_action(PlaylistAction::Remove(0), t0);
+        assert_eq!(
+            app.panels.playlist.phase,
+            PlaylistPhase::Playing { index: 0 }
+        );
+        assert!(
+            app.editor.status.contains("c comes"),
+            "{}",
+            app.editor.status
+        );
+        // The one that is on does not move, and says so.
+        app.run_playlist_action(PlaylistAction::MoveDown(0), t0);
+        assert_eq!(app.editor.status, lumap_core::playlist::IS_ON);
+        // The two still to come change places.
+        app.run_playlist_action(PlaylistAction::MoveUp(2), t0);
+        assert!(
+            app.editor.status.contains("d comes"),
+            "{}",
+            app.editor.status
+        );
+        // The one that is on is taken off: it plays on, then d and c come, once each.
+        app.run_playlist_action(PlaylistAction::Remove(0), t0);
+        assert_eq!(app.editor.project.name, "b");
+        assert_eq!(
+            app.editor.status,
+            "b is off the setlist. It plays on to its end, then d comes."
+        );
+        let mut seen = vec![app.editor.project.name.clone()];
+        let mut clock = app.editor.sources.time();
+        for i in 1..40_u32 {
+            clock += 0.1;
+            app.editor.tick_show(clock);
+            app.tick_playlist(t0 + Duration::from_millis(100) * i);
+            if seen.last() != Some(&app.editor.project.name) {
+                seen.push(app.editor.project.name.clone());
+            }
+        }
+        assert_eq!(seen, ["b", "d", "c"]);
+        assert_eq!(app.panels.playlist.phase, PlaylistPhase::Finished);
+    }
+
+    #[test]
+    fn a_show_taken_off_while_it_waits_to_take_the_wall_never_takes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (show_b, _) = write_show_with_a_picture(dir.path(), "Show B");
+        let show_c = write_show(dir.path(), "c.lumap.toml", "Show C", false);
+        let (mut app, moved) = live_setlist_to(&show_b, true);
+        app.panels
+            .playlist
+            .playlist
+            .add_entry(PlaylistEntry::new(show_c.display().to_string()));
+        assert!(app.live.playlist.next.is_some());
+        app.run_playlist_action(PlaylistAction::Remove(1), moved);
+        app.tick_playlist(moved + NEXT_SHOW_WAIT);
+        assert_eq!(app.editor.project.name, "Show C", "{}", app.editor.status);
     }
 }

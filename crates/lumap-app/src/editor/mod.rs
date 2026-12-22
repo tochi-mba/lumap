@@ -66,6 +66,7 @@ mod tool;
 mod trouble_marks;
 #[cfg(test)]
 mod ui_tests;
+mod waking;
 mod wall;
 mod wall_sim;
 mod wall_sim_paint;
@@ -326,6 +327,8 @@ pub struct LumapApp {
     files: file_drop::FileDrop,
     /// Frame clock origin.
     started: Instant,
+    /// Show time, which stands still while the computer sleeps.
+    show_clock: lumap_core::show_clock::ShowClock,
     /// Keeps lumap current, quietly.
     updater: crate::update::Updater,
     /// The theme (fonts included) has been applied to the context.
@@ -433,6 +436,7 @@ impl LumapApp {
             close_confirmed: false,
             files: file_drop::FileDrop::default(),
             started: Instant::now(),
+            show_clock: lumap_core::show_clock::ShowClock::default(),
             updater: crate::update::Updater::new(),
             themed: false,
             arranged_for: None,
@@ -848,6 +852,9 @@ impl LumapApp {
 
     /// Save, or Save As when the project has no file yet.
     pub fn save(&mut self) {
+        if self.ask_about_newer_file() {
+            return;
+        }
         if self.editor.path.is_some() {
             match self.editor.save() {
                 Ok(()) => self.note_recent(),

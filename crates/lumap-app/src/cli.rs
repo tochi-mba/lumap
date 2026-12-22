@@ -135,14 +135,18 @@ fn files_elsewhere(project: &Project) -> Vec<String> {
         .collect()
 }
 
+/// Whether both paths are one file on the disk.
+fn one_file(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
 /// Refuses to write `target` when it is the show `from` itself and that file holds what lumap
 /// never writes in a show: nothing else may have it.
 fn refuse_to_lose(private: &PrivateParts, from: &Path, target: &Path) -> anyhow::Result<()> {
-    let one_file = match (from.canonicalize(), target.canonicalize()) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => from == target,
-    };
-    if private.is_empty() || !one_file {
+    if private.is_empty() || !one_file(from, target) {
         return Ok(());
     }
     let held: Vec<&str> = [
@@ -172,6 +176,16 @@ pub fn migrate(path: &Path, out: Option<&Path>) -> anyhow::Result<ExitCode> {
     let private = project.take_private();
     let target = out.unwrap_or(path);
     refuse_to_lose(&private, path, target)?;
+    if let Some(lost) = lumap_session::state::newer_file::lost_by_saving_over(path) {
+        if one_file(path, target) {
+            bail!(
+                "{} was made with a newer lumap; writing it here would drop {lost}. Give a file to \
+                 write to with --out, or update lumap.",
+                path.display()
+            );
+        }
+        println!("This lumap does not know {lost}: the copy is without it.");
+    }
     for sentence in repaired.into_iter().chain(private.left_out()) {
         println!("{sentence}");
     }

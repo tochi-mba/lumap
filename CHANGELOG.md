@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A running setlist can be changed, Undo leaves what was moved live, a show from a newer lumap is never saved over unasked, and after the computer sleeps the show goes on from where it was.
 - **Party now**: one press and one question, and your mapped room dances to your songs or whatever is playing; ending it brings your own show back as it was.
 - More greyed-out controls now have a button that does what they wait for: add a surface, unlock or copy one, turn on Vibration, end a blackout, or tick the box on the same card.
 - A room can run all week: helpers that stop start again, an old forecast says when it is from, a damaged room file no longer loses the room, and **Room health** says what needs a look.

@@ -328,7 +328,7 @@ fn down_mut<'a>(v: &'a mut Value, path: &[Seg]) -> Option<&'a mut Value> {
 }
 
 /// Keeps the count each source's Start again has reached (never saved, so not in the values).
-fn carry_restarts(to: &mut Project, from: &Project) {
+pub(in crate::state) fn carry_restarts(to: &mut Project, from: &Project) {
     for s in &mut to.sources {
         let Some(old) = from.sources.iter().find(|o| o.id == s.id) else {
             continue;

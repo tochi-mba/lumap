@@ -67,6 +67,20 @@ it. The hold ends when the last projector window closes. This works on Windows a
 Linux turn screen blanking off yourself for the show. A lock that a company policy forces after
 a fixed time is not lumap's to prevent.
 
+## If the computer sleeps
+
+A lid closed by mistake does not run the show without you. While the computer sleeps, or
+something holds lumap up for more than two seconds, the show stands still. When lumap draws again
+the show goes on from where it was: the look, the film, the fade, the song, the cue that follows by
+itself and any countdown. The status line says for how long nothing was drawn. If a song played on
+through such a hold-up, the show goes on where the song is.
+
+What belongs to a time of day keeps to the clock: clocks on the wall, quiet hours, the parts of the
+day, timed rules and *for 10 minutes* in a rule. A computer screen shown on the wall is covered when
+the computer wakes; uncover it when you want it seen.
+
+To move on, press **GO**, or drag the bar of the running show to where it should be.
+
 ## Show clock and buffer wait
 
 In live shows with a soundtrack, audio is the authoritative clock for cues and surface videos

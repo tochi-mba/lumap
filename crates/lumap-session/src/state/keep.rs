@@ -131,6 +131,12 @@ impl Editor {
                 return false;
             }
         }
+        if self.kept_out_of_newer_file() {
+            self.kept.patches.clear();
+            (self.kept.ambient, self.kept.rules) = (false, false);
+            self.kept.last = None;
+            return false;
+        }
         let patches = std::mem::take(&mut self.kept.patches);
         let ambient = std::mem::take(&mut self.kept.ambient);
         let rules = std::mem::take(&mut self.kept.rules);

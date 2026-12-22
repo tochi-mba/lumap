@@ -82,6 +82,8 @@ screen for the length of the show*.
 
 1. In Windows' power settings, set the screen and sleep to "Never" for the show.
 2. Turn off the lock screen and the screen saver for the show.
+3. *Nothing was drawn for 12 minutes (the computer slept or was held up)*: the show stood still
+   and goes on from where it was. See [If the computer sleeps](../perform/go-live.md#if-the-computer-sleeps).
 
 ### A projector was bumped
 
