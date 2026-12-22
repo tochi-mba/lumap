@@ -32,6 +32,7 @@ A colour for each app
 A desk
 A film plays or is held
 A film starts again at its end
+A hand sign
 A light you changed
 A line under the flower
 A line under the timer
@@ -1214,6 +1215,7 @@ Move with the music
 Moved since the scan: P1 (12 px)
 Movement or presence in a camera zone
 Movie night
+Moving in a zone
 Moving item
 Multi-controller harmony
 Music
