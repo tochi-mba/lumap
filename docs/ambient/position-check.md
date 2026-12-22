@@ -29,7 +29,7 @@ them), and while the scene draws nothing.
 - **A bigger one:** lumap hides the pieces on that projector and asks *The projector was bumped. Put the picture back?*
   **Put it back** does that from two photos. **Choose new places** offers new places for your pieces.
   **Leave it where it is** closes the question and moves nothing. The pieces stay hidden until you tick
-  *Piece visible* or undo it. Older guides call these **Re-fit**, **Redesign** and **Ignore**.
+  *Piece visible* or undo it.
 - **Something in the light:** after three checks in a row lumap asks about it. **Scan again** fits your pieces to the room
   as it is now. **It stays there** leaves them, and stops the checks of that projector until its next
   scan.

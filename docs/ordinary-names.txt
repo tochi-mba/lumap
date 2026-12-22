@@ -487,13 +487,11 @@ Copy this take's path
 Copy trace line
 Couldn't check
 Count down before each
-Countdown (s)
 Cover
 Cozy Lamp
 Create 1 projector
 Create shortcut
 Create without saving
-Crisp pen
 Cross / A
 Crossfading 400 ms
 Crosshair
@@ -711,7 +709,6 @@ Feed 1920x1080 at 60 fps
 Feedback off
 Feel it
 Fill about this much
-Fill monitor ...
 Fill the whole picture
 Film
 Films the wall through the camera (R)
@@ -802,7 +799,6 @@ Game sounds
 Game surface
 Gap
 Gap (px)
-Gap (s)
 Get the lumap installer
 Getting the camera ready
 Give its seat away
@@ -905,7 +901,6 @@ I heard nothing
 I see someone
 Idle
 Idle sleep (s)
-Ignore
 Illusion colour
 Illusions
 Import mapping...
@@ -1135,7 +1130,6 @@ Marble run
 Mark it busy for another app
 Mark safe spots
 Master brightness
-Master to 0%
 Master to 0% (black)
 Master to full
 Match source aspect
@@ -1250,7 +1244,6 @@ New Year's Eve show
 New zone name
 Newer docs online
 News
-Next
 Next show
 Next: 3 · Finale
 Night
@@ -1474,7 +1467,6 @@ Play from start
 Play from this song
 Play music
 Play test sweep (L -> R)
-Play the reveal on the wall
 Play the room on the wall
 Play the three gentle knocks again
 Play this game
@@ -1493,7 +1485,6 @@ Pop out
 Portal
 Pose
 Position
-Power
 Power & battery
 Power mode
 Power settings
@@ -1613,7 +1604,6 @@ Release
 Release it back to lumap
 Release notes
 Relink file...
-Remote
 Remote network
 Remote port
 Remote: off
@@ -1862,7 +1852,6 @@ Shortcut label
 Shortcut: 0 (zero)
 Shortcuts
 Show
-Show 2 starts in 5 s
 Show a message on the wall
 Show album art
 Show all
@@ -1894,7 +1883,6 @@ Show notes
 Show notification pictures
 Show on
 Show on the wall
-Show on wall
 Show or hide
 Show panels
 Show position
@@ -2015,7 +2003,6 @@ Start or stop recording
 Start remote
 Start remote address
 Start timer
-Start with Windows
 Start without saving
 Starting installer...
 Starting the camera...
@@ -2417,7 +2404,6 @@ Wi-Fi is down
 Wi-Fi lost
 Wi-Fi lost -> Wall notice
 Wi-Fi status
-Wide
 Wide digits
 Wide dual-projector
 Width
