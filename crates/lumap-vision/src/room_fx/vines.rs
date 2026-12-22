@@ -42,8 +42,9 @@ const STEM: u16 = 46;
 const EDGE_NEAR: f32 = 7.0;
 /// How far ahead a tip looks for clutter, in pixels.
 const LOOK_AHEAD: f32 = 6.0;
-/// How long a segment glows before it withers, in seconds.
-const SEG_LIFE: f32 = 48.0;
+/// The least and most seconds a plant glows before it withers: each has its own, so there is
+/// always one dying back and another growing where it was.
+const LIFE: (f32, f32) = (13.0, 34.0);
 /// How many of the oldest segments are fading at any time once the plant is full.
 const FADING: usize = 220;
 /// The plant's first rush, in seconds, and how much faster it grows then.
@@ -51,8 +52,6 @@ const RUSH: f32 = 5.0;
 const RUSHES: f32 = 3.6;
 /// The side of a cell of ground a stem takes, in 360ths of the height.
 const GROUND: f32 = 5.0;
-/// How long a stem keeps its ground, in seconds.
-const KEEPS: f32 = 40.0;
 /// The least and most seconds between two waves of bloom, and how fast one runs, in frame
 /// heights a second.
 const WAVE_EVERY: (f32, f32) = (15.0, 22.0);
@@ -114,6 +113,8 @@ struct Flower {
     shut: f32,
     /// When it last burst.
     burst: f32,
+    /// How long it lasts, in seconds.
+    life: f32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -221,6 +222,33 @@ fn seeds_of(fields: &RoomFields) -> Vec<[f32; 2]> {
     seeds
 }
 
+/// How long `plant` glows, in seconds.
+fn life_of(plant: u16) -> f32 {
+    let own = (f32::from(plant) * 0.618).fract();
+    LIFE.0 + (LIFE.1 - LIFE.0) * own
+}
+
+/// How far from `lamp` its wreath is, in 360ths of the height: each has a size of its own.
+fn wreath_of(lamp: &Lamp) -> f32 {
+    20.0 + 5.0 * f32::from(lamp.number % 3)
+}
+
+/// Which way round `lamp` its wreath winds: every second one the other way.
+fn spin_of(lamp: &Lamp) -> f32 {
+    if lamp.number.is_multiple_of(2) {
+        1.0
+    } else {
+        -1.0
+    }
+}
+
+/// Which way a plant that leaves the edges grows, up (-1) or down (1); `None` for one that
+/// creeps along them.
+fn climbs(plant: u16) -> Option<f32> {
+    let up = if plant.is_multiple_of(2) { -1.0 } else { 1.0 };
+    plant.is_multiple_of(3).then_some(up)
+}
+
 impl ShadowVines {
     /// Bare ground over `fields`, and the places the plant will sprout from.
     #[must_use]
@@ -300,6 +328,11 @@ impl ShadowVines {
         self.drift(drive, dt);
     }
 
+    /// Whether `p` is in the frame.
+    fn inside(&self, p: [f32; 2]) -> bool {
+        p[0] >= 0.0 && p[1] >= 0.0 && p[0] < self.width as f32 && p[1] < self.height as f32
+    }
+
     /// The cell of ground `p` is on.
     fn cell(&self, p: [f32; 2]) -> usize {
         let side = GROUND * self.unit;
@@ -311,7 +344,7 @@ impl ShadowVines {
     /// Whether another plant than `plant` holds the ground at `p`.
     fn taken(&self, p: [f32; 2], plant: u16) -> bool {
         let (who, when) = self.ground[self.cell(p)];
-        who != plant && self.time - when < KEEPS
+        who != plant && self.time - when < 0.85 * life_of(who)
     }
 
     /// New stems from the seeds while there are fewer than the intensity asks for.
@@ -327,19 +360,17 @@ impl ShadowVines {
             && tries < 12
         {
             tries += 1;
-            let at = self.seeds[self.cursor % self.seeds.len()];
-            self.cursor = self.cursor.wrapping_add(7);
+            let (at, dir) = self.seat(drive);
             self.plants = self.plants.wrapping_add(1).max(1);
-            if !drive.open(at) || self.taken(at, self.plants) {
+            if !self.inside(at) || !drive.open(at) || self.taken(at, self.plants) {
                 continue;
             }
             self.sprout_owed -= 1.0;
-            let tilt = (self.rng.unit() as f32 - 0.5) * 1.6;
             let side = if self.rng.unit() < 0.5 { 1.0 } else { -1.0 };
             self.tips.push(Tip {
                 p: at,
                 node: at,
-                dir: unit([tilt, -1.0], [0.0, -1.0]),
+                dir,
                 travelled: 0.0,
                 budget: STEM,
                 gen: 0,
@@ -353,29 +384,55 @@ impl ShadowVines {
         }
     }
 
+    /// Where the next plant starts, and which way: by turns one of the room's seeds, and on the
+    /// wreath of the next lamp, so a lamp far from every edge gets its flowers too.
+    fn seat(&mut self, drive: &Drive<'_>) -> ([f32; 2], [f32; 2]) {
+        let turn = self.cursor;
+        self.cursor = self.cursor.wrapping_add(1);
+        let lamps = drive.lamps.len();
+        if lamps > 0 && turn.is_multiple_of(2) {
+            let lamp = &drive.lamps[(turn / 2) % lamps];
+            let (s, c) = (self.rng.unit() as f32 * std::f32::consts::TAU).sin_cos();
+            let far = wreath_of(lamp) * self.unit;
+            let at = [lamp.pos[0] + c * far, lamp.pos[1] + s * far];
+            let spin = spin_of(lamp);
+            // `steer` goes round in this same way.
+            return (at, [s * spin, -c * spin]);
+        }
+        let at = self.seeds[turn.wrapping_mul(7) % self.seeds.len()];
+        let tilt = (self.rng.unit() as f32 - 0.5) * 1.6;
+        let up = climbs(self.plants.wrapping_add(1)).unwrap_or(-1.0);
+        (at, unit([tilt, up], [0.0, -1.0]))
+    }
+
     /// Which way tip `t` turns: a stem along a nearby edge, a shoot into its curl, and both
     /// toward the nearest lamp, round it when they are there, and away from clutter ahead.
     fn steer(&self, t: &Tip, dist: f32, drive: &Drive<'_>) -> [f32; 2] {
         let f = drive.fields;
         let mut d = rotate(t.dir, t.curl * dist);
         if t.gen == 0 {
-            // A stem wanders in long bends, upward if anything.
+            // A stem wanders in long bends. Every third one leaves the edges to the others and
+            // climbs the open wall, or hangs down over it.
+            let free = climbs(t.plant);
             let bend = self
                 .grain
                 .at(f32::from(t.plant) * 3.7, t.along / (26.0 * self.unit));
-            d = rotate(d, (bend - 0.5) * 0.11 * dist / self.unit);
-            d[1] -= 0.012 * dist / self.unit;
+            let much = if free.is_some() { 0.17 } else { 0.11 };
+            d = rotate(d, (bend - 0.5) * much * dist / self.unit);
+            d[1] += free.unwrap_or(-1.0) * 0.012 * dist / self.unit;
             let near = f.edge_dt.sample(t.p[0], t.p[1]);
-            if near < EDGE_NEAR {
+            if near < EDGE_NEAR && free.is_none() {
                 let g = f.edge_grad.sample(t.p[0], t.p[1]);
                 let mut along = [-g[1], g[0]];
                 if along[0] * d[0] + along[1] * d[1] < 0.0 {
                     along = [-along[0], -along[1]];
                 }
-                let pull = 0.2 * near / EDGE_NEAR;
+                // It twines to and fro over the edge, no two alike, so none is a ruled line.
+                let twine = (t.along / (13.0 * self.unit) + f32::from(t.plant) * 1.9).sin();
+                let pull = 0.45 * near / EDGE_NEAR;
                 d = [
-                    d[0] + along[0] * 0.6 - g[0] * pull,
-                    d[1] + along[1] * 0.6 - g[1] * pull,
+                    d[0] + along[0] * 0.6 - g[0] * pull - along[1] * 0.3 * twine,
+                    d[1] + along[1] * 0.6 - g[1] * pull + along[0] * 0.3 * twine,
                 ];
             }
         }
@@ -403,7 +460,7 @@ impl ShadowVines {
         let to = [lamp.pos[0] - t.p[0], lamp.pos[1] - t.p[1]];
         let far = to[0].hypot(to[1]).max(1.0);
         let to = [to[0] / far, to[1] / far];
-        let wreath = (20.0 + 5.0 * f32::from(lamp.number % 3)) * self.unit;
+        let wreath = wreath_of(lamp) * self.unit;
         let step = dist / self.unit;
         if far > 2.0 * wreath {
             // Stronger the nearer it is; a shoot only just feels it.
@@ -414,11 +471,7 @@ impl ShadowVines {
         if t.gen > 0 && t.along > 0.0 && far > wreath * 1.3 {
             return d;
         }
-        let spin = if lamp.number.is_multiple_of(2) {
-            1.0
-        } else {
-            -1.0
-        };
+        let spin = spin_of(lamp);
         let round = [-to[1] * spin, to[0] * spin];
         let off = ((far - wreath) / wreath).clamp(-1.0, 1.0);
         let want = unit(
@@ -436,9 +489,7 @@ impl ShadowVines {
         t.dir = self.steer(&t, dist, drive);
         t.curl += t.tighter * dist;
         let p = [t.p[0] + t.dir[0] * dist, t.p[1] + t.dir[1] * dist];
-        let inside =
-            p[0] >= 0.0 && p[1] >= 0.0 && p[0] < self.width as f32 && p[1] < self.height as f32;
-        if !inside || !drive.open(p) || self.taken(p, t.plant) {
+        if !self.inside(p) || !drive.open(p) || self.taken(p, t.plant) {
             return false;
         }
         t.p = p;
@@ -518,7 +569,7 @@ impl ShadowVines {
         let apart = 11.0 * self.unit;
         let now = self.time;
         let close = |f: &Flower| (f.p[0] - p[0]).hypot(f.p[1] - p[1]) < apart;
-        let old = |f: &Flower| now - f.born > SEG_LIFE;
+        let old = |f: &Flower| now - f.born > f.life;
         if !drive.open(p) || self.flowers.iter().any(|f| close(f) && !old(f)) {
             return;
         }
@@ -534,6 +585,7 @@ impl ShadowVines {
             turn: (r[1] - 0.5) * 0.16,
             shut: 0.0,
             burst: f32::NEG_INFINITY,
+            life: LIFE.0 + (LIFE.1 - LIFE.0) * r[2],
         };
         let near = drive.lamps.nearest(p).filter(|l| {
             let far = (l.pos[0] - p[0]).hypot(l.pos[1] - p[1]);
@@ -645,7 +697,14 @@ impl ShadowVines {
                 self.pollen(f.p, f.tone, 5, 50.0);
                 let [r, g, b] = f.tone.unwrap_or([1.0, 0.75, 0.95]);
                 let (far, fall) = (34.0 * self.unit, 14.0 * self.unit);
-                light_edges_near(&mut self.glow, drive.fields, f.p, [r, g, b, 0.8], far, fall);
+                light_edges_near(
+                    &mut self.glow,
+                    drive.fields,
+                    f.p,
+                    [r, g, b, 0.25],
+                    far,
+                    fall,
+                );
             } else if (self.rng.unit() as f32) < 0.05 * dt {
                 self.pollen(f.p, f.tone, 1, 10.0);
             }
@@ -688,7 +747,7 @@ impl ShadowVines {
         self.glow.draw(out);
         for lamp in drive.lamps.iter().take(MAX_LAMPS) {
             let [r, g, b] = lamp_tone(lamp);
-            let lit = [r, g, b, alpha * (0.4 + 0.5 * share(lamp.trigger))];
+            let lit = [r, g, b, alpha * (0.22 + 0.3 * share(lamp.trigger))];
             light_edges_near(
                 out,
                 drive.fields,
@@ -718,7 +777,7 @@ impl ShadowVines {
     /// How much of segment `k` is left before it withers or is grown over, 0 to 1.
     fn left_of(&self, k: usize, s: &Seg) -> f32 {
         let age = self.time - s.born;
-        let old = share((SEG_LIFE - age) / (SEG_LIFE * 0.25));
+        let old = share((life_of(s.plant) - age) / 4.0);
         if self.segs.len() < SEGMENTS {
             return old;
         }
@@ -756,7 +815,9 @@ impl ShadowVines {
             let bright = alpha * left * hush;
             let lit = bright * (0.42 + 0.3 * sap + 0.6 * beat + 0.45 * wave).min(1.0);
             let hot = 0.3 * sap + 0.65 * beat + 0.55 * wave;
-            let half = f64::from([1.5, 0.95, 0.6][gen] * u.max(0.7));
+            // Thick at the root, thin at the tip.
+            let tip = share(s.along / (f32::from(STEM) * SEG_LEN * u));
+            let half = f64::from([1.75 - 0.95 * tip, 0.9, 0.6][gen] * u.max(0.7));
             light::segment(out, vec(s.a), vec(s.b), half + 2.2, false, |d, _| {
                 let core = light::disc(d, half);
                 let halo = 0.3 * light::glow(d, half * 1.6);
@@ -774,7 +835,7 @@ impl ShadowVines {
         let pulse = share(drive.beat);
         for f in &self.flowers {
             let age = now - f.born;
-            let left = share((SEG_LIFE - age) / 5.0);
+            let left = share((f.life - age) / 3.0);
             if left <= 0.01 {
                 continue;
             }

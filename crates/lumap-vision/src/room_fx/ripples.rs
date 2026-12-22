@@ -11,9 +11,9 @@
 //! way), its trigger is a splash, and that splash is felt by the other lamps when it gets there.
 //!
 //! The wave equation is solved on a grid at most [`GRID_W`] cells across, once for each of red,
-//! green and blue, so waves carry the colour of what made them and add up where they cross. Red
-//! runs a little faster than blue, as light does through a prism, and an old wave frays into
-//! colours. The scheme is the explicit leapfrog finite-difference one; the square of the
+//! green and blue, so waves carry the colour of what made them and add up where they cross. An
+//! edge takes a share of a wave and the finest ripples die first, so what has bounced for a
+//! while is calm water and not a scribble. The scheme is the explicit leapfrog finite-difference one; the square of the
 //! Courant number stays under the two-dimensional limit of one half, so it is stable. Edges and
 //! ledges are walls (the water is held still there: a hard reflection); the unreached patches
 //! and the frame's rim are a sponge.
@@ -32,8 +32,6 @@ use std::f32::consts::{PI, TAU};
 pub const GRID_W: u32 = 320;
 /// The Courant number on open, flat wall: this much of a cell a step.
 const COURANT: f32 = 0.63;
-/// How much faster than green red runs, and how much slower blue.
-const PRISM: [f32; 3] = [1.035, 1.0, 0.965];
 /// How much slower waves run over the highest relief, as a share.
 const RELIEF_SLOW: f32 = 0.5;
 /// Simulation steps a second.
@@ -41,15 +39,21 @@ const STEPS_PER_SECOND: f32 = 90.0;
 /// The most steps one frame takes, so a slow frame never takes long.
 const MAX_STEPS: usize = 6;
 /// What a step takes of the water's height on open wall...
-const DAMP_OPEN: f32 = 0.0022;
+const DAMP_OPEN: f32 = 0.004;
+/// ...right beside a wall...
+const DAMP_WALL: f32 = 0.05;
 /// ...in an unreached patch...
 const DAMP_SHADOW: f32 = 0.08;
 /// ...and at most in the sponge round the frame's rim.
 const DAMP_RIM: f32 = 0.12;
+/// How much of its neighbours' height a cell takes on each frame: it calms the finest ripples.
+const CALM: f32 = 0.12;
 /// How many cells deep the rim's sponge is.
 const RIM: usize = 6;
 /// The water never stands higher or lower than this.
 const CLAMP: f32 = 3.0;
+/// Water that shines less than this is mostly left dark.
+const FAINT: f32 = 0.22;
 /// The most places the beat drops water.
 const BEAT_SPOTS: usize = 32;
 /// The most drops ringing at once.
@@ -230,6 +234,10 @@ impl AcousticRipples {
                 if fields.unreached_mask.sample(p[0], p[1]) >= 0.5 {
                     sigma = sigma.max(DAMP_SHADOW);
                 }
+                let beside = [i.wrapping_sub(1), i + 1, i.wrapping_sub(gw), i + gw];
+                if beside.iter().any(|j| solid.get(*j) == Some(&true)) {
+                    sigma = sigma.max(DAMP_WALL);
+                }
                 if rim < RIM {
                     sigma = sigma.max(DAMP_RIM * (RIM - rim) as f32 / RIM as f32);
                 }
@@ -339,16 +347,13 @@ impl AcousticRipples {
         for _ in 0..steps {
             self.time += 1.0 / STEPS_PER_SECOND;
             self.stir(drive);
-            for (c, speed) in PRISM.iter().map(|p| p * p).enumerate() {
-                leapfrog(
-                    &self.u[c],
-                    &mut self.prev[c],
-                    (&self.c2, &self.keep),
-                    (self.gw, self.gh),
-                    speed,
-                );
-                std::mem::swap(&mut self.u[c], &mut self.prev[c]);
+            for (u, prev) in self.u.iter().zip(&mut self.prev) {
+                leapfrog(u, prev, (&self.c2, &self.keep), (self.gw, self.gh));
             }
+            std::mem::swap(&mut self.u, &mut self.prev);
+        }
+        for field in self.u.iter_mut().chain(&mut self.prev) {
+            calm(field, &mut self.spare, &self.solid, self.gw);
         }
         self.strike(dt);
         self.steps_taken = steps;
@@ -367,7 +372,7 @@ impl AcousticRipples {
                 at: [p[0] / self.scale - 0.5, p[1] / self.scale - 0.5],
                 rgb,
                 amp,
-                hz: 3.6 + 2.2 * self.rng.unit() as f32,
+                hz: 2.1 + 3.6 * (self.rng.unit() as f32).powi(2),
                 age: -later,
             });
         }
@@ -384,7 +389,7 @@ impl AcousticRipples {
     /// Raindrops now and then, and every so often a stone that skips across.
     fn drops(&mut self, drive: &Drive<'_>, dt: f32) {
         let s = drive.strength();
-        self.drop_owed = (self.drop_owed + 1.5 * s * (1.0 + share(drive.audio)) * dt).min(4.0);
+        self.drop_owed = (self.drop_owed + 2.0 * s * (1.0 + share(drive.audio)) * dt).min(4.0);
         while self.drop_owed >= 1.0 {
             // Uneven, as drops are.
             self.drop_owed -= 0.5 + self.rng.unit() as f32;
@@ -562,8 +567,10 @@ impl AcousticRipples {
             }
             let along = share(ring.age * ring.hz / 3.0);
             let high = ring.amp * (TAU * ring.hz * ring.age).sin() * (PI * along).sin();
-            self.round(ring.at, 4.0, |i, d| {
-                let near = (-(d[0] * d[0] + d[1] * d[1]) / 4.0).exp();
+            // A slow drop is a big one, and makes wide waves.
+            let wide = 8.0 / ring.hz;
+            self.round(ring.at, 2.2 * wide, |i, d| {
+                let near = (-(d[0] * d[0] + d[1] * d[1]) / (wide * wide)).exp();
                 hold(i, 0.5 * near, high, ring.rgb);
             });
         }
@@ -655,15 +662,17 @@ impl AcousticRipples {
                     let (l, r) = (u[row + left], u[row + right]);
                     let (t, b) = (u[up + x], u[down + x]);
                     let bend = 4.0 * v - l - r - t - b;
-                    let bright = 1.5 * v.max(0.0) + 5.5 * bend.max(0.0) - 0.035;
-                    lit[c] = bright.max(0.0);
+                    lit[c] = 1.7 * v.max(0.0) + 5.0 * bend.max(0.0) + 0.3 * (-v).max(0.0);
                     slope = [slope[0] + r - l, slope[1] + b - t];
                 }
                 let glint = (slope[0] * sun_x + slope[1] * sun_y).max(0.0);
                 let glint = (0.55 * glint * glint).min(1.0);
+                // Faint water stays dark, and bright water keeps its hue: all three colours are
+                // held back by the same share.
+                let top = lit[0].max(lit[1]).max(lit[2]);
+                let held = top / (top + FAINT) / (top + glint + 0.75);
                 for v in &mut lit[..3] {
-                    let bright = *v + glint;
-                    *v = alpha * bright / (bright + 0.8);
+                    *v = alpha * (*v * held + glint / (glint + 0.75));
                 }
                 lit[3] = lit[0].max(lit[1]).max(lit[2]);
                 self.lit[row + x] = if self.solid[row + x] { [0.0; 4] } else { lit };
@@ -772,15 +781,9 @@ impl AcousticRipples {
     }
 }
 
-/// One leapfrog step of the wave equation from `u` into `prev`, `c2` times `speed`; the frame's
+/// One leapfrog step of the wave equation from `u` into `prev`; the frame's
 /// rim reflects (its sponge takes the wave first), and walls (which keep nothing) hold still.
-fn leapfrog(
-    u: &[f32],
-    prev: &mut [f32],
-    (c2, keep): (&[f32], &[f32]),
-    (gw, gh): (usize, usize),
-    speed: f32,
-) {
+fn leapfrog(u: &[f32], prev: &mut [f32], (c2, keep): (&[f32], &[f32]), (gw, gh): (usize, usize)) {
     for y in 0..gh {
         let row = y * gw;
         let here = &u[row..][..gw];
@@ -790,7 +793,7 @@ fn leapfrog(
         let next = &mut prev[row..][..gw];
         let cell = |x: usize, sides: f32, was: f32| {
             let lap = sides + above[x] + below[x] - 4.0 * here[x];
-            let v = (2.0 * here[x] - was + c2[x] * speed * lap) * keep[x];
+            let v = (2.0 * here[x] - was + c2[x] * lap) * keep[x];
             v.clamp(-CLAMP, CLAMP)
         };
         for x in 1..gw.max(2) - 1 {
@@ -801,6 +804,21 @@ fn leapfrog(
             next[last] = cell(last, here[last - 1] + here[last], next[last]);
         }
         next[0] = cell(0, here[0] + here[1.min(last)], next[0]);
+    }
+}
+
+/// Takes every open cell a little toward the mean of those round it.
+fn calm(grid: &mut [f32], spare: &mut [f32], solid: &[bool], gw: usize) {
+    spare.copy_from_slice(grid);
+    let n = grid.len();
+    if n < 2 * gw + 1 {
+        return;
+    }
+    for i in gw..n - gw {
+        if !solid[i] {
+            let round = spare[i - 1] + spare[i + 1] + spare[i - gw] + spare[i + gw];
+            grid[i] += CALM * (0.25 * round - spare[i]);
+        }
     }
 }
 

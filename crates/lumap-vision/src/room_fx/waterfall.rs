@@ -334,7 +334,7 @@ impl Waterfall {
         // Somewhere along the ledge the wet edge catches the light.
         if !pool.unseen {
             let at = pool.x0 + self.rng.unit() as f32 * pool.len as f32 * CELL_PX;
-            let lit = [0.55, 0.8, 1.0, 0.22 + 0.6 * flood];
+            let lit = [0.55, 0.8, 1.0, 0.2 + 0.2 * flood];
             light_edges_near(
                 &mut self.glow,
                 drive.fields,
@@ -422,9 +422,9 @@ impl Waterfall {
         let each = (3.0 / drive.lamps.len().max(1) as f32).min(1.0);
         for (i, lamp) in drive.lamps.iter().enumerate() {
             let push = share(lamp.trigger);
-            self.fountain_owed[i] += (14.0 + 190.0 * push) * each * dt;
+            self.fountain_owed[i] += (22.0 + 240.0 * push) * each * dt;
             if pulled[i] {
-                self.fountain_owed[i] += 90.0 * each;
+                self.fountain_owed[i] += 130.0 * each;
                 self.touched |= bit(lamp);
             }
             let rise = self.height as f32 * (0.10 + 0.36 * push);
@@ -562,8 +562,12 @@ impl Waterfall {
                 dry = stands.is_some();
                 foot = stands.unwrap_or(foot);
             }
-            // Where nothing catches it there is no foam: it falls out of the picture.
-            let foams = dry || c.into != NONE;
+            // Where nothing catches it there is no foam: it goes to mist over the picture's foot.
+            let foams = if dry {
+                1.7
+            } else {
+                f32::from(u8::from(c.into != NONE))
+            };
             self.draw_column(out, x, (top, foot), foams, &lit, &bend);
         }
     }
@@ -574,7 +578,7 @@ impl Waterfall {
         out: &mut Rgba,
         x: usize,
         (top, foot): (usize, usize),
-        foams: bool,
+        foams: f32,
         lit: &Lit<'_>,
         bend: &Bend,
     ) {
@@ -615,21 +619,23 @@ impl Waterfall {
             let back = along(a, when * 7.0) * (1.0 - blend) + along(b, when * 7.0) * blend;
             let front = along(fine, when * 13.0);
             let streak = (front * (0.45 + back) - 0.52).max(0.0) * 1.9;
-            let foam = if foams {
-                (-((foot - y) as f32) / (6.0 * u)).exp() * (0.35 + 0.65 * front)
+            let foam = foams * (-((foot - y) as f32) / (6.0 * u)).exp() * (0.35 + 0.65 * front);
+            // The last of a fall that nothing catches thins out over a hand's breadth.
+            let last = if foams > 0.0 {
+                1.0
             } else {
-                0.0
+                share((foot - y) as f32 / (62.0 * u) - 0.1).sqrt()
             };
             let white = self.white_water(y as f32);
             let body = (0.10 + 0.42 * back * back) * fall.thin;
             let bright = flow * (body + streak * fall.thin + 0.5 * fall.lip + 0.75 * foam)
-                + flow * white * (0.25 + 0.75 * front)
+                + flow * white * (0.45 + 0.75 * front)
                 + 0.7 * rim * flow;
-            let hot = 0.75 * streak + 0.45 * fall.lip + 0.6 * foam + 0.6 * white + 0.5 * rim;
+            let hot = 0.75 * streak + 0.45 * fall.lip + 0.6 * foam + 0.9 * white + 0.5 * rim;
             // Deep blue where the water is thin, its own colour where it is thick.
             let own = mix(lit.deep, lit.rgb, share(0.25 + 1.3 * back * flow));
             let tone = mix(own, tone, 0.92 * dyed);
-            let px = light::tint(tone, lit.alpha * bright, hot * 0.75);
+            let px = light::tint(tone, lit.alpha * bright * last, hot * (0.75 - 0.4 * dyed));
             light::blend(out, x as i64, y as i64, px);
         }
     }
@@ -703,10 +709,10 @@ impl Waterfall {
                     let (long, bright, hot) = if d.kind == DropKind::Rain {
                         (0.035, 0.3, 0.1)
                     } else {
-                        (0.028, 0.95, 0.35)
+                        (0.045, 1.0, 0.45)
                     };
                     let back = [d.p[0] - d.v[0] * long, d.p[1] - d.v[1] * long];
-                    let wide = f64::from(0.9 * self.unit.max(0.8));
+                    let wide = f64::from(1.1 * self.unit.max(0.8));
                     light::segment(out, vec(back), vec(d.p), wide + 1.0, true, |r, k| {
                         let lit = alpha * bright * light::glow(r, wide) * (0.2 + 0.8 * k as f32);
                         light::tint(tone, lit, hot)

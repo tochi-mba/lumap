@@ -22,8 +22,13 @@ use crate::physics::rng::Rng;
 use crate::room_fields::RoomFields;
 use std::ops::Range;
 
+mod air;
+
 /// The most flakes in the air at full intensity: far, landing and near ones.
-const FLAKES: [usize; 3] = [420, 260, 34];
+const FLAKES: [usize; 3] = [640, 460, 40];
+/// The share of the landing flakes that come down on the first ledge under them; the others
+/// fall in front of the wall, so there is snow under a long shelf too.
+const LANDS: f32 = 0.4;
 /// How fast each depth falls, in 360ths of the frame's height a second.
 const FALLS: [f32; 3] = [20.0, 44.0, 78.0];
 /// The most specks of powder, meltwater and sparks at once.
@@ -36,6 +41,9 @@ const ICICLES: usize = 120;
 /// How deep a drift gets, and the ground of a room with no ledges, in 360ths of the height.
 const DRIFT: f32 = 13.0;
 const GROUND: f32 = 34.0;
+/// A ledge nearer the top of the picture than this, in 360ths of the height, is left bare:
+/// there is no room over it for snow, and it would keep the snow off the whole wall.
+const HIGH: f32 = 16.0;
 /// Ledges that together span less than this share of the frame's width leave it a ground.
 const FEW: f32 = 0.2;
 /// The least and most seconds between two gusts, and how long one takes across the room.
@@ -45,7 +53,7 @@ const GUST_CROSSES: f32 = 1.3;
 const WARM: f32 = 74.0;
 /// How long a blast from a lamp lasts, in seconds, and how far it reaches.
 const BLAST: f32 = 0.8;
-const BLAST_REACH: f32 = 150.0;
+const BLAST_REACH: f32 = 125.0;
 
 #[derive(Debug, Clone, Copy)]
 struct Flake {
@@ -138,6 +146,9 @@ fn ledges_of(fields: &RoomFields, unit: f32) -> Vec<(usize, Vec<f32>)> {
     let (w, h) = (fields.width as usize, fields.height as usize);
     let mut out: Vec<(usize, Vec<f32>)> = Vec::new();
     for rail in fields.anchors.rails().filter(|r| r.is_level()) {
+        if rail.a[1].min(rail.b[1]) < HIGH * unit {
+            continue;
+        }
         let (a, b) = if rail.a[0] <= rail.b[0] {
             (rail.a, rail.b)
         } else {
@@ -155,7 +166,7 @@ fn ledges_of(fields: &RoomFields, unit: f32) -> Vec<(usize, Vec<f32>)> {
         return out;
     }
     let least = (9.0 * unit).max(4.0) as usize;
-    for y in 1..h {
+    for y in (HIGH * unit).ceil() as usize..h {
         let mut x = 0;
         while x < w {
             let from = x;
@@ -387,7 +398,8 @@ impl Snowfall {
             let was = f.p;
             f.p = [(f.p[0] + f.v[0] * dt).rem_euclid(w), f.p[1] + f.v[1] * dt];
             let melted = f.depth == 1 && self.melt_flake(&f, drive);
-            let landed = f.depth == 1 && self.land(was, f.p);
+            let lands = f.phase < LANDS * std::f32::consts::TAU;
+            let landed = f.depth == 1 && self.land(was, f.p, lands);
             let lost = !f.p[0].is_finite() || !f.p[1].is_finite();
             if melted || landed || lost || f.p[1] > h + 6.0 * self.unit {
                 f = self.flake(f.depth);
@@ -411,12 +423,16 @@ impl Snowfall {
         true
     }
 
-    /// Whether a flake that went from `was` to `now` came down on somebody or on a drift.
-    fn land(&mut self, was: [f32; 2], now: [f32; 2]) -> bool {
+    /// Whether a flake that went from `was` to `now` came down on somebody, or on a drift if it
+    /// is one that `lands`.
+    fn land(&mut self, was: [f32; 2], now: [f32; 2], lands: bool) -> bool {
         let x = (now[0].max(0.0) as usize).min(self.width as usize - 1);
         if now[1] >= self.tops[x] {
             self.dust[x] = (self.dust[x] + 1.5 * self.unit).min(7.0 * self.unit);
             return true;
+        }
+        if !lands {
+            return false;
         }
         for k in self.starts[x]..self.starts[x + 1] {
             let i = self.column[k as usize] as usize;
@@ -437,7 +453,7 @@ impl Snowfall {
 
     /// Drifts fill, even out, smoke away in a gust or a blast and melt near a lamp.
     fn drift(&mut self, drive: &Drive<'_>, dt: f32) {
-        let fill = 0.045 * (0.3 + 0.7 * drive.strength()) * (1.0 + share(drive.audio)) * dt;
+        let fill = 0.11 * (0.3 + 0.7 * drive.strength()) * (1.0 + share(drive.audio)) * dt;
         for k in 0..self.ledges.len() {
             let ledge = self.ledges[k].clone();
             let mut left = self.cells[ledge.start].depth;
@@ -494,9 +510,9 @@ impl Snowfall {
             let d = [at[0] - lamp.pos[0], at[1] - lamp.pos[1]];
             let r = d[0].hypot(d[1]).max(1.0);
             let near = share(1.0 - r / (WARM * self.unit));
-            if near > 0.0 && c.depth > 0.3 * self.unit {
-                c.depth *= 1.0 - (1.6 * near * dt).min(1.0);
-                if (self.rng.unit() as f32) < 0.5 * near * dt {
+            if near > 0.0 && c.depth > 0.35 * c.most {
+                c.depth *= 1.0 - (1.2 * near * dt).min(1.0);
+                if (self.rng.unit() as f32) < 0.9 * near * dt {
                     let at = [c.x, c.y + 1.0];
                     let v = [0.0, 12.0 * self.unit];
                     self.throw(at, v, 1.3, Some(lamp_tone(lamp)), Kind::Falling);
@@ -506,7 +522,7 @@ impl Snowfall {
             let front = BLAST_REACH * self.unit * ease_out(since / BLAST);
             if since < BLAST && (r - front).abs() < 30.0 * self.unit {
                 let v = [340.0 * d[0] / r, 240.0 * d[1] / r - 60.0];
-                self.smoke(c, 11.0 * dt, v, Some(lamp_tone(lamp)));
+                self.smoke(c, 6.0 * dt, v, Some(lamp_tone(lamp)));
             }
         }
     }
@@ -638,6 +654,7 @@ impl Snowfall {
         }
         self.draw_icicles(out, rgb, alpha, drive);
         self.glow.draw(out);
+        self.draw_veil(out, rgb, alpha);
         self.draw_flakes(out, rgb, alpha, drive, 1);
         self.draw_motes(out, rgb, alpha);
         self.bloom.finish(out, 0.9);
@@ -791,11 +808,13 @@ impl Snowfall {
             let [r, g, b] = tone;
             let lit = [r, g, b, alpha * 0.75 * breath];
             light_edges_near(out, drive.fields, lamp.pos, lit, 95.0 * u, 42.0 * u);
-            let reach = f64::from(52.0 * u);
+            let reach = f64::from(60.0 * u);
             light::radial_add(out, vec(lamp.pos), reach, |d, _| {
-                let k = light::glow(d, reach * 0.42) * (1.0 - (d / reach) as f32);
-                light::tint(tone, alpha * 0.34 * breath * k, 0.0)
+                let k = light::glow(d, reach * 0.3) * (1.0 - (d / reach) as f32);
+                let core = light::glow(d, f64::from(3.2 * u));
+                light::tint(tone, alpha * breath * (0.24 * k + core), 0.75 * core)
             });
+            self.draw_whirl(out, lamp, tone, alpha * breath);
             let since = self.blasts[usize::from(lamp.number) % MAX_LAMPS];
             if since < BLAST {
                 let front = f64::from(BLAST_REACH * u * ease_out(since / BLAST));
