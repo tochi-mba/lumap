@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: vision
 files: [crates/lumap-session/src/room/nature.rs]
-depends: []
+depends: [warm-trail-keeps-off-a-fast-shadow, warm-trail-dark-where-nobody-could-be-seen]
 added: 2026-12-15
 ---
 The first of four effects made for a camera that is 1 to 4 s late, so that lateness is the charm.
@@ -32,6 +32,10 @@ What is left, one change:
      give a mask of no size (`Gray::new(0, 0)`): the trail stays dark. `None` is only for a show
      with no camera, since it starts the spot that wanders by itself.
    - `late` is all of it: now less `Seen::taken`, while `Seen::delay_known`; else `None`.
+   - `from_camera` also gives no mask when the scan or this projector's mask is missing. That is
+     a camera that cannot say, so a mask of no size, never `None`.
+   - An empty mask is not proof that nobody is there: see
+     `warm-trail-dark-where-nobody-could-be-seen`.
    - The Simulated Wall's shadow is a `Watch` with `late: Some(0.0)`.
    - `apply_clutter_mask` after `render`, as the others do.
 3. **A dark wall shows no shadows.** `shadow::mask` counts a place as shadowed only where the

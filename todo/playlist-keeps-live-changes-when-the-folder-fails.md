@@ -16,3 +16,5 @@ Decided and found 2026-12-22, by reading, not run. autosave-failing-does-not-ret
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, w4/hands-off-switch-while-live): Read 2026-12-22 with hands-off-switch-while-live: the switch for hands is kept by write_kept too. play_next_show does not call write_kept, so a live change made less than 2 s before a setlist moves on reaches only the autosave of the show that left, never its file.

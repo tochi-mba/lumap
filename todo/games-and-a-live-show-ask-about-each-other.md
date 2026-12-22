@@ -13,3 +13,5 @@ Split from games-pause-restart-and-blackout, 2026-12-22, read from the code, not
 ## Docs & ADRs to update
 
 - docs/interactive/game-mode.md and docs/perform/go-live.md.
+
+Note (2026-12-22, crew4-reader): Second reading: a controller can now end a game in a live show (Options, then Share held 1.5 s; game_pause.rs), where Escape on the computer cannot. Decide both together.

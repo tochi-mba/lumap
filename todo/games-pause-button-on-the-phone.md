@@ -13,3 +13,5 @@ Split from games-pause-restart-and-blackout, 2026-12-22. /game/pause and /game/r
 ## Docs & ADRs to update
 
 - docs/interactive/phone-remote.md and docs/interactive/players.md.
+
+Note (2026-12-22, crew4-reader): Second reading: this one matters more than a button. After a blackout a round stays paused until somebody resumes, and players on phones alone have no way to: only the computer, OSC or a Full link can. Build it before a party on phones uses the blackout.

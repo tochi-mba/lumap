@@ -19,7 +19,8 @@ Part 2 of hands-off-switch-while-live. It touches Blackout, GO and recording: bu
 - Zones are not hands: they keep working as they do.
 
 **Look at with it (read in the code, not run):**
-- What a sign holds is let go when hands are switched off or the camera stops (signs in live_hands.rs, let_go in live_camera.rs). A tie of the switch kind then sends blackout off, so when a fist holds Blackout and somebody pressed B meanwhile, that letting go lights the wall again. A blackout a person asked for with B must stay.
+- Hands off no longer ends a blackout that a sign holds (send_camera_patches in live_camera.rs; test hands_off_lets_go_of_what_a_sign_holds_but_never_lights_the_wall). Two ways are left, with hands on: the camera stops or freezes (let_go in live_camera.rs), or the fist opens. Either sends blackout off and lights the wall, also when somebody had blacked it out with B before the fist closed. A blackout a person asked for with B must stay. A zone does the same, on purpose today (a_camera_that_stops_lets_go_of_what_it_held).
+- A sign or a zone can be tied to /camera/hands itself in a show file; no sign should be able to switch hands on.
 - Hands switched on again while a sign is already being made: that sign counts as a new press at once. It should have to be made anew.
 - rules.rs is at 999 lines: put new code in a file of its own.
 
