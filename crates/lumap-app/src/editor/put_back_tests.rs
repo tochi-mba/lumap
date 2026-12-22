@@ -822,7 +822,7 @@ fn only_scan_again_starts_the_scan_after_a_realign_that_could_not_tell() {
     r.run();
     let out = r.out.clone();
     let mut h = egui_kittest::Harness::builder()
-        .with_size(eframe::egui::Vec2::new(1400.0, 900.0))
+        .with_size(egui::Vec2::new(1400.0, 900.0))
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), r.app);
     crate::theme::apply(&h.ctx);
     h.run_steps(30);
