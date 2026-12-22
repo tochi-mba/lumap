@@ -12,16 +12,21 @@
 //! The app hands the scan's layers over already in the effect's pixels ([`Layers`]);
 //! [`RoomFields::compute`] does the rest. Everything here is read with the `sample` and `at`
 //! of [`Field`] and [`VecField`] (no allocation), or through the helpers on [`RoomFields`].
+//!
+//! Apart from them, and at the projector's own size, [`GivesBack`] measures how much of each
+//! colour every spot gives back.
 
 mod anchors;
 mod distance;
 mod field;
+mod gives_back;
 #[cfg(test)]
 mod tests;
 
 pub use anchors::{peaks, Anchor, Peak, Rail, RoomAnchors};
 pub use distance::{distance, Distance};
 pub use field::{Field, VecField};
+pub use gives_back::{ColourPhotos, GivesBack};
 
 use crate::image::{Gray, Rgba};
 use crate::reach::Reach;
