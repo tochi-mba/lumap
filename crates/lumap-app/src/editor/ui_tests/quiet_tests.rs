@@ -137,7 +137,7 @@ fn a_toast_in_the_quiet_hours_is_drawn_dim_on_a_black_pill() {
             screen_rect: Some(rect),
             ..Default::default()
         };
-        let out = ctx.run_ui(input, |ui| {
+        let mut out = ctx.run_ui(input, |ui| {
             crate::editor::outputs_paint::draw_wall_toast(
                 ui.painter(),
                 rect,
@@ -147,6 +147,8 @@ fn a_toast_in_the_quiet_hours_is_drawn_dim_on_a_black_pill() {
                 light,
             );
         });
+        // The font atlas goes to no renderer here: only the colours are read.
+        out.textures_delta.clear();
         let mut most = 0;
         for primitive in ctx.tessellate(out.shapes, 1.0) {
             if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {

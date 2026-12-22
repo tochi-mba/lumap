@@ -120,6 +120,32 @@ impl SolidLightSettings {
     }
 }
 
+/// The tables kept beside a show's sources, keyed by source id, that mark a Solid as drawn by
+/// something else: a soft-edged light, Hidden Strip Lights (the key lumap-session's
+/// `room::whole::HIDDEN_STRIP_EXTRA_KEY` names) and Dome over Your Mug.
+const DRAWN_SOLID_KEYS: [&str; 3] = [
+    SOLID_LIGHT_EXTRA_KEY,
+    "hidden_strip_lights",
+    lumap_core::snow_dome::SNOW_DOME_EXTRA_KEY,
+];
+
+/// True when the Solid `source_id` is its plain colour from edge to edge. A soft-edged light,
+/// Hidden Strip Lights, Dome over Your Mug, Last Light and Borrow a Colour are drawn: their flat
+/// colour would flash the whole surface. A mark that cannot be read still counts as drawn: the
+/// cost of a wrong "drawn" is one frame's wait, of a wrong "flat" a flash.
+pub(crate) fn is_flat(project: &Project, source_id: &str) -> bool {
+    let marked = DRAWN_SOLID_KEYS.iter().any(|key| {
+        project.extra.get(*key).is_some_and(|marks| {
+            marks
+                .as_table()
+                .is_some_and(|sources| sources.contains_key(source_id))
+        })
+    });
+    !marked
+        && !is_last_light_source(project, source_id)
+        && !is_borrow_colour_source(project, source_id)
+}
+
 /// Converts colour temperature `kelvin` (`1800..=6500`) into linear RGB multipliers normalised so
 /// `6500` K is `[1.0, 1.0, 1.0]`.
 #[must_use]
@@ -466,5 +492,112 @@ mod tests {
         src.configure_project(&project);
         assert!(src.borrow_colour.is_some());
         assert!(src.frame(0.0).is_some());
+    }
+
+    /// Only a Solid that nothing else draws is its flat colour: every mark kept beside the
+    /// sources counts, also one that cannot be read.
+    #[test]
+    fn a_solid_that_something_else_draws_is_never_called_flat() {
+        let mut p = Project::default();
+        for id in ["plain", "soft", "strip", "dome", "unreadable"] {
+            p.sources.push(Source {
+                id: id.into(),
+                kind: SourceKind::Solid {
+                    color: [0.95, 0.85, 0.10, 1.0],
+                },
+            });
+        }
+        SolidLightSettings::write_to_project(&mut p, "soft", SolidLightSettings::default());
+        for (key, id, mark) in [
+            (
+                "hidden_strip_lights",
+                "strip",
+                serde_json::json!({ "reach_px": 110.0 }),
+            ),
+            ("snow_dome", "dome", serde_json::json!({ "object": "mug" })),
+            (
+                SOLID_LIGHT_EXTRA_KEY,
+                "unreadable",
+                serde_json::json!("not settings"),
+            ),
+        ] {
+            let mut marks = p
+                .extra
+                .get(key)
+                .and_then(|v| serde_json::to_value(v).ok())
+                .and_then(|v| v.as_object().cloned())
+                .unwrap_or_default();
+            marks.insert(id.to_string(), mark);
+            p.extra.insert(
+                key.to_string(),
+                serde_json::from_value(serde_json::Value::Object(marks)).unwrap(),
+            );
+        }
+        assert!(is_flat(&p, "plain"));
+        for id in ["soft", "strip", "dome", "unreadable"] {
+            assert!(!is_flat(&p, id), "{id}");
+        }
+    }
+
+    /// A new colour on the content thread: a drawn Solid keeps its last picture until the next
+    /// one is drawn, and never shows its flat colour from edge to edge in between.
+    #[test]
+    fn a_new_colour_never_flashes_flat_while_the_content_thread_draws() {
+        use crate::borrow_colour_src::mark_borrow_colour_source;
+        use crate::last_light_src::mark_last_light_source;
+        use crate::SourceSet;
+        use lumap_core::borrow_colour::{
+            read_borrow_colour_state, write_borrow_colour_state, BorrowOrigin,
+        };
+
+        const BLUE: [f32; 3] = [0.16, 0.40, 0.88];
+        let mut p = Project::default();
+        for id in ["borrow", "last-light", "soft", "plain"] {
+            p.sources.push(Source {
+                id: id.into(),
+                kind: SourceKind::Solid {
+                    color: [0.95, 0.85, 0.10, 1.0],
+                },
+            });
+        }
+        mark_borrow_colour_source(&mut p, "borrow");
+        mark_last_light_source(&mut p, "last-light");
+        SolidLightSettings::write_to_project(&mut p, "soft", SolidLightSettings::default());
+        let (mut set, _) = SourceSet::open(&p, std::path::Path::new("."));
+        set.sync(&p);
+        set.poll_now();
+        set.enable_content_thread();
+
+        let drawn = ["borrow", "last-light", "soft"];
+        let none_is_flat = |set: &SourceSet, when: &str| {
+            for id in drawn {
+                let f = set.frame(id).unwrap();
+                assert!(f.width > 16, "{id} is {} wide {when}", f.width);
+            }
+        };
+        none_is_flat(&set, "before");
+        let soft_before = Arc::clone(set.frame("soft").unwrap());
+
+        // As a borrow does it: the colour kept beside the sources, and their own with it.
+        let mut state = read_borrow_colour_state(&p);
+        state.record_borrow(BLUE, BorrowOrigin::CameraRing);
+        write_borrow_colour_state(&mut p, &state);
+        for s in &mut p.sources {
+            s.kind = SourceKind::Solid {
+                color: [BLUE[0], BLUE[1], BLUE[2], 1.0],
+            };
+        }
+        set.sync(&p);
+        // What the wall shows until the thread has drawn. A plain one has its colour at once.
+        none_is_flat(&set, "at once");
+        assert_eq!(set.frame("plain").unwrap().pixel(0, 0), [41, 102, 224, 255]);
+        set.poll_now();
+        none_is_flat(&set, "once drawn");
+        for id in ["borrow", "soft"] {
+            let f = set.frame(id).unwrap();
+            let px = f.pixel(i64::from(f.width / 2), i64::from(f.height / 2));
+            assert!(px[2] > px[0], "{id} has the new colour: {px:?}");
+        }
+        assert!(!Arc::ptr_eq(&soft_before, set.frame("soft").unwrap()));
     }
 }

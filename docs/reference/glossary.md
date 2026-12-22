@@ -3076,7 +3076,7 @@ Also: Make the show.
 
 More about it: [The show maker](../perform/show-maker.md).
 
-Used on: [Automations](../ambient/automations.md), [Paint and grab with your hand](../interactive/hands.md), [Music](../perform/music.md), [A party right now](../perform/party.md), [The lab](../developers/lab.md).
+Used on: [Automations](../ambient/automations.md), [Paint and grab with your hand](../interactive/hands.md), [Music](../perform/music.md), [OSC and MIDI](../perform/control.md), [A party right now](../perform/party.md), [The lab](../developers/lab.md).
 
 ### hits
 

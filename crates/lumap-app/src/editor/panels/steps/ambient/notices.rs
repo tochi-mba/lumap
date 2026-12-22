@@ -16,7 +16,7 @@ use lumap_core::notice_manners::Shows;
 const FRIENDS: &str = "Friends are here";
 /// Opens the list from a banner, a glow or a piece's menu.
 pub const OPEN: &str = "What each app may show...";
-/// From this many apps on there is a field to find one.
+/// With more apps than this there is a field to find one, and the list scrolls by itself.
 const MANY: usize = 8;
 
 /// How far somebody's wish to see the list has come.
@@ -156,6 +156,14 @@ fn list(ui: &mut egui::Ui, editor: &mut Editor, apps: &[AppManners]) {
         .collect();
     if found.is_empty() {
         small(ui, "No app on the list has that in its name.");
+        return;
+    }
+    // A few need no scrolling of their own. A scroll area keeps "scroll to me" to itself, so in
+    // one a screen reader could not bring a row into view on the page.
+    if found.len() <= MANY {
+        for app in found {
+            row(ui, editor, app);
+        }
         return;
     }
     egui::ScrollArea::vertical()

@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 pub use lumap_core::terms::DOCS_SITE_ROOT;
 /// Main documentation entry page (`docs/nav.json`).
 pub const DOCUMENTATION_TARGET: &str = "get-started/window.md";
-/// First-show walkthrough entry (`docs/get-started/window.md#the-welcome-screen`).
-pub const FIRST_SHOW_TARGET: &str = "get-started/window.md#the-welcome-screen";
+/// First-show walkthrough entry (`docs/get-started/first-light.md`, the guide to Light up my wall).
+pub const FIRST_SHOW_TARGET: &str = "get-started/first-light.md";
 /// Troubleshooting reference page (`docs/reference/troubleshooting.md`).
 pub const TROUBLESHOOTING_TARGET: &str = "reference/troubleshooting.md";
 /// Explanation shown when help links are disabled under LIVE LOCK (`show_mode`).
@@ -855,6 +855,11 @@ mod tests {
         h.state_mut().panels.home = true;
         h.run_steps(3);
 
+        // The welcome page is longer than the window since Party now and First light joined
+        // it: the link is under the fold until the page is scrolled to it.
+        h.get_by_label("New here? Follow the first show")
+            .scroll_to_me();
+        h.run_steps(20);
         h.get_by_label("New here? Follow the first show").click();
         h.run_steps(2);
         assert!(is_sheet_open(&h.ctx));

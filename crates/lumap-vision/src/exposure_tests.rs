@@ -49,7 +49,7 @@ fn anchor_and_sum_rule_recover_varying_gains_including_unbalanced_pairs() {
     let gains: Vec<f64> = (0..30)
         .map(|k| 0.5 + 1.1 * f64::from((k * 7 + 3) % 13) / 12.0)
         .collect();
-    let (_, photos) = make_scan_photos(
+    let (code, photos) = make_scan_photos(
         w,
         h,
         |_, _| 40.0,
@@ -57,7 +57,7 @@ fn anchor_and_sum_rule_recover_varying_gains_including_unbalanced_pairs() {
         &gains,
     );
     let balanced = vec![true; photos.len()];
-    let exp = solve(&photos, &balanced);
+    let exp = solve(&photos, &balanced, &code.axes());
     assert!(!exp.fallback);
     assert!(exp.anchor_fraction > 0.3, "{}", exp.anchor_fraction);
     assert!(exp.spread < 0.03, "spread={}", exp.spread);
@@ -77,7 +77,7 @@ fn no_anchor_projection_filling_view_still_recovers_gains_via_sum_rule() {
     let gains: Vec<f64> = (0..26)
         .map(|k| 0.55 + 0.9 * f64::from((k * 5 + 1) % 11) / 10.0)
         .collect();
-    let (_, photos) = make_scan_photos(
+    let (code, photos) = make_scan_photos(
         w,
         h,
         |x, _| 25.0 + 0.3 * f64::from(x),
@@ -85,7 +85,7 @@ fn no_anchor_projection_filling_view_still_recovers_gains_via_sum_rule() {
         &gains,
     );
     let balanced = vec![true; photos.len()];
-    let exp = solve(&photos, &balanced);
+    let exp = solve(&photos, &balanced, &code.axes());
     assert!(!exp.fallback);
     assert!(exp.anchor_fraction < 0.01, "{}", exp.anchor_fraction);
     assert!(exp.spread < 0.03, "spread={}", exp.spread);
@@ -161,7 +161,7 @@ fn spatially_varying_gain_with_no_anchor_triggers_fallback() {
             }))
         })
         .collect();
-    let exp = solve(&photos, &vec![true; photos.len()]);
+    let exp = solve(&photos, &vec![true; photos.len()], &code.axes());
     assert!(exp.anchor_fraction < 0.01);
     assert!(exp.spread > MAX_NO_ANCHOR_SPREAD, "spread={}", exp.spread);
     assert!(exp.fallback);
@@ -256,7 +256,8 @@ fn noise(seed: &mut u64) -> f64 {
 /// The most any photo's gain is off, as a share of it, and what was solved.
 fn worst(room: &Drawn, gain: fn(usize) -> f64) -> (f64, Exposure) {
     let photos = room.photos(gain);
-    let exposure = solve(&photos, &vec![true; photos.len()]);
+    let axes = GrayCode::new(640, 360).axes();
+    let exposure = solve(&photos, &vec![true; photos.len()], &axes);
     let off = exposure.gains.iter().enumerate().map(|(k, got)| {
         let want = gain(k) / gain(1);
         (got / want - 1.0).abs()
@@ -354,4 +355,171 @@ fn two_photos_give_no_gain_when_the_light_reaches_the_border() {
     // Nothing lit at all is no answer either.
     assert_eq!(anchor_white_gain(black, black), None);
     assert_eq!(anchor_white_gain(black, &Gray::new(4, 4)), None);
+}
+
+/// A plain wall that fills the picture, of which the camera sees a part: the projector's left
+/// top corner, so its widest stripe across and its widest down are dark all over in one photo
+/// and lit all over in the other. Photo `k` is taken at `gain(k)`, with a level of noise.
+fn corner_of_a_plain_wall(gain: impl Fn(usize) -> f64) -> (GrayCode, Vec<Option<Gray>>) {
+    let code = GrayCode::new(256, 128);
+    let frames = code.frames().iter().enumerate();
+    let photos = frames
+        .map(|(k, frame)| {
+            let sent = code.render(frame);
+            let seed = std::cell::Cell::new(31 + k as u64);
+            Some(Gray::from_fn(96, 48, |x, y| {
+                let mut state = seed.get();
+                let lit = f64::from(sent.get(x + 10, y + 6)) / 255.0;
+                let light = (20.0 + 100.0 * lit) * gain(k) + noise(&mut state) / 1.5;
+                seed.set(state);
+                light.round().clamp(0.0, 255.0) as u8
+            }))
+        })
+        .collect();
+    (code, photos)
+}
+
+#[test]
+fn a_stripe_wider_than_the_picture_is_not_taken_for_fine_ones() {
+    // Nothing on a plain wall tells the gains of an all-dark photo and an all-lit one apart,
+    // and they were made equally bright, as fine stripes are: 0.33 and 1.67 here, which left
+    // the widest stripe down unread and the whole scan without a reading.
+    let gain = |k: usize| 0.85 + 0.05 * ((k * 7 + 3) % 7) as f64;
+    let (code, photos) = corner_of_a_plain_wall(gain);
+    let exposure = solve(&photos, &vec![true; photos.len()], &code.axes());
+    assert!(!exposure.fallback, "{exposure:?}");
+    for (k, got) in exposure.gains.iter().enumerate() {
+        let want = gain(k) / gain(1);
+        assert!((got / want - 1.0).abs() < 0.03, "photo {k}: {got}, {want}");
+    }
+    // The scan reads the wall, every pixel of it where it is.
+    let mut decoder = crate::graycode::Decoder::new(&code, 96, 48);
+    for (k, photo) in photos.iter().flatten().enumerate() {
+        decoder.add(k, photo);
+    }
+    let scan = decoder.finish(&crate::graycode::DecodeSettings::default());
+    let read = scan
+        .correspondence
+        .proj
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| {
+            let (x, y) = ((i % 96) as f32 + 10.0, (i / 96) as f32 + 6.0);
+            (p[0] - x).abs() <= 1.0 && (p[1] - y).abs() <= 1.0
+        });
+    assert!(read.count() >= 96 * 48 * 99 / 100, "{:?}", scan.stats);
+}
+
+/// A painted wall that fills the picture, on which the projector's light falls off to two
+/// thirds, under a room light of `room` levels on white paint (the projector adds 100). The
+/// camera sees x 90 to 330 and y 40 to 175 of a 640 x 360 projector: the widest stripe across
+/// and the widest down each cover the picture whole, all the others show an edge. Photo `k`
+/// shows `frames[k].0`, taken at the gain `frames[k].1`. A place is the mean of 4 x 4 camera
+/// pixels of one and a half levels of noise, so it carries a quarter of that, and is rounded.
+fn part_of_an_uneven_wall(room: f64, frames: &[(PatternFrame, f64)]) -> Vec<Option<Gray>> {
+    let code = GrayCode::new(640, 360);
+    let photo = |(k, &(frame, gain)): (usize, &(PatternFrame, f64))| {
+        let sent = code.render(&frame);
+        let seed = std::cell::Cell::new(131 + k as u64);
+        Some(Gray::from_fn(80, 45, |x, y| {
+            let (fx, fy) = (f64::from(x) / 80.0, f64::from(y) / 45.0);
+            let paint = 0.8 + 0.2 * (fx * 9.0).sin() * (fy * 7.0).cos();
+            let falloff = 1.0 - 0.6 * ((fx - 0.1).powi(2) + (fy - 0.2).powi(2));
+            let lit = f64::from(sent.get(90 + 3 * x, 40 + 3 * y)) / 255.0;
+            let mut state = seed.get();
+            let light = paint * (room + 100.0 * lit * falloff) * gain + noise(&mut state) / 4.0;
+            seed.set(state);
+            light.round().clamp(0.0, 255.0) as u8
+        }))
+    };
+    frames.iter().enumerate().map(photo).collect()
+}
+
+/// How far a pair's two gains may come out from the ones it was drawn with, as a share. The
+/// least squares fit of `P / p + Q / q = S` on the 3600 places of [`part_of_an_uneven_wall`]
+/// (0.47 levels of noise and rounding a place, half as much again in variance for `S`) knows
+/// `p / q` to 0.6 % at worst, one standard error, over the rooms and gains below. This is five.
+const FIVE_ERRORS: f64 = 0.03;
+
+#[test]
+fn a_careful_scan_reads_a_stripe_wider_than_an_unevenly_lit_picture() {
+    // What the careful scan's `pair_gains` (lumap-session, `scan/verify_math.rs`) hands over
+    // when no part of the picture is unlit: thumbnails of white, black, the last four clean
+    // pairs (the finest stripes across) and the pair to judge (the widest down), and no axes.
+    // Nothing changed between the photos, so every gain is 1.
+    let code = GrayCode::new(640, 360);
+    let widest_down = code.axes()[1];
+    for room in [20.0, 60.0] {
+        for history in [2, widest_down - 8] {
+            let kept = [0, 1].into_iter();
+            let kept = kept.chain(history..history + 8);
+            let kept = kept.chain([widest_down, widest_down + 1]);
+            let frames: Vec<_> = kept.map(|k| (code.frames()[k], 1.0)).collect();
+            let photos = part_of_an_uneven_wall(room, &frames);
+            let gains = solve(&photos, &vec![true; photos.len()], &[]).gains;
+            let ratio = gains[10] / gains[11];
+            assert!(
+                (ratio - 1.0).abs() < FIVE_ERRORS,
+                "room {room}, history from photo {history}: {ratio:.3}, not 1.00; {gains:.3?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_bright_uneven_room_keeps_a_swinging_cameras_gains() {
+    // The camera swings by more than two from photo to photo. In a room this bright the dark
+    // photo of the widest stripe could then be a lit one taken darker, so its level does not
+    // say which it is. How the light falls off does.
+    let code = GrayCode::new(640, 360);
+    let axes = code.axes();
+    let swing = [1.0, 0.6, 1.3, 0.8, 1.1, 0.9, 1.0, 1.2];
+    for (room, ratio) in [(120.0, 1.6), (200.0, 1.0), (200.0, 1.6)] {
+        let gain = |k: usize| {
+            // Half the light, so that the brightest photo does not burn.
+            0.5 * match k {
+                0 | 1 => 1.0,
+                k if axes.contains(&k) => ratio,
+                k if axes.contains(&(k - 1)) => 1.0,
+                k => swing[k % 8],
+            }
+        };
+        let frames = code.frames().iter().enumerate();
+        let frames: Vec<_> = frames.map(|(k, &frame)| (frame, gain(k))).collect();
+        let photos = part_of_an_uneven_wall(room, &frames);
+        let exposure = solve(&photos, &vec![true; photos.len()], &axes);
+        assert!(!exposure.fallback, "room {room}: {exposure:?}");
+        for at in axes {
+            let got = exposure.gains[at] / exposure.gains[at + 1];
+            assert!(
+                (got / ratio - 1.0).abs() < FIVE_ERRORS,
+                "room {room}, photo {at}: {got:.3}, not {ratio:.2}; {:.3?}",
+                exposure.gains
+            );
+        }
+    }
+}
+
+#[test]
+fn stripes_a_little_fainter_in_one_photo_are_not_another_exposure() {
+    // The room is twelve times as bright as what the projector adds, and the inverse shows its
+    // stripes at 85 % of the pattern's, as a photo taken a moment late does. The gains that add
+    // up best then make the inverse the brighter photo all over, and are 15 % off: both were
+    // taken at one exposure. Equally bright is right to within what the projector adds.
+    let (room, at) = (1200.0, 6);
+    let code = GrayCode::new(640, 360);
+    let frames: Vec<_> = code.frames().iter().map(|&frame| (frame, 0.12)).collect();
+    let mut photos = part_of_an_uneven_wall(room, &frames);
+    let black = photos[1].clone().unwrap();
+    let inverse = photos[at + 1].as_mut().unwrap();
+    for (level, dark) in inverse.data.iter_mut().zip(black.data) {
+        let (seen, dark) = (f64::from(*level), f64::from(dark));
+        *level = (dark + 0.85 * (seen - dark)).round() as u8;
+    }
+    let gains = solve(&photos, &vec![true; photos.len()], &code.axes()).gains;
+    let ratio = gains[at] / gains[at + 1];
+    assert!(
+        (ratio - 1.0).abs() < 100.0 / room,
+        "{ratio:.3}, not 1.00; {gains:.3?}"
+    );
 }

@@ -390,6 +390,7 @@ fn perform_offers_it_and_a_live_show_is_never_taken_over() {
     let _settings = settings_guard();
     let mut h = welcome(my_room());
     h.state_mut().panels.home = false;
+    settle(&mut h);
     cue_list(&mut h);
     assert!(h.query_by_label(PARTY_NOW).is_some());
     h.state_mut().editor.enter_show_mode();

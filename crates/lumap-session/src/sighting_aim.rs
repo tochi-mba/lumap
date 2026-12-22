@@ -88,7 +88,8 @@ pub struct AimSession {
     asked: Option<Instant>,
     began: Option<Instant>,
     got_it_since: Option<Instant>,
-    last_draw: Option<(i32, u64)>,
+    /// The shade, the answer and whether the wall was left bare of it when last drawn.
+    last_draw: Option<(i32, u64, bool)>,
     level: u8,
     watching: Vec<AimWatching>,
     open_before: Vec<String>,
@@ -216,11 +217,23 @@ impl AimSession {
         self.sync_status(now);
 
         let primary_guide = &self.status.primary;
-        if self.last_draw != Some((shade, self.status.change_seq)) {
-            self.last_draw = Some((shade, self.status.change_seq));
-            let overlay = primary_guide.kind != AimKind::Searching;
+        // The words are the first camera's, so it says when they have to go.
+        let bare = self
+            .watching
+            .first()
+            .is_some_and(|w| w.judge.wants_bare_wall());
+        let drawing = (shade, self.status.change_seq, bare);
+        if self.last_draw != Some(drawing) {
+            let redrawn = self
+                .last_draw
+                .is_some_and(|(_, seq, was_bare)| (seq, was_bare) != (drawing.1, bare));
+            self.last_draw = Some(drawing);
+            let overlay = primary_guide.kind != AimKind::Searching && !bare;
             for w in &mut self.watching {
                 w.judge.set_overlay_active(overlay);
+                if redrawn {
+                    w.judge.redrawn(at);
+                }
             }
             show_aim(
                 editor,

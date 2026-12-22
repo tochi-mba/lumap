@@ -13,6 +13,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.
 - Camera content follows the show's main camera; the button that stops a phone, the choices after a web page fails and the whole Menu stay in reach; the candle-coloured light is now called Candle glow.
 - Wire cube can no longer flash more than three times a second, and moving the camera right after a scan no longer loses the move.
+- The website, the readme and the guide say how to get past the Windows warning on the unsigned installer (*More info*, then *Run anyway*) and lead to **Light up my wall**; *New here? Follow the first show* opens that guide.
 - Open lumap for the first time and press **Light up my wall**: it lights your projector, looks at the wall through your camera and saves a show, one question a page.
 - *Snap to edges* now moves a side only when the scan shows which edge you meant, says which sides it left alone and why, and is in the surface's right-click menu.
 - A running setlist can be changed, Undo leaves what was moved live, a show from a newer lumap is never saved over unasked, and after the computer sleeps the show goes on from where it was.
@@ -239,6 +240,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Changing the colour of a soft-edged light, of Hidden Strip Lights or of Dome over Your Mug, or borrowing a colour, no longer flashes the whole surface in the flat colour first, and a soft light keeps its soft edge and warmth all through a fade. (A soft light that was just added, or is in a show just opened, can first come up plain, and its Warmth and Soft edge sliders can wait for the next edit; that is on the to-do list.)
+- A screen reader can bring an app in the short *Notifications* list of the Ambient workspace into view.
+- *This is one* on the song strip no longer also changes the song to 3/4 when lumap was not sure where the bars begin.
+- Escape now closes an open right-click menu or list, and uses up nothing else: Blackout or GO pressed in the same moment still act. The menu used to stay open while Escape put down the tool behind it or began to leave the show.
+- Aiming a camera by the wall no longer takes its own dots and words for something in the light: *Got it* stays until it is done, and nobody is told to turn a camera that sees all of the wall.
+- Undoing *Make the show* after the show has run puts your surfaces back as they were, instead of leaving them as the last cue had set them, which could be dark.
+- **Light up my wall** no longer offers the whole wall as one of the things on it.
+- A scan of a plain, evenly lit wall that the camera sees only a part of reads the wall again: the widest stripe, dark or lit all over the picture, was taken for stripes too fine to see, and the scan could come back with nothing. In a very bright room, stripes that come out a little fainter in one photo are no longer taken for a change of the camera's exposure.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".
