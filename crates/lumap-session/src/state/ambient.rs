@@ -355,9 +355,9 @@ impl Editor {
         let held = self.hour_held_at(now);
         let hour = held.or_else(|| self.scene_hour());
         let a = &self.project.ambient;
-        // The hour only matters to a scene whose pieces have hours; the swap is at once. An hour
-        // held for a photograph comes first, and the room clock never freezes during a manual
-        // override. Until the hour is known there is nothing to draw: the wall is dark.
+        // The hour only matters to a scene whose pieces have hours. An hour held for a photograph
+        // comes first, and the room clock never freezes during a manual override. Until
+        // the hour is known there is nothing to draw: the wall is dark.
         let follows = a.follows_the_clock();
         self.ambient_time = follows.then_some(hour).flatten();
         let waiting = follows && hour.is_none();

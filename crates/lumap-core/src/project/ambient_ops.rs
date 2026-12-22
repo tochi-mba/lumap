@@ -193,6 +193,28 @@ impl Project {
         None
     }
 
+    /// The sources of the pieces drawn at `hour`. While one part of the day crosses into the next
+    /// ([`Self::day_part_crossing`]) the pieces that are coming count too, so what they show moves
+    /// from the moment it can be seen.
+    #[must_use]
+    pub fn ambient_sources_at(
+        &self,
+        hour: Option<f64>,
+        today: Option<crate::sun::SunTimes>,
+    ) -> Vec<&str> {
+        let coming = hour
+            .and_then(|h| self.day_part_crossing(h, today))
+            .map(|(_, to_hour, _)| to_hour);
+        let mut pieces = self.ambient_pieces_at_with_sun(hour, today);
+        if coming.is_some() {
+            pieces.extend(self.ambient_pieces_at_with_sun(coming, today));
+        }
+        pieces
+            .into_iter()
+            .map(|(piece, _)| piece.source.as_str())
+            .collect()
+    }
+
     /// Two sets of ambient pieces (`from_hour` and `to_hour`) crossing by `cross` (`0..=1`).
     ///
     /// Pieces present in both hours stay steady at full weight `(1 - cross) + cross = 1`, while
@@ -667,5 +689,26 @@ mod crossing_tests {
                 .sum();
             assert!((total - 1.0).abs() < 1e-6, "at {h}: {total}");
         }
+    }
+
+    #[test]
+    fn what_the_coming_part_of_the_day_shows_is_wanted_from_the_start_of_the_crossfade() {
+        let mut p = demo_project();
+        let surf = p.surfaces[0].id.clone();
+        let mut dusk = Piece::new("dusk-look", &surf, "grid");
+        dusk.hours = Some(day_part("dusk").unwrap().hours);
+        let mut eve = Piece::new("eve-look", &surf, "bars");
+        eve.hours = Some(day_part("evening").unwrap().hours);
+        p.ambient.pieces = vec![dusk, eve];
+        p.ambient.part_cross_minutes = 6.0;
+
+        // Dusk ends at 20:00, so the two cross from 19:54.
+        assert!(p.ambient_sources_at(Some(12.0), None).is_empty());
+        assert_eq!(p.ambient_sources_at(Some(19.5), None), ["grid"]);
+        assert_eq!(p.ambient_sources_at(Some(19.95), None), ["grid", "bars"]);
+        assert_eq!(p.ambient_sources_at(Some(20.0), None), ["bars"]);
+        // At 0 minutes they swap at once, and nothing is drawn before its hour.
+        p.ambient.part_cross_minutes = 0.0;
+        assert_eq!(p.ambient_sources_at(Some(19.95), None), ["grid"]);
     }
 }

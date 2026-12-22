@@ -322,15 +322,24 @@ fn the_wall_shows_the_scene_mixed_in_and_the_show_is_not_changed() {
     assert_eq!(after.draws.len(), plain.draws.len());
 }
 
-/// The brightest thing on the wall `output` draws this frame, 0 to 255.
-fn brightest(e: &mut Editor, output: &str) -> u8 {
+/// The most red, green and blue on the wall `output` draws this frame, 0 to 255 each.
+fn brightest_rgb(e: &mut Editor, output: &str) -> [u8; 3] {
     e.poll_sources(false);
     let scene = super::super::helpers::scene_for(e, output).unwrap();
     lumap_render::software::render_at(&scene, 64, 36)
         .pixels()
-        .flat_map(|p| [p.0[0], p.0[1], p.0[2]])
-        .max()
-        .unwrap()
+        .fold([0; 3], |most, p| {
+            [
+                most[0].max(p.0[0]),
+                most[1].max(p.0[1]),
+                most[2].max(p.0[2]),
+            ]
+        })
+}
+
+/// The brightest thing on the wall `output` draws this frame, 0 to 255.
+fn brightest(e: &mut Editor, output: &str) -> u8 {
+    brightest_rgb(e, output).into_iter().max().unwrap()
 }
 
 /// A live room with one piece, white bars on `wall-left`, for the evening only, at `hour`.
@@ -380,6 +389,141 @@ fn when_the_evening_ends_the_wall_fades_to_black_and_the_show_stays_away() {
     run(&mut e, 10.1, 12.0);
     assert!(brightest(&mut e, &output) > 0);
     assert_eq!(e.ambient_dark_because(), None);
+}
+
+/// A live room at 19:00 with `dusk` on `wall-left` for Dusk and `evening` there for Evening. They
+/// cross over the last six minutes before 20:00.
+fn dusk_and_evening_room(dusk: SourceKind, evening: SourceKind) -> (Editor, String) {
+    let mut e = editor();
+    for (name, kind) in [("dusk", dusk), ("evening", evening)] {
+        e.ambient_put(Put {
+            id: name.into(),
+            hours: Some(Some(day_part(name).unwrap().hours)),
+            ..put("wall-left", Content::Kind(kind))
+        })
+        .unwrap();
+    }
+    e.ambient_settings(|a| {
+        a.enabled = true;
+        a.fade_seconds = 1.0;
+        a.part_cross_minutes = 6.0;
+    });
+    let output = e.project.surface("wall-left").unwrap().output.clone();
+    e.fixed_clock_secs = Some(19.0 * 3600.0);
+    e.enter_show_mode();
+    run(&mut e, 0.0, 3.0);
+    assert_eq!(e.ambient.phase(), Phase::On);
+    (e, output)
+}
+
+/// [`dusk_and_evening_room`] with a red dusk and a blue evening.
+fn red_dusk_and_blue_evening() -> (Editor, String) {
+    dusk_and_evening_room(
+        SourceKind::Solid {
+            color: [1.0, 0.0, 0.0, 1.0],
+        },
+        SourceKind::Solid {
+            color: [0.0, 0.0, 1.0, 1.0],
+        },
+    )
+}
+
+#[test]
+fn dusk_crosses_into_evening_with_both_part_way_in_and_never_more_light_than_one() {
+    let (mut e, output) = red_dusk_and_blue_evening();
+    let [full, _, none] = brightest_rgb(&mut e, &output);
+    assert!(full > 150, "{full}");
+    assert_eq!(none, 0, "no evening an hour early");
+    let mut now = 3.0;
+    let (mut red_was, mut blue_was) = (full, 0);
+    for minute in 55..60 {
+        e.fixed_clock_secs = Some(f64::from(19 * 3600 + minute * 60));
+        now += 0.1;
+        e.tick_show(now);
+        let [red, _, blue] = brightest_rgb(&mut e, &output);
+        assert!(red > 0 && red < red_was, "19:{minute}: red {red}");
+        assert!(blue > blue_was && blue < full, "19:{minute}: blue {blue}");
+        // Two for the rounding of each colour.
+        assert!(
+            u16::from(red) + u16::from(blue) <= u16::from(full) + 2,
+            "19:{minute}: {red} and {blue} of {full}"
+        );
+        (red_was, blue_was) = (red, blue);
+    }
+    e.fixed_clock_secs = Some(20.0 * 3600.0);
+    e.tick_show(now + 0.1);
+    let [red, _, blue] = brightest_rgb(&mut e, &output);
+    assert_eq!((red, blue), (0, full), "the evening alone");
+}
+
+#[test]
+fn a_rule_that_hides_the_piece_that_goes_never_brightens_the_crossfade() {
+    use lumap_core::rules::{Notification, Rule, RuleAction, RuleTrigger};
+    let (mut e, output) = red_dusk_and_blue_evening();
+    let [full, _, _] = brightest_rgb(&mut e, &output);
+    e.add_rule(Rule {
+        id: "hide-dusk".into(),
+        name: "hide-dusk".into(),
+        enabled: true,
+        trigger: RuleTrigger::Notification { topic: "*".into() },
+        conditions: Vec::new(),
+        run_during_show: true,
+        actions: vec![RuleAction::AmbientPieceVisible {
+            piece: "dusk".into(),
+            visible: false,
+        }],
+        cooldown_seconds: 0.0,
+    });
+    e.fixed_clock_secs = Some(19.95 * 3600.0);
+    e.tick_show(3.1);
+    let [red, _, before] = brightest_rgb(&mut e, &output);
+    assert!(red > 0 && before > 0, "{red} and {before}");
+    e.dispatch_notification(Notification::new("door", "Somebody is here", ""), 3.2);
+    assert!(!e.project.ambient.piece("dusk").unwrap().visible);
+    // The evening keeps no more than the share it had.
+    e.tick_show(3.2);
+    let [red, _, blue] = brightest_rgb(&mut e, &output);
+    assert_eq!(red, 0, "hidden");
+    assert!(blue > 0 && blue <= before, "{blue} after {before}");
+    // At its hour it comes up to full and no further.
+    e.fixed_clock_secs = Some(20.0 * 3600.0);
+    run(&mut e, 3.3, 6.0);
+    let [red, _, blue] = brightest_rgb(&mut e, &output);
+    assert_eq!((red, blue), (0, full));
+}
+
+#[test]
+fn the_look_that_comes_moves_while_the_two_parts_cross() {
+    let plasma = || SourceKind::Generator {
+        pattern: lumap_core::project::GeneratorKind::Plasma,
+        speed: 1.0,
+        color: [1.0; 4],
+        audio_reactive: false,
+        beats_per_cycle: None,
+        dial: None,
+        restart_token: 0,
+    };
+    let (mut e, _) = dusk_and_evening_room(plasma(), plasma());
+    let picture = |e: &mut Editor, at: f64| {
+        e.sources.set_time(at);
+        e.poll_sources(false);
+        Arc::clone(e.sources.frame("ambient-evening").unwrap())
+    };
+    let first = picture(&mut e, 10.0);
+    let same = picture(&mut e, 11.0);
+    assert!(Arc::ptr_eq(&first, &same), "it rests an hour early");
+    e.fixed_clock_secs = Some(19.95 * 3600.0);
+    e.tick_show(3.1);
+    let one = picture(&mut e, 12.0);
+    let two = picture(&mut e, 13.0);
+    assert!(!Arc::ptr_eq(&one, &two), "part way in, it moves");
+    // Looked at on the screen, too, while the wall is an hour behind.
+    e.fixed_clock_secs = Some(19.0 * 3600.0);
+    e.tick_show(3.2);
+    e.preview_hour = Some(19.95);
+    let one = picture(&mut e, 14.0);
+    let two = picture(&mut e, 15.0);
+    assert!(!Arc::ptr_eq(&one, &two), "the picture on the screen moves");
 }
 
 #[test]

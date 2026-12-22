@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/state/ambient.rs, crates/lumap-core/src/project
 depends: []
 added: 2026-12-15
 ---
-
 When a part of the day ends with nothing after it, the scene now fades to black (Look::light, Editor::ambient_drawn_hour). Between two parts that both have a piece the swap is still a cut, on the hour, in a dark room.
 
 Wanted: the piece that goes and the piece that comes cross over the fade length. with_ambient_look can be given two hours and a share; the sounds already fade by themselves.
@@ -53,3 +52,5 @@ in the project. If both pass on the code as it is, delete this to-do in that cha
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, crew4-parts-of-the-day-cross-over): Written 2026-12-22, not built or run: see docs/plans/untested/parts-of-the-day-cross-over.md

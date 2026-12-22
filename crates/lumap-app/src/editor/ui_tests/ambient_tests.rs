@@ -517,3 +517,32 @@ fn presence_is_switched_on_from_the_card_and_resume_auto_ends_a_manual_override(
         crate::editor::state::ambient_studio::RoomMode::Auto
     );
 }
+
+#[test]
+fn the_day_part_crossfade_is_set_in_the_card_and_goes_down_to_none() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Ambient");
+    let minutes =
+        |h: &Harness<'static, LumapApp>| h.state().editor.project.ambient.part_cross_minutes;
+    assert_eq!(minutes(&h), 5.0, "a fade unless told otherwise");
+    let steps = h.state().editor.history.undo_len();
+    // The card is long: brought into view again where it has come to rest.
+    for _ in 0..2 {
+        h.get_by_role_and_label(Role::SpinButton, "Day-part crossfade")
+            .scroll_to_me();
+        h.run_steps(22);
+    }
+    let field = h
+        .get_by_role_and_label(Role::SpinButton, "Day-part crossfade")
+        .rect()
+        .center();
+    drag(&mut h, field, field + egui::vec2(40.0, 0.0));
+    assert!(minutes(&h) > 5.0, "{}", minutes(&h));
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+    assert!(h.state_mut().editor.undo());
+    settle(&mut h);
+    assert_eq!(minutes(&h), 5.0);
+    drag(&mut h, field, field - egui::vec2(120.0, 0.0));
+    assert_eq!(minutes(&h), 0.0, "swaps at once");
+}

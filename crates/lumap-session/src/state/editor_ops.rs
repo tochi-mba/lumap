@@ -108,10 +108,10 @@ impl Editor {
                 .map(|s| s.source.as_str())
                 .collect();
             if self.ambient.showing() {
-                let pieces = self
-                    .project
-                    .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
-                shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+                shown.extend(
+                    self.project
+                        .ambient_sources_at(self.ambient_drawn_hour(), sun),
+                );
             }
             let xf_sources: Vec<String> = self
                 .snapshot_crossfaded_pieces()
@@ -121,10 +121,7 @@ impl Editor {
                 shown.insert(src.as_str());
             }
             if self.preview_hour.is_some() {
-                let pieces = self
-                    .project
-                    .ambient_pieces_at_with_sun(self.preview_hour, sun);
-                shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+                shown.extend(self.project.ambient_sources_at(self.preview_hour, sun));
             }
             if self.project.companion.enabled {
                 shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
