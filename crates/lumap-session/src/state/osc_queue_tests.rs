@@ -214,6 +214,48 @@ fn the_queue_keeps_the_transport_and_lets_the_oldest_faders_go() {
     assert_eq!((let_go, only.len()), (3, OSC_WAITING_MAX));
 }
 
+#[test]
+fn an_older_blackout_never_runs_after_the_newest_however_full_the_queue_is() {
+    let patch = |addr: &str, value: f64| ParamPatch {
+        address: lumap_core::params::ParamAddress::parse(addr).unwrap(),
+        value: ParamValue::Number(value),
+    };
+    // More GO than the queue keeps, with an off before and behind them, and the on sent last.
+    let mut waiting: VecDeque<ParamPatch> = VecDeque::from([patch("/show/blackout", 0.0)]);
+    waiting.extend((0..OSC_WAITING_MAX + OSC_PER_FRAME + 5).map(|_| patch("/cue/go", 1.0)));
+    waiting.push_back(patch("/show/blackout", 0.0));
+    waiting.push_back(patch("/show/blackout", 1.0));
+    let (run, let_go) = take_for_frame(&mut waiting);
+    assert_eq!(run[0], patch("/show/blackout", 1.0), "the newest, first");
+    assert_eq!(run.len(), 1 + OSC_PER_FRAME);
+    assert_eq!((let_go, waiting.len()), (5, OSC_WAITING_MAX));
+    let later = run[1..].iter().chain(&waiting);
+    assert_eq!(
+        later.filter(|p| urgency(p) == Urgency::Blackout).count(),
+        0,
+        "no older one is left to run in this frame or a later one"
+    );
+}
+
+#[test]
+fn a_go_sent_with_a_blackout_moves_the_show_on_in_the_dark() {
+    let (mut e, client, addr) = osc_editor();
+    let id = e.store_cue("first", 0.0);
+    let go = message(&format!("/cue/{id}/go"), None);
+    let packet = bundle(&[message("/show/blackout", None), go]);
+    client.send_to(&packet, addr).unwrap();
+    wait_for(&mut e, 2);
+    e.poll_osc();
+    let live = e.cues.current.map(|i| e.project.cues[i].id.clone());
+    assert_eq!(live, Some(id), "GO ran");
+    assert!(e.project.blackout);
+    e.tick_show(e.sources.time() + 1.0);
+    assert!(
+        e.project.blackout,
+        "and its fade does not lift the blackout"
+    );
+}
+
 /// The next `/lumap/error` on `listener`: the sentence and the count.
 fn next_error(listener: &UdpSocket) -> Option<(String, i32)> {
     let mut buf = [0u8; 2048];
