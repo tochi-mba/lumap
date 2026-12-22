@@ -301,6 +301,10 @@ in the camera's perspective; *Square as I see it* stays available in the same me
 surface rectangular from the camera's viewpoint instead. If a face has too few straight edges,
 lumap falls back cleanly to camera-view squaring.
 
+On a wall that turns well away from the camera, tilt the camera a little up or down before you scan,
+rather than holding it exactly level: lumap can then read more about the lens from the wall's edges,
+and a square comes out squarer.
+
 ## Checking each stripe pair as it runs
 
 After each stripe pair is photographed, lumap checks on a small thumbnail that the pattern plus

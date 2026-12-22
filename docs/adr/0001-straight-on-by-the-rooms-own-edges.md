@@ -28,5 +28,6 @@ Previously, `lumap_vision::square::square_with_lens` made a corner-pinned quad i
 ## Consequences
 
 - Surfaces on slanted walls (0 to 60 deg) square accurately on the wall (within 1 % with exact focal, and within ~0.6 % at 20 deg / ~2 % at 40 deg under 5 % focal error) without failing on straight-on walls.
+- Squaring uses `polish_directions` on the surface's own face: `level` square to `up` corrects the focal guess, weighted by how far both vanishing points are from infinity. With a 5 % focal error and the camera looking about 4 degrees down, a square stays within 3 % up to 60 degrees. A level camera has `up` at infinity and keeps the guess (about `error x sin^2(turn)`, 3.8 % at 60 degrees).
 - Faces with insufficient or conflicting non-upright edges safely return `None` from `find_face_level` / `square_surface_on_wall`, letting `square_surface` fall back to `square_with_lens` and `level_surface_on_wall` fall back to camera plumb/level.
 - No changes to `SCHEMA_VERSION`, `room.toml` format, or `#[forbid(unsafe_code)]`.

@@ -793,8 +793,8 @@ pub fn find_face_level_from_lines(
     })
 }
 
-/// Refines focal length (when orthogonal faces 60..120 deg apart exist) and re-polishes
-/// `up` and per-face `level` directions with their uncertainties.
+/// Refines focal length (from each face's `level` against `up`, and from orthogonal faces 60..120
+/// deg apart) and re-polishes `up` and per-face `level` directions with their uncertainties.
 #[must_use]
 pub fn polish_directions(
     lines: &[PhotoLine],
@@ -812,7 +812,7 @@ pub fn polish_directions(
         .iter()
         .map(|(poly, w)| find_face_level(lines, poly, *w, &up0, k))
         .collect();
-    let polished_k = refine_focal_from_levels(k, &levels0);
+    let polished_k = refine_focal(k, &up0, &levels0);
     let up = find_room_up(lines, &polished_k).or(Some(up0));
     let levels = match &up {
         Some(u) => faces
@@ -828,17 +828,26 @@ pub fn polish_directions(
     }
 }
 
-/// Combines guessed focal (`15%` prior error) with any pair of face level directions 60..120
-/// degrees apart using `f^2 = -(v1_xy . v2_xy)` in centered pixel units.
-fn refine_focal_from_levels(
+/// Combines the guessed focal (`15%` prior error) with every pair of directions that should be
+/// square in the room: each face's `level` with the room's `up`, and two `level`s 60..120 degrees
+/// apart. Each says `f^2 = -(v1_xy . v2_xy)` in centered pixel units.
+///
+/// How much a pair says depends on how far both vanishing points are from infinity. With the
+/// camera held level `up` is at infinity and one wall says nothing: the guess is kept. Tilted 10
+/// degrees, one wall turned 60 degrees outweighs the guess. The sum is over `f^2`, which goes
+/// straight with the measured angle, so a pair that says little cannot pull the answer far.
+fn refine_focal(
     k: &CameraIntrinsics,
+    up: &Direction3,
     levels: &[Option<Direction3>],
 ) -> CameraIntrinsics {
-    let mut info = 1.0 / (0.15 * k.focal).powi(2);
-    let mut rhs = k.focal * info;
-    for i in 0..levels.len() {
-        let Some(a) = levels[i] else { continue };
-        for b in levels.iter().skip(i + 1).flatten() {
+    let guess2 = k.focal * k.focal;
+    // An error of 15% in `f` is one of 30% in `f^2`.
+    let mut info = 1.0 / (0.30 * guess2).powi(2);
+    let mut rhs = guess2 * info;
+    let found: Vec<&Direction3> = levels.iter().flatten().collect();
+    for (i, a) in found.iter().enumerate() {
+        for b in std::iter::once(&up).chain(&found[i + 1..]) {
             if a.ray[2].abs() < 1e-3 || b.ray[2].abs() < 1e-3 {
                 continue;
             }
@@ -846,22 +855,19 @@ fn refine_focal_from_levels(
             if !(60.0..=120.0).contains(&ang) {
                 continue;
             }
-            let (ax, ay) = (k.focal * a.ray[0] / a.ray[2], k.focal * a.ray[1] / a.ray[2]);
-            let (bx, by) = (k.focal * b.ray[0] / b.ray[2], k.focal * b.ray[1] / b.ray[2]);
-            let f2 = -(ax * bx + ay * by);
-            if f2 <= 100.0 || !f2.is_finite() {
-                continue;
-            }
-            let f_est = f2.sqrt();
+            let depth = a.ray[2] * b.ray[2];
+            let focal2 = -guess2 * (a.ray[0] * b.ray[0] + a.ray[1] * b.ray[1]) / depth;
             // Include 1 degree prior for "is this corner really square".
             let sigma_ang = a.error_rad.hypot(b.error_rad).hypot(1.0_f64.to_radians());
-            let sigma_f = (f_est * sigma_ang).max(0.02 * f_est);
-            let w = 1.0 / (sigma_f * sigma_f);
-            info += w;
-            rhs += w * f_est;
+            let sigma = guess2 * (sigma_ang / depth.abs()).max(0.04);
+            let weight = 1.0 / (sigma * sigma);
+            info += weight;
+            rhs += weight * focal2;
         }
     }
-    let focal = (rhs / info).clamp(0.25 * k.focal, 3.0 * k.focal);
+    let focal = (rhs / info)
+        .clamp((0.25 * k.focal).powi(2), (3.0 * k.focal).powi(2))
+        .sqrt();
     CameraIntrinsics { focal, ..*k }
 }
 

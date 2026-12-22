@@ -412,3 +412,107 @@ fn square_and_level_surface_on_wall_use_photo_edges_and_reject_insufficient_line
     let lvl_shape = face.measure_quad(&k, cam_lvl).unwrap();
     assert!(lvl_shape.max_angle_err_deg < 1.0, "{lvl_shape:?}");
 }
+
+#[test]
+fn a_square_on_its_point_stays_square_on_a_turned_wall_when_the_focal_guess_is_out() {
+    let (w, h) = (640_u32, 360_u32);
+    let guess = lumap_vision::calib::directions::CameraIntrinsics::guess(w, h);
+    // The camera's real focal length is 10 % under the guess, and it looks 8 degrees down at a
+    // wall turned 50 degrees.
+    let real = lumap_vision::calib::directions::CameraIntrinsics {
+        focal: guess.focal * 0.9,
+        ..guess
+    };
+    let (sin_turn, cos_turn) = 50.0_f64.to_radians().sin_cos();
+    let (sin_down, cos_down) = 8.0_f64.to_radians().sin_cos();
+    let level = [cos_turn, -sin_down * sin_turn, cos_down * sin_turn];
+    let up = [0.0, -cos_down, -sin_down];
+    let on_wall = |u: f64, v: f64| {
+        let far = 3.0 / cos_down;
+        [
+            u * level[0] + v * up[0],
+            u * level[1] + v * up[1],
+            far + u * level[2] + v * up[2],
+        ]
+    };
+    let cam_at = |u: f64, v: f64| real.pixel(on_wall(u, v)).unwrap();
+    let size = (f64::from(w), f64::from(h));
+    let to_proj = lumap_core::geom::Homography::from_points(
+        [
+            cam_at(-1.2, 0.8),
+            cam_at(1.2, 0.8),
+            cam_at(1.2, -0.8),
+            cam_at(-1.2, -0.8),
+        ],
+        [
+            Vec2::ZERO,
+            Vec2::new(size.0, 0.0),
+            Vec2::new(size.0, size.1),
+            Vec2::new(0.0, size.1),
+        ],
+    )
+    .unwrap();
+    let middle_of = |x: u32, y: u32| Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+    let proj: Vec<[f32; 2]> = (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .map(|(x, y)| match to_proj.map(middle_of(x, y)) {
+            Some(p) if (0.0..size.0).contains(&p.x) && (0.0..size.1).contains(&p.y) => {
+                [p.x as f32, p.y as f32]
+            }
+            _ => [f32::NAN, f32::NAN],
+        })
+        .collect();
+    let mut scan = crate::scan::leaning_scan("wall");
+    scan.corr = lumap_vision::correspondence::Correspondence {
+        cam_w: w,
+        cam_h: h,
+        proj_w: w,
+        proj_h: h,
+        confidence: vec![255; proj.len()],
+        band: Vec::new(),
+        proj,
+    };
+    scan.map = scan.corr.invert();
+    // Dark posts and shelves on the pale wall, as left, bottom, right, top in wall units.
+    let dark = [
+        [-1.0, -0.6, -0.8, 0.6],
+        [0.8, -0.6, 1.0, 0.6],
+        [-0.65, 0.45, 0.65, 0.62],
+        [-0.65, -0.62, 0.65, -0.45],
+        [-0.36, 0.06, 0.36, 0.17],
+        [-0.36, -0.17, 0.36, -0.06],
+    ];
+    scan.white = Gray::from_fn(w, h, |x, y| {
+        // The projector's picture covers the wall from (-1.2, 0.8) to (1.2, -0.8).
+        let Some(p) = to_proj.map(middle_of(x, y)) else {
+            return 210;
+        };
+        let (u, v) = (p.x / size.0 * 2.4 - 1.2, 0.8 - p.y / size.1 * 1.6);
+        let hit = |r: &[f64; 4]| (r[0]..=r[2]).contains(&u) && (r[1]..=r[3]).contains(&v);
+        if dark.iter().any(hit) {
+            45
+        } else {
+            210
+        }
+    });
+
+    let mut diamond = surface("wall", 0.25, 0.75);
+    diamond.warp = WarpKind::Quad(Quad {
+        corners: [(0.0, 0.55), (0.55, 0.0), (0.0, -0.55), (-0.55, 0.0)]
+            .map(|(u, v)| Vec2::new((u + 1.2) / 2.4, (0.8 - v) / 1.6)),
+    });
+    let squared = square_surface_on_wall(&scan, &diamond).unwrap();
+    let face = lumap_vision::calib::directions::FacePlane::from_directions(
+        &real,
+        level,
+        up,
+        cam_at(0.0, 0.0),
+    )
+    .unwrap();
+    let shape = face.measure_quad(&real, squared.in_camera).unwrap();
+    let diagonals = shape.diagonals[0] / shape.diagonals[1];
+    // With the guess taken as it is, the diagonals come out 6.5 % apart.
+    assert!((diagonals - 1.0).abs() < 0.03, "{shape:?}");
+    assert!((shape.aspect - 1.0).abs() < 0.03, "{shape:?}");
+    assert!(shape.max_angle_err_deg < 2.0, "{shape:?}");
+}

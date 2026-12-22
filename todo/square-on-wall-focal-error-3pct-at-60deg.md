@@ -36,3 +36,7 @@ Size: one change.
 ## Docs & ADRs to update
 
 - The page that describes it under docs/, docs/terms.json for new names, CHANGELOG.md.
+
+Note (2026-12-22, crew4-square-on-wall-focal-error-3pct-at-60deg): Written 2026-12-22, not built or run: see docs/plans/untested/square-on-wall-focal-error-3pct-at-60deg.md
+
+Note (2026-12-22, crew4-square-on-wall-focal-error-3pct-at-60deg): Left: a camera held exactly level cannot learn its focal length from one wall, so a 5 % error still costs 3.8 % at 60 degrees (bound in docs/rig/scan-details.md; the cure is the-phones-focal-length); surfaces made from an outline (outline_surface/shape.rs) still use the unpolished guess; the rig card is not run.

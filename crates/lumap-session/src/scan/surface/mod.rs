@@ -383,7 +383,7 @@ fn surface_wall_basis(
     lumap_vision::calib::directions::FacePlane,
 )> {
     use lumap_vision::calib::directions::{
-        extract_straight_lines, find_face_level, find_room_up, CameraIntrinsics, FacePlane,
+        extract_straight_lines, polish_directions, CameraIntrinsics, FacePlane,
     };
 
     let lens = scan.lens();
@@ -398,12 +398,12 @@ fn surface_wall_basis(
 
     let cw = scan.white.width.max(scan.corr.cam_w);
     let ch = scan.white.height.max(scan.corr.cam_h);
-    let k = CameraIntrinsics::with_lens(cw, ch, None, lens.as_ref());
+    let guess = CameraIntrinsics::with_lens(cw, ch, None, lens.as_ref());
     let lines = extract_straight_lines(&scan.white, lens.as_ref());
-    let up_dir = find_room_up(&lines, &k);
-    let level_dir = up_dir
-        .as_ref()
-        .and_then(|u| find_face_level(&lines, &seen_cam, width, u, &k));
+    let polished = polish_directions(&lines, &[(&seen_cam, width)], &guess);
+    let k = polished.intrinsics;
+    let up_dir = polished.up;
+    let level_dir = polished.levels.into_iter().next().flatten();
     if require_measured_level && (up_dir.is_none() || level_dir.is_none()) {
         return None;
     }

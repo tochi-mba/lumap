@@ -333,6 +333,13 @@ infinity. Near-upright lines across the room share one *up* ray; non-upright lin
 *level* ray and plane normal `n = K^-1 v_level x K^-1 v_up`, used by *Square to the object* and
 *Make level* (`square_on_wall` / `level_on_wall`).
 
+How long the camera's lens is (its focal length) is a guess at first, and a wrong guess makes
+shapes on a wall that turns away too wide or too narrow. The wall's own *level* must be square to
+*up*, and that corrects the guess, the more so the more the camera looks up or down. In the
+synthetic room, with a guess 5 % off and a camera looking 4 degrees down, a square is within 3 %
+on walls turned up to 60 degrees. A camera held exactly level learns nothing this way: with the
+same guess shapes are within 3 % on walls turned up to 50 degrees, and within about 4 % at 60.
+
 The same rays shape a surface made from an outline that has no four corners. The readings inside
 the outline say which plane it is on: the main wall when 80 % of them fit it, else a plane that
 60 % of them fit. Something too dark to read is taken to lie on the main wall when all round it

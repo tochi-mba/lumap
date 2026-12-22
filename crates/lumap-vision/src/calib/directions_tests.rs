@@ -345,16 +345,17 @@ fn synthetic_1m_square_on_walls_0_to_60_deg_within_1pct_exact_and_3pct_with_5pct
             );
         }
 
-        // 2. 5% focal error -> side-from-area-square error < 3% across 0..=60 deg (and aspect < 3% up to 45 deg, < 4% at 60 deg).
+        // 2. 5% focal error, polished from this one wall's own edges -> within 3% at every turn.
         for factor in [0.95_f64, 1.05] {
             let k_off = CameraIntrinsics {
                 focal: f_true * factor,
                 cx: lens.cx,
                 cy: lens.cy,
             };
-            let up_off = find_room_up(&lines, &k_off).expect("up with 5% focal error");
-            let level_off = find_face_level(&lines, &wall_poly_cam, face_width_px, &up_off, &k_off)
-                .expect("level with 5% focal error");
+            let polished = polish_directions(&lines, &[(&wall_poly_cam, face_width_px)], &k_off);
+            let k_off = polished.intrinsics;
+            let up_off = polished.up.expect("up with 5% focal error");
+            let level_off = polished.levels[0].expect("level with 5% focal error");
             let plane_off =
                 FacePlane::from_directions(&k_off, level_off.ray, up_off.ray, center).unwrap();
             let shape_off = plane_off.measure_quad(&k_off, sq_cam).unwrap();
@@ -365,10 +366,10 @@ fn synthetic_1m_square_on_walls_0_to_60_deg_within_1pct_exact_and_3pct_with_5pct
                 "yaw {yaw} factor {factor}: half_diff={half_diff:.4}, aspect={:.4}",
                 shape_off.aspect
             );
-            let limit = if yaw <= 50.0 { 0.03 } else { 0.042 };
+            let diag_off = shape_off.diagonals[0] / shape_off.diagonals[1];
             assert!(
-                (shape_off.aspect - 1.0).abs() < limit,
-                "yaw {yaw} factor {factor}: aspect={:.4} vs limit {limit}",
+                (shape_off.aspect - 1.0).abs() < 0.03 && (diag_off - 1.0).abs() < 0.03,
+                "yaw {yaw} factor {factor}: aspect={:.4}, diagonals={diag_off:.4}",
                 shape_off.aspect
             );
         }
@@ -485,4 +486,43 @@ fn polish_directions_combines_two_orthogonal_walls_to_improve_focal() {
         guess.focal,
         polished.intrinsics.focal
     );
+}
+
+#[test]
+fn one_wall_tells_a_tilted_camera_its_focal_and_leaves_a_level_one_its_guess() {
+    let (w, h) = (960_u32, 540_u32);
+    let f_true = 700.0;
+    let wall = WallScene::turned(60.0, 3.0);
+    // The focal polished from a 5% low guess, seen from `height` above the wall's middle.
+    let polished_from = |height: f64| {
+        let cam = Cam3D::looking([0.0, height, 0.0], wall.center, w, h, f_true, 0.0, None);
+        let line = |a: [f64; 3], b: [f64; 3]| {
+            PhotoLine::new(cam.project_undist(a), cam.project_undist(b), 200)
+        };
+        let mut lines = Vec::new();
+        for t in [-0.6, 0.0, 0.6] {
+            lines.push(line(wall.at(t, -0.6), wall.at(t, 0.6)));
+            lines.push(line(wall.at(-0.8, t), wall.at(0.8, t)));
+        }
+        let face = [
+            wall.at(-0.9, 0.7),
+            wall.at(0.9, 0.7),
+            wall.at(0.9, -0.7),
+            wall.at(-0.9, -0.7),
+        ]
+        .map(|p| cam.project_undist(p));
+        let guess = CameraIntrinsics {
+            focal: f_true * 0.95,
+            ..cam.k
+        };
+        let polished = polish_directions(&lines, &[(&face, 300.0)], &guess);
+        assert!(polished.up.is_some() && polished.levels[0].is_some());
+        polished.intrinsics.focal / f_true
+    };
+    // Level: `up` is at infinity in the picture, so nothing about the focal can be read.
+    let level = polished_from(0.0);
+    assert!((level - 0.95).abs() < 0.001, "{level}");
+    // Looking down 10 degrees: most of the error goes.
+    let tilted = polished_from(3.0 * 10.0_f64.to_radians().tan());
+    assert!((tilted - 1.0).abs() < 0.02, "{tilted}");
 }
