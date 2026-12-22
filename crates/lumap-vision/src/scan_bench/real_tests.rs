@@ -374,6 +374,91 @@ fn a_map_is_scored_by_its_own_bands() {
 }
 
 #[test]
+fn paint_is_as_uneven_as_it_was_asked_to_be_and_softly_so() {
+    let room = Room::plain(Sizes::SMALL);
+    let wall = &room.faces[0];
+    let step = 0.001 / 12.0;
+    let line = |v: f32| -> Vec<f64> {
+        let at = |k: u32| [k as f32 * step, v];
+        (0..6000)
+            .map(|k| f64::from(grain::at(wall, 0, at(k), 0.04, 9)))
+            .collect()
+    };
+    let lines: Vec<Vec<f64>> = (0..40).map(|j| line(0.2 + j as f32 * 0.013)).collect();
+    let all: Vec<f64> = lines.concat();
+    let n = all.len() as f64;
+    let middle = all.iter().sum::<f64>() / n;
+    let spread = (all.iter().map(|v| (v - middle).powi(2)).sum::<f64>() / n).sqrt();
+    assert!((middle - 1.0).abs() < 0.004, "{middle}");
+    assert!((spread / 0.04 - 1.0).abs() < 0.12, "{spread}");
+    // A millimetre further on it has hardly changed.
+    for line in &lines {
+        assert!(line.windows(2).all(|w| (w[0] - w[1]).abs() < 0.03));
+    }
+    let bare = grain::at(wall, 0, [0.3, 0.3], 0.0, 9);
+    assert!((bare - 1.0).abs() < f32::EPSILON);
+}
+
+/// Where the projector draws the rectangle from `lo` to `hi` that stands `out` from the wall.
+fn drawn(room: &Room, lo: [f64; 2], hi: [f64; 2], out: f64) -> Vec<Vec2> {
+    [
+        [lo[0], lo[1]],
+        [hi[0], lo[1]],
+        [hi[0], hi[1]],
+        [lo[0], hi[1]],
+    ]
+    .iter()
+    .filter_map(|p| room.projector.pixel([p[0], p[1], out]))
+    .collect()
+}
+
+#[test]
+fn a_half_hidden_face_is_found_by_its_part_in_sight() {
+    let plain = Room::plain(Sizes::SMALL);
+    let mut room = Room::new([0.8; 3], plain.projector, plain.camera);
+    let paint = [0.3; 3];
+    room.put(Thing::Box {
+        at: [0.0, 1.0],
+        size: [0.8, 0.6, 0.02],
+        turn: 0.0,
+        paint,
+    });
+    // It hides the right of the frame, for the camera from 9 cm left of the middle on.
+    room.put(Thing::Box {
+        at: [0.2, 0.9],
+        size: [0.5, 0.8, 0.3],
+        turn: 0.0,
+        paint,
+    });
+    let seen = drawn(&room, [-0.4, 1.0], [-0.09, 1.6], 0.02);
+    let scanned = Scanned {
+        outlines: vec![seen],
+        map: tests::no_map(),
+    };
+    let found = |against| {
+        let mut table = Table::default();
+        table.add_against(&room, &scanned, against);
+        (table.faces_found, table.spare)
+    };
+    assert_eq!(found(score::Against::Whole), (0, 1));
+    assert_eq!(found(score::Against::InSight), (1, 0));
+}
+
+#[test]
+fn the_first_six_offers_are_counted_beside_all_of_them() {
+    let room = Room::plain(Sizes::SMALL);
+    let nowhere = drawn(&room, [-0.1, 1.8], [0.1, 1.9], 0.0);
+    let panel = drawn(&room, [-0.85, 1.0], [-0.25, 1.7], 0.0);
+    let mut outlines = vec![nowhere; 6];
+    outlines.push(panel);
+    let map = tests::no_map();
+    let mut report = Report::default();
+    report.add(&room, &Scanned { outlines, map });
+    assert_eq!((report.first_found, report.first_extra), (0, 6));
+    assert_eq!((report.table.faces_found, report.table.spare), (1, 6));
+}
+
+#[test]
 fn every_fault_can_be_left_out_and_every_camera_has_a_name() {
     assert!(Preset::ActionCamera.camera(1).without("hair").is_none());
     let mut used = Vec::new();

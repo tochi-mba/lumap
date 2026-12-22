@@ -110,9 +110,11 @@ Several studies found the same thing from different sides. Each is built once:
 - **The bench's real cameras** (`scan_bench/real.rs`, `film.rs`): `cargo xtask scan-bench --cameras all` photographs the
   same rooms at full size as a good webcam, a phone on its side, a phone upright, an action camera, a burnt wall and a
   dim projector in a lit room. It draws an exposure that follows the picture late, burnt light, a phone's tone curve,
-  JPEG, noise that grows in the dark, a soft lens, black bars, glow, one bounce of light and a date stamp. For each
+  JPEG, noise that grows in the dark, a soft lens, black bars, glow, one bounce of light, a date stamp and uneven
+  paint. For each
   camera the table gives the share of lit places read, the share of those that is fine (a band of 8 projector px or
-  less), the share of readings wrong beyond their band, the faces found, the extras and the corner error. The last line
+  less), the share of readings wrong beyond their band, the faces found and the extras among the first six offers and
+  among all twelve, and the corner error. A face half behind another thing is held against its part in sight. The last line
   holds the whole table, to lay two runs side by side. `--without jpeg,glow` leaves faults out to see what they cost,
   and `--photos FOLDER` writes what each camera saw. Judge a change to the scan by this table, not by the simple camera
   alone. The bench takes every photo once: it does not set the camera, wait, dim the light or repeat a photo.

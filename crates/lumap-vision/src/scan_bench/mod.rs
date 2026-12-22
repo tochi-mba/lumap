@@ -17,9 +17,10 @@
 //! **The cameras people really have** ([`real`], [`film`]): the same rooms at a real camera's
 //! size and through its other faults, for a good webcam, a phone on its side or upright, an
 //! action camera, a burnt wall and a dim projector ([`Preset`]). Their exposure follows the
-//! picture, their light burns, bounces and glows, and their frames are compressed. This is what
-//! a change to the scan is judged by (`cargo xtask scan-bench --cameras`); [`report`] says how
-//! much each of them reads and finds.
+//! picture, their light burns, bounces and glows, and their frames are compressed. The paint in
+//! their rooms is uneven, and a face half behind another is held against its part in sight.
+//! This is what a change to the scan is judged by (`cargo xtask scan-bench --cameras`);
+//! [`report`] says how much each of them reads and finds.
 //!
 //! **Not drawn yet**, so the bench says nothing about it: the ghosts a film's compression leaves
 //! of the picture before, sharpening, late and frozen frames, a picture that slides, a phone
@@ -36,6 +37,7 @@
 mod beam;
 mod bounce;
 pub mod film;
+mod grain;
 mod jpeg;
 pub mod photo;
 pub mod real;

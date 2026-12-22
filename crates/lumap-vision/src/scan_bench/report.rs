@@ -3,7 +3,7 @@
 
 use super::real::Preset;
 use super::room::Room;
-use super::score::{share, through};
+use super::score::{self, share, through, Against};
 use super::{Scanned, Table};
 use crate::correspondence::Correspondence;
 use crate::testroom::add;
@@ -12,6 +12,9 @@ use std::fmt::Write as _;
 
 /// The widest band, in projector pixels, of a reading that is called fine.
 pub const FINE: f64 = 8.0;
+
+/// The offers a person sees first: their number is told beside that of all of them.
+pub const FIRST: usize = 6;
 
 /// How well the map was read.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -90,18 +93,28 @@ pub struct Report {
     pub table: Table,
     /// The map.
     pub reading: Reading,
+    /// Faces the first [`FIRST`] offers of a room stand for.
+    pub first_found: usize,
+    /// Those of the first offers that stand for none.
+    pub first_extra: usize,
 }
 
 impl Report {
-    /// Adds what was scanned in `room`.
+    /// Adds what was scanned in `room`. A face half behind another thing is held against its
+    /// part in sight.
     pub fn add(&mut self, room: &Room, scanned: &Scanned) {
-        self.table.add(room, scanned);
+        self.table.add_against(room, scanned, Against::InSight);
+        let (found, extra) = score::first(room, scanned, FIRST, Against::InSight);
+        self.first_found += found;
+        self.first_extra += extra;
         self.reading.join(Reading::of(room, &scanned.map));
     }
 
     /// Adds the rooms of `other`.
     pub fn join(&mut self, other: Self) {
         self.table.join(other.table);
+        self.first_found += other.first_found;
+        self.first_extra += other.first_extra;
         self.reading.join(other.reading);
     }
 
@@ -132,19 +145,20 @@ impl Report {
         let [middle, worst] = self.corners();
         let t = &self.table;
         format!(
-            "{name:<16}{read:6.1} %{fine:6.1} %{wrong:6.1} %{:>6} of{:4}{:7}{middle:>10}{worst:>8}",
-            t.faces_found, t.faces, t.spare
+            "{name:<18}{read:6.1} %{fine:6.1} %{wrong:6.1} %{:7}{:7}{:7}{:7}{:7}{middle:>9}{worst:>7}",
+            t.faces, self.first_found, self.first_extra, t.faces_found, t.spare
         )
     }
 }
 
 /// The heading of the lines [`Report::row`] gives.
 pub const HEADING: &str = "\
-                    read    fine   wrong  faces found extras  corner px   worst
-camera           of lit of read  of all     of drawn             middle   tenth";
+                    read    fine   wrong  faces   first 6 offers  all 12 offers   corner error, px
+camera            of lit of read  of all  drawn  found  extra  found  extra   middle  worst";
 
 /// The table of several cameras, and under it one line that holds all of it, for comparing two
-/// runs of the same rooms (`rooms` says which).
+/// runs of the same rooms (`rooms` says which). `found 3+2` is three among the first six offers
+/// of a room and two more among the rest.
 #[must_use]
 pub fn table(rooms: &str, reports: &[(Preset, Report)]) -> String {
     let mut out = format!("{HEADING}\n");
@@ -153,9 +167,11 @@ pub fn table(rooms: &str, reports: &[(Preset, Report)]) -> String {
     let short = |name: &str, r: &Report| {
         let [read, fine, wrong] = r.shares();
         format!(
-            "; {name} {read:.1}/{fine:.1}/{wrong:.1} found {} extra {} corner {}",
-            r.table.faces_found,
-            r.table.spare,
+            "; {name} {read:.1}/{fine:.1}/{wrong:.1} found {}+{} extra {}+{} corner {}",
+            r.first_found,
+            r.table.faces_found.saturating_sub(r.first_found),
+            r.first_extra,
+            r.table.spare.saturating_sub(r.first_extra),
             r.corners()[0]
         )
     };

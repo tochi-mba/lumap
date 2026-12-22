@@ -65,6 +65,8 @@ pub struct Real {
     pub amplify: f64,
     /// The share of the light that a smeared lens spreads far about.
     pub glow: f64,
+    /// How uneven the paint in the room is: the spread of its lightness, as a share.
+    pub grain: f64,
     /// How much of the light that goes from one thing to the next is drawn: 1 is what there is.
     pub bounce: f64,
     /// Whether it writes the date into the corner.
@@ -74,7 +76,7 @@ pub struct Real {
 }
 
 /// Every fault by the name [`Real::without`] takes, and what it is.
-pub const FAULTS: [(&str, &str); 11] = [
+pub const FAULTS: [(&str, &str); 12] = [
     ("exposure", "an exposure that follows the picture"),
     ("burnt", "light beyond what the sensor holds"),
     ("tone", "the tone curve"),
@@ -85,6 +87,7 @@ pub const FAULTS: [(&str, &str); 11] = [
     ("small", "a small picture"),
     ("glow", "light a smeared lens spreads"),
     ("bounce", "light bounced between things"),
+    ("grain", "uneven paint on the walls and things"),
     ("stamp", "the date in the corner"),
 ];
 
@@ -104,6 +107,7 @@ impl Real {
             jpeg: None,
             amplify: 1.0,
             glow: 0.0,
+            grain: 0.0,
             bounce: 0.0,
             stamp: false,
             daylight: None,
@@ -128,6 +132,7 @@ impl Real {
             "small" => self.size = Sizes::FULL.camera,
             "glow" => self.glow = 0.0,
             "bounce" => self.bounce = 0.0,
+            "grain" => self.grain = 0.0,
             "stamp" => self.stamp = false,
             _ => return None,
         }
@@ -249,6 +254,7 @@ impl Preset {
             follow: mild,
             jpeg: Some(pick(80.0, 90.0) as u32),
             glow: pick(0.005, 0.02),
+            grain: pick(0.02, 0.05),
             bounce: 1.0,
             ..Real::plain((1280, 720), camera)
         };

@@ -24,7 +24,7 @@ fn true_outlines(room: &Room) -> Vec<Vec<Vec2>> {
 }
 
 /// A map with no readings, for scoring outlines alone.
-fn no_map() -> Correspondence {
+pub(super) fn no_map() -> Correspondence {
     let ((cam_w, cam_h), (proj_w, proj_h)) = (Sizes::SMALL.camera, Sizes::SMALL.projector);
     let n = (cam_w * cam_h) as usize;
     Correspondence {

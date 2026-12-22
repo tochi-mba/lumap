@@ -8,7 +8,7 @@ use super::bounce::{Bounce, Stretch};
 use super::photo::{arrives, between, ends, luma, straight, Plane};
 use super::real::Real;
 use super::room::{Paint, Rng, Room};
-use super::{jpeg, stamp};
+use super::{grain, jpeg, stamp};
 use crate::graycode::PatternFrame;
 use crate::testroom::{add, dot, sub};
 use crate::{Gray, Rgba};
@@ -36,6 +36,8 @@ struct Spot {
     on: [f32; 2],
     direct: f32,
     ambient: f32,
+    /// How much lighter or darker the paint is here than the face's own.
+    paint: f32,
     soft: f32,
     share: f32,
 }
@@ -129,7 +131,15 @@ impl<'a> Film<'a> {
                         f64::from(y) + (f64::from(k / n) + 0.5) / f64::from(n),
                     );
                 if let Some((spot, sigma)) = spot_at(room, square, p, n) {
-                    self.spots.push(Spot { pixel, ..spot });
+                    let number = spot.face as usize;
+                    let face = &room.faces[number];
+                    let seed = self.real.camera.seed;
+                    let paint = grain::at(face, number, spot.on, self.real.grain, seed);
+                    self.spots.push(Spot {
+                        pixel,
+                        paint,
+                        ..spot
+                    });
                     sigmas.push(sigma);
                 }
             }
@@ -176,7 +186,7 @@ impl<'a> Film<'a> {
             if let Some((bounce, places)) = &bounced {
                 light += bounce.at(places, s.face as usize, s.on);
             }
-            out.data[s.pixel as usize] += tones[s.face as usize] * light * s.share;
+            out.data[s.pixel as usize] += tones[s.face as usize] * s.paint * light * s.share;
         }
         let mut out = out.blurred(self.real.camera.blur);
         let (hw, hh) = (f64::from(wide) / 2.0, f64::from(high) / 2.0);
@@ -316,6 +326,7 @@ fn spot_at(room: &Room, square: f64, p: Vec2, n: u32) -> Option<(Spot, f64)> {
         on,
         direct: light.direct as f32,
         ambient: light.ambient as f32,
+        paint: 1.0,
         soft: 0.0,
         share: 1.0 / (n * n) as f32,
     };
